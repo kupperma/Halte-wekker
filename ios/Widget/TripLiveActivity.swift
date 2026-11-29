@@ -8,6 +8,7 @@ struct HaltewekkerWidgets: WidgetBundle {
     var body: some Widget {
         TripLiveActivity()
         StopBoardWidget()               // (0.37) the next departures from a stop you pick
+        NextLeaveWidget()               // (0.42.18) when to walk out the door for the next ride to school or home
     }
 }
 

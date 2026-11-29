@@ -162,6 +162,8 @@ struct PlanTripOverlay: View {
     @EnvironmentObject var goStore: GoStore
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var live: LiveStore
+    @EnvironmentObject var ns: NSStore
+    @ObservedObject private var busy = BusyStore.shared
     @State private var sheet: PlanSheetKind?
     @State private var after: PlanSheetKind?           // to open once the picker has gone
     @State private var note: String?
@@ -303,7 +305,7 @@ struct PlanTripOverlay: View {
                 LazyHStack(spacing: 10) {
                     ForEach(model.options) { t in
                         OptionCard(trip: t, label: model.labels[t.id], selected: t.id == model.focused, legBar: legBars,
-                                   mayNotRun: LiveStore.mayNotRun(t, among: model.options))
+                                   mayNotRun: LiveStore.mayNotRun(t, among: model.options), busy: busyNote(t))
                             .contentShape(Rectangle())
                             .onTapGesture { withAnimation(DS.quick) { model.focused = t.id } }      // tap one to choose it
                             .accessibilityAddTraits(t.id == model.focused ? [.isButton, .isSelected] : .isButton)
@@ -441,6 +443,14 @@ struct PlanTripOverlay: View {
         }
     }
 
+    /// (0.42.18) "Often full" on a way, and a less busy one still in time (by the time you want to be there, when
+    /// you planned by arrival).
+    private func busyNote(_ t: DoorTrip) -> BusyNote {
+        let by: Date? = { if case .arrive(let d) = model.when { return d }; return nil }()
+        let n = busy.note(for: t, among: model.options, beThere: by) { r in ns.rail(r)?.crowd ?? 0 }
+        return BusyNote(full: n.full, less: n.less)
+    }
+
     // MARK: sheets
 
     @ViewBuilder private func sheetView(_ s: PlanSheetKind) -> some View {
@@ -472,6 +482,8 @@ struct OptionCard: View {
     var legBar = false
     /// (0.40) Its first ride has no live data close to leaving, on a line that has it (`GhostDepartures`).
     var mayNotRun = false
+    /// (0.42.18) Often full, and a less busy one in time.
+    var busy = BusyNote()
     var body: some View {
         let changes = Array(trip.rides.indices.dropFirst())
         let tight = changes.first { k in
@@ -505,6 +517,7 @@ struct OptionCard: View {
                 }
             }
             .font(DS.sub).monospacedDigit().lineLimit(2)
+            if busy.full { BusyTagLine(note: busy) }
             StudentFareLine(rides: trip.rides)           // (0.36) with a student travel product
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -526,6 +539,31 @@ struct OptionCard: View {
             if trip.first.walkBefore > 0 { parts.append("\(trip.first.walkBefore) min walk first") }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// (0.42.18) What the busy-bus warning says about one way.
+struct BusyNote: Equatable {
+    var full = false
+    var less: String? = nil
+}
+
+/// "Often full" as a small tag, and "Less busy: 07:41" beside it: one line, the tag never cut.
+struct BusyTagLine: View {
+    let note: BusyNote
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(BusyBus.tag, systemImage: "person.3.fill")
+                .font(DS.caption).foregroundStyle(DS.warning)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(DS.warning.opacity(0.12), in: Capsule())
+            if let l = note.less {
+                Text(BusyBus.lessBusyWords(l)).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.accentText)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

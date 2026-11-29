@@ -429,7 +429,29 @@ final class SchoolAlarm: ObservableObject {
         case .none: note = "Your timetable isn’t set up yet."
         }
         if changed { tell(added: added, oldNext: oldNext) }
+        // (0.42.18) "Leave now" for the next school day's ride, and a look at the live times of the one it's set for
+        if let n = week.first(where: { ($0.leave ?? .distantPast) > now && !$0.rang }), let t = trips[n.day] {
+            LeaveNow.arm(day: n.day, trip: t, skip: leaveNowSkips)
+        }
+        await LeaveNow.recheck(skip: leaveNowSkips)
         Self.scheduleBackground()
+    }
+
+    /// (0.42.18) No "Leave now" on a day whose alarm you turned off or skipped, while a trip runs, or when you're already
+    /// on your way (the school alarm's own rule, `OnTheWay`, as if it rang at `at`).
+    func leaveNowSkips(_ day: String, _ at: Date) -> Bool {
+        if skipped.contains(day) || going[day] != nil { return true }
+        let t = trip
+        let running: Bool = t.map { $0.phase != .idle && $0.phase != .finished && !$0.demo } ?? false
+        if running { return true }
+        let now = Date()
+        let today = Fmt.ymd.string(from: now)
+        guard day == today else { return false }
+        let h = homeFix()
+        let live = OnTheWay.Live(running: false, runningToSchool: false, homeMetres: h.metres, fixAt: h.at)
+        let decision = OnTheWay.decide(day: today, today: today, alarm: at, now: now, morning: morningStart(now), seen: todaySeen(now), live: live)
+        if case .skip = decision { return true }
+        return false
     }
 
     /// Say what changed: the new alarms of the week, or the next one moving by 5 minutes or more.
@@ -474,7 +496,10 @@ final class SchoolAlarm: ObservableObject {
         // (0.36) also for the works on your routes and the last way home, which look at the same wake-up
         guard UserDefaults.standard.bool(forKey: "school.on") || TravelNotes.wantsBackground else { return }
         let r = BGAppRefreshTaskRequest(identifier: backgroundId)
-        r.earliestBeginDate = Date().addingTimeInterval(50 * 60)
+        var at: Date = Date().addingTimeInterval(50 * 60)
+        // (0.42.18) a look at the live times a little before "Leave now" is due (as far as iOS allows)
+        if let due = LeaveNow.load()?.fireAt.addingTimeInterval(-12 * 60), due > Date().addingTimeInterval(60), due < at { at = due }
+        r.earliestBeginDate = at
         try? BGTaskScheduler.shared.submit(r)
     }
 
@@ -484,6 +509,7 @@ final class SchoolAlarm: ObservableObject {
         NoticeSweep.soon()
         scheduleBackground()
         await shared.refresh(force: false)
+        await LeaveNow.recheck(skip: shared.leaveNowSkips)          // (0.42.18) its live times, even when nothing was planned
         // (0.36) works on your routes and the last way home, at most every 4 h / hourly
         await TravelNotes.shared.tick()
         // Friends (0.25): requests come in at this same wake-up too (nothing without an account)
@@ -670,6 +696,7 @@ struct SchoolAlarmSection: View {
                         .settingsAnchor("school.early")
                     Stepper("Wake me \(school.wakeMinutes) min before I leave", value: $school.wakeMinutes, in: 15...150, step: 5)
                         .settingsAnchor("school.wake")
+                    LeaveNowRows(ink: ink)
                     if let n = school.next {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(SchoolAlarm.dayWord(n.classStart).capitalizedFirst): \(n.title) at \(Fmt.hhmm(n.classStart))").font(ink.strong(13))
@@ -722,6 +749,28 @@ struct SchoolAlarmSection: View {
             .foregroundStyle(ink.link)
             .settingsAnchor("school.timetable")
             Button("Same times every week") { profile.setSchedule(.manual(.workdays)) }.foregroundStyle(ink.link)
+        }
+    }
+}
+
+/// (0.42.18) "Leave now": one notification when it's time to walk out the door for the ride the alarm planned, and the
+/// minutes kept on top of your walk.
+struct LeaveNowRows: View {
+    let ink: SettingsInk
+    @AppStorage(LeaveNow.onKey) private var on = true
+    @AppStorage(LeaveNow.bufferKey) private var buffer = LeaveCore.defaultBuffer
+    var body: some View {
+        Toggle(isOn: $on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tell me when to leave")
+                Text("One notification when it’s time to walk out the door, later when the bus runs late. Normal sound, never loud.")
+                    .font(ink.note(12)).foregroundStyle(ink.muted)
+            }
+        }
+        .onChange(of: on) { _, v in if !v { LeaveNow.cancel() } }
+        if on {
+            Stepper("Buffer: \(buffer) min on top of my walk", value: $buffer, in: 0...LeaveCore.maxBuffer)
+                .monospacedDigit()
         }
     }
 }
@@ -1296,6 +1345,8 @@ extension SchoolAlarm {
     /// This morning's alarm goes when you're already on the way (`OnTheWay.decide`): AlarmKit's alarm and the
     /// notifications both, said once in the field log and as a quiet notification. A day you turned back on stays on.
     func checkOnTheWay() {
+        // (0.42.18) on your way: no "Leave now" either (no network: the skip rule only)
+        if LeaveNow.load() != nil { Task { @MainActor in await LeaveNow.recheck(skip: SchoolAlarm.shared.leaveNowSkips) } }
         guard on else { return }
         let now = Date()
         let today = Fmt.ymd.string(from: now)

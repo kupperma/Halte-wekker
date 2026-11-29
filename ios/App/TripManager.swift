@@ -483,6 +483,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             UNNotificationCategory(identifier: Self.stillOnCategory, actions: [yes, again], intentIdentifiers: [], options: []),
             // 0.34: "IC to 's-Hertogenbosch or IC to Eindhoven?" (its buttons are named when it asks)
             Self.whichTrainButtons(["The first one", "The other one"]),
+            // (0.42.18) "Was it full?" after a bus ride: Full, Busy, Fine
+            BusyStore.category,
         ])
         // (0.42.1) `AlarmResponder` is the notifications' delegate from launch on (so a button pressed while the app
         // wasn't running isn't lost); from here it hands them all to this, as before
@@ -700,6 +702,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if !demo, TravelNotes.shared.checkOut { remindCheckOut(gotOff: gotOff) }     // (0.36)
         let rideId: String? = demo ? nil : leg.flatMap { l in tripStart.flatMap { keepRide(l, tripStart: $0) } }
         if let v = vehicle, let l = leg, !demo { noteDelay(v, at: l.to, rideId: rideId) }
+        // (0.42.18) off a bus after a real ride: the quiet "Was it full?" (the busy-bus warning learns from it)
+        if !demo, let l = leg, l.mode == .bus, vehicle?.isTrain != true, Date().timeIntervalSince(legStart) >= 180,
+           let line = vehicle?.line ?? route?.planned?[safe: index]?.line {
+            let p: PlannedRide? = route?.planned?[safe: index]
+            let at: Date = p.map { $0.scheduled ?? $0.departure } ?? legStart
+            BusyStore.shared.ask(line: line, stop: l.from.name, scheduled: at)
+        }
         // 0.38: a ride it found by itself and you rode to the end of the leg teaches your usual line (a pick by hand
         // taught it already)
         // 0.39.1: only on the line it was planned with (`UsualLine.learnsFound`): not the 154 you were on by mistake
@@ -1631,6 +1640,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// "Stop alarm" on the notification (or tapping it while it rings).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let id = response.notification.request.identifier, action = response.actionIdentifier
+        // (0.42.18) "Was it full?": the answer, kept on this phone
+        let busy: BusyBus.Report? = id.hasPrefix(BusyStore.idPrefix)
+            ? BusyStore.report(action: action, info: response.notification.request.content.userInfo, at: Date()) : nil
         // (0.27) a friend's message: Friends opens at that chat
         if id.hasPrefix("friends-chat-"), action == UNNotificationDefaultActionIdentifier {
             FriendChats.tapped(response.notification.request.content.userInfo)
@@ -1645,6 +1657,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if id.hasPrefix("nsclaim-"), action == UNNotificationDefaultActionIdentifier, let u = URL(string: DelayClaim.claimURL) {
                 _ = await UIApplication.shared.open(u)
             }
+            if let b = busy { BusyStore.shared.add(b) }
             if id == Self.stillOnId, action == "STILL_YES" || action == "STILL_PICK" {
                 self.answerStillOn(yes: action == "STILL_YES", fromNotification: true)
             }

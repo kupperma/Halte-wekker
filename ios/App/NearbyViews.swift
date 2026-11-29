@@ -17,6 +17,7 @@ struct NearbyOverview: View {
     @EnvironmentObject var trip: TripManager
     @StateObject private var store = NearbyStore()
     @StateObject private var line = NearbyLineModel()
+    @ObservedObject private var busy = BusyStore.shared         // (0.42.18) "Often full", from your own answers
     @State private var camera: MapCameraPosition = .automatic
     @State private var picked: NearbyPick?
     /// (0.42.15) Counts the map's moves: the cards follow their stops on the screen.
@@ -25,6 +26,12 @@ struct NearbyOverview: View {
     let onClose: () -> Void
 
     private var here: CLLocation? { go.here ?? trip.lastFix }
+
+    /// (0.42.18) A way's bus is often full then (your "Was it full?" answers).
+    private func oftenFull(_ id: String) -> Bool {
+        guard !busy.reports.isEmpty, let t = store.bestTrip(id) else { return false }
+        return busy.level(t) { _ in 0 } == .full
+    }
     private var destWord: String { go.dest.short }
 
     /// Fastest trip opens on this (not on board, not there yet, not a planned trip, not the demo).
@@ -226,7 +233,8 @@ struct NearbyOverview: View {
             let c = CLLocationCoordinate2D(latitude: w.group.lat, longitude: w.group.lon)
             guard let p = screen(proxy, c) else { continue }
             spotOf[o.id] = p
-            items.append(NearbyCards.Item(id: o.id, at: p, tagged: store.badges[o.id]?.tagged ?? false))
+            let tagged: Bool = (store.badges[o.id]?.tagged ?? false) || oftenFull(o.id)
+            items.append(NearbyCards.Item(id: o.id, at: p, tagged: tagged))
         }
         let others: [NearbyCards.Point] = ms.filter { spotOf[$0.id] == nil }.compactMap { screen(proxy, $0.coordinate) }
         let you: NearbyCards.Point? = here.flatMap { screen(proxy, $0.coordinate) }
@@ -268,7 +276,7 @@ struct NearbyOverview: View {
         return Button { picked = NearbyPick(id: o.id) } label: {
             if p.kind == .card {
                 NearbyMiniCard(lines: lines, leave: NearbyCards.leaveWords(Fmt.hhmm(o.departure), walk: o.walk), arrive: arrive,
-                               sure: o.sure, badge: badge, ranked: o.ranked)
+                               sure: o.sure, badge: badge, ranked: o.ranked, oftenFull: oftenFull(o.id))
                     .frame(width: w, height: h)
             } else {
                 NearbyMiniPill(text: Fmt.hhmm(o.arrival), edge: NearbyCards.edge(badge))
@@ -544,6 +552,8 @@ struct NearbyMiniCard: View {
     let sure: Nearby.Sure?
     let badge: NearbyCards.Badge
     let ranked: Bool
+    /// (0.42.18) Its bus is often full then: OFTEN FULL in the tags row (FULL when all three wouldn't fit).
+    var oftenFull = false
 
     var body: some View {
         let edge: NearbyCards.Edge = NearbyCards.edge(badge)
@@ -576,10 +586,10 @@ struct NearbyMiniCard: View {
                     .fixedSize()
                 }
             }
-            if badge.tagged {
-                HStack(spacing: 4) {
-                    if badge.fastest { NearbyMiniTag(text: "FASTEST", fill: NearbyTagChip.gold) }
-                    if badge.surest { NearbyMiniTag(text: "SUREST", fill: NearbyTagChip.green) }
+            if badge.tagged || oftenFull {
+                ViewThatFits(in: .horizontal) {
+                    tags(full: "OFTEN FULL")
+                    tags(full: "FULL")
                 }
             }
         }
@@ -592,8 +602,21 @@ struct NearbyMiniCard: View {
     }
 }
 
+extension NearbyMiniCard {
+    /// The tags row: FASTEST, SUREST, and (0.42.18) the busy tag.
+    fileprivate func tags(full: String) -> some View {
+        HStack(spacing: 4) {
+            if badge.fastest { NearbyMiniTag(text: "FASTEST", fill: NearbyTagChip.gold) }
+            if badge.surest { NearbyMiniTag(text: "SUREST", fill: NearbyTagChip.green) }
+            if oftenFull { NearbyMiniTag(text: full, fill: NearbyMiniTag.busy) }
+        }
+    }
+}
+
 /// FASTEST / SUREST on a mini card: one line, never cut.
 struct NearbyMiniTag: View {
+    /// (0.42.18) OFTEN FULL: a soft amber, the dark text on it as on the others.
+    static let busy = Color(hex: 0xF3C08A)
     let text: String
     let fill: Color
     var body: some View {
