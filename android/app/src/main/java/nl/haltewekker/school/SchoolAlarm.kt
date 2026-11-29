@@ -132,6 +132,7 @@ object SchoolAlarm {
     /** After a restart (Android forgets alarms then) or a restore: the week's alarms set again from what was planned. */
     fun rearm(c: Context) {
         load(c)
+        LeaveNow.rearm(c)                                   // (0.10.14)
         val now = Iso.now()
         if (!_config.value.on) return
         for (p in _week.value) {
@@ -202,6 +203,26 @@ object SchoolAlarm {
         _note.value = SchoolPlan.note(prof.schedule, classes.isEmpty(), cfg.calendarIds.isNotEmpty(), allowed)
         tell(c, r.added, oldNext, now)
         Works.early(c, next(now)?.takeIf { it.alarmSet }?.alarm)
+        // (0.10.14, iOS 0.42.18) "Leave now" for the next school day's ride
+        _week.value.firstOrNull { (it.leave ?: 0.0) > now && !it.rang(now) && it.trip != null }?.let { p -> LeaveNow.arm(c, p.day, p.trip!!) }
+        nl.haltewekker.widget.NextLeaveWidget.updateAll(c)       // (its be-there time may have moved)
+    }
+
+    /** (0.10.14, iOS 0.42.18) No "Leave now" on a day whose alarm you turned off or skipped, while a ride runs, or when
+     *  you're already on your way (`OnTheWay`, as if the alarm rang at `at`). */
+    fun leaveNowSkips(c: Context, day: String, at: Double): Boolean {
+        load(c)
+        if (day in _skipped.value || day in _going.value) return true
+        val ride = nl.haltewekker.ride.RideStore.state.value
+        if (ride != null && !ride.finished) return true
+        val now = Iso.now()
+        val today = today(now)
+        if (day != today) return false
+        val prof = store(c).profile.value
+        val fix = nl.haltewekker.ui.Locator.lastFix(c)?.takeIf { it.accuracy < 300 }
+        val homeM = fix?.let { f -> prof.home?.let { Geo.metres(nl.haltewekker.core.GeoPoint(f.latitude, f.longitude), it.point) } }
+        val live = OnTheWay.Live(running = false, runningToSchool = false, homeMetres = homeM, fixAt = fix?.let { it.time / 1000.0 })
+        return OnTheWay.decide(today, today, at, now, morning(now), OnTheWay.fresh(seen, today), live) is OnTheWay.Decision.Skip
     }
 
     /** Say what changed: the new alarms, or the next one moving by 5 minutes or more. */
@@ -330,6 +351,7 @@ object SchoolAlarm {
             if (now < morning(now)) return
             var s = OnTheWay.fresh(seen, today(now))
             if (new != null && old == null && !new.finished) {
+                LeaveNow.cancel(c, "a ride started")          // (0.10.14) on your way: no "Leave now"
                 if (s.tripAt == null) s = s.copy(tripAt = now)
                 if (s.schoolTripAt == null && towardSchool(c, new)) s = s.copy(schoolTripAt = now)
             }

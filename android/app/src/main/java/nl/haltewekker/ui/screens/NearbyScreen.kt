@@ -190,7 +190,8 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
             val day = Nearby.dayWord(o.arrival, now, ZONE)
             MiniCard(o.id, s.group.point, b, NearbyCards.edge(b), t.rides.distinctBy { it.line }.take(2).map { it.line to tk.kind(it.kind).toArgb() },
                 NearbyCards.leaveWords(Fmt.time(o.departure), o.walk), (day?.let { "$it " } ?: "") + Fmt.time(o.arrival), Fmt.time(o.arrival),
-                o.sure?.let(NearbyCards::onTimeWords), o.sure?.let(NearbyCards::estimateWord), o.ranked)
+                o.sure?.let(NearbyCards::onTimeWords), o.sure?.let(NearbyCards::estimateWord), o.ranked,
+                oftenFull = nl.haltewekker.travel.BusyStore.level(context, t) == nl.haltewekker.travel.BusyBus.Level.FULL)
         }
         val frame = me?.let { y -> Nearby.frame(y, shown.filter { it.option?.ranked == true }.map { it.group.point }) }
         NearbyMap(Modifier.fillMaxWidth().height(320.dp), me, cards, greys.map { it.group.id to it.group.point }, vehicles.value, frame,
@@ -212,7 +213,11 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
 /** (iOS 0.42.15) A stop's mini card: where it is, its tags and edge, its lines, the words, its pill ("12:31"). */
 private data class MiniCard(val id: String, val p: GeoPoint, val badge: NearbyCards.Badge, val edge: NearbyCards.Edge,
                             val lines: List<Pair<String, Int>>, val leave: String, val arrive: String, val pill: String,
-                            val onTime: String?, val estimate: String?, val ranked: Boolean)
+                            val onTime: String?, val estimate: String?, val ranked: Boolean,
+                            /** (0.10.14, iOS 0.42.18) its bus is often full then (your "Was it full?" answers). */
+                            val oftenFull: Boolean = false) {
+    val tagged: Boolean get() = badge.tagged || oftenFull
+}
 
 private fun rgb(c: Int) = Color(0xFF000000 or (c.toLong() and 0xFFFFFF))
 
@@ -578,7 +583,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
             }
             val wDp = maxWidth.value.toDouble(); val hDp = maxHeight.value.toDouble()
             val bounds = NearbyCards.Rect(6.0, 6.0, max(0.0, wDp - 12), max(0.0, hDp - 12))
-            val items = cards.map { NearbyCards.Item(it.id, screen(it.p), it.badge.tagged) }
+            val items = cards.map { NearbyCards.Item(it.id, screen(it.p), it.tagged) }
             val you = me?.let(::screen)
             // the map's credit (bottom right) and the room around it stay clear of the cards
             val credit = NearbyCards.Rect(wDp - ATTRIBUTION_MARGIN - ATTRIBUTION_SIZE, hDp - ATTRIBUTION_MARGIN - ATTRIBUTION_SIZE,
@@ -650,9 +655,11 @@ private fun MiniCardView(c: MiniCard) {
                 c.estimate?.let { Text(it, color = DS.t.secondary, fontSize = fixedSp(9f), maxLines = 1, softWrap = false) }
             }
         }
-        if (c.badge.tagged) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (c.tagged) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (c.badge.fastest) MiniTag("FASTEST", tagColor(Nearby.Tag.FASTEST))
             if (c.badge.surest) MiniTag("SUREST", tagColor(Nearby.Tag.SUREST))
+            // (0.10.14) OFTEN FULL; FULL when all three are on (the card's width holds)
+            if (c.oftenFull) MiniTag(if (c.badge.fastest && c.badge.surest) "FULL" else "OFTEN FULL", Color(0xFFF3C08A))
         }
     }
 }

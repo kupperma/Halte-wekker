@@ -235,6 +235,15 @@ fun SchoolSettingsCard(onDay: () -> Unit, onCalendars: () -> Unit, onWeek: () ->
         }
         StepRow("At school ${cfg.earlyMinutes} min before class", "Time to walk in and sit down.", cfg.earlyMinutes, SchoolConfig.earlyRange, 5) { v -> set { it.copy(earlyMinutes = v) } }
         StepRow("Wake me ${cfg.wakeMinutes} min before I leave", "Time to get up and ready.", cfg.wakeMinutes, SchoolConfig.wakeRange, 5) { v -> set { it.copy(wakeMinutes = v) } }
+        // (0.10.14, iOS 0.42.18) "Leave now": one notification when it's time to walk out the door
+        var leaveOn by remember { mutableStateOf(nl.haltewekker.school.LeaveNow.on(c)) }
+        var leaveBuffer by remember { mutableIntStateOf(nl.haltewekker.school.LeaveNow.buffer(c)) }
+        SwitchRow("Tell me when to leave", "One notification when it's time to walk out the door, later when the bus runs late. Normal sound, never loud.", leaveOn) { v ->
+            leaveOn = v; nl.haltewekker.school.LeaveNow.setOn(c, v)
+        }
+        if (leaveOn) StepRow("Buffer: $leaveBuffer min on top of my walk", null, leaveBuffer, 0..nl.haltewekker.widget.LeaveCore.MAX_BUFFER, 1) { v ->
+            leaveBuffer = v; nl.haltewekker.school.LeaveNow.setBuffer(c, v)
+        }
         if (cfg.on) {
             SchoolAlarm.next()?.let { n ->
                 Text("${SchoolAlarm.dayWord(n.classStart).replaceFirstChar { it.uppercase() }}: ${n.title} at ${Fmt.time(n.classStart)}", color = DS.t.text, fontWeight = FontWeight.SemiBold)

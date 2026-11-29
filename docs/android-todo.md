@@ -3,6 +3,43 @@
 The rules and numbers for each are in [logs-export.md](logs-export.md) › For Android (parity), with the iOS files and
 their tests.
 
+## iOS 0.42.18 (Next leave, Leave now, busy buses)
+
+Shipped with Android 0.10.14. Pure rules in `LeaveCore` (iOS `ios/Shared/LeaveCore.swift`, Android
+`widget/LeaveCore.kt`) and `BusyBus` (iOS `ios/App/BusyBus.swift`, Android `travel/BusyBus.kt`), shared vectors
+`docs/leave-busy-vectors.json` (iOS `LeaveCoreTests`, `BusyBusTests`; Android `LeaveCoreTest`, `BusyBusTest`).
+
+Decisions (the user said to decide):
+- **Next leave widget, iOS:** the widget extension has no App Group (and none was to be added), so it can't read the
+  app's Home, School or timetable. Like "Next departures" it keeps what it needs in its own settings (Edit Widget: home
+  stop, school stop, walk to each, the hour it turns to "Home", default 12:00, buffer) and asks Transitous's planner
+  itself (`/v5/plan`, stop to stop) every 12 min, redrawn each minute. Small, medium and the lock screen
+  (accessoryRectangular). Picks the first ride you can still make (no be-there time on iOS: it can't see the timetable).
+- **Next leave widget, Android:** part of the app, so it uses Home, School and today's school be-there time ("the
+  latest ride still in time"), and the Leave now buffer. To school before 12:00, home from 12:00. No settings screen.
+- **Leave now:** built on the school alarm's plan (the ride it picked for the next school day), not on GetReady (that
+  one is on board, one stop before yours). Time = live departure − your walk (iOS: `WalkPlan.mine`, your own speed once
+  learned; Android: the planner's walk) − buffer (default 1 min, 0–10). Looked at again before it's due: iOS at each
+  plan, at each background wake-up (asked for 12 min before) and when the skip rule may have changed; Android wakes
+  itself 4 min before (exact alarm when allowed). Late → later; cancelled → said at once with the next departure of the
+  same line (or same way) from that stop, and set again for that one. Skipped by the school alarm's own rule
+  (`OnTheWay`, as if it rang then), on a day whose alarm is off, and while a trip runs. Normal notification sound
+  (Android: the "School alarm news" channel). Only for school days (the school alarm on): there is no saved
+  afternoon schedule to go by.
+- **Busy buses:** answers kept per line + stop (name as a key) + weekday + minute; a prediction needs ≥ 2 answers
+  within 30 min (the same weekday first, other weekdays at half weight, never weekend for weekday), weighing ≥ 0.6
+  (half-life 28 days, gone after 120). Full ≥ 1.4 on a 0/1/2 scale, busy ≥ 0.7. Trains: the NS/iRail crowd forecast
+  (3 = full), iOS only (Android has no NS crowd forecast yet). "Less busy" = the closest ride in time that is not
+  full (known before unknown), still to leave, and there by the be-there time (plan by arrival) or within 10 min of
+  the full one. The question comes a minute after a bus leg of 3+ min ends, silent.
+
+Left out:
+- [ ] A Live Activity for the leave time (the widget and the notification cover it; starting one ahead of time would
+      need push or the app open).
+- [ ] Android: train crowding (no NS crowd forecast on Android), so "Often full" on Android is buses only.
+- [ ] Android: Leave now uses the planner's walk, not a learned walking speed (Android has no `WalkPlan` yet).
+- [ ] An afternoon "Leave now" for the way home (no saved end-of-day schedule to go by; the widget covers it).
+
 ## iOS 0.42.17 (Belgium)
 
 Shipped with Android 0.10.13 (both parts below are on both platforms unless marked iOS).

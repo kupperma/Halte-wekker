@@ -119,6 +119,23 @@
             </intent-filter>
         </activity>
 
+        <!-- (0.10.14) Next leave: when to walk out the door, from your Home, School and school alarm -->
+        <receiver
+            android:name=".widget.NextLeaveWidget"
+            android:exported="true"
+            android:label="Next leave">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/leave_widget" />
+        </receiver>
+        <!-- (0.10.14) "Leave now"'s own wake-up, and the "Was it full?" buttons -->
+        <receiver
+            android:name=".school.LeaveReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".travel.BusyReceiver"
+            android:exported="false" />
         <receiver
             android:name=".travel.TravelNotesReceiver"
             android:exported="false" />

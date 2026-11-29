@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">The next buses and trains from a stop you pick</string>
+    <string name="widget_leave_description">When to walk out the door for your next ride to school or home</string>
 </resources>

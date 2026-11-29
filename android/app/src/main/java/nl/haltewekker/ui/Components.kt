@@ -157,7 +157,7 @@ fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
 
 /** One trip as a row: leave and arrival times, the lines, the changes. */
 @Composable
-fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, onClick: () -> Unit) {
+fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, busy: Pair<Boolean, String?>? = null, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (selected) DS.t.accentSoft else DS.t.surface2)
         .clickable(onClick = onClick).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,6 +173,16 @@ fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, onClick: () -> 
         val f = t.first
         Text("from ${f.fromStop}${f.platform?.let { " · platform $it" } ?: ""}${if (f.delay > 0) " · +${f.delay} min" else ""}${if (f.cancelled) " · cancelled" else ""}",
             color = if (f.cancelled || f.delay > 2) DS.t.warning else DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        // (0.10.14, iOS 0.42.18) "Often full" (your own answers), and a less busy one still in time
+        if (busy?.first == true) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(nl.haltewekker.travel.BusyBus.TAG, color = DS.t.warning, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.background(DS.t.warning.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 2.dp))
+            busy.second?.let {
+                Text(nl.haltewekker.travel.BusyBus.lessBusyWords(it), color = DS.t.accentText, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 

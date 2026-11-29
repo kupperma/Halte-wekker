@@ -177,7 +177,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     .mapNotNull { id -> trips.firstOrNull { it.id == id } }
                 val big = ordered.firstOrNull { it.id == selected } ?: ordered.firstOrNull()
                 ordered.forEach { t ->
-                    TripRow(t, now, selected = selected == t.id) { selected = if (selected == t.id) null else t.id }
+                    TripRow(t, now, selected = selected == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null)) {
+                        selected = if (selected == t.id) null else t.id
+                    }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
                     if (big?.id == t.id) FromStopFold(t, trips.filter { it.id != t.id }, d.planId) { sw ->
                         trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id

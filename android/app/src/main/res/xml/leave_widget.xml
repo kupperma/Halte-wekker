@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (0.10.14, iOS 0.42.18) Next leave: when to walk out the door for the next ride to school or home, from your Home and
+     School and the school alarm's be-there time. Its own updates (AlarmManager), so no updatePeriodMillis; no settings. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="80dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_leave"
+    android:description="@string/widget_leave_description"
+    android:widgetCategory="home_screen" />

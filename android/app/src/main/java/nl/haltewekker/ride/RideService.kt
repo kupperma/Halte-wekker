@@ -605,6 +605,12 @@ class RideService : Service() {
             if (s0.vehicleTripId != null && (s0.vehicleSource == VehicleSource.BY_GPS || s0.vehicleSource == VehicleSource.BY_TIMES) &&
                 now - s0.legStart >= 120 && nl.haltewekker.match.UsualLine.learnsFound(line, l.isTrain, l.line, l.isTrain)) learnLine(line, l.isTrain, l.departure, nl.haltewekker.match.UsualLine.CONFIRMED)
         }
+        // (0.10.14, iOS 0.42.18) off a bus after a real ride: the quiet "Was it full?" (the busy-bus warning learns from it)
+        s0.leg?.let { l ->
+            if (!l.isTrain && now - s0.legStart >= 180) try {
+                nl.haltewekker.travel.BusyStore.ask(this, s0.vehicleLine ?: l.line, l.fromStop, l.scheduledDeparture)
+            } catch (_: Exception) {}
+        }
         choice.clear(); chooseJob?.cancel(); chooseJob = null
         Notifications.cancelTag(this, Notifications.ASK_TAG, Notifications.NEWS_ID + 3)
         gpsRuns = emptyMap(); rivalAt = 0.0; departure = null
