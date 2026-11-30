@@ -450,6 +450,7 @@ struct NewHome: View {
         }
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
+        .onAppear { probeRun() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .sheet(item: $sheet) { s in
             switch s {
@@ -1300,6 +1301,32 @@ struct NewHome: View {
 
     // MARK: actions
 
+    @MainActor private static var probeDone = false
+    /// PROBE ONLY (never merged): open one screen for a simulator shot (`-probeOpen <name>`).
+    private func probeRun() {
+        guard let k = UserDefaults.standard.string(forKey: "probeOpen"), !Self.probeDone else { return }
+        Self.probeDone = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            switch k {
+            case "settings": sheet = .settings
+            case "wear": sheet = .weather
+            case "demo": sheet = .demo
+            case "year": sheet = .year
+            case "day": openDay()
+            case "week": weekOpen = true
+            case "plan": planOpen = true
+            case "friends": friends.showing = true
+            case "fastest": HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
+            case "fastestSchool": HomeActions.openPlanGo(school: true, trip: trip, planner: planner, goStore: goStore, near: near)
+            case "gofull": goStore.startDemo(near: near.position ?? CLLocation(latitude: 51.6168, longitude: 5.5440))
+            case "ride": trip.startDemo(from: near.position?.coordinate ?? CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440))
+            case "setup": SetupStore.shared.setUpAgain()
+            case "addPlace": sheet = .addPlace
+            default: break
+            }
+        }
+    }
     private func openDay() { withAnimation(DS.move) { dayOpen = true } }
 
     /// Search anywhere (0.40): a sheet over this map, the map staying as it is (the same camera; the stops found and the
