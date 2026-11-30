@@ -98,9 +98,9 @@ struct NearbyOverview: View {
     /// (0.42.26) A stop's sheet comes up to where the list's top is (no higher at first): the map's logo and Legal,
     /// just above it, stay in sight (0.42.24's half-height sheet covered them).
     static func sheetHeight(_ g: GeometryProxy, mapH: CGFloat) -> CGFloat {
+        // (a height detent leaves out the home indicator's safe area: measured to the safe area's bottom)
         let f: CGRect = g.frame(in: .global)
-        let screen: CGFloat = f.maxY + g.safeAreaInsets.bottom
-        return max(260, screen - (f.minY + mapH))
+        return max(260, f.maxY - (f.minY + mapH))
     }
 
     /// "home", "at BUas": what "sooner" is about.

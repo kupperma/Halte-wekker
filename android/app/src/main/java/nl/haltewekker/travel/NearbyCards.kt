@@ -140,11 +140,16 @@ object NearbyCards {
         var cards = 0  // only cards actually placed use a slot (not a stop off the map, a pill or none)
         for (item in items) {
             if (!bounds.contains(item.at)) { out += Placed(item.id, Kind.HIDDEN, Rect(item.at.x, item.at.y, 0.0, 0.0), null); continue }
-            val tries = mutableListOf<Triple<Kind, Double, Double>>()
-            if (cards < MAX_CARDS) tries += Triple(Kind.CARD, CARD_WIDTH, if (item.tagged) TAGGED_HEIGHT else CARD_HEIGHT)
-            tries += Triple(Kind.PILL, if (walks) COMPACT_PILL_WIDTH else PILL_WIDTH, PILL_HEIGHT)
+            // (with `walks`: clear of every walk line first, else of its own at least; never on its own)
+            data class Try(val kind: Kind, val w: Double, val h: Double, val every: Boolean)
+            val tries = mutableListOf<Try>()
+            val card = if (item.tagged) TAGGED_HEIGHT else CARD_HEIGHT
+            if (cards < MAX_CARDS) tries += Try(Kind.CARD, CARD_WIDTH, card, true)
+            if (walks && cards < MAX_CARDS) tries += Try(Kind.CARD, CARD_WIDTH, card, false)
+            tries += Try(Kind.PILL, if (walks) COMPACT_PILL_WIDTH else PILL_WIDTH, PILL_HEIGHT, true)
+            if (walks) tries += Try(Kind.PILL, COMPACT_PILL_WIDTH, PILL_HEIGHT, false)
             var done = false
-            loop@ for ((kind, w, h) in tries) {
+            loop@ for ((kind, w, h, every) in tries) {
                 val spots = if (walks) away(offsets(w, h), w, h, item.at, you) else offsets(w, h)
                 for (o in spots) {
                     val r = clamp(Rect(item.at.x + o.x, item.at.y + o.y, w, h), bounds)
@@ -153,7 +158,7 @@ object NearbyCards {
                     if (leaders.any { r.crossed(it.first, it.second) }) continue
                     if (walks) {
                         val wide = Rect(r.x - PAD, r.y - PAD, r.w + 2 * PAD, r.h + 2 * PAD)
-                        if (walkLines.any { wide.crossed(it.first, it.second) }) continue
+                        if (if (every) walkLines.any { wide.crossed(it.first, it.second) } else (you != null && wide.crossed(you, item.at))) continue
                     }
                     val near = r.nearest(item.at)
                     val dx = near.x - item.at.x; val dy = near.y - item.at.y

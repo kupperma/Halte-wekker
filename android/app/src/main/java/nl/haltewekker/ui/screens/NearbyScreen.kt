@@ -610,7 +610,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     fun ease(m: MapLibreMap, f: Nearby.Frame) {
         val b = LatLngBounds.from(f.lat + f.latDelta / 2, f.lon + f.lonDelta / 2, f.lat - f.latDelta / 2, f.lon - f.lonDelta / 2)
         // (0.10.21, iOS 0.42.26) with room for the cards by the dots at its edges
-        try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (36 * density).toInt(), (64 * density).toInt(), (36 * density).toInt(), (48 * density).toInt()), 400) } catch (_: Exception) {}
+        try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (16 * density).toInt(), (40 * density).toInt(), (16 * density).toInt(), (40 * density).toInt()), 400) } catch (_: Exception) {}
     }
     // (0.10.16) fitted when the rows change (not after you moved it by hand), once the map has its size: a frame set
     // before that was lost for good

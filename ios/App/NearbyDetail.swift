@@ -264,7 +264,9 @@ struct NearbyDetailSheet: View {
             Spacer(minLength: 4)
             if fastest { NearbyTagChip(tag: .fastest) }
             if surest { NearbyTagChip(tag: .surest) }
-            Text("arrive").font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).layoutPriority(-1)
+            if !fastest && !surest {               // (0.42.26: never "ar…" beside the tags)
+                Text("arrive").font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).fixedSize()
+            }
             if let d = Nearby.dayWord(t.end, now: Date(), calendar: Calendar.current) {
                 Text(d).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1)
             }

@@ -272,7 +272,7 @@ class NearbyCardsTest {
                 assertTrue("$name ${p.id} leader", p.leader != null)
                 assertTrue("$name ${p.id} inside", p.rect.x >= room.x - 1e-9 && p.rect.maxX <= room.maxX + 1e-9 && p.rect.y >= room.y - 1e-9 && p.rect.maxY <= room.maxY + 1e-9)
                 for (cr in credits) assertFalse("$name ${p.id} on the credits", p.rect.touches(cr, 0.0))
-                for (i in items) assertFalse("$name ${p.id} on the walk line to ${i.id}", p.rect.crossed(you, i.at))
+                items.first { it.id == p.id }.let { i -> assertFalse("$name ${p.id} on its own walk line", p.rect.crossed(you, i.at)) }
             }
             for (id in o["away"]!!.jsonArray.map { it.jsonPrimitive.content }) {
                 val p = got.first { it.id == id }; val i = items.first { it.id == id }

@@ -194,8 +194,8 @@ enum NearbyCards {
     /// and it's in the list. A spot not right by its dot gets a leader line, at most `maxLeader` long, through no
     /// other card or pill; and no card goes over a leader line drawn before.
     /// (0.42.16) Nor on `avoid`: the map's credits (Apple's logo and Legal), which must stay readable.
-    /// (0.42.26) `walks`: the walk lines from `you` to each stop are kept clear too, so a card never covers its own
-    /// walk line or another's; each card is tried on the side of its dot away from you first (its walk line comes
+    /// (0.42.26) `walks`: the walk lines from `you` to each stop are kept clear too (every one when it can, else
+    /// another's may pass under it), so a card never covers its own walk line; each card is tried on the side of its dot away from you first (its walk line comes
     /// from you); `bounds` keeps them `edgeMargin` off the edges (`room`), and a card that fits nowhere folds to a pill
     /// (its line and arrival, `compactPillWidth` wide); every card or pill gets a short leader line to its dot.
     static func layout(_ items: [Item], bounds: Rect, you: Point?, dots: [Point] = [], avoid: [Rect] = [],
@@ -217,11 +217,15 @@ enum NearbyCards {
                 out.append(Placed(id: item.id, kind: .hidden, rect: Rect(x: item.at.x, y: item.at.y, w: 0, h: 0), leader: nil))
                 continue
             }
-            var tries: [(Kind, Double, Double)] = []
-            if cards < maxCards { tries.append((.card, cardWidth, item.tagged ? taggedHeight : cardHeight)) }
-            tries.append((.pill, walks ? compactPillWidth : pillWidth, pillHeight))
+            // (with `walks`: clear of every walk line first, else of its own at least; never on its own)
+            var tries: [(Kind, Double, Double, Bool)] = []
+            let card: Double = item.tagged ? taggedHeight : cardHeight
+            if cards < maxCards { tries.append((.card, cardWidth, card, true)) }
+            if walks && cards < maxCards { tries.append((.card, cardWidth, card, false)) }
+            tries.append((.pill, walks ? compactPillWidth : pillWidth, pillHeight, true))
+            if walks { tries.append((.pill, compactPillWidth, pillHeight, false)) }
             var done = false
-            for (kind, w, h) in tries where !done {
+            for (kind, w, h, every) in tries where !done {
                 let spots: [Point] = walks ? away(offsets(w: w, h: h), w: w, h: h, dot: item.at, from: you) : offsets(w: w, h: h)
                 for o in spots {
                     let r: Rect = clamp(Rect(x: item.at.x + o.x, y: item.at.y + o.y, w: w, h: h), in: bounds)
@@ -230,7 +234,7 @@ enum NearbyCards {
                     if leaders.contains(where: { r.crossed($0.0, $0.1) }) { continue }
                     if walks {
                         let wide = Rect(x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad)
-                        if walkLines.contains(where: { wide.crossed($0.0, $0.1) }) { continue }
+                        if every ? walkLines.contains(where: { wide.crossed($0.0, $0.1) }) : you.map({ wide.crossed($0, item.at) }) ?? false { continue }
                     }
                     let near: Point = r.nearest(item.at)
                     let dx: Double = near.x - item.at.x, dy: Double = near.y - item.at.y

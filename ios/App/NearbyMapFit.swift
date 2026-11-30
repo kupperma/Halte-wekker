@@ -141,7 +141,7 @@ enum NearbyMapFit {
     }
 
     /// The cards' room around the dots on the nearby map: under the top bar, above the credits, off the sides.
-    static let cardInsets = Insets(top: 96, left: 36, bottom: 56, right: 36)
+    static let cardInsets = Insets(top: 56, left: 16, bottom: 40, right: 16)
 
     /// `f` grown so what it framed fits in a map `width` x `height` less `insets`, its middle in the middle of what's
     /// left (so the cards by the dots at its edges fit too). Unchanged when the insets leave less than a third.
