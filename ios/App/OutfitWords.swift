@@ -21,25 +21,43 @@ enum OutfitWords {
 
     // MARK: what to wear
 
-    /// "Coat and a sweater": the grade's clothes, short, as the start of the one line.
-    static func wear(grade: Int) -> String {
+    /// The grade's layers, bottom to top: the chips, and what the one line lists (0.42.26: one list for both, so the
+    /// line never names what the chips don't).
+    static func pieces(grade: Int) -> [String] {
         switch grade {
-        case ...1: return "Winter coat, warm sweater, scarf, gloves and hat"
-        case 2: return "Coat and a sweater"
-        case 3: return "Sweater or a light jacket"
-        case 4: return "T-shirt, a thin layer for the evening"
-        default: return "T-shirt and shorts, sunglasses and water"
+        case ...1: return ["Shirt", "Sweater", "Winter coat", "Scarf, gloves, hat"]
+        case 2: return ["Shirt", "Sweater", "Coat"]
+        case 3: return ["Shirt", "Sweater or light jacket"]
+        case 4: return ["T-shirt"]
+        default: return ["T-shirt, shorts"]
         }
     }
 
-    /// "a coat and a sweater": the same, to say after "Wear".
+    /// The things the pieces name, one by one: "Scarf, gloves, hat" is three.
+    static func items(_ pieces: [String]) -> [String] {
+        pieces.flatMap { $0.components(separatedBy: ", ") }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// The pieces as a sentence: "Shirt, sweater, winter coat, scarf, gloves and hat".
+    static func sentence(_ pieces: [String]) -> String {
+        let all: [String] = items(pieces).enumerated().map { i, w in
+            i == 0 || w.hasPrefix("T-") ? w : w.prefix(1).lowercased() + w.dropFirst()
+        }
+        guard let last = all.last else { return "" }
+        return all.count == 1 ? last : all.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// "Shirt, sweater and coat": the grade's clothes, as the start of the one line (the chips, word for word).
+    static func wear(grade: Int) -> String { sentence(pieces(grade: grade)) }
+
+    /// "a shirt, a sweater and a coat": the same, to say after "Wear".
     static func wearSpoken(grade: Int) -> String {
         switch grade {
-        case ...1: return "a winter coat, a warm sweater, a scarf, gloves and a hat"
-        case 2: return "a coat and a sweater"
-        case 3: return "a sweater or a light jacket"
-        case 4: return "a T-shirt, with a thin layer for the evening"
-        default: return "a T-shirt and shorts, with sunglasses and water"
+        case ...1: return "a shirt, a sweater, a winter coat, a scarf, gloves and a hat"
+        case 2: return "a shirt, a sweater and a coat"
+        case 3: return "a shirt and a sweater or a light jacket"
+        case 4: return "a T-shirt"
+        default: return "a T-shirt and shorts"
         }
     }
 
@@ -65,7 +83,7 @@ enum OutfitWords {
         return out
     }
 
-    /// The one line under the temperature: "Coat and a sweater · raincoat, rain from 16:00" (`raincoat`: the plan's
+    /// The one line under the temperature: "Shirt, sweater and coat · raincoat, rain from 16:00" (`raincoat`: the plan's
     /// advice, `OutfitPlan.raincoat`; `rain`: the words from `rain(_:start:end:clock:)`).
     static func line(grade: Int, raincoat: Bool, rain: String?) -> String {
         wear(grade: grade) + (raincoat ? " · raincoat" + (rain.map { ", \($0)" } ?? "") : "")
@@ -113,9 +131,9 @@ enum OutfitWords {
         return "\(warmer ? "Drop" : "Add") \(n == 1 ? "a layer" : "\(n) layers")"
     }
 
-    /// Under it: "In BUas · mild, feels 12°".
-    static func changeDetail(place: String, gradeName: String, feels: Int) -> String {
-        "In \(place) · \(gradeName.prefix(1).lowercased() + gradeName.dropFirst()), feels \(feels)°"
+    /// Under it, with why: "In BUas · mild, feels 12° (was 8° at 08:00)".
+    static func changeDetail(place: String, gradeName: String, feels: Int, was: Int, wasAt: String) -> String {
+        "In \(place) · \(gradeName.prefix(1).lowercased() + gradeName.dropFirst()), feels \(feels)° (was \(was)° at \(wasAt))"
     }
 
     /// A wet stretch: "Rain until 18:00 · 70%".

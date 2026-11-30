@@ -13,6 +13,11 @@ struct OutfitSheetNew: View {
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 28
     @ScaledMetric(relativeTo: .footnote) private var hourWidth: CGFloat = 48
+    /// (0.42.26) Which ride's outfit: the next one first (tonight's), then tomorrow's.
+    @State private var pick = 0
+
+    /// No rain: an umbrella, crossed out where the phone has that symbol.
+    static let dryIcon: String = UIImage(systemName: "umbrella.slash") != nil ? "umbrella.slash" : "umbrella"
 
     /// Rain, as text or an icon (5.3:1 on the light card, 8:1 on the dark one).
     static let rainBlue = DS.dynamic(0x2F6DB5, 0x82B4F0)
@@ -21,7 +26,8 @@ struct OutfitSheetNew: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.s12) {
-                    if let p = store.plan, let s = p.start {
+                    if let p = shown, let s = p.start {
+                        if store.plans.count > 1 { dayPicker }
                         top(p, s)
                         outfit(p, s)
                         day(p, s)
@@ -55,6 +61,27 @@ struct OutfitSheetNew: View {
         .task { await store.refresh() }
     }
 
+    // MARK: which ride
+
+    /// The plan shown: the picked tab's (the next ride's until you pick another).
+    private var shown: OutfitPlan? {
+        let all: [OutfitPlan] = store.plans
+        return all.indices.contains(pick) ? all[pick] : all.first
+    }
+
+    /// Tonight | Tomorrow, when there's a ride still today and one tomorrow.
+    private var dayPicker: some View {
+        let all: [OutfitPlan] = store.plans
+        return Picker("Day", selection: $pick.animation(.easeInOut(duration: 0.2))) {
+            ForEach(Array(all.enumerated()), id: \.offset) { i, p in
+                Text(p.tab).tag(i)
+            }
+        }
+        .pickerStyle(.segmented)
+        .frame(minHeight: DS.hit)
+        .accessibilityLabel("Which ride")
+    }
+
     // MARK: the top: the temperature and one line
 
     /// The rain in a few words ("rain from 16:00"), from the hour you set off to the end of the day.
@@ -67,11 +94,13 @@ struct OutfitSheetNew: View {
     private func top(_ p: OutfitPlan, _ s: OutfitPlan.Hour) -> some View {
         let t = Int(s.w.temp.rounded()), f = Int(s.w.feels.rounded())
         let rain = rainWords(p, s)
-        let from = p.here == "where you are" ? "" : p.here + " "
         return VStack(alignment: .leading, spacing: DS.s8) {
-            Text((p.tomorrow ? "Tomorrow" : "Today") + " · leaving \(from)at \(Fmt.hhmm(p.leave))")
-                .font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.title).font(DS.headline).foregroundStyle(DS.text).accessibilityAddTraits(.isHeader)
+                Text(p.lead).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: DS.s4) {
                 HStack(alignment: .center, spacing: DS.s12) {
                     Text("\(t)°").font(DS.hero(min(big, 96))).monospacedDigit().foregroundStyle(DS.text)
@@ -153,19 +182,23 @@ struct OutfitSheetNew: View {
 
     private func moments(_ p: OutfitPlan) -> [Moment] {
         var all: [Moment] = []
+        let long: Bool = p.hours.count >= 6
+        let whole: String = long ? "All day" : "All along"
         if p.changes.isEmpty {
-            all.append(Moment(time: "All day", icon: "equal", tint: DS.secondary, title: "No layers to drop or add",
-                              detail: "The same all day", at: nil))
+            all.append(Moment(time: whole, icon: "equal", tint: DS.secondary, title: "No layers to drop or add",
+                              detail: long ? "The same all day" : "The same all the way", at: nil))
         }
         if p.rain.isEmpty {
-            all.append(Moment(time: "All day", icon: "sun.max.fill", tint: DS.accentText, title: "No rain expected",
+            // (0.42.26) a dry, neutral mark: a sun on a cloudy day said the wrong thing
+            all.append(Moment(time: whole, icon: Self.dryIcon, tint: DS.secondary, title: "No rain expected",
                               detail: "Leave the raincoat at home", at: nil))
         }
         var timed: [Moment] = p.changes.map { c in
             let warmer = c.to > c.from
             return Moment(time: Fmt.hhmm(c.at), icon: warmer ? "arrow.down" : "arrow.up", tint: DS.accentText,
                           title: OutfitWords.change(fromLayers: c.from.layers, toLayers: c.to.layers, warmer: warmer),
-                          detail: OutfitWords.changeDetail(place: c.place, gradeName: c.to.name, feels: Int(c.feels.rounded())), at: c.at)
+                          detail: OutfitWords.changeDetail(place: c.place, gradeName: c.to.name, feels: Int(c.feels.rounded()),
+                                                           was: Int(c.was.rounded()), wasAt: Fmt.hhmm(c.wasAt)), at: c.at)
         }
         timed += p.rain.map { r in
             Moment(time: Fmt.hhmm(r.from), icon: "umbrella.fill", tint: Self.rainBlue,
@@ -178,7 +211,7 @@ struct OutfitSheetNew: View {
     private func day(_ p: OutfitPlan, _ s: OutfitPlan.Hour) -> some View {
         let items = moments(p)
         return VStack(alignment: .leading, spacing: DS.s12) {
-            DSHeader(title: "During the day")
+            DSHeader(title: p.hours.count >= 6 ? "During the day" : "On the way")
             VStack(alignment: .leading, spacing: DS.s12) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, m in
                     moment(m, last: i == items.count - 1)
