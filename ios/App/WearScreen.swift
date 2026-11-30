@@ -9,6 +9,8 @@ struct WearScreen: View {
     /// A probe's made-up rides instead of the store's.
     var fixed: [WearShown]? = nil
     var planRide: (() -> Void)? = nil
+    /// With `fixed`: the ride it opens on.
+    var startAt = 0
     @Environment(\.dismiss) private var dismiss
     @State private var fixedPick = 0
 
@@ -40,6 +42,7 @@ struct WearScreen: View {
         }
         .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .onAppear { fixedPick = startAt }
         .task { if fixed == nil { await store.refresh() } }
     }
 
