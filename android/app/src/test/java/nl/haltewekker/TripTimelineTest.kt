@@ -109,7 +109,7 @@ class TripTimelineTest {
         assertEquals(listOf("41 min"), r.map { it.text }); assertEquals("158", placed[r[0].index].part.line)
     }
 
-    // (0.10.22, iOS 0.42.27)
+    // (0.10.22, iOS 0.43.1)
     @Test fun fromStop_andCompact() {
         val legs = listOf(leg("305", 24.0, 27.0, "Oprit", 24), leg("IC", 35.0, 80.0, "Den Bosch", 3, train = true), leg("4", 88.0, 96.0, "Breda", 2))
         val f = T.fromStop(legs, 17, 2)!!

@@ -29,7 +29,7 @@ struct NearbyOverview: View {
     @State private var fitKey: String?
     @State private var heals: Int = 0
     @State private var settleTask: Task<Void, Never>?
-    /// (0.42.27) The map's size above its bottom 24 (what MapKit frames), for the cards' room when it's fitted.
+    /// (0.43.1) The map's size above its bottom 24 (what MapKit frames), for the cards' room when it's fitted.
     @State private var mapSize: CGSize = .zero
     /// Show Fastest trip's own cards.
     let onClose: () -> Void
@@ -95,7 +95,7 @@ struct NearbyOverview: View {
         .onDisappear { store.stop(); line.stopFollowing() }
     }
 
-    /// (0.42.27) A stop's sheet comes up to where the list's top is (no higher at first): the map's logo and Legal,
+    /// (0.43.1) A stop's sheet comes up to where the list's top is (no higher at first): the map's logo and Legal,
     /// just above it, stay in sight (0.42.24's half-height sheet covered them).
     static func sheetHeight(_ g: GeometryProxy, mapH: CGFloat) -> CGFloat {
         // (a height detent leaves out the home indicator's safe area: measured to the safe area's bottom)
@@ -283,7 +283,7 @@ struct NearbyOverview: View {
     }
 
     /// The map's part the cards may use: under the top bar, above the list's round corners, off the edges.
-    /// (0.42.27) `NearbyCards.room`: 12 in from the edges, under the top bar, 12 above the list's top.
+    /// (0.43.1) `NearbyCards.room`: 12 in from the edges, under the top bar, 12 above the list's top.
     private func cardBounds(width: CGFloat, height: CGFloat) -> NearbyCards.Rect {
         NearbyCards.room(width: Double(width), height: Double(height), top: 4 + Double(DS.hit), bottom: Double(height) - 24)
     }
@@ -371,7 +371,7 @@ struct NearbyOverview: View {
     private func cardButton(_ p: NearbyCards.Placed, _ o: Nearby.Option) -> some View {
         let name: String = store.way(o.id).map { Fmt.stop($0.group.name) } ?? ""
         let badge: NearbyCards.Badge = store.badges[o.id] ?? NearbyCards.Badge()
-        // (0.42.27) the same lines as its row: the way's own first, "+1" for the others ("158 +1" by "158 157")
+        // (0.43.1) the same lines as its row: the way's own first, "+1" for the others ("158 +1" by "158 157")
         let set: (shown: [(String, Bool)], more: Int) = cardLines(o.id)
         let lines: [(String, Bool)] = set.shown
         let day: String? = Nearby.dayWord(o.arrival, now: Date(), calendar: Calendar.current)
@@ -394,7 +394,7 @@ struct NearbyOverview: View {
         .accessibilityLabel(spoken(o, name: name))
     }
 
-    /// (0.42.27) A row's lines (each departure's first ride, as the row shows them), as labels with train or not.
+    /// (0.43.1) A row's lines (each departure's first ride, as the row shows them), as labels with train or not.
     private func rowLines(_ id: String) -> [Ride] {
         var seen = Set<String>()
         return store.departures(id).map(\.first).filter { seen.insert($0.line).inserted }
@@ -410,14 +410,14 @@ struct NearbyOverview: View {
         return (shown, set.more)
     }
 
-    /// (0.42.27) "+84 min": how much later than the fastest a way gets you there (nil for the fastest itself).
+    /// (0.43.1) "+84 min": how much later than the fastest a way gets you there (nil for the fastest itself).
     private func behindWords(_ o: Nearby.Option) -> String? {
         guard store.badges[o.id]?.fastest != true,
               let f = store.options.first(where: { store.badges[$0.id]?.fastest == true }) else { return nil }
         return NearbyCards.behindWords(NearbyCards.behind(o.arrival, fastest: f.arrival))
     }
 
-    /// (0.42.27) Under Fastest: "home 1 h 24 min sooner" than the next way.
+    /// (0.43.1) Under Fastest: "home 1 h 24 min sooner" than the next way.
     private var soonerLine: (id: String, text: String)? {
         guard let l = NearbyCards.lead(store.options, badges: store.badges),
               let t = NearbyCards.soonerWords(l.minutes, dest: destPhrase) else { return nil }
@@ -472,7 +472,7 @@ struct NearbyOverview: View {
         case .force: break
         }
         guard let f0 = NearbyMapFit.frame(you: you, markers: ms, others: others, radius: store.radius) else { return }
-        // (0.42.27) with room for the cards by the dots at its edges
+        // (0.43.1) with room for the cards by the dots at its edges
         let f: Nearby.Frame = NearbyMapFit.padded(f0, width: Double(mapSize.width), height: Double(mapSize.height), insets: NearbyMapFit.cardInsets)
         if key != fitKey { heals = 0 }
         fitKey = key
@@ -545,7 +545,7 @@ struct NearbyOverview: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    /// (0.42.27) Where it's going, plain to see and one tap to switch: Home ⇄ school (and the other place, when it's
+    /// (0.43.1) Where it's going, plain to see and one tap to switch: Home ⇄ school (and the other place, when it's
     /// somewhere else).
     private var goalSwitch: some View {
         let home: Place = .home, school: Place = .school
@@ -657,7 +657,7 @@ struct NearbyOverview: View {
                 HStack(spacing: 6) {
                     Text(name).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(1).minimumScaleFactor(0.8)
                     ForEach(tg, id: \.self) { NearbyTagChip(tag: $0) }
-                    // (0.42.27) "+84 min" (later than the fastest) instead of a bare "later"
+                    // (0.43.1) "+84 min" (later than the fastest) instead of a bare "later"
                     if let b = behind {
                         Text(b).font(DS.caption).monospacedDigit().foregroundStyle(DS.secondary).lineLimit(1).fixedSize()
                             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -768,7 +768,7 @@ struct NearbyTagChip: View {
 /// the walk words give way first (cut off), the time and the % never.
 struct NearbyMiniCard: View {
     let lines: [(String, Bool)]
-    /// (0.42.27) Its row's other lines: "+1".
+    /// (0.43.1) Its row's other lines: "+1".
     var more: Int = 0
     let leave: String
     let arrive: String
@@ -777,7 +777,7 @@ struct NearbyMiniCard: View {
     let ranked: Bool
     /// (0.42.18) Its bus is often full then: OFTEN FULL in the tags row (FULL when all three wouldn't fit).
     var oftenFull = false
-    /// (0.42.27) "+84 min": how much later than the fastest it gets you there, in the tags row.
+    /// (0.43.1) "+84 min": how much later than the fastest it gets you there, in the tags row.
     var behind: String? = nil
 
     var body: some View {
@@ -859,7 +859,7 @@ struct NearbyMiniTag: View {
     }
 }
 
-/// A stop's card folded to its line and arrival ("158 19:47") where there's no room for the card (0.42.27: never a card
+/// A stop's card folded to its line and arrival ("158 19:47") where there's no room for the card (0.43.1: never a card
 /// jammed against the edge).
 struct NearbyMiniPill: View {
     var line: (String, Bool)? = nil
@@ -896,13 +896,13 @@ struct NearbyCardLines: View {
     var body: some View {
         Canvas { ctx, _ in
             if let y = you {
-                // (0.42.27) one walk line to each place on the screen (two rows at one spot: one line)
+                // (0.43.1) one walk line to each place on the screen (two rows at one spot: one line)
                 var drawnTo = Set<String>()
                 for i in items where drawnTo.insert("\(Int(i.at.x.rounded())),\(Int(i.at.y.rounded()))").inserted { walk(ctx, from: y, to: i) }
             }
             for p in placed {
                 guard let l = p.leader, let i = items.first(where: { $0.id == p.id }) else { continue }
-                // (0.42.27) short, from the card's nearest point to the edge of its dot (never over the dot)
+                // (0.43.1) short, from the card's nearest point to the edge of its dot (never over the dot)
                 let dx: Double = i.at.x - l.x, dy: Double = i.at.y - l.y
                 let d: Double = (dx * dx + dy * dy).squareRoot()
                 guard d > NearbyCards.dotRadius + 1 else { continue }

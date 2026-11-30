@@ -114,7 +114,7 @@ enum TripTimeline {
         let part: Part
         let x: Double
         let width: Double
-        /// (0.42.27) Drawn shorter than its time (a long walk or wait, `compact`): a "≈" break in it.
+        /// (0.43.1) Drawn shorter than its time (a long walk or wait, `compact`): a "≈" break in it.
         var broken = false
     }
     static let minWidth = 0.01
@@ -287,7 +287,7 @@ enum TripTimeline {
         }
         return out
     }
-    // MARK: (0.42.27) one walk per stop, and rows you can read
+    // MARK: (0.43.1) one walk per stop, and rows you can read
 
     /// The legs with the stop's one walk (WalkPlan's, the same as its card, its header and Go) before the first ride,
     /// and when you leave: the first departure less that walk and its spare. 0.42.24 took each trip's own start (a

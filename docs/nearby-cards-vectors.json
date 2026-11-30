@@ -850,7 +850,7 @@
     }
   ],
   "walksLayout" : {
-    "_" : "0.42.27 (Android 0.10.22): layout(walks: true) inside room(width, height, top, bottom) with the credits avoided. Every card or pill: inside the room, clear of every walk line (you to each stop) by pad, of you, of every dot and of the credits; a card never clamped; every one shown has a leader. 'away': its card's centre is further from you than its dot. 'kinds': the kind of each, in order.",
+    "_" : "0.43.1 (Android 0.10.22): layout(walks: true) inside room(width, height, top, bottom) with the credits avoided. Every card or pill: inside the room, clear of every walk line (you to each stop) by pad, of you, of every dot and of the credits; a card never clamped; every one shown has a leader. 'away': its card's centre is further from you than its dot. 'kinds': the kind of each, in order.",
     "room" : {
       "width" : 390,
       "height" : 389,
@@ -1018,7 +1018,7 @@
     ]
   },
   "why" : {
-    "_" : "0.42.27: behind(arrival, fastest) in whole minutes; behindWords; spanWords; soonerWords(minutes, dest); cardLines(first, all).",
+    "_" : "0.43.1: behind(arrival, fastest) in whole minutes; behindWords; spanWords; soonerWords(minutes, dest); cardLines(first, all).",
     "behind" : [
       {
         "fastest" : 0,

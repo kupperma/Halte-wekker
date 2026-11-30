@@ -282,7 +282,7 @@ final class NearbyCardsTests: XCTestCase {
                        "Estimated from the time of day only (around 13:00 on weekdays, daytime): no live times of the 305 yet.")
     }
 
-    // MARK: (0.42.27) off the walk lines, 12 in from the edges, and why the fastest is
+    // MARK: (0.43.1) off the walk lines, 12 in from the edges, and why the fastest is
 
     private func walksCases() throws -> [String: Any] { try XCTUnwrap(v["walksLayout"] as? [String: Any]) }
 

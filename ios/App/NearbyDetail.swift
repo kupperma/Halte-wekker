@@ -11,7 +11,7 @@ struct NearbyDetailSheet: View {
     @ObservedObject var line: NearbyLineModel
     let stopId: String
     let destWord: String
-    /// (0.42.27) "home", "at BUas": what "sooner" is about.
+    /// (0.43.1) "home", "at BUas": what "sooner" is about.
     var destPhrase: String = "there"
     /// The departure was made your trip: show Fastest trip's own cards.
     let onChosen: () -> Void
@@ -140,7 +140,7 @@ struct NearbyDetailSheet: View {
         }
     }
 
-    /// (0.42.27) Why the fastest is the fastest, for "where this comes from": this stop's lead over the next way, or
+    /// (0.43.1) Why the fastest is the fastest, for "where this comes from": this stop's lead over the next way, or
     /// the fastest stop's over this one.
     private var whyFastest: String? {
         let opts: [Nearby.Option] = store.options
@@ -264,7 +264,7 @@ struct NearbyDetailSheet: View {
             Spacer(minLength: 4)
             if fastest { NearbyTagChip(tag: .fastest) }
             if surest { NearbyTagChip(tag: .surest) }
-            if !fastest && !surest {               // (0.42.27: never "ar…" beside the tags)
+            if !fastest && !surest {               // (0.43.1: never "ar…" beside the tags)
                 Text("arrive").font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).fixedSize()
             }
             if let d = Nearby.dayWord(t.end, now: Date(), calendar: Calendar.current) {
@@ -383,7 +383,7 @@ struct NearbyDetailSheet: View {
     @ViewBuilder private var goButton: some View {
         if let t = chosen, let w = store.way(stopId) {
             let walk: NearbyStore.Walk = store.walk(w.group)
-            let leaveAt: Date = store.leaveAt(t, at: stopId)        // (0.42.27) the stop's one walk, as the card says
+            let leaveAt: Date = store.leaveAt(t, at: stopId)        // (0.43.1) the stop's one walk, as the card says
             VStack(spacing: 6) {
                 if failed {
                     Text("Couldn’t make that one your trip just now. Try again in a moment.")
@@ -439,7 +439,7 @@ struct NearbyAxisText: View {
     }
 }
 
-/// One departure's whole trip (0.42.27): when you leave and when you're there at its ends; every part in order across
+/// One departure's whole trip (0.43.1): when you leave and when you're there at its ends; every part in order across
 /// the row (`TripTimeline.compact`: a long walk or wait drawn short with "≈", every ride wide enough for its get-on dot
 /// and minutes), the walk one dashed line, a wait a thin one, each ride in its line's colour (bright when live) with a
 /// get-on dot; the minutes of each walk and wait on a chip on the gap (never on the dashes), or under the bar when

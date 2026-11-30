@@ -186,17 +186,43 @@ enum TripTaker {
 struct SendTripButton: View {
     let make: () -> TripCard?
     var full = true
+    var title = "Send to a friend"
     @ObservedObject private var store = FriendStore.shared
     @State private var card: TripCard?
+    @State private var asking = false
+    @State private var link: SharedLink?
+
+    /// (0.43) A link anyone can open, for friends without the app (trip.html shows the trip).
+    struct SharedLink: Identifiable {
+        let url: URL
+        let text: String
+        var id: String { url.absoluteString }
+    }
 
     var body: some View {
-        if store.hasFriends {
-            DSQuietButton(title: "Send to a friend", icon: "paperplane", full: full) { card = make() }
-                .accessibilityHint("Sends this trip to a friend or a group, as a card they can take")
-                .sheet(item: Binding(get: { card.map(IdentifiedCard.init) }, set: { card = $0?.card })) { c in
-                    SendTripSheet(card: c.card)
-                }
+        DSQuietButton(title: title, icon: "paperplane", full: full) {
+            if store.hasFriends { asking = true } else { shareLink() }
         }
+        .accessibilityHint(store.hasFriends ? "Sends this trip to a friend on Haltewekker, or as a link for anyone"
+                                            : "Shares this trip as a link anyone can open")
+        .confirmationDialog("Send this trip", isPresented: $asking, titleVisibility: .visible) {
+            Button("To a friend on Haltewekker") { card = make() }
+            Button("As a link, for anyone") { shareLink() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A link opens in any browser, so friends without the app see what you’re planning.")
+        }
+        .sheet(item: Binding(get: { card.map(IdentifiedCard.init) }, set: { card = $0?.card })) { c in
+            SendTripSheet(card: c.card)
+        }
+        .sheet(item: $link) { l in
+            ActivitySheet(items: [l.text, l.url]).presentationDetents([.medium, .large]).ignoresSafeArea()
+        }
+    }
+
+    private func shareLink() {
+        guard let c = make(), let url = TripLink.url(c, who: store.book?.myName) else { return }
+        link = SharedLink(url: url, text: TripLink.message(c, now: Date()))
     }
 }
 

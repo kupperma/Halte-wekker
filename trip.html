@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>A trip, from Haltewekker</title>
+<style>
+  /* A trip sent from Haltewekker as a link (0.43), for friends without the app. The trip is in the part after "#",
+     which the browser never sends to the server. Everything is drawn with textContent: nothing from the link is
+     ever read as HTML. */
+  :root {
+    --page: #F1F3F5; --surface: #FFFFFF; --surface3: #F1F3F5; --text: #14171A; --secondary: #5B636B;
+    --divider: #E1E4E8; --accent: #0F7A55; --accent-text: #0F7A55; --accent-soft: #E3F3EC; --accent-soft-text: #0A5C40;
+    --bus: #C2410C; --train: #3B3FC4; --warn: #B42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #111417; --surface: #1C1F23; --surface3: #2C3137; --text: #ECEEF0; --secondary: #A3ABB3;
+      --divider: #33383E; --accent-text: #3DD68C; --accent-soft: #163A2C; --accent-soft-text: #8FE0BB; --warn: #FF8A7A;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 440px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+  .kicker { font-size: 13px; font-weight: 600; color: var(--accent-text); margin: 0; }
+  h1 { font-size: 28px; line-height: 1.15; margin: 2px 0 0; letter-spacing: -0.01em; }
+  .note { margin: 0; color: var(--secondary); font-size: 15px; }
+  .card { background: var(--surface); border-radius: 22px; padding: 18px; box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+  .label { font-size: 13px; color: var(--secondary); font-weight: 600; }
+  .hero { display: flex; align-items: baseline; gap: 12px; margin-top: 2px; }
+  .big { font-size: 56px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .where { color: var(--secondary); font-size: 15px; margin-top: 4px; }
+  hr { border: 0; height: 1px; background: var(--divider); margin: 14px 0 10px; }
+  .stats { display: flex; justify-content: space-between; gap: 8px; }
+  .stat .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .v.accent { color: var(--accent-text); }
+  .pill { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 24px; padding: 0 7px;
+          border-radius: 6px; font-size: 13px; font-weight: 700; color: #fff; background: var(--bus); white-space: nowrap; }
+  .pill.train { background: var(--train); }
+  .strip { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+  .strip .seg { flex: 1; height: 3px; border-radius: 2px; background: var(--divider); min-width: 8px; }
+  .strip .dots { flex: 1; height: 3px; min-width: 8px; background: repeating-linear-gradient(90deg, var(--divider) 0 3px, transparent 3px 8px); }
+  .strip .end { font-size: 13px; font-weight: 700; color: var(--accent-text); white-space: nowrap; }
+  .legs { display: flex; flex-direction: column; gap: 8px; }
+  .leg { background: var(--surface); border-radius: 16px; padding: 12px 14px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 10px; }
+  .leg .t { font-weight: 700; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .leg .top { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .leg .sub { grid-column: 2; font-size: 13px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .leg.change { background: transparent; padding: 0 14px; }
+  .leg.change .sub { color: var(--secondary); }
+  .banner { border-radius: 14px; padding: 10px 14px; font-size: 14px; background: var(--surface3); color: var(--secondary); }
+  .foot { font-size: 12px; color: var(--secondary); text-align: center; margin-top: 4px; }
+  .foot a { color: var(--accent-text); }
+  .empty { text-align: center; padding: 48px 8px; color: var(--secondary); }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<noscript><p class="empty">Turn on JavaScript to see this trip.</p></noscript>
+<script>
+(function () {
+  "use strict";
+  var app = document.getElementById("app");
+  var TZ = "Europe/Amsterdam";
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function str(x, max) { return typeof x === "string" ? x.slice(0, max || 120) : null; }
+  function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
+
+  function decode(hash) {
+    try {
+      var s = hash.replace(/^#/, "").replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      var bin = atob(s), text;
+      if (typeof TextDecoder !== "undefined") {
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        text = new TextDecoder("utf-8").decode(bytes);
+      } else {
+        text = decodeURIComponent(escape(bin));
+      }
+      var b = JSON.parse(text);
+      if (!b || !Array.isArray(b.r) || !b.r.length || b.r.length > 8) return null;
+      var rides = [];
+      for (var j = 0; j < b.r.length; j++) {
+        var r = b.r[j], d = num(r && r.d), a = num(r && r.a);
+        if (d == null || a == null || a < d) return null;
+        rides.push({ m: str(r.m, 12) || "bus", l: str(r.l, 12) || "", n: str(r.n, 12), f: str(r.f) || "", t: str(r.t) || "",
+                     h: str(r.h), p: str(r.p, 8), w: num(r.w), d: new Date(d * 1000), a: new Date(a * 1000) });
+      }
+      return { rides: rides, to: str(b.to) || "", from: str(b.from), note: str(b.note, 200), who: str(b.who, 40),
+               end: num(b.end) != null ? new Date(b.end * 1000) : rides[rides.length - 1].a,
+               by: num(b.by) != null ? new Date(b.by * 1000) : null };
+    } catch (e) { return null; }
+  }
+
+  var hhmmF = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  var dayKeyF = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  var weekdayF = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long" });
+  var longF = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" });
+  function hhmm(d) { return hhmmF.format(d); }
+  function dayWord(d) {
+    var a = Date.parse(dayKeyF.format(d)), b = Date.parse(dayKeyF.format(new Date()));
+    var n = Math.round((a - b) / 86400000);
+    if (n === 0) return "Today";
+    if (n === 1) return "Tomorrow";
+    if (n === -1) return "Yesterday";
+    if (n > 1 && n < 7) return weekdayF.format(d);
+    return longF.format(d);
+  }
+  function mins(a, b) { return Math.max(0, Math.round((b - a) / 60000)); }
+  function duration(m) { return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : ""); }
+  function isTrain(r) { return r.m === "train"; }
+  function pill(r) { var p = el("span", "pill" + (isTrain(r) ? " train" : ""), r.l || (isTrain(r) ? "Train" : "Bus")); return p; }
+
+  var trip = decode(location.hash);
+  if (!trip) {
+    app.appendChild(el("p", "empty", "This trip link is incomplete. Ask whoever sent it to send it again."));
+    return;
+  }
+
+  var rides = trip.rides, first = rides[0], last = rides[rides.length - 1];
+  var shared = rides.filter(isTrain)[0] || first;
+  var who = trip.who;
+
+  document.title = (who ? who + "’s trip" : "A trip") + " to " + trip.to;
+
+  var head = el("div");
+  head.appendChild(el("p", "kicker", dayWord(first.d) + (trip.by ? " · there by " + hhmm(trip.by) : "")));
+  head.appendChild(el("h1", null, (who ? who + " is going to " : "Going to ") + trip.to));
+  if (trip.note) head.appendChild(el("p", "note", "“" + trip.note + "”"));
+  else head.appendChild(el("p", "note", "Take the " + (isTrain(shared) ? shared.l : "bus " + shared.l) + " at " + hhmm(shared.d) + (who ? " with " + who : "") + "?"));
+  app.appendChild(head);
+
+  if (trip.end < new Date()) app.appendChild(el("div", "banner", "This trip is over."));
+
+  var card = el("section", "card");
+  card.setAttribute("aria-label", "The trip at a glance");
+  card.appendChild(el("div", "label", "First up"));
+  var hero = el("div", "hero");
+  hero.appendChild(el("span", "big", hhmm(first.d)));
+  hero.appendChild(pill(first));
+  card.appendChild(hero);
+  card.appendChild(el("div", "where", (isTrain(first) ? "Train" : "Bus") + " from " + first.f + (first.p ? ", platform " + first.p : "")));
+  card.appendChild(el("hr"));
+  var stats = el("div", "stats");
+  [["At " + trip.to, hhmm(trip.end), true], ["Travel time", duration(mins(first.d, trip.end))], ["Changes", String(rides.length - 1)]]
+    .forEach(function (s) {
+      var st = el("div", "stat");
+      st.appendChild(el("div", "label", s[0]));
+      st.appendChild(el("div", "v" + (s[2] ? " accent" : ""), s[1]));
+      stats.appendChild(st);
+    });
+  card.appendChild(stats);
+  app.appendChild(card);
+
+  var strip = el("div", "strip");
+  strip.setAttribute("role", "img");
+  strip.setAttribute("aria-label", "Route: " + rides.map(function (r) { return (isTrain(r) ? "train " : "bus ") + r.l; }).join(", ") + ", to " + trip.to);
+  rides.forEach(function (r, i) { if (i) strip.appendChild(el("span", "seg")); strip.appendChild(pill(r)); });
+  strip.appendChild(el("span", "dots"));
+  strip.appendChild(el("span", "end", trip.to));
+  app.appendChild(strip);
+
+  var legs = el("section", "legs");
+  legs.setAttribute("aria-label", "The rides");
+  rides.forEach(function (r, i) {
+    if (i) {
+      var gap = mins(rides[i - 1].a, r.d);
+      var ch = el("div", "leg change");
+      ch.appendChild(el("span"));
+      ch.appendChild(el("div", "sub", gap + " min to change at " + rides[i - 1].t));
+      legs.appendChild(ch);
+    }
+    var row = el("div", "leg");
+    row.appendChild(el("span", "t", hhmm(r.d)));
+    var top = el("div", "top");
+    top.appendChild(pill(r));
+    top.appendChild(el("span", null, "To " + r.t));
+    row.appendChild(top);
+    var bits = [r.f + (r.p ? " · platform " + r.p : "") + (r.h && r.h !== r.t ? " · towards " + r.h : ""),
+                mins(r.d, r.a) + " min · arrives " + hhmm(r.a)];
+    if (r.w) bits.unshift(r.w + " min walk first");
+    bits.forEach(function (b) { row.appendChild(el("div", "sub", b)); });
+    legs.appendChild(row);
+  });
+  app.appendChild(legs);
+
+  var foot = el("p", "foot");
+  foot.appendChild(document.createTextNode("Times as planned when it was sent; check live times before you go. Sent with "));
+  var a = el("a", null, "Haltewekker");
+  a.href = "https://github.com/kupperma/Halte-wekker";
+  a.rel = "noopener";
+  foot.appendChild(a);
+  foot.appendChild(document.createTextNode("."));
+  app.appendChild(foot);
+})();
+</script>
+</body>
+</html>
