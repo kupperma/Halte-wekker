@@ -80,6 +80,12 @@ struct NearbyOverview: View {
             }
         }
         .onDisappear { store.stop(); line.stopFollowing() }
+        .task {
+            guard let a = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-probePick=") }) else { return }
+            let k = String(a.dropFirst(11))
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if let w = store.ways.first(where: { $0.id == k }) { picked = NearbyPick(id: w.id) }
+        }
         .sheet(item: $picked, onDismiss: { line.stopFollowing(); refit(.force) }) { p in
             NearbyDetailSheet(store: store, line: line, stopId: p.id, destWord: destWord) { onClose() }
                 .environmentObject(go)

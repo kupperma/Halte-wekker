@@ -14,12 +14,12 @@ struct NearbyDetailSheet: View {
     /// The departure was made your trip: show Fastest trip's own cards.
     let onChosen: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var wholeTrip = false
+    @State private var wholeTrip = ProcessInfo.processInfo.arguments.contains("-probeWhole")
     @State private var pick: String?            // the chosen departure's trip id (nil: the one there first)
     @State private var going = false
     @State private var failed = false
     /// (0.42.15) Where the on-time % comes from, shown under it.
-    @State private var why = false
+    @State private var why = ProcessInfo.processInfo.arguments.contains("-probeWhy")
 
     private var deps: [DoorTrip] { Array(store.departures(stopId).prefix(8)) }
 
