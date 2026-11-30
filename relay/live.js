@@ -33,6 +33,7 @@
 //   GET  /live/v1/face?t=<token>[&v=<n>]         -> the locked bytes (application/octet-stream, ETag, kept a day by the
 //                                                browser: the page asks again with a new `v` when payload v2's `pic`
 //                                                changes) | 404 {"error":"none"} | 410 "ended". Gone when the link ends.
+//   GET  /live/v1/road?mode=&from=&to=[&at=][&line=]  (2026-11-30, road.js, routed by worker.js) a ride's real road
 //   GET  /live/<token>                           the page (it reads the key from the fragment and decrypts there;
 //                                                a key that worked is kept in that browser for that link until it ends)
 //   GET  /live/app.js                            the page's script (same origin; the map's library comes pinned, with
@@ -424,6 +425,8 @@ const ML = "https://unpkg.com/maplibre-gl@4.7.1/dist/";
 const ML_JS_SRI = "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj";
 const ML_CSS_SRI = "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V";
 const TILES = "https://tiles.openfreemap.org";
+// (2026-11-30) the app's icon (icons/icon.svg, rounded): the tab's icon and the "Open in Haltewekker" button's
+export const ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNDY1NUM0Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMjMyQzdBIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InN1biIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzQ2QiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0U4ODYyRSIvPjwvbGluZWFyR3JhZGllbnQ+PHJhZGlhbEdyYWRpZW50IGlkPSJnbG93IiBjeD0iMC41IiBjeT0iMC42MiIgcj0iMC41Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkIyNUMiIHN0b3Atb3BhY2l0eT0iLjQ1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkZCMjVDIiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0idXJsKCNiZykiLz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0idXJsKCNnbG93KSIvPjxwYXRoIGQ9Ik0xMzYgMzIyYTEyMCAxMjAgMCAwIDEgMjQwIDB6IiBmaWxsPSJ1cmwoI3N1bikiLz48cmVjdCB4PSI5NiIgeT0iMzE4IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjE2IiByeD0iOCIgZmlsbD0iI0ZGRkZGRiIvPjxyZWN0IHg9IjE1MCIgeT0iMzcyIiB3aWR0aD0iNjQiIGhlaWdodD0iMTIiIHJ4PSI2IiBmaWxsPSIjRkZGRkZGIiBvcGFjaXR5PSIuNDUiLz48cmVjdCB4PSIyNDQiIHk9IjM3MiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjEyIiByeD0iNiIgZmlsbD0iI0ZGRkZGRiIgb3BhY2l0eT0iLjQ1Ii8+PHJlY3QgeD0iMzM4IiB5PSIzNzIiIHdpZHRoPSIzMCIgaGVpZ2h0PSIxMiIgcng9IjYiIGZpbGw9IiNGRkZGRkYiIG9wYWNpdHk9Ii40NSIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMzE4IDExMmg0MGwtNDAgNDRoNDAiIHN0cm9rZS13aWR0aD0iMTMiLz48cGF0aCBkPSJNMzc0IDc0aDI2bC0yNiAyOGgyNiIgc3Ryb2tlLXdpZHRoPSIxMCIgb3BhY2l0eT0iLjciLz48L2c+PC9zdmc+";
 // (music, when the sharer's app sends what they listen to) album covers only from these
 const COVERS = "https://i.scdn.co https://*.mzstatic.com https://lastfm.freetls.fastly.net";
 
@@ -449,6 +452,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin"><meta name="theme-color" content="#111316"><meta name="color-scheme" content="dark">
 <title>Live trip · Haltewekker</title>
+<link rel="icon" type="image/svg+xml" href="${ICON}">
 <link rel="stylesheet" href="${ML}maplibre-gl.css" integrity="${ML_CSS_SRI}" crossorigin="anonymous">
 <style>
 :root{--bg:#111316;--card:#1E2126;--card2:#2A2E34;--line:#3A3F47;--text:#F2F4F5;--sub:#A3ABB3;--acc:#3DD598;--yel:#E8A33D;--grey:#6B7280;--warn:#FF8A5C;--col:#E0632E}
@@ -482,9 +486,8 @@ transition:transform .32s cubic-bezier(.2,.8,.25,1);will-change:transform;oversc
 .music p{margin:0}.cover{flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
 color:#fff;font-size:20px;background:linear-gradient(135deg,#7B5CF0,#E0457B)}.cover img{width:100%;height:100%;object-fit:cover}
 .lis{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--acc);text-transform:uppercase}
-.eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}.eq i{width:3px;height:100%;background:var(--acc);border-radius:1px;animation:eq 1s ease-in-out infinite}
-.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}.eq i:nth-child(4){animation-delay:-.2s}
-@keyframes eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}.eq i{transform-origin:bottom}
+.eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.eq i{width:2.5px;height:100%;background:var(--acc);border-radius:1px;transform-origin:bottom;transform:scaleY(.4);transition:transform .15s cubic-bezier(.25,.8,.35,1)}
 .mt{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .open{flex:none;font-size:13px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
 .face{flex:none;width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;color:#fff;background:#0E7A55}
@@ -531,7 +534,9 @@ textarea{resize:none;height:44px;margin:0;min-width:0}
 .sent li.them{background:#16352A}
 .sent .small{display:block;margin-top:2px}
 .pill{position:fixed;top:max(14px,calc(env(safe-area-inset-top) + 10px));right:max(12px,env(safe-area-inset-right));z-index:4;background:rgba(30,33,38,.92);text-decoration:none;font-weight:700}
-.ghost{position:fixed;right:12px;z-index:2;bottom:calc(var(--h,35vh) + var(--kb,0px) + 12px);width:40px;height:40px;padding:0;font-size:20px;background:rgba(30,33,38,.92)}
+.ghost{position:fixed;right:12px;z-index:2;bottom:calc(var(--h,35vh) + var(--kb,0px) + 12px);width:46px;height:46px;padding:0;border-radius:50%;
+display:flex;align-items:center;justify-content:center;color:var(--acc);background:rgba(30,33,38,.94);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.ghost svg{display:block;fill:none;stroke:currentColor}.ghost.on svg{fill:currentColor}
 @media (min-width:900px){.ghost{bottom:24px}}
 .mk{display:flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;border-radius:9px;border:2.5px solid #fff;
 color:#fff;font-weight:800;font-size:13px;background:var(--col);box-shadow:0 0 0 10px rgba(255,255,255,.08)}
@@ -542,12 +547,13 @@ color:#fff;font-weight:800;font-size:15px;background:#0E7A55;box-shadow:0 0 0 8p
 .dest{width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid var(--bg)}
 .lbl{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;color:var(--text);text-shadow:0 1px 3px #000;white-space:nowrap}
 .foot{font-size:12px;color:var(--sub);margin:16px 0 0}
+#openApp{display:inline-flex;align-items:center;gap:7px}#openApp img{border-radius:5px;flex:none}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="map" aria-hidden="true"></div>
-<a id="openApp" class="pill" hidden>Open in Haltewekker</a>
-<button id="recentre" class="ghost" type="button" aria-label="Show the whole ride" hidden>⌖</button>
+<a id="openApp" class="pill" hidden><img src="${ICON}" alt="" width="20" height="20">Open in Haltewekker</a>
+<button id="recentre" class="ghost" type="button" aria-label="Show the trip and follow it" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path transform="translate(-0.6 0.9)" d="M20.2 3.8 3.9 10.6c-.6.3-.6 1.2.1 1.4l6.4 1.8 1.8 6.4c.2.7 1.1.7 1.4.1z" stroke-linejoin="round" stroke-width="1.9"/></svg></button>
 <main id="card" class="sheet" aria-live="polite">
 <div id="shead" class="shead">
 <button id="grab" class="grab" type="button" aria-label="Show more or less of the trip"></button>
@@ -557,7 +563,7 @@ color:#fff;font-weight:800;font-size:15px;background:#0E7A55;box-shadow:0 0 0 8p
 </div>
 <div id="sbody" class="sbody">
 <div id="music" class="music" hidden><span id="cover" class="cover" aria-hidden="true">♪</span><div class="grow">
-<p class="lis"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Listening now</p>
+<p class="lis"><span id="eq" class="eq" aria-hidden="true"></span><span id="lisText">Listening now</span></p>
 <p id="muTitle" class="mt"></p><p id="muSub" class="small"></p></div>
 <a id="muOpen" class="open" target="_blank" rel="noopener noreferrer" hidden>Open ↗</a></div>
 <div id="big" class="big" hidden><div><p id="bigPlace" class="small"></p><p id="bigTime" class="t1"></p><p id="bigSub" class="small"></p></div>

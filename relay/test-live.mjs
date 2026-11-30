@@ -356,7 +356,8 @@ assert.equal(v.map.pos, null);
 const music = { title: "Night Song", artist: "The Bands", app: "Spotify", url: "https://open.spotify.com/track/abc", coverUrl: "https://i.scdn.co/image/xyz",
   at: new Date((now - 60) * 1000).toISOString() };
 v = Vw(trip({ music }), now, now);
-assert.deepEqual(v.music, { title: "Night Song", sub: "The Bands · Spotify", url: "https://open.spotify.com/track/abc", cover: "https://i.scdn.co/image/xyz" });
+assert.deepEqual(v.music, { title: "Night Song", sub: "The Bands · Spotify", url: "https://open.spotify.com/track/abc", cover: "https://i.scdn.co/image/xyz", old: false });
+assert.equal(Vw(trip({ music: { ...music, at: new Date((now - 240) * 1000).toISOString() } }), now, now).music.old, true, "over 3 min: Last played");
 assert.equal(Vw(trip({ music: { ...music, at: new Date((now - 700) * 1000).toISOString() } }), now, now).music, null, "older than 10 min");
 v = Vw(trip({ music: { ...music, url: "https://evil.example/x", coverUrl: "http://i.scdn.co/a" } }), now, now);
 assert.equal(v.music.url, "");
@@ -364,6 +365,82 @@ assert.equal(v.music.cover, "");
 assert.equal(Vw(trip({ music: { ...music, coverUrl: "https://is1-ssl.mzstatic.com/image/a.jpg", url: "https://music.apple.com/nl/song/1" } }), now, now).music.cover,
   "https://is1-ssl.mzstatic.com/image/a.jpg");
 assert.equal(Vw(trip({ music: { ...music, title: "  " } }), now, now).music, null);
+// (2026-11-30) the song from Last.fm: the page asks the relay itself, and the newest wins
+assert.equal(H.feed(trip({ music })), null, "Apple Music: only the phone's");
+assert.deepEqual(plain(H.feed(trip({ music: { ...music, fm: "Nana_1" } }))), { user: "Nana_1", app: "spotify" });
+assert.deepEqual(plain(H.feed(trip({ music: { ...music, fm: "Nana_1", fmApp: "lastfm" } }))), { user: "Nana_1", app: "lastfm" });
+assert.equal(H.feed(trip({ music: { ...music, fm: "bad user&x=1" } })), null);
+{
+  // the payload's song is from 13:52 (the phone went quiet); Last.fm says another is playing at 13:57
+  const t0 = Date.parse("2026-11-30T12:52:00Z") / 1000, t1 = t0 + 300;
+  const old = { title: "#BrooklynBloodPop!", artist: "SyKo", app: "Spotify", url: "https://open.spotify.com/search/SyKo%20%23BrooklynBloodPop!",
+    coverUrl: "https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg", at: "2026-11-30T12:52:00Z", fm: "nana_1" };
+  const now57 = { nowPlaying: true, title: "Vibranium", artist: "Someone", app: "Spotify", url: "https://open.spotify.com/search/Someone%20Vibranium",
+    coverUrl: "https://lastfm.freetls.fastly.net/i/u/300x300/0000000000000000000000000000000b.png", at: "2026-11-30T12:57:00Z" };
+  const polled = { user: "nana_1", app: "spotify", body: now57 };
+  const st = trip({ t: t1, music: old });
+  let mv = Vw(H.prep(st, {}, polled), t1, t1).music;
+  assert.equal(mv.title, "Vibranium");
+  assert.equal(mv.cover, now57.coverUrl, "its cover too");
+  assert.equal(mv.old, false);
+  // without the relay's: the old song, "Last played"
+  mv = Vw(H.prep(st, {}, null), t1, t1).music;
+  assert.equal(mv.title, "#BrooklynBloodPop!");
+  assert.equal(mv.old, true);
+  // the payload's newer than the relay's answer: the payload's
+  assert.equal(plain(H.freshest({ ...old, at: "2026-11-30T12:58:00Z" }, polled)).title, "#BrooklynBloodPop!");
+  // the relay's newer and nothing plays: no card
+  assert.equal(Vw(H.prep(st, {}, { ...polled, body: { nowPlaying: false, at: "2026-11-30T12:57:00Z" } }), t1, t1).music, null);
+  // another user's answer is never taken
+  assert.equal(plain(H.freshest(old, { ...polled, user: "someone" })).title, "#BrooklynBloodPop!");
+}
+// (2026-11-30) the road a ride really takes: asked for a ride the payload has as a straight line, or as its stops
+{
+  const straight = "_kxyHy~f^ywEvkb@"; // two points
+  const st = trip({ leg: 0, legs: [{ mode: "train", line: "IC", from: "Tilburg", to: "Breda", dep: 1796039880, shape: straight },
+    { mode: "walk", from: "Breda", to: "Nassausingel", mins: 6 }, { mode: "bus", line: "1", from: "Breda", to: "X", dep: 1796041000, shape: straight }] });
+  delete st.shape; delete st.stops;
+  const asks = plain(H.roadAsks(st));
+  assert.equal(asks.length, 2);
+  assert.deepEqual(asks.map((x) => x.leg), [0, 2]);
+  const pts = Dc(straight);
+  assert.equal(asks[0].q, "mode=train&line=IC&from=" + pts[0][1].toFixed(5) + "," + pts[0][0].toFixed(5) + "&to=" + pts[1][1].toFixed(5) + "," + pts[1][0].toFixed(5) + "&at=1796039880");
+  assert.ok(asks[1].q.startsWith("mode=bus&line=1&"));
+  // a ride with its own road isn't asked for; nor a walk
+  assert.equal(H.roadAsks({ ...st, shape: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" }).length, 1);
+  const real = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
+  const drawn = H.withRoads(st, { [asks[0].q]: real });
+  assert.equal(drawn.legs[0].shape, real);
+  assert.equal(drawn.shape, real, "the current ride's road");
+  assert.equal(drawn.legs[2].shape, straight);
+  assert.equal(st.legs[0].shape, straight, "the state itself is left as it was");
+  const mv = Vw(drawn, now, now);
+  assert.equal(mv.map.road.length, 3, "the map follows the track");
+  // a 0.30-style ride with stops only: the first and the last stop
+  const ss = trip({ leg: 0, legs: [{ mode: "bus", line: "305", from: "A", to: "B", dep: 1796039880 }],
+    stops: [{ name: "A", lat: 51.6, lon: 5.5 }, { name: "M", lat: 51.65, lon: 5.4 }, { name: "B", lat: 51.7, lon: 5.3 }] });
+  delete ss.shape;
+  assert.equal(plain(H.roadAsks(ss))[0].q, "mode=bus&line=305&from=51.60000,5.50000&to=51.70000,5.30000&at=1796039880");
+}
+// (2026-11-30) the framing: riding, the vehicle, the rest of its road and the end; never 0,0 or a place far away
+{
+  const mm = { road: [[5.08, 51.56], [4.95, 51.58], [4.78, 51.6]], all: [[5.08, 51.56], [4.78, 51.6], [0, 0], [8.8, 53.08]], dest: { lon: 4.77, lat: 51.59 },
+    waiting: false, arrived: false, pos: [4.9, 51.59] };
+  const f = plain(H.framePoints(mm, mm.pos));
+  assert.ok(f.every((p) => p[0] < 5), "only the rest of the ride: " + JSON.stringify(f));
+  assert.ok(f.some((p) => p[0] === 4.77 && p[1] === 51.59), "the end");
+  const w = plain(H.framePoints({ ...mm, waiting: true, pos: null, person: { pos: [5.08, 51.56] } }, null));
+  assert.ok(!w.some((p) => p[0] === 0 || p[0] === 8.8), "no 0,0, no Bremen: " + JSON.stringify(w));
+  assert.equal(w.length, 3);
+  // a state without its road keeps the last one seen for that ride
+  const mem = {};
+  const withRoad = trip({ leg: 0, legs: [{ mode: "train", line: "IC", from: "Tilburg", to: "Breda" }], shape: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" });
+  H.keepRoad(withRoad, mem);
+  const bare = trip({ leg: 0, legs: [{ mode: "train", line: "IC", from: "Tilburg", to: "Breda" }] });
+  delete bare.shape; delete bare.stops;
+  assert.equal(H.keepRoad(bare, mem).shape, "_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+  assert.equal(H.keepRoad({ ...bare, legs: [{ mode: "bus", line: "1", to: "X" }] }, mem).shape, undefined);
+}
 
 // MARK: v2 and messages through the relay
 await pause(5200);

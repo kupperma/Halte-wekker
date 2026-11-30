@@ -1428,6 +1428,22 @@ stores `MusicShareStore` on each.
   lastfm.freetls.fastly.net, not Last.fm's grey star),"at"}`, else `{"nowPlaying":false,"at"}`. 400 bad input, 404
   unknown user, 403 private listening, 429 (30 a minute per hashed network address, or Last.fm's), 502 Last.fm away,
   503 `not_configured` without the secret (the apps say "Last.fm isn’t set up yet"). Kept 30 s per user in the Worker.
+- **(relay 2026-11-30)** Kept 20 s per user. A now-playing track without a cover (or with Last.fm's grey star
+  `2a96cbd8b46e442fc41c2b86b821562f`) gets its album's from `track.getInfo`, else the iTunes Search API's
+  (`term=<artist title>&media=music&entity=song&limit=5`, the first result by an alike artist, the title alike first;
+  `artworkUrl100` at 600×600 on `*.mzstatic.com`), kept a day per song (a miss an hour).
+- **(relay 2026-11-30) The page asks itself.** Payload v2's `music` may carry `fm` (the Last.fm username, when the song
+  comes from Last.fm) and `fmApp` ("spotify" | "lastfm"). The live page then polls `/music/v1/now?user=<fm>&app=<fmApp>`
+  every 30 s while visible and shows the newer of the two (by `at`): the relay's song and cover, or no card when the
+  relay's newer answer says nothing plays. Over 3 minutes since anyone saw it: "Last played", the bars still; over 10:
+  no card. (The phone's payload can go quiet for minutes while the app waits in the background.)
+- **(relay 2026-11-30) The road.** For a ride drawn only as a straight line (its leg's two-point `shape`) or as its
+  stops, the page asks `GET /live/v1/road?mode=&line=&from=<lat,lon>&to=<lat,lon>&at=<dep>` (`relay/road.js`): the
+  relay plans that ride on Transitous (`/api/v5/plan`, no transfers), takes the ride's leg nearest `at` within 45 min
+  whose ends are within 1.5 km of the ones asked, decodes its `legGeometry` at its `precision` and answers
+  `{"shape"}` (5 decimals, Douglas–Peucker to ≤ 200 points), kept a week per mode, line and the two stops (a miss 10
+  minutes), 30 asks a minute per hashed network address. The page puts it on that leg (and as the state's `shape` for
+  the current one); without it the straight line stays.
 
 ### When it goes out
 - Looked at on the ride's own network tick (`FriendTravelShare.tick`), at most every 30 s, only with sharing on and a

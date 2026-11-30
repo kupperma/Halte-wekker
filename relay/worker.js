@@ -21,6 +21,8 @@
 //    Durable Object "Rail": /rail/v1/side?station=BD&track=4&from=<lat,lon>&at=<lat,lon> (see rail.js).
 // 13. (2026-11-28) Trains in Belgium from iRail (open, no key): /be/liveboard?station=…|id=<UIC>, /be/vehicle?id=<train>,
 //    /be/composition?id=<train>, trimmed and kept 30 s (see irail.js).
+// 14. (2026-11-30) The road a ride really takes, for the live page's map: /live/v1/road?mode=train&from=…&to=…&at=…
+//    (Transitous' legGeometry, simplified, kept a week; see road.js).
 import { DurableObject } from "cloudflare:workers";
 import { friends, FriendsCore } from "./friends.js";
 import { logs, LogsCore } from "./logs.js";
@@ -29,6 +31,7 @@ import { nsExtra } from "./ns-extra.js";
 import { music } from "./music.js";
 import { rail, RailCore } from "./rail.js";
 import { be } from "./irail.js";
+import { road } from "./road.js";
 
 export class Friends extends DurableObject {
   constructor(ctx, env) {
@@ -74,6 +77,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
     if (url.pathname.startsWith("/f/") || url.pathname === "/add") return friends(request, env, url);
+    if (url.pathname === "/live/v1/road") {
+      try { return await road(request, url, cors); } catch (e) { return new Response("relay error", { status: 500, headers: cors }); }
+    }
     if (url.pathname.startsWith("/live/")) {
       try { return await live(request, env, url); } catch (e) { return new Response("relay error", { status: 500 }); }
     }

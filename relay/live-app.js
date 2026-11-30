@@ -7,7 +7,9 @@
 // with who, where, the big arrival time, the legs and the whole trip as a timeline. Payload v1 (0.30 apps: one ride and
 // the trip's end) and v2 (the whole trip, see the friends spec "As built (relay 2026-11-27)") both draw. Messages to the
 // sharer are locked with the same key (AAD "hw-live-msg-v1\n" + token); their answers (AAD "hw-live-reply-v1\n" + token)
-// come with each poll. `window.HWLive` holds the pure parts, for relay/test-live.mjs.
+// come with each poll. (2026-11-30) A ride the payload draws as a straight line gets its real road from
+// /live/v1/road (road.js); a song from Last.fm (music "fm") is asked from /music/v1/now every 30 s, the newer one wins.
+// `window.HWLive` holds the pure parts, for relay/test-live.mjs.
 export const APP_JS = String.raw`(function () {
   "use strict";
   var W = window, D = document;
@@ -162,7 +164,73 @@ export const APP_JS = String.raw`(function () {
       title: title, sub: join([str(m.artist, 60), str(m.app, 20)]),
       url: host(m.url, function (h) { return h === "open.spotify.com" || h === "music.apple.com" || h === "www.last.fm"; }),
       cover: host(m.coverUrl, function (h) { return h === "i.scdn.co" || /\.mzstatic\.com$/.test(h) || h === "lastfm.freetls.fastly.net"; }),
+      // (2026-11-30) over 3 minutes since anyone saw it playing: "Last played", the bars still
+      old: now - at > 180,
     };
+  }
+
+  /// (2026-11-30) The sharer's Last.fm name when the song comes from there (payload v2 music "fm", with "fmApp"
+  /// "spotify" | "lastfm"): the page then asks the relay itself what's playing, so the song is new while the phone is
+  /// quiet. null: not from Last.fm (Apple Music's comes only from the phone).
+  function feed(s) {
+    var m = s && s.music;
+    if (!m || typeof m !== "object" || typeof m.fm !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{1,14}$/.test(m.fm)) return null;
+    return { user: m.fm, app: m.fmApp === "lastfm" ? "lastfm" : "spotify" };
+  }
+  /// The newest of the two: the payload's song or the relay's answer for the same user (polled: {user, app, body}).
+  /// The relay's says nothing is playing and it's newer: no song.
+  function freshest(m, polled) {
+    if (!polled || !polled.body || !m || typeof m !== "object" || polled.user !== m.fm) return m;
+    var b = polled.body, pa = typeof m.at === "string" ? Date.parse(m.at) : NaN, ra = typeof b.at === "string" ? Date.parse(b.at) : NaN;
+    if (isNaN(ra) || (!isNaN(pa) && pa > ra)) return m;
+    if (b.nowPlaying !== true || typeof b.title !== "string") return null;
+    return { title: b.title, artist: b.artist, app: b.app, url: b.url, coverUrl: b.coverUrl, at: b.at, fm: m.fm, fmApp: m.fmApp };
+  }
+
+  // MARK: (2026-11-30) the road a ride really takes, from the relay (/live/v1/road), for a ride the payload has only
+  // as a straight line (where it goes from and to) or as its stops: a 0.30 app's, or a ride the phone hasn't saved.
+  var RIDES = { train: 1, bus: 1, tram: 1, metro: 1, ferry: 1 };
+  function pt5(p) { return p[1].toFixed(5) + "," + p[0].toFixed(5); }
+  /// The rides to ask for: [{leg (index, -1: the state's own road), q (the query)}], at most 4, in trip order.
+  function roadAsks(s) {
+    var out = [], legs = s && Array.isArray(s.legs) ? s.legs : [];
+    if (!legs.length) return out;
+    var cur = Math.max(0, Math.min(legs.length - 1, Math.floor(num(s.leg) || 0)));
+    while (cur < legs.length - 1 && !isRide(legs[cur])) cur++;
+    var own = decode(s.shape).length > 1;
+    var stops = Array.isArray(s.stops) ? s.stops.filter(function (x) { return x && num(x.lat) !== null && num(x.lon) !== null; }) : [];
+    for (var i = cur; i < legs.length && out.length < 4; i++) {
+      var g = legs[i];
+      if (!g || typeof g !== "object" || !RIDES[g.mode]) continue;
+      var geo = decode(g.shape), a = null, b = null;
+      if (i === cur && own) continue;
+      if (geo.length > 2) continue;
+      if (geo.length === 2) { a = geo[0]; b = geo[1]; }
+      else if (i === cur && stops.length > 1) { a = [stops[0].lon, stops[0].lat]; b = [stops[stops.length - 1].lon, stops[stops.length - 1].lat]; }
+      if (!a) continue;
+      var line = str(g.line, 20);
+      out.push({ leg: i, q: "mode=" + g.mode + (line ? "&line=" + encodeURIComponent(line) : "") + "&from=" + pt5(a) + "&to=" + pt5(b) +
+        (num(g.dep) !== null && g.dep > 1e9 ? "&at=" + Math.floor(g.dep) : "") });
+    }
+    return out;
+  }
+  /// The state with the roads found (roads: query -> encoded road): on its leg, and as the state's own for the current.
+  function withRoads(s, roads) {
+    var asks = roadAsks(s), found = asks.filter(function (x) { return typeof roads[x.q] === "string"; });
+    if (!found.length) return s;
+    var o = {}, k;
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) o[k] = s[k];
+    o.legs = s.legs.slice();
+    var cur = asks.length ? Math.max(0, Math.min(s.legs.length - 1, Math.floor(num(s.leg) || 0))) : 0;
+    while (cur < s.legs.length - 1 && !isRide(s.legs[cur])) cur++;
+    found.forEach(function (x) {
+      var g = {};
+      for (k in s.legs[x.leg]) if (Object.prototype.hasOwnProperty.call(s.legs[x.leg], k)) g[k] = s.legs[x.leg][k];
+      g.shape = roads[x.q];
+      o.legs[x.leg] = g;
+      if (x.leg === cur) o.shape = roads[x.q];
+    });
+    return o;
   }
 
   // MARK: the view: everything the page shows, from a state (pure)
@@ -352,6 +420,39 @@ export const APP_JS = String.raw`(function () {
   function el(tag, cls, t) { var e = D.createElement(tag); if (cls) e.className = cls; if (t) e.textContent = t; return e; }
   function setCol(c) { try { D.documentElement.style.setProperty("--col", c); } catch (e) {} }
 
+  // MARK: (2026-11-30) the level meter by "Listening now": five bars, each on its own rhythm (a new height every
+  // 110–190 ms, eased by the CSS), the low ones reaching higher, now and then all of them on a beat. Still with reduced
+  // motion, while the song may be old, and while the card or the page is hidden.
+  var EQ_PEAK = [1, 0.85, 0.95, 0.7, 0.6], EQ_REST = [0.55, 0.8, 0.45, 0.65, 0.35];
+  var eqBars = [], eqTimer = null, eqOn = false, eqNext = [0, 0, 0, 0, 0], eqBeat = 0;
+  function eqSetup() {
+    var e = $("eq");
+    if (!e || eqBars.length) return;
+    e.textContent = "";
+    for (var i = 0; i < 5; i++) { var b = el("i"); b.style.transform = "scaleY(" + EQ_REST[i] + ")"; e.appendChild(b); eqBars.push(b); }
+  }
+  function eqStep() {
+    eqTimer = null;
+    if (!eqOn || D.visibilityState === "hidden") return;
+    var t = Date.now(), beat = t >= eqBeat;
+    if (beat) eqBeat = t + 1400 + Math.random() * 2600;
+    for (var i = 0; i < eqBars.length; i++) {
+      if (!beat && t < eqNext[i]) continue;
+      var h = beat ? EQ_PEAK[i] * (0.85 + Math.random() * 0.15) : 0.12 + Math.pow(Math.random(), 1.4) * EQ_PEAK[i];
+      eqBars[i].style.transform = "scaleY(" + h.toFixed(2) + ")";
+      eqNext[i] = t + 110 + Math.random() * 80 + (beat ? 120 : 0);
+    }
+    eqTimer = setTimeout(eqStep, 40);
+  }
+  function eqRun() {
+    var want = eqOn && !reduce && D.visibilityState !== "hidden";
+    if (want && !eqTimer) eqTimer = setTimeout(eqStep, 40);
+    if (!want) {
+      if (eqTimer) { clearTimeout(eqTimer); eqTimer = null; }
+      for (var i = 0; i < eqBars.length; i++) eqBars[i].style.transform = "scaleY(" + EQ_REST[i] + ")";
+    }
+  }
+
   function drawCard(m) {
     var f = $("face");
     f.style.background = m.face.color;
@@ -364,8 +465,11 @@ export const APP_JS = String.raw`(function () {
     var a = $("age");
     if (m.age) { a.hidden = false; $("ageText").textContent = m.age.text; $("ageDot").className = m.age.grey ? "dot grey" : "dot"; } else a.hidden = true;
     var mu = $("music");
+    var playing = !!m.music && !m.music.old;
+    if (playing !== eqOn) { eqOn = playing; eqSetup(); eqRun(); }
     if (m.music) {
       mu.hidden = false;
+      $("lisText").textContent = m.music.old ? "Last played" : "Listening now";
       $("muTitle").textContent = m.music.title; $("muSub").textContent = m.music.sub;
       var o = $("muOpen"); o.hidden = !m.music.url; if (m.music.url) o.href = m.music.url;
       var c = $("cover");
@@ -533,10 +637,19 @@ export const APP_JS = String.raw`(function () {
       ready = true;
       // (the credits folded to their (i), not over the card's top)
       try { var at = D.querySelector(".maplibregl-ctrl-attrib"); if (at) at.classList.remove("maplibregl-compact-show"); } catch (e) {}
+      // (framed again once the map has its size)
+      framedKey = "";
       if (model) drawMap(model.map);
     });
-    M.on("dragstart", function () { follow = false; $("recentre").hidden = false; });
-    $("recentre").addEventListener("click", function () { follow = true; framedKey = ""; $("recentre").hidden = true; if (model) drawMap(model.map); });
+    // (2026-11-30) the button, as the app's: an outlined arrow when you moved the map, filled while it follows; a tap
+    // frames the trip again and follows
+    var rc = $("recentre");
+    rc.hidden = false;
+    function followed(on) { follow = on; rc.className = on ? "ghost on" : "ghost"; rc.setAttribute("aria-pressed", on ? "true" : "false"); }
+    followed(true);
+    M.on("dragstart", function () { followed(false); });
+    rc.addEventListener("click", function () { followed(true); framedKey = ""; if (model) drawMap(model.map); });
+    if (W.addEventListener) W.addEventListener("resize", function () { if (follow) { framedKey = ""; if (model) drawMap(model.map); } });
   }
   function mapClear() {
     if (vMark) { vMark.remove(); vMark = null; }
@@ -619,22 +732,58 @@ export const APP_JS = String.raw`(function () {
       shown = null; target = null;
       drawRoad(null, mm);
     }
-    // framing: the rest of the trip with the sharer and the vehicle, again for a new ride; then it follows gently
-    var pts = (mm.all || []).slice();
-    if (mm.pos) pts.push(mm.pos);
+    // framing: again for a new ride (or on the button): riding, the vehicle, the rest of its road and where the trip
+    // ends; else the rest of the trip with the sharer. (2026-11-30) only real points near it, the padding never more
+    // than the map, never further out than zoom 7; then it follows gently
+    var pts = framePoints(mm, shown || mm.pos);
     if (!pts.length) return;
     if (framedKey !== mm.key && follow) {
       framedKey = mm.key;
-      if (pts.length === 1) M.jumpTo({ center: pts[0], zoom: 14, padding: padding() });
-      else {
-        var b = new ml.LngLatBounds(pts[0], pts[0]);
-        pts.forEach(function (p) { b.extend(p); });
-        M.fitBounds(b, { padding: padding(), maxZoom: 15, duration: reduce ? 0 : 800 });
-      }
+      frame(pts, mm.pos);
     } else if (follow && mm.pos) {
       var pp = M.project(mm.pos), pd = padding(), cw = M.getContainer().clientWidth, chh = M.getContainer().clientHeight;
       if (pp.x < pd.left || pp.x > cw - pd.right || pp.y < pd.top || pp.y > chh - pd.bottom) M.easeTo({ center: mm.pos, padding: pd, duration: reduce ? 0 : 1200 });
     }
+  }
+  function frame(pts, focus) {
+    var ml = W.maplibregl, pd = padding(), c = M.getContainer(), cw = c.clientWidth || W.innerWidth || 390, chh = c.clientHeight || W.innerHeight || 800;
+    // (a padding over the map's size makes MapLibre give up and leave the camera where it was)
+    var sy = Math.min(1, Math.max(0, chh - 120) / Math.max(1, pd.top + pd.bottom)), sx = Math.min(1, Math.max(0, cw - 80) / Math.max(1, pd.left + pd.right));
+    pd = { top: Math.round(pd.top * sy), bottom: Math.round(pd.bottom * sy), left: Math.round(pd.left * sx), right: Math.round(pd.right * sx) };
+    var dur = reduce ? 0 : 800;
+    if (pts.length === 1) { M.easeTo({ center: pts[0], zoom: 14, padding: pd, duration: dur }); return; }
+    var b = new ml.LngLatBounds(pts[0], pts[0]);
+    pts.forEach(function (p) { b.extend(p); });
+    // (MapLibre adds the padding an earlier easeTo left on the map to the one asked for: twice the sheet's height can't
+    // fit, and it then leaves the camera where it was, the whole country. So none is left first.)
+    try { M.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) {}
+    var cam = null;
+    try { cam = M.cameraForBounds(b, { padding: pd, maxZoom: 15 }); } catch (e) { cam = null; }
+    // (cameraForBounds' centre already allows for the padding: fitBounds takes it as it is)
+    if (cam && isFinite(cam.zoom) && cam.zoom >= MIN_FRAME_ZOOM) M.fitBounds(b, { padding: pd, maxZoom: 15, duration: dur });
+    else M.easeTo({ center: focus || b.getCenter(), zoom: cam && isFinite(cam.zoom) ? MIN_FRAME_ZOOM : 11, padding: pd, duration: dur });
+  }
+  var MIN_FRAME_ZOOM = 7;
+  /// The points to frame (pure): riding with a position, it, the rest of its road and the trip's end; else the rest of
+  /// the trip, the sharer and the vehicle. Only real places (not 0,0) within 250 km of the first one that matters.
+  function framePoints(mm, at) {
+    var pts;
+    if (at && !mm.waiting && !mm.arrived && (mm.road || []).length > 1) {
+      pts = split(mm.road, at)[1].slice();
+      pts.push(at);
+      if (mm.dest) pts.push([mm.dest.lon, mm.dest.lat]);
+    } else {
+      pts = (mm.all || []).slice();
+      if (mm.pos) pts.push(mm.pos);
+      if (mm.person) pts.push(mm.person.pos);
+    }
+    var ok = pts.filter(function (p) {
+      return p && isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90 && (Math.abs(p[0]) > 0.01 || Math.abs(p[1]) > 0.01);
+    });
+    var a = at && isFinite(at[0]) ? at : ok[0];
+    if (!a) return [];
+    var k = Math.cos(a[1] * Math.PI / 180);
+    return ok.filter(function (p) { var dx = (p[0] - a[0]) * k, dy = p[1] - a[1]; return Math.sqrt(dx * dx + dy * dy) * 111 < 250; });
   }
 
   // MARK: the sharer's picture (locked with the link's key, AAD "hw-live-face-v1\n" + token; fetched once per "pic")
@@ -774,10 +923,75 @@ export const APP_JS = String.raw`(function () {
     setSnap("peek");
   }
 
+  // MARK: (2026-11-30) the roads and the song the page asks for itself
+  var roads = {}, roadSeen = {}, roadAsked = {}, polled = null, musicTimer = null, musicUser = "", musicBusy = false;
+  /// The state as drawn: the newest song (the payload's or the relay's), the roads found.
+  function prep(s, rs, pm, mem) {
+    var o = withRoads(s, rs || {});
+    if (mem) o = keepRoad(o, mem);
+    if (pm && o.music && typeof o.music === "object") {
+      var f = freshest(o.music, pm);
+      if (f !== o.music) {
+        var c = {}, k;
+        for (k in o) if (Object.prototype.hasOwnProperty.call(o, k)) c[k] = o[k];
+        c.music = f;
+        o = c;
+      }
+    }
+    return o;
+  }
+  /// (2026-11-30) A state with no road for the ride it's on (over the payload's budget, the phone's copy gone) keeps
+  /// the last one seen for that ride (mem: ride -> encoded road, for this page only).
+  function keepRoad(s, mem) {
+    var legs = Array.isArray(s.legs) ? s.legs : [];
+    if (!legs.length) return s;
+    var cur = Math.max(0, Math.min(legs.length - 1, Math.floor(num(s.leg) || 0)));
+    while (cur < legs.length - 1 && !isRide(legs[cur])) cur++;
+    var g = legs[cur] || {}, id = cur + "|" + str(g.mode) + "|" + str(g.line) + "|" + str(g.to);
+    if (decode(s.shape).length > 1) { mem[id] = s.shape; return s; }
+    if (decode(g.shape).length > 2) { mem[id] = g.shape; return s; }
+    if (!mem[id]) return s;
+    var o = {}, k;
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) o[k] = s[k];
+    o.shape = mem[id];
+    return o;
+  }
+  function askRoads(s) {
+    roadAsks(s).forEach(function (x) {
+      if (roadAsked[x.q]) return;
+      roadAsked[x.q] = 1;
+      fetch("/live/v1/road?" + x.q).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || typeof j.shape !== "string" || decode(j.shape).length < 2) return;
+        roads[x.q] = j.shape;
+        if (last && !over) redraw(true);
+      }).catch(function () { setTimeout(function () { delete roadAsked[x.q]; }, 60000); });
+    });
+  }
+  function askMusic() {
+    clearTimeout(musicTimer);
+    var f = last ? feed(last) : null;
+    if (!f || over || musicBusy || D.visibilityState === "hidden") return;
+    musicBusy = true;
+    if (f.user !== musicUser) { musicUser = f.user; polled = null; }
+    fetch("/music/v1/now?user=" + encodeURIComponent(f.user) + "&app=" + f.app, { cache: "no-store" }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (j && typeof j === "object" && typeof j.at === "string") { polled = { user: f.user, app: f.app, body: j }; if (last && !over) redraw(false); }
+    }).catch(function () {}).then(function () { musicBusy = false; if (!over) musicTimer = setTimeout(askMusic, 30000); });
+  }
+  function redraw(map) {
+    model = view(prep(last, roads, polled, roadSeen), lastAt, Date.now() / 1000);
+    drawCard(model);
+    if (map) drawMap(model.map);
+  }
+
   // MARK: polling
   function render(s, relayAt) {
+    var firstFeed = !last || !feed(last);
     last = s; lastAt = relayAt;
-    model = view(s, relayAt, Date.now() / 1000);
+    askRoads(s);
+    if (firstFeed && feed(s)) askMusic();
+    model = view(prep(s, roads, polled, roadSeen), relayAt, Date.now() / 1000);
     drawCard(model);
     try { resnap(); } catch (e) {}
     drawMap(model.map);
@@ -812,8 +1026,9 @@ export const APP_JS = String.raw`(function () {
     });
   }
 
-  W.HWLive = { view: view, decode: decode, split: split, keyFrom: keyFrom, music: music, timeline: timeline, route: route };
-  D.addEventListener("visibilitychange", function () { if (D.visibilityState === "visible" && key && !over) poll(); });
+  W.HWLive = { framePoints: framePoints, view: view, decode: decode, split: split, keyFrom: keyFrom, music: music, timeline: timeline, route: route,
+    feed: feed, freshest: freshest, keepRoad: keepRoad, roadAsks: roadAsks, withRoads: withRoads, prep: prep };
+  D.addEventListener("visibilitychange", function () { if (D.visibilityState === "visible" && key && !over) { poll(); askMusic(); } eqRun(); });
   var raw = keyText ? b64u(keyText) : null;
   if (!W.crypto || !crypto.subtle) { ended("This browser can’t open the trip. Try another browser.", "Can’t open", "warn"); return; }
   if (!/^[A-Za-z0-9_-]{22}$/.test(token) || !raw || raw.length !== 32) { missingKey(); return; }
@@ -826,7 +1041,7 @@ export const APP_JS = String.raw`(function () {
   mapInit();
   crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]).then(function (k) {
     key = k; poll();
-    ticker = setInterval(function () { if (last && !over) { model = view(last, lastAt, Date.now() / 1000); drawCard(model); } }, 5000);
+    ticker = setInterval(function () { if (last && !over) redraw(false); }, 5000);
   }, function () { ended("This browser can’t open the trip. Try another browser.", "Can’t open", "warn"); });
 })();
 `;
