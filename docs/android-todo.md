@@ -83,7 +83,7 @@ Decisions (the user said to decide):
   latest ride still in time"), and the Leave now buffer. To school before 12:00, home from 12:00. No settings screen.
 - **Leave now:** built on the school alarm's plan (the ride it picked for the next school day), not on GetReady (that
   one is on board, one stop before yours). Time = live departure − your walk (iOS: `WalkPlan.mine`, your own speed once
-  learned; Android: the same `WalkPlan` since the parity release) − buffer (default 1 min, 0–10). Looked at again before it's due: iOS at each
+  learned; Android: the same `WalkPlan` since 0.10.23) − buffer (default 1 min, 0–10). Looked at again before it's due: iOS at each
   plan, at each background wake-up (asked for 12 min before) and when the skip rule may have changed; Android wakes
   itself 4 min before (exact alarm when allowed). Late → later; cancelled → said at once with the next departure of the
   same line (or same way) from that stop, and set again for that one. Skipped by the school alarm's own rule
@@ -93,7 +93,7 @@ Decisions (the user said to decide):
 - **Busy buses:** answers kept per line + stop (name as a key) + weekday + minute; a prediction needs ≥ 2 answers
   within 30 min (the same weekday first, other weekdays at half weight, never weekend for weekday), weighing ≥ 0.6
   (half-life 28 days, gone after 120). Full ≥ 1.4 on a 0/1/2 scale, busy ≥ 0.7. Trains: the NS/iRail crowd forecast
-  (3 = full), on both (Android since the parity release). "Less busy" = the closest ride in time that is not
+  (3 = full), on both (Android since 0.10.23). "Less busy" = the closest ride in time that is not
   full (known before unknown), still to leave, and there by the be-there time (plan by arrival) or within 10 min of
   the full one. The question comes a minute after a bus leg of 3+ min ends, silent.
 
@@ -257,7 +257,7 @@ judged on every look. Rules and numbers in
       time behind the screen only while a ride runs; the battery from the sticky battery broadcast), shown on
       Settings › Battery & data (`ui/screens/BatteryUi.kt`) with "Copy as text" and the ride's `cost ·` field-log line.
 - [ ] Android: a repeated "still the same one?" look, so the rough tier can expire and look again as on iOS. Not in
-      the parity release: it is the on-board matcher's own look (`ride/`, `match/`), changed by another branch the
+      Android 0.10.23: it is the on-board matcher's own look (`ride/`, `match/`), changed by another branch the
       same night; left for that work.
 ## iOS 0.42.11 (which side you get out)
 
@@ -385,7 +385,7 @@ vectors `docs/music-vectors.json` are checked by the relay, iOS and Android alik
 - [x] **A friend's page**: the "LISTENING NOW" strip, "💬 Message" and "🎧 Listen too". **Android 0.10.4:**
       `FriendListeningStrip` on `FriendMapPage`. (Android's own live-link view doesn't show the card yet; the page does.)
 - [x] Android: the card in the app's own live-link view (`LiveViewScreen`), drawn in its dark colours. **Android
-      (parity):** `ListeningCard` (with the 5-bar `MusicMeter`) under the headline while the song is fresh, in the
+      0.10.23:** `ListeningCard` (with the 5-bar `MusicMeter`) under the headline while the song is fresh, in the
       dark tokens.
 
 ## iOS 0.42.6
