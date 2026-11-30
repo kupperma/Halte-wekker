@@ -5,7 +5,8 @@ import SwiftUI
 // same `Planner`, in the phone's light or dark. Changing a plan opens `PlanSheet`, starting the alarm `StartSheet`,
 // both in the new look.
 
-/// Your Be there by plan and your friend's train: view, change, remove, start.
+/// Your Be there by plan and your friend's train: view, change, remove, start. (0.43) Who to ride with comes first:
+/// tap a friend and the trip is planned around the train they sent you, in one go.
 struct PlannedTripsSheetNew: View {
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var trip: TripManager
@@ -14,11 +15,21 @@ struct PlannedTripsSheetNew: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: Bool?            // true: Be there by, false: friend's train
     @State private var startReq: StartRequest?
+    @State private var choice: RideWithChoice? = RideWithChoice.load()
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.s16) {
+                    if TrainTime.available {      // (off the corridor: a station near both Home and School, 0.24)
+                        RideWithRow(choice: $choice, byTime: { editing = false }, close: { dismiss() })
+                    }
+                    if planner.trip != nil {
+                        PlannedPassNew(friend: friendName, edit: { editing = false }, wake: { r in
+                            if let t = planner.trip { trip.pick(t.out ? .toSchool : .home) }
+                            startReq = StartRequest(route: r)
+                        })
+                    }
                     if planner.arrive != nil {
                         ArrivePassNew(edit: { editing = true }, go: {
                             dismiss()
@@ -31,14 +42,6 @@ struct PlannedTripsSheetNew: View {
                     } else {
                         DSQuietButton(title: "Be there by, or leave at…", icon: "flag.checkered", full: true) { editing = true }
                     }
-                    if planner.trip != nil {
-                        PlannedPassNew(edit: { editing = false }, wake: { r in
-                            if let t = planner.trip { trip.pick(t.out ? .toSchool : .home) }
-                            startReq = StartRequest(route: r)
-                        })
-                    } else if TrainTime.available {      // (off the corridor: a station near both Home and School, 0.24)
-                        DSQuietButton(title: TrainTime.words.planButton, icon: "tram.fill", full: true) { editing = false }
-                    }
                 }
                 .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s24)
             }
@@ -49,8 +52,26 @@ struct PlannedTripsSheetNew: View {
         }
         .tint(DS.accentText)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .onAppear { pickFriendsTrain() }
+        .onChange(of: planner.options.map(\.id)) { _, _ in pickFriendsTrain() }
         .sheet(item: $startReq) { StartSheet(req: $0, newLook: true).presentationDetents([.medium, .large]) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true, newLook: true) }
+    }
+
+    /// The friend's name, while the planned train is still theirs.
+    private var friendName: String? {
+        guard let c = choice, let op = planner.chosen else { return nil }
+        let f = op.train.first
+        return c.matches(tripId: f.tripId, line: f.line, dep: f.departure) ? c.name : nil
+    }
+
+    /// With a few trains to pick from, start on the friend's.
+    private func pickFriendsTrain() {
+        guard let c = choice else { return }
+        if let i = planner.options.firstIndex(where: { c.matches(tripId: $0.train.first.tripId, line: $0.train.first.line, dep: $0.train.first.departure) }),
+           i != planner.pick {
+            planner.pick = i
+        }
     }
 }
 
@@ -173,45 +194,33 @@ private func changeButton(_ edit: @escaping () -> Void) -> some View {
     .buttonStyle(DSPressStyle())
 }
 
-/// Your planned trip with your friend: the bus, the train, the bus, each with its time, its line and how it's running.
+/// Your planned trip with your friend, at a glance (0.43): the first bus big, when you're there, how long it takes
+/// and how many changes; the rides as a strip; each ride as a row that folds open; the alarm and Send.
 struct PlannedPassNew: View {
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var ns: NSStore
     @EnvironmentObject var watch: WatchStore
+    /// The friend whose train it is ("With Sam"), when you picked them under Ride with.
+    var friend: String? = nil
     let edit: () -> Void
     let wake: (RoutePlan) -> Void
+    @State private var open: Set<Int> = []
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
     var body: some View {
         if let t = planner.trip {
             let w = TrainTime.words
             VStack(alignment: .leading, spacing: DS.s12) {
-                VStack(alignment: .leading, spacing: DS.s12) {
-                    HStack(alignment: .top, spacing: DS.s8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(w.title) · \(t.dayLabel)").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
-                            Text("\(t.out ? "Arrive \(w.station)" : "Leave \(w.station)") \(t.time)").font(DS.title).monospacedDigit().foregroundStyle(DS.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 4)
-                        changeButton(edit)
-                    }
-                    if let op = planner.chosen {
-                        content(op, t)
-                    } else {
+                if let op = planner.chosen {
+                    glance(op, t, w)
+                } else {
+                    VStack(alignment: .leading, spacing: DS.s12) {
+                        header(t, w)
                         Text(planner.error ?? "Finding your train and buses…").font(DS.sub).foregroundStyle(DS.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .dsCard()
-                if let op = planner.chosen, let r = op.route {
-                    DSPrimaryButton(title: "Wake me on this trip", icon: "bell.and.waves.left.and.right") { wake(r) }
-                }
-                if let op = planner.chosen {
-                    // (0.27) the train (and its buses) to a friend or a group
-                    SendTripButton(make: { TripCards.card(op.door, to: t.out ? Place.school : Place.home) })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dsCard()
                 }
                 if let u = planner.updated {
                     let watched = planner.chosen.map { watch.isWatched($0.train.first, from: $0.from) } ?? false
@@ -223,48 +232,129 @@ struct PlannedPassNew: View {
         }
     }
 
-    @ViewBuilder
-    private func content(_ op: PlanOption, _ t: PlannedTrip) -> some View {
-        let info = ns.rail(op.train.first)
-        let w = TrainTime.words
-        let built = PlannedPass.build(op, out: t.out, info: info, extra: AnyView(TrainSizeRow(info: info)), w: w)
-        if !built.right.isEmpty {
-            Text(built.right).font(DS.subStrong).monospacedDigit().foregroundStyle(DS.secondary)
+    /// "Sam’s train · Tomorrow" and Change.
+    private func header(_ t: PlannedTrip, _ w: TrainTimeWords) -> some View {
+        HStack(alignment: .center, spacing: DS.s8) {
+            Text("\(friend.map { "\($0)’s train" } ?? w.title) · \(t.dayLabel)").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            changeButton(edit)
         }
+    }
+
+    @ViewBuilder
+    private func glance(_ op: PlanOption, _ t: PlannedTrip, _ w: TrainTimeWords) -> some View {
+        let info = ns.rail(op.train.first)
+        let built = PlannedPass.build(op, out: t.out, info: info, extra: AnyView(TrainSizeRow(info: info)), w: w)
+        let door = op.door
+        let first = door.first
+        let school = RoleWords.current.school
+        let endName = op.busOut != nil ? (t.out ? school : "Home") : op.to.short
+        let endLabel = op.busOut != nil && !t.out ? "Home" : "At \(endName)"
+        VStack(alignment: .leading, spacing: DS.s4) {
+            header(t, w).padding(.bottom, DS.s4)
+            Text("First up").font(DS.footnoteStrong).foregroundStyle(DS.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: DS.s12) {
+                Text(Fmt.hhmm(first.departure)).font(DS.hero(min(big, 72))).monospacedDigit().foregroundStyle(DS.text)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                DSLinePill(line: first.line, train: first.isTrain)
+            }
+            .accessibilityElement(children: .combine)
+            Text(Self.startWords(first)).font(DS.callout).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider().overlay(DS.divider).padding(.vertical, DS.s8)
+            HStack(alignment: .top) {
+                stat(endLabel, Fmt.hhmm(door.end), accent: true)
+                Spacer(minLength: DS.s8)
+                stat("Travel time", Fmt.rideText(door.end.timeIntervalSince(first.departure) / 60))
+                Spacer(minLength: DS.s8)
+                stat("Changes", "\(max(0, door.rides.count - 1))")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dsCard()
         if planner.options.count > 1 {
             PlanChoices(items: planner.options, picked: planner.pick, pick: { planner.pick = $0 }) { _, x in
-                Text("\(x.train.first.name.isEmpty ? "Train" : x.train.first.name) \(t.out ? "from \(x.from.short)" : "to \(x.to.short)")")
-                    .font(DS.subStrong).lineLimit(1)
+                Text("\(x.train.first.name.isEmpty ? "Train" : x.train.first.name) \(Fmt.hhmm(x.train.first.departure)) \(t.out ? "from \(x.from.short)" : "to \(x.to.short)")")
+                    .font(DS.subStrong).monospacedDigit().lineLimit(1)
             }
         }
         if planner.inexact {
             DSNote(icon: "exclamationmark.triangle.fill", text: w.inexact(out: t.out, time: t.time))
         }
-        // the stops along it, with their times
-        Text(built.stops.filter { !$0.time.isEmpty }.map { "\($0.name) \($0.time)" }.joined(separator: " → "))
-            .font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(built.legs.enumerated()), id: \.element.id) { i, l in
-                if i > 0 { Divider().overlay(DS.divider).padding(.vertical, DS.s8) }
-                LegRow(leg: l, tagText: w.tag)
+        strip(door, friendTrip: op.train.first.tripId, endName: endName)
+        VStack(spacing: DS.s8) {
+            ForEach(Array(built.legs.enumerated()), id: \.offset) { i, l in
+                LegCard(leg: l, with: l.tag != nil ? friend : nil, tagText: w.tag, open: open.contains(i)) {
+                    withAnimation(DS.quick) { if open.contains(i) { open.remove(i) } else { open.insert(i) } }
+                }
             }
         }
         let notes = [op.busInAlt.map { "Earlier bus: \($0.first.line) at \(Fmt.hhmm($0.first.departure))" },
                      op.busOutAlt.map { "Next one: \($0.first.line) at \(Fmt.hhmm($0.first.departure))" }].compactMap { $0 }
         VStack(alignment: .leading, spacing: 4) {
-            Text(notes.isEmpty ? "Valid for this trip only" : notes.joined(separator: " · "))
-                .font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            if !notes.isEmpty {
+                Text("Miss one? " + notes.joined(separator: " · "))
+                    .font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if watch.isWatched(op.train.first, from: op.from) {
                 Label("Watching \(op.train.first.line)", systemImage: "bell.fill").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
             }
         }
+        .padding(.horizontal, DS.s4)
+        VStack(spacing: DS.s8) {
+            if let r = op.route {
+                DSPrimaryButton(title: "Wake me on this trip", icon: "bell.and.waves.left.and.right") { wake(r) }
+            }
+            // (0.27) to a friend or a group; (0.43) or as a link for anyone
+            SendTripButton(make: { TripCards.card(op.door, to: t.out ? Place.school : Place.home) })
+        }
     }
 
-    /// One ride: its time, its line, where it goes and how it's running, and its speed rank.
-    private struct LegRow: View {
+    /// "Bus from Veghel, Busstation, platform C".
+    static func startWords(_ r: Ride) -> String {
+        let p = (r.platform ?? r.plannedPlatform).flatMap { $0.isEmpty ? nil : ", platform \($0)" } ?? ""
+        return "\(r.isTrain ? "Train" : "Bus") from \(Fmt.place(r.fromStop))\(p)"
+    }
+
+    private func stat(_ label: String, _ value: String, accent: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1)
+            Text(value).font(DS.bigNumber).monospacedDigit().foregroundStyle(accent ? DS.accentText : DS.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The rides as pills on a line, the friend's train with their initials, then where it ends.
+    private func strip(_ door: DoorTrip, friendTrip: String, endName: String) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(door.rides.enumerated()), id: \.offset) { i, r in
+                if i > 0 { Capsule().fill(DS.divider).frame(height: 3).frame(maxWidth: .infinity) }
+                HStack(spacing: 4) {
+                    DSLinePill(line: r.line, train: r.isTrain)
+                    if let friend, r.tripId == friendTrip { FriendAvatar(name: friend, id: friend, size: 18) }
+                }
+            }
+            DottedLine(vertical: false).stroke(DS.divider, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [1, 6]))
+                .frame(height: 3).frame(maxWidth: .infinity)
+            Text(endName).font(DS.footnoteStrong).foregroundStyle(DS.accentText).lineLimit(1)
+        }
+        .padding(.horizontal, DS.s4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Route: " + door.rides.map { $0.isTrain ? "train \($0.line)" : "bus \($0.line)" }.joined(separator: ", ") + ", to \(endName)")
+    }
+
+    /// One ride: its time, line and where it goes, folded to one or two lines; open, everything about it.
+    private struct LegCard: View {
         let leg: PassLeg
+        /// The friend on this ride ("With Sam").
+        let with: String?
         /// The train's tag: "Friend’s" (off the corridor "Your train").
         var tagText = "Friend’s"
+        let open: Bool
+        let toggle: () -> Void
+
+        private var lines: [PassLine] { leg.lines.compactMap { $0 } }
         /// "BUS 306" → a bus pill "306"; "IC" → a train pill.
         private var pill: (line: String, train: Bool) {
             let b = leg.badge
@@ -274,31 +364,64 @@ struct PlannedPassNew: View {
             }
             return (b, true)
         }
+        private var to: String { leg.to.prefix(1).uppercased() + leg.to.dropFirst() }
+
         var body: some View {
-            HStack(alignment: .top, spacing: DS.s12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: DS.s8) {
+            let mine = leg.tag != nil
+            let shape = RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous)
+            let summary = lines.prefix(2).map(\.text).joined(separator: " · ")
+            VStack(alignment: .leading, spacing: DS.s8) {
+                Button(action: toggle) {
+                    HStack(alignment: .center, spacing: DS.s12) {
                         Text(leg.time).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                        DSLinePill(line: pill.line, train: pill.train)
-                        if leg.tag != nil {
-                            Text(tagText).font(DS.footnoteStrong).foregroundStyle(DS.accentSoftText)
-                                .padding(.horizontal, 8).padding(.vertical, 2)
-                                .background(DS.accentSoft, in: Capsule())
+                            .frame(minWidth: 48, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                DSLinePill(line: pill.line, train: pill.train)
+                                Text(to).font(DS.calloutStrong).foregroundStyle(DS.text).strikethrough(leg.gone).lineLimit(2)
+                            }
+                            if mine {
+                                Text(with.map { "With \($0)" } ?? tagText).font(DS.footnoteStrong).foregroundStyle(DS.accentSoftText)
+                            }
+                            if leg.gone {
+                                Text("Cancelled").font(DS.footnoteStrong).foregroundStyle(DS.warning)
+                            } else if !summary.isEmpty {
+                                Text(summary).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                                    .lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(DS.secondary)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    .frame(minHeight: DS.hit)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(open ? "Folds this ride" : "Shows more about this ride")
+                if open {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(lines.dropFirst(2)) { p in
+                            Text(p.text).font(DS.footnote).monospacedDigit().foregroundStyle(p.warn ? DS.warning : DS.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let x = leg.extra { x }
+                        if leg.grade != nil {
+                            HStack(spacing: DS.s8) {
+                                DSGrade(grade: leg.grade, size: 24)
+                                Text("Speed rank: how this ride compares with the fastest seen").font(DS.footnote).foregroundStyle(DS.secondary)
+                            }
+                            .padding(.top, 2)
                         }
                     }
-                    Text(leg.to).font(DS.calloutStrong).foregroundStyle(DS.text).strikethrough(leg.gone)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if leg.gone { Text("Cancelled").font(DS.footnoteStrong).foregroundStyle(DS.warning) }
-                    ForEach(leg.lines.compactMap { $0 }) { p in
-                        Text(p.text).font(DS.footnote).monospacedDigit().foregroundStyle(p.warn ? DS.warning : DS.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let x = leg.extra { x }
+                    .padding(.leading, 60)
+                    .transition(.opacity)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 4)
-                DSGrade(grade: leg.grade, size: 30)
             }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(mine ? DS.accentSoft : DS.surface, in: shape)
+            .overlay { if mine { shape.strokeBorder(DS.accentText.opacity(0.35), lineWidth: 1) } }
         }
     }
 
