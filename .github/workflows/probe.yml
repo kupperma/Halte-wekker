@@ -1,0 +1,68 @@
+name: Probe what to wear UI
+on:
+  push:
+    branches: ["claude/ios-wear3-probe"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: xcodegen generate
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for runtime in sorted(data, reverse=True):
+              if 'iOS' not in runtime: continue
+              for d in data[runtime]:
+                  if d['name'].startswith('iPhone') and d.get('isAvailable', True):
+                      print(d['udid']); sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcodebuild -project Haltewekker.xcodeproj -scheme Haltewekker -configuration Debug -destination "id=$UDID" \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tee b.log | { grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true; }
+      - name: Run and screenshot
+        working-directory: ios
+        run: |
+          mkdir -p /tmp/shots
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "06:52" || true
+          xcrun simctl location "$UDID" set 51.6168,5.5440 || true
+          APP=$(ls -d build-sim/Build/Products/Debug-iphonesimulator/Haltewekker.app)
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant location-always nl.haltewekker.app || true
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$UDID" nl.haltewekker.app || true
+            xcrun simctl launch "$UDID" nl.haltewekker.app "$@" > /tmp/shots/$name-console.txt 2>&1
+            sleep 10
+            xcrun simctl io "$UDID" screenshot /tmp/shots/$name.png || true
+          }
+          shot S1-normal-dark -probeWear S1
+          shot S1-normal-light -probeWear S1 -probeLight
+          shot S2-rain-dark -probeWear S2
+          shot S3-change-dark -probeWear S3
+          shot S4-back-dark -probeWear S1 -probeBack
+          shot S6-offline-dark -probeWear S1 -probeOffline
+          shot S7-loading-dark -probeWear S1 -probeLoading
+          shot XL-text-dark -probeWear S1 -probeXL
+          xcrun simctl terminate "$UDID" nl.haltewekker.app || true
+          ls -la /tmp/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wear3-shots
+          path: /tmp/shots
