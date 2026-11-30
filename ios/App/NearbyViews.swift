@@ -297,7 +297,7 @@ struct NearbyOverview: View {
     /// (0.42.24) A place on the map's screen, by what the map shows now (`seen`); nil before it showed anything.
     private func screen(_ c: CLLocationCoordinate2D, width: CGFloat, height: CGFloat) -> NearbyCards.Point? {
         guard let v = seen else { return nil }
-        return NearbyMapFit.screen(GeoPoint(lat: c.latitude, lon: c.longitude), view: v, width: Double(width), height: Double(height))
+        return NearbyMapFit.screen(GeoPoint(lat: c.latitude, lon: c.longitude), view: v, width: Double(width), height: Double(height) - 24)
     }
 
     /// What the map draws over itself for the list: each row's stop on the screen, you, the other dots, and where the
