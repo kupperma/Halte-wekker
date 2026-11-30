@@ -28,10 +28,15 @@ def tap_text(words, exact=False):
     return None
 def back(): sh("shell", "input", "keyevent", "4"); time.sleep(2)
 def swipe_up(): sh("shell", "input", "swipe", "540", "1700", "540", "600", "400"); time.sleep(2)
+def unstick():
+    for _ in range(3):
+        if not tap_text(["Wait", "Close app"], exact=True): break
 def launch():
-    sh("shell", "am", "force-stop", PKG); sh("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(12)
+    unstick()
+    sh("shell", "am", "force-stop", PKG); sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity"); time.sleep(12)
+    unstick()
 
-launch(); shot("start")
+time.sleep(40); unstick(); launch(); shot("start")
 with open(f"{OUT}/{TAG}-texts.txt", "a") as log:
     if TAG == "light":
         # the setup: allow, pick a school, use where I am, next...
@@ -40,6 +45,7 @@ with open(f"{OUT}/{TAG}-texts.txt", "a") as log:
             if any("School, university or city" in t for t in ts) and not any("Breda University" in t for t in ts):
                 tap_text(["School, university or city"]); sh("shell", "input", "text", "BUas"); time.sleep(4); shot("school-typed")
                 if tap_text(["Breda University", "BUas"]): shot("school-picked"); continue
+            unstick()
             hit = tap_text(["While using the app", "Allow", "Only this time", "Use where I am now", "Next", "Continue", "Later", "Skip", "Done", "Got it", "Open the map"])
             if not hit: break
             shot("setup-" + re.sub(r"\W+", "", hit)[:20])

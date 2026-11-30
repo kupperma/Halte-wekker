@@ -2,6 +2,7 @@ name: Probe inspect
 on:
   push:
     branches: ["claude/inspect-probe"]
+    paths: ["ios/**", ".github/workflows/probe.yml"]
   workflow_dispatch:
 jobs:
   probe:
