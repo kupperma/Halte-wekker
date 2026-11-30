@@ -1,0 +1,1436 @@
+{
+ "_about": "iOS 0.43.2 / Android 0.10.23: What to wear, design D1 Answer first (WearTrip). Times are minutes after the ride day's midnight; °C. A null in wx is a ride (inside). Made-up trips: Veghel to BUas by the 305 and an IC, and back.",
+ "deg": [
+  {
+   "v": 1,
+   "expect": "1°"
+  },
+  {
+   "v": -3,
+   "expect": "−3°"
+  },
+  {
+   "v": -0.4,
+   "expect": "0°"
+  },
+  {
+   "v": -0.5,
+   "expect": "−1°"
+  },
+  {
+   "v": 2.5,
+   "expect": "3°"
+  },
+  {
+   "v": 12.4,
+   "expect": "12°"
+  }
+ ],
+ "tone": [
+  {
+   "wx": {
+    "temp": 1,
+    "feels": -3
+   },
+   "expect": "cold"
+  },
+  {
+   "wx": {
+    "temp": 8,
+    "feels": 6
+   },
+   "expect": "mild"
+  },
+  {
+   "wx": {
+    "temp": 7,
+    "feels": 5,
+    "wet": true
+   },
+   "expect": "rain"
+  },
+  {
+   "wx": {
+    "temp": 28,
+    "feels": 30
+   },
+   "expect": "heat"
+  },
+  {
+   "wx": {
+    "temp": 6,
+    "feels": 4.9
+   },
+   "expect": "cold"
+  }
+ ],
+ "steps": [
+  {
+   "name": "S1: walk, the 305, a wait at Eindhoven, the IC, the walk to BUas",
+   "start": 432,
+   "end": 532,
+   "dest": "BUas",
+   "legs": [
+    {
+     "line": "305",
+     "train": false,
+     "to": "Eindhoven",
+     "dep": 438,
+     "arr": 476,
+     "walkBefore": 6,
+     "from": "Veghel, Busstation"
+    },
+    {
+     "line": "IC",
+     "train": true,
+     "to": "Breda",
+     "dep": 485,
+     "arr": 520,
+     "walkBefore": 0,
+     "from": "Eindhoven"
+    }
+   ],
+   "expect": [
+    {
+     "kind": "walk",
+     "at": 432,
+     "minutes": 6,
+     "title": "Walk to the bus",
+     "detail": "6 min to Veghel, Busstation",
+     "place": 0,
+     "target": "Veghel, Busstation",
+     "outdoor": true
+    },
+    {
+     "kind": "ride",
+     "at": 438,
+     "minutes": 38,
+     "title": "to Eindhoven",
+     "detail": "inside",
+     "line": "305",
+     "train": false,
+     "place": 0,
+     "outdoor": false
+    },
+    {
+     "kind": "wait",
+     "at": 476,
+     "minutes": 9,
+     "title": "Wait at Eindhoven",
+     "detail": "9 min on the platform",
+     "place": 1,
+     "target": "Eindhoven",
+     "outdoor": true
+    },
+    {
+     "kind": "ride",
+     "at": 485,
+     "minutes": 35,
+     "title": "to Breda",
+     "detail": "inside",
+     "line": "IC",
+     "train": true,
+     "place": 1,
+     "outdoor": false
+    },
+    {
+     "kind": "walk",
+     "at": 520,
+     "minutes": 12,
+     "title": "Walk to BUas",
+     "detail": "12 min to BUas",
+     "place": 2,
+     "target": "BUas",
+     "outdoor": true
+    }
+   ]
+  },
+  {
+   "name": "S4: the way home ends with a walk home",
+   "start": 1060,
+   "end": 1160,
+   "dest": "Home",
+   "legs": [
+    {
+     "line": "IC",
+     "train": true,
+     "to": "Eindhoven",
+     "dep": 1075,
+     "arr": 1110,
+     "walkBefore": 12,
+     "from": "Breda"
+    },
+    {
+     "line": "305",
+     "train": false,
+     "to": "Veghel, Busstation",
+     "dep": 1116,
+     "arr": 1154,
+     "walkBefore": 0,
+     "from": "Eindhoven"
+    }
+   ],
+   "expect": [
+    {
+     "kind": "walk",
+     "at": 1060,
+     "minutes": 12,
+     "title": "Walk to the train",
+     "detail": "12 min to Breda",
+     "place": 0,
+     "target": "Breda",
+     "outdoor": true
+    },
+    {
+     "kind": "ride",
+     "at": 1075,
+     "minutes": 35,
+     "title": "to Eindhoven",
+     "detail": "inside",
+     "line": "IC",
+     "train": true,
+     "place": 0,
+     "outdoor": false
+    },
+    {
+     "kind": "wait",
+     "at": 1110,
+     "minutes": 6,
+     "title": "Wait at Eindhoven",
+     "detail": "6 min at the stop",
+     "place": 1,
+     "target": "Eindhoven",
+     "outdoor": true
+    },
+    {
+     "kind": "ride",
+     "at": 1116,
+     "minutes": 38,
+     "title": "to Veghel, Busstation",
+     "detail": "inside",
+     "line": "305",
+     "train": false,
+     "place": 1,
+     "outdoor": false
+    },
+    {
+     "kind": "walk",
+     "at": 1154,
+     "minutes": 6,
+     "title": "Walk home",
+     "detail": "6 min home",
+     "place": 2,
+     "target": "home",
+     "outdoor": true
+    }
+   ]
+  },
+  {
+   "name": "no legs, no steps",
+   "start": 432,
+   "end": 532,
+   "dest": "BUas",
+   "legs": [],
+   "expect": []
+  }
+ ],
+ "detail": [
+  {
+   "name": "rain on the walk",
+   "trip": "S1",
+   "step": 4,
+   "wx": {
+    "temp": 7,
+    "feels": 5,
+    "wet": true,
+    "rain": 1.4
+   },
+   "expect": "12 min to BUas · rain, 1.4 mm/h"
+  },
+  {
+   "name": "strong wind",
+   "trip": "S1",
+   "step": 2,
+   "wx": {
+    "temp": 0,
+    "feels": -4,
+    "wind": 30
+   },
+   "expect": "9 min on the platform · wind 30 km/h"
+  },
+  {
+   "name": "nothing to say",
+   "trip": "S1",
+   "step": 0,
+   "wx": {
+    "temp": 1,
+    "feels": -3,
+    "wind": 10
+   },
+   "expect": "6 min to Veghel, Busstation"
+  },
+  {
+   "name": "a ride stays inside",
+   "trip": "S1",
+   "step": 1,
+   "wx": {
+    "temp": 7,
+    "feels": 5,
+    "wet": true,
+    "rain": 1.4
+   },
+   "expect": "inside"
+  }
+ ],
+ "outfit": [
+  {
+   "name": "S1 cold, dry: winter coat, scarf, gloves; no change (5° at most is still coat weather)",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 1,
+     "feels": -3,
+     "wind": 10
+    },
+    null,
+    {
+     "temp": 0,
+     "feels": -4,
+     "wind": 24
+    },
+    null,
+    {
+     "temp": 2,
+     "feels": -2,
+     "wind": 10
+    }
+   ],
+   "start": {
+    "temp": 1,
+    "feels": -3
+   },
+   "hours": [
+    [
+     432,
+     -3
+    ],
+    [
+     480,
+     -3
+    ],
+    [
+     540,
+     -1
+    ],
+    [
+     600,
+     1
+    ],
+    [
+     660,
+     2
+    ],
+    [
+     720,
+     3
+    ],
+    [
+     780,
+     4
+    ],
+    [
+     840,
+     5
+    ],
+    [
+     900,
+     5
+    ],
+    [
+     960,
+     4
+    ],
+    [
+     1020,
+     3
+    ],
+    [
+     1080,
+     2
+    ],
+    [
+     1140,
+     1
+    ],
+    [
+     1165,
+     1
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "winterCoat",
+    "scarf",
+    "gloves"
+   ],
+   "sentence": "Winter coat, scarf, gloves",
+   "change": null
+  },
+  {
+   "name": "S2 rain on the last walk: coat, umbrella; 10° at school is no change, it's 9° again by the way home",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 8,
+     "feels": 6
+    },
+    null,
+    {
+     "temp": 8,
+     "feels": 6
+    },
+    null,
+    {
+     "temp": 7,
+     "feels": 5,
+     "wet": true,
+     "rain": 1.4,
+     "rainUntil": 600
+    }
+   ],
+   "start": {
+    "temp": 8,
+    "feels": 6
+   },
+   "hours": [
+    [
+     432,
+     6
+    ],
+    [
+     480,
+     6
+    ],
+    [
+     540,
+     5
+    ],
+    [
+     600,
+     6
+    ],
+    [
+     660,
+     8
+    ],
+    [
+     720,
+     9
+    ],
+    [
+     780,
+     10
+    ],
+    [
+     840,
+     10
+    ],
+    [
+     900,
+     10
+    ],
+    [
+     960,
+     10
+    ],
+    [
+     1020,
+     9
+    ],
+    [
+     1080,
+     9
+    ],
+    [
+     1140,
+     8
+    ],
+    [
+     1165,
+     8
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "coat",
+    "umbrella"
+   ],
+   "sentence": "Coat, umbrella",
+   "change": null
+  },
+  {
+   "name": "S3 a big change: coat, scarf and a sweater for after 12:00",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 1,
+     "feels": -2
+    },
+    null,
+    {
+     "temp": 0,
+     "feels": -3,
+     "wind": 15
+    },
+    null,
+    {
+     "temp": 3,
+     "feels": 1
+    }
+   ],
+   "start": {
+    "temp": 1,
+    "feels": -2
+   },
+   "hours": [
+    [
+     432,
+     -2
+    ],
+    [
+     480,
+     -1
+    ],
+    [
+     540,
+     2
+    ],
+    [
+     600,
+     5
+    ],
+    [
+     660,
+     8
+    ],
+    [
+     720,
+     10
+    ],
+    [
+     780,
+     11
+    ],
+    [
+     840,
+     12
+    ],
+    [
+     900,
+     12
+    ],
+    [
+     960,
+     11
+    ],
+    [
+     1020,
+     11
+    ],
+    [
+     1080,
+     10
+    ],
+    [
+     1140,
+     10
+    ],
+    [
+     1165,
+     10
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "coat",
+    "scarf",
+    "sweater"
+   ],
+   "sentence": "Coat, scarf, sweater",
+   "change": {
+    "at": 720,
+    "warmer": true,
+    "items": [
+     "coat",
+     "scarf"
+    ],
+    "bound": 10,
+    "title": "Coat and scarf off after 12:00",
+    "detail": "Feels 10° or more from then until you are home"
+   }
+  },
+  {
+   "name": "S4 heat on the way home: T-shirt, water, sunglasses",
+   "trip": "S4",
+   "wx": [
+    {
+     "temp": 28,
+     "feels": 30,
+     "code": 0,
+     "uv": 6
+    },
+    null,
+    {
+     "temp": 27,
+     "feels": 28,
+     "code": 0,
+     "uv": 5
+    },
+    null,
+    {
+     "temp": 25,
+     "feels": 26,
+     "code": 0,
+     "uv": 2
+    }
+   ],
+   "start": {
+    "temp": 28,
+    "feels": 30,
+    "code": 0,
+    "uv": 6
+   },
+   "hours": [
+    [
+     1060,
+     30
+    ],
+    [
+     1080,
+     29
+    ],
+    [
+     1110,
+     28
+    ],
+    [
+     1140,
+     27
+    ],
+    [
+     1160,
+     26
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "tshirt",
+    "water",
+    "sunglasses"
+   ],
+   "sentence": "T-shirt, water, sunglasses",
+   "change": null
+  },
+  {
+   "name": "colder in the afternoon: a sweater on",
+   "trip": null,
+   "wx": [],
+   "start": {
+    "temp": 18,
+    "feels": 18
+   },
+   "hours": [
+    [
+     480,
+     18
+    ],
+    [
+     540,
+     19
+    ],
+    [
+     600,
+     15
+    ],
+    [
+     660,
+     14
+    ],
+    [
+     720,
+     13
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "tshirt"
+   ],
+   "sentence": "T-shirt",
+   "change": {
+    "at": 600,
+    "warmer": false,
+    "items": [
+     "sweater"
+    ],
+    "bound": 15,
+    "title": "Sweater on after 10:00",
+    "detail": "Feels 15° or less from then until you are home"
+   }
+  },
+  {
+   "name": "a warm last hour alone is no change (less than an hour)",
+   "trip": null,
+   "wx": [],
+   "start": {
+    "temp": 7,
+    "feels": 5
+   },
+   "hours": [
+    [
+     480,
+     5
+    ],
+    [
+     540,
+     5
+    ],
+    [
+     600,
+     12
+    ]
+   ],
+   "backWet": false,
+   "items": [
+    "coat"
+   ],
+   "sentence": "Coat",
+   "change": null
+  },
+  {
+   "name": "dry out, wet back: the umbrella too",
+   "trip": null,
+   "wx": [],
+   "start": {
+    "temp": 14,
+    "feels": 13
+   },
+   "hours": [
+    [
+     480,
+     13
+    ],
+    [
+     540,
+     13
+    ]
+   ],
+   "backWet": true,
+   "items": [
+    "sweater",
+    "umbrella"
+   ],
+   "sentence": "Sweater, umbrella",
+   "change": null
+  }
+ ],
+ "list": [
+  {
+   "items": [
+    "coat",
+    "scarf"
+   ],
+   "expect": "Coat and scarf"
+  },
+  {
+   "items": [
+    "winterCoat",
+    "scarf",
+    "gloves"
+   ],
+   "expect": "Winter coat, scarf and gloves"
+  },
+  {
+   "items": [
+    "sweater"
+   ],
+   "expect": "Sweater"
+  }
+ ],
+ "reason": [
+  {
+   "name": "S1 the cold, windy wait",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 1,
+     "feels": -3,
+     "wind": 10
+    },
+    null,
+    {
+     "temp": 0,
+     "feels": -4,
+     "wind": 24
+    },
+    null,
+    {
+     "temp": 2,
+     "feels": -2,
+     "wind": 10
+    }
+   ],
+   "expect": {
+    "icon": "wind",
+    "text": "9 min wait at Eindhoven in wind, feels −4°",
+    "tone": "cold"
+   }
+  },
+  {
+   "name": "S2 rain on the walk to BUas, with when it stops",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 8,
+     "feels": 6
+    },
+    null,
+    {
+     "temp": 8,
+     "feels": 6
+    },
+    null,
+    {
+     "temp": 7,
+     "feels": 5,
+     "wet": true,
+     "rain": 1.4,
+     "rainUntil": 600
+    }
+   ],
+   "expect": {
+    "icon": "rain",
+    "text": "Rain 08:40–10:00 on your walk to BUas",
+    "tone": "rain"
+   }
+  },
+  {
+   "name": "S3 the coldest part, no wind",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 1,
+     "feels": -2
+    },
+    null,
+    {
+     "temp": 0,
+     "feels": -3,
+     "wind": 15
+    },
+    null,
+    {
+     "temp": 3,
+     "feels": 1
+    }
+   ],
+   "expect": {
+    "icon": "thermo",
+    "text": "9 min wait at Eindhoven, feels −3°",
+    "tone": "cold"
+   }
+  },
+  {
+   "name": "S4 the hottest part, in the sun",
+   "trip": "S4",
+   "wx": [
+    {
+     "temp": 28,
+     "feels": 30,
+     "code": 0,
+     "uv": 6
+    },
+    null,
+    {
+     "temp": 27,
+     "feels": 28,
+     "code": 0,
+     "uv": 5
+    },
+    null,
+    {
+     "temp": 25,
+     "feels": 26,
+     "code": 0,
+     "uv": 2
+    }
+   ],
+   "expect": {
+    "icon": "sun",
+    "text": "12 min walk to Breda in full sun, feels 30°",
+    "tone": "heat"
+   }
+  },
+  {
+   "name": "equal feels: the longer part",
+   "trip": "S1",
+   "wx": [
+    {
+     "temp": 8,
+     "feels": 8
+    },
+    null,
+    {
+     "temp": 8,
+     "feels": 8
+    },
+    null,
+    {
+     "temp": 8,
+     "feels": 8
+    }
+   ],
+   "expect": {
+    "icon": "thermo",
+    "text": "12 min walk to BUas, feels 8°",
+    "tone": "mild"
+   }
+  },
+  {
+   "name": "rain on the walk home",
+   "trip": "S4",
+   "wx": [
+    {
+     "temp": 12,
+     "feels": 11
+    },
+    null,
+    {
+     "temp": 12,
+     "feels": 11
+    },
+    null,
+    {
+     "temp": 11,
+     "feels": 9,
+     "wet": true,
+     "rainUntil": 1200
+    }
+   ],
+   "expect": {
+    "icon": "rain",
+    "text": "Rain 19:14–20:00 on your walk home",
+    "tone": "rain"
+   }
+  },
+  {
+   "name": "no weather: no reason",
+   "trip": "S1",
+   "wx": [
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "expect": null
+  }
+ ],
+ "wetUntil": [
+  {
+   "hours": [
+    [
+     420,
+     false
+    ],
+    [
+     480,
+     true
+    ],
+    [
+     540,
+     true
+    ],
+    [
+     600,
+     false
+    ]
+   ],
+   "at": 520,
+   "expect": 600
+  },
+  {
+   "hours": [
+    [
+     420,
+     false
+    ],
+    [
+     480,
+     true
+    ],
+    [
+     540,
+     true
+    ],
+    [
+     600,
+     false
+    ]
+   ],
+   "at": 430,
+   "expect": null
+  },
+  {
+   "hours": [
+    [
+     480,
+     true
+    ],
+    [
+     600,
+     true
+    ]
+   ],
+   "at": 500,
+   "expect": 540
+  }
+ ],
+ "span": [
+  {
+   "leave": 432,
+   "home": 1165,
+   "expect": [
+    432,
+    1165
+   ]
+  },
+  {
+   "leave": 432,
+   "home": null,
+   "expect": [
+    432,
+    1140
+   ]
+  },
+  {
+   "leave": 1060,
+   "home": 1160,
+   "expect": [
+    1060,
+    1160
+   ]
+  },
+  {
+   "leave": 1200,
+   "home": null,
+   "expect": [
+    1200,
+    1380
+   ]
+  },
+  {
+   "leave": 1380,
+   "home": null,
+   "expect": [
+    1380,
+    1439
+   ]
+  }
+ ],
+ "labels": [
+  {
+   "start": 432,
+   "end": 1165,
+   "expect": [
+    [
+     480,
+     "08"
+    ],
+    [
+     600,
+     "10"
+    ],
+    [
+     720,
+     "12"
+    ],
+    [
+     840,
+     "14"
+    ],
+    [
+     960,
+     "16"
+    ],
+    [
+     1080,
+     "18"
+    ]
+   ]
+  },
+  {
+   "start": 1060,
+   "end": 1160,
+   "expect": [
+    [
+     1060,
+     "17:40"
+    ],
+    [
+     1080,
+     "18"
+    ],
+    [
+     1140,
+     "19"
+    ],
+    [
+     1160,
+     "19:20"
+    ]
+   ]
+  },
+  {
+   "start": 480,
+   "end": 600,
+   "expect": [
+    [
+     480,
+     "08"
+    ],
+    [
+     540,
+     "09"
+    ],
+    [
+     600,
+     "10"
+    ]
+   ]
+  }
+ ],
+ "sky": [
+  {
+   "wx": {
+    "temp": 1,
+    "feels": -3
+   },
+   "wetLater": false,
+   "expect": "Cloudy, dry"
+  },
+  {
+   "wx": {
+    "temp": 8,
+    "feels": 6
+   },
+   "wetLater": true,
+   "expect": "Cloudy, dry when you leave"
+  },
+  {
+   "wx": {
+    "temp": 28,
+    "feels": 30,
+    "code": 0,
+    "uv": 6
+   },
+   "wetLater": false,
+   "expect": "Sunny, dry · UV 6"
+  },
+  {
+   "wx": {
+    "temp": 9,
+    "feels": 7,
+    "wet": true,
+    "code": 61
+   },
+   "wetLater": false,
+   "expect": "Rain"
+  },
+  {
+   "wx": {
+    "temp": 9,
+    "feels": 7,
+    "wet": true,
+    "code": 3
+   },
+   "wetLater": false,
+   "expect": "Cloudy, rain likely"
+  },
+  {
+   "wx": {
+    "temp": 4,
+    "feels": 2,
+    "code": 0,
+    "day": false,
+    "uv": 0
+   },
+   "wetLater": false,
+   "expect": "Clear, dry"
+  }
+ ],
+ "lead": [
+  {
+   "day": 0,
+   "leave": 432,
+   "back": false,
+   "place": "",
+   "usual": false,
+   "expect": "This morning · leave 07:12"
+  },
+  {
+   "day": 0,
+   "leave": 1060,
+   "back": true,
+   "place": "BUas",
+   "usual": false,
+   "expect": "Today · leave BUas 17:40"
+  },
+  {
+   "day": 1,
+   "leave": 432,
+   "back": false,
+   "place": "",
+   "usual": false,
+   "expect": "Tomorrow morning · leave 07:12"
+  },
+  {
+   "day": 0,
+   "leave": 480,
+   "back": false,
+   "place": "",
+   "usual": true,
+   "expect": "Today · usual school day, leave 08:00"
+  }
+ ],
+ "soon": [
+  {
+   "day": 0,
+   "leave": 432,
+   "now": 412,
+   "expect": "in 20 min"
+  },
+  {
+   "day": 0,
+   "leave": 1060,
+   "now": 1041,
+   "expect": "in 19 min"
+  },
+  {
+   "day": 1,
+   "leave": 432,
+   "now": 1294,
+   "expect": null
+  },
+  {
+   "day": 0,
+   "leave": 432,
+   "now": 300,
+   "expect": null
+  },
+  {
+   "day": 0,
+   "leave": 432,
+   "now": 434,
+   "expect": "now"
+  }
+ ],
+ "pick": [
+  {
+   "name": "before the ride out",
+   "now": 412,
+   "out": 432,
+   "back": 1060,
+   "expect": [
+    0,
+    false
+   ]
+  },
+  {
+   "name": "the way back once out has gone",
+   "now": 1041,
+   "out": 432,
+   "back": 1060,
+   "expect": [
+    0,
+    true
+   ]
+  },
+  {
+   "name": "after the last ride: tomorrow",
+   "now": 1294,
+   "out": 432,
+   "back": 1060,
+   "expect": [
+    1,
+    false
+   ]
+  },
+  {
+   "name": "out gone, no way back known: tomorrow",
+   "now": 600,
+   "out": 432,
+   "back": null,
+   "expect": [
+    1,
+    false
+   ]
+  },
+  {
+   "name": "no ride, morning",
+   "now": 451,
+   "out": null,
+   "back": null,
+   "expect": [
+    0,
+    false
+   ]
+  },
+  {
+   "name": "no ride, evening: tomorrow",
+   "now": 1200,
+   "out": null,
+   "back": null,
+   "expect": [
+    1,
+    false
+   ]
+  }
+ ],
+ "back": [
+  {
+   "name": "S1 coat open",
+   "wx": {
+    "temp": 6,
+    "feels": 3
+   },
+   "items": [
+    "winterCoat",
+    "scarf",
+    "gloves"
+   ],
+   "outFeels": -4,
+   "outWet": false,
+   "expect": "6°, dry · coat open is fine"
+  },
+  {
+   "name": "S2 umbrella stays in the bag",
+   "wx": {
+    "temp": 11,
+    "feels": 9
+   },
+   "items": [
+    "coat",
+    "umbrella"
+   ],
+   "outFeels": 5,
+   "outWet": true,
+   "expect": "11°, dry · umbrella stays in your bag"
+  },
+  {
+   "name": "S3 the sweater is enough",
+   "wx": {
+    "temp": 12,
+    "feels": 11
+   },
+   "items": [
+    "coat",
+    "scarf",
+    "sweater"
+   ],
+   "outFeels": -3,
+   "outWet": false,
+   "expect": "12°, dry · the sweater is enough"
+  },
+  {
+   "name": "wet back",
+   "wx": {
+    "temp": 9,
+    "feels": 7,
+    "wet": true
+   },
+   "items": [
+    "coat",
+    "umbrella"
+   ],
+   "outFeels": 6,
+   "outWet": false,
+   "expect": "9°, rain · umbrella for the way back"
+  },
+  {
+   "name": "colder",
+   "wx": {
+    "temp": 3,
+    "feels": -1
+   },
+   "items": [
+    "coat"
+   ],
+   "outFeels": 5,
+   "outWet": false,
+   "expect": "3°, dry · colder than this morning"
+  },
+  {
+   "name": "the same",
+   "wx": {
+    "temp": 8,
+    "feels": 6
+   },
+   "items": [
+    "coat"
+   ],
+   "outFeels": 5,
+   "outWet": false,
+   "expect": "8°, dry · same as this morning"
+  }
+ ],
+ "next": [
+  {
+   "wx": {
+    "temp": 19,
+    "feels": 19,
+    "code": 0
+   },
+   "items": [
+    "tshirt"
+   ],
+   "before": [
+    "tshirt",
+    "water",
+    "sunglasses"
+   ],
+   "expect": "19°, sunny, dry · T-shirt again"
+  },
+  {
+   "wx": {
+    "temp": 5,
+    "feels": 1
+   },
+   "items": [
+    "coat",
+    "scarf"
+   ],
+   "before": [
+    "tshirt"
+   ],
+   "expect": "5°, dry · Coat, scarf"
+  }
+ ],
+ "entry": [
+  {
+   "wx": {
+    "temp": 1,
+    "feels": -3
+   },
+   "wetLater": false,
+   "expect": "1°, feels −3° · cloudy, dry"
+  },
+  {
+   "wx": {
+    "temp": 8,
+    "feels": 6
+   },
+   "wetLater": true,
+   "expect": "8°, feels 6° · cloudy, dry when you leave"
+  }
+ ]
+}
