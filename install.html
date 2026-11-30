@@ -64,6 +64,9 @@ ol.steps>li>div{min-width:0;display:flex;flex-direction:column;gap:6px}
 a{color:inherit;text-decoration-thickness:1.5px;text-underline-offset:3px}
 .and a.dl{color:var(--green)} .ios a.dl{color:var(--ios)}
 .done{font-weight:600;margin:0}
+.os{display:grid;grid-template-columns:76px 1fr;gap:10px;background:var(--ios-soft);border-radius:12px;padding:10px 12px}
+.os b{color:var(--ios);font-family:var(--display)}
+.os span{min-width:0}
 .note{background:var(--warn-soft);color:var(--fg);border-radius:14px;padding:12px 14px;font-size:15px;margin:0}
 .note b{color:var(--warn)}
 details{border-top:1px solid var(--line);padding-top:14px}
@@ -121,13 +124,15 @@ body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(
 </section>
 
 <section class="track ios" id="iphone">
-  <div class="band"><h2>iPhone</h2><span>with Sideloadly · needs a computer</span></div>
+  <div class="band"><h2>iPhone</h2><span>with Sideloadly · Windows or Mac</span></div>
   <div class="inner">
     <p>The iPhone app isn't in the App Store. You put it on your phone with Sideloadly, a free program for Windows or Mac.</p>
     <ol class="steps">
-      <li><div>On your computer, install <b>Sideloadly</b> from <a class="dl" href="https://sideloadly.io" target="_blank" rel="noopener">sideloadly.io</a>. On Windows, also install iTunes and iCloud from Apple's website, not from the Microsoft Store.</div></li>
+      <li><div>Install <b>Sideloadly</b> from <a class="dl" href="https://sideloadly.io" target="_blank" rel="noopener">sideloadly.io</a>. Pick the version for your computer:
+        <div class="os"><b>Windows</b><span>Run the installer. Also install <b>iTunes</b> and <b>iCloud</b> from Apple's website, not from the Microsoft Store.</span></div>
+        <div class="os"><b>Mac</b><span>Open the downloaded .dmg and drag Sideloadly into <b>Applications</b>. The first time, right-click Sideloadly and choose <b>Open</b>. If the Mac blocks it, go to <span class="path">System Settings › Privacy &amp; Security</span> and click <b>Open Anyway</b>. No iTunes needed.</span></div></div></li>
       <li><div>Download <b>Haltewekker.ipa</b> from <a class="dl" href="https://github.com/kupperma/Halte-wekker/releases/tag/latest-ios" target="_blank" rel="noopener">the latest iPhone release</a>.</div></li>
-      <li><div>Plug your iPhone into the computer, unlock it and tap <b>Trust</b>.</div></li>
+      <li><div>Plug your iPhone into the computer, unlock it and tap <b>Trust</b>. On a Mac, also click <b>Trust</b> if Finder asks, or <b>Allow</b> when it asks to let the accessory connect.</div></li>
       <li><div>Open Sideloadly, drag the .ipa file in, type your <b>Apple ID</b> email and press <b>Start</b>. Enter your Apple ID password when it asks.</div></li>
       <li><div>On the iPhone, go to <span class="path">Settings › General › VPN &amp; Device Management</span>, tap your Apple ID and tap <b>Trust</b>.</div></li>
       <li><div>Turn on <span class="path">Settings › Privacy &amp; Security › Developer Mode</span>. The phone restarts.</div></li>
