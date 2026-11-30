@@ -42,11 +42,16 @@ with open(f"{OUT}/{TAG}-texts.txt", "a") as log:
         # the setup: allow, pick a school, use where I am, next...
         for i in range(22):
             ts = texts(); log.write(f"--- setup {i}: {ts[:40]}\n")
-            if any("School, university or city" in t for t in ts) and not any("Breda University" in t for t in ts):
-                tap_text(["School, university or city"]); sh("shell", "input", "text", "BUas"); time.sleep(4); shot("school-typed")
-                if tap_text(["Breda University", "BUas"]): shot("school-picked"); continue
+            if any(t.startswith("Which campus") for t in ts):
+                for t2, c2, b2, k2 in nodes():
+                    if "Breda" in t2 and not t2.startswith("Which"):
+                        sh("shell", "input", "tap", str((b2[0] + b2[2]) // 2), str((b2[1] + b2[3]) // 2)); time.sleep(3); break
+                shot("campus"); continue
+            if any("School, university or city" in t for t in ts):
+                tap_text(["School, university or city"]); sh("shell", "input", "text", "Breda"); time.sleep(4); shot("school-typed")
+                if tap_text(["BUas", "Breda University"]): shot("school-picked"); continue
             unstick()
-            hit = tap_text(["While using the app", "Allow", "Only this time", "Use where I am now", "Next", "Continue", "Later", "Skip", "Done", "Got it", "Open the map"])
+            hit = tap_text(["While using the app", "Allow", "Only this time", "Use my location", "Keep this home", "Start", "Next", "Continue", "Later", "Skip", "Done", "Got it", "Open the map", "Finish"], exact=True)
             if not hit: break
             shot("setup-" + re.sub(r"\W+", "", hit)[:20])
     launch(); shot("home"); log.write(f"--- home: {texts()[:60]}\n")
