@@ -339,4 +339,24 @@ final class RideSaverTests: XCTestCase {
         // no fixes: nothing left out but the coaches
         XCTAssertEqual(CandidatePrefilter.filter(list, you: [], planned: nil) { $0 }.dropped.total, 2)
     }
+
+    /// (0.42.25) Around the next leg's departure the best GPS, standing or not: 3 min before to 10 min after.
+    func test_changeWait_nearDeparture() {
+        let now = Date(timeIntervalSince1970: 9_000_000)
+        XCTAssertTrue(ChangeWait.nearDeparture([now.addingTimeInterval(120)], now: now))
+        XCTAssertTrue(ChangeWait.nearDeparture([now.addingTimeInterval(-300)], now: now))     // a late train leaving now
+        XCTAssertFalse(ChangeWait.nearDeparture([now.addingTimeInterval(900)], now: now))
+        XCTAssertFalse(ChangeWait.nearDeparture([now.addingTimeInterval(-700)], now: now))
+        XCTAssertFalse(ChangeWait.nearDeparture([], now: now))
+        XCTAssertTrue(ChangeWait.nearDeparture([now.addingTimeInterval(900), now.addingTimeInterval(60)], now: now))
+    }
+
+    /// (0.42.25) The change's line says what every fix says when the good ones are too few.
+    func test_rideWait_rough() {
+        XCTAssertEqual(FieldFormat.rideWait(moved: nil, fromStop: 60), "wait · at a change: not going yet (too few fixes, 60 m from the stop)")
+        XCTAssertEqual(FieldFormat.rideWait(moved: nil, fromStop: 60, rough: WaitStart.Moving(seconds: 20, speed: 9)),
+                       "wait · at a change: not going yet (too few fixes, by every fix 9 m/s for 20 s, 60 m from the stop)")
+        XCTAssertEqual(FieldFormat.rideWait(moved: 30, fromStop: 90, rough: WaitStart.Moving(seconds: 20, speed: 9)),
+                       "wait · at a change: not going yet (30 m in 30 s, 90 m from the stop)")
+    }
 }
