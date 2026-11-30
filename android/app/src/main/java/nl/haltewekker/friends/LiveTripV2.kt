@@ -48,7 +48,10 @@ data class LiveStop(val name: String, val lat: Double, val lon: Double, val t: L
 /** (reserved for "listening now") What you listen to: shown on the page when it's under 10 minutes old. */
 @Serializable
 data class LiveMusic(val title: String, val artist: String? = null, val app: String? = null, val url: String? = null,
-                     val coverUrl: String? = null, val at: String)
+                     val coverUrl: String? = null, val at: String,
+                     /** (0.10.18, live links only) The Last.fm username the song comes from, and "spotify" | "lastfm": the
+                      *  page then asks the relay what plays now itself, so the song is new while the phone is quiet. */
+                     val fm: String? = null, val fmApp: String? = null)
 
 object LiveTripV2 {
     const val MAX_LEGS = 12
@@ -206,7 +209,9 @@ object LiveTripV2 {
         val pos = t.vehicle?.let { LiveState.Position(r5(it.lat), r5(it.lon), floor(it.at), "gps") } ?: base.pos?.copy(src = "phone")
         val music = t.music?.let { m ->
             val title = clean(m.title, 80)
-            if (title.isEmpty()) null else LiveMusic(title, clean(m.artist, 60).ifEmpty { null }, clean(m.app, 20).ifEmpty { null }, https(m.url), https(m.coverUrl), m.at)
+            val fm = m.fm?.trim()?.takeIf { MusicShare.validUser(it) }
+            if (title.isEmpty()) null else LiveMusic(title, clean(m.artist, 60).ifEmpty { null }, clean(m.app, 20).ifEmpty { null }, https(m.url), https(m.coverUrl), m.at,
+                fm, fm?.let { if (m.fmApp == "lastfm") "lastfm" else "spotify" })
         }
         var s = base.copy(
             v = 2, legs = legs, leg = if (legs.isEmpty()) null else max(0, min(legs.size - 1, t.leg)),

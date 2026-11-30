@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -25,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,11 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import nl.haltewekker.data.Net
 import nl.haltewekker.friends.LiveMusic
 import nl.haltewekker.friends.MusicAudience
 import nl.haltewekker.friends.MusicFrom
+import nl.haltewekker.friends.MusicMeter
 import nl.haltewekker.friends.MusicShare
 import nl.haltewekker.friends.MusicShareStore
 import nl.haltewekker.ui.QuietButton
@@ -123,10 +129,23 @@ fun freshMusic(m: LiveMusic?, now: Double): LiveMusic? {
     return if (now - at < MusicShare.MAX_AGE) m else null
 }
 
+/** (0.10.18) The level meter by "LISTENING NOW": five bars, each on its own rhythm (`MusicMeter`), eased; still with
+ *  animations off (Settings › Accessibility › Remove animations) and while the song may be old (`playing` false). */
 @Composable
-private fun MusicBars() {
+private fun MusicBars(playing: Boolean) {
+    val c = LocalContext.current
+    val off = remember {
+        try { android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (_: Exception) { false }
+    }
+    val still = off || !playing
+    var t by remember { mutableDoubleStateOf(0.0) }
+    if (!still) LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis() / 1000.0; delay(60) } }
+    val h = if (still) MusicMeter.rest else MusicMeter.heights(t)
     Row(Modifier.height(13.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        for (h in listOf(6, 11, 8, 13)) Box(Modifier.width(3.dp).height(h.dp).clip(RoundedCornerShape(1.dp)).background(DS.t.accent))
+        for (i in 0 until 5) {
+            val a by animateFloatAsState(h[i].toFloat(), if (still) tween(0) else tween(150), label = "bar$i")
+            Box(Modifier.width(2.5.dp).height((13 * a).dp).clip(RoundedCornerShape(1.dp)).background(DS.t.accent))
+        }
     }
 }
 
@@ -159,8 +178,9 @@ fun ListeningCard(m: LiveMusic) {
         }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MusicBars()
-                Text("LISTENING NOW", color = DS.t.accentText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                val old = MusicShare.parseIso(m.at)?.let { System.currentTimeMillis() / 1000.0 - it > 180 } ?: false
+                MusicBars(!old)
+                Text(if (old) "LAST PLAYED" else "LISTENING NOW", color = DS.t.accentText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Text(m.title, color = DS.t.text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = listOfNotNull(m.artist, m.app).filter { it.isNotEmpty() }.joinToString(" · ")

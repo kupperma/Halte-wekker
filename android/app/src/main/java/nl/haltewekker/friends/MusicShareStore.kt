@@ -122,7 +122,11 @@ object MusicShareStore {
     /** What your live link's page gets now. */
     fun forLink(travelling: Boolean): LiveMusic? {
         if (!loaded) return null
-        return note(MusicShare.share(current.value, on.value, who.value, MusicShare.Channel.LINK, travelling, now()))
+        val m = note(MusicShare.share(current.value, on.value, who.value, MusicShare.Channel.LINK, travelling, now())) ?: return null
+        // (0.10.18) from Last.fm: the page asks the relay itself (the song stays new while this phone is quiet)
+        val f = from.value
+        val u = lastfmUser.value.trim()
+        return if (f.viaLastfm && MusicShare.validUser(u)) m.copy(fm = u, fmApp = if (f == MusicFrom.SPOTIFY) "spotify" else "lastfm") else m
     }
 
     // MARK: when to look

@@ -159,3 +159,32 @@ object MusicShare {
     /** A Last.fm username as typed: 2–15 letters, digits, "_" or "-", starting with a letter. */
     fun validUser(s: String) = Regex("^[A-Za-z][A-Za-z0-9_-]{1,14}$").matches(s.trim())
 }
+
+/** The level meter by "LISTENING NOW" (0.10.18; iOS `MusicMeter`): five bars, each on its own rhythm, the low ones
+ *  reaching higher, now and then all of them on a beat. Pure: the same time draws the same bars. */
+object MusicMeter {
+    val peak = doubleArrayOf(1.0, 0.85, 0.95, 0.7, 0.6)
+    val rest = doubleArrayOf(0.55, 0.8, 0.45, 0.65, 0.35)
+    /** Each bar's own step (s): never in time with the others but on a beat. */
+    val step = doubleArrayOf(0.13, 0.17, 0.11, 0.19, 0.15)
+    const val BEAT = 2.3
+
+    /** The heights at `t` seconds (0…1 of the meter). */
+    fun heights(t: Double): DoubleArray {
+        val b = Math.floor(t / BEAT)
+        val onBeat = t - b * BEAT < 0.2 && noise(b, 99.0) > 0.35
+        return DoubleArray(5) { i ->
+            if (onBeat) peak[i] * (0.85 + 0.15 * noise(b, i.toDouble()))
+            else 0.12 + Math.pow(noise(Math.floor(t / step[i]), i.toDouble()), 1.4) * (peak[i] - 0.12)
+        }
+    }
+
+    /** 0…1 from two numbers, the same every time (as iOS). */
+    fun noise(a: Double, b: Double): Double {
+        var x = (a.toLong() * -7046029254386353131L) xor ((b.toLong() + 1) * -4658895280553007687L)
+        x = x xor (x ushr 31)
+        x *= -7723592293110705685L
+        x = x xor (x ushr 29)
+        return (x ushr 11).toDouble() / 9007199254740992.0
+    }
+}
