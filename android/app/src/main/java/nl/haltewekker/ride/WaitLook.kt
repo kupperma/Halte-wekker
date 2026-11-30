@@ -27,13 +27,20 @@ import nl.haltewekker.match.VehicleTrack
 class WaitLook {
     data class Seen(val cands: List<WaitStart.Candidate>, val ranked: List<Ranked>, val lines: Map<String, String>, val trains: Map<String, Boolean>)
 
-    private val reach = HashMap<String, Pair<Boolean, Double>>()
+    private val reach = HashMap<String, Triple<Boolean, Boolean, Double>>()
+    private val numbers = HashMap<String, Int?>()
     private var runs: Map<String, WrongBus.Run> = emptyMap()
     val stops = HashMap<String, Pair<TransitParse.LiveTrip, Double>>()
 
-    fun reset() { reach.clear(); runs = emptyMap(); stops.clear() }
+    fun reset() { reach.clear(); runs = emptyMap(); stops.clear(); numbers.clear() }
 
-    suspend fun look(fixes: List<Fix>, planned: Ride?, targets: List<GeoPoint>, now: Double, real: Boolean, close: Double): Seen {
+    /**
+     * `goal`: the destination (a vehicle heading there fits when none takes you on to your stops: `VehicleSpeed.heading`);
+     * `kind`: over 130 km/h only a train (`VehicleSpeed.kind`); `trainLike`: at train speed, so NS's positions of every
+     * train around you are asked for (not only the planned one's): you may be on another train than planned.
+     */
+    suspend fun look(fixes: List<Fix>, planned: Ride?, targets: List<GeoPoint>, now: Double, real: Boolean, close: Double,
+                     goal: GeoPoint? = null, kind: VehicleSpeed.Kind = VehicleSpeed.Kind.ANY, trainLike: Boolean = false): Seen {
         val none = Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         val newest = fixes.maxByOrNull { it.t } ?: return none
         if (!VehicleMatch.enoughFixes(fixes)) return none
@@ -42,13 +49,24 @@ class WaitLook {
         val segs = Transit.vehicles(GeoPoint(c.lat - r, c.lon - r * 1.6), GeoPoint(c.lat + r, c.lon + r * 1.6), back = 150.0, ahead = 90.0, allTrips = true)
         if (segs.isEmpty()) return none
         var tracks = VehicleTrack.group(segs.map { MapPiece(it.tripId, it.line, it.isTrain, it.realTime, TimedPiece(it.departure, it.arrival, it.path)) })
+            .filter { VehicleSpeed.fits(kind, it.isTrain) }
         if (real) {
             val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
-            val trainFixes = if (planned?.isTrain == true) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
+            val wantTrains = planned?.isTrain == true || (trainLike && tracks.any { it.isTrain })
+            val trainFixes = if (wantTrains) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
             val num = planned?.let { RealPositions.trainNumber(it.num) }
+            // (0.10.17) any train around you by its number (its trip's, 4 at most a look), not only the planned one
+            if (trainLike && trainFixes.isNotEmpty()) {
+                for (t in tracks.filter { it.isTrain && it.tripId != planned?.tripId && !numbers.containsKey(it.tripId) }.take(4)) {
+                    val lt = trip(t.tripId, now) ?: continue
+                    if (numbers.size > 200) numbers.clear()
+                    numbers[t.tripId] = lt.takeIf { RealPositions.isRail(it.mode) }?.let { RealPositions.trainNumber(it.num) }
+                }
+            }
             tracks = tracks.map { t ->
+                val n: Int? = if (t.tripId == planned?.tripId) num else if (t.isTrain) numbers[t.tripId] else null
                 val f = RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
-                    ?: (if (t.tripId == planned?.tripId) num else null)?.let { n -> trainFixes[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
+                    ?: n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
                 if (f != null) t.copy(gps = VehicleGPS(f)) else t
             }
         }
@@ -70,10 +88,11 @@ class WaitLook {
             val ev = j?.evidence
             val gpsAge = if (ev?.gps == true) ev.gpsAge else null
             val run = runs[rk.id]?.takeIf { now - it.last <= WrongBus.FRESH }
+            val r = if (rk.cost <= top.cost + close) takesYouOn(rk.id, newest.p, targets, goal, now) else null
             out.add(WaitStart.Candidate(
                 id = rk.id, label = FieldFormat.vehicle(line, rk.id, train), line = line, cost = rk.cost,
                 gpsAge = gpsAge, gpsFor = run?.let { it.last - it.first },
-                reaches = if (rk.cost <= top.cost + close) takesYouOn(rk.id, newest.p, targets, now) else null,
+                reaches = r?.first, toward = r?.second,
                 planned = planned?.tripId == rk.id,
                 plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line)))
         }
@@ -88,15 +107,17 @@ class WaitLook {
         return t ?: stops[id]?.first
     }
 
-    /** The trip takes you on from here (`WaitStart.reaches`); kept 2 minutes per trip; null: its stops couldn't be had. */
-    private suspend fun takesYouOn(id: String, here: GeoPoint, targets: List<GeoPoint>, now: Double): Boolean? {
-        reach[id]?.let { if (now - it.second < WaitStart.REACH_KEPT) return it.first }
+    /** The trip takes you on from here (`WaitStart.reaches`), and heads your way (`VehicleSpeed.heading`); kept 2 minutes per trip; null: its stops couldn't be had. */
+    private suspend fun takesYouOn(id: String, here: GeoPoint, targets: List<GeoPoint>, goal: GeoPoint?, now: Double): Pair<Boolean, Boolean>? {
+        reach[id]?.let { if (now - it.third < WaitStart.REACH_KEPT) return it.first to it.second }
         val t = trip(id, now) ?: return null
         if (t.stops.isEmpty()) return null
-        val goes = WaitStart.reaches(stopsOf(t), here, targets, now)
+        val list = stopsOf(t)
+        val goes = WaitStart.reaches(list, here, targets, now)
+        val toward = goal?.let { VehicleSpeed.heading(list, here, it, now) } ?: false
         if (reach.size > 60) reach.clear()
-        reach[id] = goes to now
-        return goes
+        reach[id] = Triple(goes, toward, now)
+        return goes to toward
     }
 
     companion object {

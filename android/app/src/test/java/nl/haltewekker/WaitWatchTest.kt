@@ -86,7 +86,8 @@ class WaitWatchTest {
 
     @Test fun takesYouOnTo_theDestination_theFirstRidesStop_laterRidesStops() {
         val targets = WaitWatch.targets(req)
-        assertEquals(listOf(school, change, GeoPoint(51.601, 5.521)), targets)
+        // (0.10.17) where the first ride leaves too: a train to the station you'd walk to
+        assertEquals(listOf(school, req.ways[0].first.from!!, change, GeoPoint(51.601, 5.521)), targets)
     }
 
     @Test fun theWayOnScreen_aLongWayRound_atItsStop_theNearbySearch() {

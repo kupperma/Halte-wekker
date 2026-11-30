@@ -91,6 +91,8 @@ object WaitWatch {
     fun targets(r: Request): List<GeoPoint> {
         val out = mutableListOf(r.dest)
         for (t in r.ways) {
+            // (0.10.17) where its first ride leaves too: a train to the station you'd walk to
+            t.first.from?.let { out.add(it) }
             t.first.to?.let { out.add(it) }
             for (ride in t.rides.drop(1)) ride.from?.let { out.add(it) }
         }

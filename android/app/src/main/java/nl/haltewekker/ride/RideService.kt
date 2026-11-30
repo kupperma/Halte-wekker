@@ -1748,9 +1748,20 @@ class RideService : Service() {
         val fast = WaitStart.movingRule(moving, hint) == null
         if (WaitStore.atVehicleSpeed.value != fast) WaitStore._atVehicleSpeed.value = fast
         val planned = r.watched?.first
+        // (0.10.17, iOS 0.42.21) maybe on a bus or train (a fix's own speed, or rough fixes far apart): GPS every second,
+        // so the next half minute decides; back to every 3 s when not
+        val suspect = VehicleSpeed.suspect(mine, now)
+        if (suspect && intervalMs != 1_000L) FieldLog.ride("gps · bus or train speed suspected: every second")
+        requestLocation(if (suspect) 1_000L else 3_000L)
+        val stretch = VehicleSpeed.stretch(mine, now, WaitStart.WINDOW)
+        val kind = VehicleSpeed.kind(moving.speed, stretch.second)
+        val trainLike = moving.speed >= VehicleSpeed.RAIL_SPEED || stretch.second >= VehicleSpeed.RAIL_SPEED
         // nothing moves with you while you stand: no request then (the call is "standing" whatever is around)
         val seen = if (moving.seconds > 0 || moving.speed >= 2)
-            withContext(Dispatchers.Default) { waitLook.look(mine, planned, WaitWatch.targets(r), now, app.store.settings.value.realPositions, WaitStart.RULES.close) }
+            withContext(Dispatchers.Default) {
+                waitLook.look(mine, planned, WaitWatch.targets(r), now, app.store.settings.value.realPositions, WaitStart.RULES.close,
+                    goal = r.dest, kind = kind, trainLike = trainLike)
+            }
         else WaitLook.Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         if (!watch.watching || RideStore.state.value != null) return 0.0
         val out = WaitStart.step(watch.wait, moving, hint, seen.cands, WaitStart.RULES)
@@ -1760,7 +1771,7 @@ class RideService : Service() {
             is WaitStart.Call.Start -> {
                 logLook(out.line, "start", true, now)
                 val label = FieldFormat.vehicle(seen.lines[call.id] ?: "", call.id, seen.trains[call.id] ?: false)
-                startOn(call.id, seen, r, mine)?.let { FieldLog.match("wait · $label · not started: $it") }
+                startOn(call.id, seen, r, mine, VehicleSpeed.how(moving, kind))?.let { FieldLog.match("wait · $label · not started: $it") }
                 "${call.id}|${out.progress}"
             }
             is WaitStart.Call.WrongBus -> {
@@ -1782,7 +1793,7 @@ class RideService : Service() {
      * its next stop at its time there (an earlier bus: maybe an earlier train). The leg starts where you got on
      * (`boardedFrom`). Null: started; else why not.
      */
-    private suspend fun startOn(id: String, seen: WaitLook.Seen, r: WaitWatch.Request, mine: List<Fix>): String? {
+    private suspend fun startOn(id: String, seen: WaitLook.Seen, r: WaitWatch.Request, mine: List<Fix>, how: String = "auto (Fastest trip: on board)"): String? {
         val line = seen.lines[id] ?: ""
         val train = seen.trains[id] ?: false
         val here = mine.lastOrNull() ?: return "no fix"
@@ -1799,7 +1810,7 @@ class RideService : Service() {
         val best = seen.ranked.firstOrNull { it.id == id }?.cost
         val others = if (best == null) emptyList() else seen.ranked.filter { it.id != id && it.cost < best + WaitStart.RULES.close }.take(2)
             .map { RideChoice.Cand(it.id, seen.lines[it.id] ?: "", seen.trains[it.id] ?: false) }
-        boardOn(boarded, r.destName, id, line, train, others)
+        boardOn(boarded, r.destName, id, line, train, others, how)
         return null
     }
 
@@ -1849,12 +1860,13 @@ class RideService : Service() {
     }
 
     /** On board: the trip starts by itself on `id` (the ride screen takes over) and the watching stops. */
-    private fun boardOn(t: DoorTrip, destName: String, id: String, line: String, train: Boolean, others: List<RideChoice.Cand>) {
+    private fun boardOn(t: DoorTrip, destName: String, id: String, line: String, train: Boolean, others: List<RideChoice.Cand>,
+                        how: String = "auto (Fastest trip: on board)") {
         if (RideStore.state.value != null) return
         stopWatch("the trip started")
         RideStore.set(this, newState(this, t, destName, 0).copy(vehicleTripId = id, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, auto = true))
         ResumeStore.set(this, null)
-        logStart("auto (Fastest trip: on board)")
+        logStart(how)
         intervalMs = 0
         goForeground()
         begin()
