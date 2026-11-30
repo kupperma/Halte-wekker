@@ -47,6 +47,10 @@ struct LiveMusic: Codable, Equatable {
     var coverUrl: String? = nil
     /// ISO 8601 ("2027-01-15T07:59:00Z").
     var at: String
+    /// (0.42.21, live links only) The Last.fm username the song comes from, and "spotify" | "lastfm": the page then asks
+    /// the relay what plays now itself, so the song is new while the phone is quiet.
+    var fm: String? = nil
+    var fmApp: String? = nil
 }
 
 enum LiveTripV2 {
@@ -296,7 +300,12 @@ enum LiveTripV2 {
             if !title.isEmpty {
                 let ar: String = clean(m.artist, 60)
                 let ap: String = clean(m.app, 20)
-                s.music = LiveMusic(title: title, artist: ar.isEmpty ? nil : ar, app: ap.isEmpty ? nil : ap, url: https(m.url), coverUrl: https(m.coverUrl), at: m.at)
+                var o = LiveMusic(title: title, artist: ar.isEmpty ? nil : ar, app: ap.isEmpty ? nil : ap, url: https(m.url), coverUrl: https(m.coverUrl), at: m.at)
+                if let u = m.fm, MusicShare.validUser(u) {
+                    o.fm = u.trimmingCharacters(in: .whitespacesAndNewlines)
+                    o.fmApp = m.fmApp == "lastfm" ? "lastfm" : "spotify"
+                }
+                s.music = o
             }
         }
         if let p = t.pic, p >= 1 { s.pic = p }

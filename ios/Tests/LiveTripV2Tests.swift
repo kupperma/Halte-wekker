@@ -63,6 +63,34 @@ final class LiveTripV2Tests: XCTestCase {
                                face: "3dd598", inbox: true, music: music)
     }
 
+    /// (0.42.21) A song from Last.fm carries its username, so the page can ask the relay itself; nothing else does.
+    func test_musicFromLastfmCarriesTheUser() throws {
+        var t = trip
+        t.music?.fm = "Nana_1"
+        t.music?.fmApp = "spotify"
+        let s: LiveState = LiveTripV2.build(base, t, now: now)
+        XCTAssertEqual(s.music?.fm, "Nana_1")
+        XCTAssertEqual(s.music?.fmApp, "spotify")
+        let json: String = String(decoding: try LiveCrypto.encoder.encode(s), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"fm\":\"Nana_1\",\"fmApp\":\"spotify\""), json)
+        t.music?.fm = "bad user&x"
+        XCTAssertNil(LiveTripV2.build(base, t, now: now).music?.fm)
+        XCTAssertNil(LiveTripV2.build(base, trip, now: now).music?.fm)
+    }
+
+    /// (0.42.21) The level meter: five bars, each its own height, never flat, never the same twice in a row.
+    func test_musicBarsMove() {
+        var seen: Set<String> = []
+        for k in 0..<40 {
+            let h: [Double] = MusicMeter.heights(1000 + Double(k) * 0.2)
+            XCTAssertEqual(h.count, 5)
+            XCTAssertTrue(h.allSatisfy { $0 >= 0.1 && $0 <= 1 }, "\(h)")
+            seen.insert(h.map { String(format: "%.2f", $0) }.joined(separator: ","))
+        }
+        XCTAssertGreaterThan(seen.count, 30)
+        XCTAssertEqual(MusicMeter.heights(1234.5), MusicMeter.heights(1234.5))
+    }
+
     func test_payloadV2ByteForByte() throws {
         let s: LiveState = LiveTripV2.build(base, trip, now: now)
         let json: Data = try LiveCrypto.encoder.encode(s)
