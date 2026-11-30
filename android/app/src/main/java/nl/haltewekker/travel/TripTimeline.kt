@@ -82,7 +82,7 @@ object TripTimeline {
         return Axis(s, e)
     }
 
-    /** `broken` (0.10.21, iOS 0.42.26): drawn shorter than its time (a long walk or wait, `compact`), with a "≈". */
+    /** `broken` (0.10.22, iOS 0.42.27): drawn shorter than its time (a long walk or wait, `compact`), with a "≈". */
     data class Placed(val part: Part, val x: Double, val width: Double, val broken: Boolean = false)
 
     fun place(parts: List<Part>, a: Axis): List<Placed> = parts.map { p ->
@@ -197,7 +197,7 @@ object TripTimeline {
         return out
     }
 
-    // MARK: (0.10.21, iOS 0.42.26) one walk per stop, and rows you can read
+    // MARK: (0.10.22, iOS 0.42.27) one walk per stop, and rows you can read
 
     /** The legs with the stop's one walk before the first ride, and when you leave: its departure less that walk and its spare. */
     fun fromStop(legs: List<Leg>, walk: Int, spare: Int): Pair<Double, List<Leg>>? {

@@ -177,7 +177,7 @@ final class TripTimelineTests: XCTestCase {
         XCTAssertEqual(placed[r[0].index].part.line, "158")
     }
 
-    // MARK: (0.42.26)
+    // MARK: (0.42.27)
 
     private func t0(_ m: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + m * 60) }
 

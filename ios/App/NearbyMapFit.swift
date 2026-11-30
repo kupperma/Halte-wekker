@@ -130,7 +130,7 @@ enum NearbyMapFit {
     static func logLine(rows: Int, markers: Int, cards: Int, hidden: String) -> String {
         "nearby map · rows \(rows) · markers \(markers) · cards \(cards) · hidden reason \(hidden)"
     }
-    // MARK: (0.42.26) room for the cards
+    // MARK: (0.42.27) room for the cards
 
     /// Points kept free at a map's sides when it's fitted.
     struct Insets: Equatable, Sendable {

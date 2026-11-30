@@ -127,7 +127,7 @@ object NearbyCards {
      *  cards actually placed count toward `MAX_CARDS`, and none goes on `avoid` (the map's © credit) (0.10.12). */
     fun layout(items: List<Item>, bounds: Rect, you: Point?, dots: List<Point> = emptyList(), avoid: List<Rect> = emptyList(),
                walks: Boolean = false): List<Placed> {
-        // (0.10.21, iOS 0.42.26) `walks`: clear of every walk line (you to each stop), the side away from you first,
+        // (0.10.22, iOS 0.42.27) `walks`: clear of every walk line (you to each stop), the side away from you first,
         // a pill with line and arrival when no card fits, and a leader to every dot
         val walkLines = if (walks && you != null) items.map { you to it.at } else emptyList()
         val blocks = avoid.toMutableList()
@@ -179,7 +179,7 @@ object NearbyCards {
         return out
     }
 
-    // MARK: (0.10.21, iOS 0.42.26) the cards off their walk lines, off the edges, and why the fastest is
+    // MARK: (0.10.22, iOS 0.42.27) the cards off their walk lines, off the edges, and why the fastest is
 
     const val EDGE_MARGIN = 12.0
     const val COMPACT_PILL_WIDTH = 92.0

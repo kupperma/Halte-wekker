@@ -161,7 +161,7 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
             val deps = trips.map(store::dep)
             val idx = Nearby.shown(deps, w)
             val best = Nearby.best(deps, w)
-            // (0.10.21, iOS 0.42.26) one walk per stop, the same on its card, row, sheet, whole trip and Go
+            // (0.10.22, iOS 0.42.27) one walk per stop, the same on its card, row, sheet, whole trip and Go
             val walk = NearbyCards.stopWalk(trips.map { it.first.walkBefore }, Nearby.plannedWalk(g.metres))
             val opt = best?.let { b -> val t = trips[b.index]; Nearby.Option(g.id, t.end, t.first.departure, walk, NearbyStore.sure(t, rides, now), b.ranked) }
             Shown(g, trips, idx, best, opt)
@@ -171,7 +171,7 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
     // (0.10.11, iOS 0.42.15) Fastest and Surest, both on one when one way is both ("Slower" isn't shown any more)
     val badges = NearbyCards.badges(options)
     val ranked = options.filter { it.ranked }
-    // (0.10.21, iOS 0.42.26) why the fastest is: "+84 min" on the others, "home 1 h 24 min sooner" under it
+    // (0.10.22, iOS 0.42.27) why the fastest is: "+84 min" on the others, "home 1 h 24 min sooner" under it
     val fastestArrival = options.firstOrNull { badges[it.id]?.fastest == true }?.arrival
     val destPhrase = if (isHome) "home" else "at $destName"
     val lead = NearbyCards.lead(options, badges)
@@ -210,7 +210,7 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
             val t = s.trips[s.best!!.index]
             val b = badges[o.id] ?: NearbyCards.Badge()
             val day = Nearby.dayWord(o.arrival, now, ZONE)
-            // (0.10.21) the row's lines: the way's own first, "+1" for the others
+            // (0.10.22) the row's lines: the way's own first, "+1" for the others
             val rowRides = t.rides.take(3)
             val set = NearbyCards.cardLines(t.first.line, rowRides.map { it.line })
             MiniCard(o.id, at, b, NearbyCards.edge(b), set.first.map { l -> l to tk.kind((rowRides.firstOrNull { it.line == l } ?: t.first).kind).toArgb() },
@@ -258,7 +258,7 @@ private data class MiniCard(val id: String, val p: GeoPoint, val badge: NearbyCa
                             val onTime: String?, val estimate: String?, val ranked: Boolean,
                             /** (0.10.14, iOS 0.42.18) its bus is often full then (your "Was it full?" answers). */
                             val oftenFull: Boolean = false,
-                            /** (0.10.21, iOS 0.42.26) its row's other lines ("+1"), and how much later than the fastest. */
+                            /** (0.10.22, iOS 0.42.27) its row's other lines ("+1"), and how much later than the fastest. */
                             val more: Int = 0, val behind: String? = null) {
     val tagged: Boolean get() = badge.tagged || oftenFull || behind != null
 }
@@ -269,7 +269,7 @@ private fun tagColor(t: Nearby.Tag) = when (t) {
     Nearby.Tag.FASTEST -> rgb(NearbyCards.color(NearbyCards.Edge.FASTEST)); Nearby.Tag.SUREST -> rgb(NearbyCards.color(NearbyCards.Edge.SUREST)); Nearby.Tag.SLOWER -> Color(0xFF9AA1A8)
 }
 
-/** (0.10.21) "+84 min": later than the fastest. */
+/** (0.10.22) "+84 min": later than the fastest. */
 @Composable
 private fun BehindChip(text: String) {
     Text(text, color = DS.t.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -416,7 +416,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
             }
             val go = (selected?.let { id -> trips.firstOrNull { it.id == id } }) ?: s.best?.let { trips.getOrNull(it.index) }
             if (go != null) {
-                val inMin = max(0, ((go.first.departure - walk * 60.0 - now) / 60).roundToInt())    // (0.10.21) the stop's one walk
+                val inMin = max(0, ((go.first.departure - walk * 60.0 - now) / 60).roundToInt())    // (0.10.22) the stop's one walk
                 BigButton("Go · leave in $inMin min") { onGo(go) }
                 go.first.from?.let { at -> WalkThere(WalkTarget(at, go.first.fromStop, go.first.platform, go.first.departure, walkWhat(go.first))) }
             }
@@ -456,7 +456,7 @@ private fun OnTheLine(trips: List<DoorTrip>, now: Double) {
     }
 }
 
-/** Whole trip (0.10.21, iOS 0.42.26): every leg of each departure in order across its row (`TripTimeline.compact`: a
+/** Whole trip (0.10.22, iOS 0.42.27): every leg of each departure in order across its row (`TripTimeline.compact`: a
  *  long walk or wait drawn short with "≈", every ride wide enough for its get-on dot), the stop's one walk first
  *  (`TripTimeline.fromStop`), the walk one dashed line, the minutes under the bar; tap selects. */
 @Composable
@@ -609,7 +609,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     }
     fun ease(m: MapLibreMap, f: Nearby.Frame) {
         val b = LatLngBounds.from(f.lat + f.latDelta / 2, f.lon + f.lonDelta / 2, f.lat - f.latDelta / 2, f.lon - f.lonDelta / 2)
-        // (0.10.21, iOS 0.42.26) with room for the cards by the dots at its edges
+        // (0.10.22, iOS 0.42.27) with room for the cards by the dots at its edges
         try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (16 * density).toInt(), (40 * density).toInt(), (16 * density).toInt(), (40 * density).toInt()), 400) } catch (_: Exception) {}
     }
     // (0.10.16) fitted when the rows change (not after you moved it by hand), once the map has its size: a frame set
@@ -671,7 +671,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                 return NearbyCards.Point(px.x / density.toDouble(), px.y / density.toDouble())
             }
             val wDp = maxWidth.value.toDouble(); val hDp = maxHeight.value.toDouble()
-            // (0.10.21, iOS 0.42.26) 12 in from the edges; off every walk line, the side away from you first
+            // (0.10.22, iOS 0.42.27) 12 in from the edges; off every walk line, the side away from you first
             val bounds = NearbyCards.room(wDp, hDp, 0.0, hDp)
             val items = cards.map { NearbyCards.Item(it.id, screen(it.p), it.tagged) }
             val you = me?.let(::screen)
@@ -773,7 +773,7 @@ private fun MiniPillView(c: MiniCard) {
     val shape = RoundedCornerShape(50)
     Box(Modifier.fillMaxSize().background(DS.t.surface, shape).border(NearbyCards.edgeWidth(c.edge).dp, rgb(NearbyCards.color(c.edge)), shape),
         contentAlignment = Alignment.Center) {
-        // (0.10.21) its line and arrival, "158 19:47"
+        // (0.10.22) its line and arrival, "158 19:47"
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             c.lines.firstOrNull()?.let { (line, colour) ->
                 Text(line, color = Color.White, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,

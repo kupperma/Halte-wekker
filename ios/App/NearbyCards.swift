@@ -194,7 +194,7 @@ enum NearbyCards {
     /// and it's in the list. A spot not right by its dot gets a leader line, at most `maxLeader` long, through no
     /// other card or pill; and no card goes over a leader line drawn before.
     /// (0.42.16) Nor on `avoid`: the map's credits (Apple's logo and Legal), which must stay readable.
-    /// (0.42.26) `walks`: the walk lines from `you` to each stop are kept clear too (every one when it can, else
+    /// (0.42.27) `walks`: the walk lines from `you` to each stop are kept clear too (every one when it can, else
     /// another's may pass under it), so a card never covers its own walk line; each card is tried on the side of its dot away from you first (its walk line comes
     /// from you); `bounds` keeps them `edgeMargin` off the edges (`room`), and a card that fits nowhere folds to a pill
     /// (its line and arrival, `compactPillWidth` wide); every card or pill gets a short leader line to its dot.
@@ -256,7 +256,7 @@ enum NearbyCards {
         }
         return out
     }
-    // MARK: (0.42.26) the cards off their walk lines, off the edges, clear of the credits
+    // MARK: (0.42.27) the cards off their walk lines, off the edges, clear of the credits
 
     /// Cards and pills stay this far in from the map's edges.
     static let edgeMargin = 12.0
@@ -305,7 +305,7 @@ enum NearbyCards {
         return (shown, order.count - shown.count)
     }
 
-    // MARK: (0.42.26) why the fastest is the fastest
+    // MARK: (0.42.27) why the fastest is the fastest
 
     /// Minutes `arrival` is after the fastest one's.
     static func behind(_ arrival: Date, fastest: Date) -> Int { max(0, Int((arrival.timeIntervalSince(fastest) / 60).rounded())) }

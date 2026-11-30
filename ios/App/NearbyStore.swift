@@ -487,7 +487,7 @@ final class NearbyStore: ObservableObject {
         return Walk(planned: planned, shown: shown, metres: metres)
     }
 
-    /// (0.42.26) When you leave for `t` from stop `id`: its departure less the stop's one walk (`walk`: your walk and
+    /// (0.42.27) When you leave for `t` from stop `id`: its departure less the stop's one walk (`walk`: your walk and
     /// its spare, the same as its card, its header and the whole trip), never the trip's own start (a planner's walk
     /// that differs from trip to trip: 24 min under a card that said 17).
     func leaveAt(_ t: DoorTrip, at id: String) -> Date {

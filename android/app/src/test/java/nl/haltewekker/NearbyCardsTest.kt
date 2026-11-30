@@ -247,7 +247,7 @@ class NearbyCardsTest {
             NearbySlot.explain(Nearby.sure(emptyList(), 0.3, 1.0, false), "305", "Eindhoven", "around 13:00 on weekdays", "daytime", 0))
     }
 
-    // (0.10.21, iOS 0.42.26) off the walk lines, 12 in from the edges, and why the fastest is
+    // (0.10.22, iOS 0.42.27) off the walk lines, 12 in from the edges, and why the fastest is
 
     private fun d(e: kotlinx.serialization.json.JsonElement) = e.jsonPrimitive.double
 
