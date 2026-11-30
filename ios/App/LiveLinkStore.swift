@@ -5,10 +5,11 @@ import UserNotifications
 
 /// Live link (0.30): a web page with your trip's live times for someone without the app (a parent), made from the ride
 /// screen or Friends while a trip runs. The lock and the rules are in `LiveLink.swift` (tested); the relay's side is
-/// relay/live.js. Posted only on the ride's existing network tick (every 30 s on a trip: a put when 55 s went by, or at
-/// once when the leg, the stage or the vehicle changed), "Arrived" at the last stop (kept 15 minutes), ended when the
-/// trip ends otherwise, when you stop it, or after 4 hours. No loop of its own; it never changes the trip. Works without
-/// a friends account. The link (with its secret and key) is kept in Friends/live.json, not backed up.
+/// relay/live.js. Posted only on the ride's network tick (every 30 s on a trip, with or without a fix while a link is
+/// shared, 0.42.23): at once when the leg, the stage, the vehicle, the platform or the delay changed, else every 45 s
+/// the whole state when anything in it changed or a small heartbeat when nothing did (`LiveBeat`), "Arrived" at the
+/// last stop (kept 15 minutes), ended when the trip ends otherwise, when you stop it, or after 4 hours. No loop of its
+/// own; it never changes the trip. Works without a friends account. The link (with its secret and key) is kept in Friends/live.json, not backed up.
 @MainActor
 final class LiveLinkStore: ObservableObject {
     static let shared = LiveLinkStore()
@@ -19,6 +20,8 @@ final class LiveLinkStore: ObservableObject {
         var name: String
         var lastSent: Date?
         var lastKey: String = ""
+        /// (0.42.23) The last put's `LiveBeat.body` (none: not known, the next goes whole).
+        var lastBody: String? = nil
         var last: LiveState?
         /// The last stop was reached: "Arrived" went out, nothing more goes.
         var arrived: Bool = false
@@ -99,6 +102,11 @@ final class LiveLinkStore: ObservableObject {
                 self?.phaseChanged()
             }
         }.store(in: &subs)
+        // (0.42.23) new departures or plans (a platform, a delay): at once when they change what the page says
+        Publishers.Merge(t.$upcoming.map { _ in () }, t.$route.map { _ in () })
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.tick() }
+            .store(in: &subs)
         settle()
     }
 
@@ -149,15 +157,51 @@ final class LiveLinkStore: ObservableObject {
         }
         guard let s = state(t, l) else { return }
         let face: Bool = faceDue(l)
-        guard face || LiveRules.due(lastSent: l.lastSent, lastKey: l.lastKey, key: LiveRules.key(s), now: Date()) else { return }
+        guard face || Self.send(l, s) != .none else { return }
         putQueued = true
         enqueue {
             self.putQueued = false
             if face { await self.sendFace() }
             // (read again: a moment may have passed)
             guard let t = self.trip, let l = self.link, !l.arrived, let s = self.state(t, l) else { return }
-            guard face || LiveRules.due(lastSent: l.lastSent, lastKey: l.lastKey, key: LiveRules.key(s), now: Date()) else { return }
-            _ = await self.put(s, arrived: false)
+            let d: LiveBeat.Send = face ? .put : Self.send(l, s)
+            switch d {
+            case .put: _ = await self.put(s, arrived: false)
+            case .beat: await self.beat()
+            case .none: break
+            }
+        }
+    }
+
+    /// (0.42.23) What goes out for this state: the whole of it, a heartbeat, or nothing yet (`LiveBeat.decide`).
+    private static func send(_ l: Link, _ s: LiveState) -> LiveBeat.Send {
+        LiveBeat.decide(sharing: true, lastSent: l.lastSent, lastKey: l.lastKey, key: LiveBeat.key(s),
+                        lastBody: l.lastBody ?? "", body: LiveBeat.body(s), now: Date())
+    }
+
+    /// (0.42.23) The trip is as last put: the page's "updated" moves on, and the link lives on as with a put. Not taken
+    /// (an older relay, a slow answer): the next one goes whole.
+    private func beat() async {
+        guard let l = saved.link else { return }
+        let now = Date()
+        let until: Date = LiveRules.until(created: l.created, now: now)
+        let a: Answer = await call("/live/v1/beat", ["secret": B64URL.encode(l.keys.secret), "until": Int(until.timeIntervalSince1970)])
+        guard var cur = saved.link, cur.keys == l.keys else { return }
+        switch a {
+        case .ok(let exp, let mseq, _):
+            cur.lastSent = now
+            if let exp { cur.exp = Date(timeIntervalSince1970: TimeInterval(exp)) }
+            saved.link = cur
+            problem = nil
+            save()
+            if mseq > (cur.lastSeq ?? 0) { await inbox() }
+        case .ended:
+            saved.link = nil
+            save()
+        case .slow, .failed:
+            cur.lastBody = nil
+            saved.link = cur
+            save()
         }
     }
 
@@ -461,7 +505,8 @@ final class LiveLinkStore: ObservableObject {
         switch a {
         case .ok(let exp, let mseq, _):
             cur.lastSent = now
-            cur.lastKey = LiveRules.key(s)
+            cur.lastKey = LiveBeat.key(s)
+            cur.lastBody = LiveBeat.body(s)
             cur.last = s
             cur.exp = exp.map { Date(timeIntervalSince1970: TimeInterval($0)) }
             saved.link = cur

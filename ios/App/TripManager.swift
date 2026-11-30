@@ -268,6 +268,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     nonisolated static let whichTrainCategory = "WHICHTRAIN"
     // 0.34: following in tunnels and dead zones (`DeadReckon`)
     private var reckonTimer: Timer?
+    private var beatTimer: Timer?                          // (0.42.23) the network tick without a fix while shared (`LiveBeat`)
     private var lastGood: (at: Date, coordinate: CLLocationCoordinate2D)?   // this leg's newest good fix
     private var reckonFrom: (metres: Double, at: Date)?   // where along the leg's route it reckons from
     /// The ride's place is reckoned along its route now (no good GPS: a tunnel, a dead zone).
@@ -993,6 +994,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let p = GPSPolicy.plan(phase: gpsPhase, demo: demo, going: going, lineWatch: !LineWatchStore.shared.watches.isEmpty,
                                regionLook: watchLeft != nil, rideFar: far, goCoarse: goCoarseNow(), waitLow: low,
                                rideReduced: reduced, changeLow: changeLow)
+        updateBeat(gpsOn: p.on)
         if low != waitLowOn {
             waitLowOn = low
             rideLog(low ? "gps · waiting, standing or walking about (motion): 100 m, every 50 m"
@@ -2940,6 +2942,55 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         RunLoop.main.add(t, forMode: .common)
         reckonTimer = t
+    }
+
+    // MARK: the network tick without a fix (0.42.23)
+
+    /// While GPS runs for a trip, the app runs in the background too, and so does this timer: standing on a platform brings
+    /// few fixes (a 50 m filter, rough GPS), so the ride's network tick (the live link, friends, the departures and the
+    /// lock screen) comes from here when no fix brought it and something is shared (`LiveBeat.tick`). Nothing more is
+    /// asked of GPS, and no fix is made up: the tick is what a fix would have brought.
+    private func updateBeat(gpsOn: Bool) {
+        let want: Bool = gpsOn && !demo && phase != .idle && phase != .finished
+        if !want { beatTimer?.invalidate(); beatTimer = nil; return }
+        guard beatTimer == nil else { return }
+        let t = Timer(timeInterval: LiveBeat.look, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.beatStep() }
+        }
+        t.tolerance = 3
+        RunLoop.main.add(t, forMode: .common)
+        beatTimer = t
+    }
+
+    /// Something is shared now: a live link (until it says "Arrived"), or your trip with friends.
+    private var sharingTrip: Bool {
+        let link: Bool = LiveLinkStore.shared.link.map { !$0.arrived } ?? false
+        return link || FriendTravelShare.shared.sharing
+    }
+
+    private func beatStep() {
+        guard !demo, gpsApplied?.on == true, phase != .idle, phase != .finished else { updateBeat(gpsOn: false); return }
+        // (ringing: the tick waits, as it does with a fix)
+        let running: Bool = phase == .transfer || phase == .sleeping || phase == .awake
+        let now = Date()
+        guard LiveBeat.tick(running: running, sharing: sharingTrip, lastTick: lastNetTick, now: now) else { return }
+        lastNetTick = now
+        onNetTick?()
+        if phase == .transfer {
+            Task { await loadUpcoming() }; refreshPlannedNext(); updateChangeGuide(); pushActivity(force: false)
+            Task { await WatchStore.shared.check() }
+            return
+        }
+        if vehicle == nil {
+            if handLock == nil { Task { await loadUpcoming() } }
+        } else if now.timeIntervalSince(lastVehicleRefresh) >= rideTripEvery - 1 {
+            lastVehicleRefresh = now
+            Task { await refreshVehicle() }
+        }
+        noteNetwork(); refreshPlannedNext(); updateChangeGuide()
+        refreshEta(force: false)
+        pushActivity(force: false)
+        if now.timeIntervalSince(lastWatchCheck) >= 59 { lastWatchCheck = now; Task { await WatchStore.shared.check() } }
     }
 
     private func stopReckon() {
