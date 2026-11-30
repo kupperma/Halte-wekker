@@ -134,7 +134,7 @@ private struct WearBody: View {
     let plan: (() -> Void)?
     @ScaledMetric(relativeTo: .largeTitle) private var bigTemp: CGFloat = 64
     @ScaledMetric(relativeTo: .largeTitle) private var advice: CGFloat = 30
-    @ScaledMetric(relativeTo: .body) private var timeCol: CGFloat = 46
+    @ScaledMetric(relativeTo: .body) private var timeCol: CGFloat = 48
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -214,7 +214,8 @@ private struct WearBody: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(WearInk.fg(tone)).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(text).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(DS.text)
+                // (no break between "feels" and its number)
+                Text(text.replacingOccurrences(of: "feels ", with: "feels\u{00A0}")).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(DS.text)
                 if let sub { Text(sub).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +268,8 @@ private struct WearBody: View {
     @ViewBuilder private func row(_ r: WearShown.Row) -> some View {
         if r.kind == .ride {
             HStack(spacing: 10) {
-                Text(r.time).font(.subheadline.weight(.semibold)).monospacedDigit().frame(width: timeCol, alignment: .leading)
+                Text(r.time).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: timeCol, alignment: .leading)
                 Image(systemName: r.train ? "tram" : "bus").font(.system(size: 15, weight: .medium))
                     .frame(width: 34, height: 26).background(DS.page)
                 DSLinePill(line: r.line, train: r.train)
@@ -280,7 +282,8 @@ private struct WearBody: View {
             .accessibilityElement(children: .combine)
         } else {
             HStack(spacing: 10) {
-                Text(r.time).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(DS.text).frame(width: timeCol, alignment: .leading)
+                Text(r.time).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(DS.text).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: timeCol, alignment: .leading)
                 Image(systemName: r.kind == .walk ? "figure.walk" : "clock").font(.system(size: 17, weight: .medium))
                     .foregroundStyle(WearInk.fg(r.tone))
                     .frame(width: 34, height: 34).background(WearInk.bg(r.tone), in: Circle())
