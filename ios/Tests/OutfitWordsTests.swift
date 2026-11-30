@@ -75,9 +75,9 @@ final class OutfitWordsTests: XCTestCase {
         // (the day starts at this hour; you may leave later: that rain is over by then, the raincoat still the plan's)
         let words = OutfitWords.rain([.init(from: at(7), to: at(8))], start: at(9), end: at(23), clock: clock)
         XCTAssertNil(words)
-        XCTAssertEqual(OutfitWords.line(grade: 4, raincoat: true, rain: words), "T-shirt, a thin layer for the evening · raincoat")
+        XCTAssertEqual(OutfitWords.line(grade: 4, raincoat: true, rain: words), "T-shirt · raincoat")
         XCTAssertEqual(OutfitWords.spoken(temp: 18, feels: 18, grade: 4, raincoat: true, rain: words),
-                       "18 degrees, feels like 18. Wear a T-shirt, with a thin layer for the evening, and take a raincoat")
+                       "18 degrees, feels like 18. Wear a T-shirt, and take a raincoat")
     }
 
     func test_rainHereThenThereIsOneStretch() {
