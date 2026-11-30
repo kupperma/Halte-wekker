@@ -21,16 +21,16 @@ final class OutfitWordsTests: XCTestCase {
     func test_lineWithRainLater() {
         let rain = OutfitWords.rain([.init(from: at(16), to: at(18), chance: 70)], start: at(8), end: at(23), clock: clock)
         XCTAssertEqual(rain, "rain from 16:00")
-        XCTAssertEqual(OutfitWords.line(grade: 2, raincoat: true, rain: rain), "Coat and a sweater · raincoat, rain from 16:00")
+        XCTAssertEqual(OutfitWords.line(grade: 2, raincoat: true, rain: rain), "Shirt, sweater and coat · raincoat, rain from 16:00")
         XCTAssertEqual(OutfitWords.spoken(temp: 10, feels: 7, grade: 2, raincoat: true, rain: rain),
-                       "10 degrees, feels like 7, rain from 16:00. Wear a coat and a sweater, and take a raincoat")
+                       "10 degrees, feels like 7, rain from 16:00. Wear a shirt, a sweater and a coat, and take a raincoat")
     }
 
     func test_lineWithoutRain() {
         XCTAssertNil(OutfitWords.rain([], start: at(8), end: at(23), clock: clock))
-        XCTAssertEqual(OutfitWords.line(grade: 3, raincoat: false, rain: nil), "Sweater or a light jacket")
+        XCTAssertEqual(OutfitWords.line(grade: 3, raincoat: false, rain: nil), "Shirt and sweater or light jacket")
         XCTAssertEqual(OutfitWords.spoken(temp: 14, feels: 13, grade: 3, raincoat: false, rain: nil),
-                       "14 degrees, feels like 13. Wear a sweater or a light jacket")
+                       "14 degrees, feels like 13. Wear a shirt and a sweater or a light jacket")
     }
 
     func test_everyGradeHasWords() {
@@ -39,8 +39,22 @@ final class OutfitWordsTests: XCTestCase {
             XCTAssertFalse(OutfitWords.wearSpoken(grade: g).isEmpty)
             XCTAssertTrue(OutfitWords.wear(grade: g).first!.isUppercase, "the line starts with a capital")
         }
-        XCTAssertTrue(OutfitWords.wear(grade: 1).contains("Winter coat"))
+        XCTAssertTrue(OutfitWords.wear(grade: 1).contains("winter coat"))
         XCTAssertTrue(OutfitWords.wear(grade: 5).contains("shorts"))
+    }
+
+    /// (0.42.26) The line names exactly what the chips show: "4 items" in the line and a "Shirt" chip it didn't name
+    /// was the screenshot of 30 Nov.
+    func test_lineMatchesTheChips() {
+        XCTAssertEqual(OutfitWords.wear(grade: 1), "Shirt, sweater, winter coat, scarf, gloves and hat")
+        XCTAssertEqual(OutfitWords.wear(grade: 2), "Shirt, sweater and coat")
+        XCTAssertEqual(OutfitWords.wear(grade: 4), "T-shirt")
+        XCTAssertEqual(OutfitWords.wear(grade: 5), "T-shirt and shorts")
+        for g in 1...5 {
+            let chips: [String] = OutfitWords.items(OutfitWords.chips(pieces: OutfitWords.pieces(grade: g), raincoat: false).map(\.label))
+            let line: [String] = OutfitWords.wear(grade: g).replacingOccurrences(of: " and ", with: ", ").components(separatedBy: ", ")
+            XCTAssertEqual(line.map { $0.lowercased() }, chips.map { $0.lowercased() }, "grade \(g)")
+        }
     }
 
     func test_oneDegree() {
@@ -61,9 +75,9 @@ final class OutfitWordsTests: XCTestCase {
         // (the day starts at this hour; you may leave later: that rain is over by then, the raincoat still the plan's)
         let words = OutfitWords.rain([.init(from: at(7), to: at(8))], start: at(9), end: at(23), clock: clock)
         XCTAssertNil(words)
-        XCTAssertEqual(OutfitWords.line(grade: 4, raincoat: true, rain: words), "T-shirt, a thin layer for the evening · raincoat")
+        XCTAssertEqual(OutfitWords.line(grade: 4, raincoat: true, rain: words), "T-shirt · raincoat")
         XCTAssertEqual(OutfitWords.spoken(temp: 18, feels: 18, grade: 4, raincoat: true, rain: words),
-                       "18 degrees, feels like 18. Wear a T-shirt, with a thin layer for the evening, and take a raincoat")
+                       "18 degrees, feels like 18. Wear a T-shirt, and take a raincoat")
     }
 
     func test_rainHereThenThereIsOneStretch() {
@@ -100,7 +114,8 @@ final class OutfitWordsTests: XCTestCase {
         XCTAssertEqual(OutfitWords.change(fromLayers: 2, toLayers: 4, warmer: false), "Add 2 layers")
         XCTAssertEqual(OutfitWords.change(fromLayers: 1, toLayers: 1, warmer: true), "It gets warmer")
         XCTAssertEqual(OutfitWords.change(fromLayers: 1, toLayers: 1, warmer: false), "It gets colder")
-        XCTAssertEqual(OutfitWords.changeDetail(place: "BUas", gradeName: "Mild", feels: 12), "In BUas · mild, feels 12°")
+        XCTAssertEqual(OutfitWords.changeDetail(place: "BUas", gradeName: "Mild", feels: 12, was: 8, wasAt: "08:00"),
+                       "In BUas · mild, feels 12° (was 8° at 08:00)")
     }
 
     func test_rainNotes() {

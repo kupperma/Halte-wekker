@@ -1,0 +1,62 @@
+{
+  "_about": "iOS 0.42.26 / Android 0.10.21: the What to wear sheet (WearDay). Times are minutes after the phone's midnight; day 0 is today, 1 tomorrow. Hours are hours of that day. A change names the hour index of the feels list.",
+  "grade": [
+    {"feels": -1, "expect": 1}, {"feels": 1.9, "expect": 1}, {"feels": 2, "expect": 2}, {"feels": 9.9, "expect": 2},
+    {"feels": 10, "expect": 3}, {"feels": 17, "expect": 4}, {"feels": 23.9, "expect": 4}, {"feels": 24, "expect": 5}
+  ],
+  "title": [
+    {"day": 0, "leave": 1211, "title": "Tonight", "tab": "Tonight"},
+    {"day": 0, "leave": 600, "title": "This morning", "tab": "Today"},
+    {"day": 0, "leave": 840, "title": "This afternoon", "tab": "Today"},
+    {"day": 1, "leave": 432, "title": "Tomorrow morning", "tab": "Tomorrow"},
+    {"day": 1, "leave": 1000, "title": "Tomorrow afternoon", "tab": "Tomorrow"},
+    {"day": 1, "leave": 1100, "title": "Tomorrow evening", "tab": "Tomorrow"}
+  ],
+  "hours": [
+    {"name": "tonight's ride: from the hour you leave, three hours at least", "leave": 1211, "arrive": 1280, "back": null, "first": 20, "last": 22},
+    {"name": "a morning ride: out and back, until 19:00", "leave": 432, "arrive": 520, "back": null, "first": 7, "last": 18},
+    {"name": "back known: until the hour you're back", "leave": 432, "arrive": 520, "back": 1050, "first": 7, "last": 17},
+    {"name": "late: never past 23", "leave": 1380, "arrive": 1440, "back": null, "first": 23, "last": 23}
+  ],
+  "choices": [
+    {"name": "30 Nov 19:50: tonight's 20:11 ride first, then tomorrow's 07:12 (was: tomorrow's weather with tonight's time)",
+     "now": 1190, "today": {"leave": 1211, "arrive": 1280}, "tomorrow": {"leave": 432, "arrive": 520},
+     "expect": [{"day": 0, "leave": 1211, "known": true, "tab": "Tonight", "title": "Tonight", "first": 20, "last": 22},
+                {"day": 1, "leave": 432, "known": true, "tab": "Tomorrow", "title": "Tomorrow morning", "first": 7, "last": 18}]},
+    {"name": "evening, today's ride gone, nothing planned tomorrow: tomorrow from 08:00",
+     "now": 1190, "today": {"leave": 1100, "arrive": 1170}, "tomorrow": null,
+     "expect": [{"day": 1, "leave": 480, "known": false, "tab": "Tomorrow", "title": "Tomorrow", "first": 8, "last": 18}]},
+    {"name": "a ride this morning: today only",
+     "now": 600, "today": {"leave": 615, "arrive": 700}, "tomorrow": null,
+     "expect": [{"day": 0, "leave": 615, "known": true, "tab": "Today", "title": "This morning", "first": 10, "last": 18}]},
+    {"name": "afternoon, no ride: the rest of today",
+     "now": 900, "today": null, "tomorrow": null,
+     "expect": [{"day": 0, "leave": 900, "known": false, "tab": "Today", "title": "Today", "first": 15, "last": 22}]},
+    {"name": "no ride today, tomorrow's planned: both",
+     "now": 600, "today": null, "tomorrow": {"leave": 432, "arrive": 520},
+     "expect": [{"day": 0, "leave": 600, "known": false, "tab": "Today", "title": "Today", "first": 10, "last": 22},
+                {"day": 1, "leave": 432, "known": true, "tab": "Tomorrow", "title": "Tomorrow morning", "first": 7, "last": 18}]},
+    {"name": "left 4 minutes ago still counts",
+     "now": 1215, "today": {"leave": 1211, "arrive": 1280}, "tomorrow": null,
+     "expect": [{"day": 0, "leave": 1211, "known": true, "tab": "Tonight", "title": "Tonight", "first": 20, "last": 22},
+                {"day": 1, "leave": 480, "known": false, "tab": "Tomorrow", "title": "Tomorrow", "first": 8, "last": 18}]}
+  ],
+  "lead": [
+    {"day": 1, "leave": 432, "known": true, "place": "Veghel", "expect": "Leaving Veghel at 07:12"},
+    {"day": 0, "leave": 1211, "known": true, "place": "", "expect": "Leaving at 20:11"},
+    {"day": 1, "leave": 480, "known": false, "place": "Veghel", "expect": "No trip planned · from 08:00"}
+  ],
+  "changes": [
+    {"name": "feels wobbling around 2° is no change (was: drop at 13:00, add at 18:00, both feels 2°)",
+     "start": 0, "feels": [0.5, 1, 1.5, 2.1, 2.3, 1.8, 1.6], "expect": []},
+    {"name": "a real warm-up and cool-down, 3° or more each",
+     "start": 0, "feels": [5, 6, 8, 11, 13, 13, 12, 9, 7],
+     "expect": [{"index": 3, "from": 2, "to": 3, "feels": 11, "was": 5, "wasIndex": 0},
+                {"index": 8, "from": 3, "to": 2, "feels": 7, "was": 11, "wasIndex": 3}]},
+    {"name": "a one-hour blip is no change", "start": 0, "feels": [5, 5, 12, 5, 5], "expect": []},
+    {"name": "only from the hour you set off", "start": 2, "feels": [20, 15, 5, 5, 5], "expect": []},
+    {"name": "the last hour counts on its own", "start": 0, "feels": [5, 5, 5, 12],
+     "expect": [{"index": 3, "from": 2, "to": 3, "feels": 12, "was": 5, "wasIndex": 0}]},
+    {"name": "no hours", "start": 0, "feels": [], "expect": []}
+  ]
+}

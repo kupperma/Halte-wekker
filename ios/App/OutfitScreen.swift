@@ -51,7 +51,7 @@ struct OutfitSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(p.tomorrow ? "TOMORROW" : "TODAY") · LEAVING \(p.here.uppercased()) \(Fmt.hhmm(p.leave))").font(BoardInk.sans(10)).tracking(1.4).opacity(0.85)
+                    Text("\(p.title) · \(p.lead)".uppercased()).font(BoardInk.sans(10)).tracking(1.4).opacity(0.85)
                     Text(l.name).font(HWFont.display(30)).lineLimit(1).minimumScaleFactor(0.6)
                     Text("\(l.layers) layer\(l.layers == 1 ? "" : "s")\(p.raincoat ? " + raincoat" : "")").font(HWFont.display(18)).opacity(0.95)
                 }
@@ -101,7 +101,7 @@ struct OutfitSheet: View {
                 note(icon: "equal.circle.fill", color: s.layer.color, "The same all day: no layers to drop or add.")
             }
             if p.rain.isEmpty {
-                note(icon: "sun.max.fill", color: Paper.ok, "No rain expected: leave the raincoat at home.")
+                note(icon: "umbrella", color: Paper.ok, "No rain expected: leave the raincoat at home.")
             } else {
                 ForEach(Array(p.rain.enumerated()), id: \.offset) { _, r in
                     let afterArrival = r.from >= p.arrive
