@@ -88,4 +88,46 @@ enum NearbyMapFit {
     }
 
     static let maxHeals = 3
+
+    // MARK: (0.42.24) where a stop is on the screen, without asking MapKit while the view is drawn
+
+    /// Where `p` is on a map `width` × `height` points showing `view` (its centre and spans, north up), in points from
+    /// its top left: Web Mercator, as MapKit draws it. 0.42.15–0.42.23 asked MapKit's `MapProxy` while the screen was
+    /// drawn; that made a loop SwiftUI cut by never drawing the map's contents again, so the first, empty ones stayed:
+    /// no dot, card or walk line for any row. Nil: no view yet, or a view or size of nothing.
+    static func screen(_ p: GeoPoint, view: Nearby.Frame, width: Double, height: Double) -> NearbyCards.Point? {
+        guard width > 0, height > 0, view.lonDelta > 0, view.latDelta > 0, view.lonDelta.isFinite,
+              valid(p.lat, p.lon) != nil, abs(view.lat) < 85 else { return nil }
+        let perRadian: Double = width / (view.lonDelta * .pi / 180)        // points per radian, the same both ways
+        var dLon: Double = p.lon - view.lon
+        if dLon > 180 { dLon -= 360 }
+        if dLon < -180 { dLon += 360 }
+        let x: Double = width / 2 + dLon * .pi / 180 * perRadian
+        let y: Double = height / 2 - (mercator(p.lat) - mercator(view.lat)) * perRadian
+        guard x.isFinite, y.isFinite else { return nil }
+        return NearbyCards.Point(x: x, y: y)
+    }
+
+    private static func mercator(_ lat: Double) -> Double {
+        let r: Double = max(-85, min(85, lat)) * .pi / 180
+        return log(tan(.pi / 4 + r / 2))
+    }
+
+    // MARK: (0.42.24) what the map drew, for the field log
+
+    /// Why not every row has a card on the map ("none": they all have one).
+    static func hiddenReason(rows: Int, markers: Int, onScreen: Int, cards: Int, mapReady: Bool, sheetOpen: Bool) -> String {
+        if rows == 0 { return "no rows" }
+        if sheetOpen { return "a stop is open" }
+        if !mapReady { return "map not ready" }
+        if markers < rows { return "no place for \(rows - markers)" }
+        if onScreen < markers { return "\(markers - onScreen) off the map" }
+        if cards < onScreen { return "no room for \(onScreen - cards)" }
+        return "none"
+    }
+
+    /// "nearby map · rows 2 · markers 2 · cards 2 · hidden reason none".
+    static func logLine(rows: Int, markers: Int, cards: Int, hidden: String) -> String {
+        "nearby map · rows \(rows) · markers \(markers) · cards \(cards) · hidden reason \(hidden)"
+    }
 }

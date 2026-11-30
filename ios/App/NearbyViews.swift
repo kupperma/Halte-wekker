@@ -20,8 +20,9 @@ struct NearbyOverview: View {
     @ObservedObject private var busy = BusyStore.shared         // (0.42.18) "Often full", from your own answers
     @State private var camera: MapCameraPosition = .automatic
     @State private var picked: NearbyPick?
-    /// (0.42.15) Counts the map's moves: the cards follow their stops on the screen.
-    @State private var moved: Int = 0
+    /// (0.42.24) What the map shows now (its centre and spans, from MapKit as it moves): the dots' cards and walk lines
+    /// are put on the screen by it (`NearbyMapFit.screen`), never by asking MapKit while the view is drawn.
+    @State private var seen: Nearby.Frame?
     /// (0.42.20) What the map was last fitted to (`NearbyMapFit.key`), and how often it was fitted again for that
     /// because it settled without showing every stop in the list.
     @State private var fitKey: String?
@@ -202,62 +203,66 @@ struct NearbyOverview: View {
         line.coming.compactMap { c in c.spot.map { Spot(coming: c, coordinate: $0.coordinate) } }
     }
 
+    /// (0.42.24) No `MapReader`: 0.42.15–0.42.23 read its `MapProxy` while the screen was drawn (for the cards), a loop
+    /// SwiftUI cut by never updating the map's contents again ("AttributeGraph: cycle detected"). The map kept its
+    /// first, empty contents: the rows came in, no dot, card or walk line ever did (Breda, Veghel). North up (no
+    /// rotating), so the cards' places hold.
     private func mapView(width: CGFloat, height: CGFloat) -> some View {
         let ms: [Mark] = marks()
         let following: Bool = picked != nil
-        return MapReader { proxy in
-            Map(position: $camera) {
-                if following && line.route.count >= 2 {
-                    MapPolyline(coordinates: line.route).stroke(lineColor, lineWidth: 5)
-                }
-                if let h = here {
-                    Annotation("You", coordinate: h.coordinate, anchor: .center) { youDot }
-                        .annotationTitles(.hidden)
-                }
-                ForEach(ms) { m in
-                    Annotation(m.name, coordinate: m.coordinate, anchor: .center) {
-                        Button { picked = NearbyPick(id: m.id) } label: {
-                            NearbyStopMark(state: m.state, fill: Color(hex: NearbyCards.color(m.edge)), selected: picked?.id == m.id)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(m.state == .pending)
-                        .accessibilityLabel(m.spoken)
-                    }
+        return Map(position: $camera, interactionModes: [.pan, .zoom]) {
+            if following && line.route.count >= 2 {
+                MapPolyline(coordinates: line.route).stroke(lineColor, lineWidth: 5)
+            }
+            if let h = here {
+                Annotation("You", coordinate: h.coordinate, anchor: .center) { youDot }
                     .annotationTitles(.hidden)
-                }
-                if following {
-                    ForEach(spots) { p in
-                        Annotation(p.coming.line, coordinate: p.coordinate, anchor: .center) { vehicleChip(p.coming) }
-                            .annotationTitles(.hidden)
+            }
+            ForEach(ms) { m in
+                Annotation(m.name, coordinate: m.coordinate, anchor: .center) {
+                    Button { picked = NearbyPick(id: m.id) } label: {
+                        NearbyStopMark(state: m.state, fill: Color(hex: NearbyCards.color(m.edge)), selected: picked?.id == m.id)
                     }
+                    .buttonStyle(.plain)
+                    .disabled(m.state == .pending)
+                    .accessibilityLabel(m.spoken)
                 }
+                .annotationTitles(.hidden)
             }
-            .mapStyle(.standard(pointsOfInterest: .excludingAll))
-            // (0.42.16) Apple's logo and Legal stay above the list's round corners (they'd be under them), and the
-            // cards keep off them (`credits`)
-            .safeAreaPadding(.bottom, 24)
-            .onMapCameraChange(frequency: .continuous) { ctx in
-                moved &+= 1
-                // (0.42.20) once it's settled: fitted again when it doesn't show you and every stop in the list
-                let r: MKCoordinateRegion = ctx.region
-                settleTask?.cancel()
-                settleTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 450_000_000)
-                    if Task.isCancelled { return }
-                    settled(r)
-                }
-            }
-            .task {
-                // (0.42.20) and once it's on screen (a frame set before MapKit was ready can be lost)
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if !Task.isCancelled { refit(.again) }
-            }
-            .overlay {
-                if !following {
-                    cards(proxy, marks: ms, width: width, height: height)
+            if following {
+                ForEach(spots) { p in
+                    Annotation(p.coming.line, coordinate: p.coordinate, anchor: .center) { vehicleChip(p.coming) }
+                        .annotationTitles(.hidden)
                 }
             }
         }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        // (0.42.16) Apple's logo and Legal stay above the list's round corners (they'd be under them), and the
+        // cards keep off them (`credits`)
+        .safeAreaPadding(.bottom, 24)
+        .onMapCameraChange(frequency: .continuous) { ctx in
+            let r: MKCoordinateRegion = ctx.region
+            seen = Nearby.Frame(lat: r.center.latitude, lon: r.center.longitude,
+                                latDelta: r.span.latitudeDelta, lonDelta: r.span.longitudeDelta)
+            // (0.42.20) once it's settled: fitted again when it doesn't show you and every stop in the list
+            settleTask?.cancel()
+            settleTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                if Task.isCancelled { return }
+                settled(r)
+            }
+        }
+        .task {
+            // (0.42.20) and once it's on screen (a frame set before MapKit was ready can be lost)
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if !Task.isCancelled { refit(.again) }
+        }
+        .overlay {
+            if !following {
+                cards(drawn(marks: ms, width: width, height: height), width: width, height: height)
+            }
+        }
+        .onChange(of: drawnLine(marks: ms, width: width, height: height)) { _, line in FieldLog.shared.add(.net, line) }
     }
 
     /// The map's part the cards may use: under the top bar, above the list's round corners, off the edges.
@@ -275,38 +280,64 @@ struct NearbyOverview: View {
                 NearbyCards.Rect(x: max(0, Double(width) - 72), y: y, w: 72, h: 34)]
     }
 
-    private func screen(_ proxy: MapProxy, _ c: CLLocationCoordinate2D) -> NearbyCards.Point? {
-        guard let p = proxy.convert(c, to: .local) else { return nil }
-        return NearbyCards.Point(x: Double(p.x), y: Double(p.y))
+    /// (0.42.24) A place on the map's screen, by what the map shows now (`seen`); nil before it showed anything.
+    private func screen(_ c: CLLocationCoordinate2D, width: CGFloat, height: CGFloat) -> NearbyCards.Point? {
+        guard let v = seen else { return nil }
+        return NearbyMapFit.screen(GeoPoint(lat: c.latitude, lon: c.longitude), view: v, width: Double(width), height: Double(height))
     }
 
-    /// The mini cards (and pills), the walk lines from you to each stop with a way (solid gold or green when tagged,
-    /// dashed grey else) and the leader lines, all at their screen places (`NearbyCards.layout`: never on top of each
-    /// other, of you, of a dot, of the top bar or of the list).
-    private func cards(_ proxy: MapProxy, marks ms: [Mark], width: CGFloat, height: CGFloat) -> some View {
-        let _ = moved                                                  // (redrawn as the map moves)
-        let opts: [Nearby.Option] = Nearby.ordered(store.options)
+    /// What the map draws over itself for the list: each row's stop on the screen, you, the other dots, and where the
+    /// cards go (`NearbyCards.layout`: never on top of each other, of you, of a dot, of the top bar or of the list).
+    private struct Drawn {
         var items: [NearbyCards.Item] = []
+        var placed: [NearbyCards.Placed] = []
+        var you: NearbyCards.Point?
+        var rows = 0
+        var markers = 0
+    }
+
+    private func drawn(marks ms: [Mark], width: CGFloat, height: CGFloat) -> Drawn {
+        var d = Drawn()
+        let opts: [Nearby.Option] = Nearby.ordered(store.options)
+        d.rows = opts.filter { store.way($0.id) != nil }.count
         var spotOf: [String: NearbyCards.Point] = [:]
         var placeOf: [String: GeoPoint] = [:]
-        for m in fitMarkers { placeOf[m.id] = m.point }
+        let fit: [NearbyMapFit.Marker] = fitMarkers
+        d.markers = fit.count
+        for m in fit { placeOf[m.id] = m.point }
         for o in opts {
             guard let g = placeOf[o.id] else { continue }
             let c = CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon)
-            guard let p = screen(proxy, c) else { continue }
+            guard let p = screen(c, width: width, height: height) else { continue }
             spotOf[o.id] = p
             let tagged: Bool = (store.badges[o.id]?.tagged ?? false) || oftenFull(o.id)
-            items.append(NearbyCards.Item(id: o.id, at: p, tagged: tagged))
+            d.items.append(NearbyCards.Item(id: o.id, at: p, tagged: tagged))
         }
-        let others: [NearbyCards.Point] = ms.filter { spotOf[$0.id] == nil }.compactMap { screen(proxy, $0.coordinate) }
-        let you: NearbyCards.Point? = here.flatMap { screen(proxy, $0.coordinate) }
+        let others: [NearbyCards.Point] = ms.filter { spotOf[$0.id] == nil }.compactMap { screen($0.coordinate, width: width, height: height) }
+        d.you = here.flatMap { screen($0.coordinate, width: width, height: height) }
         let bounds: NearbyCards.Rect = cardBounds(width: width, height: height)
-        let placed: [NearbyCards.Placed] = NearbyCards.layout(items, bounds: bounds, you: you, dots: others,
-                                                               avoid: credits(width: width, height: height))
-        return ZStack(alignment: .topLeading) {
-            NearbyCardLines(you: you, items: items, placed: placed, edges: edges(items))
+        d.placed = NearbyCards.layout(d.items, bounds: bounds, you: d.you, dots: others, avoid: credits(width: width, height: height))
+        return d
+    }
+
+    /// (0.42.24) "nearby map · rows 2 · markers 2 · cards 2 · hidden reason none", in the field log each time it changes.
+    private func drawnLine(marks ms: [Mark], width: CGFloat, height: CGFloat) -> String {
+        let d: Drawn = drawn(marks: ms, width: width, height: height)
+        let bounds: NearbyCards.Rect = cardBounds(width: width, height: height)
+        let onScreen: Int = d.items.filter { bounds.contains($0.at) }.count
+        let cards: Int = d.placed.filter { $0.kind != .hidden }.count
+        let why: String = NearbyMapFit.hiddenReason(rows: d.rows, markers: d.markers, onScreen: onScreen, cards: cards,
+                                                    mapReady: seen != nil, sheetOpen: picked != nil)
+        return NearbyMapFit.logLine(rows: d.rows, markers: d.markers, cards: picked == nil ? cards : 0, hidden: why)
+    }
+
+    /// The mini cards (and pills), the walk lines from you to each stop with a way (solid gold or green when tagged,
+    /// dashed grey else) and the leader lines, all at their screen places.
+    private func cards(_ d: Drawn, width: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            NearbyCardLines(you: d.you, items: d.items, placed: d.placed, edges: edges(d.items))
                 .allowsHitTesting(false)
-            ForEach(placed.filter { $0.kind != .hidden }, id: \.id) { p in
+            ForEach(d.placed.filter { $0.kind != .hidden }, id: \.id) { p in
                 if let o = store.option(p.id) {
                     cardButton(p, o)
                 }
