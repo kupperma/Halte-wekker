@@ -7,9 +7,16 @@ package nl.haltewekker.ride
  * notification and the alarms are never taken off here, and an unknown tag stays.
  */
 object NoticeExpiry {
+    /** (0.10.20, iOS 0.42.25) One tag per kind: the newest replaces the one before (no stack of them). */
+    const val GO_BOARD = "goboard"
+
     private val rules: List<Pair<String, Double>> = listOf(
         "trip-ended" to 10.0,
-        "autostart" to 10.0,       // "your trip started by itself", "looking for your bus"
+        // (0.10.20, iOS 0.42.25) "started by itself", "you're on it": 2 minutes, the ride's own notification carries it
+        "goboard" to 2.0,
+        "stayon-" to 10.0,
+        "autostart-ask" to 10.0,
+        "autostart" to 2.0,       // "your trip started by itself", "looking for your bus"
         "arrived-" to 10.0,        // "You're at …"
         "resume-" to 30.0,         // "Continue your trip"
         "wake-missed" to 90.0,     // the school alarm wasn't stopped: leave by …
@@ -20,12 +27,38 @@ object NoticeExpiry {
         "heads-up-" to 10.0,       // (A7, iOS 0.37.1) the quiet wake-up while you used your phone
         "platform-" to 20.0,       // (0.10.1) a platform change or cancelled train: the train has left by then
         "livemsg-" to 60.0,        // (0.10.1) a message from someone with your live link
+        "busy-" to 60.0,           // (0.10.20, iOS 0.42.25) "Was it full?": an hour to answer it
     ).sortedByDescending { it.first.length }
 
     /** Minutes a notification with this tag stays; null: until you clear it. */
     fun minutes(tag: String?): Double? {
         val t = tag ?: return null
         return rules.firstOrNull { t.startsWith(it.first) }?.second
+    }
+
+    /** (0.10.20, iOS 0.42.25) What happened on the ride that makes some of its notices old. */
+    enum class Moment { LEG_STARTED, RIDE_ENDED, STOP_PASSED }
+
+    /**
+     * The tag prefixes to take off at `m` (iOS `clearedOn`). Never the alarm, its backup, a platform change or
+     * cancellation, "Was it full?", a missed change.
+     */
+    fun clearedOn(m: Moment): List<String> {
+        val boarding = listOf("goboard", "autostart", "samebus", "otherbus-")
+        return when (m) {
+            Moment.STOP_PASSED -> boarding
+            Moment.LEG_STARTED -> boarding + listOf("arrived-", "ready-", "wrongbus-")
+            Moment.RIDE_ENDED -> boarding + listOf("ready-", "wrongbus-")
+        }
+    }
+
+    /** Never taken off by the sweep or a moment. */
+    fun never(tag: String?): Boolean = tag == null || tag == WristNotice.ALARM_ID || tag == WristNotice.AGAIN_ID || tag.startsWith("alarm") || tag == "backup"
+
+    /** Of `tags`, the ones to take off at `m`. */
+    fun dueOn(tags: List<String?>, m: Moment): List<String> {
+        val p = clearedOn(m)
+        return tags.filterNotNull().filter { t -> !never(t) && p.any { t.startsWith(it) } }
     }
 
     /** The posted notifications to take off now: (tag, posted at, seconds since 1970). */

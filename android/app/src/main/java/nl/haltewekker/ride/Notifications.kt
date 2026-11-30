@@ -342,5 +342,14 @@ object Notifications {
         for (a in active) if (a.tag != null && a.tag in due) nm.cancel(a.tag, a.id)
     }
 
+    /** (0.10.20, iOS 0.42.25) A moment of the ride: its notices that no longer apply go now (only those posted before it). */
+    fun drop(context: Context, m: NoticeExpiry.Moment) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val at = System.currentTimeMillis()
+        val active = try { nm.activeNotifications.toList() } catch (_: Exception) { return }
+        val gone = NoticeExpiry.dueOn(active.filter { it.postTime < at }.map { it.tag }, m).toSet()
+        for (a in active) if (a.tag != null && a.tag in gone && a.postTime < at) try { nm.cancel(a.tag, a.id) } catch (_: Exception) {}
+    }
+
     fun cancel(context: Context, id: Int) = context.getSystemService(NotificationManager::class.java).cancel(id)
 }

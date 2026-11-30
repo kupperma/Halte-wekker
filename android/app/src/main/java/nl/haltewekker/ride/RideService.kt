@@ -424,7 +424,7 @@ class RideService : Service() {
             speed = fix.speed.takeIf { it >= 0 }, secondsToStop = cur.legArrival?.let { it - now }, wasFar = cur.roughGPS))
         // waiting at a change for the next ride (no vehicle yet, after a leg): rough once you've stood 3 minutes
         val atChange = st.roughGPSOnLongRides && cur.index > (cur.firstLeg ?: 0) && cur.vehicleTripId == null && asleep
-        val low = atChange && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
+        val low = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
             moving = fix.speed >= 2.0 && fix.accuracy in 0.0..150.0, inVehicle = false)
         if (reduced != cur.reducedGPS) FieldLog.ride(if (reduced) "gps · rough on a long ride, the vehicle confirmed: network location, every 300 m (${Math.round(d)} m from the stop)"
             else "gps · rough off: the best again (${Math.round(d)} m from the stop)")
@@ -507,6 +507,9 @@ class RideService : Service() {
                     if (w != null) {
                         wakeRoute = w.route
                         wakeLive = w.arrival?.takeIf { w.live && !w.saved }?.let { it to Iso.now() }
+                        // (0.10.20, iOS 0.42.25) a stop passed: "started by itself" and the like are old
+                        val was = RideStore.state.value?.nextStop
+                        if (was != null && w.nextStop != null && w.nextStop != was) Notifications.drop(this, NoticeExpiry.Moment.STOP_PASSED)
                         RideStore.update(this) { it.copy(eta = w.arrival ?: it.eta, nextStop = w.nextStop, delayMin = w.delayMin) }
                         wakeBeforeAt = w.beforeAt
                         if (!w.saved && w.trip != null) doorLook(w.trip, leg)
@@ -620,6 +623,8 @@ class RideService : Service() {
         look.reset()
         etaAt = 0.0
         resetLegWake()
+        // (0.10.20, iOS 0.42.25) the last leg's notices are old now (the arrival posted after this stays)
+        Notifications.drop(this, if (s.index + 1 < s.trip.rides.size) NoticeExpiry.Moment.LEG_STARTED else NoticeExpiry.Moment.STOP_PASSED)
         if (s.index + 1 < s.trip.rides.size) {
             RideStore.update(this) {
                 it.copy(index = it.index + 1, phase = Phase.SLEEPING, legStart = now, vehicleTripId = null, vehicleLine = null,
@@ -675,6 +680,7 @@ class RideService : Service() {
         }
         AlarmPlayer.stop(this)
         cancelBackup()
+        Notifications.drop(this, NoticeExpiry.Moment.RIDE_ENDED)      // (0.10.20, iOS 0.42.25)
         Notifications.cancel(this, Notifications.ALARM_ID)
         Notifications.cancelTag(this, WristNotice.ALARM_ID, Notifications.ALARM_ID)
         Notifications.cancelTag(this, WristNotice.AGAIN_ID, Notifications.ALARM_ID)
@@ -1760,11 +1766,14 @@ class RideService : Service() {
         val seen = if (moving.seconds > 0 || moving.speed >= 2)
             withContext(Dispatchers.Default) {
                 waitLook.look(mine, planned, WaitWatch.targets(r), now, app.store.settings.value.realPositions, WaitStart.RULES.close,
-                    goal = r.dest, kind = kind, trainLike = trainLike)
+                    goal = r.dest, kind = kind, trainLike = trainLike, fast = fast)
             }
         else WaitLook.Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         if (!watch.watching || RideStore.state.value != null) return 0.0
-        val out = WaitStart.step(watch.wait, moving, hint, seen.cands, WaitStart.RULES)
+        var out = WaitStart.step(watch.wait, moving, hint, seen.cands, WaitStart.RULES)
+        // (0.10.20, iOS 0.42.25) nothing to choose from while you move: why, per source
+        val why = waitLook.why
+        if (seen.cands.isEmpty() && fast && why != null) out = out.copy(line = out.line.replace("no candidates", why))
         watch = watch.copy(wait = out.state)
         val busy = moving.seconds > 0 || seen.cands.isNotEmpty()
         val key: String? = when (val call = out.call) {
@@ -1873,7 +1882,7 @@ class RideService : Service() {
         val first = t.first
         val what = if (train) line else "bus $line"
         val s = RideStore.state.value
-        Notifications.news(this, "goboard-${Iso.now().toLong()}", "You’re on the $what",
+        Notifications.news(this, NoticeExpiry.GO_BOARD, "You’re on the $what",
             "Your trip to ${if (destName == "Home") "home" else destName} started by itself. " +
                 if (s?.phase == Phase.AWAKE) "It tells you when you’re at ${first.toStop}." else "It rings before ${first.toStop}.")
         if (others.isNotEmpty()) beginChoosing(listOf(RideChoice.Cand(id, line, train)) + others)

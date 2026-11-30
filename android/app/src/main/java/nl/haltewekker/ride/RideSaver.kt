@@ -98,6 +98,12 @@ object ChangeWait {
     const val LEAD = 180.0
     const val FILTER = 100.0
 
+    /** (0.10.20, iOS 0.42.25) s after a departure (late, or listed by its planned time) the best GPS stays on. */
+    const val AFTER = 600.0
+
+    /** (0.10.20, iOS 0.42.25) Around one of the next leg's departures (`LEAD` before to `AFTER` after): the best GPS. */
+    fun nearDeparture(times: List<Double>, now: Double): Boolean = times.any { t -> val d = t - now; d <= LEAD && d >= -AFTER }
+
     fun low(standingFor: Double?, nextIn: Double?, moving: Boolean, inVehicle: Boolean): Boolean {
         if (moving || inVehicle) return false
         val s = standingFor?.takeIf { it.isFinite() } ?: return false

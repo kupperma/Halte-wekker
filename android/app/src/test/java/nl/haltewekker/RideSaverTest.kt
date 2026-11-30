@@ -174,4 +174,14 @@ class RideSaverTest {
         assertEquals(1620, low)
         assertFalse(ChangeWait.low(600.0, 900.0, true, false))
     }
+
+    /** (0.10.20, iOS 0.42.25) Around the next leg's departure the best GPS: 3 min before to 10 min after. */
+    @Test fun changeWaitNearDeparture() {
+        val now = 9_000_000.0
+        assertTrue(ChangeWait.nearDeparture(listOf(now + 120), now))
+        assertTrue(ChangeWait.nearDeparture(listOf(now - 300), now))
+        assertFalse(ChangeWait.nearDeparture(listOf(now + 900), now))
+        assertFalse(ChangeWait.nearDeparture(listOf(now - 700), now))
+        assertFalse(ChangeWait.nearDeparture(emptyList(), now))
+    }
 }

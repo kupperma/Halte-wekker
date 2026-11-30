@@ -55,7 +55,7 @@ class SetupBackupTest {
         assertEquals(90.0, NoticeExpiry.minutes("wake-missed-2026-11-20")!!, 0.0)
         assertNull(NoticeExpiry.minutes("ride"))
         assertNull(NoticeExpiry.minutes(null))
-        assertEquals(listOf("arrived-x"), NoticeExpiry.due(listOf("arrived-x" to now - 601, "autostart" to now - 300, null to now - 9999.0, "ride" to now - 9999), now))
+        assertEquals(listOf("arrived-x"), NoticeExpiry.due(listOf("arrived-x" to now - 601, "autostart" to now - 60, null to now - 9999.0, "ride" to now - 9999), now))
     }
 
     @Test fun rideBar() {
