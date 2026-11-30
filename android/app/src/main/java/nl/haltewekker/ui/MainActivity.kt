@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SCREEN = "screen"
         const val SCREEN_DAY = "day"
         const val SCREEN_FRIENDS = "friends"
+        /** (0.10.23) What to wear: the widgets' tap. */
+        const val SCREEN_WEAR = "wear"
         const val EXTRA_STOP_WAKE = "stopWake"
         /** A screen asked for from outside (the alarm's Open, a notification). */
         val asked = MutableStateFlow<String?>(null)
@@ -105,7 +107,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, PLAN, RIDE, SETTINGS, SETUP, TEST_SETUP, DAY, CALENDARS, WEEK, FRIENDS, YEAR }
+private enum class Screen { HOME, PLAN, RIDE, SETTINGS, SETUP, TEST_SETUP, DAY, CALENDARS, WEEK, FRIENDS, YEAR, WEAR }
 
 @Composable
 private fun Root() {
@@ -129,6 +131,7 @@ private fun Root() {
     LaunchedEffect(asked) {
         if (asked == MainActivity.SCREEN_DAY && profile.setupDone) screen = Screen.DAY
         if (asked == MainActivity.SCREEN_FRIENDS && profile.setupDone) screen = Screen.FRIENDS
+        if (asked == MainActivity.SCREEN_WEAR && profile.setupDone) screen = Screen.WEAR
         MainActivity.asked.value = null
     }
 
@@ -162,7 +165,8 @@ private fun Root() {
             onStart = { t, to -> start(t, to) }, onSettings = { screen = Screen.SETTINGS }, onDay = { screen = Screen.DAY },
             onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) }, onFriends = { friendsFull = false; screen = Screen.FRIENDS },
             onYear = { screen = Screen.YEAR }, friendsOpen = screen == Screen.FRIENDS, friendsFull = friendsFull,
-            onFriendsClose = { screen = Screen.HOME }, onPlanTo = { p -> planDir = null; planPlace = p; screen = Screen.PLAN })
+            onFriendsClose = { screen = Screen.HOME }, onPlanTo = { p -> planDir = null; planPlace = p; screen = Screen.PLAN },
+            onWear = { screen = Screen.WEAR })
         Screen.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { screen = Screen.HOME }, onStart = { t, to -> start(t, to) })
         Screen.RIDE -> if (r != null) RideScreen(r, onBack = { screen = Screen.HOME }) else screen = Screen.HOME
         Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME }, onSetup = { screen = Screen.SETUP },
@@ -170,6 +174,8 @@ private fun Root() {
             onCalendars = { screen = Screen.CALENDARS }, onWeek = { screen = Screen.WEEK }, onFriends = { friendsFull = true; screen = Screen.FRIENDS },
             onYear = { screen = Screen.YEAR })
         Screen.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { screen = Screen.HOME })
+        Screen.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { screen = Screen.HOME },
+            onPlan = { planDir = null; planPlace = null; screen = Screen.PLAN })
         Screen.DAY -> DayScreen(onBack = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS }, canStart = r == null,
             onStart = { t, to -> start(t, to) })
         Screen.CALENDARS -> CalendarsScreen(onBack = { screen = Screen.SETTINGS })

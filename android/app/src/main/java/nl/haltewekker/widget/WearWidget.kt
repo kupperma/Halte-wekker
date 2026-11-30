@@ -1,0 +1,138 @@
+package nl.haltewekker.widget
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import kotlinx.coroutines.launch
+import nl.haltewekker.App
+import nl.haltewekker.R
+import nl.haltewekker.data.Transit
+import nl.haltewekker.school.LeaveNow
+import nl.haltewekker.school.Timetable
+import nl.haltewekker.ui.MainActivity
+import nl.haltewekker.ui.screens.WearInk
+import nl.haltewekker.weather.WearDay
+import nl.haltewekker.weather.WearForecast
+import nl.haltewekker.weather.WearTrip
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * (0.10.23, iOS 0.43.2 `WearWidget.swift`, design Wear2Widgets small) "What to wear" on the home screen: the leave
+ * time of your next ride, the temperature when you leave, its feels, and up to four things to take (the same list as
+ * the app's sentence). From your Home and School and the planner, with its own Open-Meteo answer at both ends; after
+ * 19:00 tomorrow morning's ride. Asked again every 30 minutes by an inexact AlarmManager broadcast to itself (no
+ * WorkManager, no Play services, nothing while no widget is placed). Tap: What to wear. (Android has no lock-screen
+ * widgets: the round and wide ones are iOS only.)
+ */
+class WearWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val p = goAsync()
+        NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } finally { p.finish() } }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_TICK) {
+            val p = goAsync()
+            NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } finally { p.finish() } }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
+    override fun onDisabled(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(WearWidgetStore.tick(context))
+    }
+
+    companion object { const val ACTION_TICK = "nl.haltewekker.widget.WEAR_TICK" }
+}
+
+object WearWidgetStore {
+    private val hm = SimpleDateFormat("HH:mm", Locale.UK)
+    private val dayName = SimpleDateFormat("EEE", Locale.UK)
+
+    fun tick(c: Context): PendingIntent = PendingIntent.getBroadcast(c, 5910,
+        Intent(c, WearWidget::class.java).setAction(WearWidget.ACTION_TICK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Opens What to wear in the app. */
+    fun open(c: Context, code: Int = 5911): PendingIntent = PendingIntent.getActivity(c, code,
+        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_WEAR), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    suspend fun refresh(c: Context) {
+        val m = AppWidgetManager.getInstance(c)
+        val ids = m.getAppWidgetIds(ComponentName(c, WearWidget::class.java))
+        if (ids.isEmpty()) return
+        val prof = (c.applicationContext as App).store.profile.value
+        val home = prof.home; val school = prof.school
+        val now = System.currentTimeMillis() / 1000.0
+        val v = RemoteViews(c.packageName, R.layout.widget_wear)
+        v.setOnClickPendingIntent(R.id.wear_root, open(c))
+        if (home == null || school == null) {
+            v.setTextViewText(R.id.wear_lead, "What to wear")
+            v.setTextViewText(R.id.wear_temp, "")
+            v.setTextViewText(R.id.wear_feels, "Set your Home and School in the app.")
+            ids.forEach { m.updateAppWidget(it, v) }
+            return
+        }
+        val z = Instant.ofEpochMilli((now * 1000).toLong()).atZone(Timetable.amsterdam)
+        val minute = z.hour * 60 + z.minute
+        val tomorrow = minute >= WearDay.EVENING
+        val out = tomorrow || LeaveCore.toSchool(minute, LeaveCore.SWITCH_HOUR * 60)
+        val from = if (out) home else school
+        val to = if (out) school else home
+        val at = if (tomorrow) z.toLocalDate().plusDays(1).atTime(7, 0).atZone(Timetable.amsterdam).toEpochSecond().toDouble() else now
+        val b = LeaveNow.buffer(c)
+        val trips = try { Transit.plan(from.planId, to.planId, at, count = 4, maxTransfers = 4, detailed = false) } catch (_: Exception) { emptyList() }
+        val opts = trips.map { t ->
+            val f = t.first
+            LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, t.end, f.live, f.cancelled,
+                max(0, ((f.departure - t.start) / 60).roundToInt()), f.tripId, f.fromId)
+        }.sortedBy { it.departure }
+        val pick = LeaveCore.pick(opts, at, b, null)
+        val leave = pick?.let { LeaveCore.leaveAt(it, b) }
+        val a = WearForecast.series(c, from.point).hours
+        val d = WearForecast.series(c, to.point).hours
+        val line = WearForecast.line(a, d, leave ?: at, pick?.arrival ?: ((leave ?: at) + 3600))
+        val lead = when {
+            leave == null -> if (tomorrow) "Tomorrow" else "Now"
+            tomorrow -> "${dayName.format(Date((leave * 1000).toLong()))} ${hm.format(Date((leave * 1000).toLong()))}"
+            else -> "Leave ${hm.format(Date((leave * 1000).toLong()))}"
+        }
+        v.setTextViewText(R.id.wear_lead, lead)
+        if (line == null) {
+            v.setTextViewText(R.id.wear_temp, "")
+            v.setTextViewText(R.id.wear_feels, "No forecast just now")
+        } else {
+            v.setTextViewText(R.id.wear_temp, WearTrip.deg(line.start.temp))
+            v.setTextViewText(R.id.wear_feels, "feels ${WearTrip.deg(line.start.feels)}")
+            v.setTextColor(R.id.wear_feels, c.getColor(if (line.tone == WearTrip.Tone.COLD) R.color.widget_cold else R.color.widget_text))
+            v.setImageViewResource(R.id.wear_sky, WearInk.icon(nl.haltewekker.weather.WearStore.skyIcon(line.start)))
+            val slots = listOf(R.id.wear_i0, R.id.wear_i1, R.id.wear_i2, R.id.wear_i3)
+            slots.forEachIndexed { i, id ->
+                val it = line.items.getOrNull(i)
+                if (it == null) v.setViewVisibility(id, View.GONE) else {
+                    v.setViewVisibility(id, View.VISIBLE)
+                    v.setImageViewResource(id, WearInk.item(it))
+                }
+            }
+            v.setContentDescription(R.id.wear_root, "$lead. ${WearTrip.deg(line.start.temp)}, feels ${WearTrip.deg(line.start.feels)}. Wear: ${line.sentence}")
+        }
+        ids.forEach { m.updateAppWidget(it, v) }
+        // ask again in half an hour, or just after the leave time
+        var next = now + 30 * 60
+        if (leave != null && leave > now && leave + 60 < next) next = leave + 60
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        try { am.setWindow(AlarmManager.RTC, (next * 1000).toLong(), 60_000L, tick(c)) } catch (_: Exception) {}
+    }
+}

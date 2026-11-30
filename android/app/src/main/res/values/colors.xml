@@ -9,4 +9,7 @@
     <color name="widget_secondary">#5B636B</color>
     <color name="widget_warning">#A84219</color>
     <color name="widget_accent">#0E7A55</color>
+    <!-- (0.10.23) What to wear: the cold feels-like, and the soft square under an item -->
+    <color name="widget_cold">#1764A8</color>
+    <color name="widget_chip">#14171A1A</color>
 </resources>

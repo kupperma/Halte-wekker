@@ -129,6 +129,16 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/leave_widget" />
         </receiver>
+        <!-- (0.10.23) What to wear: the temperature when you leave and what to take -->
+        <receiver
+            android:name=".widget.WearWidget"
+            android:exported="true"
+            android:label="What to wear">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wear_widget" />
+        </receiver>
         <!-- (0.10.14) "Leave now"'s own wake-up, and the "Was it full?" buttons -->
         <receiver
             android:name=".school.LeaveReceiver"

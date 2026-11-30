@@ -127,8 +127,14 @@ object NextLeaveStore {
         p.edit().putString("leave.key", key).putString("leave.opts", json.encodeToString(ser, list)).putFloat("leave.reload", until.toFloat()).apply()
         val pick = LeaveCore.pick(list, now, b, beThere)
         val title = if (out) "To ${school.name}" else "Home"
+        // (0.10.23) what to wear for it: the forecast where you set off and where you're going
+        val wear = pick?.let { o ->
+            val a = nl.haltewekker.weather.WearForecast.series(c, from.point).hours
+            val d = nl.haltewekker.weather.WearForecast.series(c, to.point).hours
+            nl.haltewekker.weather.WearForecast.line(a, d, LeaveCore.leaveAt(o, b), o.arrival)
+        }
         val v = if (pick == null) empty(c, title, if (list.isEmpty()) "No answer from the planner just now." else "No ride found just now.")
-            else views(c, title, pick, LeaveCore.after(pick, list), now, b, stale = !fresh && now >= reload - 5)
+            else views(c, title, pick, LeaveCore.after(pick, list), now, b, stale = !fresh && now >= reload - 5, wear = wear)
         ids.forEach { m.updateAppWidget(it, v) }
         // the next moment it changes: the next minute ("Leave in 5 min"), just after a leave time, or the refresh
         val minute = (Math.floor(now / 60) + 1) * 60
@@ -143,6 +149,7 @@ object NextLeaveStore {
 
     private fun empty(c: Context, title: String, note: String): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_leave)
+        v.setViewVisibility(R.id.leave_wear, View.GONE)
         v.setTextViewText(R.id.leave_title, title)
         v.setViewVisibility(R.id.leave_time, View.GONE)
         v.setViewVisibility(R.id.leave_words, View.GONE)
@@ -152,7 +159,8 @@ object NextLeaveStore {
         return v
     }
 
-    private fun views(c: Context, title: String, o: LeaveCore.Option, then: LeaveCore.Option?, now: Double, b: Int, stale: Boolean): RemoteViews {
+    private fun views(c: Context, title: String, o: LeaveCore.Option, then: LeaveCore.Option?, now: Double, b: Int, stale: Boolean,
+                      wear: nl.haltewekker.weather.WearForecast.Line? = null): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_leave)
         v.setTextViewText(R.id.leave_title, title + if (stale) " · not refreshed" else "")
         v.setViewVisibility(R.id.leave_time, View.VISIBLE)
@@ -165,6 +173,12 @@ object NextLeaveStore {
         v.setTextColor(R.id.leave_ride, c.getColor(if (o.cancelled || o.delay >= 3) R.color.widget_warning else R.color.widget_text))
         v.setTextViewText(R.id.leave_arrive, "arrive ${hhmm(o.arrival)}" + (then?.let { " · then ${hhmm(it.departure)}" } ?: ""))
         v.setOnClickPendingIntent(R.id.leave_root, open(c))
+        // (0.10.23, design Wear2Widgets) "Winter coat, scarf, gloves · 1°, feels −3°"; tap: What to wear
+        if (wear != null && wear.items.isNotEmpty()) {
+            v.setViewVisibility(R.id.leave_wear, View.VISIBLE)
+            v.setTextViewText(R.id.leave_wear, "${wear.sentence} · ${nl.haltewekker.weather.WearTrip.deg(wear.start.temp)}, feels ${nl.haltewekker.weather.WearTrip.deg(wear.start.feels)}")
+            v.setOnClickPendingIntent(R.id.leave_wear, WearWidgetStore.open(c, 5912))
+        } else v.setViewVisibility(R.id.leave_wear, View.GONE)
         return v
     }
 }

@@ -81,7 +81,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Unit, onStart: (DoorTrip, String) -> Unit, onSettings: () -> Unit,
                onDay: () -> Unit, onResume: (ResumeOffer) -> Unit, onFriends: () -> Unit = {}, onYear: () -> Unit = {},
                friendsOpen: Boolean = false, friendsFull: Boolean = false, onFriendsClose: () -> Unit = {},
-               onPlanTo: (nl.haltewekker.profile.SavedPlace?) -> Unit = { onPlan(null) }) {
+               onPlanTo: (nl.haltewekker.profile.SavedPlace?) -> Unit = { onPlan(null) }, onWear: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val model: HomeModel = viewModel()
@@ -230,6 +230,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         WalkLine(first, now)
                         FocusLine(focus, first)
                         TripRow(first, now) { onPlan(dir) }
+                        // (0.10.23, design Wear2Entry) what to wear for this same ride; the row opens What to wear
+                        WearEntryRow(first, dir == Direction.HOME, target.name, onWear)
                         // (A8, iOS 0.40) "Buses from <stop> ▾": the next departures from where you get on
                         FromStopFold(first, next.drop(1), target.planId) { t -> model.putFirst(t) }
                         // (A6, iOS 0.36–0.37) student OV, a change's record, rain on the walk, OV-fiets
