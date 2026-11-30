@@ -4,7 +4,7 @@
 // Also checks the shared vectors (docs/music-vectors.json): the relay's answer to their Last.fm answer.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { music, slimRecent, iso, resetMusic } from "./music.js";
+import { music, slimRecent, iso, resetMusic, itunesCover } from "./music.js";
 
 const LIVE = process.argv[2] || null;
 const cors = { "Access-Control-Allow-Origin": "*" };
@@ -68,12 +68,15 @@ async function local() {
   // the key never goes back to the app
   r = await go("/music/v1/now?user=test_1&app=spotify");
   assert.ok(!(await r.text()).includes("secret-key"));
-  // 30 s per user (any case): Last.fm asked once
+  // 20 s per user (any case): Last.fm asked once
   assert.equal(asked.length, 1);
   r = await go("/music/v1/now?user=Test_1");
   assert.deepEqual(await r.json(), V.relay.other);
   assert.equal(asked.length, 2);
-  clock += 31_000;
+  clock += 19_000;
+  await go("/music/v1/now?user=Test_1&app=spotify");
+  assert.equal(asked.length, 2);
+  clock += 2_000;
   await go("/music/v1/now?user=Test_1&app=spotify");
   assert.equal(asked.length, 3);
 
@@ -106,6 +109,60 @@ async function local() {
   assert.equal((await go("/music/v1/now?user=many", env, "8.8.8.8")).status, 200);
   clock += 60_000;
   assert.equal((await go("/music/v1/now?user=many", env, "9.9.9.9")).status, 200);
+
+  // (2026-11-30) no cover on the scrobble (Last.fm's grey star): the album's on Last.fm, else iTunes', kept per song
+  resetMusic();
+  const STAR = "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.png";
+  const bare = { recenttracks: { track: [{ artist: { "#text": "SyKo" }, name: "#BrooklynBloodPop!", "@attr": { nowplaying: "true" },
+    image: [{ size: "extralarge", "#text": STAR }], url: "https://www.last.fm/music/SyKo/_/%23BrooklynBloodPop%21" }] } };
+  // (trimmed from a real iTunes Search answer)
+  const IT = { resultCount: 3, results: [
+    { artistName: "Someone Else", trackName: "#BrooklynBloodPop!", artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music1/v4/aa/x.jpg/100x100bb.jpg" },
+    { artistName: "SyKo", trackName: "#BrooklynBloodPop! (Slowed & Reverb Edit)", artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/d7/95/e0/d795e071/659783394624_cover.jpg/100x100bb.jpg" },
+    { artistName: "SyKo & TR3NVHN", trackName: "#BrooklynBloodPop (Hardstyle Edit)", artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/45/c8/y.jpg/100x100bb.jpg" },
+  ] };
+  const ITCOVER = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/d7/95/e0/d795e071/659783394624_cover.jpg/600x600bb.jpg";
+  assert.equal(itunesCover(IT, "#BrooklynBloodPop!", "SyKo"), ITCOVER);
+  assert.equal(itunesCover(IT, "Other Song", "Nobody"), null);
+  assert.equal(itunesCover({ results: [{ artistName: "SyKo", trackName: "x", artworkUrl100: "https://evil.example/100x100bb.jpg" }] }, "x", "SyKo"), null);
+  assert.equal(itunesCover({}, "x", "y"), null);
+  const answers = { recent: bare, info: { track: { name: "#BrooklynBloodPop!", album: { image: [{ size: "extralarge", "#text": STAR }] } } }, itunes: IT };
+  const fake2 = async (u) => {
+    asked.push(u);
+    const k = u.startsWith("https://itunes.apple.com/") ? "itunes" : u.includes("method=track.getInfo") ? "info" : "recent";
+    return new Response(JSON.stringify(answers[k]), { status: 200 });
+  };
+  const go2 = (p) => music(new Request("https://relay.test" + p, { headers: { "CF-Connecting-IP": "5.5.5.5" } }), env, new URL("https://relay.test" + p), cors, fake2, () => clock);
+  asked.length = 0;
+  r = await go2("/music/v1/now?user=syko&app=spotify");
+  let b = await r.json();
+  assert.equal(b.coverUrl, ITCOVER);
+  assert.deepEqual(Object.keys(b), ["nowPlaying", "title", "artist", "app", "url", "coverUrl", "at"]);
+  assert.equal(asked.length, 3);
+  assert.ok(asked[1].includes("method=track.getInfo&artist=SyKo&track=%23BrooklynBloodPop!"));
+  assert.equal(asked[2], "https://itunes.apple.com/search?term=SyKo%20%23BrooklynBloodPop!&media=music&entity=song&limit=5");
+  // the song's cover is kept: another user with it asks Last.fm's recent tracks only
+  r = await go2("/music/v1/now?user=other");
+  assert.equal((await r.json()).coverUrl, ITCOVER);
+  assert.equal(asked.length, 4);
+  // the album's cover on Last.fm comes first
+  resetMusic();
+  answers.info = { track: { album: { image: [{ size: "large", "#text": "https://lastfm.freetls.fastly.net/i/u/174s/00000000000000000000000000000abc.png" }] } } };
+  asked.length = 0;
+  b = await (await go2("/music/v1/now?user=syko")).json();
+  assert.equal(b.coverUrl, "https://lastfm.freetls.fastly.net/i/u/174s/00000000000000000000000000000abc.png");
+  assert.equal(asked.length, 2);
+  // nothing anywhere: no cover, and the miss is kept
+  resetMusic();
+  answers.info = { error: 6 }; answers.itunes = { resultCount: 0, results: [] };
+  b = await (await go2("/music/v1/now?user=syko")).json();
+  assert.equal(b.coverUrl, undefined);
+  assert.equal(b.nowPlaying, true);
+  const k2 = asked.length;
+  clock += 31_000;
+  await go2("/music/v1/now?user=syko");
+  assert.equal(asked.length, k2 + 1);
+  assert.ok(!asked.some((u) => u.startsWith("https://itunes.apple.com/") && u.includes("secret-key")));
 
   // wired in the worker (which needs Cloudflare's runtime to load)
   const w = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
