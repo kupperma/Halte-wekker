@@ -261,6 +261,23 @@ final class WearStore: ObservableObject {
         }
     }
 
+    /// The screen for given trips and hours, without asking anyone (the simulator probe's made-up morning).
+    func madeUp(out: DoorTrip, back: DoorTrip?, dest: String, now: Date, hours: (CLLocationCoordinate2D) -> [WeatherHour]) -> [WearShown] {
+        let o = RidePlan(trip: out, dest: dest, toHome: false, usual: false, day: 0)
+        let b: RidePlan? = back.map { RidePlan(trip: $0, dest: "Home", toHome: true, usual: false, day: 0) }
+        var weather: [String: Series] = [:]
+        for p in [o] + (b.map { [$0] } ?? []) {
+            for i in 0...p.trip.rides.count {
+                let c = Self.coordinate(p.trip, place: i, toHome: p.toHome)
+                weather[Self.key(c)] = Series(hours: hours(c), kept: nil)
+            }
+        }
+        weather[Self.key(Place.home.coordinate)] = Series(hours: hours(Place.home.coordinate), kept: nil)
+        var out: [WearShown] = [build(o, other: b, weather: weather, now: now, waiting: false, offline: nil)]
+        if let b { out.append(build(b, other: o, weather: weather, now: now, waiting: false, offline: nil)) }
+        return out
+    }
+
     private func entryWords(_ s: WearShown) -> String {
         let sky: String = s.sky.prefix(1).lowercased() + s.sky.dropFirst()
         return "\(s.temp), feels \(s.feels) · \(sky)"
