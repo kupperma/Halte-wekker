@@ -56,4 +56,36 @@ final class NoticeExpiryTests: XCTestCase {
         XCTAssertEqual(NoticeExpiry.due([("livemsg-3", t0)], now: t0.addingTimeInterval(59 * 60)), [])
         XCTAssertEqual(NoticeExpiry.due([("livemsg-3", t0)], now: t0.addingTimeInterval(60 * 60)), ["livemsg-3"])
     }
+
+    /// (0.42.25) "Started by itself" and "you're on it" go after 2 minutes while the Live Activity shows the ride;
+    /// without it they stay their 10.
+    func test_boardingNoticesShortWithLiveActivity() {
+        XCTAssertEqual(NoticeExpiry.minutes(forId: NoticeExpiry.goBoardId, liveActivity: true), 2)
+        XCTAssertEqual(NoticeExpiry.minutes(forId: "autostart", liveActivity: true), 2)
+        XCTAssertEqual(NoticeExpiry.minutes(forId: NoticeExpiry.goBoardId), 10)
+        XCTAssertEqual(NoticeExpiry.due([(NoticeExpiry.goBoardId, t0)], now: t0.addingTimeInterval(130), liveActivity: true), [NoticeExpiry.goBoardId])
+        XCTAssertEqual(NoticeExpiry.due([(NoticeExpiry.goBoardId, t0)], now: t0.addingTimeInterval(130)), [])
+        // the others keep their time
+        XCTAssertEqual(NoticeExpiry.minutes(forId: "platform-6F1A", liveActivity: true), 20)
+    }
+
+    /// (0.42.25) A ride's notices go when they no longer apply; never the alarm, its backup, "still on?", a platform
+    /// change or cancellation, "Was it full?", Fastest trip's own.
+    func test_clearedOnMoments() {
+        let delivered: [String] = ["alarm", "alarm-again", "backup", "still-on", "which-train", "goboard", "autostart",
+                                   "arrived-leg", "ready-1800000000-1", "wrongbus-1800000000", "otherbus-x", "samebus",
+                                   "platform-6F1A", "busy-1800000000", "go-1800000000-2", "delay-x-4", "trip-ended"]
+        XCTAssertEqual(NoticeExpiry.due(delivered, on: .stopPassed), ["goboard", "autostart", "otherbus-x", "samebus"])
+        XCTAssertEqual(NoticeExpiry.due(delivered, on: .legStarted),
+                       ["goboard", "autostart", "arrived-leg", "ready-1800000000-1", "wrongbus-1800000000", "otherbus-x", "samebus"])
+        XCTAssertEqual(NoticeExpiry.due(delivered, on: .rideEnded),
+                       ["goboard", "autostart", "ready-1800000000-1", "wrongbus-1800000000", "otherbus-x", "samebus"])
+        for m in [NoticeExpiry.Moment.stopPassed, .legStarted, .rideEnded] {
+            let gone: [String] = NoticeExpiry.due(delivered, on: m)
+            for keep in ["alarm", "alarm-again", "backup", "still-on", "which-train", "platform-6F1A", "busy-1800000000", "go-1800000000-2"] {
+                XCTAssertFalse(gone.contains(keep), keep)
+            }
+        }
+        XCTAssertEqual(NoticeExpiry.due([("alarm", t0)], now: t0.addingTimeInterval(86_400), liveActivity: true), [])
+    }
 }

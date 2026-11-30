@@ -316,8 +316,14 @@ struct NotificationsSheet: View {
 
 /// Takes old notifications off the lock screen while the app is awake in the background (a ride's GPS, a region, a
 /// background refresh): what's old is `NoticeExpiry`'s rule per kind. At most once a minute (0.24.2).
+/// (0.42.25) And a ride's notices that no longer apply (`NoticeExpiry.clearedOn`): the next leg starts, the ride ends, a
+/// stop passes; "started by itself" sooner while the Live Activity shows the ride (`liveActivity`).
 enum NoticeSweep {
     private static let last = OSAllocatedUnfairLock<Date>(initialState: .distantPast)
+    private static let activity = OSAllocatedUnfairLock<Bool>(initialState: false)
+
+    /// The ride's Live Activity is on the lock screen (the trip says so as it starts and ends one).
+    static func liveActivity(_ on: Bool) { activity.withLock { $0 = on } }
 
     static func soon(now: Date = Date()) {
         let go = last.withLock { (t: inout Date) -> Bool in
@@ -325,11 +331,26 @@ enum NoticeSweep {
             t = now; return true
         }
         guard go else { return }
+        let la: Bool = activity.withLock { $0 }
         Task.detached(priority: .utility) {
             let c = UNUserNotificationCenter.current()
             let delivered = await c.deliveredNotifications().map { (id: $0.request.identifier, at: $0.date) }
-            let old = NoticeExpiry.due(delivered, now: Date())
+            let old = NoticeExpiry.due(delivered, now: Date(), liveActivity: la)
             if !old.isEmpty { c.removeDeliveredNotifications(withIdentifiers: old) }
+        }
+    }
+
+    /// A moment of the ride: its notices that no longer apply go now. `onlyWithActivity`: only while the Live Activity
+    /// shows the ride (a stop passing: else the notice is all the lock screen has).
+    /// Only those delivered before the moment: not one the moment itself just posted.
+    static func drop(_ m: NoticeExpiry.Moment, onlyWithActivity: Bool = false) {
+        if onlyWithActivity, !activity.withLock({ $0 }) { return }
+        let at = Date()
+        Task.detached(priority: .utility) {
+            let c = UNUserNotificationCenter.current()
+            let ids: [String] = await c.deliveredNotifications().filter { $0.date < at }.map { $0.request.identifier }
+            let gone: [String] = NoticeExpiry.due(ids, on: m)
+            if !gone.isEmpty { c.removeDeliveredNotifications(withIdentifiers: gone) }
         }
     }
 }

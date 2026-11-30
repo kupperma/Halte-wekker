@@ -297,9 +297,14 @@ enum FieldFormat {
         "refused · \(what) \(vehicle): its stop \(metres(stopMetres)) from you\(accuracy.map { $0 >= 0 && $0.isFinite ? " (±\(Int($0.rounded())))" : "" } ?? "")"
     }
 
-    /// "wait · at a change: not going yet (30 m in 30 s, 90 m from the stop)"
-    static func rideWait(moved: Double?, fromStop: Double?) -> String {
-        "wait · at a change: not going yet (\(moved.map { "\(metres($0)) in 30 s" } ?? "too few fixes"), \(metres(fromStop)) from the stop)"
+    /// "wait · at a change: not going yet (30 m in 30 s, 90 m from the stop)"; (0.42.25) with too few good fixes, what
+    /// every fix says: "(too few fixes, by every fix 9 m/s for 20 s, 90 m from the stop)".
+    static func rideWait(moved: Double?, fromStop: Double?, rough: WaitStart.Moving? = nil) -> String {
+        var how: String = moved.map { "\(metres($0)) in 30 s" } ?? "too few fixes"
+        if moved == nil, let r = rough, r.seconds > 0 || r.speed >= 1 {
+            how += ", by every fix \(Int(r.speed.rounded())) m/s for \(Int(r.seconds.rounded())) s"
+        }
+        return "wait · at a change: not going yet (\(how), \(metres(fromStop)) from the stop)"
     }
 
     /// (0.42.3) "wake · short leg (480 m, wake 1000 m): no alarm, a quiet word before the stop, first fix 30 s in".

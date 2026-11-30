@@ -121,6 +121,20 @@ enum ChangeWait {
     static let lead: TimeInterval = 180
     static let filter = 100.0
 
+    /// s after a departure (late, or listed by its planned time) the best GPS stays on (0.42.25).
+    static let after: TimeInterval = 600
+
+    /// (0.42.25) Around one of the next leg's departures (`lead` before it to `after` after it): the best GPS, also
+    /// while Motion & Fitness says you stand (from the field report of 30 November: at Breda station the change said
+    /// "not going yet (too few fixes)" every minute for 17 minutes; the coarse GPS's 50 m filter gave no fixes to see the
+    /// train leave by).
+    static func nearDeparture(_ times: [Date], now: Date) -> Bool {
+        times.contains { t in
+            let d: TimeInterval = t.timeIntervalSince(now)
+            return d <= lead && d >= -after
+        }
+    }
+
     /// `standingFor`: how long you've stood where you are (nil: not known); `nextIn`: the next ride's departure (live,
     /// else planned; nil: none known); `moving`: your fixes move; `inVehicle`: Motion & Fitness says automotive.
     static func low(standingFor: TimeInterval?, nextIn: TimeInterval?, moving: Bool, inVehicle: Bool) -> Bool {
