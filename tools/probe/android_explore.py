@@ -51,9 +51,14 @@ with open(f"{OUT}/{TAG}-texts.txt", "a") as log:
                 tap_text(["School, university or city"]); sh("shell", "input", "text", "Breda"); time.sleep(4); shot("school-typed")
                 if tap_text(["BUas", "Breda University"]): shot("school-picked"); continue
             unstick()
-            hit = tap_text(["While using the app", "Allow", "Only this time", "Use my location", "Keep this home", "Start", "Next", "Continue", "Later", "Skip", "Done", "Got it", "Open the map", "Finish"], exact=True)
+            if any(t.startswith("Location access for this app") or t == "Location permission" for t in ts):
+                tap_text(["Allow all the time"], exact=True); back(); shot("after-system-settings"); continue
+            hit = tap_text(["While using the app", "Only this time", "Use my location", "Keep this home", "Start", "Next", "Allow", "Continue", "Later", "Skip", "Done", "Got it", "Open the map", "Finish"], exact=True)
             if not hit: break
             shot("setup-" + re.sub(r"\W+", "", hit)[:20])
+    for _ in range(3):
+        ts = texts()
+        if any(t.startswith("Location access for this app") or t == "Location permission" for t in ts): back()
     launch(); shot("home"); log.write(f"--- home: {texts()[:60]}\n")
     for t in ["Fastest trip", "Nearby", "Plan to school", "Plan home", "Friends", "Settings", "Search a place", "Start my trip"]:
         hit = tap_text([t])
