@@ -63,15 +63,8 @@ object WaitStart {
         else -> Hint.NONE
     }
 
-    /** The speed between two fixes: the GPS's own when it has one, else the distance over the time when that's more than their accuracy. */
-    fun stepSpeed(a: Fix, b: Fix): Double {
-        val dt = b.t - a.t
-        if (dt <= 0) return 0.0
-        if (b.speed.isFinite() && b.speed >= 0) return b.speed
-        val d = Geo.metres(a.p, b.p)
-        val acc = max(a.accuracy, b.accuracy)
-        return if (d > acc) d / dt else 0.0
-    }
+    /** The speed between two fixes (`VehicleSpeed.stepSpeed`, 0.10.17: the GPS's own, or the distance's when that says more). */
+    fun stepSpeed(a: Fix, b: Fix): Double = VehicleSpeed.stepSpeed(a, b)
 
     private fun usable(fixes: List<Fix>, now: Double): List<Fix> =
         fixes.filter { f -> f.accuracy >= 0 && f.accuracy < 150 && now - f.t <= WINDOW && f.t <= now + 5 }.sortedBy { it.t }
@@ -91,6 +84,9 @@ object WaitStart {
                 last = v
             }
         } else list.lastOrNull()?.let { if (it.speed.isFinite() && it.speed >= 0) last = it.speed }
+        // (0.10.17) a long stretch of rough or far-apart fixes at train speed counts too (`VehicleSpeed.stretch`)
+        val long = VehicleSpeed.stretch(fixes, now, WINDOW)
+        if (long.first > seconds) { seconds = long.first; last = max(last, long.second) }
         return Moving(seconds, last)
     }
 
@@ -138,6 +134,8 @@ object WaitStart {
         val reaches: Boolean? = null,
         val planned: Boolean = false,
         val plannedLine: Boolean = false,
+        /** (0.10.17) heads your way (`VehicleSpeed.heading`; null: not known). */
+        val toward: Boolean? = null,
     ) {
         val byGPS: Boolean get() = gpsAge?.let { it <= GPS_FRESH } ?: false
     }
@@ -189,6 +187,13 @@ object WaitStart {
             if (n >= need) return done(Call.Start(pick.id), n)
             return done(Call.Hold("seen $n of $need looks"), n)
         }
+        // (0.10.17) none takes you on to your stops: one that heads your way is still the one you're on
+        VehicleSpeed.anyHeading(near)?.let { h ->
+            val n = looks[h.id] ?: 0
+            val need = needed(h, rules)
+            if (n >= need) return done(Call.Start(h.id), n)
+            return done(Call.Hold("seen $n of $need looks (your way)"), n)
+        }
         if (near.any { it.reaches == null }) return done(Call.Hold("its stops not known yet"))
         // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it)
         val sure = top.byGPS && (top.gpsFor ?: 0.0) >= WrongBus.GPS_FOR
@@ -216,7 +221,7 @@ object WaitStart {
 
     private fun describe(c: Candidate): String {
         val how = c.gpsAge?.takeIf { c.byGPS }?.let { "gps ${round(max(0.0, it))} s" } ?: "times"
-        val goes = when (c.reaches) { true -> "fits"; false -> "elsewhere"; null -> "stops ?" }
+        val goes = when (c.reaches) { true -> "fits"; false -> if (c.toward == true) "your way" else "elsewhere"; null -> "stops ?" }
         return "${c.label} $how $goes"
     }
 
