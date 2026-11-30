@@ -175,3 +175,33 @@ enum MusicShare {
         return t.range(of: "^[A-Za-z][A-Za-z0-9_-]{1,14}$", options: .regularExpression) != nil
     }
 }
+
+/// The level meter by "LISTENING NOW" (0.42.21, `MusicBars`; Android's `MusicMeter`): five bars, each on its own rhythm,
+/// the low ones reaching higher, now and then all of them on a beat. Pure: the same time draws the same bars.
+enum MusicMeter {
+    static let peak: [Double] = [1, 0.85, 0.95, 0.7, 0.6]
+    static let rest: [Double] = [0.55, 0.8, 0.45, 0.65, 0.35]
+    /// Each bar's own step (s): never in time with the others but on a beat.
+    static let step: [Double] = [0.13, 0.17, 0.11, 0.19, 0.15]
+    static let beat: Double = 2.3
+
+    /// The heights at `t` (0…1 of 13 pt): pure, so the same time draws the same bars.
+    static func heights(_ t: Double) -> [Double] {
+        let b: Double = (t / beat).rounded(.down)
+        let onBeat: Bool = t - b * beat < 0.2 && noise(b, 99) > 0.35
+        return (0..<5).map { i in
+            if onBeat { return peak[i] * (0.85 + 0.15 * noise(b, Double(i))) }
+            let n: Double = (t / step[i]).rounded(.down)
+            return 0.12 + pow(noise(n, Double(i)), 1.4) * (peak[i] - 0.12)
+        }
+    }
+
+    /// 0…1 from two numbers, the same every time.
+    static func noise(_ a: Double, _ b: Double) -> Double {
+        var x: UInt64 = UInt64(bitPattern: Int64(a)) &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(bitPattern: Int64(b) &+ 1) &* 0xBF58_476D_1CE4_E5B9
+        x ^= x >> 31
+        x = x &* 0x94D0_49BB_1331_11EB
+        x ^= x >> 29
+        return Double(x >> 11) / 9_007_199_254_740_992
+    }
+}

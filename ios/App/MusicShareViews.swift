@@ -57,12 +57,23 @@ struct MusicShareSection: View {
     }
 }
 
-/// The little equalizer by "LISTENING NOW".
+/// The little level meter by "LISTENING NOW" (0.42.21): five bars, each on its own rhythm (a new height every
+/// 110–190 ms, eased), the low ones reaching higher, now and then all of them on a beat; still with Reduce Motion and
+/// while the song may be old (`playing` false).
 struct MusicBars: View {
+    var playing: Bool = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(Array([6.0, 11.0, 8.0, 13.0].enumerated()), id: \.offset) { _, h in
-                RoundedRectangle(cornerRadius: 1).fill(DS.accent).frame(width: 3, height: CGFloat(h))
+        let still: Bool = reduceMotion || !playing
+        TimelineView(.animation(minimumInterval: 0.05, paused: still)) { ctx in
+            let h: [Double] = still ? MusicMeter.rest : MusicMeter.heights(ctx.date.timeIntervalSinceReferenceDate)
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<5, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1).fill(DS.accent)
+                        .frame(width: 2.5, height: 13 * CGFloat(h[i]))
+                        .animation(still ? nil : .easeOut(duration: 0.15), value: h[i])
+                }
             }
         }
         .frame(height: 13, alignment: .bottom)
@@ -81,8 +92,8 @@ struct ListeningCard: View {
             cover
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    MusicBars()
-                    Text("LISTENING NOW").font(DS.caption).foregroundStyle(DS.accentText)
+                    MusicBars(playing: !old)
+                    Text(old ? "LAST PLAYED" : "LISTENING NOW").font(DS.caption).foregroundStyle(DS.accentText)
                 }
                 Text(music.title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(1)
                 if !sub.isEmpty { Text(sub).font(DS.sub).foregroundStyle(DS.secondary).lineLimit(1) }
@@ -100,6 +111,12 @@ struct ListeningCard: View {
         }
         .padding(DS.s12)
         .background(DS.surface2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Over 3 minutes since a look saw it playing.
+    private var old: Bool {
+        guard let at = MusicShare.parseISO(music.at) else { return false }
+        return Date().timeIntervalSince(at) > 180
     }
 
     private var sub: String {

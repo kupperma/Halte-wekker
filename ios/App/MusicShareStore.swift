@@ -98,8 +98,13 @@ final class MusicShareStore: ObservableObject {
 
     /// What your live link's page gets now.
     func forLink(travelling: Bool, now: Date = Date()) -> LiveMusic? {
-        let m: LiveMusic? = MusicShare.share(current, on: on, who: who, channel: .link, travelling: travelling, now: now)
-        if let m { sent.insert(m.title + "|" + (m.artist ?? "")) }
+        var m: LiveMusic? = MusicShare.share(current, on: on, who: who, channel: .link, travelling: travelling, now: now)
+        if let x = m { sent.insert(x.title + "|" + (x.artist ?? "")) }
+        // (0.42.21) from Last.fm: the page asks the relay itself (the song stays new while this phone is quiet)
+        if m != nil, from.viaLastfm, MusicShare.validUser(lastfmUser) {
+            m?.fm = lastfmUser.trimmingCharacters(in: .whitespacesAndNewlines)
+            m?.fmApp = from == .spotify ? "spotify" : "lastfm"
+        }
         return m
     }
 
