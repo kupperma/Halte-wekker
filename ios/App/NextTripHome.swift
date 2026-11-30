@@ -50,6 +50,8 @@ struct NextTripCard: View {
         var mayNotRun = false
         /// (0.40) The lines that get you there from its first stop (for "From <stop>").
         var lines: Set<String> = []
+        /// (0.43.2) It goes home (the way back, for What to wear).
+        var toHome = false
     }
     /// On the bus or train the home found you on (0.20.5): where you get off it, when you're there, and Wake me.
     struct Aboard {
@@ -85,6 +87,8 @@ struct NextTripCard: View {
     var notNow: () -> Void = {}
     /// (0.40) A departure picked in "From <stop>" (with the trip it's from): Fastest trip on that one. Nil: not offered.
     var fromStop: ((FromStop.Row, DoorTrip) -> Void)? = nil
+    /// (0.43.2) What to wear for this ride: its line at the bottom opens it. Nil: no line.
+    var wear: (() -> Void)? = nil
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
     var body: some View {
@@ -246,6 +250,7 @@ struct NextTripCard: View {
                 FromStopDisclosure(ride: first, usefulLines: s.lines.union([first.line])) { row in fs(row, trip) }
             }
             RainAdviceLine(trip: s.trip)                  // (0.37) rain on the walk, before the trip
+            if let wear { WearEntryRow(trip: s.trip, toHome: s.toHome, dest: s.destName, open: wear) }
             DSPrimaryButton(title: s.startTitle ?? "Start · wake me before \(Fmt.place(s.trip.last.toStop))", icon: "play.fill", lines: 2, action: start)
                 .accessibilityHint("Opens the hands-free trip")
         }

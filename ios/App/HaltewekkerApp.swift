@@ -48,6 +48,8 @@ struct HaltewekkerApp: App {
                     if FriendStore.shared.handle(url) { return }
                     // (0.42.19) the widget's Near me without your location: ask for it (While Using covers the widget)
                     if WidgetSourceCore.isAskLocation(url) { near.locate(force: true, ask: true); return }
+                    // (0.43.2) the What to wear widget, and the outfit in Next leave: haltewekker://wear
+                    if WearForecast.isLink(url) { WearStore.shared.ask = true; return }
                     // (0.37) the widget's tap: haltewekker://stop?… opens that stop's sheet
                     if let a = IntentActions.action(url) { AppActions.shared.post(a); return }
                     Task { await trip.music.finish(url) }

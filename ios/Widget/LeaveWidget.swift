@@ -45,6 +45,8 @@ struct LeaveEntry: TimelineEntry {
     var origin: StopBoardCore.Stop? = nil
     /// "Not refreshed" (an older answer), or nil.
     var note: String? = nil
+    /// (0.43.2) What to wear for the ride (its own Open-Meteo answer), when known.
+    var wear: WearForecast.Line? = nil
 }
 
 /// The last answer per direction, in the widget's own defaults (not shared with the app).
@@ -104,10 +106,20 @@ struct LeaveProvider: AppIntentTimelineProvider {
         return list.isEmpty ? nil : list
     }
 
-    private func entry(_ list: [LeaveCore.Option], at t: Date, leg l: Leg, buffer b: Int, note: String?) -> LeaveEntry {
+    private func entry(_ list: [LeaveCore.Option], at t: Date, leg l: Leg, buffer b: Int, note: String?,
+                       wear: WearForecast.Line? = nil) -> LeaveEntry {
         let o: LeaveCore.Option? = LeaveCore.pick(list, now: t, buffer: b, beThere: nil)
         let then: LeaveCore.Option? = o.flatMap { LeaveCore.after($0, in: list) }
-        return LeaveEntry(date: t, option: o, then: then, toSchool: l.toSchool, buffer: b, set: true, origin: l.from, note: note)
+        return LeaveEntry(date: t, option: o, then: then, toSchool: l.toSchool, buffer: b, set: true, origin: l.from, note: note, wear: wear)
+    }
+
+    /// (0.43.2) What to wear for the next ride: the forecast where you set off and where you're going.
+    private func wear(_ list: [LeaveCore.Option], leg l: Leg, buffer b: Int, now: Date) async -> WearForecast.Line? {
+        guard let o = LeaveCore.pick(list, now: now, buffer: b, beThere: nil) else { return nil }
+        async let a = WearForecast.hours(lat: l.from.lat, lon: l.from.lon, userAgent: StopBoardCore.userAgent)
+        async let c = WearForecast.hours(lat: l.to.lat, lon: l.to.lon, userAgent: StopBoardCore.userAgent)
+        let (here, there) = await (a, c)
+        return WearForecast.line(from: here, to: there, leave: LeaveCore.leaveAt(o, buffer: b), arrive: o.arrival)
     }
 
     func snapshot(for configuration: NextLeaveIntent, in context: Context) async -> LeaveEntry {
@@ -117,7 +129,8 @@ struct LeaveProvider: AppIntentTimelineProvider {
         }
         let b: Int = LeaveCore.buffer(configuration.buffer)
         let list: [LeaveCore.Option] = await fetch(l, now: now) ?? LeaveCache.load(l.key) ?? []
-        return entry(list, at: now, leg: l, buffer: b, note: nil)
+        let w: WearForecast.Line? = await wear(list, leg: l, buffer: b, now: now)
+        return entry(list, at: now, leg: l, buffer: b, note: nil, wear: w)
     }
 
     func timeline(for configuration: NextLeaveIntent, in context: Context) async -> Timeline<LeaveEntry> {
@@ -130,6 +143,7 @@ struct LeaveProvider: AppIntentTimelineProvider {
         if let fresh { LeaveCache.save(l.key, fresh) }
         let list: [LeaveCore.Option] = fresh ?? LeaveCache.load(l.key) ?? []
         let note: String? = fresh == nil ? "Not refreshed" : nil
+        let w: WearForecast.Line? = await wear(list, leg: l, buffer: b, now: now)
         // ask again in 12 minutes (10 without an answer), and at the hour it turns round
         var reload: Date = now.addingTimeInterval(fresh == nil ? 10 * 60 : 12 * 60)
         let cal = Calendar.current
@@ -147,7 +161,7 @@ struct LeaveProvider: AppIntentTimelineProvider {
             times.append(m)
         }
         let sorted: [Date] = Array(Set(times)).sorted()
-        let entries: [LeaveEntry] = sorted.map { entry(list, at: $0, leg: l, buffer: b, note: note) }
+        let entries: [LeaveEntry] = sorted.map { entry(list, at: $0, leg: l, buffer: b, note: note, wear: w) }
         return Timeline(entries: entries, policy: .after(reload))
     }
 }
@@ -228,17 +242,24 @@ struct LeaveView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                header
-                if let o = entry.option {
-                    ride(o)
-                } else {
-                    Spacer(minLength: 0)
-                    Text("No ride found just now.").font(.footnote).foregroundStyle(look.secondary)
-                    Spacer(minLength: 0)
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    header
+                    if let o = entry.option {
+                        ride(o)
+                    } else {
+                        Spacer(minLength: 0)
+                        Text("No ride found just now.").font(.footnote).foregroundStyle(look.secondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if family == .systemMedium, entry.option != nil, let w = entry.wear {
+                    Rectangle().fill(look.secondary.opacity(0.25)).frame(width: 1)
+                    Link(destination: WearForecast.link) { WearColumn(line: w, look: look) }
+                        .frame(width: 132)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -249,6 +270,9 @@ struct LeaveView: View {
             Spacer(minLength: 0)
             if let n = entry.note {
                 Text(n).font(.caption2).foregroundStyle(look.secondary).lineLimit(1)
+            } else if family == .systemSmall, let w = entry.wear {
+                // (0.43.2) the temperature when you leave; the medium one has the whole outfit
+                Text(WearTrip.deg(w.temp)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(look.text)
             }
         }
     }
@@ -290,6 +314,51 @@ struct LeaveView: View {
     private func pill(_ o: LeaveCore.Option) -> some View {
         // (0.42.19) readable tinted and on the lock screen too
         WidgetLinePill(text: o.line, fill: look.pill(kind(o)))
+    }
+}
+
+/// (0.43.2, design Wear2Widgets) The medium Next leave's right half: the temperature when you leave and its feels,
+/// the outfit in words and the same items as icons. Tinted and clear: one colour, the icons outlined.
+struct WearColumn: View {
+    let line: WearForecast.Line
+    let look: LiveLook
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(WearTrip.deg(line.temp)).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(look.text)
+                Text("feels \(WearTrip.deg(line.feels))").font(.caption.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(mode == .fullColor && line.tone == .cold ? Color(hex: 0x8CCBFF) : look.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Text(line.sentence).font(.caption.weight(.bold)).foregroundStyle(look.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            WearIconRow(items: line.items, look: look, size: 18)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(WearTrip.deg(line.temp)), feels \(WearTrip.deg(line.feels)). Wear: \(line.sentence)")
+    }
+}
+
+/// The items as icons on soft squares (accented in tinted and clear looks).
+struct WearIconRow: View {
+    let items: [WearTrip.Item]
+    let look: LiveLook
+    var size: CGFloat = 20
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { _, it in
+                WearItemIcon(item: it, size: size)
+                    .foregroundStyle(look.text)
+                    .frame(width: size + 10, height: size + 10)
+                    .background(look.text.opacity(mode == .fullColor ? 0.08 : 0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .widgetAccentable()
+            }
+        }
     }
 }
 

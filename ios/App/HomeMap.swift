@@ -217,6 +217,7 @@ struct NewHome: View {
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
     @ObservedObject private var outfit = OutfitStore.shared
+    @ObservedObject private var wear = WearStore.shared
     @ObservedObject private var mapStops = MapStopsModel.shared
     @StateObject private var vehicles = LiveVehiclesModel()
     @AppStorage(NewLook.vehiclesKey) private var showVehicles = true
@@ -451,6 +452,8 @@ struct NewHome: View {
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
+        .onAppear { if wear.ask { wear.ask = false; sheet = .weather } }
+        .onChange(of: wear.ask) { _, a in if a { wear.ask = false; sheet = .weather } }
         .sheet(item: $sheet) { s in
             switch s {
             case .settings:
@@ -460,7 +463,7 @@ struct NewHome: View {
                 }).presentationDetents([.large])
             case .demo: DemoSheetNew().presentationDetents([.large])
             case .year: NavigationStack { TravelYearScreen(done: { sheet = nil }) }.presentationDetents([.large])
-            case .weather: OutfitSheetNew().presentationDetents([.medium, .large])
+            case .weather: WearScreen(planRide: { openPlan(to: nil, when: .now) }).presentationDetents([.large])
             case .addPlace: PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
             }
         }
@@ -1050,14 +1053,16 @@ struct NewHome: View {
         if trip.phase == .idle, nudgeOwnCard(Date()) {
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
-                             otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick)
+                             otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
+                             wear: { sheet = .weather })
             })
         }
         guard let d = HomeActions.due(trip: trip, planner: planner, now: Date()) else {
             guard live.custom != nil, trip.phase == .idle else { return nil }
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
-                             otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick)
+                             otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
+                             wear: { sheet = .weather })
             })
         }
         return AnyView(NudgeCard(leave: d.leave, ride: d.trip.first, sub: d.sub) {
@@ -1088,7 +1093,8 @@ struct NewHome: View {
                     // the trip picked again with the countdown's clock, so a trip that has gone makes way
                     TimelineView(.periodic(from: .now, by: 15)) { tl in
                         NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero, otherTimes: heroOtherTimes,
-                                     plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick)
+                                     plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
+                             wear: { sheet = .weather })
                     }
                 }
             }
@@ -1155,7 +1161,7 @@ struct NewHome: View {
         case .school, .planned:
             guard let d = due else { return .empty(note: nil) }
             if leaveHidden(d.trip) { return .empty(note: Self.onTheMoveNote) }
-            return .trip(.init(title: d.sub, leave: d.leave, trip: d.trip, destName: placeName(d.dest), asOf: nil))
+            return .trip(.init(title: d.sub, leave: d.leave, trip: d.trip, destName: placeName(d.dest), asOf: nil, toHome: d.dest.key == Place.home.key))
         case .live:
             guard let i = pick.index, let t = live.next[safe: i] else { return .empty(note: nil) }
             if leaveHidden(t) { return .empty(note: Self.onTheMoveNote) }
@@ -1165,7 +1171,8 @@ struct NewHome: View {
             let here: String = Fmt.place(t.first.fromStop)
             let lines: Set<String> = Set(live.next.filter { Fmt.place($0.first.fromStop) == here }.map(\.first.line))
             return .trip(.init(title: "", leave: WalkPlan.leave(t.start, walk), trip: t, destName: dest, asOf: live.nextAsOf, startTitle: "Start",
-                               walk: walk, mayNotRun: LiveStore.mayNotRun(t, among: live.next, now: now), lines: lines))
+                               walk: walk, mayNotRun: LiveStore.mayNotRun(t, among: live.next, now: now), lines: lines,
+                               toHome: live.destination(trip.direction).key == Place.home.key))
         case .none:
             if live.onTheMove { return .empty(note: Self.onTheMoveNote) }
             if live.updated == nil && live.nextError == nil { return .loading }

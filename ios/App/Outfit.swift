@@ -10,6 +10,8 @@ struct WeatherHour: Codable, Hashable {
     let rain: Double           // mm in the hour
     let code: Int              // WMO weather code
     let wind: Double           // km/h
+    /// (0.43.2) The UV index, when the forecast said (older kept answers have none).
+    var uv: Double? = nil
 
     /// Wet enough to want a raincoat: rain or snow likely, or some expected (drizzle can come with a low chance).
     var wet: Bool {
@@ -43,7 +45,7 @@ enum Weather {
         if let hit = WeatherMemo.shared.get(key) { return hit }
         var u = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         u.queryItems = [.init(name: "latitude", value: "\(la)"), .init(name: "longitude", value: "\(lo)"),
-                        .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m"),
+                        .init(name: "hourly", value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index"),
                         .init(name: "forecast_days", value: "2"), .init(name: "timeformat", value: "unixtime"), .init(name: "timezone", value: "auto")]
         var req = URLRequest(url: u.url!, timeoutInterval: 12)
         req.setValue("Haltewekker-iOS", forHTTPHeaderField: "User-Agent")
@@ -57,9 +59,11 @@ enum Weather {
             func nums(_ k: String) -> [Double] { ((h[k] as? [Any]) ?? []).map { ($0 as? Double) ?? Double(($0 as? Int) ?? 0) } }
             let t = nums("temperature_2m"), f = nums("apparent_temperature"), p = nums("precipitation_probability"),
                 r = nums("precipitation"), w = nums("weather_code"), v = nums("wind_speed_10m")
+            let uv: [Double] = nums("uv_index")
             let n = [times.count, t.count, f.count, p.count, r.count, w.count, v.count].min() ?? 0
             let out = (0..<n).map { i in
-                WeatherHour(time: Date(timeIntervalSince1970: times[i]), temp: t[i], feels: f[i], rainChance: Int(p[i]), rain: r[i], code: Int(w[i]), wind: v[i])
+                WeatherHour(time: Date(timeIntervalSince1970: times[i]), temp: t[i], feels: f[i], rainChance: Int(p[i]), rain: r[i], code: Int(w[i]), wind: v[i],
+                            uv: i < uv.count ? uv[i] : nil)
             }
             if !out.isEmpty { WeatherMemo.shared.set(key, out) }
             return out
