@@ -1763,24 +1763,41 @@ class RideService : Service() {
         val kind = VehicleSpeed.kind(moving.speed, stretch.second)
         val trainLike = moving.speed >= VehicleSpeed.RAIL_SPEED || stretch.second >= VehicleSpeed.RAIL_SPEED
         // nothing moves with you while you stand: no request then (the call is "standing" whatever is around)
-        val seen = if (moving.seconds > 0 || moving.speed >= 2)
+        var seen = if (moving.seconds > 0 || moving.speed >= 2)
             withContext(Dispatchers.Default) {
                 waitLook.look(mine, planned, WaitWatch.targets(r), now, app.store.settings.value.realPositions, WaitStart.RULES.close,
                     goal = r.dest, kind = kind, trainLike = trainLike, fast = fast)
             }
         else WaitLook.Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         if (!watch.watching || RideStore.state.value != null) return 0.0
+        // (0.10.23, iOS 0.43.2) nothing fits while you move like a bus: the planned bus by its route alone (`BoardStart.onRoute`:
+        // a late one without GPS of its own, its times far off, isn't listed near you)
+        var route: BoardStart.Route? = null
+        if (seen.cands.isEmpty() && fast && planned != null && !planned.isTrain && VehicleSpeed.fits(kind, false) &&
+            (seen.plannedGpsAge ?: Double.MAX_VALUE) > WaitStart.GPS_FRESH) {
+            route = withContext(Dispatchers.Default) { waitLook.route(planned, mine, now) }
+            if (!watch.watching || RideStore.state.value != null) return 0.0
+            if (route?.fits == true) {
+                val c = WaitStart.Candidate(id = planned.tripId, label = FieldFormat.vehicle(planned.line, planned.tripId, false), line = planned.line,
+                    cost = WaitStart.RULES.oneLook + WaitStart.RULES.close, reaches = true, planned = true, plannedLine = true, toward = true, byRoute = true)
+                seen = seen.copy(cands = listOf(c), lines = seen.lines + (planned.tripId to planned.line), trains = seen.trains + (planned.tripId to false))
+            }
+        }
         var out = WaitStart.step(watch.wait, moving, hint, seen.cands, WaitStart.RULES)
         // (0.10.20, iOS 0.42.25) nothing to choose from while you move: why, per source
         val why = waitLook.why
         if (seen.cands.isEmpty() && fast && why != null) out = out.copy(line = out.line.replace("no candidates", why))
+        // (0.10.23) and why the planned bus isn't one by its route
+        route?.takeIf { seen.cands.isEmpty() && fast && !it.fits }?.let { out = out.copy(line = out.line + " · its route: " + it.why) }
         watch = watch.copy(wait = out.state)
         val busy = moving.seconds > 0 || seen.cands.isNotEmpty()
         val key: String? = when (val call = out.call) {
             is WaitStart.Call.Start -> {
                 logLook(out.line, "start", true, now)
                 val label = FieldFormat.vehicle(seen.lines[call.id] ?: "", call.id, seen.trains[call.id] ?: false)
-                startOn(call.id, seen, r, mine, VehicleSpeed.how(moving, kind))?.let { FieldLog.match("wait · $label · not started: $it") }
+                val byRoute = seen.cands.firstOrNull { it.id == call.id }?.byRoute == true
+                val how = if (byRoute) BoardStart.how(moving, route?.along ?: 0.0) else VehicleSpeed.how(moving, kind)
+                startOn(call.id, seen, r, mine, how)?.let { FieldLog.match("wait · $label · not started: $it") }
                 "${call.id}|${out.progress}"
             }
             is WaitStart.Call.WrongBus -> {
@@ -1813,7 +1830,19 @@ class RideService : Service() {
         }
         if (!watch.watching || RideStore.state.value != null) return "stopped watching"
         val boarded = boardedFrom(way, id, line, train, mine)
-        if (WaitWatch.atItsStop(boarded.first.to?.let { Geo.metres(here.p, it) }, here.accuracy)) return "its stop is where you are"
+        // (0.10.23, iOS 0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`): the leg is at its
+        // stop at once and the change takes over
+        val stopM = boarded.first.to?.let { Geo.metres(here.p, it) }
+        if (WaitWatch.atItsStop(stopM, here.accuracy)) {
+            val legs = boarded.rides.size
+            val movingNow = BoardStart.movingNow(mine, Iso.now())
+            val what = FieldFormat.vehicle(line, id, train)
+            if (BoardStart.refuses(stopM, here.accuracy, legs, movingNow)) {
+                FieldLog.ride("refused · Go board onto $what: its stop ${FieldFormat.metres(stopM)} from you · leg 1/$legs${if (movingNow) ", moving" else ""}")
+                return "its stop is where you are"
+            }
+            FieldLog.ride("near its stop · Go board onto $what: its stop ${FieldFormat.metres(stopM)} from you, moving, leg 1/$legs: started, the change takes over")
+        }
         if (!watch.watching || RideStore.state.value != null) return "stopped watching"
         // the others that fit about as well: the ride keeps them in the running until there's real distance between them
         val best = seen.ranked.firstOrNull { it.id == id }?.cost

@@ -195,6 +195,29 @@ done over the gaps of more than 15 s in the GPS points (`reckon: 2 gaps over 15 
 (median), 120 m at worst`), along the track you went. Old bus GPS moved on (0.34) needs the vehicles' own GPS of that
 moment, which an export doesn't have.
 
+### How soon a ride starts by itself (0.43.2)
+
+`swift run -c release replay --boarding export.txt` (the text export, or the JSON one; `--json` for the rows) lists
+every `ride start` with the time from the first moment you were clearly on a bus or train to the start: the first look
+at bus or train speed for 30 s (`wait · moving 11 m/s 34 s`, counted back), the "left 08:01:00" of a `match depart` line
+or the first look at speed just before it, or at a change `not going yet (360 m in 30 s`. Starts by hand, wrong ones
+(`wrong way`, a `hand pick`, a `wrong bus` look) and waits at speed that never started by themselves are marked. An
+export has no GPS points before a ride starts, so this replays the wait's logged looks, not its fixes; the "now" column
+is when the rules as they are now (`BoardStart`) would have started on the same looks. `fixtures/boarding.txt` is a
+made-up one (`swift test` checks it). Keep real tables out of the repository: they hold people's times.
+
+What 0.43.2 changed (`ios/App/BoardStart.swift`, Android `ride/BoardStart.kt`, tests against
+`docs/board-start-vectors.json`), with its lines in the ride log:
+
+- `near its stop · Go board onto bus 1·5941: its stop 470 m from you, moving, leg 1/2: started, the change takes over`:
+  a start by itself is no longer refused because the leg's stop is near when you move now (100 m in 30 s) and more
+  legs come after it. The last leg, or standing: `refused · … · leg 1/1` as before (the refusal line now says the leg).
+- The planned ride's way is the one it watched when the screen's best has just gone (no more "no way on from it" for
+  the planned bus; Android kept its ways already).
+- `ride start · by its route · 40 km/h for 34 s · 420 m along it`: with nothing fitting while you move like a bus, the
+  planned bus by its route alone (from its stop, along its stops, around its time; three looks in a row). The look's
+  line says why not otherwise: `… held by no bus or train fits your gps · its route: not from its stop`.
+
 ## For Android (parity)
 
 The same switches, words and rules, so the relay and the replay treat both alike:

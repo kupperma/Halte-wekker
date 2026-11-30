@@ -29,6 +29,7 @@ struct Options {
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
     usage: replay <export.json> [--tracks vehicles.json] [--fetch] [--save-tracks vehicles.json] [--every 10] [--looks] [--json]
+           replay --boarding <export.txt|export.json> [--json]
 
     """.utf8))
     exit(2)
@@ -60,7 +61,27 @@ func say(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
 func fmt(_ x: Double?) -> String { x.map { String(format: "%.0f s", $0) } ?? "-" }
 func pct(_ x: Double) -> String { String(format: "%.0f%%", x * 100) }
 
-let o = parse(Array(CommandLine.arguments.dropFirst()))
+// 0.43.2: `replay --boarding <export.txt|export.json> [--json]`: the time from the first moment you were clearly on a
+// bus or train to `ride start`, as logged and with the rules as they are now (`Boarding.swift`)
+let argv = Array(CommandLine.arguments.dropFirst())
+if argv.first == "--boarding" {
+    guard argv.count >= 2, let data = FileManager.default.contents(atPath: argv[1]) else { usage() }
+    let lines: [BoardLine]
+    if let e = try? Export.read(data) { lines = Boarding.lines(e) } else { lines = Boarding.lines(text: String(decoding: data, as: UTF8.self)) }
+    let report = Boarding.analyse(lines)
+    if argv.contains("--json") {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        FileHandle.standardOutput.write(try! enc.encode(report))
+        print()
+    } else {
+        print(Boarding.table(report))
+    }
+    exit(0)
+}
+
+let o = parse(argv)
 let export: Export
 do { export = try Export.read(try Data(contentsOf: URL(fileURLWithPath: o.input!))) } catch {
     say("couldn't read \(o.input!): \(error)")

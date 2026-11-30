@@ -679,12 +679,23 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// A ride started without you (by itself, by Fastest trip, or planned again from a vehicle) whose first stop is
     /// where you are already would ring and say "You're at …" at once: refused (`RideGuards.startsAtItsStop`), with a
     /// line in the field log. (Started by hand it still goes.)
-    func refusesAtItsStop(_ r: RoutePlan, at i: Int = 0, direction dir: Direction? = nil, what: String, vehicle v: Vehicle) -> Bool {
-        guard let f = lastFix, let l = r.legs(dir ?? direction)[safe: i] else { return false }
+    /// `onTheWay` (0.43.2, Go board): moving now on a leg with more after it, it isn't refused (`BoardStart.refuses`):
+    /// the leg is at its stop at once and the change takes over.
+    func refusesAtItsStop(_ r: RoutePlan, at i: Int = 0, direction dir: Direction? = nil, what: String, vehicle v: Vehicle,
+                          onTheWay: Bool = false) -> Bool {
+        let legs: [Leg] = r.legs(dir ?? direction)
+        guard let f = lastFix, let l = legs[safe: i] else { return false }
         let d = f.distance(from: CLLocation(latitude: l.to.coordinate.latitude, longitude: l.to.coordinate.longitude))
         guard RideGuards.startsAtItsStop(targetMetres: d, accuracy: f.horizontalAccuracy) else { return false }
-        rideLog(FieldFormat.rideRefused(what, vehicle: Self.logLabel(v), stopMetres: d, accuracy: f.horizontalAccuracy),
-                once: "refused|\(what)|\(v.tripId)", every: 60)
+        let left: Int = legs.count - i
+        let moving: Bool = BoardStart.movingNow(recentFixes, now: Date())
+        if onTheWay, !BoardStart.refuses(stopMetres: d, accuracy: f.horizontalAccuracy, legsLeft: left, movingNow: moving) {
+            rideLog("near its stop · \(what) \(Self.logLabel(v)): its stop \(FieldFormat.metres(d)) from you, moving, leg \(i + 1)/\(legs.count): "
+                    + "started, the change takes over", once: "near|\(what)|\(v.tripId)", every: 60)
+            return false
+        }
+        rideLog(FieldFormat.rideRefused(what, vehicle: Self.logLabel(v), stopMetres: d, accuracy: f.horizontalAccuracy)
+                + " · leg \(i + 1)/\(legs.count)\(moving ? ", moving" : "")", once: "refused|\(what)|\(v.tripId)", every: 60)
         return true
     }
 
@@ -4978,6 +4989,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// November (only "You're on the Bus 305 · started by itself" on the lock screen, no Live Activity). iOS lets an app
     /// start one only while it's in front: a ride that starts by itself with the phone locked gets it when you open the
     /// app (`appBecameActive`), and until then its notice stays the lock screen's (`NoticeExpiry`: not the 2 minutes).
+    /// (0.43.2) Not done: a "waiting" Live Activity started while Fastest trip watches in front, to be updated into the
+    /// ride when it starts by itself on a locked phone. iOS would allow that (only `Activity.request` needs the app in
+    /// front; an update from the background is fine), but: the field logs show the watching going on and off every few
+    /// seconds while you look around the app (on, closed, on, closed), so it would flash on the lock screen and spend
+    /// ActivityKit's request budget; the lock screen's layout is a ride's ("Get off at …", "… to go"), so a waiting one
+    /// needs its own layout, which can't be checked on a phone tonight; and a watch that ends without a ride (you're
+    /// there, the trip has gone, 3 hours) must end it on every path. Until then: the notice "You're on the …" stays on
+    /// the lock screen with its full time, and the Live Activity starts when the app is opened (`appBecameActive`).
     private var activityMiss: String?
     private var lastNextStop: String?                     // the Live Activity's next stop at its last push
     private var activityWatch: Task<Void, Never>?
