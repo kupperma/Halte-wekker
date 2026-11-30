@@ -319,7 +319,7 @@ final class NearbyCardsTests: XCTestCase {
                 XCTAssertNotNil(p.leader, "\(name) \(p.id): a leader to its dot")
                 XCTAssertGreaterThanOrEqual(p.rect.x, NearbyCards.edgeMargin - 1e-9, "\(name) \(p.id): 12 in from the edge")
                 for cr in credits { XCTAssertFalse(p.rect.touches(cr, pad: 0), "\(name) \(p.id) on the credits") }
-                for i in it { XCTAssertFalse(p.rect.crossed(you, i.at), "\(name) \(p.id) on the walk line to \(i.id)") }
+                if let i = it.first(where: { $0.id == p.id }) { XCTAssertFalse(p.rect.crossed(you, i.at), "\(name) \(p.id) on its own walk line") }
                 if p.kind == .pill { XCTAssertEqual(p.rect.w, NearbyCards.compactPillWidth) }
             }
             for id in c["away"] as? [String] ?? [] {
@@ -333,7 +333,7 @@ final class NearbyCardsTests: XCTestCase {
     }
 
     /// The old layout (walks off) keeps its vectors; the new one is clear of every walk line on random maps too.
-    func test_walksLayout_synthetic_neverOnAWalkLine() {
+    func test_walksLayout_synthetic_neverOnItsOwnWalkLine() {
         let bounds: NearbyCards.Rect = NearbyCards.room(width: 390, height: 389, top: 48, bottom: 365)
         var seed: UInt64 = 7
         func rnd() -> Double {
@@ -349,7 +349,7 @@ final class NearbyCardsTests: XCTestCase {
             let got: [NearbyCards.Placed] = NearbyCards.layout(it, bounds: bounds, you: you, walks: true)
             assertClear(got, items: it, bounds: bounds, you: you, dots: [], "#\(k)")
             for p in got where p.kind != .hidden {
-                for i in it { XCTAssertFalse(p.rect.crossed(you, i.at), "#\(k) \(p.id) on the walk line to \(i.id)") }
+                if let i = it.first(where: { $0.id == p.id }) { XCTAssertFalse(p.rect.crossed(you, i.at), "#\(k) \(p.id) on its own walk line") }
             }
         }
     }

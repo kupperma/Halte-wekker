@@ -256,6 +256,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var rivalLookAt = Date.distantPast            // the next look at the other trains on your track (0.34)
     private var trainSeen: [String: TrainRules.Seen] = [:] // what you did at the stations while choosing between trains
     private var lastJudged: [Judgement] = []              // the matcher's last look (`matchByJudging`), for the rivals look
+    /// (0.42.25) Why the last look of a place found nothing by the vehicles' own GPS, per source (`roughMatches`).
+    private(set) var emptyWhy: [String: String] = [:]
+    private var roughGPSAge: [String: TimeInterval] = [:]  // the vehicles `roughMatches` found, by their own fix this old
     // 0.38: picking the one you're on (`PickRules`)
     private var departure: Departure?                     // the last time you went from standing at a stop to moving
     private var departLogged: (at: Date, line: String)?   // …its field log line, once per moment and outcome
@@ -646,7 +649,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.42.4) How old a vehicle's own GPS fix was in the matcher's last look (nil: judged by its times there, or not in
     /// it), for Fastest trip's look at what you got on (`WaitStart`).
     func gpsAge(of tripId: String) -> TimeInterval? {
-        guard let j = lastJudged.first(where: { $0.id == tripId }), let e = j.evidence, e.gps else { return nil }
+        guard let j = lastJudged.first(where: { $0.id == tripId }), let e = j.evidence, e.gps else { return roughGPSAge[tripId] }
         return max(0, e.gpsAge ?? 0)
     }
 
@@ -880,6 +883,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                  fromPlan: Bool = false) {
         guard index + 1 < legs.count else { return }
         index += 1
+        NoticeSweep.drop(.legStarted)                     // (0.42.25) the last leg's notices are old now
         sound.startTrip()
         setBackup(backup ?? backupMinutes)
         beginLeg(vehicle: v, stops: stops, how: how)
@@ -921,6 +925,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// `byHand`: you ended it (Hold to end trip, End trip here): before its last leg it can be gone on with (`resumable`).
     func endTrip(byHand: Bool = false) {
         var resume: Resumable?
+        let wasOn: Bool = phase != .idle && !demo
         if byHand, phase != .idle, !demo {
             rideLog(FieldFormat.rideEnd(phase == .transfer ? "by hand at a change" : "by hand"))
             if let r = route, let n = TripResume.leg(atChange: phase == .transfer, finished: phase == .finished, index: index, count: legs.count) {
@@ -955,6 +960,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         meant = nil; meantTo = nil; gpsRuns = [:]; wrongBus = nil; otherAtStop = nil; otherTold = []; otherClosed = []; otherBoard = nil
         RideCacheStore.shared.clear()                     // (0.39) the saved copy of the trip's rides goes with it
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.whichTrainId])
+        if wasOn { NoticeSweep.drop(.rideEnded) }        // (0.42.25) its notices are old now
+        NoticeSweep.liveActivity(false); lastNextStop = nil; activityMiss = nil
         Motion.shared.live(false, for: "trip")
         let a = activity, e = endedActivity; activity = nil; endedActivity = nil
         Task {
@@ -1111,11 +1118,24 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// (0.42.12) Rough GPS while you wait at a change (`ChangeWait`): stood 3 minutes, the next one more than 3 minutes off.
+    /// (0.42.25) The next leg's departures to keep the best GPS around (`ChangeWait.nearDeparture`): the planned one
+    /// (by its live time when listed) and the first listed after you got there. Not every one listed: a bus every 10
+    /// minutes would keep it the best all the time.
+    private func changeDepartures() -> [Date] {
+        var times: [Date] = []
+        if let p = changePlanned { times.append(p.departure) }
+        if let f = changeFirst { times.append(f.departure) }
+        if let p = route?.planned?[safe: index + 1] { times.append(p.departure) }
+        return times
+    }
+
     private func changeLowNow() -> Bool {
         guard phase == .transfer, !demo, RideGPS.enabled() else { return false }
         let now = Date()
         var times = changeListed().map(\.departure)
         if let p = changePlanned { times.append(p.departure) }
+        // (0.42.25) around a departure (3 min before to 10 min after: late, or listed by its planned time) the best GPS
+        if ChangeWait.nearDeparture(changeDepartures(), now: now) { return false }
         let next = times.filter { $0 > now }.min()
         let moving = movedRecently || RideGuards.movingNow(recentFixes, now: now)
         return ChangeWait.low(standingFor: transferAnchor.map { now.timeIntervalSince($0.since) },
@@ -1156,6 +1176,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard !demo, Motion.shared.usable else { return false }
         let fixesMove = movedRecently || RideGuards.movingNow(recentFixes, now: Date())
         if phase == .transfer, let n = legs[safe: index + 1], let f = lastFix {
+            // (0.42.25) not around the next leg's departure: a standing coarse GPS gives no fix to see it leave by
+            if ChangeWait.nearDeparture(changeDepartures(), now: Date()) { return false }
             let d = f.distance(from: CLLocation(latitude: n.to.coordinate.latitude, longitude: n.to.coordinate.longitude))
             return MotionRules.waitLow(waiting: true, motion: Motion.shared.now(), movingByFixes: fixesMove, metresToStop: d,
                                        wakeMetres: WakeRule.gpsWakeMetres(wakeMetres: km(for: n) * 1000, effectiveWake, isTrain: n.mode == .train))
@@ -1523,7 +1545,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         c.interruptionLevel = .timeSensitive
         c.userInfo = ["kind": "ok"]
         tripNotice(c, .arrived, category: WristNotice.tripCategory)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "arrived-\(Int(Date().timeIntervalSince1970))", content: c, trigger: nil)) { _ in }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: NoticeExpiry.arrivedId, content: c, trigger: nil)) { _ in }
     }
 
     private func announcement(approach: Bool) -> String? {
@@ -1915,9 +1937,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let now = Date(), fixes = recentFixes
         let from = metresToLegStop                  // (at a change this leg is the one you finished: its stop is where you got off)
         // (0.33: walking quickly or cycling away from the change, by Motion & Fitness, isn't going on a bus or train)
-        let moving = MotionRules.movingLikeVehicle(byFixes: RideGuards.movingNow(fixes, now: now), motion: Motion.shared.now(), speed: currentSpeed)
-        if RideGuards.mayTakeAtChange(moving: moving, fromChangeStop: from) { return true }
-        rideLog(FieldFormat.rideWait(moved: RideGuards.movedMetres(fixes, now: now), fromStop: from), once: "wait", every: 60)
+        let byFixes = MotionRules.movingLikeVehicle(byFixes: RideGuards.movingNow(fixes, now: now), motion: Motion.shared.now(), speed: currentSpeed)
+        // (0.42.25) or like a bus or train by every fix, rough ones too (`VehicleSpeed`): at Breda station the fixes were
+        // too few under 150 m to see the train leave by ("too few fixes" every minute for 17 minutes, 30 November)
+        let rough: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
+        let bySpeed: Bool = WaitStart.movingRule(rough, motion: WaitStart.hint(Motion.shared.now())) == nil
+        if RideGuards.mayTakeAtChange(moving: byFixes || bySpeed, fromChangeStop: from) { return true }
+        rideLog(FieldFormat.rideWait(moved: RideGuards.movedMetres(fixes, now: now), fromStop: from, rough: rough), once: "wait", every: 60)
         return false
     }
 
@@ -2028,10 +2054,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// positions meanwhile, `RealPositionsStore.forMatcher`). Boarding (`fastLanePlaces`): before 20 s, the fast lane
     /// may take one after 8 s (`MatchRules.fastLane`); then it's the only one.
     private func matchByJudging(mode: Mode?, excluding: Set<String>, planned: String?, place: String) async -> [Match] {
+        let rough: Bool = Self.roughPlaces.contains(place)
+        if rough { emptyWhy[place] = nil; roughGPSAge = [:] }
         let recent = samples.filter { $0.timestamp > Date().addingTimeInterval(-120) && $0.horizontalAccuracy < 150 }
-        guard let last = recent.last, recent.count >= 2 else { return [] }
+        // (0.42.25) too few fixes under 150 m (in a train they're often 165 m or worse): what moves with you by its own
+        // GPS, when every fix says you move like a bus or train (`MovingWith`)
+        guard let last = recent.last, recent.count >= 2 else {
+            return rough ? await roughMatches(mode: mode, excluding: excluding, place: place) : []
+        }
         let speed = max(last.speed, recent.first.map { last.distance(from: $0) / max(1, last.timestamp.timeIntervalSince($0.timestamp)) } ?? 0)
-        guard speed > 2.5 else { return [] }                    // not moving: not on board yet
+        guard speed > 2.5 else {                                // not moving by the good fixes: not on board yet
+            return rough ? await roughMatches(mode: mode, excluding: excluding, place: place) : []
+        }
         let gpsLook = Self.gpsPlaces.contains(place)
         // (looking for the one you're on: the positions are fetched from now on, so the next looks have them)
         if gpsLook { RealPositionsStore.shared.matcherLooks(trains: mode == .train) }
@@ -2048,7 +2082,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard enough || laneTry else {
             // not sure yet: nothing would pass, so no need to ask
             notSure(spread)
-            return []
+            return rough ? await roughMatches(mode: mode, excluding: excluding, place: place) : []
         }
         BatteryLog.shared.check()
         // every trip on a piece several share (coupled and through trains), each put together from its pieces
@@ -2124,6 +2158,92 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard dropped.total > 0, Date().timeIntervalSince(prefilterLogged[place] ?? .distantPast) >= 60 else { return }
         prefilterLogged[place] = Date()
         FieldLog.shared.add(.match, CandidatePrefilter.line(place: place, dropped: dropped, of: total))
+    }
+
+    /// (0.42.25) The looks that, with too few good fixes, take what moves with you by its own GPS (`roughMatches`).
+    private static let roughPlaces: Set<String> = ["board", "detect"]
+
+    /// (0.42.25) With too few fixes under 150 m but every fix, rough ones too, saying you move like a bus or train
+    /// (`WaitStart.movingRule`): every bus or train near you (Transitous, a wider box) with a fresh fix of its own (NS's
+    /// trains by their number, OVapi's buses by their trip) that is near your newest fix and goes your way
+    /// (`MovingWith`). Nothing: why, per source, in `emptyWhy` for the look's line ("ns 0 (3 far) · ovapi 0 …").
+    private func roughMatches(mode: Mode?, excluding: Set<String>, place: String) async -> [Match] {
+        let now = Date()
+        let fixes: [Fix] = speedFixes
+        let moving: WaitStart.Moving = WaitStart.moving(fixes, now: now)
+        guard WaitStart.movingRule(moving, motion: WaitStart.hint(Motion.shared.now())) == nil,
+              let you = MovingWith.you(fixes, now: now) else { return [] }
+        let store = RealPositionsStore.shared
+        func nothing(_ ns: String, _ ov: String, _ tr: String) -> [Match] {
+            emptyWhy[place] = MovingWith.emptyLine(ns: ns, ovapi: ov, transitous: tr)
+            return []
+        }
+        guard RealPositionsStore.enabled else { return nothing("ns 0 (real positions off)", "ovapi 0 (real positions off)", "transitous -") }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return nothing("ns 0 (low power mode)", "ovapi 0 (low power mode)", "transitous -") }
+        let trains: Bool = mode.map { $0 == .train } ?? true
+        store.matcherLooks(trains: trains, now: now)
+        await store.refresh(trains: trains, ifOlderThan: 30, now: now)
+        BatteryLog.shared.check()
+        let here = CLLocationCoordinate2D(latitude: you.point.lat, longitude: you.point.lon)
+        let urgentAsk: Bool = going || isRiding
+        let reuse: Bool = phase == .idle
+        let pace: Double = you.speed
+        let segs: [VehicleSegment] = await Transit.$urgent.withValue(urgentAsk) {
+            await Transit.vehicles(near: here, radiusDeg: 0.04, allTrips: true, reuse: reuse, speed: pace)
+        }
+        let all: [VehicleTrack] = VehicleTrack.group(Transit.noCatchUp(segs, asOf: now).map { MapPiece($0) })
+        var tracks: [VehicleTrack] = all.filter { v in
+            !excluding.contains(v.tripId) && (mode.map { ($0 == .train) == v.isTrain } ?? true)
+        }
+        let listed: Int = tracks.count
+        if tracks.isEmpty {
+            let why: String = segs.isEmpty ? "none near, or no answer" : "none of this kind"
+            return nothing("ns 0", "ovapi 0", MovingWith.part("transitous", count: 0, why: why))
+        }
+        // the nearest first: the trains whose number it still has to ask for (4 a look) are the ones near you
+        func near(_ t: VehicleTrack) -> Double {
+            var best: Double = .infinity
+            for piece in t.pieces { for p in piece.path { best = min(best, Geo.metres(p, you.point)) } }
+            return best
+        }
+        var nearBy: [String: Double] = [:]
+        for t in tracks { nearBy[t.tripId] = near(t) }
+        tracks.sort { (nearBy[$0.tripId] ?? .infinity) < (nearBy[$1.tripId] ?? .infinity) }
+        tracks = await store.forMatcher(tracks, now: Date())
+        var ns: [MovingWith.Vehicle] = [], ov: [MovingWith.Vehicle] = []
+        var nsNone: Int = 0, ovNone: Int = 0
+        for t in tracks {
+            let isNS: Bool = t.isTrain && store.feed(for: t.tripId) == "ns"
+            guard let g = t.gps else { if t.isTrain { nsNone += 1 } else { ovNone += 1 }; continue }
+            let v = MovingWith.Vehicle(id: t.tripId, isTrain: t.isTrain, point: g.fix.point, at: g.fix.at,
+                                       bearing: g.fix.bearing, speed: g.fix.speed, previous: g.previous?.point)
+            if isNS { ns.append(v) } else { ov.append(v) }
+        }
+        let a = MovingWith.pick(ns, you: fixes, now: Date())
+        let b = MovingWith.pick(ov, you: fixes, now: Date())
+        let fits: [MovingWith.Fit] = (a.fits + b.fits).sorted { $0.cost < $1.cost }
+        guard !fits.isEmpty else {
+            let nsWhy: String? = store.trainFixes.isEmpty ? "not in" : (nsNone > 0 ? "\(nsNone) no fix" : nil)
+            let ovWhy: String? = store.fixes.isEmpty ? "not in" : (ovNone > 0 ? "\(ovNone) no fix" : nil)
+            return nothing(MovingWith.part("ns", count: 0, misses: a.misses, why: nsWhy),
+                           MovingWith.part("ovapi", count: 0, misses: b.misses, why: ovWhy),
+                           MovingWith.part("transitous", count: listed))
+        }
+        var out: [Match] = []
+        var shown: [String] = []
+        lastJudged = []                                     // (its ages are these now: `gpsAge(of:)`)
+        for f in fits.prefix(10) {
+            guard let t = tracks.first(where: { $0.tripId == f.id }) else { continue }
+            roughGPSAge[f.id] = f.gpsAge
+            let v = Vehicle(tripId: t.tripId, line: t.line, isTrain: t.isTrain)
+            out.append(Match(vehicle: v, meters: f.gap, score: f.cost, cost: f.cost))
+            if shown.count < 3 { shown.append("\(Self.logLabel(v)) \(FieldFormat.metres(f.gap)) \(Int(f.gpsAge.rounded())) s") }
+        }
+        if Date().timeIntervalSince(notSureLogged["rough|" + place] ?? .distantPast) >= 30 {
+            notSureLogged["rough|" + place] = Date()
+            FieldLog.shared.add(.match, "\(place) · rough fixes (±\(Int(you.accuracy.rounded())) m): by their own gps · n=\(fits.count) · " + shown.joined(separator: " | "))
+        }
+        return out
     }
 
     /// The looks for the one you're on that judge by the vehicles' own GPS (0.20.3; not the idle look for a watched line).
@@ -4279,7 +4399,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         c.body = body
         c.sound = .default
         c.userInfo = ["kind": "info"]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "samebus-\(Int(Date().timeIntervalSince1970))", content: c, trigger: nil)) { _ in }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: NoticeExpiry.sameBusId, content: c, trigger: nil)) { _ in }
     }
 
     /// How far a point is from a road (a line through points), in metres.
@@ -4854,10 +4974,58 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return (VehicleKind.of(mode: train ? "RAIL" : "BUS", line: line, isTrain: train), line)
     }
 
+    /// (0.42.25) Why there was no Live Activity, once per ride and reason, in the ride log: from the field report of 30
+    /// November (only "You're on the Bus 305 · started by itself" on the lock screen, no Live Activity). iOS lets an app
+    /// start one only while it's in front: a ride that starts by itself with the phone locked gets it when you open the
+    /// app (`appBecameActive`), and until then its notice stays the lock screen's (`NoticeExpiry`: not the 2 minutes).
+    private var activityMiss: String?
+    private var lastNextStop: String?                     // the Live Activity's next stop at its last push
+    private var activityWatch: Task<Void, Never>?
+
     private func startActivity() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled, let route, activity == nil, phase != .finished else { return }
+        guard let route, activity == nil, phase != .finished else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { noteActivityMiss("Live Activities are off for Haltewekker"); return }
         Self.endLeftoverActivities()
-        activity = try? Activity.request(attributes: TripAttributes(routeName: route.name), content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+        do {
+            let a = try Activity.request(attributes: TripAttributes(routeName: route.name), content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+            activity = a
+            activityMiss = nil
+            NoticeSweep.liveActivity(true)
+            watchActivity(a)
+        } catch {
+            let front: Bool = UIApplication.shared.applicationState == .active
+            let what: String = String(String(describing: error).prefix(120))
+            let lead: String = front ? "" : "the app isn't in front (iOS starts one only then): "
+            noteActivityMiss(lead + what)
+        }
+    }
+
+    private func noteActivityMiss(_ why: String) {
+        NoticeSweep.liveActivity(false)
+        guard activityMiss != why else { return }
+        activityMiss = why
+        rideLog("activity · not started: \(why)")
+    }
+
+    /// A Live Activity that ends or goes from the lock screen before the trip does (you swiped it away, iOS ended it):
+    /// a line in the ride log, and the ride's notices keep their full time.
+    private func watchActivity(_ a: Activity<TripAttributes>) {
+        activityWatch?.cancel()
+        activityWatch = Task { @MainActor [weak self] in
+            for await st in a.activityStateUpdates {
+                guard let self, !Task.isCancelled else { return }
+                if st == .ended || st == .dismissed {
+                    // (ended by the trip itself: it let go of it first)
+                    // (kept: not started again while the trip runs, as before)
+                    if self.activity?.id == a.id {
+                        let how: String = st == .dismissed ? "taken off the lock screen" : "ended by iOS"
+                        self.rideLog("activity · ended early: \(how) · \(FieldFormat.metres(self.metresToLegStop)) from the stop")
+                        NoticeSweep.liveActivity(false)
+                    }
+                    return
+                }
+            }
+        }
     }
 
     /// Live Activities from an earlier run of the app (it was closed, or updated, during a trip): iOS keeps them on the lock
@@ -4876,6 +5044,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // riding without one (it couldn't start, or it was lost): start it now
         guard let activity else { if isRiding { startActivity() }; return }
         let s = state
+        // (0.42.25) a stop passed: "started by itself" and the like are old, the Live Activity says what's next
+        if let n = s.nextStop, let was = lastNextStop, n != was { NoticeSweep.drop(.stopPassed, onlyWithActivity: true) }
+        lastNextStop = s.nextStop
         // (0.42.12, `ActivityCadence`) what it says goes at once; a meaningful change (the arrival minute, a stop passed,
         // the delay, the vehicle, the next ride, the platform, the song) at most once a minute far from the stop; the
         // distance and the bar alone every 3 minutes; anything every 20 s in the last 5 minutes

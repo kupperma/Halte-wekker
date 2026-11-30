@@ -108,4 +108,21 @@ class TripTimelineTest {
         val r = T.rideLabels(placed, 320.0)
         assertEquals(listOf("41 min"), r.map { it.text }); assertEquals("158", placed[r[0].index].part.line)
     }
+
+    // (0.10.21, iOS 0.42.26)
+    @Test fun fromStop_andCompact() {
+        val legs = listOf(leg("305", 24.0, 27.0, "Oprit", 24), leg("IC", 35.0, 80.0, "Den Bosch", 3, train = true), leg("4", 88.0, 96.0, "Breda", 2))
+        val f = T.fromStop(legs, 17, 2)!!
+        assertEquals(at(5.0), f.first, 0.0)
+        assertEquals(listOf(17, 3, 2), f.second.map { it.walkBefore })
+        assertNull(T.fromStop(emptyList(), 5, 0))
+        val p = T.compact(T.parts(at(0.0), legs, at(100.0)), 320.0)
+        assertTrue(p[0].broken)
+        p.filter { it.part.kind == T.Kind.RIDE }.forEach { assertTrue(it.width * 320 >= T.MIN_RIDE - 1e-6) }
+        assertEquals(listOf("305", "IC", "4"), p.filter { it.part.kind == T.Kind.RIDE }.map { it.part.line })
+        assertEquals(1.0, p.last().x + p.last().width, 1e-9)
+        val g = T.gapLabels(p, 320.0)
+        assertEquals("24 min walk", g.first().text); assertFalse(g.first().below)
+        assertEquals(0, T.lanes(emptyList()))
+    }
 }

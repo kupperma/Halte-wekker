@@ -983,8 +983,13 @@ final class GoStore: ObservableObject {
         let cands: [WaitStart.Candidate] = await candidates(fitting, planned: planned, close: R.close, now: now)
         guard watching, trip.phase == .idle else { return nil }
         let rules = WaitStart.Rules(oneLook: R.oneLookWatched, close: R.close)
-        let out: WaitStart.Outcome = WaitStart.step(waitState, moving: moving, motion: hint, candidates: cands, rules: rules)
+        var out: WaitStart.Outcome = WaitStart.step(waitState, moving: moving, motion: hint, candidates: cands, rules: rules)
         waitState = out.state
+        // (0.42.25) nothing to choose from while you move: why, per source ("no candidates · ns 0 (3 far) · ovapi 0 …")
+        if cands.isEmpty, fast, let why = trip.emptyWhy["board"] {
+            out = WaitStart.Outcome(state: out.state, call: out.call,
+                                    line: out.line.replacingOccurrences(of: "no candidates", with: why), progress: out.progress)
+        }
         let busy: Bool = moving.seconds > 0 || !cands.isEmpty
         switch out.call {
         case .start(let id):
@@ -1164,7 +1169,10 @@ final class GoStore: ObservableObject {
         // (a leg that started inside its wake distance has no alarm: it tells you at the stop)
         c.body = "Your trip to \(r.station.short) started by itself. "
             + (trip.phase == .awake ? "It tells you when you’re at \(first)." : "It rings before \(first).")
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "goboard-\(Int(Date().timeIntervalSince1970))", content: c, trigger: nil)) { _ in }
+        // (0.42.25) one identifier: a new one replaces the one before, and it goes after 2 minutes while the Live Activity
+        // shows the ride (`NoticeExpiry`); kept in the bell's list meanwhile
+        NoticeLog.shared.add(key: NoticeExpiry.goBoardId, title: c.title, body: c.body, kind: "info")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: NoticeExpiry.goBoardId, content: c, trigger: nil)) { _ in }
         return true
     }
 

@@ -246,4 +246,73 @@ class NearbyCardsTest {
         assertEquals("Estimated from the time of day only (around 13:00 on weekdays, daytime): no live times of the 305 yet.",
             NearbySlot.explain(Nearby.sure(emptyList(), 0.3, 1.0, false), "305", "Eindhoven", "around 13:00 on weekdays", "daytime", 0))
     }
+
+    // (0.10.21, iOS 0.42.26) off the walk lines, 12 in from the edges, and why the fastest is
+
+    private fun d(e: kotlinx.serialization.json.JsonElement) = e.jsonPrimitive.double
+
+    @Test fun walksLayout_vectors() {
+        val w = v["walksLayout"]!!.jsonObject
+        val r = w["room"]!!.jsonObject
+        val room = NearbyCards.room(d(r["width"]!!), d(r["height"]!!), d(r["top"]!!), d(r["bottom"]!!))
+        assertEquals(r["want"]!!.jsonArray.map { d(it) }, listOf(room.x, room.y, room.w, room.h))
+        val c = w["credits"]!!.jsonObject
+        val credits = NearbyCards.credits(d(c["width"]!!), d(c["bottom"]!!))
+        assertEquals(c["want"]!!.jsonArray.map { a -> a.jsonArray.map { d(it) } }, credits.map { listOf(it.x, it.y, it.w, it.h) })
+        for (k in w["cases"]!!.jsonArray) {
+            val o = k.jsonObject
+            val name = o["name"]!!.jsonPrimitive.content
+            val you = o["you"]!!.jsonArray.let { Point(d(it[0]), d(it[1])) }
+            val dots = o["dots"]!!.jsonArray.map { p -> p.jsonArray.let { Point(d(it[0]), d(it[1])) } }
+            val items = o["items"]!!.jsonArray.map { i -> val j = i.jsonObject
+                NearbyCards.Item(j["id"]!!.jsonPrimitive.content, Point(d(j["x"]!!), d(j["y"]!!)), j["tagged"]!!.jsonPrimitive.boolean) }
+            val got = NearbyCards.layout(items, room, you, dots, credits, walks = true)
+            assertEquals(name, o["kinds"]!!.jsonArray.map { it.jsonPrimitive.content }, got.map { it.kind.raw })
+            for (p in got.filter { it.kind != NearbyCards.Kind.HIDDEN }) {
+                assertTrue("$name ${p.id} leader", p.leader != null)
+                assertTrue("$name ${p.id} inside", p.rect.x >= room.x - 1e-9 && p.rect.maxX <= room.maxX + 1e-9 && p.rect.y >= room.y - 1e-9 && p.rect.maxY <= room.maxY + 1e-9)
+                for (cr in credits) assertFalse("$name ${p.id} on the credits", p.rect.touches(cr, 0.0))
+                items.first { it.id == p.id }.let { i -> assertFalse("$name ${p.id} on its own walk line", p.rect.crossed(you, i.at)) }
+            }
+            for (id in o["away"]!!.jsonArray.map { it.jsonPrimitive.content }) {
+                val p = got.first { it.id == id }; val i = items.first { it.id == id }
+                val cx = p.rect.x + p.rect.w / 2; val cy = p.rect.y + p.rect.h / 2
+                assertTrue("$name $id away", Math.hypot(cx - you.x, cy - you.y) > Math.hypot(i.at.x - you.x, i.at.y - you.y))
+            }
+        }
+    }
+
+    @Test fun why_vectors() {
+        val w = v["why"]!!.jsonObject
+        for (b in w["behind"]!!.jsonArray) {
+            val o = b.jsonObject
+            val m = NearbyCards.behind(now + d(o["arrival"]!!), now + d(o["fastest"]!!))
+            assertEquals(o["want"]!!.jsonPrimitive.int, m)
+            val words = o["words"]!!.let { if (it is JsonPrimitive && it.isString) it.content else null }
+            assertEquals(words, NearbyCards.behindWords(m))
+        }
+        for (s in w["span"]!!.jsonArray) assertEquals(s.jsonArray[1].jsonPrimitive.content, NearbyCards.spanWords(s.jsonArray[0].jsonPrimitive.int))
+        for (s in w["sooner"]!!.jsonArray) {
+            val o = s.jsonObject
+            val want = o["want"]!!.let { if (it is JsonPrimitive && it.isString) it.content else null }
+            assertEquals(want, NearbyCards.soonerWords(o["minutes"]!!.jsonPrimitive.int, o["dest"]!!.jsonPrimitive.content))
+        }
+        for (s in w["cardLines"]!!.jsonArray) {
+            val o = s.jsonObject
+            val first = o["first"]!!.let { if (it is JsonPrimitive && it.isString) it.content else null }
+            val got = NearbyCards.cardLines(first, o["all"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(o["shown"]!!.jsonArray.map { it.jsonPrimitive.content }, got.first)
+            assertEquals(o["more"]!!.jsonPrimitive.int, got.second)
+        }
+    }
+
+    @Test fun lead_andStopWalk() {
+        val opts = listOf(opt("bolken", 7.0, 93), opt("oprit", 91.0, 87, ranked = false))
+        val l = NearbyCards.lead(opts, NearbyCards.badges(opts))
+        assertEquals("bolken" to 84, l)
+        assertEquals("Fastest: home at 19:47, 1 h 24 min sooner than the next way (Oprit N265, 21:11).",
+            NearbyCards.whyFastest(true, "Bolkenplein", "19:47", 84, "Oprit N265", "21:11", "home"))
+        assertEquals(17, NearbyCards.stopWalk(listOf(24, 17, 0), 22))
+        assertEquals(22, NearbyCards.stopWalk(listOf(0), 22))
+    }
 }

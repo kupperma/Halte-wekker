@@ -47,7 +47,7 @@ final class BusyStore: ObservableObject {
         c.categoryIdentifier = Self.categoryId
         c.userInfo = ["kind": "info", "busyLine": line, "busyStop": BusyBus.stopKey(stop),
                       "busyWeekday": BusyBus.weekday(scheduled, calendar: cal), "busyMinute": NearbySlot.minute(scheduled, calendar: cal)]
-        let id = Self.idPrefix + "\(Int(Date().timeIntervalSince1970))"
+        let id = Self.idPrefix + "ask"                 // (0.42.25) one at a time: a new one replaces the last (as Android)
         let t = UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: t)) { _ in }
     }
