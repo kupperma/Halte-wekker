@@ -23,6 +23,7 @@ import nl.haltewekker.friends.LiveNames
 import nl.haltewekker.friends.LiveReply
 import nl.haltewekker.friends.LiveState
 import nl.haltewekker.friends.LiveTripV2
+import nl.haltewekker.friends.MusicMeter
 import nl.haltewekker.friends.TravelState
 import nl.haltewekker.ride.SavedRide
 import org.junit.Assert.assertEquals
@@ -63,6 +64,31 @@ class LiveTripV2Test {
         val music = FriendJson.decode(LiveMusic.serializer(), t["music"]!!)
         return Triple(base, LiveTripV2.Trip(legs, t.i("leg")!!, stops, shape, LiveTripV2.Vehicle(v.d("lat")!!, v.d("lon")!!, v.d("at")!!), t.s("face"),
             (t["inbox"] as JsonPrimitive).content == "true", music), now)
+    }
+
+    /** (0.10.18) A song from Last.fm carries its username, so the page can ask the relay itself; nothing else does. */
+    @Test fun musicFromLastfmCarriesTheUser() {
+        val (base, trip, now) = input()
+        val t = trip.copy(music = trip.music!!.copy(fm = "Nana_1", fmApp = "spotify"))
+        val s = LiveTripV2.build(base, t, now)
+        assertEquals("Nana_1", s.music?.fm)
+        assertEquals("spotify", s.music?.fmApp)
+        assertTrue(String(FriendJson.encode(LiveState.serializer(), s), Charsets.UTF_8).contains("\"fm\":\"Nana_1\""))
+        assertNull(LiveTripV2.build(base, trip.copy(music = trip.music!!.copy(fm = "bad user&x")), now).music?.fm)
+        assertNull(LiveTripV2.build(base, trip, now).music?.fm)
+    }
+
+    /** (0.10.18) The level meter: five bars, each its own height, never flat, never the same twice in a row. */
+    @Test fun musicBarsMove() {
+        val seen = HashSet<String>()
+        for (k in 0 until 40) {
+            val h = MusicMeter.heights(1000 + k * 0.2)
+            assertEquals(5, h.size)
+            assertTrue(h.joinToString(), h.all { it in 0.1..1.0 })
+            seen.add(h.joinToString(",") { String.format("%.2f", it) })
+        }
+        assertTrue(seen.size > 30)
+        assertTrue(MusicMeter.heights(1234.5).contentEquals(MusicMeter.heights(1234.5)))
     }
 
     @Test fun payloadV2ByteForByte() {
