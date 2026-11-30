@@ -93,6 +93,12 @@ struct NearbyOverview: View {
             }
         }
         .onDisappear { store.stop(); line.stopFollowing() }
+        .task {
+            guard let a = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-probePick=") }) else { return }
+            let k = String(a.dropFirst(11))
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if let w = store.ways.first(where: { $0.id == k }) { picked = NearbyPick(id: w.id) }
+        }
     }
 
     /// (0.42.26) A stop's sheet comes up to where the list's top is (no higher at first): the map's logo and Legal,
