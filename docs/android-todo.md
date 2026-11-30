@@ -3,7 +3,7 @@
 The rules and numbers for each are in [logs-export.md](logs-export.md) › For Android (parity), with the iOS files and
 their tests.
 
-## Parity (iOS VER_IOS, Android VER_ANDROID): the known Android gaps closed
+## Parity (iOS 0.43.2, Android 0.10.23): the known Android gaps closed
 
 Each item is also marked where it was left open below.
 
@@ -100,11 +100,11 @@ Decisions (the user said to decide):
 Left out:
 - [ ] A Live Activity for the leave time (the widget and the notification cover it; starting one ahead of time would
       need push or the app open).
-- [x] Android: train crowding. **Android (parity):** `travel/TrainCrowd.kt` (`TrainCrowdTest`): NS's crowd forecast
+- [x] Android: train crowding. **Android 0.10.23:** `travel/TrainCrowd.kt` (`TrainCrowdTest`): NS's crowd forecast
       (relay `/ns/trips`, first train's station to the last train's, kept 5 min per half hour) and iRail's occupancy in
       Belgium, by train number; Fastest trip's "Often full" (`BusyStore.note(…, crowd)`) as iOS. The stops around you
       pass none, as on iOS.
-- [x] Android: Leave now at your learned walking speed. **Android (parity):** `LeaveNow.arm` takes the walk from
+- [x] Android: Leave now at your learned walking speed. **Android 0.10.23:** `LeaveNow.arm` takes the walk from
       `WalkWords.leave` (`WalkPlan`: your speed once 5 walks are learned, 2 min spare), as iOS `WalkPlan.mine`.
 - [ ] An afternoon "Leave now" for the way home (no saved end-of-day schedule to go by; the widget covers it).
 
@@ -249,7 +249,7 @@ judged on every look. Rules and numbers in
 - [x] **Candidate prefilter** (`CandidatePrefilter`). **Android 0.10.9:** `OnBoardLook.look`.
 - [x] **Smaller plans** (`detailedLegs=false`). **Android 0.10.9:** `Transit.plan(detailed = false)` for the ride's
       own plans (the home map still draws the shapes it gets).
-- [x] Android: a Battery & data screen with the ride cost. **Android (parity):** `logs/BatteryLog.kt` (iOS's
+- [x] Android: a Battery & data screen with the ride cost. **Android 0.10.23:** `logs/BatteryLog.kt` (iOS's
       `BatteryLog` + `BatteryReport`, `BatteryLogTest` with iOS's cases), `logs/BatteryLogStore.kt` (every request of
       the app's HTTP clients through an OkHttp `EventListener`: bytes read and written with headers, mobile by the
       active network; GPS of the ride, a change wait, Fastest trip's watch, the home map and walking with arrows; the
@@ -357,7 +357,7 @@ and `ios/App/PlanFix.swift` (`LiveKeep`, `WalkFirst`; tests `NearbyLiveTests`, `
       `/ns/departures`) moves a train of the answer to its live time by train number, and a way whose changes it no
       longer makes (room ≥ the walk, ≥ 1 min) goes. Fastest trip's next ones: the five there soonest, shown by live
       departure. **Android 0.10.5:** `data/PlanFix.kt` `LiveKeep` (`PlanFixTest`), `TransitParse.keepUseful` by live
-      departure, `Transit.tripsFrom` and the plan screens from 15 minutes back. **Android (parity):** NS's board merge
+      departure, `Transit.tripsFrom` and the plan screens from 15 minutes back. **Android 0.10.23:** NS's board merge
       in Fastest trip (`Transit.nsLive`: the station within 350 m, its board 45 s, iRail's in Belgium), the rules in
       `NSLiveMerge` (iOS `PlanFix.swift`, Android `data/PlanFix.kt`), shared vectors `docs/ns-live-vectors.json`
       (`NSLiveMergeTests`, `NSLiveMergeTest`).
@@ -749,7 +749,7 @@ platform. Rules in `ios/App/WalkGuide.swift` (tests `WalkGuideTests`); the map, 
       ("→ 40 m · Hoogstraat", the stop's platform for the last one) after a "you'll miss it" line; a new optional
       `walkTurn` in the state (an older state still decodes). Sent per turn (at the new step and at the 30 m buzz), not
       per metre. Android: the same line in the ongoing trip notification.
-- [x] The battery log has a new GPS reason "walking with arrows". **Android (parity):** counted by the battery log
+- [x] The battery log has a new GPS reason "walking with arrows". **Android 0.10.23:** counted by the battery log
       (`GPSReason.WALK`, channel `walk`). Before, **Android 0.10.0:** no battery log on Android; the field log says `walk · with arrows to … · gps on (walking with arrows)` and `walk · closed · gps off`. The lock-screen turn line (above) is not built yet.
 
 ## iOS 0.40.3
