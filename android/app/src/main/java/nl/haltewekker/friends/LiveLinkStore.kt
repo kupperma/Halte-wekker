@@ -64,6 +64,12 @@ class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAge
         return answer(st, text)
     }
 
+    /** (0.10.19, relay 2026-11-30) The trip is as last put: the page's "updated" moves on, `until` as a put's. */
+    suspend fun beat(keys: LiveKeys, until: Double): Answer {
+        val (st, text) = call("/live/v1/beat", buildJsonObject { put("secret", B64u.encode(keys.secretBytes)); put("until", until.toLong()) })
+        return answer(st, text)
+    }
+
     suspend fun end(keys: LiveKeys): Answer {
         val (st, text) = call("/live/v1/end", buildJsonObject { put("secret", B64u.encode(keys.secretBytes)) })
         return answer(st, text)
@@ -124,8 +130,9 @@ class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAge
 
 /**
  * Live link (0.30), the iOS `LiveLinkStore.swift`: a web page with your trip's live times for someone without the app,
- * made from the ride screen or Friends while a trip runs. Posted only on the ride's existing network tick (a put when
- * 55 s went by, or at once when the leg, the stage or the vehicle changed), "Arrived" at the last stop (kept 15 min),
+ * made from the ride screen or Friends while a trip runs. Posted only on the ride's existing network tick (at once when
+ * the leg, the stage, the vehicle, the platform or the delay changed, else every 45 s the whole state when anything in
+ * it changed or a small heartbeat when nothing did, 0.10.19 `LiveBeat`), "Arrived" at the last stop (kept 15 min),
  * ended when the trip ends otherwise, when you stop it, or after 4 hours. No loop of its own; it never changes the ride.
  * Works without a friends account. The link (with its secret and key) is kept in `files/friends/live.json`, not backed up.
  */
@@ -137,6 +144,8 @@ object LiveLinkStore {
         val name: String,
         val lastSent: Double? = null,
         val lastKey: String = "",
+        /** (0.10.19) The last put's `LiveBeat.body` (empty: not known, the next goes whole). */
+        val lastBody: String = "",
         val last: LiveState? = null,
         val arrived: Boolean = false,
         val exp: Double? = null,
@@ -199,6 +208,11 @@ object LiveLinkStore {
             RideStore.state.map { it?.let { s -> "${s.phase}|${s.index}|${s.vehicleTripId}|${FriendTravelShare.stage(s, now())}" } ?: "none" }
                 .distinctUntilChanged().debounce(2000).collect { phaseChanged() }
         }
+        // (0.10.19) a new delay or departure time: at once when it changes what the page says
+        scope.launch {
+            RideStore.state.map { it?.let { s -> "${s.delayMin}|${s.leg?.departure}|${s.leg?.delay}|${s.leg?.platform}|${s.eta}" } ?: "none" }
+                .distinctUntilChanged().debounce(2000).collect { tick() }
+        }
         settle()
     }
 
@@ -243,7 +257,7 @@ object LiveLinkStore {
         if (LiveRules.expired(l.created, now())) { enqueue { endNow() }; return }
         val st = state(s, l) ?: return
         val face = faceDue(l)
-        if (!face && !LiveRules.due(l.lastSent, l.lastKey, LiveRules.key(st), now())) return
+        if (!face && send(l, st) == LiveBeat.Send.NONE) return
         putQueued = true
         enqueue {
             putQueued = false
@@ -251,7 +265,36 @@ object LiveLinkStore {
             val cur = saved.link ?: return@enqueue
             val rs = RideStore.state.value ?: return@enqueue
             if (cur.arrived) return@enqueue
-            state(rs, cur)?.let { if (face || LiveRules.due(cur.lastSent, cur.lastKey, LiveRules.key(it), now())) put(it, arrived = false) }
+            val it = state(rs, cur) ?: return@enqueue
+            when (if (face) LiveBeat.Send.PUT else send(cur, it)) {
+                LiveBeat.Send.PUT -> put(it, arrived = false)
+                LiveBeat.Send.BEAT -> beat()
+                LiveBeat.Send.NONE -> {}
+            }
+        }
+    }
+
+    /** (0.10.19) What goes out for this state: the whole of it, a heartbeat, or nothing yet (`LiveBeat.decide`). */
+    private fun send(l: Link, s: LiveState): LiveBeat.Send =
+        LiveBeat.decide(true, l.lastSent, l.lastKey, LiveBeat.key(s), l.lastBody, LiveBeat.body(s), now())
+
+    /** (0.10.19) The trip is as last put: the page's "updated" moves on, the link lives on as with a put. Not taken (an
+     *  older relay, a slow answer): the next one goes whole. */
+    private suspend fun beat() {
+        val l = saved.link ?: return
+        val now = now()
+        val a = relay.beat(l.keys, LiveRules.until(l.created, now, false))
+        val cur = saved.link ?: return
+        if (cur.keys != l.keys) return
+        when (a) {
+            is LiveRelay.Answer.Ok -> {
+                saved = saved.copy(link = cur.copy(lastSent = now, exp = a.exp?.toDouble() ?: cur.exp))
+                problem.value = null
+                save()
+                if (a.mseq > cur.lastSeq) inbox()
+            }
+            LiveRelay.Answer.Ended -> { saved = saved.copy(link = null); save() }
+            else -> { saved = saved.copy(link = cur.copy(lastBody = "")); save() }
         }
     }
 
@@ -446,7 +489,7 @@ object LiveLinkStore {
         if (cur.keys != l.keys) return false
         return when (a) {
             is LiveRelay.Answer.Ok -> {
-                saved = saved.copy(link = cur.copy(lastSent = now, lastKey = LiveRules.key(s), last = s, exp = a.exp?.toDouble()))
+                saved = saved.copy(link = cur.copy(lastSent = now, lastKey = LiveBeat.key(s), lastBody = LiveBeat.body(s), last = s, exp = a.exp?.toDouble()))
                 problem.value = null
                 save()
                 // (relay 2026-11-27) a message came: read it now (the put said there's one)
