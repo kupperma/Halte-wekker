@@ -114,6 +114,8 @@ enum TripTimeline {
         let part: Part
         let x: Double
         let width: Double
+        /// (0.42.26) Drawn shorter than its time (a long walk or wait, `compact`): a "≈" break in it.
+        var broken = false
     }
     static let minWidth = 0.01
 
@@ -282,6 +284,89 @@ enum TripTimeline {
             let m: Int = max(1, Int((p.part.end.timeIntervalSince(p.part.start) / 60).rounded()))
             let text: String = "\(m) min"
             if p.width * w >= textWidth(text) + 8 { out.append(RideLabel(index: i, text: text)) }
+        }
+        return out
+    }
+    // MARK: (0.42.26) one walk per stop, and rows you can read
+
+    /// The legs with the stop's one walk (WalkPlan's, the same as its card, its header and Go) before the first ride,
+    /// and when you leave: the first departure less that walk and its spare. 0.42.24 took each trip's own start (a
+    /// planner's walk of 24 min under a card that said 17).
+    static func fromStop(_ legs: [Leg], walk: Int, spare: Int) -> (leave: Date, legs: [Leg])? {
+        guard let f = legs.first else { return nil }
+        let w: Int = max(0, walk), s: Int = max(0, spare)
+        let first = Leg(line: f.line, train: f.train, live: f.live, departure: f.departure, arrival: f.arrival, from: f.from, walkBefore: w)
+        return (f.departure.addingTimeInterval(-Double(w + s) * 60), [first] + Array(legs.dropFirst()))
+    }
+
+    /// The rows under the bar the labels take (0, 1 or 2): the row is only as tall as that.
+    static func lanes(_ labels: [GapLabel]) -> Int { labels.filter(\.below).map { $0.lane + 1 }.max() ?? 0 }
+
+    /// A walk or wait longer than this (minutes) is drawn short, with a "≈" break and its minutes on a chip.
+    static let longGap = 10.0
+    /// The least a ride is drawn (points): its line and minutes fit, and its get-on dot.
+    static let minRide = 40.0
+    /// The least any other part is drawn (points).
+    static let minGapWidth = 6.0
+
+    /// A row's parts across `width` points (0…1), readable: a run of walk and wait longer than `longGap` gets just
+    /// the room of its minutes (`gapText`, broken), every ride at least `minRide`; the rest shares what's left by its
+    /// time. The order and the minutes stay true; only the lengths of the long gaps aren't to scale.
+    static func compact(_ parts: [Part], width: Double) -> [Placed] {
+        guard !parts.isEmpty else { return [] }
+        let w: Double = width.isFinite && width > 0 ? width : 320
+        let secs: [Double] = parts.map { max(0, $0.end.timeIntervalSince($0.start)) }
+        var fixed: [Double?] = Array(repeating: nil, count: parts.count)
+        var broken: [Bool] = Array(repeating: false, count: parts.count)
+        // the runs of walk and wait, and the long ones drawn short
+        var i = 0
+        while i < parts.count {
+            if parts[i].kind == .ride { i += 1; continue }
+            var j = i
+            while j + 1 < parts.count && parts[j + 1].kind != .ride { j += 1 }
+            var walk: Double = 0, wait: Double = 0
+            for k in i...j { if parts[k].kind == .walk { walk += secs[k] } else { wait += secs[k] } }
+            if (walk + wait) / 60 > longGap {
+                let wm: Int = walk > 0 ? max(1, Int((walk / 60).rounded())) : 0
+                let tm: Int = wait > 0 ? max(1, Int((wait / 60).rounded())) : 0
+                let change: Bool = i > 0 && j < parts.count - 1
+                let room: Double = max(44, textWidth(gapText(walk: wm, wait: tm, change: change)) + 30)        // ("≈ " and the chip)
+                let total: Double = walk + wait
+                for k in i...j {
+                    fixed[k] = total > 0 ? room * secs[k] / total : room / Double(j - i + 1)
+                    broken[k] = true
+                }
+            }
+            i = j + 1
+        }
+        // the rest by their time, rides at least `minRide`, the others at least `minGapWidth`
+        for _ in 0..<parts.count {
+            let taken: Double = fixed.compactMap { $0 }.reduce(0, +)
+            let free: [Int] = parts.indices.filter { fixed[$0] == nil }
+            let time: Double = free.map { secs[$0] }.reduce(0, +)
+            let left: Double = max(0, w - taken)
+            var changed = false
+            for k in free {
+                let share: Double = time > 0 ? left * secs[k] / time : left / Double(max(1, free.count))
+                let least: Double = parts[k].kind == .ride ? minRide : minGapWidth
+                if share < least { fixed[k] = least; changed = true }
+            }
+            if !changed { break }
+        }
+        let taken: Double = fixed.compactMap { $0 }.reduce(0, +)
+        let free: [Int] = parts.indices.filter { fixed[$0] == nil }
+        let time: Double = free.map { secs[$0] }.reduce(0, +)
+        let left: Double = max(0, w - taken)
+        var widths: [Double] = parts.indices.map { k in
+            fixed[k] ?? (time > 0 ? left * secs[k] / time : left / Double(max(1, free.count)))
+        }
+        let sum: Double = widths.reduce(0, +)
+        if sum > w, sum > 0 { widths = widths.map { $0 * w / sum } }          // too narrow for all the least widths
+        var out: [Placed] = []
+        var x: Double = 0
+        for k in parts.indices {
+            out.append(Placed(part: parts[k], x: x / w, width: widths[k] / w, broken: broken[k]))
+            x += widths[k]
         }
         return out
     }

@@ -281,4 +281,111 @@ final class NearbyCardsTests: XCTestCase {
         XCTAssertEqual(NearbySlot.explain(est, line: "305", to: "Eindhoven", slot: "around 13:00 on weekdays", period: "daytime", changes: 0),
                        "Estimated from the time of day only (around 13:00 on weekdays, daytime): no live times of the 305 yet.")
     }
+
+    // MARK: (0.42.26) off the walk lines, 12 in from the edges, and why the fastest is
+
+    private func walksCases() throws -> [String: Any] { try XCTUnwrap(v["walksLayout"] as? [String: Any]) }
+
+    func test_room_and_credits_vectors() throws {
+        let w: [String: Any] = try walksCases()
+        let r: [String: Any] = try XCTUnwrap(w["room"] as? [String: Any])
+        let got: NearbyCards.Rect = NearbyCards.room(width: r["width"] as? Double ?? 0, height: r["height"] as? Double ?? 0,
+                                                     top: r["top"] as? Double ?? 0, bottom: r["bottom"] as? Double ?? 0)
+        let want: [Double] = try XCTUnwrap(r["want"] as? [Double])
+        XCTAssertEqual([got.x, got.y, got.w, got.h], want)
+        let c: [String: Any] = try XCTUnwrap(w["credits"] as? [String: Any])
+        let cr: [NearbyCards.Rect] = NearbyCards.credits(width: c["width"] as? Double ?? 0, bottom: c["bottom"] as? Double ?? 0)
+        let cw: [[Double]] = try XCTUnwrap(c["want"] as? [[Double]])
+        XCTAssertEqual(cr.map { [$0.x, $0.y, $0.w, $0.h] }, cw)
+    }
+
+    func test_walksLayout_vectors_offTheWalkLines_awayFromYou() throws {
+        let w: [String: Any] = try walksCases()
+        let r: [String: Any] = try XCTUnwrap(w["room"] as? [String: Any])
+        let bounds: NearbyCards.Rect = NearbyCards.room(width: r["width"] as? Double ?? 0, height: r["height"] as? Double ?? 0,
+                                                        top: r["top"] as? Double ?? 0, bottom: r["bottom"] as? Double ?? 0)
+        let credits: [NearbyCards.Rect] = NearbyCards.credits(width: r["width"] as? Double ?? 0, bottom: r["bottom"] as? Double ?? 0)
+        let list: [[String: Any]] = try XCTUnwrap(w["cases"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(list.count, 5)
+        for c in list {
+            let name: String = c["name"] as? String ?? ""
+            let it: [NearbyCards.Item] = items(c)
+            let you: NearbyCards.Point = try XCTUnwrap(pt(c["you"]))
+            let dots: [NearbyCards.Point] = (c["dots"] as? [[Double]] ?? []).map { NearbyCards.Point(x: $0[0], y: $0[1]) }
+            let got: [NearbyCards.Placed] = NearbyCards.layout(it, bounds: bounds, you: you, dots: dots, avoid: credits, walks: true)
+            XCTAssertEqual(got.map(\.kind.rawValue), c["kinds"] as? [String], name)
+            assertClear(got, items: it, bounds: bounds, you: you, dots: dots, name)
+            for p in got where p.kind != .hidden {
+                XCTAssertNotNil(p.leader, "\(name) \(p.id): a leader to its dot")
+                XCTAssertGreaterThanOrEqual(p.rect.x, NearbyCards.edgeMargin - 1e-9, "\(name) \(p.id): 12 in from the edge")
+                for cr in credits { XCTAssertFalse(p.rect.touches(cr, pad: 0), "\(name) \(p.id) on the credits") }
+                for i in it { XCTAssertFalse(p.rect.crossed(you, i.at), "\(name) \(p.id) on the walk line to \(i.id)") }
+                if p.kind == .pill { XCTAssertEqual(p.rect.w, NearbyCards.compactPillWidth) }
+            }
+            for id in c["away"] as? [String] ?? [] {
+                guard let p = got.first(where: { $0.id == id }), let i = it.first(where: { $0.id == id }) else { XCTFail(name); continue }
+                let cx: Double = p.rect.x + p.rect.w / 2, cy: Double = p.rect.y + p.rect.h / 2
+                let card: Double = ((cx - you.x) * (cx - you.x) + (cy - you.y) * (cy - you.y)).squareRoot()
+                let dot: Double = ((i.at.x - you.x) * (i.at.x - you.x) + (i.at.y - you.y) * (i.at.y - you.y)).squareRoot()
+                XCTAssertGreaterThan(card, dot, "\(name) \(id): on the side away from its walk line")
+            }
+        }
+    }
+
+    /// The old layout (walks off) keeps its vectors; the new one is clear of every walk line on random maps too.
+    func test_walksLayout_synthetic_neverOnAWalkLine() {
+        let bounds: NearbyCards.Rect = NearbyCards.room(width: 390, height: 389, top: 48, bottom: 365)
+        var seed: UInt64 = 7
+        func rnd() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 33) / Double(1 << 31)
+        }
+        for k in 0..<120 {
+            let you = NearbyCards.Point(x: 40 + rnd() * 310, y: 80 + rnd() * 250)
+            let n: Int = 1 + k % 4
+            let it: [NearbyCards.Item] = (0..<n).map { i in
+                NearbyCards.Item(id: "s\(i)", at: NearbyCards.Point(x: bounds.x + rnd() * bounds.w, y: bounds.y + rnd() * bounds.h), tagged: i == 0)
+            }
+            let got: [NearbyCards.Placed] = NearbyCards.layout(it, bounds: bounds, you: you, walks: true)
+            assertClear(got, items: it, bounds: bounds, you: you, dots: [], "#\(k)")
+            for p in got where p.kind != .hidden {
+                for i in it { XCTAssertFalse(p.rect.crossed(you, i.at), "#\(k) \(p.id) on the walk line to \(i.id)") }
+            }
+        }
+    }
+
+    func test_why_vectors() throws {
+        let w: [String: Any] = try XCTUnwrap(v["why"] as? [String: Any])
+        for b in try XCTUnwrap(w["behind"] as? [[String: Any]]) {
+            let f = Date(timeIntervalSince1970: 1_800_000_000 + (b["fastest"] as? Double ?? 0))
+            let a = Date(timeIntervalSince1970: 1_800_000_000 + (b["arrival"] as? Double ?? 0))
+            let m: Int = NearbyCards.behind(a, fastest: f)
+            XCTAssertEqual(m, b["want"] as? Int)
+            XCTAssertEqual(NearbyCards.behindWords(m), b["words"] as? String)
+        }
+        for s in try XCTUnwrap(w["span"] as? [[Any]]) {
+            XCTAssertEqual(NearbyCards.spanWords(s[0] as? Int ?? -1), s[1] as? String)
+        }
+        for s in try XCTUnwrap(w["sooner"] as? [[String: Any]]) {
+            XCTAssertEqual(NearbyCards.soonerWords(s["minutes"] as? Int ?? 0, dest: s["dest"] as? String ?? ""), s["want"] as? String)
+        }
+        for c in try XCTUnwrap(w["cardLines"] as? [[String: Any]]) {
+            let got = NearbyCards.cardLines(first: c["first"] as? String, all: c["all"] as? [String] ?? [])
+            XCTAssertEqual(got.shown, c["shown"] as? [String])
+            XCTAssertEqual(got.more, c["more"] as? Int)
+        }
+    }
+
+    func test_lead_theFastestAgainstTheNext_laterOnesToo() {
+        let opts: [Nearby.Option] = [opt("bolken", arrive: 7, pct: 93), opt("oprit", arrive: 91, pct: 87, ranked: false)]
+        let b: [String: NearbyCards.Badge] = NearbyCards.badges(opts)
+        let l = NearbyCards.lead(opts, badges: b)
+        XCTAssertEqual(l?.id, "bolken")
+        XCTAssertEqual(l?.minutes, 84)
+        XCTAssertNil(NearbyCards.lead([opts[0]], badges: b), "nothing to compare with")
+        XCTAssertEqual(NearbyCards.whyFastest(here: true, fastestStop: "Bolkenplein", arrive: "19:47", minutes: 84, otherStop: "Oprit N265",
+                                              otherArrive: "21:11", dest: "home"),
+                       "Fastest: home at 19:47, 1 h 24 min sooner than the next way (Oprit N265, 21:11).")
+        XCTAssertNil(NearbyCards.whyFastest(here: true, fastestStop: "a", arrive: "1", minutes: 0, otherStop: "b", otherArrive: "2", dest: "home"))
+    }
 }

@@ -487,20 +487,28 @@ final class NearbyStore: ObservableObject {
         return Walk(planned: planned, shown: shown, metres: metres)
     }
 
+    /// (0.42.26) When you leave for `t` from stop `id`: its departure less the stop's one walk (`walk`: your walk and
+    /// its spare, the same as its card, its header and the whole trip), never the trip's own start (a planner's walk
+    /// that differs from trip to trip: 24 min under a card that said 17).
+    func leaveAt(_ t: DoorTrip, at id: String) -> Date {
+        guard let w = way(id) else { return t.start }
+        return t.first.departure.addingTimeInterval(-Double(walk(w.group).counted) * 60)
+    }
+
     /// A way as the window looks at it: when you leave your door (your walk counted once), and its longest change.
-    private func dep(_ t: DoorTrip, later: Int) -> Nearby.Dep {
+    private func dep(_ t: DoorTrip, counted: Int) -> Nearby.Dep {
         var longest: TimeInterval = 0
         for k in t.rides.indices.dropFirst() {
             let wait: TimeInterval = t.rides[k].departure.timeIntervalSince(t.rides[k - 1].arrival)
             longest = max(longest, wait)
         }
-        let door: Date = t.start.addingTimeInterval(Double(later) * 60)
+        let door: Date = t.first.departure.addingTimeInterval(-Double(counted) * 60)
         return Nearby.Dep(door: door, departure: t.first.departure, arrival: t.end, cancelled: t.first.cancelled, longestWait: longest)
     }
 
     private func deps(_ w: Way) -> [Nearby.Dep] {
-        let later: Int = walk(w.group).shown.later
-        return w.trips.map { dep($0, later: later) }
+        let counted: Int = walk(w.group).counted
+        return w.trips.map { dep($0, counted: counted) }
     }
 
     /// A stop's departures you make (`Nearby.shown`: those in the window and at least the next two), by when they leave.
@@ -517,7 +525,7 @@ final class NearbyStore: ObservableObject {
     /// Overnight or much later (`Nearby.late`): shown apart, never ranked.
     func isLate(_ t: DoorTrip, at id: String) -> Bool {
         guard let w = ways.first(where: { $0.id == id }) else { return false }
-        return Nearby.late(dep(t, later: walk(w.group).shown.later), window)
+        return Nearby.late(dep(t, counted: walk(w.group).counted), window)
     }
 
     /// (0.42.15) Where a trip's % comes from (`NearbySlot.explain`), for the sheet.

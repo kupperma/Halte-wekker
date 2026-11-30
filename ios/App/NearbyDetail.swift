@@ -11,6 +11,8 @@ struct NearbyDetailSheet: View {
     @ObservedObject var line: NearbyLineModel
     let stopId: String
     let destWord: String
+    /// (0.42.26) "home", "at BUas": what "sooner" is about.
+    var destPhrase: String = "there"
     /// The departure was made your trip: show Fastest trip's own cards.
     let onChosen: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -127,7 +129,7 @@ struct NearbyDetailSheet: View {
                 .accessibilityLabel("Arrive \(destWord): \(Nearby.sureWords(s))")
                 .accessibilityHint(why ? "Hides where this comes from" : "Shows where this comes from")
                 if why {
-                    Text(store.explain(t))
+                    Text([whyFastest, store.explain(t)].compactMap { $0 }.joined(separator: "\n\n"))
                         .font(DS.footnote).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
                         .padding(DS.s12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,6 +138,23 @@ struct NearbyDetailSheet: View {
                 }
             }
         }
+    }
+
+    /// (0.42.26) Why the fastest is the fastest, for "where this comes from": this stop's lead over the next way, or
+    /// the fastest stop's over this one.
+    private var whyFastest: String? {
+        let opts: [Nearby.Option] = store.options
+        guard let l = NearbyCards.lead(opts, badges: store.badges), let f = opts.first(where: { $0.id == l.id }) else { return nil }
+        let name: (String) -> String = { id in store.way(id).map { Fmt.stop($0.group.name) } ?? "" }
+        if l.id == stopId {
+            guard let next = opts.filter({ $0.id != l.id }).min(by: { $0.arrival < $1.arrival }) else { return nil }
+            return NearbyCards.whyFastest(here: true, fastestStop: name(f.id), arrive: Fmt.hhmm(f.arrival), minutes: l.minutes,
+                                          otherStop: name(next.id), otherArrive: Fmt.hhmm(next.arrival), dest: destPhrase)
+        }
+        guard let mine = opts.first(where: { $0.id == stopId }) else { return nil }
+        return NearbyCards.whyFastest(here: false, fastestStop: name(f.id), arrive: Fmt.hhmm(f.arrival),
+                                      minutes: NearbyCards.behind(mine.arrival, fastest: f.arrival), otherStop: name(mine.id),
+                                      otherArrive: Fmt.hhmm(mine.arrival), dest: destPhrase)
     }
 
     /// No departure from here (yet): it's being checked, it couldn't be (try again), or there's none in this time.
@@ -265,19 +284,26 @@ struct NearbyDetailSheet: View {
 
     private struct Line: Identifiable {
         let trip: DoorTrip
+        let leave: Date
         let legs: [TripTimeline.Leg]
         let parts: [TripTimeline.Part]
         var id: String { trip.id }
     }
 
+    /// Every ride of each trip (all its legs to the end, its changes between), with the stop's one walk before the
+    /// first (`TripTimeline.fromStop`: the walk its card and header say, and Go's time to leave).
     private func lines(_ ts: [DoorTrip]) -> [Line] {
-        ts.map { t in
-            let legs: [TripTimeline.Leg] = t.rides.map { r in
+        let walk: NearbyStore.Walk? = store.way(stopId).map { store.walk($0.group) }
+        return ts.map { t in
+            let legs0: [TripTimeline.Leg] = t.rides.map { r in
                 TripTimeline.Leg(line: r.isTrain ? Transit.trainLabel(r.line) : r.line, train: r.isTrain, live: r.live,
                                  departure: r.departure, arrival: r.arrival, from: Fmt.stop(r.fromStop), walkBefore: r.walkBefore)
             }
-            let parts: [TripTimeline.Part] = TripTimeline.parts(leave: t.start, legs: legs, end: t.end)
-            return Line(trip: t, legs: legs, parts: parts)
+            let fixed = walk.flatMap { w in TripTimeline.fromStop(legs0, walk: w.shown.walk, spare: w.counted - w.shown.walk) }
+            let leave: Date = fixed?.leave ?? t.start
+            let legs: [TripTimeline.Leg] = fixed?.legs ?? legs0
+            let parts: [TripTimeline.Part] = TripTimeline.parts(leave: leave, legs: legs, end: t.end)
+            return Line(trip: t, leave: leave, legs: legs, parts: parts)
         }
     }
 
@@ -291,43 +317,26 @@ struct NearbyDetailSheet: View {
                 groupTitle(first)
                 timelineGroup(lines(late), marks: (nil, nil))
             }
-            Text("Walk, wait, ride, change: leaves → arrives \(destWord), with the minutes of each. Bright = live, faint = timetable. Gold = fastest, green = surest.")
+            Text("Leave → arrive \(destWord), every ride and change with its minutes. ● get on · ≈ a long walk or wait, drawn short. Bright = live, faint = timetable. Gold = fastest, green = surest.")
                 .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder private func timelineGroup(_ ls: [Line], marks m: (fastest: String?, surest: String?)) -> some View {
-        if let axis = TripTimeline.axis(ls.map(\.parts)) {
+        if !ls.isEmpty {
             let need: Double? = Habits.changeMinutes(HabitStore.shared.book)
             VStack(alignment: .leading, spacing: DS.s8) {
-                ticks(axis)
                 ForEach(ls) { l in
                     let id: String = l.trip.first.tripId
                     Button { pick = id } label: {
-                        NearbyTimelineRow(legs: l.legs, placed: TripTimeline.place(l.parts, on: axis), axis: axis,
-                                          leave: l.trip.start, arrive: l.trip.end, changeNeeds: need,
+                        NearbyTimelineRow(legs: l.legs, parts: l.parts,
+                                          leave: l.leave, arrive: l.trip.end, changeNeeds: need,
                                           fastest: m.fastest == id, surest: m.surest == id, selected: chosen?.id == l.trip.id)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-    }
-
-    private func ticks(_ a: TripTimeline.Axis) -> some View {
-        GeometryReader { g in
-            let w: CGFloat = g.size.width
-            let ts: [Date] = a.ticks(width: Double(w))
-            ZStack(alignment: .topLeading) {
-                ForEach(ts, id: \.self) { d in
-                    let x: Double = a.at(d)
-                    NearbyAxisText(text: Fmt.hhmm(d), x: x, anchor: TripTimeline.anchor(x), width: w)
-                }
-            }
-        }
-        .frame(height: 14)
-        .padding(.horizontal, 8)
-        .accessibilityHidden(true)
     }
 
     // MARK: on the line now
@@ -372,7 +381,7 @@ struct NearbyDetailSheet: View {
     @ViewBuilder private var goButton: some View {
         if let t = chosen, let w = store.way(stopId) {
             let walk: NearbyStore.Walk = store.walk(w.group)
-            let leaveAt: Date = t.start.addingTimeInterval(Double(walk.shown.later) * 60)
+            let leaveAt: Date = store.leaveAt(t, at: stopId)        // (0.42.26) the stop's one walk, as the card says
             VStack(spacing: 6) {
                 if failed {
                     Text("Couldn’t make that one your trip just now. Try again in a moment.")
@@ -428,70 +437,62 @@ struct NearbyAxisText: View {
     }
 }
 
-/// One departure's whole trip on the shared axis: the times at its ends (both always: `TripTimeline.ends`), the parts
-/// (walks and waits thin and quiet, rides in their line's colour, bright when live, each with its minutes when they
-/// fit), the minutes of each walk and wait (on the gap, or under the bar with a tick when it's narrow; a tight change
-/// yellow, a risky one red: `TripTimeline.gapLabels`), the change stations under it.
+/// One departure's whole trip (0.42.26): when you leave and when you're there at its ends; every part in order across
+/// the row (`TripTimeline.compact`: a long walk or wait drawn short with "≈", every ride wide enough for its get-on dot
+/// and minutes), the walk one dashed line, a wait a thin one, each ride in its line's colour (bright when live) with a
+/// get-on dot; the minutes of each walk and wait on a chip on the gap (never on the dashes), or under the bar when
+/// it's narrow (a tight change yellow, a risky one red: `TripTimeline.gapLabels`); the change stations under it. Only
+/// as tall as what it shows.
 struct NearbyTimelineRow: View {
     let legs: [TripTimeline.Leg]
-    let placed: [TripTimeline.Placed]
-    let axis: TripTimeline.Axis
+    let parts: [TripTimeline.Part]
     let leave: Date
     let arrive: Date
     var changeNeeds: Double? = nil
     let fastest: Bool
     let surest: Bool
     let selected: Bool
+    @State private var barWidth: CGFloat = 300
 
     static let tight = Color(hex: 0xE8A33D)
     static let risky = Color(hex: 0xE5484D)
+    private static let bar: CGFloat = 20
+    private static let underRow: CGFloat = 14
 
     var body: some View {
-        let startX: Double = placed.first?.x ?? 0
-        let endX: Double = placed.last.map { $0.x + $0.width } ?? 1
+        let w: Double = Double(barWidth)
+        let placed: [TripTimeline.Placed] = TripTimeline.compact(parts, width: w)
+        let gaps: [TripTimeline.GapLabel] = TripTimeline.gapLabels(placed, width: w, changeNeeds: changeNeeds)
+        let rides: [TripTimeline.RideLabel] = TripTimeline.rideLabels(placed, width: w)
         let changes: [TripTimeline.Label] = TripTimeline.changeLabels(legs, parts: placed, ends: nil)
+        let lanes: Int = TripTimeline.lanes(gaps)
         let edge: Color = surest ? NearbyTagChip.green : fastest ? NearbyTagChip.gold : selected ? DS.legQuiet : Color.clear
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 ForEach(Array(legs.enumerated()), id: \.offset) { _, l in DSLinePill(line: l.line, train: l.train) }
                 Spacer(minLength: 4)
                 if fastest { NearbyTagChip(tag: .fastest) }
                 if surest { NearbyTagChip(tag: .surest) }
             }
-            GeometryReader { g in
-                let w: CGFloat = g.size.width
-                let e: TripTimeline.Ends = TripTimeline.ends(start: startX, end: endX, width: Double(w))
-                ZStack(alignment: .topLeading) {
-                    NearbyAxisText(text: Fmt.hhmm(leave), x: e.leave, anchor: .leading, width: w, font: DS.footnoteStrong, color: DS.text)
-                    NearbyAxisText(text: Fmt.hhmm(arrive), x: e.arrive, anchor: .leading, width: w, font: DS.footnoteStrong, color: DS.text)
+            HStack {
+                Text(Fmt.hhmm(leave)).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.text)
+                Spacer(minLength: 4)
+                Text(Fmt.hhmm(arrive)).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.text)
+            }
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(placed.enumerated()), id: \.offset) { _, p in piece(p, width: barWidth) }
+                ForEach(Array(rides.enumerated()), id: \.offset) { _, r in rideText(r, placed: placed, width: barWidth) }
+                ForEach(Array(gaps.enumerated()), id: \.offset) { _, l in
+                    gapText(l, broken: brokenRun(at: l.x, placed), width: barWidth)
                 }
             }
-            .frame(height: 16)
-            GeometryReader { g in
-                let w: CGFloat = g.size.width
-                let gaps: [TripTimeline.GapLabel] = TripTimeline.gapLabels(placed, width: Double(w), changeNeeds: changeNeeds)
-                let rides: [TripTimeline.RideLabel] = TripTimeline.rideLabels(placed, width: Double(w))
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DS.surface3.opacity(0.6)).frame(height: 18)
-                    ForEach(Array(placed.enumerated()), id: \.offset) { _, p in
-                        piece(p, width: w).frame(height: 18)
-                    }
-                    ForEach(Array(rides.enumerated()), id: \.offset) { _, r in
-                        rideText(r, width: w)
-                    }
-                    ForEach(Array(gaps.enumerated()), id: \.offset) { _, l in
-                        gapText(l, width: w)
-                    }
-                }
-            }
-            .frame(height: barHeight)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: Self.bar + CGFloat(lanes) * Self.underRow, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = max(1, $0) }
             if !changes.isEmpty {
-                GeometryReader { g in
-                    let w: CGFloat = g.size.width
-                    ZStack(alignment: .topLeading) {
-                        ForEach(Array(changes.enumerated()), id: \.offset) { _, l in
-                            NearbyAxisText(text: l.text, x: l.x, anchor: l.anchor, width: w, font: DS.caption)
-                        }
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(changes.enumerated()), id: \.offset) { _, l in
+                        NearbyAxisText(text: l.text, x: l.x, anchor: l.anchor, width: barWidth, font: DS.caption)
                     }
                 }
                 .frame(height: 14)
@@ -506,14 +507,11 @@ struct NearbyTimelineRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// The bar, and room under it for the minutes that don't fit on their gap (two rows at most).
-    private var barHeight: CGFloat { 18 + 2 * Self.underRow + 2 }
-    private static let underRow: CGFloat = 13
-
     private var spoken: String {
         let rides: String = legs.map { "\($0.train ? "train" : "bus") \($0.line) at \(Fmt.hhmm($0.departure))" }.joined(separator: ", then ")
         let tag: String = (fastest ? ", fastest" : "") + (surest ? ", surest" : "")
-        return "Leave \(Fmt.hhmm(leave)), \(rides), there \(Fmt.hhmm(arrive))\(tag)"
+        let walk: String = legs.first.map { ", \($0.walkBefore) minutes walk first" } ?? ""
+        return "Leave \(Fmt.hhmm(leave))\(walk), \(rides), there \(Fmt.hhmm(arrive))\(tag)"
     }
 
     private func tone(_ t: TripTimeline.Tone) -> Color {
@@ -524,26 +522,33 @@ struct NearbyTimelineRow: View {
         }
     }
 
-    /// A gap's minutes: on the gap, or under the bar with a tick up to it.
-    @ViewBuilder private func gapText(_ l: TripTimeline.GapLabel, width w: CGFloat) -> some View {
+    /// Whether the gap labelled at `x` is drawn short ("≈").
+    private func brokenRun(at x: Double, _ placed: [TripTimeline.Placed]) -> Bool {
+        placed.contains { $0.broken && $0.part.kind != .ride && x >= $0.x - 0.001 && x <= $0.x + $0.width + 0.001 }
+    }
+
+    /// A gap's minutes: on a chip on the gap (it covers the dashes under it; never struck through), or under the bar.
+    @ViewBuilder private func gapText(_ l: TripTimeline.GapLabel, broken: Bool, width w: CGFloat) -> some View {
         let c: Color = tone(l.tone)
         let font: Font = .system(size: 10, weight: l.tone == .plain ? .semibold : .bold, design: .rounded)
+        let text: String = broken && !l.below ? "≈ " + l.text : l.text
         if l.below {
-            let y: CGFloat = 20 + CGFloat(l.lane) * Self.underRow
-            Rectangle().fill(c.opacity(0.7)).frame(width: 1, height: y - 15)
-                .offset(x: CGFloat(l.x) * w, y: 16)
-            NearbyAxisText(text: l.text, x: l.x, anchor: .center, width: w, font: font, color: c)
-                .offset(y: y)
+            NearbyAxisText(text: text, x: l.x, anchor: .center, width: w, font: font, color: c)
+                .offset(y: Self.bar + 1 + CGFloat(l.lane) * Self.underRow)
         } else {
-            NearbyAxisText(text: l.text, x: l.x, anchor: .center, width: w, font: font, color: c)
-                .offset(y: 3)
+            Text(text).font(font).monospacedDigit().foregroundStyle(c).lineLimit(1).fixedSize()
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(DS.surface, in: Capsule())
+                .overlay(Capsule().stroke(DS.legQuiet.opacity(0.5), lineWidth: 1))
+                .frame(width: w, height: Self.bar, alignment: .center)
+                .offset(x: CGFloat(l.x) * w - w / 2)
         }
     }
 
-    /// A ride's minutes inside its bar.
-    private func rideText(_ r: TripTimeline.RideLabel, width w: CGFloat) -> some View {
+    /// A ride's minutes inside its bar (after its get-on dot).
+    private func rideText(_ r: TripTimeline.RideLabel, placed: [TripTimeline.Placed], width w: CGFloat) -> some View {
         let p: TripTimeline.Placed = placed[r.index]
-        let centre: Double = p.x + p.width / 2
+        let centre: Double = p.x + p.width / 2 + 5 / Double(max(1, w))
         return NearbyAxisText(text: r.text, x: centre, anchor: .center, width: w,
                               font: .system(size: 10, weight: .bold, design: .rounded), color: Color.white.opacity(p.part.live ? 0.95 : 0.85))
             .offset(y: 3)
@@ -553,23 +558,34 @@ struct NearbyTimelineRow: View {
     @ViewBuilder private func piece(_ p: TripTimeline.Placed, width w: CGFloat) -> some View {
         let x: CGFloat = CGFloat(p.x) * w
         let pw: CGFloat = max(2, CGFloat(p.width) * w)
+        let mid: CGFloat = Self.bar / 2
         switch p.part.kind {
         case .ride:
             let c: Color = DS.mode(train: p.part.train, line: p.part.line)
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(c.opacity(p.part.live ? 1 : 0.45))
-                .frame(width: pw, height: 14)
-                .offset(x: x)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(c.opacity(p.part.live ? 1 : 0.45))
+                    .frame(width: pw, height: 14)
+                // get on here: a dot in the line's colour, ringed
+                Circle().fill(c).frame(width: 12, height: 12)
+                    .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .offset(x: -2)
+            }
+            .frame(width: pw, height: Self.bar, alignment: .leading)
+            .offset(x: x)
         case .walk:
-            Capsule()
-                .stroke(DS.legQuiet, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 4]))
-                .frame(width: pw, height: 2)
-                .offset(x: x)
+            // one dashed line (0.42.24 stroked a 2-point capsule: its two edges, a doubled stripe)
+            Path { path in
+                path.move(to: CGPoint(x: x + 2, y: mid))
+                path.addLine(to: CGPoint(x: x + max(2, pw - 2), y: mid))
+            }
+            .stroke(DS.legQuiet, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 4]))
         case .wait:
-            Capsule()
-                .fill(DS.legQuiet.opacity(0.5))
-                .frame(width: pw, height: 3)
-                .offset(x: x)
+            Path { path in
+                path.move(to: CGPoint(x: x + 1, y: mid))
+                path.addLine(to: CGPoint(x: x + max(1, pw - 1), y: mid))
+            }
+            .stroke(DS.legQuiet.opacity(0.6), style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
     }
 }

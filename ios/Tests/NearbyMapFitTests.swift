@@ -197,4 +197,17 @@ final class NearbyMapFitTests: XCTestCase {
         XCTAssertEqual(NearbyMapFit.hiddenReason(rows: 3, markers: 3, onScreen: 3, cards: 2, mapReady: true, sheetOpen: false), "no room for 1")
         XCTAssertEqual(NearbyMapFit.hiddenReason(rows: 2, markers: 2, onScreen: 2, cards: 0, mapReady: true, sheetOpen: true), "a stop is open")
     }
+
+    // MARK: (0.42.26) room for the cards
+
+    func test_padded_growsSoTheFrameFitsInsideTheInsets_middleInTheMiddle() {
+        let f = Nearby.Frame(lat: 51.6, lon: 5.5, latDelta: 0.01, lonDelta: 0.02)
+        let i = NearbyMapFit.Insets(top: 96, left: 36, bottom: 56, right: 36)
+        let p: Nearby.Frame = NearbyMapFit.padded(f, width: 390, height: 365, insets: i)
+        XCTAssertEqual(p.lonDelta, 0.02 * 390 / 318, accuracy: 1e-12)
+        XCTAssertEqual(p.latDelta, 0.01 * 365 / 213, accuracy: 1e-12)
+        XCTAssertEqual(p.lon, 5.5, accuracy: 1e-12, "left and right alike")
+        XCTAssertGreaterThan(p.lat, 51.6, "more room on top: the view's middle goes north")
+        XCTAssertEqual(NearbyMapFit.padded(f, width: 100, height: 100, insets: i), f, "no room: as it was")
+    }
 }

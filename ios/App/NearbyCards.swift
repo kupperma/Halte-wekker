@@ -194,8 +194,17 @@ enum NearbyCards {
     /// and it's in the list. A spot not right by its dot gets a leader line, at most `maxLeader` long, through no
     /// other card or pill; and no card goes over a leader line drawn before.
     /// (0.42.16) Nor on `avoid`: the map's credits (Apple's logo and Legal), which must stay readable.
-    static func layout(_ items: [Item], bounds: Rect, you: Point?, dots: [Point] = [], avoid: [Rect] = []) -> [Placed] {
+    /// (0.42.26) `walks`: the walk lines from `you` to each stop are kept clear too, so a card never covers its own
+    /// walk line or another's; each card is tried on the side of its dot away from you first (its walk line comes
+    /// from you); `bounds` keeps them `edgeMargin` off the edges (`room`), and a card that fits nowhere folds to a pill
+    /// (its line and arrival, `compactPillWidth` wide); every card or pill gets a short leader line to its dot.
+    static func layout(_ items: [Item], bounds: Rect, you: Point?, dots: [Point] = [], avoid: [Rect] = [],
+                       walks: Bool = false) -> [Placed] {
         var blocks: [Rect] = avoid
+        var walkLines: [(Point, Point)] = []
+        if walks, let you {
+            for i in items { walkLines.append((you, i.at)) }
+        }
         if let you { blocks.append(box(you, youRadius)) }
         for p in dots { blocks.append(box(p, dotRadius)) }
         for i in items { blocks.append(box(i.at, dotRadius)) }
@@ -210,23 +219,28 @@ enum NearbyCards {
             }
             var tries: [(Kind, Double, Double)] = []
             if cards < maxCards { tries.append((.card, cardWidth, item.tagged ? taggedHeight : cardHeight)) }
-            tries.append((.pill, pillWidth, pillHeight))
+            tries.append((.pill, walks ? compactPillWidth : pillWidth, pillHeight))
             var done = false
             for (kind, w, h) in tries where !done {
-                for o in offsets(w: w, h: h) {
+                let spots: [Point] = walks ? away(offsets(w: w, h: h), w: w, h: h, dot: item.at, from: you) : offsets(w: w, h: h)
+                for o in spots {
                     let r: Rect = clamp(Rect(x: item.at.x + o.x, y: item.at.y + o.y, w: w, h: h), in: bounds)
                     if blocks.contains(where: { r.touches($0, pad: pad) }) { continue }
                     if placed.contains(where: { r.touches($0, pad: pad) }) { continue }
                     if leaders.contains(where: { r.crossed($0.0, $0.1) }) { continue }
+                    if walks {
+                        let wide = Rect(x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad)
+                        if walkLines.contains(where: { wide.crossed($0.0, $0.1) }) { continue }
+                    }
                     let near: Point = r.nearest(item.at)
                     let dx: Double = near.x - item.at.x, dy: Double = near.y - item.at.y
                     let length: Double = (dx * dx + dy * dy).squareRoot()
                     let far: Bool = length > gap + 0.5
                     if far && length > maxLeader { continue }
                     if far && placed.contains(where: { $0.crossed(near, item.at) }) { continue }
-                    if far { leaders.append((near, item.at)) }
+                    if far || walks { leaders.append((near, item.at)) }
                     placed.append(r)
-                    out.append(Placed(id: item.id, kind: kind, rect: r, leader: far ? near : nil))
+                    out.append(Placed(id: item.id, kind: kind, rect: r, leader: far || walks ? near : nil))
                     if kind == .card { cards += 1 }
                     done = true
                     break
@@ -237,5 +251,91 @@ enum NearbyCards {
             }
         }
         return out
+    }
+    // MARK: (0.42.26) the cards off their walk lines, off the edges, clear of the credits
+
+    /// Cards and pills stay this far in from the map's edges.
+    static let edgeMargin = 12.0
+    /// A pill with its line and arrival ("158 19:47").
+    static let compactPillWidth = 92.0
+
+    /// `spots` (top-left corners from a dot) in order of how far their box's centre points away from `from` (you):
+    /// the side of the dot away from its walk line first; the order kept among equals, and with no `from`.
+    static func away(_ spots: [Point], w: Double, h: Double, dot: Point, from: Point?) -> [Point] {
+        guard let y = from else { return spots }
+        let dx: Double = dot.x - y.x, dy: Double = dot.y - y.y
+        let d: Double = (dx * dx + dy * dy).squareRoot()
+        guard d > 0.5 else { return spots }
+        func score(_ o: Point) -> Double {
+            let cx: Double = o.x + w / 2, cy: Double = o.y + h / 2
+            let c: Double = (cx * cx + cy * cy).squareRoot()
+            guard c > 0 else { return 0 }
+            return ((cx * dx + cy * dy) / (c * d) * 4).rounded() / 4        // in quarter steps: near ties keep their order
+        }
+        return spots.enumerated().sorted { a, b in
+            let sa: Double = score(a.element), sb: Double = score(b.element)
+            return sa != sb ? sa > sb : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// The part of a map `width` x `height` the cards may use: `edgeMargin` in from its sides, under `top` (the top
+    /// bar's bottom) and above `bottom` (the list's or sheet's top), with `edgeMargin` from both.
+    static func room(width: Double, height: Double, top: Double, bottom: Double) -> Rect {
+        let y: Double = top + edgeMargin
+        let maxY: Double = min(height, bottom) - edgeMargin
+        return Rect(x: edgeMargin, y: y, w: max(0, width - 2 * edgeMargin), h: max(0, maxY - y))
+    }
+
+    /// The map's credits just above `bottom` (Apple's logo bottom left, Legal bottom right), with room around them.
+    static func credits(width: Double, bottom: Double) -> [Rect] {
+        let h: Double = 44
+        return [Rect(x: 0, y: bottom - h, w: 112, h: h), Rect(x: max(0, width - 88), y: bottom - h, w: 88, h: h)]
+    }
+
+    /// The lines a card shows: the way's own (`first`) and "+1" for the others its row shows (`all`): the same set.
+    static func cardLines(first: String?, all: [String], room: Int = 1) -> (shown: [String], more: Int) {
+        var seen = Set<String>()
+        var order: [String] = []
+        for l in [first].compactMap({ $0 }) + all where !l.isEmpty && seen.insert(l).inserted { order.append(l) }
+        let shown: [String] = Array(order.prefix(max(1, room)))
+        return (shown, order.count - shown.count)
+    }
+
+    // MARK: (0.42.26) why the fastest is the fastest
+
+    /// Minutes `arrival` is after the fastest one's.
+    static func behind(_ arrival: Date, fastest: Date) -> Int { max(0, Int((arrival.timeIntervalSince(fastest) / 60).rounded())) }
+
+    /// "+84 min" on a row or card that gets you there later than the fastest; nil when it's no later.
+    static func behindWords(_ minutes: Int) -> String? { minutes > 0 ? "+\(minutes) min" : nil }
+
+    /// "24 min", "1 h", "1 h 24 min".
+    static func spanWords(_ minutes: Int) -> String {
+        let m: Int = max(0, minutes)
+        if m < 60 { return "\(m) min" }
+        return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min"
+    }
+
+    /// Under Fastest: "home 1 h 24 min sooner" (`dest`: "home", "there"); nil when it's no sooner.
+    static func soonerWords(_ minutes: Int, dest: String) -> String? {
+        minutes > 0 ? "\(dest) \(spanWords(minutes)) sooner" : nil
+    }
+
+    /// The fastest way's lead: its id, and how many minutes sooner it gets you there than the next one (any other
+    /// row, later ones too). Nil: no fastest, or nothing to compare with.
+    static func lead(_ options: [Nearby.Option], badges: [String: Badge]) -> (id: String, minutes: Int)? {
+        guard let f = options.first(where: { badges[$0.id]?.fastest == true }) else { return nil }
+        guard let next = options.filter({ $0.id != f.id }).map(\.arrival).min() else { return nil }
+        return (f.id, behind(next, fastest: f.arrival))
+    }
+
+    /// In a stop's "where this comes from": why the fastest is the fastest, in one line. `here`: this stop is it.
+    static func whyFastest(here: Bool, fastestStop: String, arrive: String, minutes: Int, otherStop: String, otherArrive: String,
+                           dest: String) -> String? {
+        guard minutes > 0 else { return nil }
+        if here {
+            return "Fastest: \(dest) at \(arrive), \(spanWords(minutes)) sooner than the next way (\(otherStop), \(otherArrive))."
+        }
+        return "From \(fastestStop) you’re \(dest) at \(arrive), \(spanWords(minutes)) sooner than from here (\(otherArrive))."
     }
 }

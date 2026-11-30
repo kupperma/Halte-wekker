@@ -130,4 +130,29 @@ enum NearbyMapFit {
     static func logLine(rows: Int, markers: Int, cards: Int, hidden: String) -> String {
         "nearby map · rows \(rows) · markers \(markers) · cards \(cards) · hidden reason \(hidden)"
     }
+    // MARK: (0.42.26) room for the cards
+
+    /// Points kept free at a map's sides when it's fitted.
+    struct Insets: Equatable, Sendable {
+        var top: Double
+        var left: Double
+        var bottom: Double
+        var right: Double
+    }
+
+    /// The cards' room around the dots on the nearby map: under the top bar, above the credits, off the sides.
+    static let cardInsets = Insets(top: 96, left: 36, bottom: 56, right: 36)
+
+    /// `f` grown so what it framed fits in a map `width` x `height` less `insets`, its middle in the middle of what's
+    /// left (so the cards by the dots at its edges fit too). Unchanged when the insets leave less than a third.
+    static func padded(_ f: Nearby.Frame, width: Double, height: Double, insets i: Insets) -> Nearby.Frame {
+        let iw: Double = width - i.left - i.right
+        let ih: Double = height - i.top - i.bottom
+        guard width > 0, height > 0, iw >= width / 3, ih >= height / 3 else { return f }
+        let lonD: Double = f.lonDelta * width / iw
+        let latD: Double = f.latDelta * height / ih
+        let dx: Double = (i.left - i.right) / 2            // the free part's middle is this far right of the view's
+        let dy: Double = (i.top - i.bottom) / 2            // …and this far down
+        return Nearby.Frame(lat: f.lat + dy * latD / height, lon: f.lon - dx * lonD / width, latDelta: latD, lonDelta: lonD)
+    }
 }

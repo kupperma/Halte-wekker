@@ -176,4 +176,44 @@ final class TripTimelineTests: XCTestCase {
         XCTAssertEqual(r.map(\.text), ["41 min"], "the 2-minute bus is too short for its minutes")
         XCTAssertEqual(placed[r[0].index].part.line, "158")
     }
+
+    // MARK: (0.42.26)
+
+    private func t0(_ m: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + m * 60) }
+
+    func test_fromStop_oneWalkPerStop_leaveIsDepartureLessWalkAndSpare() throws {
+        let legs: [TripTimeline.Leg] = [
+            TripTimeline.Leg(line: "305", train: false, live: true, departure: t0(24), arrival: t0(27), from: "Oprit N265", walkBefore: 24),
+            TripTimeline.Leg(line: "IC", train: true, live: false, departure: t0(40), arrival: t0(90), from: "Den Bosch", walkBefore: 3)]
+        let f = try XCTUnwrap(TripTimeline.fromStop(legs, walk: 17, spare: 2))
+        XCTAssertEqual(f.leave, t0(5), "21:08 less 17 + 2")
+        XCTAssertEqual(f.legs.map(\.walkBefore), [17, 3], "only the walk to the stop is the stop's; the change keeps its own")
+        XCTAssertEqual(f.legs.count, 2, "every leg kept")
+        let parts: [TripTimeline.Part] = TripTimeline.parts(leave: f.leave, legs: f.legs, end: t0(95))
+        XCTAssertEqual(parts.first?.kind, .walk)
+        XCTAssertEqual(parts.first.map { $0.end.timeIntervalSince($0.start) }, 17 * 60)
+        XCTAssertNil(TripTimeline.fromStop([], walk: 5, spare: 0))
+    }
+
+    func test_compact_longWalkShort_everyRideReadable_allLegsInOrder() {
+        let legs: [TripTimeline.Leg] = [
+            TripTimeline.Leg(line: "305", train: false, live: true, departure: t0(24), arrival: t0(27), from: "Oprit", walkBefore: 24),
+            TripTimeline.Leg(line: "IC", train: true, live: false, departure: t0(35), arrival: t0(80), from: "Den Bosch", walkBefore: 3),
+            TripTimeline.Leg(line: "4", train: false, live: false, departure: t0(88), arrival: t0(96), from: "Breda", walkBefore: 2)]
+        let parts: [TripTimeline.Part] = TripTimeline.parts(leave: t0(0), legs: legs, end: t0(100))
+        let w = 320.0
+        let p: [TripTimeline.Placed] = TripTimeline.compact(parts, width: w)
+        XCTAssertEqual(p.count, parts.count)
+        XCTAssertEqual(p.filter { $0.part.kind == .ride }.map(\.part.line), ["305", "IC", "4"])
+        XCTAssertTrue(p[0].broken, "the 24 min walk is drawn short")
+        XCTAssertLessThan(p[0].width * w, 120)
+        for r in p where r.part.kind == .ride { XCTAssertGreaterThanOrEqual(r.width * w, TripTimeline.minRide - 1e-6) }
+        XCTAssertEqual(p.last.map { $0.x + $0.width } ?? 0, 1, accuracy: 1e-9, "fills the row")
+        for k in 1..<p.count { XCTAssertEqual(p[k].x, p[k - 1].x + p[k - 1].width, accuracy: 1e-9, "in order, no gaps") }
+        let g: [TripTimeline.GapLabel] = TripTimeline.gapLabels(p, width: w)
+        XCTAssertEqual(g.first?.text, "24 min walk")
+        XCTAssertEqual(g.first?.below, false, "its chip fits on its short gap")
+        XCTAssertLessThanOrEqual(TripTimeline.lanes(g), 2)
+        XCTAssertEqual(TripTimeline.lanes([]), 0)
+    }
 }

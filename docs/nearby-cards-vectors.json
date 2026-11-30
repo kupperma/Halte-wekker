@@ -848,5 +848,287 @@
       "text" : "around 13:00 on weekdays",
       "weekend" : false
     }
-  ]
+  ],
+  "walksLayout" : {
+    "_" : "0.42.26 (Android 0.10.21): layout(walks: true) inside room(width, height, top, bottom) with the credits avoided. Every card or pill: inside the room, clear of every walk line (you to each stop) by pad, of you, of every dot and of the credits; a card never clamped; every one shown has a leader. 'away': its card's centre is further from you than its dot. 'kinds': the kind of each, in order.",
+    "room" : {
+      "width" : 390,
+      "height" : 389,
+      "top" : 48,
+      "bottom" : 365,
+      "want" : [
+        12,
+        60,
+        366,
+        293
+      ]
+    },
+    "credits" : {
+      "width" : 390,
+      "bottom" : 365,
+      "want" : [
+        [
+          0,
+          321,
+          112,
+          44
+        ],
+        [
+          302,
+          321,
+          88,
+          44
+        ]
+      ]
+    },
+    "cases" : [
+      {
+        "name" : "veghel: Bolkenplein by you, Oprit N265 at the bottom left",
+        "you" : [
+          195,
+          190
+        ],
+        "dots" : [
+          [
+            120,
+            120
+          ],
+          [
+            300,
+            260
+          ],
+          [
+            80,
+            210
+          ]
+        ],
+        "items" : [
+          {
+            "id" : "bolken",
+            "x" : 228,
+            "y" : 168,
+            "tagged" : true
+          },
+          {
+            "id" : "oprit",
+            "x" : 40,
+            "y" : 336,
+            "tagged" : true
+          }
+        ],
+        "kinds" : [
+          "card",
+          "pill"
+        ],
+        "away" : [
+          "bolken"
+        ]
+      },
+      {
+        "name" : "straight up from you: its card above its dot, off the line",
+        "you" : [
+          195,
+          300
+        ],
+        "dots" : [],
+        "items" : [
+          {
+            "id" : "a",
+            "x" : 195,
+            "y" : 200,
+            "tagged" : false
+          }
+        ],
+        "kinds" : [
+          "card"
+        ],
+        "away" : [
+          "a"
+        ]
+      },
+      {
+        "name" : "straight down from you: its card below its dot",
+        "you" : [
+          195,
+          100
+        ],
+        "dots" : [],
+        "items" : [
+          {
+            "id" : "a",
+            "x" : 195,
+            "y" : 180,
+            "tagged" : true
+          }
+        ],
+        "kinds" : [
+          "card"
+        ],
+        "away" : [
+          "a"
+        ]
+      },
+      {
+        "name" : "at the left edge: kept 12 in from it",
+        "you" : [
+          200,
+          120
+        ],
+        "dots" : [],
+        "items" : [
+          {
+            "id" : "a",
+            "x" : 14,
+            "y" : 220,
+            "tagged" : true
+          }
+        ],
+        "kinds" : [
+          "card"
+        ],
+        "away" : []
+      },
+      {
+        "name" : "two either side of you",
+        "you" : [
+          195,
+          200
+        ],
+        "dots" : [],
+        "items" : [
+          {
+            "id" : "l",
+            "x" : 110,
+            "y" : 200,
+            "tagged" : true
+          },
+          {
+            "id" : "r",
+            "x" : 280,
+            "y" : 200,
+            "tagged" : false
+          }
+        ],
+        "kinds" : [
+          "card",
+          "pill"
+        ],
+        "away" : []
+      }
+    ]
+  },
+  "why" : {
+    "_" : "0.42.26: behind(arrival, fastest) in whole minutes; behindWords; spanWords; soonerWords(minutes, dest); cardLines(first, all).",
+    "behind" : [
+      {
+        "fastest" : 0,
+        "arrival" : 5040,
+        "want" : 84,
+        "words" : "+84 min"
+      },
+      {
+        "fastest" : 0,
+        "arrival" : 0,
+        "want" : 0,
+        "words" : null
+      },
+      {
+        "fastest" : 600,
+        "arrival" : 0,
+        "want" : 0,
+        "words" : null
+      },
+      {
+        "fastest" : 0,
+        "arrival" : 170,
+        "want" : 3,
+        "words" : "+3 min"
+      }
+    ],
+    "span" : [
+      [
+        24,
+        "24 min"
+      ],
+      [
+        60,
+        "1 h"
+      ],
+      [
+        84,
+        "1 h 24 min"
+      ],
+      [
+        0,
+        "0 min"
+      ],
+      [
+        125,
+        "2 h 5 min"
+      ]
+    ],
+    "sooner" : [
+      {
+        "minutes" : 84,
+        "dest" : "home",
+        "want" : "home 1 h 24 min sooner"
+      },
+      {
+        "minutes" : 0,
+        "dest" : "home",
+        "want" : null
+      },
+      {
+        "minutes" : 12,
+        "dest" : "at BUas",
+        "want" : "at BUas 12 min sooner"
+      }
+    ],
+    "cardLines" : [
+      {
+        "first" : "158",
+        "all" : [
+          "158",
+          "157"
+        ],
+        "shown" : [
+          "158"
+        ],
+        "more" : 1
+      },
+      {
+        "first" : "305",
+        "all" : [
+          "306",
+          "305"
+        ],
+        "shown" : [
+          "305"
+        ],
+        "more" : 1
+      },
+      {
+        "first" : "IC",
+        "all" : [
+          "IC"
+        ],
+        "shown" : [
+          "IC"
+        ],
+        "more" : 0
+      },
+      {
+        "first" : null,
+        "all" : [
+          "5",
+          "6",
+          "7"
+        ],
+        "shown" : [
+          "5"
+        ],
+        "more" : 2
+      }
+    ]
+  }
 }
