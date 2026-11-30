@@ -117,7 +117,9 @@ final class ProbeShots: XCTestCase {
 
     /// The widgets on the home screen, in the default, dark, tinted and clear looks (best effort: Springboard's labels).
     func test3Widgets() {
-        XCUIApplication().terminate()
+        if ProcessInfo.processInfo.environment["PROBE_WIDGETS_ONLY"] != nil || true {
+            let a = run([]); settle(15); a.terminate()
+        }
         XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2)
         sb.swipeLeft(); Thread.sleep(forTimeInterval: 1)
         func edit() {
@@ -143,7 +145,8 @@ final class ProbeShots: XCTestCase {
             if sb.buttons["Done"].exists { sb.buttons["Done"].tap() } else { XCUIDevice.shared.press(.home) }
             Thread.sleep(forTimeInterval: 2)
         }
-        settle(20); shot("widgets-default")
+        XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); sb.swipeLeft(); Thread.sleep(forTimeInterval: 2)
+        settle(60); shot("widgets-default")
         for look in ["Dark", "Tinted", "Clear", "Light"] {
             edit()
             if sb.buttons["Edit"].exists { sb.buttons["Edit"].tap(); Thread.sleep(forTimeInterval: 1.5) }
@@ -154,7 +157,9 @@ final class ProbeShots: XCTestCase {
             Thread.sleep(forTimeInterval: 2); shot("w-customize-\(look)")
             sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap(); Thread.sleep(forTimeInterval: 1)
             if sb.buttons["Done"].exists { sb.buttons["Done"].tap() } else { XCUIDevice.shared.press(.home) }
-            Thread.sleep(forTimeInterval: 3); shot("widgets-\(look.lowercased())")
+            Thread.sleep(forTimeInterval: 2)
+            XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); sb.swipeLeft(); Thread.sleep(forTimeInterval: 8)
+            shot("widgets-\(look.lowercased())")
         }
     }
 }
