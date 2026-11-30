@@ -260,7 +260,7 @@ private fun Callout(icon: Int, text: String, tone: WearTrip.Tone, sub: String?) 
         Icon(painterResource(icon), null, tint = WearInk.fg(tone), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(text, color = DS.t.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(text.replace("feels ", "feels\u00A0"), color = DS.t.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, style = TextStyle(fontFeatureSettings = "tnum"))
             sub?.let { Text(it, color = DS.t.secondary, fontSize = 13.sp, style = TextStyle(fontFeatureSettings = "tnum")) }
         }
     }
@@ -270,16 +270,18 @@ private fun Callout(icon: Int, text: String, tone: WearTrip.Tone, sub: String?) 
 private fun Steps(s: WearShown) {
     val line = DS.t.divider
     val num = TextStyle(fontFeatureSettings = "tnum")
+    // the time column grows with the text size (130%: still one line)
+    val tc = (46 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).dp
     Box {
         Canvas(Modifier.matchParentSize()) {
-            val x = (46 + 10 + 17).dp.toPx()
+            val x = tc.toPx() + (10 + 17).dp.toPx()
             drawLine(line, Offset(x, 22.dp.toPx()), Offset(x, size.height - 22.dp.toPx()), strokeWidth = 2.dp.toPx())
         }
         Column {
             s.rows.forEach { r ->
                 if (r.kind == WearTrip.Kind.RIDE) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 30.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.time, color = WearInk.quiet(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.width(46.dp), style = num)
+                        Text(r.time, color = WearInk.quiet(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.width(tc), style = num, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.width(34.dp).height(26.dp).background(DS.t.page), contentAlignment = Alignment.Center) {
                             Icon(painterResource(if (r.train) R.drawable.ic_wear_train else R.drawable.ic_wear_bus), null, tint = WearInk.quiet(), modifier = Modifier.size(17.dp))
@@ -292,7 +294,7 @@ private fun Steps(s: WearShown) {
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(vertical = 3.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.time, color = DS.t.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(46.dp), style = num)
+                        Text(r.time, color = DS.t.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(tc), style = num, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.size(34.dp).clip(CircleShape).background(WearInk.bg(r.tone)), contentAlignment = Alignment.Center) {
                             Icon(painterResource(if (r.kind == WearTrip.Kind.WALK) R.drawable.ic_wear_walk else R.drawable.ic_wear_wait), null,

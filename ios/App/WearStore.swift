@@ -385,14 +385,14 @@ final class WearStore: ObservableObject {
             if let hs = weather[Self.key(Place.home.coordinate)], let h = Self.hour(hs, at: at), cal.isDate(h.time, inSameDayAs: at) {
                 let w = Self.wx(h, at: at, series: hs, midnight: tomorrow0)
                 let next = WearTrip.outfit(outdoor: [w], start: w, hours: [], backWet: false)
-                s.homeTitle = "Tomorrow · leave \(Fmt.hhmm(at))"
+                s.homeTitle = "Tomorrow · leave \(Self.hm(at))"
                 s.homeLine = WearTrip.nextLine(w, items: next.items, before: outfit.items)
             } else {
-                s.homeTitle = "Tomorrow · leave \(Fmt.hhmm(at))"
+                s.homeTitle = "Tomorrow · leave \(Self.hm(at))"
                 s.homeLine = "The forecast for tomorrow comes later today."
             }
         } else if let o = other, let ds = destSeries, let hb = Self.hour(ds, at: o.trip.start) {
-            s.homeTitle = "Coming home · \(Fmt.hhmm(o.trip.start))"
+            s.homeTitle = "Coming home · \(Self.hm(o.trip.start))"
             s.homeLine = WearTrip.backLine(Self.wx(hb, at: o.trip.start, series: ds, midnight: midnight), items: outfit.items,
                                            outFeels: coldest, outWet: outWet)
         } else if let ds = destSeries, let hb = Self.hour(ds, at: midnight.addingTimeInterval(Double(span.end * 60))) {
@@ -412,11 +412,15 @@ final class WearStore: ObservableObject {
         if case .some(.some(let k)) = offline {
             let age: Int = max(0, Int(now.timeIntervalSince(k) / 60))
             let ageText: String = age >= 60 ? "\(age / 60) h \(String(format: "%02d", age % 60)) min old" : "\(age) min old"
-            s.banner = .offline(sub: "Forecast from \(Fmt.hhmm(k)), \(ageText)")
-            s.asOf = "as of \(Fmt.hhmm(k))"
+            s.banner = .offline(sub: "Forecast from \(Self.hm(k)), \(ageText)")
+            s.asOf = "as of \(Self.hm(k))"
         }
         return s
     }
+
+    /// "17:40" on the phone's own clock (as the minutes `WearTrip` counts from its midnight).
+    private static let hmF: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "HH:mm"; return f }()
+    static func hm(_ d: Date) -> String { hmF.string(from: d) }
 
     /// The sky as an SF Symbol, outlined (one weight with the rest).
     static func skyIcon(_ w: WearTrip.Wx) -> String {
