@@ -1,102 +1,105 @@
-# Haltewekker for Android
+<div align="center">
 
-Haltewekker is a travel app that wakes you before your stop. It plans your trip by bus and train, follows your ride live, and rings before you have to get off. This folder holds the Android app (Kotlin + Jetpack Compose). The iPhone app lives in `ios/`. Both apps share one relay server in `relay/`.
+<img src="../ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="112" alt="Haltewekker icon">
 
-- Package: `nl.haltewekker.android`
-- Android 8.0 (API 26) or newer, built for API 35
-- No Google Play Services: works on any Android phone, also de-Googled ones
+# Haltewekker
 
-## Install
+**Plans your bus and train trip, follows it live, and wakes you before your stop.**
 
-The app is not in the Play Store. You install the APK from GitHub Releases.
+[![Android](https://img.shields.io/badge/Android-get%20the%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#-android)
+[![iPhone](https://img.shields.io/badge/iPhone-get%20the%20IPA-000000?style=for-the-badge&logo=apple&logoColor=white)](#-iphone)
 
-### With Obtainium (recommended, gets updates by itself)
+Netherlands 🇳🇱 · Belgium 🇧🇪 · No ads · No Google services
 
-1. Install [Obtainium](https://github.com/ImranR98/Obtainium) (from its GitHub page or F-Droid).
-2. In Obtainium tap **Add app** and paste:
-   `https://github.com/kupperma/Halte-wekker`
-3. Turn on **Include prereleases**. Set the APK filter to `Haltewekker.apk`, or pick it when asked.
-4. Tap **Add**, then **Install**. Allow "install unknown apps" for Obtainium when Android asks.
+</div>
 
-Obtainium checks for new versions and installs them for you.
+---
 
-### By hand
+## 🤖 Android
 
-1. Open the [latest-android release](https://github.com/kupperma/Halte-wekker/releases/tag/latest-android).
-2. Download `Haltewekker.apk` and open it.
-3. Allow "install unknown apps" for your browser or file app when Android asks.
+> Android 8.0 or newer. Works on every Android phone, also without Google Play Services.
 
-Every version also has its own release, tagged `android-v<version>` (for example `android-v0.10.19`).
+### Install with Obtainium
 
-> Updates are signed with the same release key, so they install over the old version. A build marked **(test build)** is signed with a debug key: you have to uninstall the old app before you can install it.
+[Obtainium](https://github.com/ImranR98/Obtainium) installs the app from GitHub and keeps it up to date by itself.
 
-## First start
+1. Install **Obtainium** from its [GitHub page](https://github.com/ImranR98/Obtainium/releases) or F-Droid.
+2. In Obtainium tap **➕ Add app** and paste:
+   ```
+   https://github.com/kupperma/Halte-wekker
+   ```
+3. Turn on **Include prereleases**. Pick `Haltewekker.apk` when it asks which file to use.
+4. Tap **Add**, then **Install**. Allow *install unknown apps* for Obtainium when Android asks.
 
-The setup asks for your home and your school or work (an address, a place or a stop), then for these permissions:
+✅ Done. New versions show up in Obtainium, and you install them with one tap.
 
-| Permission | Why |
-|---|---|
-| Location, **Allow all the time** | Follows your ride with the screen off and notices when you get on a bus or train |
-| Notifications | The wake-up alarm, platform changes, "leave now" |
-| Alarms & reminders | Rings on time, also in battery saver |
-| Physical activity | Tells walking from riding, so detection is faster |
-| Calendar (optional) | Plans around your lessons |
-| Notification access (optional) | Shows what music you play in Friends and on live links |
-| Camera (optional) | Scanning a friend's QR code |
+<details>
+<summary>Install without Obtainium</summary>
 
-Also turn **battery optimisation off** for Haltewekker (Settings › Apps › Haltewekker › Battery › Unrestricted). Some phones (Samsung, Xiaomi, OnePlus) otherwise stop the ride in the background.
+Download `Haltewekker.apk` from the [latest-android release](https://github.com/kupperma/Halte-wekker/releases/tag/latest-android), open it and allow *install unknown apps*. You get no automatic updates this way.
+</details>
 
-## What it does
+---
 
-- **Plans and follows trips**: buses, trams and trains in the Netherlands and Belgium. Live times come from Transitous, NS and iRail. Bus GPS comes from OVapi.
-- **Rings before your stop**: vibration first, on the lock screen. It never gets loud by itself unless you turn that on.
-- **Notices when you get on**: by speed and by which bus or train moves with you, so the ride starts on its own.
-- **Changes and platforms**: warns when a platform changes or when you'll miss a change, and gives the next option.
-- **Nearby**: the stops around you, with the fastest and surest way to your goal.
-- **Widgets**: "Next departures" (one stop, two stops or near you) and "Next leave".
-- **Friends and live links**: share your ride with a link anyone can open, and get messages on the way.
+## 🍎 iPhone
 
-## Build it yourself
+> The iPhone app isn't in the App Store. You put it on your phone yourself with **Sideloadly**, on a Windows PC or a Mac.
 
-You need JDK 17 and the Android SDK (API 35).
+### Install with Sideloadly
 
-```bash
-cd android
-./gradlew testReleaseUnitTest   # unit tests
-./gradlew assembleDebug         # debug APK, installs as nl.haltewekker.android.debug
-```
+1. On your computer, download and install **[Sideloadly](https://sideloadly.io)**. On Windows, also install iTunes and iCloud from Apple's website, not the Microsoft Store.
+2. Download **`Haltewekker.ipa`** from the [latest-ios release](https://github.com/kupperma/Halte-wekker/releases/tag/latest-ios).
+3. Connect your iPhone with a cable, unlock it and tap **Trust**.
+4. Open Sideloadly, drag the `.ipa` into it, type your **Apple ID** email and press **Start**. Sign in with your Apple ID password when it asks.
+5. On the iPhone:
+   - **Settings › General › VPN & Device Management** → tap your Apple ID → **Trust**.
+   - **Settings › Privacy & Security › Developer Mode** → on. The phone restarts.
 
-The debug build has its own package name, so it installs next to the release app.
+✅ Done. Open Haltewekker from your home screen.
 
-Release builds are made by GitHub Actions (`.github/workflows/android.yml`) on every push to `main` that touches `android/`:
+> ⏳ **Every 7 days** a free Apple ID needs the app signed again. Repeat steps 3–4 with the newest `.ipa`. This also updates the app, and your settings stay.
 
-1. Runs the unit tests.
-2. Builds `assembleRelease` and signs it with the release key from the repo secrets (`ANDROID_KEYSTORE_B64` and its passwords). The log says "Signing with the release key."
-3. Publishes `android-v<version>` and moves `latest-android` to it.
+---
 
-Before you push, bump `versionName` and `versionCode` in `app/build.gradle.kts`.
+## 🚀 First start
 
-## Code layout
+The setup asks for your **home** and your **school or work**. That can be an address, a place or a stop. Then it asks for a few permissions:
 
-`app/src/main/java/nl/haltewekker/`
+| | Permission | Why |
+|:-:|---|---|
+| 📍 | **Location: Always** | Follows your ride with the screen off, and notices when you get on |
+| 🔔 | **Notifications** | Your wake-up alarm, platform changes and "leave now" |
+| ⏰ | **Alarms** *(Android)* | Rings on time, also in battery saver |
+| 🚶 | **Motion / activity** | Tells walking from riding, so the ride starts sooner |
+| 📅 | Calendar *(optional)* | Plans around your lessons |
+| 🎵 | Music *(optional)* | Shows friends what you're listening to |
 
-| Folder | What's in it |
-|---|---|
-| `core/` | Pure rules with no Android code (country, timing, ranking). Unit-tested |
-| `data/` | Network: Transitous, NS, iRail, OVapi, the relay |
-| `ride/` | The ride service, alarm and platform watch |
-| `match/`, `motion/` | Which vehicle you're on; speed and activity |
-| `travel/`, `map/` | Planning screens, nearby view, maps |
-| `school/` | School times, "be there at", leave-now |
-| `friends/`, `live/` | Friends, live links, messages, music |
-| `widget/` | Home-screen widgets |
-| `logs/` | Opt-in ride logs (see `docs/logs-export.md`) |
-| `ui/`, `profile/`, `auto/`, `work/` | Theme, settings, background jobs |
+> 🔋 **Android tip:** set Haltewekker's battery use to **Unrestricted** (Settings › Apps › Haltewekker › Battery). Samsung, Xiaomi and OnePlus phones otherwise stop the ride in the background.
 
-Many rules have shared test vectors in `docs/*-vectors.json`. The iPhone and Android tests both check against them, so the two apps behave the same. Known gaps with the iPhone app are listed in `docs/android-todo.md`.
+---
 
-## Privacy
+## ✨ What it does
 
-- Ride logs are only uploaded when you turn on log sharing.
-- Live links and friend data go through the relay and are encrypted with a key in the link.
-- No ads, no trackers, no Google services.
+| | |
+|:-:|---|
+| 🗺️ | **Plans and follows your trip.** Buses, trams and trains in the Netherlands and Belgium, with live times and real bus GPS. |
+| ⏰ | **Wakes you before your stop.** It vibrates on the lock screen first. It never gets loud by itself unless you turn that on. |
+| 🚆 | **Knows when you get on.** It sees which bus or train moves with you and starts the ride by itself. |
+| 🔀 | **Watches your changes.** It tells you about platform changes and missed connections, and gives you the next option. |
+| 📍 | **Shows the stops around you.** Each stop shows the fastest and the surest way to where you're going. |
+| 🏃 | **Tells you when to leave.** One quiet ping when it's time to walk out the door, based on live delays. |
+| 📱 | **Widgets.** Next departures for one stop, two stops or near you, plus your next leave time. |
+| 👋 | **Friends and live links.** Share your ride with a link anyone can open, and get messages on the way. |
+
+---
+
+## 🔒 Privacy
+
+- 🚫 **No ads, no trackers, no Google services.**
+- 📝 **Ride logs** are only sent when you turn on log sharing. They help fix bugs.
+- 🔐 **Live links** go through the app's own relay and are encrypted with a key that is only in the link.
+- 📍 **Your location** is sent to the trip planners only to find your stops and trains, without your name. Other people only see it when you share a ride.
+
+<div align="center">
+<sub>Made for daily commuting · Questions or a bug? Open an issue on GitHub.</sub>
+</div>
