@@ -259,6 +259,12 @@ assert.equal(v.eyebrow.text, "Last seen " + hhmm(now - 400));
 assert.equal(v.eyebrow.cls, "grey");
 v = Vw({ ...state, t: now - 900 }, now - 900, now);
 assert.match(v.age.text, /the phone may be out of reach/);
+// (2026-11-30) a heartbeat since the last put: fresh again ("12 s"), never in the future; an older one changes nothing
+v = Vw({ ...state, t: now - 400 }, now - 400, now, now - 12);
+assert.equal(v.age.grey, false);
+assert.equal(v.age.text, Vw({ ...state, t: now - 12 }, now - 12, now).age.text);
+assert.equal(Vw({ ...state, t: now - 400 }, now - 400, now, now - 500).age.grey, true);
+assert.equal(Vw({ ...state, t: now - 400 }, now - 400, now, now + 60).age.text, Vw({ ...state, t: now }, now, now).age.text);
 // v1 waiting and changing
 v = Vw({ v: 1, name: "Sam", state: "waiting", mode: "train", line: "IC", num: "3512", from: "Eindhoven Centraal", to: "Breda", dep: now + 300, late: 2, t: now }, now, now);
 assert.equal(v.head, "Sam is waiting for the IC 3512");
@@ -666,6 +672,22 @@ if (!LIVE) {
   await assert.rejects(openAs(box, "hw-live-v1\n" + token));
   await assert.rejects(openAs(await lock(v2, keyBytes, token), faceAad));
   assert.ok(script.includes("hw-live-face-v1"), "the page opens it with the same AAD");
+}
+
+// (2026-11-30) a heartbeat: the trip as last put, the phone still there; "updated" goes by it
+{
+  const beat = (sec, until) => post("/live/v1/beat", { secret: b64u(sec), until });
+  assert.equal((await beat(crypto.getRandomValues(new Uint8Array(32)), now + 900)).status, 404, "no link: put first");
+  await pause(5200);
+  let b = await beat(secret, now + 1200);
+  assert.equal(b.status, 200, JSON.stringify(b.json));
+  assert.ok(Number.isInteger(b.json.exp) && Number.isInteger(b.json.mseq));
+  assert.equal((await beat(secret, now + 1200)).status, 429, "5 s apart, as puts");
+  assert.equal((await put(secret, await lock(state, keyBytes, token), now + 900)).status, 429, "a put 5 s after a beat too");
+  assert.equal((await beat(secret, "soon")).status, 400);
+  const g = await (await call(`/live/v1/get?t=${token}`)).json();
+  assert.ok(Number.isInteger(g.hb) && g.hb >= g.at, "the get says when the last heartbeat came");
+  assert.ok(script.includes("j.hb"), "the page reads it");
 }
 
 // arrived (the app's last state), then ended

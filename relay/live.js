@@ -19,8 +19,12 @@
 //                      it ends at `until`, never later than 4 hours after it was made; a later put may move `until`
 //                      within that. Puts at least 5 s apart, at most 240 an hour per link. 410 "ended" once ended.
 //                      `mseq`: the newest message's number (0: none), so the phone only asks its inbox when there's one.
+//   POST /live/v1/beat {"secret","until"}       -> {"ok":true,"exp","mseq"} (2026-11-30) the phone is still there and its
+//                      trip is as last put: `hb` moves on, `until` as a put's; no data. Same gap and hourly count as a
+//                      put. 404 "gone" (no link yet: put first), 410 "ended".
 //   POST /live/v1/end  {"secret"}                -> {"ok":true}: the data and the messages go at once, the page says it ended
-//   GET  /live/v1/get?t=<token>                  -> {"data","at","exp"[,"mseq","seen"][,"replies"]} | 410 {"error":"ended"}
+//   GET  /live/v1/get?t=<token>                  -> {"data","at","exp"[,"hb"][,"mseq","seen"][,"replies"]} | 410 {"error":"ended"}
+//                                                (hb: the last heartbeat, when newer than the last put)
 //                                                | 404 {"error":"gone"}   (seen: the newest message the phone has seen)
 //   POST /live/v1/msg?t=<token>  {"data": b64url(≤ 2 KB, first byte 1)}  -> {"ok":true,"seq","at"}
 //                      only while the link is live; at most 50 a link, one per 10 s and 20 an hour per network address
@@ -162,7 +166,7 @@ export async function live(request, env, url) {
     const etag = hex(await crypto.subtle.digest("SHA-256", d)).slice(0, 32);
     return link(env, token).fetch("https://do/face-put", { method: "POST", body: JSON.stringify({ data: input.data, etag }) });
   }
-  const owner = { "/live/v1/put": 1, "/live/v1/end": 1, "/live/v1/inbox": 1, "/live/v1/ack": 1, "/live/v1/reply": 1 };
+  const owner = { "/live/v1/put": 1, "/live/v1/beat": 1, "/live/v1/end": 1, "/live/v1/inbox": 1, "/live/v1/ack": 1, "/live/v1/reply": 1 };
   if (owner[path]) {
     if (request.method !== "POST") return fail("method", 405);
     if (!env.LIVE) return fail("no_storage", 503);
@@ -173,6 +177,10 @@ export async function live(request, env, url) {
     const token = await liveToken(secret);
     const stub = link(env, token);
     if (path === "/live/v1/end") return stub.fetch("https://do/end", { method: "POST" });
+    if (path === "/live/v1/beat") {
+      if (!Number.isInteger(input.until)) return fail("bad_until", 400);
+      return stub.fetch("https://do/beat", { method: "POST", body: JSON.stringify({ until: input.until }) });
+    }
     if (path === "/live/v1/inbox") {
       const after = Number.isInteger(input.after) ? input.after : 0;
       return stub.fetch("https://do/inbox", { method: "POST", body: JSON.stringify({ after }) });
@@ -221,6 +229,7 @@ export class LiveCore {
     try {
       const p = new URL(request.url).pathname;
       if (p === "/put") return await this.put(await request.json(), request.headers.get("X-Live-New") === "1");
+      if (p === "/beat") return await this.beat(await request.json());
       if (p === "/end") return await this.end();
       if (p === "/get") return await this.get();
       if (p === "/gate") return await this.gate();
@@ -249,7 +258,7 @@ export class LiveCore {
     if (!s) {
       if (!gated) return fail("gate", 428);
       s = { token, created: t, exp: t, at: 0, data: null, ended: null, hour: 0, puts: 0 };
-    } else if (t - s.at < MIN_GAP) {
+    } else if (t - Math.max(s.at, s.hb || 0) < MIN_GAP) {
       return fail("slow_down", 429);
     }
     const hour = Math.floor(t / 3600);
@@ -263,6 +272,25 @@ export class LiveCore {
     await this.store.put("s", s);
     await this.store.setAlarm((s.exp + 5) * 1000);
     return json({ ok: true, token: s.token, exp: s.exp, mseq: s.mseq || 0 });
+  }
+
+  /// (2026-11-30) A heartbeat: the trip is as last put, the phone still there. Counted as a put; nothing stored but the time.
+  async beat({ until }) {
+    const t = now();
+    const s = await this.slot();
+    if (!s) return fail("gone", 404);
+    if (s.ended || !s.data) return fail("ended", 410);
+    if (t - Math.max(s.at, s.hb || 0) < MIN_GAP) return fail("slow_down", 429);
+    const hour = Math.floor(t / 3600);
+    if (s.hour !== hour) { s.hour = hour; s.puts = 0; }
+    if (s.puts >= PUTS_PER_HOUR) return fail("slow_down", 429);
+    if (until < t + 30) return fail("bad_until", 400);
+    s.puts += 1;
+    s.exp = Math.min(until, s.created + MAX_AGE);
+    s.hb = t;
+    await this.store.put("s", s);
+    await this.store.setAlarm((s.exp + 5) * 1000);
+    return json({ ok: true, exp: s.exp, mseq: s.mseq || 0 });
   }
 
   async end() {
@@ -296,6 +324,7 @@ export class LiveCore {
     if (this.gets > GETS_PER_MIN) return fail("slow_down", 429);
     if (s.ended || !s.data) return fail("ended", 410);
     const out = { data: s.data, at: s.at, exp: s.exp };
+    if ((s.hb || 0) > s.at) out.hb = s.hb;
     if (s.mseq) { out.mseq = s.mseq; out.seen = s.seen || 0; }
     if (s.rseq) out.replies = (await this.store.get("rp")) || [];
     return json(out);

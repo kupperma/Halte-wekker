@@ -1,0 +1,28 @@
+{
+  "_": "Live link heartbeat (iOS 0.42.23, Android 0.10.19): when the phone sends the live page something while a trip runs, with or without a new location fix. LiveBeat.tick: the ride's network tick without a fix (only while something is shared: a live link or friends). LiveBeat.decide: what goes to the relay: 'put' (the whole state), 'beat' (POST /live/v1/beat: the trip as last put, the phone still there) or 'none'. Times are seconds. Checked by ios/Tests/LiveBeatTests.swift and android/app/src/test/java/nl/haltewekker/LiveBeatTest.kt.",
+  "every": 45,
+  "minGap": 6,
+  "tickEvery": 30,
+  "tick": [
+    { "name": "waiting, a live link, no tick yet", "running": true, "sharing": true, "lastTick": null, "now": 1000, "want": true },
+    { "name": "waiting, a live link, 30 s since the last tick", "running": true, "sharing": true, "lastTick": 970, "now": 1000, "want": true },
+    { "name": "a tick 20 s ago (a fix brought it)", "running": true, "sharing": true, "lastTick": 980, "now": 1000, "want": false },
+    { "name": "nothing shared: no tick without a fix", "running": true, "sharing": false, "lastTick": 900, "now": 1000, "want": false },
+    { "name": "no trip runs", "running": false, "sharing": true, "lastTick": 900, "now": 1000, "want": false },
+    { "name": "the clock went back", "running": true, "sharing": true, "lastTick": 1100, "now": 1000, "want": true }
+  ],
+  "decide": [
+    { "name": "nothing shared", "sharing": false, "lastSent": null, "lastKey": "", "key": "a", "lastBody": "", "body": "x", "now": 1000, "want": "none" },
+    { "name": "the first state", "sharing": true, "lastSent": null, "lastKey": "", "key": "a", "lastBody": "", "body": "x", "now": 1000, "want": "put" },
+    { "name": "too soon after the last (the relay takes one every 5 s)", "sharing": true, "lastSent": 997, "lastKey": "a", "key": "b", "lastBody": "x", "body": "y", "now": 1000, "want": "none" },
+    { "name": "the platform changed: at once", "sharing": true, "lastSent": 990, "lastKey": "waiting|IC|plat 3", "key": "waiting|IC|plat 5", "lastBody": "x", "body": "y", "now": 1000, "want": "put" },
+    { "name": "the delay changed: at once", "sharing": true, "lastSent": 980, "lastKey": "waiting|late 2", "key": "waiting|late 6", "lastBody": "x", "body": "y", "now": 1000, "want": "put" },
+    { "name": "boarded: at once", "sharing": true, "lastSent": 980, "lastKey": "waiting", "key": "riding", "lastBody": "x", "body": "y", "now": 1000, "want": "put" },
+    { "name": "nothing urgent, 30 s: wait", "sharing": true, "lastSent": 970, "lastKey": "a", "key": "a", "lastBody": "x", "body": "y", "now": 1000, "want": "none" },
+    { "name": "45 s, the trip changed a little (the ETA): the whole state", "sharing": true, "lastSent": 955, "lastKey": "a", "key": "a", "lastBody": "x", "body": "y", "now": 1000, "want": "put" },
+    { "name": "45 s, standing still, nothing changed: a heartbeat", "sharing": true, "lastSent": 955, "lastKey": "a", "key": "a", "lastBody": "x", "body": "x", "now": 1000, "want": "beat" },
+    { "name": "a minute, nothing changed: a heartbeat", "sharing": true, "lastSent": 940, "lastKey": "a", "key": "a", "lastBody": "x", "body": "x", "now": 1000, "want": "beat" },
+    { "name": "nothing known as last put (the last heartbeat failed): the whole state", "sharing": true, "lastSent": 940, "lastKey": "a", "key": "a", "lastBody": "", "body": "x", "now": 1000, "want": "put" },
+    { "name": "the clock went back", "sharing": true, "lastSent": 1100, "lastKey": "a", "key": "a", "lastBody": "x", "body": "x", "now": 1000, "want": "put" }
+  ]
+}

@@ -14,7 +14,7 @@ export const APP_JS = String.raw`(function () {
   "use strict";
   var W = window, D = document;
   var token = (location.pathname.split("/")[2] || "").replace(/\/$/, "");
-  var key = null, timer = null, ticker = null, over = false, errors = 0, last = null, lastAt = 0, model = null;
+  var key = null, timer = null, ticker = null, over = false, errors = 0, last = null, lastAt = 0, lastBeat = null, model = null;
   var seen = 0, replies = {}, sending = false;
   var TILES = "https://tiles.openfreemap.org";
   var reduce = false;
@@ -234,7 +234,7 @@ export const APP_JS = String.raw`(function () {
   }
 
   // MARK: the view: everything the page shows, from a state (pure)
-  function view(s, relayAt, now) {
+  function view(s, relayAt, now, beatAt) {
     var n = str(s.name, 40) || "Your friend", st = stage(s);
     var legs = Array.isArray(s.legs) ? s.legs.filter(function (l) { return l && typeof l === "object"; }).slice(0, 12) : [];
     var v2 = legs.length > 0, cur = 0;
@@ -254,7 +254,10 @@ export const APP_JS = String.raw`(function () {
     var stops = v2 && Array.isArray(s.stops) ? s.stops.filter(function (x) { return x && num(x.lat) !== null && num(x.lon) !== null; }).slice(0, 80) : [];
     var next = Math.max(0, Math.min(stops.length - 1, Math.floor(num(s.next) || 0)));
     var stopsLeft = stops.length ? stops.length - next : 0;
-    var t = Math.min(num(s.t) || relayAt || now, relayAt || num(s.t) || now), age = now - t;
+    var t = Math.min(num(s.t) || relayAt || now, relayAt || num(s.t) || now);
+    // (2026-11-30) a heartbeat since: the phone is there and the trip is as it was
+    if (num(beatAt) !== null && beatAt > t) t = Math.min(beatAt, now);
+    var age = now - t;
     var stale = st !== "arrived" && age > 180;
     var almost = st === "riding" && eta !== null && (eta - now <= 180 || (stops.length > 1 && next >= stops.length - 1 && eta - now <= 300));
     var nextRide = null;
@@ -980,18 +983,18 @@ export const APP_JS = String.raw`(function () {
     }).catch(function () {}).then(function () { musicBusy = false; if (!over) musicTimer = setTimeout(askMusic, 30000); });
   }
   function redraw(map) {
-    model = view(prep(last, roads, polled, roadSeen), lastAt, Date.now() / 1000);
+    model = view(prep(last, roads, polled, roadSeen), lastAt, Date.now() / 1000, lastBeat);
     drawCard(model);
     if (map) drawMap(model.map);
   }
 
   // MARK: polling
-  function render(s, relayAt) {
+  function render(s, relayAt, beatAt) {
     var firstFeed = !last || !feed(last);
-    last = s; lastAt = relayAt;
+    last = s; lastAt = relayAt; lastBeat = num(beatAt);
     askRoads(s);
     if (firstFeed && feed(s)) askMusic();
-    model = view(prep(s, roads, polled, roadSeen), relayAt, Date.now() / 1000);
+    model = view(prep(s, roads, polled, roadSeen), relayAt, Date.now() / 1000, lastBeat);
     drawCard(model);
     try { resnap(); } catch (e) {}
     drawMap(model.map);
@@ -1016,7 +1019,7 @@ export const APP_JS = String.raw`(function () {
         }
         seen = num(j.seen) || 0;
         takeReplies(j.replies);
-        render(s && typeof s === "object" ? s : {}, j.at);
+        render(s && typeof s === "object" ? s : {}, j.at, j.hb);
         next(15000);
       }, function () { if (keyKept) forget(); ended("This link’s key doesn’t fit. Ask for the link again.", "Can’t open", "warn"); });
     }).catch(function () {
