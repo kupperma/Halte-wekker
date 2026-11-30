@@ -125,7 +125,11 @@ object NearbyCards {
 
     /** iOS `NearbyCards.layout`: each in order at the first spot clear of everything, else a pill, else none. Only the
      *  cards actually placed count toward `MAX_CARDS`, and none goes on `avoid` (the map's © credit) (0.10.12). */
-    fun layout(items: List<Item>, bounds: Rect, you: Point?, dots: List<Point> = emptyList(), avoid: List<Rect> = emptyList()): List<Placed> {
+    fun layout(items: List<Item>, bounds: Rect, you: Point?, dots: List<Point> = emptyList(), avoid: List<Rect> = emptyList(),
+               walks: Boolean = false): List<Placed> {
+        // (0.10.21, iOS 0.42.26) `walks`: clear of every walk line (you to each stop), the side away from you first,
+        // a pill with line and arrival when no card fits, and a leader to every dot
+        val walkLines = if (walks && you != null) items.map { you to it.at } else emptyList()
         val blocks = avoid.toMutableList()
         if (you != null) blocks += box(you, YOU_RADIUS)
         for (p in dots) blocks += box(p, DOT_RADIUS)
@@ -138,23 +142,28 @@ object NearbyCards {
             if (!bounds.contains(item.at)) { out += Placed(item.id, Kind.HIDDEN, Rect(item.at.x, item.at.y, 0.0, 0.0), null); continue }
             val tries = mutableListOf<Triple<Kind, Double, Double>>()
             if (cards < MAX_CARDS) tries += Triple(Kind.CARD, CARD_WIDTH, if (item.tagged) TAGGED_HEIGHT else CARD_HEIGHT)
-            tries += Triple(Kind.PILL, PILL_WIDTH, PILL_HEIGHT)
+            tries += Triple(Kind.PILL, if (walks) COMPACT_PILL_WIDTH else PILL_WIDTH, PILL_HEIGHT)
             var done = false
             loop@ for ((kind, w, h) in tries) {
-                for (o in offsets(w, h)) {
+                val spots = if (walks) away(offsets(w, h), w, h, item.at, you) else offsets(w, h)
+                for (o in spots) {
                     val r = clamp(Rect(item.at.x + o.x, item.at.y + o.y, w, h), bounds)
                     if (blocks.any { r.touches(it, PAD) }) continue
                     if (placed.any { r.touches(it, PAD) }) continue
                     if (leaders.any { r.crossed(it.first, it.second) }) continue
+                    if (walks) {
+                        val wide = Rect(r.x - PAD, r.y - PAD, r.w + 2 * PAD, r.h + 2 * PAD)
+                        if (walkLines.any { wide.crossed(it.first, it.second) }) continue
+                    }
                     val near = r.nearest(item.at)
                     val dx = near.x - item.at.x; val dy = near.y - item.at.y
                     val length = sqrt(dx * dx + dy * dy)
                     val far = length > GAP + 0.5
                     if (far && length > MAX_LEADER) continue
                     if (far && placed.any { it.crossed(near, item.at) }) continue
-                    if (far) leaders += near to item.at
+                    if (far || walks) leaders += near to item.at
                     placed += r
-                    out += Placed(item.id, kind, r, if (far) near else null)
+                    out += Placed(item.id, kind, r, if (far || walks) near else null)
                     if (kind == Kind.CARD) cards++
                     done = true
                     break@loop
@@ -164,4 +173,70 @@ object NearbyCards {
         }
         return out
     }
+
+    // MARK: (0.10.21, iOS 0.42.26) the cards off their walk lines, off the edges, and why the fastest is
+
+    const val EDGE_MARGIN = 12.0
+    const val COMPACT_PILL_WIDTH = 92.0
+
+    /** iOS `NearbyCards.away`: the spots whose box's centre points away from `from` first (in quarter steps). */
+    fun away(spots: List<Point>, w: Double, h: Double, dot: Point, from: Point?): List<Point> {
+        val y = from ?: return spots
+        val dx = dot.x - y.x; val dy = dot.y - y.y
+        val d = sqrt(dx * dx + dy * dy)
+        if (d <= 0.5) return spots
+        fun score(o: Point): Double {
+            val cx = o.x + w / 2; val cy = o.y + h / 2
+            val c = sqrt(cx * cx + cy * cy)
+            if (c <= 0) return 0.0
+            val q = (cx * dx + cy * dy) / (c * d) * 4
+            return (if (q >= 0) kotlin.math.floor(q + 0.5) else -kotlin.math.floor(-q + 0.5)) / 4
+        }
+        return spots.withIndex().sortedWith(compareByDescending<IndexedValue<Point>> { score(it.value) }.thenBy { it.index }).map { it.value }
+    }
+
+    /** The cards' room: `EDGE_MARGIN` in from the sides, under `top`, above `bottom`. */
+    fun room(width: Double, height: Double, top: Double, bottom: Double): Rect {
+        val y = top + EDGE_MARGIN
+        val maxY = min(height, bottom) - EDGE_MARGIN
+        return Rect(EDGE_MARGIN, y, max(0.0, width - 2 * EDGE_MARGIN), max(0.0, maxY - y))
+    }
+
+    /** iOS's map credits (Apple's logo, Legal), for the shared vectors. */
+    fun credits(width: Double, bottom: Double): List<Rect> =
+        listOf(Rect(0.0, bottom - 44, 112.0, 44.0), Rect(max(0.0, width - 88), bottom - 44, 88.0, 44.0))
+
+    /** The lines a card shows: the way's own and "+N" for its row's others. */
+    fun cardLines(first: String?, all: List<String>, room: Int = 1): Pair<List<String>, Int> {
+        val order = (listOfNotNull(first) + all).filter { it.isNotEmpty() }.distinct()
+        val shown = order.take(max(1, room))
+        return shown to (order.size - shown.size)
+    }
+
+    /** Minutes `arrival` is after the fastest's (seconds). */
+    fun behind(arrival: Double, fastest: Double): Int = max(0, kotlin.math.floor((arrival - fastest) / 60 + 0.5).toInt())
+    fun behindWords(minutes: Int): String? = if (minutes > 0) "+$minutes min" else null
+    fun spanWords(minutes: Int): String {
+        val m = max(0, minutes)
+        if (m < 60) return "$m min"
+        return if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
+    }
+    fun soonerWords(minutes: Int, dest: String): String? = if (minutes > 0) "$dest ${spanWords(minutes)} sooner" else null
+
+    /** The fastest way's id and how many minutes sooner it is there than the next (later ones too). */
+    fun lead(options: List<Nearby.Option>, badges: Map<String, Badge>): Pair<String, Int>? {
+        val f = options.firstOrNull { badges[it.id]?.fastest == true } ?: return null
+        val next = options.filter { it.id != f.id }.minOfOrNull { it.arrival } ?: return null
+        return f.id to behind(next, f.arrival)
+    }
+
+    fun whyFastest(here: Boolean, fastestStop: String, arrive: String, minutes: Int, otherStop: String, otherArrive: String, dest: String): String? {
+        if (minutes <= 0) return null
+        return if (here) "Fastest: $dest at $arrive, ${spanWords(minutes)} sooner than the next way ($otherStop, $otherArrive)."
+        else "From $fastestStop you’re $dest at $arrive, ${spanWords(minutes)} sooner than from here ($otherArrive)."
+    }
+
+    /** One walk per stop: the planner's shortest from your spot among its ways (`walks`, minutes), else `planned` (the
+     *  map's estimate). The card, the row, the sheet, the whole trip and Go all use it. */
+    fun stopWalk(walks: List<Int>, planned: Int): Int = walks.filter { it > 0 }.minOrNull() ?: planned
 }

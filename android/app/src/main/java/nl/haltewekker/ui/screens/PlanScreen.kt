@@ -163,7 +163,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if (d != null && !searching) {
             // (0.10.0, iOS 0.42.0/0.42.2) Fastest trip opens on the stops around you (not on board); "Your trip and other
             // times" shows the trip cards as before, "All stops around you" goes back
-            if (showNearby && canStart) NearbyView(d.planId, d.name, trips, onTrip = { showNearby = false },
+            if (showNearby && canStart) NearbyView(d.planId, d.name, trips, isHome = d == profile.home, onTrip = { showNearby = false },
                 onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false })
             else {
                 if (canStart) androidx.compose.material3.TextButton(onClick = { showNearby = true }) { Text("All stops around you") }

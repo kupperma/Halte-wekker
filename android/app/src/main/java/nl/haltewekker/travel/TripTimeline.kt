@@ -82,7 +82,8 @@ object TripTimeline {
         return Axis(s, e)
     }
 
-    data class Placed(val part: Part, val x: Double, val width: Double)
+    /** `broken` (0.10.21, iOS 0.42.26): drawn shorter than its time (a long walk or wait, `compact`), with a "≈". */
+    data class Placed(val part: Part, val x: Double, val width: Double, val broken: Boolean = false)
 
     fun place(parts: List<Part>, a: Axis): List<Placed> = parts.map { p ->
         val x = a.at(p.start)
@@ -193,6 +194,73 @@ object TripTimeline {
             val text = "${max(1, roundHalf((p.part.end - p.part.start) / 60))} min"
             if (p.width * w >= textWidth(text) + 8) out.add(RideLabel(i, text))
         }
+        return out
+    }
+
+    // MARK: (0.10.21, iOS 0.42.26) one walk per stop, and rows you can read
+
+    /** The legs with the stop's one walk before the first ride, and when you leave: its departure less that walk and its spare. */
+    fun fromStop(legs: List<Leg>, walk: Int, spare: Int): Pair<Double, List<Leg>>? {
+        val f = legs.firstOrNull() ?: return null
+        val w = max(0, walk); val s = max(0, spare)
+        return (f.departure - (w + s) * 60.0) to (listOf(f.copy(walkBefore = w)) + legs.drop(1))
+    }
+
+    /** The rows under the bar the labels take (0, 1 or 2). */
+    fun lanes(labels: List<GapLabel>): Int = labels.filter { it.below }.maxOfOrNull { it.lane + 1 } ?: 0
+
+    const val LONG_GAP = 10.0
+    const val MIN_RIDE = 40.0
+    const val MIN_GAP_WIDTH = 6.0
+
+    /** iOS `TripTimeline.compact`: a run of walk and wait over `LONG_GAP` minutes gets the room of its words (broken),
+     *  every ride at least `MIN_RIDE` points, the rest by its time across `width`. */
+    fun compact(parts: List<Part>, width: Double): List<Placed> {
+        if (parts.isEmpty()) return emptyList()
+        val w = if (width.isFinite() && width > 0) width else 320.0
+        val secs = parts.map { max(0.0, it.end - it.start) }
+        val fixed = arrayOfNulls<Double>(parts.size)
+        val broken = BooleanArray(parts.size)
+        var i = 0
+        while (i < parts.size) {
+            if (parts[i].kind == Kind.RIDE) { i++; continue }
+            var j = i
+            while (j + 1 < parts.size && parts[j + 1].kind != Kind.RIDE) j++
+            var walk = 0.0; var wait = 0.0
+            for (k in i..j) if (parts[k].kind == Kind.WALK) walk += secs[k] else wait += secs[k]
+            if ((walk + wait) / 60 > LONG_GAP) {
+                val wm = if (walk > 0) max(1, roundHalf(walk / 60)) else 0
+                val tm = if (wait > 0) max(1, roundHalf(wait / 60)) else 0
+                val change = i > 0 && j < parts.size - 1
+                val room = max(44.0, textWidth(gapText(wm, tm, change)) + 30)
+                val total = walk + wait
+                for (k in i..j) { fixed[k] = if (total > 0) room * secs[k] / total else room / (j - i + 1); broken[k] = true }
+            }
+            i = j + 1
+        }
+        repeat(parts.size) {
+            val taken = fixed.filterNotNull().sum()
+            val free = parts.indices.filter { fixed[it] == null }
+            val time = free.sumOf { secs[it] }
+            val left = max(0.0, w - taken)
+            var changed = false
+            for (k in free) {
+                val share = if (time > 0) left * secs[k] / time else left / max(1, free.size)
+                val least = if (parts[k].kind == Kind.RIDE) MIN_RIDE else MIN_GAP_WIDTH
+                if (share < least) { fixed[k] = least; changed = true }
+            }
+            if (!changed) return@repeat
+        }
+        val taken = fixed.filterNotNull().sum()
+        val free = parts.indices.filter { fixed[it] == null }
+        val time = free.sumOf { secs[it] }
+        val left = max(0.0, w - taken)
+        var widths = parts.indices.map { k -> fixed[k] ?: (if (time > 0) left * secs[k] / time else left / max(1, free.size)) }
+        val sum = widths.sum()
+        if (sum > w && sum > 0) widths = widths.map { it * w / sum }
+        val out = ArrayList<Placed>()
+        var x = 0.0
+        for (k in parts.indices) { out += Placed(parts[k], x / w, widths[k] / w, broken[k]); x += widths[k] }
         return out
     }
 }

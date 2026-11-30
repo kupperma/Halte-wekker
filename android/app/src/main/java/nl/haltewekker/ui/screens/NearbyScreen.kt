@@ -110,7 +110,7 @@ fun nearbyFirst(canStart: Boolean, planned: Boolean): Boolean = canStart && !pla
  * A stop tapped: Times or Whole trip, "On the line now", "Also from here", "Go · leave in N min".
  */
 @Composable
-fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: () -> Unit, onGo: (DoorTrip) -> Unit) {
+fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: Boolean = false, onTrip: () -> Unit, onGo: (DoorTrip) -> Unit) {
     val context = LocalContext.current
     val store = remember(destId) { NearbyStore(destId, seed) }
     var leave by remember { mutableStateOf(Nearby.Leave.NOW) }
@@ -161,7 +161,9 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
             val deps = trips.map(store::dep)
             val idx = Nearby.shown(deps, w)
             val best = Nearby.best(deps, w)
-            val opt = best?.let { b -> val t = trips[b.index]; Nearby.Option(g.id, t.end, t.first.departure, t.first.walkBefore, NearbyStore.sure(t, rides, now), b.ranked) }
+            // (0.10.21, iOS 0.42.26) one walk per stop, the same on its card, row, sheet, whole trip and Go
+            val walk = NearbyCards.stopWalk(trips.map { it.first.walkBefore }, Nearby.plannedWalk(g.metres))
+            val opt = best?.let { b -> val t = trips[b.index]; Nearby.Option(g.id, t.end, t.first.departure, walk, NearbyStore.sure(t, rides, now), b.ranked) }
             Shown(g, trips, idx, best, opt)
         }
     } ?: emptyList()
@@ -169,6 +171,12 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
     // (0.10.11, iOS 0.42.15) Fastest and Surest, both on one when one way is both ("Slower" isn't shown any more)
     val badges = NearbyCards.badges(options)
     val ranked = options.filter { it.ranked }
+    // (0.10.21, iOS 0.42.26) why the fastest is: "+84 min" on the others, "home 1 h 24 min sooner" under it
+    val fastestArrival = options.firstOrNull { badges[it.id]?.fastest == true }?.arrival
+    val destPhrase = if (isHome) "home" else "at $destName"
+    val lead = NearbyCards.lead(options, badges)
+    fun behind(o: Nearby.Option): String? =
+        if (badges[o.id]?.fastest == true || fastestArrival == null) null else NearbyCards.behindWords(NearbyCards.behind(o.arrival, fastestArrival))
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -202,10 +210,14 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
             val t = s.trips[s.best!!.index]
             val b = badges[o.id] ?: NearbyCards.Badge()
             val day = Nearby.dayWord(o.arrival, now, ZONE)
-            MiniCard(o.id, at, b, NearbyCards.edge(b), t.rides.distinctBy { it.line }.take(2).map { it.line to tk.kind(it.kind).toArgb() },
+            // (0.10.21) the row's lines: the way's own first, "+1" for the others
+            val rowRides = t.rides.take(3)
+            val set = NearbyCards.cardLines(t.first.line, rowRides.map { it.line })
+            MiniCard(o.id, at, b, NearbyCards.edge(b), set.first.map { l -> l to tk.kind((rowRides.firstOrNull { it.line == l } ?: t.first).kind).toArgb() },
                 NearbyCards.leaveWords(Fmt.time(o.departure), o.walk), (day?.let { "$it " } ?: "") + Fmt.time(o.arrival), Fmt.time(o.arrival),
                 o.sure?.let(NearbyCards::onTimeWords), o.sure?.let(NearbyCards::estimateWord), o.ranked,
-                oftenFull = nl.haltewekker.travel.BusyStore.level(context, t) == nl.haltewekker.travel.BusyBus.Level.FULL)
+                oftenFull = nl.haltewekker.travel.BusyStore.level(context, t) == nl.haltewekker.travel.BusyBus.Level.FULL,
+                more = set.second, behind = behind(o))
         }
         // (0.10.16, iOS 0.42.20) the frame: you and every row ("later" ones too; 0.10.15 only the ranked ones)
         val others = shown.mapNotNull { NearbyMapFit.valid(it.group.lat, it.group.lon) }
@@ -219,10 +231,21 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
             options = ranked.size, planFailed = r?.planFailed == true, seed = seed.isNotEmpty(), cooling = nl.haltewekker.data.Transit.cooling), "1.6 km")
             ?.let { (text, _) -> Text(text, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
         val p = picked?.let { id -> shown.firstOrNull { it.group.id == id } }
-        if (p != null) StopSheet(p, store, w, now, badges[p.group.id]?.tags ?: emptyList(), rides, vehicles, onClose = { picked = null; vehicles.value = emptyList() }, onGo = onGo)
+        if (p != null) {
+            val why = lead?.let { (fid, mins) ->
+                val f = options.first { it.id == fid }
+                val fname = shown.firstOrNull { it.group.id == fid }?.group?.name ?: ""
+                if (fid == p.group.id) options.filter { it.id != fid }.minByOrNull { it.arrival }?.let { nx ->
+                    NearbyCards.whyFastest(true, fname, Fmt.time(f.arrival), mins, shown.firstOrNull { it.group.id == nx.id }?.group?.name ?: "", Fmt.time(nx.arrival), destPhrase)
+                } else p.option?.let { mine ->
+                    NearbyCards.whyFastest(false, fname, Fmt.time(f.arrival), NearbyCards.behind(mine.arrival, f.arrival), p.group.name, Fmt.time(mine.arrival), destPhrase)
+                }
+            }
+            StopSheet(p, store, w, now, badges[p.group.id]?.tags ?: emptyList(), rides, vehicles, why, onClose = { picked = null; vehicles.value = emptyList() }, onGo = onGo)
+        }
         else Nearby.ordered(options).forEach { o ->
             val s = shown.first { it.group.id == o.id }
-            OptionRow(s, o, badges[o.id]?.tags ?: emptyList(), now) { picked = o.id }
+            OptionRow(s, o, badges[o.id]?.tags ?: emptyList(), now, behind(o), lead?.takeIf { it.first == o.id }?.let { NearbyCards.soonerWords(it.second, destPhrase) }) { picked = o.id }
         }
         Text("To $destName. Walks are the planner's from where you are; how sure: ${if (rides.isEmpty()) "by live times and the time of day" else "your own rides when there are enough, else by live times and the time of day"}.",
             color = DS.t.secondary, style = MaterialTheme.typography.labelSmall)
@@ -234,14 +257,23 @@ private data class MiniCard(val id: String, val p: GeoPoint, val badge: NearbyCa
                             val lines: List<Pair<String, Int>>, val leave: String, val arrive: String, val pill: String,
                             val onTime: String?, val estimate: String?, val ranked: Boolean,
                             /** (0.10.14, iOS 0.42.18) its bus is often full then (your "Was it full?" answers). */
-                            val oftenFull: Boolean = false) {
-    val tagged: Boolean get() = badge.tagged || oftenFull
+                            val oftenFull: Boolean = false,
+                            /** (0.10.21, iOS 0.42.26) its row's other lines ("+1"), and how much later than the fastest. */
+                            val more: Int = 0, val behind: String? = null) {
+    val tagged: Boolean get() = badge.tagged || oftenFull || behind != null
 }
 
 private fun rgb(c: Int) = Color(0xFF000000 or (c.toLong() and 0xFFFFFF))
 
 private fun tagColor(t: Nearby.Tag) = when (t) {
     Nearby.Tag.FASTEST -> rgb(NearbyCards.color(NearbyCards.Edge.FASTEST)); Nearby.Tag.SUREST -> rgb(NearbyCards.color(NearbyCards.Edge.SUREST)); Nearby.Tag.SLOWER -> Color(0xFF9AA1A8)
+}
+
+/** (0.10.21) "+84 min": later than the fastest. */
+@Composable
+private fun BehindChip(text: String) {
+    Text(text, color = DS.t.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = Modifier.background(DS.t.secondary.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 @Composable
@@ -252,7 +284,7 @@ private fun TagChip(t: Nearby.Tag) {
 }
 
 @Composable
-private fun OptionRow(s: Shown, o: Nearby.Option, tags: List<Nearby.Tag>, now: Double, onClick: () -> Unit) {
+private fun OptionRow(s: Shown, o: Nearby.Option, tags: List<Nearby.Tag>, now: Double, behind: String?, sooner: String?, onClick: () -> Unit) {
     val t = s.trips[s.best!!.index]
     // (iOS 0.42.15, design M4b) name and tags; "9 min walk · 305 · leaves 10:41"; the arrival big, "92% on time"
     Card(Modifier.clickable(onClick = onClick), padding = 12) {
@@ -262,6 +294,7 @@ private fun OptionRow(s: Shown, o: Nearby.Option, tags: List<Nearby.Tag>, now: D
                     Text(s.group.name, fontWeight = FontWeight.SemiBold, color = DS.t.text, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     tags.forEach { TagChip(it) }
+                    behind?.let { BehindChip(it) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(NearbyCards.walkWords(o.walk) + " ·", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
@@ -270,7 +303,8 @@ private fun OptionRow(s: Shown, o: Nearby.Option, tags: List<Nearby.Tag>, now: D
                     Text("· leaves ${Fmt.time(sh.time)}" + if (sh.late) " ${sh.word}" else "", color = if (sh.late) DS.t.warning else DS.t.secondary,
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                if (!o.ranked) Text("later" + (Nearby.dayWord(t.first.departure, now, ZONE)?.let { " · $it" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                if (!o.ranked && behind == null) Text("later" + (Nearby.dayWord(t.first.departure, now, ZONE)?.let { " · $it" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                sooner?.let { Text(it, color = DS.t.accent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(Fmt.time(t.end), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = if (o.ranked) DS.t.text else DS.t.secondary, maxLines = 1, softWrap = false)
@@ -285,13 +319,13 @@ private fun OptionRow(s: Shown, o: Nearby.Option, tags: List<Nearby.Tag>, now: D
 
 @Composable
 private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Double, tags: List<Nearby.Tag>, rides: List<nl.haltewekker.travel.RideRecord>,
-                      vehicles: androidx.compose.runtime.MutableState<List<Pair<GeoPoint, Int>>>, onClose: () -> Unit, onGo: (DoorTrip) -> Unit) {
+                      vehicles: androidx.compose.runtime.MutableState<List<Pair<GeoPoint, Int>>>, whyFastest: String?, onClose: () -> Unit, onGo: (DoorTrip) -> Unit) {
     var tab by remember(s.group.id) { mutableIntStateOf(0) }
     var info by remember(s.group.id) { mutableStateOf<NearbyStore.StopInfo?>(null) }
     var again by remember(s.group.id) { mutableIntStateOf(0) }
     var selected by remember(s.group.id) { mutableStateOf<String?>(null) }
     var why by remember(s.group.id) { mutableStateOf(false) }
-    val walk = s.trips.firstOrNull()?.first?.walkBefore ?: Nearby.plannedWalk(s.group.metres)
+    val walk = NearbyCards.stopWalk(s.trips.map { it.first.walkBefore }, Nearby.plannedWalk(s.group.metres))
     LaunchedEffect(s.group.id, again) {
         info = null
         info = try { store.stop(s.group, s.trips, w.leave + walk * 60.0) } catch (_: Exception) { NearbyStore.StopInfo(s.trips, emptyList(), true) }
@@ -338,7 +372,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Icon(Icons.Outlined.Info, contentDescription = if (why) "Hide where this comes from" else "Where this comes from", tint = DS.t.accent)
             }
-            if (why) Text(NearbyStore.explain(t, sure), color = DS.t.text, style = MaterialTheme.typography.bodySmall,
+            if (why) Text(listOfNotNull(whyFastest, NearbyStore.explain(t, sure)).joinToString("\n\n"), color = DS.t.text, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth().background(DS.t.secondary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(12.dp))
         }
         val i0 = info
@@ -357,10 +391,10 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
             else {
                 val surest = NearbyCards.surestBoth(normal.map { NearbyStore.sure(trips[it], rides, now).percent },
                     normal.indexOf(s.best?.index ?: -1).takeIf { it >= 0 } ?: 0)?.let { normal[it] }
-                Timelines(normal.map { trips[it] }, s.best?.index?.let { trips.getOrNull(it)?.id }, surest?.let { trips[it].id }, selected) { selected = it }
+                Timelines(normal.map { trips[it] }, walk, s.best?.index?.let { trips.getOrNull(it)?.id }, surest?.let { trips[it].id }, selected) { selected = it }
                 if (late.isNotEmpty()) {
                     Text(Nearby.laterTitle(trips[late.first()].end, now, ZONE), fontWeight = FontWeight.SemiBold, color = DS.t.text)
-                    Timelines(late.map { trips[it] }, null, null, selected) { selected = it }
+                    Timelines(late.map { trips[it] }, walk, null, null, selected) { selected = it }
                 }
             }
             if (tab == 0 && late.isNotEmpty()) {
@@ -382,7 +416,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
             }
             val go = (selected?.let { id -> trips.firstOrNull { it.id == id } }) ?: s.best?.let { trips.getOrNull(it.index) }
             if (go != null) {
-                val inMin = max(0, ((go.start - now) / 60).roundToInt())
+                val inMin = max(0, ((go.first.departure - walk * 60.0 - now) / 60).roundToInt())    // (0.10.21) the stop's one walk
                 BigButton("Go · leave in $inMin min") { onGo(go) }
                 go.first.from?.let { at -> WalkThere(WalkTarget(at, go.first.fromStop, go.first.platform, go.first.departure, walkWhat(go.first))) }
             }
@@ -422,36 +456,33 @@ private fun OnTheLine(trips: List<DoorTrip>, now: Double) {
     }
 }
 
-/** Whole trip: each departure a timeline on one shared axis (`TripTimeline`), gap minutes labelled, tap selects. */
+/** Whole trip (0.10.21, iOS 0.42.26): every leg of each departure in order across its row (`TripTimeline.compact`: a
+ *  long walk or wait drawn short with "≈", every ride wide enough for its get-on dot), the stop's one walk first
+ *  (`TripTimeline.fromStop`), the walk one dashed line, the minutes under the bar; tap selects. */
 @Composable
-private fun Timelines(trips: List<DoorTrip>, fastest: String?, surest: String?, selected: String?, onPick: (String) -> Unit) {
+private fun Timelines(trips: List<DoorTrip>, walk: Int, fastest: String?, surest: String?, selected: String?, onPick: (String) -> Unit) {
     if (trips.isEmpty()) return
-    val rows = trips.map { t -> TripTimeline.parts(t.start, t.rides.map { TripTimeline.Leg(it.line, it.isTrain, it.live, it.departure, it.arrival, it.fromStop, it.walkBefore) }, t.end) }
-    val axis = TripTimeline.axis(rows) ?: return
+    val rows = trips.map { t ->
+        val legs0 = t.rides.map { TripTimeline.Leg(it.line, it.isTrain, it.live, it.departure, it.arrival, it.fromStop, it.walkBefore) }
+        val fixed = TripTimeline.fromStop(legs0, walk, 0)
+        Triple(fixed?.first ?: t.start, fixed?.second ?: legs0, t)
+    }
     val changeNeeds = nl.haltewekker.travel.Habits.changeMinutes(nl.haltewekker.travel.HabitStore.book.value)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wDp = maxWidth.value.toDouble()
+        val wDp = maxWidth.value.toDouble() - 8
         val density = LocalDensity.current.density
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // the time axis
-            Box(Modifier.fillMaxWidth().height(16.dp)) {
-                axis.ticks(wDp).forEach { tk ->
-                    val x = axis.at(tk)
-                    Text(Fmt.time(tk), fontSize = 10.sp, color = DS.t.secondary,
-                        modifier = Modifier.padding(start = (max(0.0, x * wDp - if (x > 0.9) 30.0 else if (x > 0.05) 15.0 else 0.0)).dp))
-                }
-            }
-            trips.forEachIndexed { k, t ->
-                val placed = TripTimeline.place(rows[k], axis)
+            rows.forEach { (leave, legs, t) ->
+                val placed = TripTimeline.compact(TripTimeline.parts(leave, legs, t.end), wDp)
                 val gaps = TripTimeline.gapLabels(placed, wDp, changeNeeds)
                 val rideText = TripTimeline.rideLabels(placed, wDp).associate { it.index to it.text }
-                val ends = TripTimeline.ends(axis.at(t.start), axis.at(t.end), wDp)
                 // (iOS 0.42.15) green when it's the surest (also when it's the fastest too), gold when only the fastest
                 val border = when (t.id) { surest -> tagColor(Nearby.Tag.SUREST); fastest -> tagColor(Nearby.Tag.FASTEST); else -> if (t.id == selected) DS.t.accent else Color.Transparent }
                 Column(Modifier.fillMaxWidth().border(BorderStroke(2.dp, border), RoundedCornerShape(8.dp)).clickable { onPick(t.id) }.padding(4.dp)) {
-                    Box(Modifier.fillMaxWidth().height(14.dp)) {
-                        Text(Fmt.time(t.start), fontSize = 10.sp, color = DS.t.secondary, modifier = Modifier.padding(start = (ends.leave * wDp).dp))
-                        Text(Fmt.time(t.end), fontSize = 10.sp, color = DS.t.secondary, modifier = Modifier.padding(start = (ends.arrive * wDp).dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(Fmt.time(leave), fontSize = 10.sp, color = DS.t.text, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text(Fmt.time(t.end), fontSize = 10.sp, color = DS.t.text, fontWeight = FontWeight.SemiBold)
                     }
                     val textColor = DS.t.secondary
                     Box(Modifier.fillMaxWidth().height(22.dp)) {
@@ -460,14 +491,18 @@ private fun Timelines(trips: List<DoorTrip>, fastest: String?, surest: String?, 
                             placed.forEach { p ->
                                 val x0 = (p.x * size.width).toFloat(); val x1 = ((p.x + p.width) * size.width).toFloat()
                                 when (p.part.kind) {
-                                    TripTimeline.Kind.WALK -> drawLine(textColor, Offset(x0, cy), Offset(x1, cy), strokeWidth = 2 * density,
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * density, 3 * density)))
-                                    TripTimeline.Kind.WAIT -> drawLine(textColor.copy(alpha = 0.5f), Offset(x0, cy), Offset(x1, cy), strokeWidth = 1 * density)
+                                    TripTimeline.Kind.WALK -> drawLine(textColor, Offset(x0 + 2 * density, cy), Offset(max(x0 + 2 * density, x1 - 2 * density), cy),
+                                        strokeWidth = 2 * density, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * density, 4 * density)))
+                                    TripTimeline.Kind.WAIT -> drawLine(textColor.copy(alpha = 0.6f), Offset(x0, cy), Offset(x1, cy), strokeWidth = 2 * density)
                                     TripTimeline.Kind.RIDE -> {
                                         val kind = nl.haltewekker.data.VehicleKind.of("", p.part.line, p.part.train)
-                                        val c = Tokens.light.kind(kind).copy(alpha = if (p.part.live) 1f else 0.5f)
-                                        drawRoundRect(c, Offset(x0, cy - 9 * density), Size(max(2f, x1 - x0), 18 * density),
+                                        val solid = Tokens.light.kind(kind)
+                                        drawRoundRect(solid.copy(alpha = if (p.part.live) 1f else 0.5f), Offset(x0, cy - 7 * density), Size(max(2f, x1 - x0), 14 * density),
                                             androidx.compose.ui.geometry.CornerRadius(4 * density))
+                                        // get on here: a ringed dot in the line's colour
+                                        drawCircle(Color.White, 7 * density, Offset(x0 + 4 * density, cy))
+                                        drawCircle(solid, 5 * density, Offset(x0 + 4 * density, cy))
                                     }
                                 }
                             }
@@ -475,16 +510,19 @@ private fun Timelines(trips: List<DoorTrip>, fastest: String?, surest: String?, 
                         rideText.forEach { (i, txt) ->
                             val p = placed[i]
                             Text(txt, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = ((p.x + p.width / 2) * wDp - TripTimeline.textWidth(txt) / 2).coerceAtLeast(0.0).dp, top = 3.dp))
+                                modifier = Modifier.padding(start = ((p.x + p.width / 2) * wDp - TripTimeline.textWidth(txt) / 2 + 5).coerceAtLeast(0.0).dp, top = 3.dp))
                         }
                     }
-                    val inline = gaps.filter { !it.below }
-                    val below = gaps.filter { it.below }
-                    if (inline.isNotEmpty() || below.isNotEmpty()) Box(Modifier.fillMaxWidth().height(if (below.any { it.lane == 1 }) 28.dp else 14.dp)) {
-                        (inline + below).forEach { g ->
+                    // the minutes of each walk and wait under the bar (never on its dashes), "≈" when drawn short
+                    val inline = if (gaps.any { !it.below }) 1 else 0
+                    val lanes = inline + TripTimeline.lanes(gaps)
+                    if (gaps.isNotEmpty()) Box(Modifier.fillMaxWidth().height((14 * lanes).dp)) {
+                        gaps.forEach { g ->
                             val c = when (g.tone) { TripTimeline.Tone.RISKY -> Color(0xFFE86F5A); TripTimeline.Tone.TIGHT -> DS.t.warning; else -> DS.t.secondary }
-                            Text(g.text, fontSize = 10.sp, color = c, modifier = Modifier.padding(start = (g.x * wDp - TripTimeline.textWidth(g.text) / 2).coerceAtLeast(0.0).dp,
-                                top = (if (g.below && g.lane == 1) 14 else 0).dp))
+                            val brokenHere = placed.any { it.broken && it.part.kind != TripTimeline.Kind.RIDE && g.x >= it.x - 0.001 && g.x <= it.x + it.width + 0.001 }
+                            val text = if (brokenHere) "≈ ${g.text}" else g.text
+                            Text(text, fontSize = 10.sp, color = c, modifier = Modifier.padding(start = (g.x * wDp - TripTimeline.textWidth(text) / 2).coerceAtLeast(0.0).dp,
+                                top = (if (g.below) 14 * (g.lane + inline) else 0).dp))
                         }
                     }
                 }
@@ -571,7 +609,8 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     }
     fun ease(m: MapLibreMap, f: Nearby.Frame) {
         val b = LatLngBounds.from(f.lat + f.latDelta / 2, f.lon + f.lonDelta / 2, f.lat - f.latDelta / 2, f.lon - f.lonDelta / 2)
-        try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (24 * density).toInt()), 400) } catch (_: Exception) {}
+        // (0.10.21, iOS 0.42.26) with room for the cards by the dots at its edges
+        try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (36 * density).toInt(), (64 * density).toInt(), (36 * density).toInt(), (48 * density).toInt()), 400) } catch (_: Exception) {}
     }
     // (0.10.16) fitted when the rows change (not after you moved it by hand), once the map has its size: a frame set
     // before that was lost for good
@@ -632,17 +671,18 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                 return NearbyCards.Point(px.x / density.toDouble(), px.y / density.toDouble())
             }
             val wDp = maxWidth.value.toDouble(); val hDp = maxHeight.value.toDouble()
-            val bounds = NearbyCards.Rect(6.0, 6.0, max(0.0, wDp - 12), max(0.0, hDp - 12))
+            // (0.10.21, iOS 0.42.26) 12 in from the edges; off every walk line, the side away from you first
+            val bounds = NearbyCards.room(wDp, hDp, 0.0, hDp)
             val items = cards.map { NearbyCards.Item(it.id, screen(it.p), it.tagged) }
             val you = me?.let(::screen)
             // the map's credit (bottom right) and the room around it stay clear of the cards
             val credit = NearbyCards.Rect(wDp - ATTRIBUTION_MARGIN - ATTRIBUTION_SIZE, hDp - ATTRIBUTION_MARGIN - ATTRIBUTION_SIZE,
                 ATTRIBUTION_SIZE, ATTRIBUTION_SIZE)
-            val placed = NearbyCards.layout(items, bounds, you, greys.map { screen(it.second) }, avoid = listOf(credit))
+            val placed = NearbyCards.layout(items, bounds, you, greys.map { screen(it.second) }, avoid = listOf(credit), walks = true)
             val byId = cards.associateBy { it.id }
             ComposeCanvas(Modifier.fillMaxSize()) {
                 val d = density
-                if (you != null) for (i in items) {
+                if (you != null) for (i in items.distinctBy { "${it.at.x.roundToInt()},${it.at.y.roundToInt()}" }) {
                     val e = byId[i.id]?.edge ?: NearbyCards.Edge.PLAIN
                     val dx = i.at.x - you.x; val dy = i.at.y - you.y
                     val len = kotlin.math.sqrt(dx * dx + dy * dy)
@@ -659,7 +699,12 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                     val l = p.leader ?: continue
                     val i = items.firstOrNull { it.id == p.id } ?: continue
                     val e = byId[p.id]?.edge ?: NearbyCards.Edge.PLAIN
-                    drawLine(rgb(NearbyCards.color(e)), Offset((l.x * d).toFloat(), (l.y * d).toFloat()), Offset((i.at.x * d).toFloat(), (i.at.y * d).toFloat()), strokeWidth = 1.5f * d)
+                    // short, to the edge of its dot
+                    val lx = i.at.x - l.x; val ly = i.at.y - l.y
+                    val ll = kotlin.math.sqrt(lx * lx + ly * ly)
+                    if (ll <= NearbyCards.DOT_RADIUS + 1) continue
+                    val k = (ll - NearbyCards.DOT_RADIUS) / ll
+                    drawLine(rgb(NearbyCards.color(e)), Offset((l.x * d).toFloat(), (l.y * d).toFloat()), Offset(((l.x + lx * k) * d).toFloat(), ((l.y + ly * k) * d).toFloat()), strokeWidth = 1.5f * d)
                 }
             }
             for (p in placed) {
@@ -693,6 +738,7 @@ private fun MiniCardView(c: MiniCard) {
                 Text(line, color = Color.White, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.background(rgb(colour), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
+            if (c.more > 0) Text("+${c.more}", color = DS.t.secondary, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             Text(c.leave, color = DS.t.secondary, fontSize = fixedSp(10.5f), maxLines = 1, softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
@@ -706,6 +752,7 @@ private fun MiniCardView(c: MiniCard) {
             }
         }
         if (c.tagged) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            c.behind?.let { MiniTag(it.uppercase(), DS.t.secondary.copy(alpha = 0.25f)) }
             if (c.badge.fastest) MiniTag("FASTEST", tagColor(Nearby.Tag.FASTEST))
             if (c.badge.surest) MiniTag("SUREST", tagColor(Nearby.Tag.SUREST))
             // (0.10.14) OFTEN FULL; FULL when all three are on (the card's width holds)
@@ -726,6 +773,13 @@ private fun MiniPillView(c: MiniCard) {
     val shape = RoundedCornerShape(50)
     Box(Modifier.fillMaxSize().background(DS.t.surface, shape).border(NearbyCards.edgeWidth(c.edge).dp, rgb(NearbyCards.color(c.edge)), shape),
         contentAlignment = Alignment.Center) {
-        Text(c.pill, color = DS.t.text, fontSize = fixedSp(13f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        // (0.10.21) its line and arrival, "158 19:47"
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            c.lines.firstOrNull()?.let { (line, colour) ->
+                Text(line, color = Color.White, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.background(rgb(colour), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+            }
+            Text(c.pill, color = DS.t.text, fontSize = fixedSp(13f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
     }
 }
