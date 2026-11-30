@@ -93,3 +93,57 @@ object WalkFirst {
         return DoorTrip(listOf(f.copy(walkBefore = w, walkMetres = m)) + t.rides.drop(1), f.departure - w * 60.0, t.end) to line
     }
 }
+
+/**
+ * (iOS 0.42.8 `Transit.nsLive`, `NSLiveMerge`) At a station, NS's live board moves a way's first train to its live
+ * time by train number (every leg of that trip with it, `NearbyLive`), and a way whose changes it no longer makes
+ * (room ≥ the walk, ≥ 1 min) goes. Plain rules, the shared vectors `docs/ns-live-vectors.json` (`NSLiveMergeTest`).
+ */
+object NSLiveMerge {
+    data class Dep(val num: String, val planned: Double?, val actual: Double?)
+    data class Leg(val tripId: String, val num: String, val train: Boolean, val departure: Double, val scheduledDeparture: Double,
+                   val arrival: Double, val scheduledArrival: Double, val live: Boolean, val toStop: String, val walkBefore: Int)
+    data class Way(val start: Double, val end: Double, val legs: List<Leg>)
+
+    /** Each way as it is now (the same order), or null where it goes. */
+    fun apply(ways: List<Way>, board: List<Dep>, now: Double): List<Way?> {
+        val ups = ArrayList<nl.haltewekker.travel.NearbyLive.Update>()
+        for (w in ways) {
+            val f = w.legs.firstOrNull() ?: continue
+            if (!f.train || f.num.isEmpty()) continue
+            val d = board.firstOrNull { it.num == f.num } ?: continue
+            val p = d.planned ?: continue
+            val a = d.actual ?: continue
+            ups.add(nl.haltewekker.travel.NearbyLive.Update(f.tripId, a - p, live = true, asOf = now))
+        }
+        if (ups.isEmpty()) return ways
+        val byTrip = nl.haltewekker.travel.NearbyLive.merge(emptyMap(), ups)
+        return ways.map { w ->
+            val f = w.legs.firstOrNull() ?: return@map w
+            if (byTrip[f.tripId] == null) return@map w
+            val legs = w.legs.map { nl.haltewekker.travel.NearbyLive.Leg(it.tripId, it.departure, it.scheduledDeparture, it.arrival, it.scheduledArrival, it.live, it.toStop) }
+            val r = nl.haltewekker.travel.NearbyLive.trip(w.start, w.end, legs, byTrip, null)
+            val out = w.legs.zip(r.legs).map { (o, n) -> o.copy(departure = n.departure, arrival = n.arrival, live = n.live) }
+            if (!LiveKeep.connects(out.map { it.arrival }, out.map { it.departure }, out.map { it.walkBefore })) null
+            else Way(r.start, r.end, out)
+        }
+    }
+
+    /** The relay's `/ns/departures` answer: train number, planned and actual time (null: not one). */
+    fun parse(text: String?): List<Dep>? {
+        val o = try { kotlinx.serialization.json.Json.parseToJsonElement(text ?: return null) as? kotlinx.serialization.json.JsonObject } catch (_: Exception) { null } ?: return null
+        val deps = (o["payload"] as? kotlinx.serialization.json.JsonObject)?.get("departures") as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        fun kotlinx.serialization.json.JsonObject.s(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+        return deps.mapNotNull { e ->
+            val x = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            Dep((x["product"] as? kotlinx.serialization.json.JsonObject)?.s("number") ?: "", time(x.s("plannedDateTime")), time(x.s("actualDateTime")))
+        }
+    }
+
+    /** NS's "2026-11-30T14:38:00+0100" (or with a colon in the offset). */
+    fun time(s: String?): Double? {
+        if (s.isNullOrEmpty()) return null
+        return try { java.time.OffsetDateTime.parse(s, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")).toEpochSecond().toDouble() }
+        catch (_: Exception) { try { java.time.OffsetDateTime.parse(s).toEpochSecond().toDouble() } catch (_: Exception) { null } }
+    }
+}

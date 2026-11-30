@@ -123,7 +123,7 @@ class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAge
     companion object {
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false).build()
+                .retryOnConnectionFailure(false).eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener).build()
         }
     }
 }

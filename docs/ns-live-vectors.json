@@ -1,0 +1,63 @@
+{
+ "_about": "NS's live board merged into Fastest trip's ways at a station (iOS Transit.nsLive / PlanFix.swift NSLiveMerge, Android data/PlanFix.kt NSLiveMerge). Times are minutes after a fixed now; delays in minutes. A way whose first ride is a train found on the board by its number (with a planned and an actual time) moves to its live time, every leg of that trip with it; a way whose changes no longer connect (room at least the walk, at least 1 min) is dropped (kept: false). Synthetic numbers only.",
+ "cases": [
+  {
+   "name": "late train moved to its live time",
+   "board": [{"num": "3540", "planned": 10, "actual": 20}],
+   "ways": [{"start": 5, "end": 40, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 5}]}],
+   "out": [{"kept": true, "start": 15, "end": 50, "deps": [20], "arrs": [50], "live": [true]}]
+  },
+  {
+   "name": "no number on the board: as it was",
+   "board": [{"num": "1111", "planned": 10, "actual": 15}],
+   "ways": [{"start": 5, "end": 40, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 5}]}],
+   "out": [{"kept": true, "start": 5, "end": 40, "deps": [10], "arrs": [40], "live": [false]}]
+  },
+  {
+   "name": "a bus first: the board doesn't touch it",
+   "board": [{"num": "3540", "planned": 10, "actual": 20}],
+   "ways": [{"start": 5, "end": 40, "legs": [{"tripId": "t1", "num": "3540", "train": false, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 5}]}],
+   "out": [{"kept": true, "start": 5, "end": 40, "deps": [10], "arrs": [40], "live": [false]}]
+  },
+  {
+   "name": "late train misses the change: dropped",
+   "board": [{"num": "3540", "planned": 10, "actual": 25}],
+   "ways": [{"start": 5, "end": 60, "legs": [
+     {"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 30, "schedArr": 30, "live": false, "to": "Utrecht", "walk": 5},
+     {"tripId": "t2", "num": "800", "train": true, "dep": 36, "schedDep": 36, "arr": 60, "schedArr": 60, "live": false, "to": "Amsterdam", "walk": 3}]}],
+   "out": [{"kept": false}]
+  },
+  {
+   "name": "late train still makes the change",
+   "board": [{"num": "3540", "planned": 10, "actual": 12}],
+   "ways": [{"start": 5, "end": 60, "legs": [
+     {"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 30, "schedArr": 30, "live": false, "to": "Utrecht", "walk": 5},
+     {"tripId": "t2", "num": "800", "train": true, "dep": 36, "schedDep": 36, "arr": 60, "schedArr": 60, "live": false, "to": "Amsterdam", "walk": 3}]}],
+   "out": [{"kept": true, "start": 7, "end": 60, "deps": [12, 36], "arrs": [32, 60], "live": [true, false]}]
+  },
+  {
+   "name": "already live and late in the answer: the board's delay counts",
+   "board": [{"num": "3540", "planned": 10, "actual": 18}],
+   "ways": [{"start": 9, "end": 44, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 14, "schedDep": 10, "arr": 44, "schedArr": 40, "live": true, "to": "Eindhoven", "walk": 5}]}],
+   "out": [{"kept": true, "start": 13, "end": 48, "deps": [18], "arrs": [48], "live": [true]}]
+  },
+  {
+   "name": "board without an actual time: as it was",
+   "board": [{"num": "3540", "planned": 10, "actual": null}],
+   "ways": [{"start": 5, "end": 40, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 5}]}],
+   "out": [{"kept": true, "start": 5, "end": 40, "deps": [10], "arrs": [40], "live": [false]}]
+  },
+  {
+   "name": "two ways on the same train both move; an empty number never matches",
+   "board": [{"num": "3540", "planned": 10, "actual": 13}, {"num": "", "planned": 20, "actual": 30}],
+   "ways": [
+     {"start": 5, "end": 40, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 5}]},
+     {"start": 6, "end": 45, "legs": [{"tripId": "t1", "num": "3540", "train": true, "dep": 10, "schedDep": 10, "arr": 40, "schedArr": 40, "live": false, "to": "Eindhoven", "walk": 4}]},
+     {"start": 15, "end": 50, "legs": [{"tripId": "t9", "num": "", "train": true, "dep": 20, "schedDep": 20, "arr": 50, "schedArr": 50, "live": false, "to": "Tilburg", "walk": 5}]}],
+   "out": [
+     {"kept": true, "start": 8, "end": 43, "deps": [13], "arrs": [43], "live": [true]},
+     {"kept": true, "start": 9, "end": 48, "deps": [13], "arrs": [43], "live": [true]},
+     {"kept": true, "start": 15, "end": 50, "deps": [20], "arrs": [50], "live": [false]}]
+  }
+ ]
+}

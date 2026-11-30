@@ -107,7 +107,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 if (nl.haltewekker.ride.WaitStore.atVehicleSpeed.value && here != null) { delay(10_000); continue }
                 loading = true
                 val n = Iso.now()
-                val got = TransitParse.keepUseful(Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), n, 6)
+                // (iOS 0.42.8) at a station, NS's live board moves its trains to their live times first
+                val answer = Transit.nsLive(context, Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), here)
+                val got = TransitParse.keepUseful(answer, n, 6)
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
                 val kept = goTrip?.takeIf { g -> g.first.departure > n - 60 && got.none { it.id == g.id } }
@@ -130,6 +132,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         nl.haltewekker.ride.WaitStore.watch(context, nl.haltewekker.ride.WaitWatch.Request(d.name, d.planId, d.point,
             listOf(first) + live.filter { it.id != first.id }))
     }
+    // (iOS 0.42.18) trains' crowd forecast for "Often full" (NS; iRail in Belgium), asked once the ways are in
+    val crowdSeen by nl.haltewekker.travel.TrainCrowd.changed.collectAsState()
+    LaunchedEffect(trips) { if (trips.any { t -> t.rides.any { it.isTrain } }) try { nl.haltewekker.travel.TrainCrowd.load(context, trips) } catch (_: Exception) {} }
     // at bus speed the stops around you make no sense: the cards (iOS: the overview closes)
     LaunchedEffect(atVehicleSpeed) { if (atVehicleSpeed) showNearby = false }
     LaunchedEffect(q) {
@@ -177,7 +182,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     .mapNotNull { id -> trips.firstOrNull { it.id == id } }
                 val big = ordered.firstOrNull { it.id == selected } ?: ordered.firstOrNull()
                 ordered.forEach { t ->
-                    TripRow(t, now, selected = selected == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null)) {
+                    TripRow(t, now, selected = selected == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
                         selected = if (selected == t.id) null else t.id
                     }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
