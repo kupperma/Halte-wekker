@@ -303,6 +303,9 @@ struct NearbyOverview: View {
         let bounds: NearbyCards.Rect = cardBounds(width: width, height: height)
         let placed: [NearbyCards.Placed] = NearbyCards.layout(items, bounds: bounds, you: you, dots: others,
                                                                avoid: credits(width: width, height: height))
+        let _ = NSLog("PROBE nearby map · rows %d · fit %d · marks %d · items %d · you %@ · shown %d · size %.0fx%.0f · ways %d · moved %d",
+                      opts.count, fitMarkers.count, ms.count, items.count, you == nil ? "nil" : "ok",
+                      placed.filter { $0.kind != .hidden }.count, Double(width), Double(height), store.ways.count, moved)
         return ZStack(alignment: .topLeading) {
             NearbyCardLines(you: you, items: items, placed: placed, edges: edges(items))
                 .allowsHitTesting(false)

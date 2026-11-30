@@ -14,11 +14,11 @@ final class GoStore: ObservableObject {
     static let maxHours = 3.0
     weak var trip: TripManager?
 
-    @Published private(set) var isOpen = false
+    @Published var isOpen = false
     @Published private(set) var watching = false
     @Published private(set) var dest: Place = .home
-    @Published private(set) var best: DoorTrip?             // the one it's watching: the fastest you can still catch
-    @Published private(set) var others: [DoorTrip] = []
+    @Published var best: DoorTrip?             // the one it's watching: the fastest you can still catch
+    @Published var others: [DoorTrip] = []
     /// The ride you chose in Plan (0.20.2): shown and watched as your trip instead of the fastest, found again in each
     /// answer by its rides' trip ids; something faster is only a note. Nil: it picks the fastest, as before (also once
     /// your choice is gone: cancelled, left, or missing from the answers).
@@ -28,7 +28,7 @@ final class GoStore: ObservableObject {
     private var chosenByHand = false
     private var toldBeats: Set<String> = []                  // "Faster:" noted for these rides (once each)
     @Published private(set) var error: String?
-    @Published private(set) var updated: Date?
+    @Published var updated: Date?
     @Published private(set) var notes: [Note] = []           // what it told you, newest first
     @Published private(set) var arrived = false
     @Published private(set) var seen: Vehicle?               // looks like you're on this one (checking)
@@ -48,7 +48,7 @@ final class GoStore: ObservableObject {
     private var shownLook = 0                                // the look whose answer is on screen: an older one never replaces it
     private var firstOnly = false                            // what's on screen is a first answer, from before the rest was in
     private var seed: [DoorTrip] = []                        // the home screen's trips from here, to start with
-    @Published private(set) var here: CLLocation?
+    @Published var here: CLLocation?
     @Published private(set) var demo = false                 // pretend buses, to try it at home
     private var demoTask: Task<Void, Never>?
     private var look: Task<Void, Never>?                      // the "are you on board?" look, beside the planning

@@ -1,0 +1,62 @@
+name: Probe nearby map
+on:
+  push:
+    branches: ["claude/ios-markers-probe"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: xcodegen generate
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for runtime in sorted(data, reverse=True):
+              if 'iOS' not in runtime: continue
+              for d in data[runtime]:
+                  if d['name'].startswith('iPhone') and d.get('isAvailable', True):
+                      print(d['udid']); sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcodebuild -project Haltewekker.xcodeproj -scheme Haltewekker -configuration Debug -destination "id=$UDID" \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tee b.log | { grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true; }
+      - name: Run and screenshot
+        working-directory: ios
+        run: |
+          mkdir -p /tmp/shots
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl location "$UDID" set 51.5875,4.7790 || true
+          APP=$(ls -d build-sim/Build/Products/Debug-iphonesimulator/Haltewekker.app)
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant location-always nl.haltewekker.app || true
+          for mode in probeNearby probeAlone; do
+            xcrun simctl terminate "$UDID" nl.haltewekker.app || true
+            xcrun simctl launch --console-pty "$UDID" nl.haltewekker.app "-$mode" > /tmp/shots/$mode-console.txt 2>&1 &
+            for t in 3 8 15 30; do
+              sleep 5; [ $t -ge 15 ] && sleep 5; [ $t -ge 30 ] && sleep 10
+              xcrun simctl io "$UDID" screenshot /tmp/shots/$mode-$t.png || true
+            done
+            xcrun simctl terminate "$UDID" nl.haltewekker.app || true
+            sleep 2
+          done
+          ls -la /tmp/shots
+          grep -h "PROBE" /tmp/shots/*console.txt | tail -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: /tmp/shots

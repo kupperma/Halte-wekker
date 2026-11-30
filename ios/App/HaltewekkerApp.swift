@@ -33,7 +33,11 @@ struct HaltewekkerApp: App {
     }
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                if ProcessInfo.processInfo.arguments.contains("-probeNearby") { ProbeRoot(alone: false) }
+                else if ProcessInfo.processInfo.arguments.contains("-probeAlone") { ProbeRoot(alone: true) }
+                else { RootView() }
+            }
                 .modifier(AppActionsHandler())          // (0.37) Siri and Shortcuts: Fastest trip, Start my trip
                 .environmentObject(trip).environmentObject(live).environmentObject(trip.music)
                 .environmentObject(planner).environmentObject(near)
