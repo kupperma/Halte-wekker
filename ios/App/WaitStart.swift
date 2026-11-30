@@ -58,16 +58,9 @@ enum WaitStart {
         return .none
     }
 
-    /// The speed between two fixes: the GPS's own when it has one, else the distance over the time when that's more
-    /// than their accuracy (a jump indoors isn't a ride).
-    static func stepSpeed(_ a: Fix, _ b: Fix) -> Double {
-        let dt: TimeInterval = b.t.timeIntervalSince(a.t)
-        guard dt > 0 else { return 0 }
-        if b.speed.isFinite && b.speed >= 0 { return b.speed }
-        let d: Double = Geo.metres(a.p, b.p)
-        let acc: Double = max(a.accuracy, b.accuracy)
-        return d > acc ? d / dt : 0
-    }
+    /// The speed between two fixes (`VehicleSpeed.stepSpeed`, 0.42.21: the GPS's own, or the distance's when that says
+    /// more: a rough fix in a train says 0).
+    static func stepSpeed(_ a: Fix, _ b: Fix) -> Double { VehicleSpeed.stepSpeed(a, b) }
 
     private static func usable(_ fixes: [Fix], now: Date) -> [Fix] {
         let ok: [Fix] = fixes.filter { f in
@@ -92,6 +85,12 @@ enum WaitStart {
             }
         } else if let only = list.last, only.speed.isFinite, only.speed >= 0 {
             last = only.speed
+        }
+        // (0.42.21) a long stretch of rough or far-apart fixes at train speed counts too (`VehicleSpeed.stretch`)
+        let long = VehicleSpeed.stretch(fixes, now: now, window: window)
+        if long.seconds > seconds {
+            seconds = long.seconds
+            last = max(last, long.speed)
         }
         return Moving(seconds: seconds, speed: last)
     }
@@ -138,6 +137,7 @@ enum WaitStart {
         var reaches: Bool? = nil            // takes you on (nil: its stops not known)
         var planned: Bool = false           // the ride it watched for you
         var plannedLine: Bool = false       // a ride of that line (another departure of it)
+        var toward: Bool? = nil             // (0.42.21) heads your way (`VehicleSpeed.heading`; nil: not known)
 
         var byGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsFresh } ?? false }
     }
@@ -200,6 +200,14 @@ enum WaitStart {
             if n >= need { return done(.start(p.id), all, progress: n) }
             return done(.hold("seen \(n) of \(need) looks"), all, progress: n)
         }
+        // (0.42.21) none takes you on to your stops: one that heads your way (an earlier train to the change, another
+        // line) is still the one you're on; the ride plans on from it
+        if let h = VehicleSpeed.anyHeading(near) {
+            let n: Int = looks[h.id] ?? 0
+            let need: Int = needed(h, rules: r)
+            if n >= need { return done(.start(h.id), all, progress: n) }
+            return done(.hold("seen \(n) of \(need) looks (your way)"), all, progress: n)
+        }
         if near.contains(where: { $0.reaches == nil }) { return done(.hold("its stops not known yet"), all) }
         // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it)
         let sure: Bool = top.byGPS && (top.gpsFor ?? 0) >= WrongBus.gpsFor
@@ -235,7 +243,7 @@ enum WaitStart {
         let goes: String
         switch c.reaches {
         case .some(true): goes = "fits"
-        case .some(false): goes = "elsewhere"
+        case .some(false): goes = c.toward == true ? "your way" : "elsewhere"
         case .none: goes = "stops ?"
         }
         return "\(c.label) \(how) \(goes)"

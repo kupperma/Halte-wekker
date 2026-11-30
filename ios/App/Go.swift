@@ -167,7 +167,7 @@ final class GoStore: ObservableObject {
     private var extrasKept: [DoorTrip] = []    // the extras of the last look in front (behind the screen: no new ones)
     // 0.42.4: getting on wherever you get on (`WaitStart`)
     private var waitState = WaitStart.State()      // the looks so far at what moves with you
-    private var reachKnown: [String: (goes: Bool, at: Date)] = [:]   // a trip takes you on (from where you were then)
+    private var reachKnown: [String: (goes: Bool, toward: Bool, at: Date)] = [:]   // a trip takes you on (from where you were then)
     private var lastWatched: DoorTrip?                 // the last live trip it watched (kept while the screen says "moving")
     private var fastSince: Date?                   // at bus speed since (for the pace of the looks)
     private var trainsWatched: String?             // the way whose trains are watched for a platform change
@@ -328,7 +328,7 @@ final class GoStore: ObservableObject {
         // (0.42.4: or half a minute at bus speed, a stop on the way included: a bus through town rarely does 8 m/s, and
         // the screen went on planning a walk back to the stop it had passed, with you on the bus)
         let byWait: Bool = trip.map { t in
-            WaitStart.movingRule(WaitStart.moving(t.recentFixes, now: Date()), motion: WaitStart.hint(Motion.shared.now())) == nil
+            WaitStart.movingRule(WaitStart.moving(t.speedFixes, now: Date()), motion: WaitStart.hint(Motion.shared.now())) == nil
         } ?? false
         if (LiveStore.movingFix(loc) && loc.speed >= 8) || byTrack || byWait, loc.timestamp.timeIntervalSinceNow > -30, trip?.phase == .idle, !demo {
             lookAgain()
@@ -971,12 +971,16 @@ final class GoStore: ObservableObject {
         guard watching, trip.phase == .idle else { return nil }
         let now = Date()
         let fixes: [Fix] = trip.recentFixes
-        let moving: WaitStart.Moving = WaitStart.moving(fixes, now: now)
+        // (0.42.21) the speed by every fix, rough ones too (`VehicleSpeed`): a rough fix in a train says 0
+        let moving: WaitStart.Moving = WaitStart.moving(trip.speedFixes, now: now)
         let hint: WaitStart.Hint = WaitStart.hint(Motion.shared.now())
         let fast: Bool = WaitStart.movingRule(moving, motion: hint) == nil
         if fast != atVehicleSpeed { atVehicleSpeed = fast }
         if fast { if fastSince == nil { fastSince = now } } else if moving.seconds <= 0 { fastSince = nil }
-        let cands: [WaitStart.Candidate] = await candidates(ranked, planned: planned, close: R.close, now: now)
+        let stretch = VehicleSpeed.stretch(trip.speedFixes, now: now, window: WaitStart.window)
+        let kind: VehicleSpeed.Kind = VehicleSpeed.kind(speed: moving.speed, stretchSpeed: stretch.speed)
+        let fitting: [Match] = ranked.filter { VehicleSpeed.fits(kind, isTrain: $0.vehicle.isTrain) }
+        let cands: [WaitStart.Candidate] = await candidates(fitting, planned: planned, close: R.close, now: now)
         guard watching, trip.phase == .idle else { return nil }
         let rules = WaitStart.Rules(oneLook: R.oneLookWatched, close: R.close)
         let out: WaitStart.Outcome = WaitStart.step(waitState, moving: moving, motion: hint, candidates: cands, rules: rules)
@@ -988,7 +992,8 @@ final class GoStore: ObservableObject {
             guard let m = ranked.first(where: { $0.vehicle.tripId == id }) else { return nil }
             // the others that fit about as well: the ride keeps them in the running until there's real distance between them
             let close: [Vehicle] = ranked.filter { $0.vehicle.tripId != id && $0.cost < m.cost + R.close }.map(\.vehicle)
-            guard let why = await startOn(m.vehicle, couldBe: close, watched: watched, fixes: fixes) else { return nil }
+            let how: String = VehicleSpeed.how(moving, kind: kind)
+            guard let why = await startOn(m.vehicle, couldBe: close, watched: watched, fixes: fixes, how: how) else { return nil }
             FieldLog.shared.add(.match, "wait · \(TripManager.logLabel(m.vehicle)) · not started: \(why)")
             if watching { seen = m.vehicle }
             return "\(id)|\(out.progress)"
@@ -1021,7 +1026,11 @@ final class GoStore: ObservableObject {
                 c.planned = p.tripId == v.tripId
                 c.plannedLine = p.isTrain == v.isTrain && WaitStart.sameLine(p.line, v.line)
             }
-            if m.cost <= top.cost + close { c.reaches = await takesYouOn(v.tripId) }
+            if m.cost <= top.cost + close {
+                let r = await takesYouOn(v.tripId)
+                c.reaches = r?.goes
+                c.toward = r?.toward
+            }
             out.append(c)
         }
         return out
@@ -1029,15 +1038,17 @@ final class GoStore: ObservableObject {
 
     /// The trip takes you on from here (`WaitStart.reaches`): to the stop the watched ride gets you to, where a later
     /// ride of a way on screen leaves, or the destination. Kept 2 minutes per trip; nil: its stops couldn't be had.
-    private func takesYouOn(_ tripId: String) async -> Bool? {
-        if let k = reachKnown[tripId], Date().timeIntervalSince(k.at) < 120 { return k.goes }
+    private func takesYouOn(_ tripId: String) async -> (goes: Bool, toward: Bool)? {
+        if let k = reachKnown[tripId], Date().timeIntervalSince(k.at) < 120 { return (k.goes, k.toward) }
         let stops: [TripStop] = await Transit.$urgent.withValue(true) { await Transit.tripStops(tripId) }
         guard !stops.isEmpty else { return nil }
         let list: [WaitStart.Stop] = stops.map { WaitStart.Stop(name: $0.name, point: GeoPoint($0.coordinate), time: $0.arrival) }
         let here: GeoPoint? = trip?.lastFix.map { GeoPoint($0.coordinate) }
         let goes: Bool = WaitStart.reaches(list, here: here, targets: reachTargets(), now: Date())
-        reachKnown[tripId] = (goes: goes, at: Date())
-        return goes
+        // (0.42.21) or heads your way, nearer the destination (`VehicleSpeed.heading`)
+        let toward: Bool = here.map { VehicleSpeed.heading(list, here: $0, goal: GeoPoint(dest.coordinate), now: Date()) } ?? false
+        reachKnown[tripId] = (goes: goes, toward: toward, at: Date())
+        return (goes, toward)
     }
 
     /// Where a ride may take you on to: the destination, and of each way on screen (or the one it watched) the stop its
@@ -1046,6 +1057,8 @@ final class GoStore: ObservableObject {
         var out: [GeoPoint] = [GeoPoint(dest.coordinate)]
         let ways: [DoorTrip] = [best ?? lastWatched].compactMap { $0 } + others
         for t in ways {
+            // (0.42.21) where its first ride leaves too: a train to the station you'd walk to (Den Bosch to Boxtel)
+            if let a = t.first.fromLat, let o = t.first.fromLon { out.append(GeoPoint(lat: a, lon: o)) }
             if let a = t.first.toLat, let o = t.first.toLon { out.append(GeoPoint(lat: a, lon: o)) }
             for r in t.rides.dropFirst() {
                 if let a = r.fromLat, let o = r.fromLon { out.append(GeoPoint(lat: a, lon: o)) }
@@ -1057,7 +1070,7 @@ final class GoStore: ObservableObject {
     /// Start the trip on `v` (0.42.4): the way on screen that rides it (the one it watches, or another it found), else the
     /// ways on from it, planned now from its next stop (an earlier bus: maybe an earlier train). The leg starts where you
     /// got on (`boardedFrom`). Nil: started; else why not.
-    private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix]) async -> String? {
+    private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix], how: String = "Go board") async -> String? {
         guard let trip, let loc = trip.lastFix else { return "no fix" }
         let d = dest
         let live: Bool = asOf == nil
@@ -1081,7 +1094,7 @@ final class GoStore: ObservableObject {
         guard let t = way else { return "no way" }
         let boarded: DoorTrip = await boardedFrom(t, vehicle: v, fixes: fixes)
         guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
-        return board(boarded, v, alternatives: alternatives, couldBe: couldBe) ? nil : "its stop is where you are"
+        return board(boarded, v, alternatives: alternatives, couldBe: couldBe, how: how) ? nil : "its stop is where you are"
     }
 
     /// The way `t` on `v`, got on where you got on (0.42.4, `WaitStart.repoint`): its first ride from the stop of its
@@ -1140,9 +1153,10 @@ final class GoStore: ObservableObject {
     /// `couldBe`: other buses that fit about as well; the ride decides between them once they're clearly apart.
     /// Not when its first stop is where you are already (a bus standing at the bus station you're at): it would ring and
     /// say "You're at …" at once. False then.
-    @discardableResult private func board(_ t: DoorTrip, _ v: Vehicle, alternatives: [DoorTrip] = [], couldBe: [Vehicle] = []) -> Bool {
+    @discardableResult private func board(_ t: DoorTrip, _ v: Vehicle, alternatives: [DoorTrip] = [], couldBe: [Vehicle] = [],
+                                          how: String = "Go board") -> Bool {
         guard let r = RoutePlan.from(t), let trip, !trip.refusesAtItsStop(r, what: "Go board onto", vehicle: v) else { return false }
-        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: "Go board")
+        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how)
         close()
         let c = UNMutableNotificationContent()
         c.title = "You’re on the \(v.title)"

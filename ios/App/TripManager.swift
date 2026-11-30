@@ -351,6 +351,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return samples.filter { $0.timestamp > since && $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 150 }.map { Fix($0) }
     }
 
+    /// (0.42.21) Every fix of the last 4 minutes, rough ones too, for the speed you move at (`VehicleSpeed`): in a train
+    /// a rough fix is often worse than 150 m and says speed 0, but two of them far apart still say how fast you went.
+    var speedFixes: [Fix] {
+        samples.filter { $0.horizontalAccuracy >= 0 }.map { Fix($0) }
+    }
+
     /// Moving like a bus or train in the last three minutes (by the GPS's speed, or between two fixes): standing at a
     /// stop on board still counts.
     /// (Indoors the GPS can jump a hundred metres between two fixes and still say it's within 40: one jump isn't a bus.
@@ -1202,7 +1208,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func goCoarseNow() -> Bool {
         guard going, phase == .idle, !demo, let b = GoStore.shared.best else { return false }
         let fixes = samples.map { Fix($0) }
-        return GoGPS.coarse(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: Date()))
+        // (0.42.21) maybe on a bus or train (a fix's own speed, or rough fixes far apart): the best GPS at once, so the
+        // next half minute decides. Rough GPS in a train said "standing" and kept itself rough for as long as you had
+        // long to go (30 November, on a train past Kleinder-Liempde with the walk to Boxtel on screen).
+        let now = Date()
+        if VehicleSpeed.suspect(fixes, now: now) {
+            rideLog("gps · bus or train speed suspected: the best GPS", once: "goSuspect", every: 300)
+            return false
+        }
+        return GoGPS.coarse(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: now))
     }
 
     /// Fastest trip looked again: its GPS as it should be now (the time to leave comes nearer without a new fix).
