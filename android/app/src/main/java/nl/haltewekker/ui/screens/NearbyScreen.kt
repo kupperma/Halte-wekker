@@ -62,6 +62,7 @@ import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.live.LiveFeeds
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.travel.Nearby
+import nl.haltewekker.travel.NearbyMapFit
 import nl.haltewekker.travel.NearbyCards
 import nl.haltewekker.travel.NearbyLive
 import nl.haltewekker.travel.NearbyStore
@@ -183,18 +184,36 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, onTrip: (
         // (0.10.11, iOS 0.42.15) each stop with a way a small dot (gold, green, grey) and a mini card by it, most
         // important first (`NearbyCards.layout` places them, never on top of anything)
         val tk = DS.t  // (0.10.12) the line colours of the current theme, not always the light one
-        val cards = Nearby.ordered(options).map { o ->
+        // (0.10.16, iOS 0.42.20) every row has its marker: its stop's place, else found by its id or name
+        val markers = NearbyMapFit.markers(Nearby.ordered(options).map { o ->
+            val g = shown.firstOrNull { it.group.id == o.id }?.group
+            NearbyMapFit.Row(o.id, g?.name ?: "", g?.lat, g?.lon)
+        }) { id, name ->
+            val k = Nearby.key(name)
+            shown.firstNotNullOfOrNull { x ->
+                val g = x.group
+                if (g.id == id || id in g.ids || (k.isNotEmpty() && Nearby.key(g.name) == k)) NearbyMapFit.valid(g.lat, g.lon) else null
+            } ?: shown.firstOrNull { it.group.id == id }?.let { x -> x.best?.let { b -> x.trips[b.index].first.let { f -> NearbyMapFit.valid(f.fromLat, f.fromLon) } } }
+        }
+        val placeOf = markers.associate { it.id to it.point }
+        val cards = Nearby.ordered(options).mapNotNull { o ->
+            val at = placeOf[o.id] ?: return@mapNotNull null
             val s = shown.first { it.group.id == o.id }
             val t = s.trips[s.best!!.index]
             val b = badges[o.id] ?: NearbyCards.Badge()
             val day = Nearby.dayWord(o.arrival, now, ZONE)
-            MiniCard(o.id, s.group.point, b, NearbyCards.edge(b), t.rides.distinctBy { it.line }.take(2).map { it.line to tk.kind(it.kind).toArgb() },
+            MiniCard(o.id, at, b, NearbyCards.edge(b), t.rides.distinctBy { it.line }.take(2).map { it.line to tk.kind(it.kind).toArgb() },
                 NearbyCards.leaveWords(Fmt.time(o.departure), o.walk), (day?.let { "$it " } ?: "") + Fmt.time(o.arrival), Fmt.time(o.arrival),
                 o.sure?.let(NearbyCards::onTimeWords), o.sure?.let(NearbyCards::estimateWord), o.ranked,
                 oftenFull = nl.haltewekker.travel.BusyStore.level(context, t) == nl.haltewekker.travel.BusyBus.Level.FULL)
         }
-        val frame = me?.let { y -> Nearby.frame(y, shown.filter { it.option?.ranked == true }.map { it.group.point }) }
-        NearbyMap(Modifier.fillMaxWidth().height(320.dp), me, cards, greys.map { it.group.id to it.group.point }, vehicles.value, frame,
+        // (0.10.16, iOS 0.42.20) the frame: you and every row ("later" ones too; 0.10.15 only the ranked ones)
+        val others = shown.mapNotNull { NearbyMapFit.valid(it.group.lat, it.group.lon) }
+        val frame = NearbyMapFit.frame(me, markers, others, Nearby.SEARCH_RADII[0])
+        val fitKey = if (markers.isEmpty()) "around:${others.size}" else NearbyMapFit.key(markers)
+        val fitPoints = (if (markers.isEmpty()) others else markers.map { it.point }) + listOfNotNull(me)
+        NearbyMap(Modifier.fillMaxWidth().height(320.dp), me, cards, greys.mapNotNull { g -> NearbyMapFit.valid(g.group.lat, g.group.lon)?.let { g.group.id to it } }, vehicles.value,
+            frame, fitKey, fitPoints,
             showCards = picked == null, onTap = { picked = it }, onZoom = { zoom = it })
         Nearby.statusLine(Nearby.Situation(located = me != null, stopsFailed = r?.stopsFailed == true, busy = busy || (r == null && me != null),
             options = ranked.size, planFailed = r?.planFailed == true, seed = seed.isNotEmpty(), cooling = nl.haltewekker.data.Transit.cooling), "1.6 km")
@@ -482,7 +501,7 @@ private fun Timelines(trips: List<DoorTrip>, fastest: String?, surest: String?, 
  */
 @Composable
 private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, greys: List<Pair<String, GeoPoint>>, vehicles: List<Pair<GeoPoint, Int>>,
-                      frame: Nearby.Frame?, showCards: Boolean, onTap: (String) -> Unit, onZoom: (Double) -> Unit) {
+                      frame: Nearby.Frame?, fitKey: String, fitPoints: List<GeoPoint>, showCards: Boolean, onTap: (String) -> Unit, onZoom: (Double) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val tap by rememberUpdatedState(onTap)
@@ -490,6 +509,11 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var moved by remember { mutableIntStateOf(0) }
+    // (0.10.16, iOS 0.42.20) what it was fitted to, whether you moved it by hand, how often it was fitted again
+    var fitted by remember { mutableStateOf<String?>(null) }
+    var byHand by remember { mutableStateOf(false) }
+    var heals by remember { mutableIntStateOf(0) }
+    var idle by remember { mutableIntStateOf(0) }
     val density = context.resources.displayMetrics.density
     val view = remember {
         MapLibre.getInstance(context)
@@ -519,7 +543,8 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                         PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(3f)))
                     style = s
                 }
-                m.addOnCameraIdleListener { zoomed(m.cameraPosition.zoom); moved++ }
+                m.addOnCameraIdleListener { zoomed(m.cameraPosition.zoom); moved++; idle++ }
+                m.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) byHand = true }
                 m.addOnCameraMoveListener { moved++ }
                 m.addOnMapClickListener { ll ->
                     val pt = m.projection.toScreenLocation(ll)
@@ -544,12 +569,37 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { view.onStart(); if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume() }
         onDispose { lifecycle.removeObserver(obs); view.onPause(); view.onStop(); view.onDestroy() }
     }
-    val fkey = frame?.let { "%.4f,%.4f,%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon, it.latDelta, it.lonDelta) }
-    LaunchedEffect(map, fkey) {
-        val m = map ?: return@LaunchedEffect
-        val f = frame ?: return@LaunchedEffect
+    fun ease(m: MapLibreMap, f: Nearby.Frame) {
         val b = LatLngBounds.from(f.lat + f.latDelta / 2, f.lon + f.lonDelta / 2, f.lat - f.latDelta / 2, f.lon - f.lonDelta / 2)
         try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, (24 * density).toInt()), 400) } catch (_: Exception) {}
+    }
+    // (0.10.16) fitted when the rows change (not after you moved it by hand), once the map has its size: a frame set
+    // before that was lost for good
+    var sheetWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(map, fitKey, showCards) {
+        val m = map ?: return@LaunchedEffect
+        val f = frame ?: return@LaunchedEffect
+        if (!showCards) { sheetWasOpen = true; return@LaunchedEffect }
+        var waited = 0
+        while ((view.width == 0 || view.height == 0) && waited < 40) { delay(50); waited++ }
+        val closed = sheetWasOpen                                     // (a stop's sheet closed: fitted as it was)
+        sheetWasOpen = false
+        if (!closed && !NearbyMapFit.shouldFit(fitted, fitKey, byHand)) return@LaunchedEffect
+        if (fitKey != fitted) heals = 0
+        fitted = fitKey
+        ease(m, f)
+    }
+    // …and again when it settled without you and every row (not moved by hand, a few times at most)
+    LaunchedEffect(idle) {
+        val m = map ?: return@LaunchedEffect
+        val f = frame ?: return@LaunchedEffect
+        if (!showCards || idle == 0) return@LaunchedEffect
+        val vb = try { m.projection.visibleRegion.latLngBounds } catch (_: Exception) { return@LaunchedEffect }
+        val c = vb.center
+        val seen = Nearby.Frame(c.latitude, c.longitude, vb.latitudeSpan, vb.longitudeSpan)
+        if (!NearbyMapFit.needsHeal(seen, fitPoints, byHand, heals)) return@LaunchedEffect
+        heals++
+        ease(m, f)
     }
     LaunchedEffect(style, cards) {
         val s = style ?: return@LaunchedEffect

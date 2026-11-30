@@ -1,0 +1,55 @@
+{
+  "about": "Fastest trip, zoomed out (iOS 0.42.20 NearbyMapFit, Android 0.10.16): every row has its marker, the map shows you and all of them. Checked by ios/Tests/NearbyMapFitTests.swift and android NearbyMapFitTest.kt.",
+  "you": [51.6160, 5.5440],
+  "markers": [
+    {
+      "name": "the screenshot: two rows, both with their place",
+      "rows": [
+        {"id": "veghel", "name": "Veghel", "lat": 51.6120, "lon": 5.5390},
+        {"id": "bolkenplein", "name": "Bolkenplein", "lat": 51.6168, "lon": 5.5452}
+      ],
+      "lookup": [],
+      "want": [
+        {"id": "veghel", "lat": 51.6120, "lon": 5.5390},
+        {"id": "bolkenplein", "lat": 51.6168, "lon": 5.5452}
+      ]
+    },
+    {
+      "name": "a row without a place is found by its id, then by its name; 0,0 is no place",
+      "rows": [
+        {"id": "veghel", "name": "Veghel", "lat": null, "lon": null},
+        {"id": "bolkenplein", "name": "Bolkenplein", "lat": 0, "lon": 0},
+        {"id": "nowhere", "name": "Nowhere", "lat": null, "lon": null}
+      ],
+      "lookup": [
+        {"key": "veghel", "lat": 51.6120, "lon": 5.5390},
+        {"key": "Bolkenplein", "lat": 51.6168, "lon": 5.5452}
+      ],
+      "want": [
+        {"id": "veghel", "lat": 51.6120, "lon": 5.5390},
+        {"id": "bolkenplein", "lat": 51.6168, "lon": 5.5452}
+      ]
+    },
+    {
+      "name": "a row twice is one marker",
+      "rows": [
+        {"id": "a", "name": "A", "lat": 51.61, "lon": 5.54},
+        {"id": "a", "name": "A", "lat": 51.62, "lon": 5.55}
+      ],
+      "lookup": [],
+      "want": [{"id": "a", "lat": 51.61, "lon": 5.54}]
+    }
+  ],
+  "shouldFit": [
+    {"name": "first results", "last": null, "key": "a@1,2", "byHand": false, "want": true},
+    {"name": "the same stops", "last": "a@1,2", "key": "a@1,2", "byHand": false, "want": false},
+    {"name": "a stop more", "last": "a@1,2", "key": "a@1,2;b@3,4", "byHand": false, "want": true},
+    {"name": "moved by hand", "last": "a@1,2", "key": "a@1,2;b@3,4", "byHand": true, "want": false}
+  ],
+  "heal": [
+    {"name": "the screenshot: zoomed in on you alone", "view": [51.6160, 5.5440, 0.0008, 0.0013], "byHand": false, "heals": 0, "want": true},
+    {"name": "fitted: shows you and both", "view": [51.6144, 5.5421, 0.0080, 0.0130], "byHand": false, "heals": 0, "want": false},
+    {"name": "moved by hand", "view": [51.6160, 5.5440, 0.0008, 0.0013], "byHand": true, "heals": 0, "want": false},
+    {"name": "tried enough", "view": [51.6160, 5.5440, 0.0008, 0.0013], "byHand": false, "heals": 3, "want": false}
+  ]
+}
