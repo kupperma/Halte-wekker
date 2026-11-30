@@ -1,0 +1,72 @@
+{
+  "_about": "iOS 0.42.19 / Android 0.10.15: the stop widget's sources (one stop, two stops, near me), the nearest stops from /v1/map/stops, which stops to show, the merge of two boards, and the search that also finds places and addresses (WidgetSourceCore on both). Departure times are minutes after now = 1800000000; distances in metres (within 3 m).",
+  "slots": [
+    {"name": "one stop", "source": "one", "first": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "second": null, "expect": ["stop:s1"]},
+    {"name": "one stop, only the second set", "source": "one", "first": null, "second": {"id": "s2", "name": "Uden, Centrum", "lat": 51.66, "lon": 5.62}, "expect": ["stop:s2"]},
+    {"name": "one place: the stops around it", "source": "one", "first": {"id": "geo:a:51.600000,5.500000", "name": "Hoofdstraat 1", "lat": 51.6, "lon": 5.5}, "second": null, "expect": ["around:geo:a:51.600000,5.500000"]},
+    {"name": "two stops", "source": "two", "first": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "second": {"id": "s2", "name": "Uden, Centrum", "lat": 51.66, "lon": 5.62}, "expect": ["stop:s1", "stop:s2"]},
+    {"name": "two stops, the same one twice", "source": "two", "first": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "second": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "expect": ["stop:s1"]},
+    {"name": "two stops, only the second set", "source": "two", "first": null, "second": {"id": "s2", "name": "Uden, Centrum", "lat": 51.66, "lon": 5.62}, "expect": ["stop:s2"]},
+    {"name": "two: a stop and a place", "source": "two", "first": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "second": {"id": "geo:p:51.620000,5.540000", "name": "Jumbo Veghel", "lat": 51.62, "lon": 5.54}, "expect": ["stop:s1", "around:geo:p:51.620000,5.540000"]},
+    {"name": "near me", "source": "nearMe", "first": {"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544}, "second": null, "expect": ["here"]},
+    {"name": "nothing picked", "source": "one", "first": null, "second": null, "expect": []}
+  ],
+  "nearest": {
+    "here": {"lat": 51.617, "lon": 5.544},
+    "maxMetres": 1500, "count": 6,
+    "stops": [
+      {"stopId": "a1", "name": "Veghel, Busstation", "parentId": "P1", "lat": 51.618, "lon": 5.544, "modes": ["BUS"]},
+      {"stopId": "a2", "name": "Veghel, Busstation", "parentId": "P1", "lat": 51.6181, "lon": 5.544, "modes": ["BUS"]},
+      {"stopId": "b1", "name": "Veghel, Bolkenplein", "lat": 51.62, "lon": 5.544, "modes": ["BUS"]},
+      {"stopId": "b2", "name": "Veghel, Bolkenplein", "lat": 51.6201, "lon": 5.544, "modes": ["BUS"]},
+      {"stopId": "c1", "name": "Uden, Centrum", "lat": 51.64, "lon": 5.544, "modes": ["BUS"]},
+      {"stopId": "d1", "name": "Veghel, Markt", "lat": 51.617, "lon": 5.548, "modes": ["BUS"]}
+    ],
+    "expect": [{"id": "P1", "metres": 111}, {"id": "d1", "metres": 277}, {"id": "b1", "metres": 334}]
+  },
+  "pick": [
+    {"name": "the nearest ones with departures", "candidates": ["x", "y", "z"], "boards": {"x": [], "y": [{"at": 5}], "z": [{"at": 7}]}, "want": 2, "expect": ["y", "z"]},
+    {"name": "only cancelled ones: skipped", "candidates": ["x", "y"], "boards": {"x": [{"at": 5, "cancelled": true}], "y": [{"at": 8}]}, "want": 1, "expect": ["y"]},
+    {"name": "gone already: skipped", "candidates": ["x", "y"], "boards": {"x": [{"at": -5}], "y": [{"at": 3}]}, "want": 1, "expect": ["y"]},
+    {"name": "no answer for a stop: skipped", "candidates": ["x", "y"], "boards": {"y": [{"at": 3}]}, "want": 2, "expect": ["y"]},
+    {"name": "nothing leaves anywhere: the nearest", "candidates": ["x", "y"], "boards": {"x": [], "y": []}, "want": 2, "expect": ["x"]},
+    {"name": "no stops around", "candidates": [], "boards": {}, "want": 2, "expect": []}
+  ],
+  "merge": [
+    {"name": "soonest first, from both", "a": [2, 10, 20], "b": [5, 6, 30], "count": 4, "expect": ["a:2", "b:5", "b:6", "a:10"]},
+    {"name": "each stop keeps a row", "a": [1, 2, 3, 4], "b": [30], "count": 3, "expect": ["a:1", "a:2", "b:30"]},
+    {"name": "one stop with nothing", "a": [1, 2, 3], "b": [], "count": 2, "expect": ["a:1", "a:2"]},
+    {"name": "gone ones left out", "a": [-5, 4], "b": [6], "count": 2, "expect": ["a:4", "b:6"]},
+    {"name": "one row: the soonest", "a": [9], "b": [3], "count": 1, "expect": ["b:3"]}
+  ],
+  "split": [
+    {"total": 4, "a": 5, "b": 5, "expect": [2, 2]},
+    {"total": 4, "a": 1, "b": 5, "expect": [1, 3]},
+    {"total": 4, "a": 5, "b": 0, "expect": [4, 0]},
+    {"total": 3, "a": 5, "b": 5, "expect": [2, 1]},
+    {"total": 4, "a": 0, "b": 0, "expect": [0, 0]},
+    {"total": 2, "a": 1, "b": 1, "expect": [1, 1]}
+  ],
+  "hits": [
+    {"name": "stops first, then places and addresses, without doubles",
+     "stops": [{"id": "s1", "name": "Veghel, Busstation", "lat": 51.618, "lon": 5.544, "kind": "stop"}],
+     "places": [{"name": "Jumbo Veghel", "lat": 51.62, "lon": 5.54, "kind": "place"},
+                {"name": "Jumbo Veghel", "lat": 51.6202, "lon": 5.5401, "kind": "place"},
+                {"name": "Veghel, Busstation", "lat": 51.6181, "lon": 5.5441, "kind": "place"},
+                {"name": "Hoofdstraat 1", "lat": 51.63, "lon": 5.55, "kind": "address"}],
+     "maxStops": 8, "maxPlaces": 5,
+     "expect": ["s1", "geo:p:51.620000,5.540000", "geo:a:51.630000,5.550000"]},
+    {"name": "at most so many places",
+     "stops": [],
+     "places": [{"name": "BUas", "lat": 51.58, "lon": 4.79, "kind": "place"},
+                {"name": "BUas Kloosterlaan", "lat": 51.59, "lon": 4.80, "kind": "place"},
+                {"name": "BUas Mgr. Hopmansstraat", "lat": 51.60, "lon": 4.81, "kind": "place"}],
+     "maxStops": 8, "maxPlaces": 2,
+     "expect": ["geo:p:51.580000,4.790000", "geo:p:51.590000,4.800000"]}
+  ],
+  "planPlace": [
+    {"id": "geo:a:51.630000,5.550000", "expect": "51.630000,5.550000", "place": true},
+    {"id": "geo:p:51.620000,5.540000", "expect": "51.620000,5.540000", "place": true},
+    {"id": "nl:8400000", "expect": "nl:8400000", "place": false}
+  ]
+}

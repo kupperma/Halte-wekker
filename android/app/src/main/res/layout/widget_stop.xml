@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- (0.10.15) Next departures: one stop (four rows), or two stops (two rows each, the second under title2). The line in
+     an outlined pill (widget_pill); each line one line, cut at the end: nothing overlaps. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -26,16 +28,24 @@
         android:id="@+id/row0"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingTop="4dp"
         android:visibility="gone">
         <TextView
             android:id="@+id/line0"
-            android:layout_width="56dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill"
+            android:gravity="center"
             android:maxLines="1"
+            android:minWidth="40dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
             android:textColor="@color/widget_text"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/head0"
@@ -44,12 +54,15 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
             android:textColor="@color/widget_secondary"
             android:textSize="14sp" />
         <TextView
             android:id="@+id/time0"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="@color/widget_text"
             android:textSize="14sp" />
@@ -58,16 +71,24 @@
         android:id="@+id/row1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingTop="4dp"
         android:visibility="gone">
         <TextView
             android:id="@+id/line1"
-            android:layout_width="56dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill"
+            android:gravity="center"
             android:maxLines="1"
+            android:minWidth="40dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
             android:textColor="@color/widget_text"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/head1"
@@ -76,30 +97,52 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
             android:textColor="@color/widget_secondary"
             android:textSize="14sp" />
         <TextView
             android:id="@+id/time1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="@color/widget_text"
             android:textSize="14sp" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/title2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingTop="6dp"
+        android:textColor="@color/widget_text"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
     <LinearLayout
         android:id="@+id/row2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingTop="4dp"
         android:visibility="gone">
         <TextView
             android:id="@+id/line2"
-            android:layout_width="56dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill"
+            android:gravity="center"
             android:maxLines="1"
+            android:minWidth="40dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
             android:textColor="@color/widget_text"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/head2"
@@ -108,12 +151,15 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
             android:textColor="@color/widget_secondary"
             android:textSize="14sp" />
         <TextView
             android:id="@+id/time2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="@color/widget_text"
             android:textSize="14sp" />
@@ -122,16 +168,24 @@
         android:id="@+id/row3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingTop="4dp"
         android:visibility="gone">
         <TextView
             android:id="@+id/line3"
-            android:layout_width="56dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill"
+            android:gravity="center"
             android:maxLines="1"
+            android:minWidth="40dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
             android:textColor="@color/widget_text"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/head3"
@@ -140,12 +194,15 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
             android:textColor="@color/widget_secondary"
             android:textSize="14sp" />
         <TextView
             android:id="@+id/time3"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="@color/widget_text"
             android:textSize="14sp" />

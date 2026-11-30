@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
         (application as App).launch { SchoolAlarm.refresh(this) }
         // A3: the app to the front checks the relay (at most every 20 s)
         nl.haltewekker.friends.FriendStore.sync(nl.haltewekker.friends.FriendStore.Why.AUTO)
+        // (0.10.15) the Next departures widgets on Near me: where you are is known best with the app in front
+        nl.haltewekker.widget.StopWidget.nearMeRefresh(this)
     }
 }
 

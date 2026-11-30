@@ -8,21 +8,28 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.Manifest
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -43,6 +50,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import nl.haltewekker.App
 import nl.haltewekker.R
 import nl.haltewekker.data.Net
+import nl.haltewekker.data.Transit
 import nl.haltewekker.friends.FriendJson
 import nl.haltewekker.ui.Card
 import nl.haltewekker.ui.theme.DS
@@ -58,6 +66,9 @@ import java.util.Locale
  * just after each departure leaves without asking again, and asks again every 12 minutes (sooner when the list runs
  * short, at least 5 min apart; 30 min with nothing leaving), by an inexact AlarmManager broadcast to itself: no
  * WorkManager, no Play services, nothing while no widget is placed. Tap: the app on that stop.
+ * (0.10.15, iOS 0.42.19) one stop, two stops (two sections), or Near me (the nearest stops with something leaving where
+ * you are; without a fix the last ones found); a stop can be an address or a place too, then the nearest stop around
+ * it (`WidgetSourceCore`). The line is in an outlined pill, readable on any wallpaper and in any theme.
  */
 class StopWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -87,6 +98,15 @@ class StopWidget : AppWidgetProvider() {
             val ids = m.getAppWidgetIds(ComponentName(context, StopWidget::class.java))
             StopWidgetStore.scope.launch { ids.forEach { StopWidgetStore.refresh(context, it, force = true) } }
         }
+
+        /** (0.10.15) The app in front: the Near me widgets look again (where you are is known best now). */
+        fun nearMeRefresh(context: Context) {
+            val m = AppWidgetManager.getInstance(context)
+            val ids = m.getAppWidgetIds(ComponentName(context, StopWidget::class.java))
+                .filter { StopWidgetStore.source(context, it) == WidgetSourceCore.Source.NEAR_ME }
+            if (ids.isEmpty()) return
+            StopWidgetStore.scope.launch { ids.forEach { StopWidgetStore.refresh(context, it, force = true) } }
+        }
     }
 }
 
@@ -98,14 +118,27 @@ object StopWidgetStore {
     private fun hhmm(t: Double) = hm.format(Date((t * 1000).toLong()))
     private fun now() = System.currentTimeMillis() / 1000.0
 
+    data class Board(val stop: StopBoardCore.Stop, val deps: List<StopBoardCore.Departure>)
+
     fun stop(c: Context, id: Int): StopBoardCore.Stop? = prefs(c).getString("stop.$id", null)?.let(StopBoardCore::decode)
+    fun stop2(c: Context, id: Int): StopBoardCore.Stop? = prefs(c).getString("stop2.$id", null)?.let(StopBoardCore::decode)
+    fun source(c: Context, id: Int): WidgetSourceCore.Source = WidgetSourceCore.Source.of(prefs(c).getString("source.$id", null))
 
     fun setStop(c: Context, id: Int, s: StopBoardCore.Stop) {
-        prefs(c).edit().putString("stop.$id", StopBoardCore.encode(s)).remove("deps.$id").remove("reload.$id").apply()
+        setup(c, id, WidgetSourceCore.Source.ONE, s, null)
+    }
+
+    /** (0.10.15) What the widget shows: one stop, two, or the stops near you. */
+    fun setup(c: Context, id: Int, source: WidgetSourceCore.Source, first: StopBoardCore.Stop?, second: StopBoardCore.Stop?) {
+        val e = prefs(c).edit().putString("source.$id", source.key).remove("deps.$id").remove("reload.$id").remove("boards.$id")
+        if (first != null) e.putString("stop.$id", StopBoardCore.encode(first)) else e.remove("stop.$id")
+        if (second != null) e.putString("stop2.$id", StopBoardCore.encode(second)) else e.remove("stop2.$id")
+        e.apply()
     }
 
     fun forget(c: Context, id: Int) {
-        prefs(c).edit().remove("stop.$id").remove("deps.$id").remove("reload.$id").apply()
+        prefs(c).edit().remove("stop.$id").remove("stop2.$id").remove("source.$id").remove("deps.$id").remove("reload.$id")
+            .remove("boards.$id").remove("found.near.$id").remove("note.$id").remove("needloc.$id").apply()
         c.getSystemService(AlarmManager::class.java)?.cancel(tick(c, id))
     }
 
@@ -113,64 +146,199 @@ object StopWidgetStore {
         Intent(c, StopWidget::class.java).setAction(StopWidget.ACTION_TICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    private fun loadDeps(c: Context, stopId: String): List<StopBoardCore.Departure>? =
+        prefs(c).getString("board.$stopId", null)?.let { try { FriendJson.decode(depSer, it) } catch (_: Exception) { null } }
+
+    private fun saveDeps(c: Context, stopId: String, deps: List<StopBoardCore.Departure>) {
+        prefs(c).edit().putString("board.$stopId", FriendJson.encodeString(depSer, deps)).apply()
+    }
+
+    private fun loadStops(c: Context, key: String): List<StopBoardCore.Stop> =
+        prefs(c).getString(key, null)?.split('\n')?.mapNotNull { StopBoardCore.decode(it) } ?: emptyList()
+
+    private fun saveStops(c: Context, key: String, stops: List<StopBoardCore.Stop>) {
+        prefs(c).edit().putString(key, stops.joinToString("\n") { StopBoardCore.encode(it) }).apply()
+    }
+
+    private suspend fun ask(stopId: String, now: Double): List<StopBoardCore.Departure>? {
+        val a = Net.get(StopBoardCore.stoptimesUrl(stopId, now - 60, 12))
+        return if (a.ok) StopBoardCore.parseStoptimes(a.text) else null
+    }
+
+    /** One stop's departures: asked, else the kept ones (false: no answer). */
+    private suspend fun board(c: Context, s: StopBoardCore.Stop, now: Double): Pair<Board, Boolean> {
+        val fresh = ask(s.id, now)
+        if (fresh != null) saveDeps(c, s.id, fresh)
+        return Board(s, fresh ?: loadDeps(c, s.id) ?: emptyList()) to (fresh != null)
+    }
+
+    /** The nearest stops around a spot with something leaving (null: no answer). */
+    private suspend fun around(c: Context, lat: Double, lon: Double, want: Int, now: Double): List<Board>? {
+        val a = Net.get(WidgetSourceCore.mapStopsUrl(lat, lon))
+        if (!a.ok) return null
+        val cands = WidgetSourceCore.nearest(a.text, lat, lon).take(4).map { it.stop }
+        val boards = HashMap<String, List<StopBoardCore.Departure>>()
+        for (s in cands) ask(s.id, now)?.let { boards[s.id] = it; saveDeps(c, s.id, it) }
+        return WidgetSourceCore.pick(cands, boards, want, now).map { Board(it, boards[it.id] ?: emptyList()) }
+    }
+
+    private class Answer {
+        val boards = ArrayList<Board>()
+        var fresh = true
+        var near = false
+        var needsLocation = false
+        var older = false
+    }
+
+    private suspend fun answer(c: Context, id: Int, slots: List<WidgetSourceCore.Slot>, now: Double): Answer {
+        val a = Answer()
+        for (slot in slots) when (slot) {
+            is WidgetSourceCore.Slot.Stop -> {
+                val (b, ok) = board(c, slot.stop, now)
+                a.boards.add(b); if (!ok) a.fresh = false
+            }
+            is WidgetSourceCore.Slot.Around -> {
+                val key = "found.around.${slot.stop.id}"
+                val found = around(c, slot.stop.lat, slot.stop.lon, 1, now)
+                if (!found.isNullOrEmpty()) { saveStops(c, key, found.map { it.stop }); a.boards.addAll(found) }
+                else { loadStops(c, key).forEach { a.boards.add(board(c, it, now).first) }; a.fresh = false }
+            }
+            WidgetSourceCore.Slot.Here -> {
+                a.near = true
+                val key = "found.near.$id"
+                val fix = nl.haltewekker.ui.Locator.lastFix(c)?.takeIf { System.currentTimeMillis() - it.time < 30 * 60_000L }
+                val found = fix?.let { around(c, it.latitude, it.longitude, 2, now) }
+                if (!found.isNullOrEmpty()) { saveStops(c, key, found.map { it.stop }); a.boards.addAll(found) }
+                else {
+                    val last = loadStops(c, key)
+                    last.take(2).forEach { a.boards.add(board(c, it, now).first) }
+                    a.older = last.isNotEmpty()
+                    a.needsLocation = last.isEmpty() && !nl.haltewekker.ui.Locator.granted(c)
+                    if (last.isEmpty() && !a.needsLocation) a.fresh = false
+                }
+            }
+        }
+        return a
+    }
+
     /** Draws widget `id` now: from its kept answer while that's still good, else asked again. */
     suspend fun refresh(c: Context, id: Int, force: Boolean) {
         val m = AppWidgetManager.getInstance(c)
-        val s = stop(c, id)
-        if (s == null) { m.updateAppWidget(id, views(c, id, null, emptyList())); return }
+        val slots = WidgetSourceCore.slots(source(c, id), stop(c, id), stop2(c, id))
+        if (slots.isEmpty()) { m.updateAppWidget(id, unset(c, id)); return }
         val now = now()
         val p = prefs(c)
-        var deps = p.getString("deps.$id", null)?.let { FriendJson.decode(depSer, it) }
-        val reload = p.getFloat("reload.$id", 0f).toDouble().takeIf { it > 0 } ?: 0.0
-        if (force || deps == null || now >= reload - 5) {
-            val a = Net.get(StopBoardCore.stoptimesUrl(s.id, now - 60, 12))
-            if (a.ok) deps = StopBoardCore.parseStoptimes(a.text)
+        val reload = p.getFloat("reload.$id", 0f).toDouble()
+        val kept = p.getString("boards.$id", null)
+        var near = slots.any { it is WidgetSourceCore.Slot.Here }
+        var note: String? = null
+        var needsLocation = false
+        val boards: List<Board>
+        if (!force && kept != null && now < reload - 5) {
+            boards = kept.split('\n').mapNotNull { StopBoardCore.decode(it) }.map { Board(it, loadDeps(c, it.id) ?: emptyList()) }
+            note = p.getString("note.$id", null)
+            needsLocation = p.getBoolean("needloc.$id", false)
+        } else {
+            val a = answer(c, id, slots, now)
+            boards = a.boards
+            near = a.near
+            needsLocation = a.needsLocation
+            note = if (a.older) "last known stops" else if (!a.fresh) "not refreshed" else null
+            var reloadAt = StopBoardCore.timeline(boards.flatMap { it.deps }, now, StopWidget.COUNT).second
+            if (note != null || needsLocation) reloadAt = minOf(reloadAt, now + 10 * 60)
+            if (near) reloadAt = minOf(reloadAt, now + 15 * 60)
+            p.edit().putString("boards.$id", boards.joinToString("\n") { StopBoardCore.encode(it.stop) })
+                .putFloat("reload.$id", reloadAt.toFloat()).putString("note.$id", note)
+                .putBoolean("needloc.$id", needsLocation).apply()
         }
-        val list = deps ?: emptyList()
-        val (entries, reloadAt) = StopBoardCore.timeline(list, now, StopWidget.COUNT)
-        p.edit().putString("deps.$id", FriendJson.encodeString(depSer, list)).putFloat("reload.$id", reloadAt.toFloat()).apply()
-        m.updateAppWidget(id, views(c, id, s, entries.first().departures))
+        val reloadAt = p.getFloat("reload.$id", (now + 10 * 60).toFloat()).toDouble()
+        m.updateAppWidget(id, views(c, id, boards, now, near, needsLocation, note))
         // the next moment it changes: just after the next departure leaves, or the refresh
+        val entries = StopBoardCore.timeline(boards.flatMap { it.deps }, now, StopWidget.COUNT).first
         val next = entries.drop(1).firstOrNull()?.date?.coerceAtMost(reloadAt) ?: reloadAt
         val am = c.getSystemService(AlarmManager::class.java) ?: return
-        try { am.setWindow(AlarmManager.RTC, (next * 1000).toLong(), 60_000L, tick(c, id)) } catch (_: Exception) {}
+        try { am.setWindow(AlarmManager.RTC, (maxOf(next, now + 30) * 1000).toLong(), 60_000L, tick(c, id)) } catch (_: Exception) {}
     }
 
-    fun views(c: Context, id: Int, s: StopBoardCore.Stop?, deps: List<StopBoardCore.Departure>): RemoteViews {
+    private fun configIntent(c: Context, id: Int) = PendingIntent.getActivity(c, 6000 + id,
+        Intent(c, StopWidgetConfig::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private val rowIds = listOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3)
+    private val lineIds = listOf(R.id.line0, R.id.line1, R.id.line2, R.id.line3)
+    private val headIds = listOf(R.id.head0, R.id.head1, R.id.head2, R.id.head3)
+    private val timeIds = listOf(R.id.time0, R.id.time1, R.id.time2, R.id.time3)
+
+    private fun unset(c: Context, id: Int): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_stop)
-        val rows = listOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3)
-        val lines = listOf(R.id.line0, R.id.line1, R.id.line2, R.id.line3)
-        val heads = listOf(R.id.head0, R.id.head1, R.id.head2, R.id.head3)
-        val times = listOf(R.id.time0, R.id.time1, R.id.time2, R.id.time3)
-        if (s == null) {
-            v.setTextViewText(R.id.title, "Next departures")
-            v.setTextViewText(R.id.empty, "Pick a stop")
+        v.setTextViewText(R.id.title, "Next departures")
+        v.setTextViewText(R.id.empty, "Pick a stop")
+        v.setViewVisibility(R.id.empty, View.VISIBLE)
+        v.setViewVisibility(R.id.title2, View.GONE)
+        rowIds.forEach { v.setViewVisibility(it, View.GONE) }
+        v.setOnClickPendingIntent(R.id.widget_root, configIntent(c, id))
+        return v
+    }
+
+    private fun fill(c: Context, v: RemoteViews, i: Int, d: StopBoardCore.Departure?) {
+        v.setViewVisibility(rowIds[i], if (d == null) View.GONE else View.VISIBLE)
+        if (d == null) return
+        v.setTextViewText(lineIds[i], d.line)
+        v.setContentDescription(lineIds[i], StopBoardCore.title(d))
+        v.setTextViewText(headIds[i], d.headsign)
+        v.setTextViewText(timeIds[i], StopBoardCore.timeText(d) { hhmm(it) })
+        v.setTextColor(timeIds[i], c.getColor(if (d.cancelled || d.delay > 2) R.color.widget_warning else R.color.widget_text))
+    }
+
+    fun views(c: Context, id: Int, boards: List<Board>, now: Double, near: Boolean, needsLocation: Boolean, note: String?): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.widget_stop)
+        val suffix = note?.let { " · $it" } ?: ""
+        if (boards.isEmpty()) {
+            v.setTextViewText(R.id.title, if (near) "Near me" else "Next departures")
+            v.setTextViewText(R.id.empty, when {
+                needsLocation -> "Tap to allow your location, then this shows the stops near you."
+                near -> "No stops found near you just now."
+                else -> "Nothing found just now."
+            })
             v.setViewVisibility(R.id.empty, View.VISIBLE)
-            rows.forEach { v.setViewVisibility(it, View.GONE) }
-            val cfg = Intent(c, StopWidgetConfig::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 6000 + id, cfg, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            v.setViewVisibility(R.id.title2, View.GONE)
+            rowIds.forEach { v.setViewVisibility(it, View.GONE) }
+            v.setOnClickPendingIntent(R.id.widget_root, configIntent(c, id))
             return v
         }
-        v.setTextViewText(R.id.title, s.name)
-        v.setViewVisibility(R.id.empty, if (deps.isEmpty()) View.VISIBLE else View.GONE)
-        v.setTextViewText(R.id.empty, "Nothing leaves soon")
-        rows.forEachIndexed { i, r ->
-            val d = deps.getOrNull(i)
-            v.setViewVisibility(r, if (d == null) View.GONE else View.VISIBLE)
-            if (d != null) {
-                v.setTextViewText(lines[i], StopBoardCore.title(d))
-                v.setTextViewText(heads[i], d.headsign)
-                v.setTextViewText(times[i], StopBoardCore.timeText(d) { hhmm(it) })
-                v.setTextColor(times[i], c.getColor(if (d.cancelled || d.delay > 2) R.color.widget_warning else R.color.widget_text))
-            }
+        val pin = if (near) "Near you · " else ""
+        val a = boards[0]
+        val ra = StopBoardCore.upcoming(a.deps, now, StopWidget.COUNT)
+        if (boards.size == 1) {
+            v.setTextViewText(R.id.title, pin + a.stop.name + suffix)
+            v.setViewVisibility(R.id.title2, View.GONE)
+            v.setViewVisibility(R.id.empty, if (ra.isEmpty()) View.VISIBLE else View.GONE)
+            v.setTextViewText(R.id.empty, "Nothing leaves soon")
+            for (i in 0 until 4) fill(c, v, i, ra.getOrNull(i))
+        } else {
+            // two stops: two sections of two rows (the empty line says when one has nothing)
+            val b = boards[1]
+            val rb = StopBoardCore.upcoming(b.deps, now, 2)
+            v.setViewVisibility(R.id.empty, View.GONE)
+            v.setTextViewText(R.id.title, pin + a.stop.name + (if (ra.isEmpty()) " · nothing soon" else "") + suffix)
+            v.setViewVisibility(R.id.title2, View.VISIBLE)
+            v.setTextViewText(R.id.title2, b.stop.name + if (rb.isEmpty()) " · nothing soon" else "")
+            fill(c, v, 0, ra.getOrNull(0)); fill(c, v, 1, ra.getOrNull(1))
+            fill(c, v, 2, rb.getOrNull(0)); fill(c, v, 3, rb.getOrNull(1))
         }
-        val open = Intent(Intent.ACTION_VIEW, Uri.parse(StopBoardCore.link(s)), c, MainActivity::class.java)
+        val s = a.stop
+        val open = if (WidgetSourceCore.isPlace(s.id)) Intent(c, MainActivity::class.java)
+            else Intent(Intent.ACTION_VIEW, Uri.parse(StopBoardCore.link(s)), c, MainActivity::class.java)
         v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 7000 + id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         return v
     }
 }
 
-/** Picking the widget's stop: your home stops, or a search (Transitous `/v1/geocode`, stops only). */
+/**
+ * Picking what the widget shows: one stop, two stops, or Near me; a stop from your home stops or a search, which finds
+ * addresses and places too (Transitous `/v1/geocode`, the app's own place search: no Play services). Near me asks for
+ * your location here, as the widget can't.
+ */
 class StopWidgetConfig : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,39 +347,82 @@ class StopWidgetConfig : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val app = application as App
         val home = app.store.profile.value.homeStops.map { StopBoardCore.Stop(it.id, it.name, lat = it.lat, lon = it.lon, rail = it.rail) }
-        fun pick(s: StopBoardCore.Stop) {
-            StopWidgetStore.setStop(this, id, s)
+        fun done(source: WidgetSourceCore.Source, first: StopBoardCore.Stop?, second: StopBoardCore.Stop?) {
+            StopWidgetStore.setup(this, id, source, first, second)
             StopWidgetStore.scope.launch { StopWidgetStore.refresh(this@StopWidgetConfig, id, force = true) }
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             finish()
         }
+        val startSource = StopWidgetStore.source(this, id)
+        val startFirst = StopWidgetStore.stop(this, id)
         setContent {
             HaltewekkerTheme {
+                var source by remember { mutableStateOf(startSource) }
+                var first by remember { mutableStateOf(if (startSource == WidgetSourceCore.Source.TWO) startFirst else null) }
                 var q by remember { mutableStateOf("") }
-                var hits by remember { mutableStateOf<List<StopBoardCore.Stop>>(emptyList()) }
+                var hits by remember { mutableStateOf<List<WidgetSourceCore.Hit>>(emptyList()) }
+                val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                    done(WidgetSourceCore.Source.NEAR_ME, null, null)
+                }
+                fun pick(s: StopBoardCore.Stop) {
+                    if (source == WidgetSourceCore.Source.TWO && first == null) { first = s; q = ""; hits = emptyList() }
+                    else if (source == WidgetSourceCore.Source.TWO) done(source, first, s)
+                    else done(WidgetSourceCore.Source.ONE, s, null)
+                }
                 LaunchedEffect(q) {
                     if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
                     delay(400)
                     val here = nl.haltewekker.ui.Locator.last(this@StopWidgetConfig)
-                    val a = Net.get(StopBoardCore.geocodeUrl(q.trim(), here?.let { it.lat to it.lon }))
-                    hits = if (a.ok) StopBoardCore.parseGeocode(a.text) else emptyList()
+                    val stops = Net.get(StopBoardCore.geocodeUrl(q.trim(), here?.let { it.lat to it.lon }))
+                        .let { if (it.ok) StopBoardCore.parseGeocode(it.text) else emptyList() }
+                    val places = try { Transit.findPlaces(q.trim(), here) } catch (_: Exception) { emptyList() }
+                    val stopHits = stops.map { WidgetSourceCore.Hit(it.id, it.name, it.town, it.lat, it.lon, WidgetSourceCore.Kind.STOP) }
+                    val placeHits = places.filter { it.kind != "stop" }.map {
+                        WidgetSourceCore.Hit("", it.name, it.town, it.lat, it.lon, if (it.kind == "address") WidgetSourceCore.Kind.ADDRESS else WidgetSourceCore.Kind.PLACE)
+                    }
+                    hits = WidgetSourceCore.mergeHits(stopHits, placeHits)
+                    railOf.clear(); stops.forEach { railOf[it.id] = it.rail }
                 }
                 Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Next departures from…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
-                    if (home.isNotEmpty()) Card {
-                        Text("Your home stops", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-                        home.forEach { s -> Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { pick(s) }.padding(vertical = 8.dp)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(source == WidgetSourceCore.Source.ONE, { source = WidgetSourceCore.Source.ONE; first = null }, label = { Text("One stop") })
+                        FilterChip(source == WidgetSourceCore.Source.TWO, { source = WidgetSourceCore.Source.TWO; first = null }, label = { Text("Two stops") })
+                        FilterChip(source == WidgetSourceCore.Source.NEAR_ME, { source = WidgetSourceCore.Source.NEAR_ME }, label = { Text("Near me") })
                     }
-                    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Search a stop or station") }, singleLine = true)
-                    hits.forEach { s ->
-                        Column(Modifier.fillMaxWidth().clickable { pick(s) }.padding(vertical = 6.dp)) {
-                            Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-                            if (s.town.isNotEmpty()) Text(s.town + if (s.rail) " · station" else "", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                    if (source == WidgetSourceCore.Source.NEAR_ME) {
+                        Text("The nearest stops with something leaving, where you are. Without your location: the last ones it found.",
+                            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = {
+                            if (nl.haltewekker.ui.Locator.granted(this@StopWidgetConfig)) done(WidgetSourceCore.Source.NEAR_ME, null, null)
+                            else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Show the stops near me") }
+                    } else {
+                        if (source == WidgetSourceCore.Source.TWO) {
+                            Text(first?.let { "First stop: ${it.name}. Now pick the second." } ?: "Pick the first stop.",
+                                color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (home.isNotEmpty()) Card {
+                            Text("Your home stops", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                            home.forEach { s -> Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { pick(s) }.padding(vertical = 12.dp)) }
+                        }
+                        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A stop, station, address or place") }, singleLine = true)
+                        hits.forEach { h ->
+                            val what = when (h.kind) { WidgetSourceCore.Kind.ADDRESS -> "address · nearest stop"; WidgetSourceCore.Kind.PLACE -> "place · nearest stop"; else -> if (railOf[h.id] == true) "station" else "" }
+                            Column(Modifier.fillMaxWidth().clickable {
+                                pick(StopBoardCore.Stop(h.id, h.name, h.town, h.lat, h.lon, railOf[h.id] == true))
+                            }.padding(vertical = 8.dp)) {
+                                Text(h.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
+                                val sub = listOf(h.town, what).filter { it.isNotEmpty() }.joinToString(" · ")
+                                if (sub.isNotEmpty()) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    private val railOf = HashMap<String, Boolean>()
 }

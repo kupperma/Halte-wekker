@@ -3,6 +3,37 @@
 The rules and numbers for each are in [logs-export.md](logs-export.md) › For Android (parity), with the iOS files and
 their tests.
 
+## iOS 0.42.19 (widgets: readable lines, two stops, Near me, addresses and places)
+
+Shipped with Android 0.10.15. Pure rules in `WidgetSourceCore` (iOS `ios/Shared/WidgetSourceCore.swift`, Android
+`widget/WidgetSourceCore.kt`), shared vectors `docs/widget-source-vectors.json` (iOS `WidgetSourceCoreTests`, Android
+`WidgetSourceCoreTest`): the source (one stop / two stops / Near me), the nearest stops from `/v1/map/stops` (one per
+stop area or name, within 1.5 km), the nearest with something leaving (else the nearest alone), two boards merged (each
+keeps a row) and split (2 + 2), and stops + places + addresses merged (stops first, doubles within 25 m, or 75 m with
+the same name, left out). A place or an address kept where a stop goes has the id `geo:a:lat,lon` / `geo:p:lat,lon`.
+
+Decisions:
+- **Line pills, iOS:** `WidgetLinePill` (both widgets and the Live Activity): full colour as before; tinted, clear or
+  lock screen (`widgetRenderingMode` accented/vibrant) an outline with the line in the primary colour, `widgetAccentable`.
+  Android: the line in an outlined pill (`widget_pill`, the text colour), contrast as before (≥ 12:1 both themes).
+- **Two stops:** home screen two sections of two rows each; lock screen one list, each row with its stop (iOS).
+- **Near me:** iOS asks where you are in the widget (`NSWidgetWantsLocation`, the app's While Using covers it; no
+  entitlement), Android uses the phone's last fix (no Play services). Without one: the last stops it found ("Last known
+  stops"). iOS: two stops on the medium widget, one else; Android: two. Looked at again at least every 15 min, and on
+  Android whenever the app comes to the front. iOS widget tap without location: the app asks (`haltewekker://nearme`);
+  Android: the widget's settings ask.
+- **Addresses and places:** widget settings (both) and the iOS app's Where to / Plan from-to / home search / add a
+  place: stops, then Transitous's places and addresses, then (iOS) Apple Maps' named places (MKLocalSearch). A place in
+  the stop widget shows the nearest stop around it with something leaving; in the iOS Next leave widget's Home/School
+  it is planned from its spot, the walk the planner's. Android's app search fields already took addresses and places.
+
+Left out:
+- [ ] Wake me at a stop and the live board's own stops stay stops only (an alarm and a board need a stop); Siri's Wake
+      me at a stop given a place takes the stop nearest it.
+- [ ] A large widget size (small and medium only, as before).
+- [ ] Android Near me needs a recent fix from the phone (no background location asked by the widget); without one it
+      shows the last stops it found until the app is opened.
+
 ## iOS 0.42.18 (Next leave, Leave now, busy buses)
 
 Shipped with Android 0.10.14. Pure rules in `LeaveCore` (iOS `ios/Shared/LeaveCore.swift`, Android
