@@ -754,11 +754,14 @@ export const APP_JS = String.raw`(function () {
     if (pts.length === 1) { M.easeTo({ center: pts[0], zoom: 14, padding: pd, duration: dur }); return; }
     var b = new ml.LngLatBounds(pts[0], pts[0]);
     pts.forEach(function (p) { b.extend(p); });
+    // (MapLibre adds the padding an earlier easeTo left on the map to the one asked for: twice the sheet's height can't
+    // fit, and it then leaves the camera where it was, the whole country. So none is left first.)
+    try { M.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) {}
     var cam = null;
     try { cam = M.cameraForBounds(b, { padding: pd, maxZoom: 15 }); } catch (e) { cam = null; }
-    if (!cam || !isFinite(cam.zoom)) cam = { center: focus || b.getCenter(), zoom: 11 };
-    if (cam.zoom < MIN_FRAME_ZOOM) cam = { center: focus || cam.center, zoom: MIN_FRAME_ZOOM };
-    M.easeTo({ center: cam.center, zoom: cam.zoom, padding: pd, duration: dur });
+    // (cameraForBounds' centre already allows for the padding: fitBounds takes it as it is)
+    if (cam && isFinite(cam.zoom) && cam.zoom >= MIN_FRAME_ZOOM) M.fitBounds(b, { padding: pd, maxZoom: 15, duration: dur });
+    else M.easeTo({ center: focus || b.getCenter(), zoom: cam && isFinite(cam.zoom) ? MIN_FRAME_ZOOM : 11, padding: pd, duration: dur });
   }
   var MIN_FRAME_ZOOM = 7;
   /// The points to frame (pure): riding with a position, it, the rest of its road and the trip's end; else the rest of
