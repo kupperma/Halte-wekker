@@ -548,7 +548,7 @@ private struct SetupPlacesStep: View {
             PlaceSearchSheet(title: "Add \(a.name ?? "a place")") { hit in
                 let all = draft.others + [draft.home, draft.school].compactMap { $0 }
                 let id = PlacesLogic.newId(all, seed: String(UUID().uuidString.prefix(6)).lowercased())
-                draft.others.append(SavedPlace(id: id, name: a.name ?? Fmt.place(hit.name), kind: .custom, lat: hit.lat, lon: hit.lon, stopIds: [hit.id]))
+                draft.others.append(SavedPlace(id: id, name: a.name ?? Fmt.place(hit.name), kind: .custom, lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds))
             }
         }
     }

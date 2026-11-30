@@ -12,10 +12,11 @@ struct NextLeaveIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Next leave"
     static var description = IntentDescription("When to walk out the door for your next ride to school or home.")
 
-    @Parameter(title: "Home stop")
+    // (0.42.19) a stop, or an address or a place: then the walk from it is the planner's
+    @Parameter(title: "Home (stop or address)")
     var home: StopEntity?
 
-    @Parameter(title: "School stop")
+    @Parameter(title: "School (stop or address)")
     var school: StopEntity?
 
     @Parameter(title: "Walk to the home stop (min)", default: 5)
@@ -76,6 +77,9 @@ struct LeaveProvider: AppIntentTimelineProvider {
         let walk: Int
         let toSchool: Bool
         var key: String { from.id + ">" + to.id }
+        /// From an address or a place: the planner's own walk from there.
+        var walkFromPlan: Bool { WidgetSourceCore.isPlace(from.id) }
+        var toDoor: Bool { WidgetSourceCore.isPlace(to.id) }
     }
 
     private func leg(_ c: NextLeaveIntent, at now: Date) -> Leg? {
@@ -88,12 +92,15 @@ struct LeaveProvider: AppIntentTimelineProvider {
     }
 
     private func fetch(_ l: Leg, now: Date) async -> [LeaveCore.Option]? {
-        guard let url = LeaveCore.planURL(from: l.from.id, to: l.to.id, at: now) else { return nil }
+        let a: String = WidgetSourceCore.planPlace(l.from.id)
+        let b: String = WidgetSourceCore.planPlace(l.to.id)
+        guard let url = LeaveCore.planURL(from: a, to: b, at: now) else { return nil }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         r.setValue(StopBoardCore.userAgent, forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        let list: [LeaveCore.Option] = LeaveCore.parsePlan(data, walk: l.walk)
+        let walk: Int? = l.walkFromPlan ? nil : l.walk
+        let list: [LeaveCore.Option] = LeaveCore.parsePlan(data, walk: walk, toDoor: l.toDoor)
         return list.isEmpty ? nil : list
     }
 
@@ -159,7 +166,7 @@ struct LeaveView: View {
 
     var body: some View {
         content
-            .widgetURL(entry.origin.flatMap(StopBoardCore.link))
+            .widgetURL(entry.origin.flatMap { o in WidgetSourceCore.isPlace(o.id) ? nil : StopBoardCore.link(o) })
             .containerBackground(for: .widget) { look.surface }
     }
 
@@ -215,7 +222,7 @@ struct LeaveView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: "figure.walk.departure").font(.title3.weight(.semibold)).foregroundStyle(look.accent)
                 Text("Next leave").font(.headline).foregroundStyle(look.text)
-                Text("Touch and hold, then Edit Widget to pick your home and school stops.").font(.caption).foregroundStyle(look.secondary)
+                Text("Touch and hold, then Edit Widget to pick your home and school: a stop or an address.").font(.caption).foregroundStyle(look.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -281,10 +288,8 @@ struct LeaveView: View {
     }
 
     private func pill(_ o: LeaveCore.Option) -> some View {
-        Text(o.line).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 5).frame(minWidth: 32, minHeight: 18)
-            .background(look.pill(kind(o)), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        // (0.42.19) readable tinted and on the lock screen too
+        WidgetLinePill(text: o.line, fill: look.pill(kind(o)))
     }
 }
 

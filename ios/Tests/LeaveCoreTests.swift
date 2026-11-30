@@ -148,6 +148,11 @@ final class LeaveCoreTests: XCTestCase {
         XCTAssertEqual(bus.tripId, "t1")
         XCTAssertEqual(hm(bus.arrival), "09:08")
         XCTAssertTrue(LeaveCore.parsePlan(Data("nope".utf8), walk: 5).isEmpty)
+        // (0.42.19) from an address: the planner's walk (08:05 to the bus at 08:12); to one: the way's end
+        let door = LeaveCore.parsePlan(Data(json.utf8), walk: nil, toDoor: true)
+        XCTAssertEqual(door[1].walk, 7)
+        XCTAssertEqual(hm(door[1].arrival), "09:10")
+        XCTAssertEqual(LeaveCore.walkMinutes(start: nil, departure: now), 0)
     }
 
     func test_buffer_clamped() {

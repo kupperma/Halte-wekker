@@ -145,23 +145,35 @@ enum LeaveCore {
     }
 
     /// The planner's answer (`/v5/plan`) as options: each way's first bus or train, and when it gets you to the end.
-    /// `walk`: the walk to its first stop (the planner goes from stop to stop here).
-    static func parsePlan(_ data: Data, walk: Int) -> [Option] {
+    /// `walk`: the walk to its first stop (the planner goes from stop to stop here); nil (0.42.19: from an address or a
+    /// place) the planner's own walk, from the start of the way to its first bus or train. `toDoor`: it ends at an
+    /// address or a place, so the arrival is the way's end (the walk there included).
+    static func parsePlan(_ data: Data, walk: Int?, toDoor: Bool = false) -> [Option] {
         guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let its = j["itineraries"] as? [[String: Any]] else { return [] }
         var out: [Option] = []
         for it in its {
-            if let o = option(it, walk: walk) { out.append(o) }
+            if let o = option(it, walk: walk, toDoor: toDoor) { out.append(o) }
         }
         return out.sorted { $0.departure < $1.departure }
     }
 
-    private static func option(_ it: [String: Any], walk: Int) -> Option? {
+    /// The planner's walk to the first ride: from the way's start to its departure, in whole minutes (rounded).
+    static func walkMinutes(start: Date?, departure: Date) -> Int {
+        guard let s = start else { return 0 }
+        let m: Double = departure.timeIntervalSince(s) / 60
+        return min(90, max(0, Int(m.rounded())))
+    }
+
+    private static func option(_ it: [String: Any], walk: Int?, toDoor: Bool) -> Option? {
         let legs: [[String: Any]] = (it["legs"] as? [[String: Any]]) ?? []
         let rides: [[String: Any]] = legs.filter { ($0["mode"] as? String) != "WALK" }
         guard let l = rides.first, let last = rides.last else { return nil }
         guard let dep = StopBoardCore.date(l["startTime"]) else { return nil }
-        let arr: Date = StopBoardCore.date(last["endTime"]) ?? StopBoardCore.date(it["endTime"]) ?? dep
+        let rideEnd: Date? = StopBoardCore.date(last["endTime"])
+        let wayEnd: Date? = StopBoardCore.date(it["endTime"])
+        let arr: Date = (toDoor ? (wayEnd ?? rideEnd) : (rideEnd ?? wayEnd)) ?? dep
+        let w: Int = walk ?? walkMinutes(start: StopBoardCore.date(it["startTime"]), departure: dep)
         let mode: String = (l["mode"] as? String) ?? "BUS"
         let bus: Bool = mode.contains("BUS") || mode.contains("COACH") || mode.contains("TRAM") || mode.contains("SUBWAY") || mode.contains("METRO")
         let short: String = (l["routeShortName"] as? String) ?? (l["displayName"] as? String) ?? "?"
@@ -169,7 +181,7 @@ enum LeaveCore {
         let cancelled: Bool = ((l["cancelled"] as? Bool) ?? false) || ((it["cancelled"] as? Bool) ?? false)
         return Option(line: bus ? short : StopBoardCore.trainLabel(short), train: !bus, from: (from["name"] as? String) ?? "",
                       departure: dep, scheduled: StopBoardCore.date(l["scheduledStartTime"]) ?? dep, arrival: arr,
-                      live: (l["realTime"] as? Bool) ?? false, cancelled: cancelled, walk: walk,
+                      live: (l["realTime"] as? Bool) ?? false, cancelled: cancelled, walk: w,
                       tripId: (l["tripId"] as? String) ?? "")
     }
 }

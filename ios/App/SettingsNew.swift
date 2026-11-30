@@ -46,7 +46,7 @@ struct PlaceEditView: View {
         .sheet(isPresented: $changing) {
             PlaceSearchSheet(title: "Change \(place?.name ?? "place")") { hit in
                 guard var p = place else { return }
-                p.lat = hit.lat; p.lon = hit.lon; p.stopIds = [hit.id]
+                p.lat = hit.lat; p.lon = hit.lon; p.stopIds = hit.stopIds
                 places.update(p)
             }
         }

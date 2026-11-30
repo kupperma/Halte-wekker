@@ -603,9 +603,9 @@ struct EndPickerSheet: View {
                     }
                 } else {
                     if searching && hits.isEmpty { HStack { ProgressView(); Text("Searching…").foregroundStyle(DS.secondary) } }
-                    else if hits.isEmpty { Text("No stops or stations found for “\(query)”").foregroundStyle(DS.secondary) }
+                    else if hits.isEmpty { Text("Nothing found for “\(query)”").foregroundStyle(DS.secondary) }
                     ForEach(hits) { h in
-                        row(icon: "mappin.and.ellipse", title: h.name, sub: h.town.isEmpty ? nil : h.town) {
+                        row(icon: h.icon, title: h.name, sub: h.sub) {
                             let d = Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon)
                             PlanTripModel.remember(d)
                             choose(.place(d.place))
@@ -623,7 +623,7 @@ struct EndPickerSheet: View {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 guard !Task.isCancelled else { return }
                 searching = true
-                let found = await Transit.findStops(q)
+                let found = await Transit.findStopsAndPlaces(q)       // (0.42.19) addresses and places too
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found

@@ -18,9 +18,9 @@ struct DestinationSheetNew: View {
             List {
                 if q.trimmingCharacters(in: .whitespaces).count >= 2 {
                     if !hits.isEmpty {
-                        Section("Stops and stations") {
+                        Section("Stops, stations and places") {
                             ForEach(hits) { h in
-                                row(icon: "mappin.and.ellipse", title: h.name, sub: h.town.isEmpty ? nil : h.town) {
+                                row(icon: h.icon, title: h.name, sub: h.sub) {
                                     pick(Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon))
                                 }
                             }
@@ -28,7 +28,7 @@ struct DestinationSheetNew: View {
                     } else if searching {
                         HStack(spacing: DS.s8) { ProgressView(); Text("Searching…").foregroundStyle(DS.secondary) }
                     } else {
-                        Text("No stops or stations found for “\(q)”").foregroundStyle(DS.secondary)
+                        Text("Nothing found for “\(q)”").foregroundStyle(DS.secondary)
                     }
                 }
                 if !live.recents.isEmpty {
@@ -50,7 +50,7 @@ struct DestinationSheetNew: View {
                 searching = true
                 try? await Task.sleep(nanoseconds: 350_000_000)             // wait until you stop typing
                 guard !Task.isCancelled else { return }
-                let r = await Transit.findStops(t)
+                let r = await Transit.findStopsAndPlaces(t)          // (0.42.19) addresses and places too
                 guard !Task.isCancelled else { return }
                 hits = r; searching = false
             }

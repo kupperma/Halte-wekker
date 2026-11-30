@@ -88,13 +88,9 @@ struct LivePill: View {
     let look: LiveLook
     var size: CGFloat = 14
     var body: some View {
-        Text(VehicleKind.pillText(line: s.line, kind: s.kind))
-            .font(.system(size: size, weight: .bold)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .foregroundStyle(.white)
-            .padding(.horizontal, size * 0.45).padding(.vertical, size * 0.15)
-            .frame(minWidth: size * 2.4)
-            .background(look.pill(s.kind), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        // (0.42.19) an outline with the line in the primary colour when tinted or on the lock screen (`WidgetLinePill`)
+        WidgetLinePill(text: VehicleKind.pillText(line: s.line, kind: s.kind), fill: look.pill(s.kind), size: size, radius: 6,
+                       minWidth: size * 2.4, minHeight: 0, hPad: size * 0.45, vPad: size * 0.15)
             .fixedSize()
             .accessibilityLabel(s.kind == .bus ? "Bus \(s.line)" : VehicleKind.pillText(line: s.line, kind: s.kind))
     }

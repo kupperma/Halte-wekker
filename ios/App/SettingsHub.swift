@@ -627,7 +627,7 @@ private struct PlacesSettingsRows: View {
                 .foregroundStyle(DS.accentText)
                 .settingsAnchor("places.add")
                 .sheet(isPresented: $adding) {
-                    PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: [hit.id]) }
+                    PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
                 }
         } header: { Text("Places") } footer: {
             Text(HomeStyle.of(homeStyle) == .live

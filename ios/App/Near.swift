@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import WidgetKit
 
 /// Near me: only show what leaves from where you are. Also notices when you reach BUas, to switch to going home.
 @MainActor
@@ -100,6 +101,8 @@ final class NearMe: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in if self.on { self.locate(force: true) } }
+        // (0.42.19) the Next departures widget's Near me uses the location allowed here: show it at once
+        WidgetCenter.shared.reloadTimelines(ofKind: "StopDepartures")
     }
 
     static func atSchool(_ l: CLLocation) -> Bool {

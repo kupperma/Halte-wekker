@@ -268,7 +268,56 @@ enum Transit {
         return ""
     }
 
-    struct StopHit: Identifiable, Hashable { let id: String; let name: String; let town: String; let lat: Double; let lon: Double }
+    struct StopHit: Identifiable, Hashable {
+        let id: String; let name: String; let town: String; let lat: Double; let lon: Double
+        /// (0.42.19) a stop, or an address or a named place (its id then "lat,lon", which the planner takes as a spot).
+        var kind: PlaceHit.Kind = .stop
+        var isStop: Bool { kind == .stop }
+        /// The stop ids a place saved from it plans to: a stop's own, none for an address or a place (its spot).
+        var stopIds: [String] { isStop ? [id] : [] }
+        var icon: String {
+            switch kind {
+            case .stop: return "mappin.and.ellipse"
+            case .address: return "house"
+            case .place: return "building.2"
+            }
+        }
+        /// The second line: its town, and what it is when it's not a stop.
+        var sub: String? {
+            let what: String? = kind == .address ? "Address" : kind == .place ? "Place" : nil
+            let parts: [String] = [what, town.isEmpty ? nil : town].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+    }
+
+    /// (0.42.19) What's typed as stops and stations first, then addresses and named places (Transitous's search of any
+    /// type and Apple Maps', for "BUas" or "Jumbo Veghel"), each once (`WidgetSourceCore.mergeHits`).
+    static func findStopsAndPlaces(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
+        let c: CLLocationCoordinate2D = near ?? Place.home.coordinate
+        async let stopsAsk: [StopHit] = findStops(q)
+        async let anyAsk: [PlaceHit] = findPlaces(q, near: c)
+        async let appleAsk: [WidgetSourceCore.Hit] = PlaceLookup.places(q, near: c)
+        let stops: [StopHit] = await stopsAsk
+        let any: [PlaceHit] = await anyAsk
+        let apple: [WidgetSourceCore.Hit] = await appleAsk
+        var byId: [String: StopHit] = [:]
+        for h in stops { byId[h.id] = h }
+        let stopHits: [WidgetSourceCore.Hit] = stops.map { h in
+            WidgetSourceCore.Hit(id: h.id, name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: .stop)
+        }
+        var places: [WidgetSourceCore.Hit] = []
+        for p in any where p.kind != .stop {
+            let k: WidgetSourceCore.Kind = p.kind == .address ? .address : .place
+            places.append(WidgetSourceCore.Hit(id: "", name: p.name, town: p.town, lat: p.lat, lon: p.lon, kind: k))
+        }
+        places += apple
+        let merged: [WidgetSourceCore.Hit] = WidgetSourceCore.mergeHits(stops: stopHits, places: places, maxStops: 8, maxPlaces: 5)
+        return merged.map { (h: WidgetSourceCore.Hit) -> StopHit in
+            if let s = byId[h.id] { return s }
+            let k: PlaceHit.Kind = h.kind == .address ? .address : .place
+            return StopHit(id: WidgetSourceCore.planPlace(h.id), name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: k)
+        }
+    }
 
     /// Stop search, closest to Home first.
     static func findStops(_ q: String) async -> [StopHit] {

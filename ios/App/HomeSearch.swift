@@ -53,7 +53,7 @@ struct HomeSearchSheet: View {
             HStack(spacing: DS.s8) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    TextField("Search a stop or place", text: $query)
+                    TextField("Search a stop, address or place", text: $query)
                         .font(DS.body).foregroundStyle(DS.text)
                         .textInputAutocapitalization(.words).autocorrectionDisabled()
                         .submitLabel(.search)
@@ -104,14 +104,14 @@ struct HomeSearchSheet: View {
                 HStack(spacing: DS.s8) { ProgressView(); Text("Searching…").font(DS.sub).foregroundStyle(DS.secondary) }
                     .frame(minHeight: DS.hit)
             } else if hits.isEmpty {
-                Text("No stops or stations found for “\(q)”").font(DS.sub).foregroundStyle(DS.secondary)
+                Text("Nothing found for “\(q)”").font(DS.sub).foregroundStyle(DS.secondary)
                     .frame(minHeight: DS.hit)
             }
             if !hits.isEmpty {
                 Text("Also on the map").font(DS.footnote).foregroundStyle(DS.secondary).padding(.vertical, 4)
             }
             ForEach(hits) { h in
-                row(icon: "mappin.and.ellipse", title: h.name, sub: h.town.isEmpty ? nil : h.town) { pick(h) }
+                row(icon: h.icon, title: h.name, sub: h.sub) { pick(h) }
             }
         }
     }
@@ -145,7 +145,7 @@ struct HomeSearchSheet: View {
         try? await Task.sleep(nanoseconds: 350_000_000)
         guard !Task.isCancelled else { return }
         searching = true
-        let found: [Transit.StopHit] = await Transit.findStops(q)
+        let found: [Transit.StopHit] = await Transit.findStopsAndPlaces(q, near: near.position?.coordinate)   // (0.42.19) places too
         guard !Task.isCancelled else { return }
         searching = false
         hits = found

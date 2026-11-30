@@ -89,7 +89,15 @@ struct WakeAtStopIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        AppActions.shared.post(.wake(stop.stop))
+        var s: StopBoardCore.Stop = stop.stop
+        // (0.42.19) an address or a place: the stop nearest it
+        if WidgetSourceCore.isPlace(s.id) {
+            let c = CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon)
+            if let n = await Transit.nearStops(c).first {
+                s = StopBoardCore.Stop(id: n.id, name: n.name, lat: n.lat, lon: n.lon, rail: n.rail)
+            }
+        }
+        AppActions.shared.post(.wake(s))
         return .result()
     }
 }

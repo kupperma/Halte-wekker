@@ -46,6 +46,8 @@ struct HaltewekkerApp: App {
                     if LiveViewStore.shared.open(url.absoluteString) { return }
                     // a friend's code (haltewekker://friend?…, 0.25), else back from the Spotify sign-in page
                     if FriendStore.shared.handle(url) { return }
+                    // (0.42.19) the widget's Near me without your location: ask for it (While Using covers the widget)
+                    if WidgetSourceCore.isAskLocation(url) { near.locate(force: true, ask: true); return }
                     // (0.37) the widget's tap: haltewekker://stop?… opens that stop's sheet
                     if let a = IntentActions.action(url) { AppActions.shared.post(a); return }
                     Task { await trip.music.finish(url) }

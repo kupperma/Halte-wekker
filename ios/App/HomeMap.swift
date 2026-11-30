@@ -461,7 +461,7 @@ struct NewHome: View {
             case .demo: DemoSheetNew().presentationDetents([.large])
             case .year: NavigationStack { TravelYearScreen(done: { sheet = nil }) }.presentationDetents([.large])
             case .weather: OutfitSheetNew().presentationDetents([.medium, .large])
-            case .addPlace: PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: [hit.id]) }
+            case .addPlace: PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
             }
         }
         .animation(DS.quick, value: trip.toast)
@@ -1462,7 +1462,8 @@ struct NewHome: View {
     }
 }
 
-/// Find a stop or station by name (Transitous's search), for a place or a trip's end.
+/// Find a stop or station by name (Transitous's search), for a place or a trip's end; (0.42.19) an address or a named
+/// place too (then saved at its spot, with no stops: `StopHit.stopIds`).
 struct PlaceSearchSheet: View {
     let title: String
     let pick: (Transit.StopHit) -> Void
@@ -1477,13 +1478,13 @@ struct PlaceSearchSheet: View {
                 if searching && hits.isEmpty {
                     HStack { ProgressView(); Text("Searching…").foregroundStyle(DS.secondary) }
                 } else if hits.isEmpty && query.count >= 2 {
-                    Text("No stops found for “\(query)”").foregroundStyle(DS.secondary)
+                    Text("Nothing found for “\(query)”").foregroundStyle(DS.secondary)
                 }
                 ForEach(hits) { h in
                     Button { pick(h); dismiss() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(h.name).font(DS.bodyStrong).foregroundStyle(DS.text)
-                            if !h.town.isEmpty { Text(h.town).font(DS.footnote).foregroundStyle(DS.secondary) }
+                            if let sub = h.sub { Text(sub).font(DS.footnote).foregroundStyle(DS.secondary) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
@@ -1491,7 +1492,7 @@ struct PlaceSearchSheet: View {
                     .buttonStyle(.plain)
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Stop or station")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Stop, station, address or place")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -1501,7 +1502,7 @@ struct PlaceSearchSheet: View {
                 try? await Task.sleep(nanoseconds: 350_000_000)        // (while you type: one search when you pause)
                 guard !Task.isCancelled else { return }
                 searching = true
-                let found = await Transit.findStops(q)
+                let found = await Transit.findStopsAndPlaces(q)       // (0.42.19) addresses and places too
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found

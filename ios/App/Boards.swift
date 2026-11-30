@@ -753,16 +753,16 @@ struct DestinationSheet: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("A stop, station or town", text: $q)
+                    TextField("A stop, station, address or place", text: $q)
                         .textInputAutocapitalization(.words).autocorrectionDisabled()
                 }
                 if !hits.isEmpty {
-                    Section("Stops and stations") {
+                    Section("Stops, stations and places") {
                         ForEach(hits) { h in
                             Button { pick(Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon)) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(h.name).font(BoardInk.sans(15)).foregroundStyle(Paper.ink)
-                                    if !h.town.isEmpty { Text(h.town).font(BoardInk.sans(12, .regular)).foregroundStyle(Paper.ink.opacity(0.7)) }
+                                    if let sub = h.sub { Text(sub).font(BoardInk.sans(12, .regular)).foregroundStyle(Paper.ink.opacity(0.7)) }
                                 }
                             }
                         }
@@ -789,7 +789,7 @@ struct DestinationSheet: View {
                 searching = true
                 try? await Task.sleep(nanoseconds: 350_000_000)             // wait until you stop typing
                 guard !Task.isCancelled else { return }
-                let r = await Transit.findStops(t)
+                let r = await Transit.findStopsAndPlaces(t)          // (0.42.19) addresses and places too
                 guard !Task.isCancelled else { return }
                 hits = r; searching = false
             }
