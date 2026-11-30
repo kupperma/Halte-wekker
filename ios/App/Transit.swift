@@ -220,6 +220,8 @@ enum Transit {
     /// phone keeps only a few open to one server, and the boards, the school alarm planning the week and the rest would
     /// otherwise have them queue.
     @TaskLocal static var urgent = false
+    /// (0.42.20) A request's own time budget (nil: its lane's).
+    @TaskLocal static var budget: Budget? = nil
 
     /// The last thing that went wrong with one of those, and when (so the screen can say why it found nothing).
     static let trouble = Trouble()
@@ -244,7 +246,7 @@ enum Transit {
         let isUrgent = urgent
         let answer: NetAnswer
         do {
-            answer = try await Net.response(req, lane: isUrgent ? .urgent : .background, label: path)
+            answer = try await Net.response(req, lane: isUrgent ? .urgent : .background, budget: budget, label: path)
         } catch let e as URLError {
             if isUrgent, e.code != .cancelled { trouble.note(e.code == .timedOut ? "Transitous didn’t answer in time" : e.localizedDescription) }
             throw e

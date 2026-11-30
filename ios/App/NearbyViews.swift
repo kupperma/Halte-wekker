@@ -22,6 +22,11 @@ struct NearbyOverview: View {
     @State private var picked: NearbyPick?
     /// (0.42.15) Counts the map's moves: the cards follow their stops on the screen.
     @State private var moved: Int = 0
+    /// (0.42.20) What the map was last fitted to (`NearbyMapFit.key`), and how often it was fitted again for that
+    /// because it settled without showing every stop in the list.
+    @State private var fitKey: String?
+    @State private var heals: Int = 0
+    @State private var settleTask: Task<Void, Never>?
     /// Show Fastest trip's own cards.
     let onClose: () -> Void
 
@@ -64,7 +69,7 @@ struct NearbyOverview: View {
         .onChange(of: go.best?.id) { _, _ in store.absorb(seed) }
         // (0.42.8) Fastest trip's fresher live times freshen the same trips here (by trip id, at any of their stops)
         .onChange(of: go.updated) { _, u in store.freshen(from: seed, asOf: u ?? Date()) }
-        .onChange(of: frameKey) { _, _ in refit() }
+        .onChange(of: frameKey) { _, _ in refit(.changed) }
         .task {
             // once a minute: "Leave now" moves on with the clock, and it asks again after a few minutes
             while !Task.isCancelled {
@@ -74,7 +79,7 @@ struct NearbyOverview: View {
             }
         }
         .onDisappear { store.stop(); line.stopFollowing() }
-        .sheet(item: $picked, onDismiss: { line.stopFollowing(); refit() }) { p in
+        .sheet(item: $picked, onDismiss: { line.stopFollowing(); refit(.force) }) { p in
             NearbyDetailSheet(store: store, line: line, stopId: p.id, destWord: destWord) { onClose() }
                 .environmentObject(go)
                 .presentationDetents([.medium, .large])
@@ -111,17 +116,24 @@ struct NearbyOverview: View {
     }
 
     /// (0.42.15) Every stop as a small dot; the ones with a way get a mini card by it (`NearbyCards.layout`, over the map).
+    /// (0.42.20) Every row of the list has its marker (`NearbyMapFit.markers`): where its stop is, else found by its id
+    /// or name; a stop without a usable place is never drawn at 0,0.
     private func marks() -> [Mark] {
         var out: [Mark] = []
+        var placeOf: [String: GeoPoint] = [:]
+        for m in fitMarkers { placeOf[m.id] = m.point }
         for w in store.ways {
             let g: Nearby.Group = w.group
-            let c = CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon)
             let name: String = Fmt.stop(g.name)
             if let o = store.option(w.id) {
+                guard let p = placeOf[w.id] else { continue }
+                let c = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)
                 let e: NearbyCards.Edge = NearbyCards.edge(store.badges[w.id])
                 out.append(Mark(id: w.id, name: name, coordinate: c, state: .ready, edge: e, spoken: spoken(o, name: name)))
                 continue
             }
+            guard let p = NearbyMapFit.valid(g.lat, g.lon) else { continue }
+            let c = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)
             let st: NearbyStopMark.Look
             let said: String
             switch w.check {
@@ -133,6 +145,39 @@ struct NearbyOverview: View {
             out.append(Mark(id: w.id, name: name, coordinate: c, state: st, edge: .plain, spoken: said))
         }
         return out
+    }
+
+    /// (0.42.20) The list's rows, in its order, as `NearbyMapFit` takes them.
+    private var fitRows: [NearbyMapFit.Row] {
+        Nearby.ordered(store.options).map { (o: Nearby.Option) -> NearbyMapFit.Row in
+            guard let g = store.way(o.id)?.group else { return NearbyMapFit.Row(id: o.id, name: "", lat: nil, lon: nil) }
+            return NearbyMapFit.Row(id: o.id, name: g.name, lat: g.lat, lon: g.lon)
+        }
+    }
+
+    /// Each row's marker (its stop's place, else found by `lookup`).
+    private var fitMarkers: [NearbyMapFit.Marker] {
+        NearbyMapFit.markers(fitRows) { id, name in lookup(id, name) }
+    }
+
+    /// A stop's place by its id or name: a stop around with that id or name, else where its best trip gets on.
+    private func lookup(_ id: String, _ name: String) -> GeoPoint? {
+        let k: String = Nearby.key(name)
+        for w in store.ways {
+            let g: Nearby.Group = w.group
+            let same: Bool = g.id == id || g.ids.contains(id) || (!k.isEmpty && Nearby.key(g.name) == k)
+            if same, let p = NearbyMapFit.valid(g.lat, g.lon) { return p }
+        }
+        guard let f = store.bestTrip(id)?.first else { return nil }
+        return NearbyMapFit.valid(f.fromLat, f.fromLon)
+    }
+
+    /// What the frame shows: you and the rows' markers (with no row, the stops around).
+    private var fitPoints: [GeoPoint] {
+        var pts: [GeoPoint] = fitMarkers.map(\.point)
+        if pts.isEmpty { pts = store.ways.compactMap { NearbyMapFit.valid($0.group.lat, $0.group.lon) } }
+        if let h = here { pts.append(GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude)) }
+        return pts
     }
 
     private func spoken(_ o: Nearby.Option, name: String) -> String {
@@ -191,7 +236,22 @@ struct NearbyOverview: View {
             // (0.42.16) Apple's logo and Legal stay above the list's round corners (they'd be under them), and the
             // cards keep off them (`credits`)
             .safeAreaPadding(.bottom, 24)
-            .onMapCameraChange(frequency: .continuous) { _ in moved &+= 1 }
+            .onMapCameraChange(frequency: .continuous) { ctx in
+                moved &+= 1
+                // (0.42.20) once it's settled: fitted again when it doesn't show you and every stop in the list
+                let r: MKCoordinateRegion = ctx.region
+                settleTask?.cancel()
+                settleTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    if Task.isCancelled { return }
+                    settled(r)
+                }
+            }
+            .task {
+                // (0.42.20) and once it's on screen (a frame set before MapKit was ready can be lost)
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if !Task.isCancelled { refit(.again) }
+            }
             .overlay {
                 if !following {
                     cards(proxy, marks: ms, width: width, height: height)
@@ -228,9 +288,11 @@ struct NearbyOverview: View {
         let opts: [Nearby.Option] = Nearby.ordered(store.options)
         var items: [NearbyCards.Item] = []
         var spotOf: [String: NearbyCards.Point] = [:]
+        var placeOf: [String: GeoPoint] = [:]
+        for m in fitMarkers { placeOf[m.id] = m.point }
         for o in opts {
-            guard let w = store.way(o.id) else { continue }
-            let c = CLLocationCoordinate2D(latitude: w.group.lat, longitude: w.group.lon)
+            guard let g = placeOf[o.id] else { continue }
+            let c = CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon)
             guard let p = screen(proxy, c) else { continue }
             spotOf[o.id] = p
             let tagged: Bool = (store.badges[o.id]?.tagged ?? false) || oftenFull(o.id)
@@ -315,19 +377,49 @@ struct NearbyOverview: View {
         return "\(ids)|\(store.ways.count)|\(picked?.id ?? "")|\(v)|\(Int(store.radius))"
     }
 
-    private func refit() {
-        guard let h = here else { return }
-        let you = GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude)
-        var pts: [GeoPoint] = store.options.compactMap { store.way($0.id)?.group.point }
-        if pts.isEmpty { pts = store.ways.map(\.group.point) }
+    /// Why the frame is set: the rows changed (only when they did, and the map wasn't moved by hand), again as the
+    /// map is on screen (unless moved by hand), or always (a stop's sheet closed, the map settled off the stops).
+    private enum Fit { case changed, again, force }
+
+    private func refit(_ why: Fit) {
+        let you: GeoPoint? = here.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) }
         if let p = picked, let w = store.way(p.id) {
-            pts = [w.group.point] + vehicles.compactMap(\.spot)
+            guard let centre = you ?? NearbyMapFit.valid(w.group.lat, w.group.lon) else { return }
+            let pts: [GeoPoint] = [w.group.point] + vehicles.compactMap(\.spot)
+            apply(Nearby.frame(you: centre, stops: pts, minMetres: 600))
+            return
         }
-        let least: Double = pts.isEmpty ? store.radius * 2 : 600
-        let f: Nearby.Frame = Nearby.frame(you: you, stops: pts, minMetres: least)
-        let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: f.lat, longitude: f.lon),
-                                        span: MKCoordinateSpan(latitudeDelta: f.latDelta, longitudeDelta: f.lonDelta))
+        let ms: [NearbyMapFit.Marker] = fitMarkers
+        let others: [GeoPoint] = store.ways.compactMap { NearbyMapFit.valid($0.group.lat, $0.group.lon) }
+        let key: String = ms.isEmpty ? "around:\(others.count)|\(Int(store.radius))" : NearbyMapFit.key(ms)
+        let byHand: Bool = camera.positionedByUser
+        switch why {
+        case .changed: if !NearbyMapFit.shouldFit(last: fitKey, key: key, byHand: byHand) { return }
+        case .again: if byHand { return }
+        case .force: break
+        }
+        guard let f = NearbyMapFit.frame(you: you, markers: ms, others: others, radius: store.radius) else { return }
+        if key != fitKey { heals = 0 }
+        fitKey = key
+        apply(f)
+    }
+
+    private func apply(_ f: Nearby.Frame) {
+        let centre = CLLocationCoordinate2D(latitude: f.lat, longitude: f.lon)
+        let region = MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: f.latDelta, longitudeDelta: f.lonDelta))
         withAnimation(.easeInOut(duration: 0.5)) { camera = .region(region) }
+    }
+
+    /// The map settled at `r`: fitted again when it doesn't show you and every stop in the list (not moved by hand,
+    /// a few times at most for the same stops).
+    private func settled(_ r: MKCoordinateRegion) {
+        guard picked == nil else { return }
+        let view = Nearby.Frame(lat: r.center.latitude, lon: r.center.longitude,
+                                latDelta: r.span.latitudeDelta, lonDelta: r.span.longitudeDelta)
+        let byHand: Bool = camera.positionedByUser
+        guard NearbyMapFit.needsHeal(view: view, points: fitPoints, byHand: byHand, heals: heals) else { return }
+        heals += 1
+        refit(.force)
     }
 
     // MARK: the top

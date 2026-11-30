@@ -241,9 +241,12 @@ final class NearbyStore: ObservableObject {
         plansDone += 1
         await enter()
         let pre: Int = Nearby.preTransit(radius: r)
-        let outcome: Transit.PlanOutcome = await Transit.$urgent.withValue(true) { () async -> Transit.PlanOutcome in
-            await Transit.planPage(from: from, to: to, at: at, count: Nearby.itineraries, maxTransfers: 3,
-                                   preTransit: pre, window: Nearby.searchWindow, cursor: page, most: Nearby.maxItineraries)
+        // (0.42.20) the wider budget: a plan this big often takes 8–15 s (cut off at 10 s it was "no answer in time")
+        let outcome: Transit.PlanOutcome = await Transit.$budget.withValue(Budget.wide) { () async -> Transit.PlanOutcome in
+            await Transit.$urgent.withValue(true) { () async -> Transit.PlanOutcome in
+                await Transit.planPage(from: from, to: to, at: at, count: Nearby.itineraries, maxTransfers: 3,
+                                       preTransit: pre, window: Nearby.searchWindow, cursor: page, most: Nearby.maxItineraries)
+            }
         }
         exit()
         guard !Task.isCancelled else { return outcome }

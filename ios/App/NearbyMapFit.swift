@@ -1,0 +1,91 @@
+import Foundation
+
+/// (0.42.20) "Fastest trip, zoomed out": every stop in the list has its marker on the map, and the map shows you and
+/// all of them. 0.42.19 could list two stops with the map zoomed in on you alone (the camera was set once, early, and
+/// MapKit kept its own first framing of just you); now the frame is checked each time the map settles and fitted
+/// again whenever the listed stops change, unless you moved the map by hand. Plain values, Foundation only (tested;
+/// the same rules on Android, docs/nearby-mapfit-vectors.json).
+enum NearbyMapFit {
+    /// A row of the list: its stop's id, name and where it is (nil or nonsense: not known).
+    struct Row: Equatable, Sendable {
+        let id: String
+        let name: String
+        let lat: Double?
+        let lon: Double?
+    }
+
+    /// A row's marker on the map.
+    struct Marker: Equatable, Sendable {
+        let id: String
+        let lat: Double
+        let lon: Double
+        var point: GeoPoint { GeoPoint(lat: lat, lon: lon) }
+    }
+
+    /// A usable spot: finite, on the globe, and not 0,0 (what a missing coordinate often turns into).
+    static func valid(_ lat: Double?, _ lon: Double?) -> GeoPoint? {
+        guard let a = lat, let o = lon, a.isFinite, o.isFinite else { return nil }
+        guard abs(a) <= 90, abs(o) <= 180 else { return nil }
+        if abs(a) < 0.000_001 && abs(o) < 0.000_001 { return nil }
+        return GeoPoint(lat: a, lon: o)
+    }
+
+    /// One marker per row, in the rows' order: where the row says, else what `lookup` finds by its id or name (the
+    /// stops around, the trip's own stop); a row with neither has no place to be drawn and is left out.
+    static func markers(_ rows: [Row], lookup: (_ id: String, _ name: String) -> GeoPoint?) -> [Marker] {
+        var out: [Marker] = []
+        var seen = Set<String>()
+        for r in rows where seen.insert(r.id).inserted {
+            let p: GeoPoint? = valid(r.lat, r.lon) ?? lookup(r.id, r.name).flatMap { valid($0.lat, $0.lon) }
+            guard let p else { continue }
+            out.append(Marker(id: r.id, lat: p.lat, lon: p.lon))
+        }
+        return out
+    }
+
+    /// What the frame was fitted to: the markers' ids and places (about 10 m), in any order.
+    static func key(_ ms: [Marker]) -> String {
+        let parts: [String] = ms.map { m in
+            let a: Int = Int((m.lat * 10_000).rounded())
+            let o: Int = Int((m.lon * 10_000).rounded())
+            return "\(m.id)@\(a),\(o)"
+        }
+        return parts.sorted().joined(separator: ";")
+    }
+
+    /// Fit again: the markers changed since the last fit (`last`), and the map wasn't moved by hand.
+    static func shouldFit(last: String?, key: String, byHand: Bool) -> Bool {
+        !byHand && key != last
+    }
+
+    /// The frame for you and the markers (`Nearby.frame`; with no marker, the stops around, `others`, else
+    /// `radius` × 2 across). Nil: nothing to frame.
+    static func frame(you: GeoPoint?, markers ms: [Marker], others: [GeoPoint] = [], radius: Double) -> Nearby.Frame? {
+        let pts: [GeoPoint] = ms.isEmpty ? others : ms.map(\.point)
+        guard let centre = you ?? pts.first else { return nil }
+        let least: Double = pts.isEmpty ? radius * 2 : 600
+        return Nearby.frame(you: centre, stops: pts, minMetres: least)
+    }
+
+    /// The map's view (centre and spans) shows every one of `pts`, `inset` (a share of each span) in from its edges.
+    static func covers(_ view: Nearby.Frame, _ pts: [GeoPoint], inset: Double = 0.02) -> Bool {
+        let halfLat: Double = view.latDelta / 2 * (1 - 2 * inset)
+        let halfLon: Double = view.lonDelta / 2 * (1 - 2 * inset)
+        for p in pts {
+            let dLat: Double = abs(p.lat - view.lat)
+            var dLon: Double = abs(p.lon - view.lon)
+            if dLon > 180 { dLon = 360 - dLon }
+            if dLat > halfLat || dLon > halfLon { return false }
+        }
+        return true
+    }
+
+    /// The map settled: fit again when it doesn't show you and every marker, it wasn't moved by hand, and it was
+    /// fitted fewer than `maxHeals` times for these markers (never a loop).
+    static func needsHeal(view: Nearby.Frame, points: [GeoPoint], byHand: Bool, heals: Int) -> Bool {
+        guard !byHand, !points.isEmpty, heals < maxHeals else { return false }
+        return !covers(view, points)
+    }
+
+    static let maxHeals = 3
+}

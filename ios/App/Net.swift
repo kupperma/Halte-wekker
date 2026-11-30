@@ -17,6 +17,9 @@ struct Budget: Equatable, Sendable {
     let minLeft: TimeInterval       // …and only with this much of `total` left after the pause
     static let urgent = Budget(idle: 6, total: 10, retries: 1, backoff: 0.3, fastFailure: 2, minLeft: 3)
     static let background = Budget(idle: 8, total: 15, retries: 1, backoff: 1.0, fastFailure: 2, minLeft: 3)
+    /// (0.42.20) A heavy answer someone is waiting for (the nearby search's one plan: every stop within 1.6 km, an
+    /// hour of departures): longer to answer, never asked twice (10 s cut most of them off, "no answer in time").
+    static let wide = Budget(idle: 14, total: 20, retries: 0, backoff: 0.3, fastFailure: 2, minLeft: 3)
 }
 
 struct NetAnswer: Sendable {
@@ -72,6 +75,16 @@ enum Net {
     private static let urgentSession = URLSession(configuration: configuration(for: .urgent), delegate: meter, delegateQueue: nil)
     private static let backgroundSession = URLSession(configuration: configuration(for: .background), delegate: meter, delegateQueue: nil)
     static func session(for lane: Lane) -> URLSession { lane == .urgent ? urgentSession : backgroundSession }
+    /// (0.42.20) For an urgent request with a longer budget (`Budget.wide`): the lane's session cuts it off at 10 s.
+    private static let wideSession: URLSession = {
+        let c: URLSessionConfiguration = configuration(for: .urgent)
+        c.timeoutIntervalForRequest = Budget.wide.idle
+        c.timeoutIntervalForResource = Budget.wide.total
+        return URLSession(configuration: c, delegate: meter, delegateQueue: nil)
+    }()
+    static func session(for lane: Lane, budget: Budget) -> URLSession {
+        lane == .urgent && budget.total > lane.budget.total ? wideSession : session(for: lane)
+    }
 
     private static let retryable: Set<URLError.Code> = [.networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
                                                         .dnsLookupFailed, .secureConnectionFailed]
@@ -103,7 +116,7 @@ enum Net {
                          gate: TimeInterval = gateWait, send: Send? = nil,
                          label: String? = nil, log: FieldLog? = nil, polite: Polite? = nil) async throws -> NetAnswer {
         let budget = budget ?? lane.budget
-        let send: Send = send ?? { req in try await session(for: lane).data(for: req) }
+        let send: Send = send ?? { req in try await session(for: lane, budget: budget).data(for: req) }
         let polite = polite ?? Polite.of(request.url)
         var began = Date()
         func note(status: Int?, error: URLError.Code?, bytes: Int, attempts: Int, extra: String? = nil) {
