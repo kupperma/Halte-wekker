@@ -29,9 +29,9 @@ class LiveBeatTest {
     private fun cases(k: String) = v[k]!!.jsonArray.map { it.jsonObject }
 
     @Test fun constants() {
-        assertEquals(v.d("every"), LiveBeat.EVERY, 0.0)
-        assertEquals(v.d("minGap"), LiveBeat.MIN_GAP, 0.0)
-        assertEquals(v.d("tickEvery"), LiveBeat.TICK_EVERY, 0.0)
+        assertEquals(v.d("every")!!, LiveBeat.EVERY, 0.0)
+        assertEquals(v.d("minGap")!!, LiveBeat.MIN_GAP, 0.0)
+        assertEquals(v.d("tickEvery")!!, LiveBeat.TICK_EVERY, 0.0)
     }
 
     @Test fun tick() {
