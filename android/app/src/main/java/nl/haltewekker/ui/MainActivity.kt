@@ -84,12 +84,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         nl.haltewekker.friends.FriendChats.foreground = true
+        nl.haltewekker.logs.BatteryLogStore.scene(true, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.LogShareStore.tick()          // (A4) shared ride logs: at most once an hour
     }
 
     override fun onStop() {
         super.onStop()
         nl.haltewekker.friends.FriendChats.foreground = false
+        nl.haltewekker.logs.BatteryLogStore.scene(false, nl.haltewekker.ride.RideStore.state.value != null)
+        nl.haltewekker.logs.BatteryLogStore.flush()
     }
 
     override fun onResume() {

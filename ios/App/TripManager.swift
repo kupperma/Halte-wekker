@@ -560,6 +560,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if let v { beginChoosing([v] + couldBe) }
         startActivity()
         saveRidesAhead()                                  // (0.39) the trip's rides on the phone, for stretches without signal
+        recheckHome()                                     // (0.43.2) a way home: off at your own home stop
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
@@ -2411,14 +2412,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.42.9) The trip now stays on the vehicle you're on to `to` (this leg's new end), the rest as in `nr`: the
     /// wake-up for the new stop, no ring for the change it skips (one ringing for it goes), the lock screen and the
     /// change guide after it.
-    private func applyStayRoute(_ nr: RoutePlan, to: Place) {
+    private func applyStayRoute(_ nr: RoutePlan, to: Place, stay: Bool = true) {
         route = nr
         legs = nr.legs(direction)
         distance = nil; arrival = nil; next = nil; legArrival = nil; legTo = nil
         maxDistance = legSpan
         // the wake-up goes by the new stop: not by the old one's live arrival or road
         wakeLive = nil; wakeRoute = []; legClosest = nil; awayLooked = false
-        stayOnTo = to.short
+        if stay { stayOnTo = to.short }
         betterOffer = nil
         if phase == .awake { phase = .sleeping; forceArrival = false; quietLeg = false }
         if case .alarm = phase {
@@ -2432,6 +2433,65 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         updateChangeGuide()
         pushActivity(force: true)
         Task { await loadUpcoming(force: true) }
+    }
+
+    // MARK: (0.43.2) a way home already on: off at your own home stop
+
+    private var homeLooked: String?
+
+    /// Once per trip (and again after a switch changed its last ride): a way home started anywhere (by itself, from a
+    /// plan, a resumed one) gets Fastest trip's look (`Transit.homeAlight`): off at your own home stop when its last ride
+    /// calls there. Only while that stop is still at least 2 minutes off and never while it rings on the last leg
+    /// (`HomeAlight.runningKeep`); on the last leg the wake-up goes by the new stop, as staying on does.
+    private func recheckHome() {
+        guard !demo, direction == .home, let r = route, let custom = r.custom, let planned = r.planned,
+              custom.count == planned.count, let lastLeg = custom.last, let lastRide = planned.last, !lastRide.tripId.isEmpty else { return }
+        let key: String = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(lastRide.tripId)|\(custom.count)"
+        guard homeLooked != key else { return }
+        homeLooked = key
+        let own: [HomeAlight.Own] = StopsStore.shared.boardStops.map { b in
+            HomeAlight.Own(id: b.id, point: b.lat.flatMap { a in b.lon.map { GeoPoint(lat: a, lon: $0) } })
+        }
+        guard !own.isEmpty else { return }
+        let place = GeoPoint(lat: Place.home.coordinate.latitude, lon: Place.home.coordinate.longitude)
+        let speed: Double = HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed
+        let start: Date? = tripStart
+        Task { [weak self] in
+            guard let stops = await Transit.boardStops(lastRide.tripId, maxAge: RideTick.tripCache) else { return }
+            guard let me = self, me.tripStart == start, me.route?.planned?.last?.tripId == lastRide.tripId else { return }
+            let calls: [HomeAlight.Call] = stops.map { HomeAlight.Call(id: $0.id, name: $0.name, point: $0.point, arrival: $0.arrival ?? $0.departure) }
+            guard let fi = HomeAlight.index(of: lastLeg.from.ids.first ?? "", point: GeoPoint(lastLeg.from.coordinate), in: calls),
+                  let ti = HomeAlight.index(of: "", point: GeoPoint(lastLeg.to.coordinate), in: calls, after: fi),
+                  let pi = HomeAlight.pick(calls: calls, from: fi, plannerTo: ti, own: own, place: place, speed: speed),
+                  let at = calls[pi].arrival else { return }
+            me.applyHomeStop(calls[pi], at: at, was: lastLeg.to.name, wasAt: lastRide.arrival, speed: speed, place: place)
+        }
+    }
+
+    private func applyHomeStop(_ c: HomeAlight.Call, at: Date, was: String, wasAt: Date?, speed: Double, place: GeoPoint) {
+        guard let r = route, var custom = r.custom, var planned = r.planned, let lastLeg = custom.last, let lastRide = planned.last else { return }
+        let onLast: Bool = index == custom.count - 1
+        let ringing: Bool = { if case .alarm = phase { return true }; return false }()
+        guard HomeAlight.runningKeep(arrival: at, now: Date(), onLastLeg: onLast, ringing: ringing) else { return }
+        let name: String = HomeAlight.fullName(c.name)
+        let to = Place(key: "s:\(c.name)|\(c.point.lat),\(c.point.lon)", name: c.name, short: name, ids: ["\(c.point.lat),\(c.point.lon)"],
+                       coordinate: .init(latitude: c.point.lat, longitude: c.point.lon), spoken: name)
+        custom[custom.count - 1] = Leg(mode: lastLeg.mode, from: lastLeg.from, to: to)
+        var ride: PlannedRide = lastRide
+        ride.arrival = at
+        planned[planned.count - 1] = ride
+        let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: custom, planned: planned, plannedEnd: r.plannedEnd)
+        let walk: Int = HomeAlight.walkMinutes(c.point, place, speed: speed)
+        let wasTime: String = wasAt.map { " " + Fmt.hhmm($0) } ?? ""
+        rideLog("home · off at \(c.name) \(Fmt.hhmm(at)) (your stop, \(walk) min walk) instead of \(was)\(wasTime) · on the way")
+        homeLooked = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(ride.tripId)|\(custom.count)"
+        if onLast {
+            applyStayRoute(nr, to: to, stay: false)
+        } else {
+            route = nr
+            legs = nr.legs(direction)
+            pushActivity(force: true)
+        }
     }
 
     // MARK: (0.42.9) the best place to get off
@@ -3505,6 +3565,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         toast = "Switched to the \(Fmt.hhmm(t.first.departure))\(plat)"
         updateChangeGuide()
         saveRidesAhead()
+        recheckHome()
         refreshEta(force: true)
         Task { await loadUpcoming(force: true) }
         pushActivity(force: true)

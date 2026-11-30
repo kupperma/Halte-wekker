@@ -598,26 +598,22 @@ enum Transit {
         guard let st = station, let code = NSStore.railCode(stopId: st.id, name: st.name, lat: st.lat, lon: st.lon),
               trips.contains(where: { $0.first.isTrain }) else { return trips }
         guard let board = await NSStore.shared.board(code) else { return trips }
-        let now = Date()
-        var ups: [NearbyLive.Update] = []
-        for t in trips {
-            let f = t.first
-            guard f.isTrain, !f.num.isEmpty, let d = board.first(where: { $0.num == f.num }), let p = d.planned, let a = d.actual else { continue }
-            ups.append(NearbyLive.Update(tripId: f.tripId, departureDelay: a.timeIntervalSince(p), live: true, asOf: now))
-        }
-        guard !ups.isEmpty else { return trips }
-        let byTrip: [String: NearbyLive.Update] = NearbyLive.merge([:], ups)
-        var out: [DoorTrip] = []
-        for t in trips {
-            guard byTrip[t.first.tripId] != nil else { out.append(t); continue }
-            let legs: [NearbyLive.Leg] = t.rides.map { r in
-                NearbyLive.Leg(tripId: r.tripId, departure: r.departure, scheduledDeparture: r.scheduledDeparture, arrival: r.arrival,
-                               scheduledArrival: r.scheduledArrival, live: r.live, toStop: r.toStop)
+        // the rules are `NSLiveMerge`'s (shared vectors with Android)
+        let deps: [NSLiveMerge.Dep] = board.map { NSLiveMerge.Dep(num: $0.num, planned: $0.planned, actual: $0.actual) }
+        let ways: [NSLiveMerge.Way] = trips.map { t in
+            let legs: [NSLiveMerge.Leg] = t.rides.map { r in
+                NSLiveMerge.Leg(tripId: r.tripId, num: r.num, train: r.isTrain, departure: r.departure, scheduledDeparture: r.scheduledDeparture,
+                                arrival: r.arrival, scheduledArrival: r.scheduledArrival, live: r.live, toStop: r.toStop, walkBefore: r.walkBefore)
             }
-            let r = NearbyLive.trip(start: t.start, end: t.end, legs: legs, updates: byTrip, answered: nil)
-            let rides: [Ride] = zip(t.rides, r.legs).map { pair in pair.0.retimed(departure: pair.1.departure, arrival: pair.1.arrival, live: pair.1.live) }
-            let ok: Bool = LiveKeep.connects(arrivals: rides.map(\.arrival), departures: rides.map(\.departure), walks: rides.map(\.walkBefore))
-            if ok { out.append(DoorTrip(rides: rides, start: r.start, end: r.end)) }
+            return NSLiveMerge.Way(start: t.start, end: t.end, legs: legs)
+        }
+        let merged: [NSLiveMerge.Way?] = NSLiveMerge.apply(ways, board: deps, now: Date())
+        var out: [DoorTrip] = []
+        for (i, t) in trips.enumerated() {
+            guard let w = merged[i] else { continue }
+            if w == ways[i] { out.append(t); continue }           // not on the board: as it was
+            let rides: [Ride] = zip(t.rides, w.legs).map { pair in pair.0.retimed(departure: pair.1.departure, arrival: pair.1.arrival, live: pair.1.live) }
+            out.append(DoorTrip(rides: rides, start: w.start, end: w.end))
         }
         return out
     }

@@ -173,11 +173,12 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
             try {
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 3f, listener, Looper.getMainLooper())
                 if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 3f, listener, Looper.getMainLooper())
+                nl.haltewekker.logs.BatteryLogStore.gps("walk", nl.haltewekker.logs.GPSMode.BEST, nl.haltewekker.logs.GPSReason.WALK)
                 (lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))
                     ?.takeIf { System.currentTimeMillis() - it.time < 120_000 }?.let { if (here == null) here = it }
             } catch (_: Exception) {}
         }
-        fun stop() { try { lm.removeUpdates(listener) } catch (_: Exception) {} }
+        fun stop() { try { lm.removeUpdates(listener) } catch (_: Exception) {}; nl.haltewekker.logs.BatteryLogStore.gps("walk", null, null) }
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_START -> on()

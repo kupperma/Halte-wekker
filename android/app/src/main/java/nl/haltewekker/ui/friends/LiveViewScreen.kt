@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +51,8 @@ import nl.haltewekker.ui.Header
 import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.theme.LocalTokens
+import nl.haltewekker.ui.theme.Tokens
 
 /** The trip someone shared with a live link, opened in the app: their map and trip, and a message to them. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,6 +90,10 @@ fun LiveViewScreen(onClose: () -> Unit) {
                 if (s != null) {
                     Text(LiveWords.headline(s), color = Color(0xFFF2F4F5), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     LiveWords.detail(s)?.let { Text(it, color = Color(0xFFA3ABB3)) }
+                    // (iOS 0.42.7, listening now) what they listen to while it's fresh, in this view's dark colours
+                    freshMusic(s.music, System.currentTimeMillis() / 1000.0)?.let { m ->
+                        CompositionLocalProvider(LocalTokens provides Tokens.dark) { ListeningCard(m) }
+                    }
                     s.legs?.let { legs ->
                         legs.forEachIndexed { i, l ->
                             val now = i == (s.leg ?: 0) && s.state != "arrived"

@@ -44,4 +44,14 @@ final class HomeAlightTests: XCTestCase {
         XCTAssertEqual(HomeAlight.index(of: "", point: GeoPoint(lat: 51.6201, lon: 5.5301), in: calls, after: 0), 1)
         XCTAssertNil(HomeAlight.index(of: "", point: GeoPoint(lat: 52.0, lon: 5.0), in: calls))
     }
+
+    /// A way home already running: the stop it picks is used while still 2 min off, never while it rings on the last leg.
+    func test_runningRideKeepsTheStopStillToCome() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(HomeAlight.runningKeep(arrival: now.addingTimeInterval(600), now: now, onLastLeg: true, ringing: false))
+        XCTAssertTrue(HomeAlight.runningKeep(arrival: now.addingTimeInterval(120), now: now, onLastLeg: false, ringing: true))
+        XCTAssertFalse(HomeAlight.runningKeep(arrival: now.addingTimeInterval(119), now: now, onLastLeg: false, ringing: false))
+        XCTAssertFalse(HomeAlight.runningKeep(arrival: now.addingTimeInterval(-60), now: now, onLastLeg: true, ringing: false))
+        XCTAssertFalse(HomeAlight.runningKeep(arrival: now.addingTimeInterval(900), now: now, onLastLeg: true, ringing: true))
+    }
 }

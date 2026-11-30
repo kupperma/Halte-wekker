@@ -66,4 +66,11 @@ enum HomeAlight {
         let near = range.min { Geo.metres(calls[$0].point, p) < Geo.metres(calls[$1].point, p) }
         return near.flatMap { Geo.metres(calls[$0].point, p) <= 150 ? $0 : nil }
     }
+
+    /// (0.43.2) A way home already on (started from another screen, by itself, or after a switch) gets the same look
+    /// once: the stop it picks is used when it's still at least 2 minutes off and the alarm isn't ringing on the last leg.
+    static func runningKeep(arrival: Date, now: Date, onLastLeg: Bool, ringing: Bool) -> Bool {
+        if onLastLeg && ringing { return false }
+        return arrival.timeIntervalSince(now) >= 120
+    }
 }
