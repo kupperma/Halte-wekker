@@ -422,6 +422,25 @@ assert.equal(H.feed(trip({ music: { ...music, fm: "bad user&x=1" } })), null);
   delete ss.shape;
   assert.equal(plain(H.roadAsks(ss))[0].q, "mode=bus&line=305&from=51.60000,5.50000&to=51.70000,5.30000&at=1796039880");
 }
+// (2026-11-30) the framing: riding, the vehicle, the rest of its road and the end; never 0,0 or a place far away
+{
+  const mm = { road: [[5.08, 51.56], [4.95, 51.58], [4.78, 51.6]], all: [[5.08, 51.56], [4.78, 51.6], [0, 0], [8.8, 53.08]], dest: { lon: 4.77, lat: 51.59 },
+    waiting: false, arrived: false, pos: [4.9, 51.59] };
+  const f = plain(H.framePoints(mm, mm.pos));
+  assert.ok(f.every((p) => p[0] < 5), "only the rest of the ride: " + JSON.stringify(f));
+  assert.ok(f.some((p) => p[0] === 4.77 && p[1] === 51.59), "the end");
+  const w = plain(H.framePoints({ ...mm, waiting: true, pos: null, person: { pos: [5.08, 51.56] } }, null));
+  assert.ok(!w.some((p) => p[0] === 0 || p[0] === 8.8), "no 0,0, no Bremen: " + JSON.stringify(w));
+  assert.equal(w.length, 3);
+  // a state without its road keeps the last one seen for that ride
+  const mem = {};
+  const withRoad = trip({ leg: 0, legs: [{ mode: "train", line: "IC", from: "Tilburg", to: "Breda" }], shape: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" });
+  H.keepRoad(withRoad, mem);
+  const bare = trip({ leg: 0, legs: [{ mode: "train", line: "IC", from: "Tilburg", to: "Breda" }] });
+  delete bare.shape; delete bare.stops;
+  assert.equal(H.keepRoad(bare, mem).shape, "_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+  assert.equal(H.keepRoad({ ...bare, legs: [{ mode: "bus", line: "1", to: "X" }] }, mem).shape, undefined);
+}
 
 // MARK: v2 and messages through the relay
 await pause(5200);

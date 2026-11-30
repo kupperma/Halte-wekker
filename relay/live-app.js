@@ -637,10 +637,19 @@ export const APP_JS = String.raw`(function () {
       ready = true;
       // (the credits folded to their (i), not over the card's top)
       try { var at = D.querySelector(".maplibregl-ctrl-attrib"); if (at) at.classList.remove("maplibregl-compact-show"); } catch (e) {}
+      // (framed again once the map has its size)
+      framedKey = "";
       if (model) drawMap(model.map);
     });
-    M.on("dragstart", function () { follow = false; $("recentre").hidden = false; });
-    $("recentre").addEventListener("click", function () { follow = true; framedKey = ""; $("recentre").hidden = true; if (model) drawMap(model.map); });
+    // (2026-11-30) the button, as the app's: an outlined arrow when you moved the map, filled while it follows; a tap
+    // frames the trip again and follows
+    var rc = $("recentre");
+    rc.hidden = false;
+    function followed(on) { follow = on; rc.className = on ? "ghost on" : "ghost"; rc.setAttribute("aria-pressed", on ? "true" : "false"); }
+    followed(true);
+    M.on("dragstart", function () { followed(false); });
+    rc.addEventListener("click", function () { followed(true); framedKey = ""; if (model) drawMap(model.map); });
+    if (W.addEventListener) W.addEventListener("resize", function () { if (follow) { framedKey = ""; if (model) drawMap(model.map); } });
   }
   function mapClear() {
     if (vMark) { vMark.remove(); vMark = null; }
@@ -723,22 +732,55 @@ export const APP_JS = String.raw`(function () {
       shown = null; target = null;
       drawRoad(null, mm);
     }
-    // framing: the rest of the trip with the sharer and the vehicle, again for a new ride; then it follows gently
-    var pts = (mm.all || []).slice();
-    if (mm.pos) pts.push(mm.pos);
+    // framing: again for a new ride (or on the button): riding, the vehicle, the rest of its road and where the trip
+    // ends; else the rest of the trip with the sharer. (2026-11-30) only real points near it, the padding never more
+    // than the map, never further out than zoom 7; then it follows gently
+    var pts = framePoints(mm, shown || mm.pos);
     if (!pts.length) return;
     if (framedKey !== mm.key && follow) {
       framedKey = mm.key;
-      if (pts.length === 1) M.jumpTo({ center: pts[0], zoom: 14, padding: padding() });
-      else {
-        var b = new ml.LngLatBounds(pts[0], pts[0]);
-        pts.forEach(function (p) { b.extend(p); });
-        M.fitBounds(b, { padding: padding(), maxZoom: 15, duration: reduce ? 0 : 800 });
-      }
+      frame(pts, mm.pos);
     } else if (follow && mm.pos) {
       var pp = M.project(mm.pos), pd = padding(), cw = M.getContainer().clientWidth, chh = M.getContainer().clientHeight;
       if (pp.x < pd.left || pp.x > cw - pd.right || pp.y < pd.top || pp.y > chh - pd.bottom) M.easeTo({ center: mm.pos, padding: pd, duration: reduce ? 0 : 1200 });
     }
+  }
+  function frame(pts, focus) {
+    var ml = W.maplibregl, pd = padding(), c = M.getContainer(), cw = c.clientWidth || W.innerWidth || 390, chh = c.clientHeight || W.innerHeight || 800;
+    // (a padding over the map's size makes MapLibre give up and leave the camera where it was)
+    var sy = Math.min(1, Math.max(0, chh - 120) / Math.max(1, pd.top + pd.bottom)), sx = Math.min(1, Math.max(0, cw - 80) / Math.max(1, pd.left + pd.right));
+    pd = { top: Math.round(pd.top * sy), bottom: Math.round(pd.bottom * sy), left: Math.round(pd.left * sx), right: Math.round(pd.right * sx) };
+    var dur = reduce ? 0 : 800;
+    if (pts.length === 1) { M.easeTo({ center: pts[0], zoom: 14, padding: pd, duration: dur }); return; }
+    var b = new ml.LngLatBounds(pts[0], pts[0]);
+    pts.forEach(function (p) { b.extend(p); });
+    var cam = null;
+    try { cam = M.cameraForBounds(b, { padding: pd, maxZoom: 15 }); } catch (e) { cam = null; }
+    if (!cam || !isFinite(cam.zoom)) cam = { center: focus || b.getCenter(), zoom: 11 };
+    if (cam.zoom < MIN_FRAME_ZOOM) cam = { center: focus || cam.center, zoom: MIN_FRAME_ZOOM };
+    M.easeTo({ center: cam.center, zoom: cam.zoom, padding: pd, duration: dur });
+  }
+  var MIN_FRAME_ZOOM = 7;
+  /// The points to frame (pure): riding with a position, it, the rest of its road and the trip's end; else the rest of
+  /// the trip, the sharer and the vehicle. Only real places (not 0,0) within 250 km of the first one that matters.
+  function framePoints(mm, at) {
+    var pts;
+    if (at && !mm.waiting && !mm.arrived && (mm.road || []).length > 1) {
+      pts = split(mm.road, at)[1].slice();
+      pts.push(at);
+      if (mm.dest) pts.push([mm.dest.lon, mm.dest.lat]);
+    } else {
+      pts = (mm.all || []).slice();
+      if (mm.pos) pts.push(mm.pos);
+      if (mm.person) pts.push(mm.person.pos);
+    }
+    var ok = pts.filter(function (p) {
+      return p && isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90 && (Math.abs(p[0]) > 0.01 || Math.abs(p[1]) > 0.01);
+    });
+    var a = at && isFinite(at[0]) ? at : ok[0];
+    if (!a) return [];
+    var k = Math.cos(a[1] * Math.PI / 180);
+    return ok.filter(function (p) { var dx = (p[0] - a[0]) * k, dy = p[1] - a[1]; return Math.sqrt(dx * dx + dy * dy) * 111 < 250; });
   }
 
   // MARK: the sharer's picture (locked with the link's key, AAD "hw-live-face-v1\n" + token; fetched once per "pic")
@@ -879,10 +921,11 @@ export const APP_JS = String.raw`(function () {
   }
 
   // MARK: (2026-11-30) the roads and the song the page asks for itself
-  var roads = {}, roadAsked = {}, polled = null, musicTimer = null, musicUser = "", musicBusy = false;
+  var roads = {}, roadSeen = {}, roadAsked = {}, polled = null, musicTimer = null, musicUser = "", musicBusy = false;
   /// The state as drawn: the newest song (the payload's or the relay's), the roads found.
-  function prep(s, rs, pm) {
+  function prep(s, rs, pm, mem) {
     var o = withRoads(s, rs || {});
+    if (mem) o = keepRoad(o, mem);
     if (pm && o.music && typeof o.music === "object") {
       var f = freshest(o.music, pm);
       if (f !== o.music) {
@@ -892,6 +935,22 @@ export const APP_JS = String.raw`(function () {
         o = c;
       }
     }
+    return o;
+  }
+  /// (2026-11-30) A state with no road for the ride it's on (over the payload's budget, the phone's copy gone) keeps
+  /// the last one seen for that ride (mem: ride -> encoded road, for this page only).
+  function keepRoad(s, mem) {
+    var legs = Array.isArray(s.legs) ? s.legs : [];
+    if (!legs.length) return s;
+    var cur = Math.max(0, Math.min(legs.length - 1, Math.floor(num(s.leg) || 0)));
+    while (cur < legs.length - 1 && !isRide(legs[cur])) cur++;
+    var g = legs[cur] || {}, id = cur + "|" + str(g.mode) + "|" + str(g.line) + "|" + str(g.to);
+    if (decode(s.shape).length > 1) { mem[id] = s.shape; return s; }
+    if (decode(g.shape).length > 2) { mem[id] = g.shape; return s; }
+    if (!mem[id]) return s;
+    var o = {}, k;
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) o[k] = s[k];
+    o.shape = mem[id];
     return o;
   }
   function askRoads(s) {
@@ -918,7 +977,7 @@ export const APP_JS = String.raw`(function () {
     }).catch(function () {}).then(function () { musicBusy = false; if (!over) musicTimer = setTimeout(askMusic, 30000); });
   }
   function redraw(map) {
-    model = view(prep(last, roads, polled), lastAt, Date.now() / 1000);
+    model = view(prep(last, roads, polled, roadSeen), lastAt, Date.now() / 1000);
     drawCard(model);
     if (map) drawMap(model.map);
   }
@@ -929,7 +988,7 @@ export const APP_JS = String.raw`(function () {
     last = s; lastAt = relayAt;
     askRoads(s);
     if (firstFeed && feed(s)) askMusic();
-    model = view(prep(s, roads, polled), relayAt, Date.now() / 1000);
+    model = view(prep(s, roads, polled, roadSeen), relayAt, Date.now() / 1000);
     drawCard(model);
     try { resnap(); } catch (e) {}
     drawMap(model.map);
@@ -964,8 +1023,8 @@ export const APP_JS = String.raw`(function () {
     });
   }
 
-  W.HWLive = { view: view, decode: decode, split: split, keyFrom: keyFrom, music: music, timeline: timeline, route: route,
-    feed: feed, freshest: freshest, roadAsks: roadAsks, withRoads: withRoads, prep: prep };
+  W.HWLive = { framePoints: framePoints, view: view, decode: decode, split: split, keyFrom: keyFrom, music: music, timeline: timeline, route: route,
+    feed: feed, freshest: freshest, keepRoad: keepRoad, roadAsks: roadAsks, withRoads: withRoads, prep: prep };
   D.addEventListener("visibilitychange", function () { if (D.visibilityState === "visible" && key && !over) { poll(); askMusic(); } eqRun(); });
   var raw = keyText ? b64u(keyText) : null;
   if (!W.crypto || !crypto.subtle) { ended("This browser can’t open the trip. Try another browser.", "Can’t open", "warn"); return; }

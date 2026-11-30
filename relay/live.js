@@ -534,7 +534,9 @@ textarea{resize:none;height:44px;margin:0;min-width:0}
 .sent li.them{background:#16352A}
 .sent .small{display:block;margin-top:2px}
 .pill{position:fixed;top:max(14px,calc(env(safe-area-inset-top) + 10px));right:max(12px,env(safe-area-inset-right));z-index:4;background:rgba(30,33,38,.92);text-decoration:none;font-weight:700}
-.ghost{position:fixed;right:12px;z-index:2;bottom:calc(var(--h,35vh) + var(--kb,0px) + 12px);width:40px;height:40px;padding:0;font-size:20px;background:rgba(30,33,38,.92)}
+.ghost{position:fixed;right:12px;z-index:2;bottom:calc(var(--h,35vh) + var(--kb,0px) + 12px);width:46px;height:46px;padding:0;border-radius:50%;
+display:flex;align-items:center;justify-content:center;color:var(--acc);background:rgba(30,33,38,.94);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.ghost svg{display:block;fill:none;stroke:currentColor}.ghost.on svg{fill:currentColor}
 @media (min-width:900px){.ghost{bottom:24px}}
 .mk{display:flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;border-radius:9px;border:2.5px solid #fff;
 color:#fff;font-weight:800;font-size:13px;background:var(--col);box-shadow:0 0 0 10px rgba(255,255,255,.08)}
@@ -551,7 +553,7 @@ color:#fff;font-weight:800;font-size:15px;background:#0E7A55;box-shadow:0 0 0 8p
 </style></head><body>
 <div id="map" aria-hidden="true"></div>
 <a id="openApp" class="pill" hidden><img src="${ICON}" alt="" width="20" height="20">Open in Haltewekker</a>
-<button id="recentre" class="ghost" type="button" aria-label="Show the whole ride" hidden>⌖</button>
+<button id="recentre" class="ghost" type="button" aria-label="Show the trip and follow it" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path transform="translate(-0.6 0.9)" d="M20.2 3.8 3.9 10.6c-.6.3-.6 1.2.1 1.4l6.4 1.8 1.8 6.4c.2.7 1.1.7 1.4.1z" stroke-linejoin="round" stroke-width="1.9"/></svg></button>
 <main id="card" class="sheet" aria-live="polite">
 <div id="shead" class="shead">
 <button id="grab" class="grab" type="button" aria-label="Show more or less of the trip"></button>
