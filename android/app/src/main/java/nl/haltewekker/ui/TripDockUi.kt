@@ -158,7 +158,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         },
         extra = {
     LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING || s == TripDock.State.LEAVE_SOON
-        || s == TripDock.State.AT_STOP), riding, onStart, fill)
+        || s == TripDock.State.AT_STOP), riding, fill = fill, onStart = onStart)
         },
     )
 }
@@ -168,7 +168,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
  * (`StandingWith`), else "Keep looking with the screen off", or "Looking in the background · Stop".
  */
 @Composable
-fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, onStart: (DoorTrip) -> Unit, fill: Boolean = false) {
+fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, fill: Boolean = false, onStart: (DoorTrip) -> Unit) {
     val text = if (fill) Color.White else DS.t.text
     val link = if (fill) Color.White else DS.t.accentText
     if (standing != null) {
