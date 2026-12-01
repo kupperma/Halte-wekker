@@ -41,6 +41,8 @@ object ChangeChoices {
         val lat: Double? = null,
         val lon: Double? = null,
         val headsign: String = "",
+        /** Its trip starts at this stop: a delay here, before it has left, is only a prediction. */
+        val origin: Boolean = false,
     ) {
         val delayMinutes: Int get() = if (live) ((departure - scheduled) / 60).roundToInt() else 0
     }
@@ -74,9 +76,15 @@ object ChangeChoices {
             .sortedWith(compareBy<Option>({ it.arrival }, { it.departure }))
     }
 
-    /** The one to offer: at least `GAIN` sooner there than the planned one (as listed, else `plannedArrival`), walkable with `SPARE`. */
+    /**
+     * The one to offer: at least `GAIN` sooner there than the planned one (as listed, else `plannedArrival`), walkable
+     * with `SPARE`. A delay of the planned one at the stop its trip starts from is only predicted (field, 1 December: the
+     * 306 "+21" left at 18:59): it's compared by its timetable then.
+     */
     fun faster(options: List<Option>, planned: String, plannedArrival: Double? = null, now: Double): Faster? {
-        val p = options.firstOrNull { it.tripId == planned && !it.cancelled }?.arrival ?: plannedArrival ?: return null
+        val listed = options.firstOrNull { it.tripId == planned && !it.cancelled }
+        val p = (if (listed != null && listed.origin && listed.departure > listed.scheduled) listed.arrival - (listed.departure - listed.scheduled)
+            else listed?.arrival ?: plannedArrival) ?: return null
         val b = rank(options, now).firstOrNull { it.tripId != planned && it.departure >= now + it.walk + SPARE && it.arrival <= p - GAIN } ?: return null
         return Faster(b, ((p - b.arrival) / 60).roundToInt())
     }

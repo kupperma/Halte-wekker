@@ -225,6 +225,7 @@ object TransitParse {
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 arrival = there, walk = 0.0, isTrain = isTrainMode(mode), stopId = p.s("stopId") ?: stopId,
                 lat = p.d("lat"), lon = p.d("lon"), headsign = st.s("headsign") ?: "",
+                origin = p.s("stopId")?.let { it.isNotEmpty() && it == st.o("tripFrom")?.s("stopId") } ?: false,
             )
         }
     }

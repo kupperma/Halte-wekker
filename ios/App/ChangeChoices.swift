@@ -46,6 +46,8 @@ enum ChangeChoices {
         var lat: Double? = nil
         var lon: Double? = nil
         var headsign: String = ""
+        /// Its trip starts at this stop: a delay here, before it has left, is only a prediction.
+        var origin: Bool = false
 
         var delayMinutes: Int { live ? Int(((departure - scheduled) / 60).rounded()) : 0 }
     }
@@ -97,9 +99,12 @@ enum ChangeChoices {
 
     /// The one to offer instead of the planned one: it gets there at least `gain` sooner than the planned one does
     /// (as listed, else `plannedArrival`), and can be walked to with `spare` to go. The earliest there of those. Nil:
-    /// none, or nothing to compare with.
+    /// none, or nothing to compare with. A delay of the planned one at the stop its trip starts from is only predicted
+    /// (field, 1 December: the 306 "+21" left at 18:59): it's compared by its timetable then.
     static func faster(_ options: [Option], planned: String, plannedArrival: TimeInterval? = nil, now: TimeInterval) -> (option: Option, sooner: Int)? {
-        let mine: TimeInterval? = options.first(where: { $0.tripId == planned && !$0.cancelled })?.arrival ?? plannedArrival
+        let listed: Option? = options.first(where: { $0.tripId == planned && !$0.cancelled })
+        var mine: TimeInterval? = listed?.arrival ?? plannedArrival
+        if let l = listed, l.origin, l.departure > l.scheduled { mine = l.arrival - (l.departure - l.scheduled) }
         guard let p = mine else { return nil }
         let best: Option? = rank(options, now: now).first { o in
             o.tripId != planned && o.departure >= now + o.walk + spare && o.arrival <= p - gain

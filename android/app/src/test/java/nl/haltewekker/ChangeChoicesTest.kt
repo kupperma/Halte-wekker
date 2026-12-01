@@ -28,8 +28,9 @@ class ChangeChoicesTest {
 
     private fun options(c: JsonObject) = c["options"]!!.jsonArray.map { it.jsonObject }.map { o ->
         val dep = o.d("departure") ?: 0.0
-        ChangeChoices.Option(o.s("tripId") ?: "", o.s("line") ?: "", o.s("letter") ?: "", o.s("stop") ?: "", dep, dep, true,
-            o["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false, o.d("arrival") ?: 0.0, o.d("walk") ?: 0.0)
+        ChangeChoices.Option(o.s("tripId") ?: "", o.s("line") ?: "", o.s("letter") ?: "", o.s("stop") ?: "", dep, o.d("scheduled") ?: dep, true,
+            o["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false, o.d("arrival") ?: 0.0, o.d("walk") ?: 0.0,
+            origin = o["origin"]?.jsonPrimitive?.booleanOrNull ?: false)
     }
 
     @Test fun constants() {

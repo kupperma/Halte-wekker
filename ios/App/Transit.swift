@@ -941,12 +941,15 @@ enum Transit {
         let c3: Bool = (p["cancelled"] as? Bool) ?? false
         let letter: String = (p["track"] as? String) ?? (p["scheduledTrack"] as? String) ?? ""
         let sched: Date = date(p["scheduledDeparture"]) ?? t
+        let here: String = (p["stopId"] as? String) ?? ""
+        let first: String = ((st["tripFrom"] as? [String: Any])?["stopId"] as? String) ?? ""
         return ChangeChoices.Option(tripId: (st["tripId"] as? String) ?? "", line: (st["routeShortName"] as? String) ?? "?",
                                     letter: letter, stop: (p["name"] as? String) ?? "", departure: t.timeIntervalSince1970,
                                     scheduled: sched.timeIntervalSince1970, live: (st["realTime"] as? Bool) ?? false,
                                     cancelled: c1 || c2 || c3, arrival: there, walk: 0,
                                     isTrain: !(m.contains("BUS") || m.contains("COACH")), stopId: (p["stopId"] as? String) ?? stopId,
-                                    lat: p["lat"] as? Double, lon: p["lon"] as? Double, headsign: (st["headsign"] as? String) ?? "")
+                                    lat: p["lat"] as? Double, lon: p["lon"] as? Double, headsign: (st["headsign"] as? String) ?? "",
+                                    origin: !here.isEmpty && here == first)
     }
 
     /// Which way a departure goes: towards its next stops a kilometre or so on (or else its last stop), and their names.

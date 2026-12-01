@@ -39,7 +39,9 @@ struct DSChangeChoiceRow: View {
         let walk: Int = Int((o.walk / 60).rounded())
         let ride: Int = max(1, Int(((o.arrival - o.departure) / 60).rounded()))
         let d: Int = o.delayMinutes
-        let late: String = d >= 1 ? "\(d) min late" : d <= -1 ? "\(-d) min early" : o.live ? "on time" : "timetable"
+        let late0: String = d >= 1 ? "\(d) min late" : d <= -1 ? "\(-d) min early" : o.live ? "on time" : "timetable"
+        // (a delay where its trip starts is only predicted: field, 1 December, the 306 "+21" left at 18:59)
+        let late: String = o.origin && d >= 3 ? "\(late0), may be sooner (it starts here)" : late0
         HStack(alignment: .top, spacing: 10) {
             DSLinePill(line: o.line, train: o.isTrain).frame(width: 46, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {

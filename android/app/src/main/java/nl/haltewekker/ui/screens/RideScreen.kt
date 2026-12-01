@@ -170,6 +170,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             s.changeMiss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
             s.changeLine?.let { Text(it, color = DS.t.text) }
             if (s.changeSwitch != null) QuietButton("Switch to that one") { RideService.send(context, RideService.ACTION_SWITCH_CHANGE) }
+            // (0.12.2, iOS 0.45.2) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            s.changeChoices.firstOrNull { it.tripId == leg?.tripId && it.origin && it.delayMinutes >= 5 }?.let { c ->
+                Text("It starts here: the ${c.delayMinutes} min late is only a guess. Be at ${nl.haltewekker.ride.ChangeChoices.fromWords(c.letter, c.stop)} by ${Fmt.time(c.scheduled)}.",
+                    color = DS.t.warning, fontWeight = FontWeight.SemiBold)
+            }
             // (0.12.2, iOS 0.45.2) another bus gets there clearly sooner: quietly, one tap to take it
             s.changeFaster?.let { f ->
                 Text(f.text, color = DS.t.text, fontWeight = FontWeight.SemiBold)
@@ -213,7 +218,9 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
 @Composable
 private fun ChoiceRow(o: nl.haltewekker.ride.ChangeChoices.Option, mine: Boolean) {
     val d = o.delayMinutes
-    val late = if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else if (o.live) "on time" else "timetable"
+    val late0 = if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else if (o.live) "on time" else "timetable"
+    // (a delay where its trip starts is only predicted: field, 1 December, the 306 "+21" left at 18:59)
+    val late = if (o.origin && d >= 3) "$late0, may be sooner (it starts here)" else late0
     val walk = Math.round(o.walk / 60)
     val ride = maxOf(1L, Math.round((o.arrival - o.departure) / 60))
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

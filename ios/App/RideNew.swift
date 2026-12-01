@@ -711,6 +711,13 @@ struct ArrivalViewNew: View {
             // (0.45.2) another bus gets there clearly sooner: quietly, one tap to take it
             DSFasterNote(offer: f).dsPanel()
         }
+        if let r = trip.next, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
+            // (0.45.2) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            Label("It starts here: the \(c.delayMinutes) min late is only a guess. Be at \(ChangeChoices.fromWords(letter: c.letter, stop: Fmt.place(c.stop))) by \(Fmt.hhmm(Date(timeIntervalSince1970: c.scheduled))).",
+                  systemImage: "exclamationmark.circle")
+                .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if let r = trip.next {
             // (0.20.4) where to go for the next one, which one, the walk there
             let stop = GoToCard.leavesFrom(r, or: n.from)

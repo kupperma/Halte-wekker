@@ -21,8 +21,8 @@ final class ChangeChoicesTests: XCTestCase {
             let dep: Double = n(o, "departure") ?? 0
             return ChangeChoices.Option(tripId: o["tripId"] as? String ?? "", line: o["line"] as? String ?? "",
                                         letter: o["letter"] as? String ?? "", stop: o["stop"] as? String ?? "",
-                                        departure: dep, scheduled: dep, live: true, cancelled: o["cancelled"] as? Bool ?? false,
-                                        arrival: n(o, "arrival") ?? 0, walk: n(o, "walk") ?? 0)
+                                        departure: dep, scheduled: n(o, "scheduled") ?? dep, live: true, cancelled: o["cancelled"] as? Bool ?? false,
+                                        arrival: n(o, "arrival") ?? 0, walk: n(o, "walk") ?? 0, origin: o["origin"] as? Bool ?? false)
         }
     }
 
