@@ -527,6 +527,11 @@ struct NewHome: View {
                 goStore.open(to: .school, from: CLLocation(latitude: 51.6168, longitude: 5.5440), seed: [soon] + ways, chosen: soon, docked: true)
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 if k == "lookOff" { goStore.keepLookingOff() } else { goStore.probeStanding(soon) }
+            case "busyRide":
+                trip.startDemo(from: CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440), line: "305")
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                // the notification's body tapped (the same call `didReceive` makes for it)
+                BusyStore.shared.show(BusyStore.Prompt(line: "305", stop: "veghel", weekday: 2, minute: 454))
             case "rideTabs":
                 trip.startDemo(from: CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440), line: "305")
             case "trainDock":
