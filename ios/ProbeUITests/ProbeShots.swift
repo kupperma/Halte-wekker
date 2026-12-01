@@ -252,7 +252,11 @@ final class ProbeShots: XCTestCase {
                            ("big", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])] {
             for o in ["dock", "dockFriends", "dockSettings", "dockWear", "fastest"] {
                 let a = run(["-probeOpen", o] + extra); settle(22); shot("q-\(o)-\(v)")
-                if o == "dock" { dump("q-dock-tree-\(v)", a) }
+                if o == "dock" {
+                    dump("q-dock-tree-\(v)", a)
+                    if tapAny(a, ["Settings"]) { settle(4); shot("q-dock-tapsettings-\(v)"); close(a) }
+                    if tapAny(a, ["Friends"]) { settle(5); shot("q-dock-tapfriends-\(v)") }
+                }
             }
             let r = run(["-probeOpen", "ride"] + extra); settle(10); shot("q-ride-\(v)")
             if tapAny(r, ["Make the ride smaller", "Home"]) { settle(5); shot("q-ridesmall-\(v)"); dump("q-ridesmall-tree-\(v)", r) }
