@@ -87,6 +87,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
     val watching by nl.haltewekker.ride.WaitStore.watching.collectAsState()
+    val standing by nl.haltewekker.ride.WaitStore.standing.collectAsState()
+    val lookingOff by nl.haltewekker.ride.WaitStore.lookingOff.collectAsState()
 
     var dest by remember { mutableStateOf(place ?: start?.let { if (it == Direction.TO_SCHOOL) profile.school else profile.home } ?: profile.school ?: profile.home) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -194,6 +196,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 if (canStart && atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
                 else if (canStart && watching) Text("Watching: the trip starts by itself once you’re on board, wherever you get on.",
                     color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                // (0.10.26, iOS 0.43.5) the bus standing with you (Yes / No), and keep looking with the screen off
+                if (canStart) nl.haltewekker.ui.LookRows(standing, lookingOff, watching, false) { t -> onStart(t, d.name) }
                 if (trips.isEmpty() && asked && !loading) Note(Transit.lastTrouble ?: "No trips found. Try again in a minute.")
                 // (A8, iOS 0.40 `GhostDepartures.order`) a first ride with no live data close to leaving on a live line: after the others
                 val ordered = GhostDepartures.order(trips.map { GhostDepartures.Option(it.id, it.first.line, it.first.departure, it.first.scheduledDeparture, it.first.live, it.first.cancelled) }, now)

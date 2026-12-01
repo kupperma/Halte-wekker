@@ -110,11 +110,14 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
     val f = t.first
     val status = TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) })
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+    val standing by WaitStore.standing.collectAsState()
+    val lookingOff by WaitStore.lookingOff.collectAsState()
+    val watching by WaitStore.watching.collectAsState()
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
         .shadow(8.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(DS.t.surface)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } }
-        .padding(start = 14.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        .padding(start = 14.dp, end = 2.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen).semantics { contentDescription = "Your trip: ${Fmt.time(t.first.departure)} to ${Fmt.time(t.end)}. $status. Opens the whole trip." },
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
@@ -137,6 +140,35 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         IconButton(onClick = { TripDockStore.clear(context, stopWatching = true) }, modifier = Modifier.size(DS.hit)) {
             Icon(Icons.Filled.Close, "Clear this trip. This stops the watching.", tint = DS.t.secondary)
         }
+    }
+    LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING), riding, onStart)
+    }
+}
+
+/**
+ * (0.10.26, iOS 0.43.5) Under the dock (and in Fastest trip): "Looks like you're on the 305 (leaves 07:34) · Yes / No"
+ * (`StandingWith`), else "Keep looking with the screen off", or "Looking in the background · Stop".
+ */
+@Composable
+fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, onStart: (DoorTrip) -> Unit) {
+    if (standing != null) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(nl.haltewekker.ride.StandingWith.question(standing.first.line, Fmt.time(standing.first.departure)), color = DS.t.text,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            DockPill("Yes") { onStart(standing) }
+            Text("No", Modifier.heightIn(min = DS.hit).clickable { WaitStore.standingNo() }.padding(horizontal = 12.dp, vertical = 12.dp),
+                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+        }
+    } else if (lookingOff != null) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(nl.haltewekker.ride.BackgroundLook.LOOKING, color = DS.t.text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f))
+            Text("Stop", Modifier.heightIn(min = DS.hit).clickable { WaitStore.stopLookingOff() }.padding(horizontal = 12.dp, vertical = 12.dp),
+                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+        }
+    } else if (offer && nl.haltewekker.ride.BackgroundLook.offers(true, riding, false)) {
+        Text(nl.haltewekker.ride.BackgroundLook.BUTTON, Modifier.heightIn(min = DS.hit).clickable { WaitStore.keepLookingOff() }.padding(vertical = 12.dp),
+            color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
     }
 }
 

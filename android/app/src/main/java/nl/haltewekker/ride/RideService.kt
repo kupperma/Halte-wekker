@@ -1814,7 +1814,52 @@ class RideService : Service() {
         }
     }
 
+    private var standState = StandingWith.State()
+    private var standFetched: Double? = null
+    private var standBuses: Map<String, nl.haltewekker.live.GPSFix> = emptyMap()
+    private var standTrains: Map<Int, nl.haltewekker.live.GPSFix> = emptyMap()
+
+    /** One look while you stand (or just moved off): the ways leaving soon by their own GPS. A way to start now, else null. */
+    private suspend fun standLook(r: WaitWatch.Request, mine: List<Fix>, now: Double, moving: Boolean): nl.haltewekker.data.DoorTrip? {
+        if (!app.store.settings.value.realPositions) return null
+        val me = mine.lastOrNull() ?: return null
+        val soon = r.ways.filter { kotlin.math.abs(it.first.departure - now) <= StandingWith.FETCH_AHEAD && it.first.fromId != "onboard" }
+        if (soon.isEmpty()) return null
+        if (StandingWith.fetchDue(soon.map { it.first.departure }, now, standFetched)) {
+            standFetched = now
+            standBuses = try { nl.haltewekker.live.LiveFeeds.busFixes() } catch (_: Exception) { standBuses }
+            if (soon.any { it.first.isTrain }) standTrains = try { nl.haltewekker.live.LiveFeeds.trainFixes() } catch (_: Exception) { standTrains }
+        }
+        var pick: Pair<nl.haltewekker.data.DoorTrip, nl.haltewekker.live.GPSFix>? = null
+        for (t in soon) {
+            val f = nl.haltewekker.live.RealPositions.usable(standBuses, t.first.tripId, now, nl.haltewekker.live.RealPositions.MATCH_FRESH)
+                ?: nl.haltewekker.live.RealPositions.trainNumber(t.first.num)?.let { n -> standTrains[n]?.let { nl.haltewekker.live.RealPositions.usable(it, t.first.tripId, now, nl.haltewekker.live.RealPositions.MATCH_FRESH) } }
+                ?: continue
+            if (t.first.tripId == standState.id) { pick = t to f; break }
+            val p = pick
+            if (p == null || Geo.metres(f.point, me.p) < Geo.metres(p.second.point, me.p)) pick = t to f
+        }
+        val p = pick ?: run { WaitStore._standing.value = null; return null }
+        val t = p.first; val f = t.first
+        val stop = if (f.fromLat != null && f.fromLon != null) GeoPoint(f.fromLat, f.fromLon) else null
+        val (st, call) = StandingWith.step(standState.copy(declined = WaitStore.declined), StandingWith.Ride(f.tripId, f.line, f.departure, stop),
+            StandingWith.Look(now, me.p, p.second.point, p.second.at, moving))
+        standState = st
+        return when (call) {
+            is StandingWith.Call.None -> { if (!moving) WaitStore._standing.value = null; null }
+            is StandingWith.Call.Probably -> {
+                if (WaitStore._standing.value?.id != t.id) {
+                    WaitStore._standing.value = t
+                    FieldLog.match("stand · probably on ${f.line} (${Geo.metres(p.second.point, me.p).toInt()} m)")
+                }
+                null
+            }
+            is StandingWith.Call.Start -> { FieldLog.match("stand · it left with you: start on ${f.line}"); WaitStore._standing.value = null; t }
+        }
+    }
+
     private fun stopWatch(why: String) {
+        standState = StandingWith.State(); standFetched = null
         val (st, line) = WaitWatch.end(watch, why)
         line?.let { FieldLog.ride(it) }
         val was = watchDest
@@ -1858,6 +1903,24 @@ class RideService : Service() {
         val fast = WaitStart.movingRule(moving, hint) == null
         if (WaitStore.atVehicleSpeed.value != fast) WaitStore._atVehicleSpeed.value = fast
         val planned = r.watched?.first
+        // (0.10.26, iOS 0.43.5) keep looking with the screen off: 45 minutes with nothing found, it stops (one quiet notice)
+        WaitStore.lookingOff.value?.let { since ->
+            if (BackgroundLook.outcome(since, now, RideStore.state.value != null, false, watch.watching) == BackgroundLook.Outcome.TIMED_OUT) {
+                WaitStore.stopLookingOff()
+                stopWatch("nothing found in the background")
+                Notifications.news(this, "watch-off", BackgroundLook.TIMEOUT, "Nothing moved with you in 45 minutes · open Haltewekker to look again")
+                if (RideStore.state.value == null && lookJob?.isActive != true) stopRide()
+                return 0.0
+            }
+        }
+        // (0.10.26, iOS 0.43.5) standing at its stop next to the bus (`StandingWith`): asked Yes / No; once it leaves with
+        // you, started at once
+        standLook(r, mine, now, WaitStart.movingRule(moving, hint) == null)?.let { t ->
+            val id = t.first.tripId
+            val seen0 = WaitLook.Seen(emptyList(), emptyList(), mapOf(id to t.first.line), mapOf(id to t.first.isTrain))
+            if (startOn(id, seen0, r, mine, "standing with it, then moving with it") == null) return WaitWatch.EVERY
+        }
+        if (!watch.watching || RideStore.state.value != null) return 0.0
         // (0.10.17, iOS 0.42.21) maybe on a bus or train (a fix's own speed, or rough fixes far apart): GPS every second,
         // so the next half minute decides; back to every 3 s when not
         val suspect = VehicleSpeed.suspect(mine, now)
