@@ -174,6 +174,7 @@ struct ByTrainCard: View {
     @StateObject private var model = ByTrainModel()
     @State private var friend: RideWithChoice? = RideWithChoice.load()
     @ScaledMetric(relativeTo: .body) private var listHeight: CGFloat = 300
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var far: String { ByTrainModel.stations?.far.short ?? TrainTime.words.station }
     private var dayText: String { day == 0 ? "today" : "tomorrow" }
@@ -204,12 +205,14 @@ struct ByTrainCard: View {
                         }
                     }
                 }
-                .frame(maxHeight: listHeight)
+                .frame(minHeight: min(listHeight, 260), maxHeight: listHeight)
                 .scrollBounceBehavior(.basedOnSize)
             }
-            Text(out ? "Pick the train you want to be on. The buses before and after are planned around it, and it waits at the bottom till it’s time to go."
-                     : "Pick the train you want to be on. The bus after it is planned too, and it waits at the bottom till it’s time to go.")
-                .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            // (big text: the trains get the room)
+            if !typeSize.isAccessibilitySize {
+                Text(out ? "Tap the train you want to be on: the buses are planned around it." : "Tap the train you want to be on: the bus after it is planned too.")
+                    .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .dsCard(radius: DS.cardRadiusSmall, padding: 14)
