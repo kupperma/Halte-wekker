@@ -369,6 +369,9 @@ final class GoStore: ObservableObject {
     private var standState = StandingWith.State()
     private var standFetched: Date?
 
+    /// PROBE ONLY
+    func probeStanding(_ t: DoorTrip) { standing = t }
+
     /// Yes: start the ride on it now.
     func standingYes() {
         guard let t = standing else { return }

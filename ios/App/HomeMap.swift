@@ -522,6 +522,13 @@ struct NewHome: View {
                 withAnimation(DS.quick) { planOpen = true }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 PlanTripOverlay.probeSheet = .newPlan(byArrival: false)
+            case "lookOff", "standing":
+                let soon = ProbePlantime.way(7, now: Date(), base: 8, via: "ehv")
+                goStore.open(to: .school, from: CLLocation(latitude: 51.6168, longitude: 5.5440), seed: [soon] + ways, chosen: soon, docked: true)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if k == "lookOff" { goStore.keepLookingOff() } else { goStore.probeStanding(soon) }
+            case "rideTabs":
+                trip.startDemo(from: CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440), line: "305")
             case "trainDock":
                 let t = ProbePlantime.train(now: Date())
                 goStore.open(to: .school, from: CLLocation(latitude: 51.6168, longitude: 5.5440), seed: [t], chosen: t, docked: true)
