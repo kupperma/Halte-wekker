@@ -80,3 +80,26 @@ object BusyBus {
     fun ask(line: String): Pair<String, String> =
         "Was the $line full?" to "One tap: it learns which buses are often full and warns you next time."
 }
+
+/** (0.10.26, iOS 0.43.5 `BusyAsk`) When "Was the 305 full?" is asked, and what a tap on it does. docs/busy-ask-vectors.json. */
+object BusyAsk {
+    enum class Timing(val key: String) { NOW("now"), LATER("later") }
+    const val WAKE_WINDOW = 5 * 60.0
+    val ENDED = setOf("by GPS", "by GPS, quietly", "by hand", "on the next leg's ride", "trip ended")
+
+    fun timing(why: String, ringing: Boolean, secondsToWake: Double?): Timing {
+        if (why !in ENDED || ringing) return Timing.LATER
+        if (secondsToWake != null && secondsToWake >= 0 && secondsToWake < WAKE_WINDOW) return Timing.LATER
+        return Timing.NOW
+    }
+
+    /** "answer:full", "answer:busy", "answer:fine", "sheet" (the body), "none". */
+    fun route(action: String, isBusyAsk: Boolean, defaultAction: String, full: String, busy: String, fine: String): String = when {
+        !isBusyAsk -> "none"
+        action == full -> "answer:full"
+        action == busy -> "answer:busy"
+        action == fine -> "answer:fine"
+        action == defaultAction -> "sheet"
+        else -> "none"
+    }
+}

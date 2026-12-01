@@ -736,6 +736,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// You're at the end of a leg (by GPS, by the alarm, or "I'm off"); `why`, for the field log.
+    /// (0.43.5) "Was it full?" held back until the leg has really ended (or the trip is over).
+    private var pendingBusy: (line: String, stop: String, at: Date)?
+
     func legDone(why: String = "by hand") {
         rideLog(FieldFormat.rideArrive(why: why, metres: distance, accuracy: accuracy, legAge: Date().timeIntervalSince(legStart), started: legStartMetres))
         // (0.39) at your stop (by GPS, or you said you're off): how much time the ring before it left you
@@ -746,11 +749,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let rideId: String? = demo ? nil : leg.flatMap { l in tripStart.flatMap { keepRide(l, tripStart: $0) } }
         if let v = vehicle, let l = leg, !demo { noteDelay(v, at: l.to, rideId: rideId) }
         // (0.42.18) off a bus after a real ride: the quiet "Was it full?" (the busy-bus warning learns from it)
+        // (0.43.5) only once the leg has really ended (`BusyAsk`): a wake-up stopped before the stop waits for the end
+        let ringingNow: Bool = { if case .alarm = phase { return true }; return false }()
+        let busyNow: Bool = BusyAsk.timing(why: why, ringing: ringingNow, secondsToWake: nil) == .now
+        if busyNow, let p = pendingBusy { pendingBusy = nil; BusyStore.shared.ask(line: p.line, stop: p.stop, scheduled: p.at) }
         if !demo, let l = leg, l.mode == .bus, vehicle?.isTrain != true, Date().timeIntervalSince(legStart) >= 180,
            let line = vehicle?.line ?? route?.planned?[safe: index]?.line {
             let p: PlannedRide? = route?.planned?[safe: index]
             let at: Date = p.map { $0.scheduled ?? $0.departure } ?? legStart
-            BusyStore.shared.ask(line: line, stop: l.from.name, scheduled: at)
+            if busyNow { BusyStore.shared.ask(line: line, stop: l.from.name, scheduled: at) }
+            else { pendingBusy = (line, l.from.name, at); rideLog("busy ask · later (\(why))") }
         }
         // 0.38: a ride it found by itself and you rode to the end of the leg teaches your usual line (a pick by hand
         // taught it already)
@@ -957,6 +965,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// `byHand`: you ended it (Hold to end trip, End trip here): before its last leg it can be gone on with (`resumable`).
     func endTrip(byHand: Bool = false) {
+        if let p = pendingBusy, !demo { pendingBusy = nil; BusyStore.shared.ask(line: p.line, stop: p.stop, scheduled: p.at) }      // (0.43.5)
         var resume: Resumable?
         let wasOn: Bool = phase != .idle && !demo
         if byHand, phase != .idle, !demo {
@@ -1763,6 +1772,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // (0.42.18) "Was it full?": the answer, kept on this phone
         let busy: BusyBus.Report? = id.hasPrefix(BusyStore.idPrefix)
             ? BusyStore.report(action: action, info: response.notification.request.content.userInfo, at: Date()) : nil
+        // (0.43.5) its body tapped: the question over whatever is open (the ride too)
+        let busyRoute: BusyAsk.Route = BusyAsk.route(action: action, isBusyAsk: id.hasPrefix(BusyStore.idPrefix),
+                                                     defaultAction: UNNotificationDefaultActionIdentifier, full: BusyStore.actionFull,
+                                                     busy: BusyStore.actionBusy, fine: BusyStore.actionFine)
+        let busyInfo = BusyStore.Prompt.from(response.notification.request.content.userInfo)
         // (0.27) a friend's message: Friends opens at that chat
         if id.hasPrefix("friends-chat-"), action == UNNotificationDefaultActionIdentifier {
             FriendChats.tapped(response.notification.request.content.userInfo)
@@ -1777,7 +1791,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if id.hasPrefix("nsclaim-"), action == UNNotificationDefaultActionIdentifier, let u = URL(string: DelayClaim.claimURL) {
                 _ = await UIApplication.shared.open(u)
             }
-            if let b = busy { BusyStore.shared.add(b) }
+            if let b = busy { BusyStore.shared.answered(b, how: "from the notification") }
+            if busyRoute == .sheet, let p = busyInfo { BusyStore.shared.show(p) }
             if id == Self.stillOnId, action == "STILL_YES" || action == "STILL_PICK" {
                 self.answerStillOn(yes: action == "STILL_YES", fromNotification: true)
             }

@@ -1,0 +1,93 @@
+{
+ "about": "When 'Was the 305 full?' is asked and what a tap on its notification does (iOS 0.43.5 BusyAsk, Android 0.10.26). Checked by ios/Tests/BusyAskTests.swift and android BusyAskTest.kt.",
+ "timing": [
+  {
+   "name": "at the stop by GPS",
+   "why": "by GPS",
+   "ringing": false,
+   "secondsToWake": null,
+   "want": "now"
+  },
+  {
+   "name": "I'm off",
+   "why": "by hand",
+   "ringing": false,
+   "secondsToWake": null,
+   "want": "now"
+  },
+  {
+   "name": "1 December: the wake-up stopped before the stop (still on the bus)",
+   "why": "alarm stopped",
+   "ringing": false,
+   "secondsToWake": null,
+   "want": "later"
+  },
+  {
+   "name": "on the next leg's ride",
+   "why": "on the next leg's ride",
+   "ringing": false,
+   "secondsToWake": null,
+   "want": "now"
+  },
+  {
+   "name": "the alarm rings",
+   "why": "by GPS",
+   "ringing": true,
+   "secondsToWake": null,
+   "want": "later"
+  },
+  {
+   "name": "the next leg's wake-up in 3 minutes",
+   "why": "by GPS",
+   "ringing": false,
+   "secondsToWake": 180,
+   "want": "later"
+  },
+  {
+   "name": "the next leg's wake-up in 20 minutes",
+   "why": "by GPS",
+   "ringing": false,
+   "secondsToWake": 1200,
+   "want": "now"
+  },
+  {
+   "name": "the trip is over (a deferred one goes now)",
+   "why": "trip ended",
+   "ringing": false,
+   "secondsToWake": null,
+   "want": "now"
+  }
+ ],
+ "route": [
+  {
+   "action": "BUSY_FULL",
+   "busyAsk": true,
+   "want": "answer:full"
+  },
+  {
+   "action": "BUSY_BUSY",
+   "busyAsk": true,
+   "want": "answer:busy"
+  },
+  {
+   "action": "BUSY_FINE",
+   "busyAsk": true,
+   "want": "answer:fine"
+  },
+  {
+   "action": "DEFAULT",
+   "busyAsk": true,
+   "want": "sheet"
+  },
+  {
+   "action": "DISMISS",
+   "busyAsk": true,
+   "want": "none"
+  },
+  {
+   "action": "DEFAULT",
+   "busyAsk": false,
+   "want": "none"
+  }
+ ]
+}
