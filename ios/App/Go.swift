@@ -93,8 +93,8 @@ final class GoStore: ObservableObject {
     /// `chosen`: the option you picked in Plan: that one is your trip while it's still to catch (with `seed`, Plan's
     /// options, on screen at once, a Be there by too).
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
-              chosen c: DoorTrip? = nil, docked d: Bool = false) {
-        docked = d
+              chosen c: DoorTrip? = nil, docked dk: Bool = false) {
+        docked = dk
         dockedDeparture = c?.first.departure; dockedTrip = c?.first.tripId
         fallback = loc
         self.seed = dl == nil || c != nil ? seed : []
