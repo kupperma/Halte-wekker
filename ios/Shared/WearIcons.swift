@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// (0.43.2) The What to wear icons, one weight everywhere (screen, Home, widgets): SF Symbols where they have the thing
+/// (0.43.3) The What to wear icons, one weight everywhere (screen, Home, widgets): SF Symbols where they have the thing
 /// (coat, jacket, T-shirt, umbrella, water bottle, sunglasses), and three drawn in the same stroke where they don't
 /// (scarf, gloves, sweater). Outlined, never filled, so they read the same in tinted and clear widgets.
 struct WearItemIcon: View {

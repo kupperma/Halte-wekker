@@ -57,4 +57,14 @@ class HomeAlightTest {
         assertEquals(hm(16, 7), f.last.arrival, 0.0)
         assertEquals(hm(16, 10), f.end, 0.0)
     }
+
+    /** (iOS 0.43.2) a way home already running: the stop it picks is used while still 2 min off, never while it rings on the last leg. */
+    @Test fun runningRideKeepsTheStopStillToCome() {
+        val now = 1_800_000_000.0
+        assertEquals(true, HomeAlight.runningKeep(now + 600, now, onLastLeg = true, ringing = false))
+        assertEquals(true, HomeAlight.runningKeep(now + 120, now, onLastLeg = false, ringing = true))
+        assertEquals(false, HomeAlight.runningKeep(now + 119, now, onLastLeg = false, ringing = false))
+        assertEquals(false, HomeAlight.runningKeep(now - 60, now, onLastLeg = true, ringing = false))
+        assertEquals(false, HomeAlight.runningKeep(now + 900, now, onLastLeg = true, ringing = true))
+    }
 }

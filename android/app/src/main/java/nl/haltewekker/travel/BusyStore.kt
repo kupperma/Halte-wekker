@@ -48,9 +48,10 @@ object BusyStore {
     private fun weekday(t: Double): Int = Instant.ofEpochMilli((t * 1000).toLong()).atZone(ZoneId.systemDefault()).dayOfWeek.value
     private fun minute(t: Double): Int = Instant.ofEpochMilli((t * 1000).toLong()).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
 
-    /** How full a bus usually is then, by your answers (trains: not here, no forecast in this app on Android). */
-    fun level(c: Context, r: Ride): BusyBus.Level? {
-        if (r.isTrain) return null
+    /** How full a ride usually is: a bus by your answers, a train by its crowd forecast (`crowd`: 0 not known; iOS
+     *  `BusyStore.level`). The stops around you pass none (as iOS): trains there are not known. */
+    fun level(c: Context, r: Ride, crowd: (Ride) -> Int = { 0 }): BusyBus.Level? {
+        if (r.isTrain) return BusyBus.fromCrowd(crowd(r))
         val list = reports(c)
         if (list.isEmpty()) return null
         return BusyBus.predict(list, r.line, BusyBus.stopKey(r.fromStop), weekday(r.scheduledDeparture), minute(r.scheduledDeparture),
@@ -58,13 +59,13 @@ object BusyStore {
     }
 
     /** A way's level: its fullest ride that's known. */
-    fun level(c: Context, t: DoorTrip): BusyBus.Level? = t.rides.mapNotNull { level(c, it) }.maxByOrNull { it.ordinal }
+    fun level(c: Context, t: DoorTrip, crowd: (Ride) -> Int = { 0 }): BusyBus.Level? = t.rides.mapNotNull { level(c, it, crowd) }.maxByOrNull { it.ordinal }
 
     /** Often full, and the less busy one in time ("07:41"). */
-    fun note(c: Context, t: DoorTrip, among: List<DoorTrip>, beThere: Double?): Pair<Boolean, String?> {
-        if (level(c, t) != BusyBus.Level.FULL) return false to null
+    fun note(c: Context, t: DoorTrip, among: List<DoorTrip>, beThere: Double?, crowd: (Ride) -> Int = { 0 }): Pair<Boolean, String?> {
+        if (level(c, t, crowd) != BusyBus.Level.FULL) return false to null
         val full = BusyBus.Choice(t.id, t.first.departure, t.end, BusyBus.Level.FULL)
-        val others = among.map { BusyBus.Choice(it.id, it.first.departure, it.end, level(c, it)) }
+        val others = among.map { BusyBus.Choice(it.id, it.first.departure, it.end, level(c, it, crowd)) }
         val less = BusyBus.lessBusy(full, others, BusyBus.deadline(beThere, t.end), System.currentTimeMillis() / 1000.0)
         return true to less?.let { Fmt.time(it.departure) }
     }

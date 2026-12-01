@@ -9,7 +9,7 @@ struct HaltewekkerWidgets: WidgetBundle {
         TripLiveActivity()
         StopBoardWidget()               // (0.37) the next departures from a stop you pick
         NextLeaveWidget()               // (0.42.18) when to walk out the door for the next ride to school or home
-        WhatToWearWidget()              // (0.43.2) what to wear for the next ride, home screen and lock screen
+        WhatToWearWidget()              // (0.43.3) what to wear for the next ride, home screen and lock screen
     }
 }
 

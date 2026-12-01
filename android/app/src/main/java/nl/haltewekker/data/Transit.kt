@@ -118,6 +118,64 @@ object Transit {
         }
     }
 
+    // (iOS 0.42.8) the train station you're at (within 350 m), ten minutes per spot of about 200 m; its live board 45 s
+    private val stationsAt = ConcurrentHashMap<String, Pair<Double, NearStop?>>()
+    private val nsBoards = ConcurrentHashMap<String, Pair<Double, List<NSLiveMerge.Dep>>>()
+
+    suspend fun stationAt(here: GeoPoint): NearStop? {
+        val key = "${Math.round(here.lat * 500)},${Math.round(here.lon * 300)}"
+        val now = Iso.now()
+        stationsAt[key]?.takeIf { now - it.first < 600 }?.let { return it.second }
+        val got = nearStops(here) ?: return null
+        val st = got.firstOrNull { it.rail && it.meters < 350 }
+        if (stationsAt.size > 50) stationsAt.clear()
+        stationsAt[key] = now to st
+        return st
+    }
+
+    private suspend fun nsBoard(code: String): List<NSLiveMerge.Dep>? {
+        val now = Iso.now()
+        nsBoards[code]?.takeIf { now - it.first < 45 }?.let { return it.second }
+        val be = nl.haltewekker.core.Country.liveboardParams(code)
+        val list = if (be != null) {
+            val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/liveboard", be)
+            if (a.status == 200) IRail.departures(a.text)?.map { NSLiveMerge.Dep(it.num, it.planned, it.actual) } else null
+        } else {
+            val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to code))
+            if (a.status == 200) NSLiveMerge.parse(a.text) else null
+        } ?: return nsBoards[code]?.second
+        if (nsBoards.size > 20) nsBoards.clear()
+        nsBoards[code] = now to list
+        return list
+    }
+
+    /**
+     * (iOS 0.42.8 `nsLive`) Fastest trip's ways at a station with NS's live times (iRail's in Belgium), by train
+     * number: a late train is moved to its live time, and a way whose changes it no longer makes goes.
+     */
+    suspend fun nsLive(c: android.content.Context, trips: List<DoorTrip>, here: GeoPoint?): List<DoorTrip> {
+        if (here == null || trips.none { it.first.isTrain && it.first.num.isNotEmpty() }) return trips
+        val st = try { stationAt(here) } catch (_: Exception) { null } ?: return trips
+        val code = nl.haltewekker.friends.NSCodes.get(c).railCode(st.id, st.name, st.lat, st.lon) ?: return trips
+        val board = try { nsBoard(code) } catch (_: Exception) { null } ?: return trips
+        val ways = trips.map { t ->
+            NSLiveMerge.Way(t.start, t.end, t.rides.map { r ->
+                NSLiveMerge.Leg(r.tripId, r.num, r.isTrain, r.departure, r.scheduledDeparture, r.arrival, r.scheduledArrival, r.live, r.toStop, r.walkBefore)
+            })
+        }
+        val out = NSLiveMerge.apply(ways, board, Iso.now())
+        var moved = 0
+        val kept = trips.zip(out).mapNotNull { (t, w) ->
+            if (w == null) return@mapNotNull null
+            if (w.legs.zip(t.rides).none { (l, r) -> l.departure != r.departure || l.arrival != r.arrival }) return@mapNotNull t
+            moved++
+            DoorTrip(t.rides.zip(w.legs).map { (r, l) -> r.copy(departure = l.departure, arrival = l.arrival, live = l.live) }, w.start, w.end)
+        }
+        if (moved > 0 || kept.size < trips.size) nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET,
+            "ns live · ${st.name}: $moved moved, ${trips.size - kept.size} gone (missed changes)")
+        return kept
+    }
+
     suspend fun findPlaces(text: String, near: GeoPoint?): List<PlaceHit> {
         val q = mutableListOf("text" to text, "numResults" to "12")
         near?.let { q.add("place" to "${it.lat},${it.lon}") }

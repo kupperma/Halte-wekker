@@ -25,7 +25,9 @@ import nl.haltewekker.match.VehicleTrack
  * (their stops, kept 2 minutes per trip).
  */
 class WaitLook {
-    data class Seen(val cands: List<WaitStart.Candidate>, val ranked: List<Ranked>, val lines: Map<String, String>, val trains: Map<String, Boolean>)
+    /** `plannedGpsAge`: (0.10.23) the planned ride judged by its own GPS fix this old (null: not by its GPS). */
+    data class Seen(val cands: List<WaitStart.Candidate>, val ranked: List<Ranked>, val lines: Map<String, String>, val trains: Map<String, Boolean>,
+                    val plannedGpsAge: Double? = null)
 
     private val reach = HashMap<String, Triple<Boolean, Boolean, Double>>()
     private val numbers = HashMap<String, Int?>()
@@ -87,7 +89,8 @@ class WaitLook {
         if (judged.any { ChooseGPS.passedByGPS(it) }) ranked = ranked.filter { rk -> byId[rk.id]?.let { !OnBoardRules.timetableOnly(it) } ?: false }
         val lines = tracks.associate { it.tripId to it.line }
         val trains = tracks.associate { it.tripId to it.isTrain }
-        val top = ranked.firstOrNull() ?: return Seen(emptyList(), ranked, lines, trains)
+        val plannedGps = planned?.let { p -> byId[p.tripId]?.evidence?.takeIf { it.gps }?.gpsAge }
+        val top = ranked.firstOrNull() ?: return Seen(emptyList(), ranked, lines, trains, plannedGps)
         val out = ArrayList<WaitStart.Candidate>()
         for (rk in ranked.take(4)) {
             val j = byId[rk.id]
@@ -104,7 +107,18 @@ class WaitLook {
                 planned = planned?.tripId == rk.id,
                 plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line)))
         }
-        return Seen(out, ranked, lines, trains)
+        return Seen(out, ranked, lines, trains, plannedGps)
+    }
+
+    /**
+     * (0.10.23, iOS 0.43.2 `onItsRoute`) Whether you move along the planned bus's stops from its stop at about its time
+     * (`BoardStart.onRoute`). Null: its stops couldn't be had.
+     */
+    suspend fun route(planned: Ride, fixes: List<Fix>, now: Double): BoardStart.Route? {
+        val t = trip(planned.tripId, now) ?: return null
+        if (t.stops.isEmpty()) return null
+        val from = planned.from ?: t.stops.firstOrNull { it.name == planned.fromStop }?.point ?: return null
+        return BoardStart.onRoute(t.stops.map { it.point }, from, planned.scheduledDeparture, WaitStart.startedMoving(fixes, now), fixes, now)
     }
 
     /**

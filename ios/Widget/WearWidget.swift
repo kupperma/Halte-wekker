@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// 0.43.2 (design Wear2Widgets, Wear2Lock): "What to wear" on the home screen (small) and the lock screen (round and
+// 0.43.3 (design Wear2Widgets, Wear2Lock): "What to wear" on the home screen (small) and the lock screen (round and
 // wide): the temperature when you leave for your next ride and what to wear, the same items as the app's sentence.
 // Like Next leave it has no App Group: the same settings (your home and school, by `NextLeaveIntent`), its own
 // planner question for the next ride and its own Open-Meteo answer at both ends. After the evening it is tomorrow

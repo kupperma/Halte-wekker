@@ -79,6 +79,7 @@ object SettingsIndex {
         // Battery & data
         e("battery.longRides", "Save battery on long rides", SettingsTopic.BATTERY, "gps", "precise", "far from your stop", "power", "rough gps"),
         e("battery.limits", "No battery limits", SettingsTopic.BATTERY, "battery optimisation", "background", "doze", "power", "allow"),
+        e("battery.log", "What the app used today", SettingsTopic.BATTERY, "battery and data", "mobile data", "data use", "gps minutes", "cpu", "cost of a ride", "megabytes", "mb"),
         // Help improve
         e("share.logs", "Share ride logs", SettingsTopic.SHARE, "help improve", "send", "matching", "privacy"),
         e("share.fixes", "Share GPS points during rides", SettingsTopic.SHARE, "help improve", "location", "send", "privacy"),

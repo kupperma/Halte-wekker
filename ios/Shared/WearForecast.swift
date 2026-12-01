@@ -1,6 +1,6 @@
 import Foundation
 
-/// (0.43.2) The widgets' own forecast for What to wear (they have no App Group, so like Next leave they ask for
+/// (0.43.3) The widgets' own forecast for What to wear (they have no App Group, so like Next leave they ask for
 /// themselves): Open-Meteo's hours at a stop, about a kilometre (two decimals), one small request, kept half an hour in
 /// the widget's own defaults and kept longer for when there's no internet. And the outfit line the widgets draw.
 enum WearForecast {

@@ -58,7 +58,7 @@ object LogShareStore {
     private var attached = false
     private val client by lazy {
         OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false).build()
+            .retryOnConnectionFailure(false).eventListenerFactory(BatteryLogStore.listener).build()
     }
 
     private fun store() = (ctx.applicationContext as App).store

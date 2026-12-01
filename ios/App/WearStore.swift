@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// (0.43.2) What the "What to wear" screen shows for one ride (design D1, Answer first): built by `WearStore` from
+/// (0.43.3) What the "What to wear" screen shows for one ride (design D1, Answer first): built by `WearStore` from
 /// the ride's trip and the weather along it, and drawn by `WearScreen` as it is (so a probe can draw made-up ones).
 struct WearShown: Equatable {
     struct Row: Equatable {
@@ -61,7 +61,7 @@ struct WearShown: Equatable {
     }
 }
 
-/// (0.43.2) The What to wear screen's rides and their weather: Out and Back for today (the Home card's trip, today's
+/// (0.43.3) The What to wear screen's rides and their weather: Out and Back for today (the Home card's trip, today's
 /// school trip, the way home Your day found), moving to tomorrow after the last ride; with no ride, your usual school
 /// day (the last trips seen, at their usual time). The weather is Open-Meteo's at each step of the trip (where you set
 /// off, each change, where you're going) at the hour you're there, one small request per place, kept half an hour

@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.10.23) iOS `WearTripTests` (0.43.2): What to wear, design D1, against docs/wear-trip-vectors.json. */
+/** (0.10.24) iOS `WearTripTests` (0.43.3): What to wear, design D1, against docs/wear-trip-vectors.json. */
 class WearTripTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/wear-trip-vectors.json", "../docs/wear-trip-vectors.json", "docs/wear-trip-vectors.json").map(::File).first { it.exists() }

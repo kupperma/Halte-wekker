@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- (0.10.23, iOS 0.43.2) What to wear: the temperature when you leave for your next ride and what to take, from your
+<!-- (0.10.24, iOS 0.43.3) What to wear: the temperature when you leave for your next ride and what to take, from your
      Home and School. Its own updates (AlarmManager), so no updatePeriodMillis; no settings. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"

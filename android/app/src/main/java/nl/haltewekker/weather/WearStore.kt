@@ -21,7 +21,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
-/** (0.10.23, iOS 0.43.2 `WearShown`) What the What to wear screen shows for one ride; `WearScreen` draws it as it is. */
+/** (0.10.24, iOS 0.43.3 `WearShown`) What the What to wear screen shows for one ride; `WearScreen` draws it as it is. */
 data class WearShown(
     val segment: String, val segmentTime: String, val lead: String, val soon: String?,
     val banner: Banner? = null, val waiting: Boolean = false,
@@ -43,7 +43,7 @@ data class WearShown(
 }
 
 /**
- * (0.10.23, iOS 0.43.2 `WearStore`) The What to wear screen's rides and their weather: Out and Back for today (the Home
+ * (0.10.24, iOS 0.43.3 `WearStore`) The What to wear screen's rides and their weather: Out and Back for today (the Home
  * card's trip, today's school trip), moving to tomorrow after the last ride; with no ride, your usual school day (the
  * last trips seen, at their usual time). The weather is Open-Meteo's at each step of the trip (where you set off,
  * each change, where you're going) at the hour you're there, one small request per place (`WearForecast`).

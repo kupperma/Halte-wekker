@@ -138,6 +138,7 @@ enum WaitStart {
         var planned: Bool = false           // the ride it watched for you
         var plannedLine: Bool = false       // a ride of that line (another departure of it)
         var toward: Bool? = nil             // (0.42.21) heads your way (`VehicleSpeed.heading`; nil: not known)
+        var byRoute: Bool = false           // (0.43.2) the planned ride by its route alone (`BoardStart.onRoute`)
 
         var byGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsFresh } ?? false }
     }
@@ -168,6 +169,7 @@ enum WaitStart {
 
     /// Looks needed before it starts on `c`.
     static func needed(_ c: Candidate, rules r: Rules) -> Int {
+        if c.byRoute { return BoardStart.routeLooks }
         let ours: Bool = c.planned || c.plannedLine
         if c.byGPS { return ours && c.cost < r.oneLook ? 1 : 2 }
         if c.planned && c.cost < r.oneLook { return 1 }
@@ -239,7 +241,7 @@ enum WaitStart {
 
     private static func describe(_ c: Candidate) -> String {
         let how: String
-        if let a = c.gpsAge, c.byGPS { how = "gps \(Int(max(0, a).rounded())) s" } else { how = "times" }
+        if let a = c.gpsAge, c.byGPS { how = "gps \(Int(max(0, a).rounded())) s" } else { how = c.byRoute ? "route" : "times" }
         let goes: String
         switch c.reaches {
         case .some(true): goes = "fits"

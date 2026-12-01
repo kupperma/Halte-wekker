@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 
 /**
  * (0.10.14, iOS 0.42.18 `LeaveNow`) one "Leave now" notification for the ride the school alarm planned: at its live
- * departure, less your walk, less a small buffer (Settings › School alarm). It wakes itself a few minutes before
+ * departure, less your walk (`WalkPlan`, your own speed once learned), less a small buffer (Settings › School alarm). It wakes itself a few minutes before
  * (AlarmManager, inexact when exact alarms aren't allowed) to look at the live times again: later when the bus runs
  * late; cancelled, it says so and names the next one from that stop. Not when you're already on your way (the school
  * alarm's own rule, `OnTheWay`), on a day whose alarm you turned off, or while a ride runs. The "School alarm news"
@@ -86,7 +86,10 @@ object LeaveNow {
     fun arm(c: Context, day: String, trip: DoorTrip) {
         if (!on(c)) { cancel(c); return }
         val f = trip.first
-        val walk = max(0, ((f.departure - trip.start) / 60).roundToInt())
+        // your own walk once 5 walks are learned, with 2 min spare (iOS `WalkPlan.mine`), else the planner's
+        nl.haltewekker.travel.HabitStore.load(c)
+        val leave = nl.haltewekker.travel.WalkWords.leave(trip, nl.haltewekker.travel.HabitStore.book.value)
+        val walk = max(0, ((f.departure - leave) / 60).roundToInt())
         val o = LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, trip.end, f.live, f.cancelled, walk, f.tripId, f.fromId)
         val at = LeaveCore.pushAt(o.departure, o.walk, buffer(c))
         val now = now()

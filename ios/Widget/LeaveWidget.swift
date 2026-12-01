@@ -45,7 +45,7 @@ struct LeaveEntry: TimelineEntry {
     var origin: StopBoardCore.Stop? = nil
     /// "Not refreshed" (an older answer), or nil.
     var note: String? = nil
-    /// (0.43.2) What to wear for the ride (its own Open-Meteo answer), when known.
+    /// (0.43.3) What to wear for the ride (its own Open-Meteo answer), when known.
     var wear: WearForecast.Line? = nil
 }
 
@@ -113,7 +113,7 @@ struct LeaveProvider: AppIntentTimelineProvider {
         return LeaveEntry(date: t, option: o, then: then, toSchool: l.toSchool, buffer: b, set: true, origin: l.from, note: note, wear: wear)
     }
 
-    /// (0.43.2) What to wear for the next ride: the forecast where you set off and where you're going.
+    /// (0.43.3) What to wear for the next ride: the forecast where you set off and where you're going.
     private func wear(_ list: [LeaveCore.Option], leg l: Leg, buffer b: Int, now: Date) async -> WearForecast.Line? {
         guard let o = LeaveCore.pick(list, now: now, buffer: b, beThere: nil) else { return nil }
         async let a = WearForecast.hours(lat: l.from.lat, lon: l.from.lon, userAgent: StopBoardCore.userAgent)
@@ -271,7 +271,7 @@ struct LeaveView: View {
             if let n = entry.note {
                 Text(n).font(.caption2).foregroundStyle(look.secondary).lineLimit(1)
             } else if family == .systemSmall, let w = entry.wear {
-                // (0.43.2) the temperature when you leave; the medium one has the whole outfit
+                // (0.43.3) the temperature when you leave; the medium one has the whole outfit
                 Text(WearTrip.deg(w.temp)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(look.text)
             }
         }
@@ -317,7 +317,7 @@ struct LeaveView: View {
     }
 }
 
-/// (0.43.2, design Wear2Widgets) The medium Next leave's right half: the temperature when you leave and its feels,
+/// (0.43.3, design Wear2Widgets) The medium Next leave's right half: the temperature when you leave and its feels,
 /// the outfit in words and the same items as icons. Tinted and clear: one colour, the icons outlined.
 struct WearColumn: View {
     let line: WearForecast.Line
