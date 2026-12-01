@@ -20,7 +20,10 @@ final class ProbeShots: XCTestCase {
     func allow() {
         for l in ["Allow", "Allow While Using App", "Always Allow", "Change to Always Allow", "OK", "Allow Full Access"] {
             let b = sb.alerts.buttons[l]
-            if b.exists { b.tap() }
+            if b.exists {
+                let f = b.frame          // (it can go between the look and the tap: tap where it was)
+                if f.width > 0 { sb.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap() }
+            }
         }
     }
     func settle(_ s: Int) { for _ in 0..<s { allow(); Thread.sleep(forTimeInterval: 1) } }
