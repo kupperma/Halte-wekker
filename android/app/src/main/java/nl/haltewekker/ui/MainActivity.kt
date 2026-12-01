@@ -135,6 +135,30 @@ private fun Root() {
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
     // (A8.1, iOS 0.40.2) Friends opened from Settings: its sheet full height
     var friendsFull by rememberSaveable { mutableStateOf(false) }
+    // PROBE ONLY (never merged): a set-up user, a made-up trip docked or riding, one screen open, for emulator shots
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null) {
+            if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+                school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+            val now = System.currentTimeMillis() / 1000.0
+            val soon = probeOpen.contains("Soon")
+            val dep = now + if (soon) 180 else 540
+            val walk = if (soon) 2 else 5
+            val r1 = nl.haltewekker.data.Ride(tripId = "probe-306", line = "306", name = "306", isTrain = false, departure = dep, scheduledDeparture = dep,
+                arrival = dep + 1500, scheduledArrival = dep + 1500, fromStop = "Veghel, Bolkenplein", fromId = "probe:bk", toStop = "Eindhoven Centraal",
+                walkBefore = walk, fromLat = 51.6150, fromLon = 5.5402, toLat = 51.4433, toLon = 5.4814, mode = "BUS")
+            val r2 = nl.haltewekker.data.Ride(tripId = "probe-ic", line = "IC", name = "Intercity", isTrain = true, departure = dep + 1800, scheduledDeparture = dep + 1800,
+                arrival = dep + 4200, scheduledArrival = dep + 4200, fromStop = "Eindhoven Centraal", fromId = "probe:ehv", toStop = "Breda",
+                platform = "3", walkBefore = 4, fromLat = 51.4433, fromLon = 5.4814, toLat = 51.5953, toLon = 4.7800, mode = "RAIL")
+            val t = nl.haltewekker.data.DoorTrip(listOf(r1, r2), dep - walk * 60, dep + 4800)
+            val buas = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)
+            if (probeOpen.startsWith("dock")) TripDockStore.dock(context, t, "BUas", place = buas)
+            if (probeOpen.startsWith("ride")) RideService.start(context, t, "BUas", 0, null)
+            screen = when (probeOpen) { "plan" -> Screen.PLAN; "settings", "dockSettings", "rideSettings" -> Screen.SETTINGS; "friends" -> Screen.FRIENDS
+                "wear", "dockWear" -> Screen.WEAR; "day" -> Screen.DAY; "week" -> Screen.WEEK; "year" -> Screen.YEAR; else -> Screen.HOME }
+        }
+    }
 
     LaunchedEffect(ride == null) { if (ride == null && screen == Screen.RIDE) screen = Screen.HOME }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
