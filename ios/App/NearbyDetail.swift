@@ -389,10 +389,10 @@ struct NearbyDetailSheet: View {
                     Text("Couldn’t make that one your trip just now. Try again in a moment.")
                         .font(DS.footnote).foregroundStyle(DS.warning).fixedSize(horizontal: false, vertical: true)
                 }
+                let takeWords: String = PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: "")
                 TimelineView(.periodic(from: .now, by: 15)) { tl in
                     let m: Int = Int((leaveAt.timeIntervalSince(tl.date) / 60).rounded(.down))
-                    let take: String = PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: "")
-                    let title: String = going ? "Making it your trip…" : m <= 0 ? "\(take) · leave now" : "\(take) · leave in \(m) min"
+                    let title: String = going ? "Making it your trip…" : (m <= 0 ? takeWords + " · leave now" : takeWords + " · leave in \(m) min")
                     DSPrimaryButton(title: title, icon: t.first.isTrain ? "tram.fill" : "bus.fill") { take(t, walk: walk.planned) }
                         .disabled(going)
                         .accessibilityHint("Makes the \(GoStore.what(t.first)) at \(Fmt.hhmm(t.first.departure)) your trip; it watches that one")
