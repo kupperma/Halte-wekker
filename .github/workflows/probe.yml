@@ -1,0 +1,59 @@
+name: Probe inspect
+on:
+  push:
+    branches: ["claude/fastest-probe*"]
+    paths: ["ios/**", ".github/workflows/probe.yml"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: xcodegen generate
+      - name: Pick a simulator with a Dynamic Island
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for want in ('iPhone 17 Pro', 'iPhone 16 Pro', 'iPhone 17', 'iPhone 16', 'iPhone'):
+              for runtime in sorted(data, reverse=True):
+                  if 'iOS' not in runtime: continue
+                  for d in data[runtime]:
+                      if d['name'] == want or (want == 'iPhone' and d['name'].startswith('iPhone')):
+                          print(d['udid'], file=sys.stderr); print(d['name'], file=sys.stderr); print(d['udid']); sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "07:40" --batteryState discharging --batteryLevel 80 || true
+          xcrun simctl location "$UDID" set 51.6168,5.5440 || true
+          for s in location-always notifications calendar photos motion media-library; do xcrun simctl privacy "$UDID" grant $s nl.haltewekker.app || true; xcrun simctl privacy "$UDID" grant $s nl.haltewekker.app.widget || true; done
+      - name: Screens
+        working-directory: ios
+        run: |
+          set -o pipefail
+          export SIMCTL_CHILD_SIMULATOR_HOST_HOME=$HOME
+          xcodebuild test -project Haltewekker.xcodeproj -scheme HaltewekkerProbe -destination "id=$UDID" \
+            -derivedDataPath build-sim -resultBundlePath /tmp/probe.xcresult CODE_SIGNING_ALLOWED=NO -only-testing:HaltewekkerProbeUITests/ProbeShots/test9Fastest \
+            2>&1 | tee t.log | { grep -E "error:|PROBE|Test Case|TEST (SUCCEEDED|FAILED)" || true; }
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          cp -R $HOME/probe-shots /tmp/out/ 2>/dev/null || true
+          cp ios/t.log /tmp/out/ || true
+          ls -R /tmp/out | head -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fastest-shots
+          path: /tmp/out

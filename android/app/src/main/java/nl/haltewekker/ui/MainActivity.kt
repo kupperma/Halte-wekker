@@ -169,6 +169,16 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): a set-up user, Plan to school open
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null) {
+            if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+                school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+            kotlinx.coroutines.delay(1500)
+            if (probeOpen == "plan") { planDir = Direction.TO_SCHOOL; planPlace = null; page(Page.PLAN) }
+        }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
     val dock by TripDockStore.docked.collectAsState()
