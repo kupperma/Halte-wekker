@@ -42,8 +42,24 @@ struct RootView: View {
         default: return rideSmall
         }
     }
-    /// (0.43.5) Fastest trip has the whole screen: open and not docked (the old look has no dock: always whole).
-    private var goFull: Bool { go.isOpen && (!go.docked || !newLook) }
+    /// (0.48.0, overhaul 3.2) Where the trip you picked is: the dock, the open trip (a large sheet over the tabs), or, in
+    /// the old look (no dock), Fastest trip's own whole screen (`OpenTrip.shown`).
+    private var openShown: OpenTrip.Shown {
+        OpenTrip.shown(.init(newLook: newLook, open: go.isOpen, docked: go.docked, idle: trip.phase == .idle, firstRun: firstRun))
+    }
+    /// The old look's Fastest trip has the whole screen (the new look's opens as a sheet over the tabs).
+    private var goFull: Bool { openShown == .full }
+    /// (0.48.0) The sheet the root puts up over the tabs: the open trip, or the planned trip from its dock. One at a time;
+    /// the sheets that keep the dock close first (`OpenTrip.step`, `DockSheets`).
+    private enum RootSheet: String, Identifiable {
+        case trip, planned
+        var id: String { rawValue }
+    }
+    @State private var rootSheet: RootSheet?
+    @State private var closedOthers = false
+    @State private var rootSheetUp = false        // its content is on screen (it really came up)
+    @ObservedObject private var dockSheets = DockSheets.shared
+    private var wantedSheet: RootSheet? { openShown == .sheet ? .trip : plannedOpen && plannedShown ? .planned : nil }
     /// The trip dock is at the bottom (`TripDockBar`).
     private var dockShown: Bool { go.isOpen && go.docked && newLook && trip.phase == .idle && !firstRun }
     /// (0.47.0) A trip planned for later waits in the dock as Picked (a train's time, Be there by), while nothing else
@@ -113,7 +129,7 @@ struct RootView: View {
             } else {
             switch trip.phase {
             case .idle where firstRun: DS.page.ignoresSafeArea()
-            case .idle where goFull: Group { if newLook { GoViewNew() } else { GoView() } }.transition(.opacity)
+            case .idle where goFull: GoView().transition(.opacity)
             case .idle: HomeView()
             case .alarm: if newLook { AlarmViewNew() } else { AlarmView() }
             case .transfer where browsing:
@@ -166,8 +182,23 @@ struct RootView: View {
             SetupFlow(mode: m, draft: setup.draft(for: m))
         }
         .sheet(isPresented: $setup.demoAfter) { DemoSheetNew().presentationDetents([.large]) }
-        // (0.47.0) the planned trip from its dock (view, change, remove, take it now)
-        .sheet(isPresented: $plannedOpen) { PlannedTripsSheetNew() }
+        // (0.48.0) the open trip (Fastest trip, a large sheet over the tabs: swipe it down and it's in the dock again, still
+        // watched), or (0.47.0) the planned trip from its dock (view, change, remove, take it now)
+        .sheet(item: Binding(get: { rootSheet }, set: { v in if v == nil { closedByHand() } })) { s in
+            Group {
+                switch s {
+                case .trip: GoViewNew().dsSheet(detents: [.large])
+                case .planned: PlannedTripsSheetNew()
+                }
+            }
+            .onAppear { rootSheetUp = true }
+            .onDisappear { rootSheetUp = false }
+        }
+        .onChange(of: wantedSheet) { _, _ in syncSheet() }
+        .onChange(of: dockSheets.up) { _, _ in syncSheet() }
+        .onChange(of: rootSheet) { _, _ in syncSheet() }
+        .onChange(of: plannedShown) { _, on in if !on { plannedOpen = false } }
+        .onAppear { syncSheet() }
         // (0.47.0) a train taken from Plan's list docks once the planner has its buses
         .onChange(of: planner.options.map(\.id)) { _, _ in plannedDock.dockIfReady(planner: planner, go: go, trip: trip) }
         // Friends (0.25): from the home's Friends button, or a friend's link. (0.40.2) Over the home map, a sheet half up
@@ -232,6 +263,53 @@ struct RootView: View {
         }
         // (0.45.0) what the dock holds, for the root's inset and every sheet's (`tripDockInset`)
         .environment(\.tripDock, dockSlot)
+    }
+}
+
+extension RootView {
+    /// (0.48.0) Up, down or wait: the root's sheet follows what is wanted, once no sheet keeping the dock is up.
+    fileprivate func syncSheet() {
+        let want: RootSheet? = wantedSheet
+        switch OpenTrip.step(wanted: want != nil, shown: rootSheet != nil, others: dockSheets.up) {
+        case .hide:
+            rootSheet = nil
+        case .closeOthers:
+            closedOthers = true
+            dockSheets.closeAll()
+            // (one that won't close: the trip stays in the dock rather than nowhere)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard rootSheet == nil, wantedSheet == want, dockSheets.up > 0 else { return }
+                if want == .trip, go.fullScreen { go.dock() }
+                if want == .planned { plannedOpen = false }
+            }
+        case .show:
+            // (after the others close: their slide down first)
+            let wait: UInt64 = closedOthers ? 350_000_000 : 0
+            closedOthers = false
+            Task { @MainActor in
+                if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
+                guard rootSheet == nil, wantedSheet == want, dockSheets.up == 0 else { return }
+                rootSheet = want
+                // (a sheet that keeps no dock was up: it couldn't come up. The trip goes back to the dock, not lost.)
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if rootSheet == want, !rootSheetUp { closedByHand() }
+            }
+        case .none:
+            if let w = want, let r = rootSheet, w != r { rootSheet = nil }
+        }
+    }
+
+    /// The sheet swiped down (or closed from inside): the open trip goes back to the dock, still watched (there: it
+    /// closes, `GoStore.back`); the planned trip's sheet is just closed.
+    fileprivate func closedByHand() {
+        let was: RootSheet? = rootSheet
+        rootSheet = nil
+        switch was {
+        case .trip?: if go.fullScreen { withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) } }
+        case .planned?: plannedOpen = false
+        case nil: break
+        }
     }
 }
 

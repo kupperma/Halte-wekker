@@ -19,6 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import nl.haltewekker.ui.ds.Toast
 import nl.haltewekker.App
 import nl.haltewekker.auto.ResumeStore
 import nl.haltewekker.core.NavCore
@@ -216,14 +220,15 @@ private fun Root() {
     // Trips; at the top of Trips it leaves the app. The screens' own handlers (a friend's page, a sub page) come first.
     // It never clears the dock or stops the watching (× does).
     androidx.activity.compose.BackHandler(enabled = full == null && NavCore.reduce(nav, NavCore.Action.Back).handled) { back() }
-    // (0.10.26) Plan opened from the dock: on the docked trip
-    var planDocked by remember { mutableStateOf<nl.haltewekker.data.DoorTrip?>(null) }
+    // (0.15.0, iOS 0.48.0, overhaul 3.2) the dock, open: the docked trip in a sheet over the tabs (no longer Plan, which
+    // was titled "Fastest trip"); swiped down or back, it's in the dock again, still watched
+    var openDock by rememberSaveable { mutableStateOf(false) }
     // (0.14.0) Plan opened from a trip planned for later: on its trains (When › By train)
     var planByTrain by remember { mutableStateOf(false) }
     val onRide = full == Full.RIDE && r != null
     // (0.12.0, iOS 0.45.0) one dock at the bottom of every tab: the trip you picked (not on Plan opened from the dock,
     // which is that trip open), or the ride made smaller; (0.13.0) above the tab bar, never over the ride
-    val showDock = r == null && dock != null && !(nav.page == Page.PLAN && planDocked != null) && !onRide
+    val showDock = r == null && dock != null && !onRide
     val showRideDock = r != null && !onRide
     if (onRide && r != null) {
         RideScreen(r, onBack = { full = null })
@@ -232,8 +237,8 @@ private fun Root() {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
         .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
     when (nav.page) {
-        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; planByTrain = false; back() },
-            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; planByTrain = false; back() },
+        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planByTrain = false; back() },
+            onStart = { t, to -> start(t, to) }, onDocked = { planByTrain = false; back() },
             byTrain = planByTrain)
         Page.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { back() })
         Page.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { back() },
@@ -264,11 +269,19 @@ private fun Root() {
             val dk = dock
             if (showDock && dk != null) TripDockBar(dk, riding = r != null,
                 onOpen = {
-                    planDir = null; planPlace = dk.place
-                    if (dk.planned) { planDocked = null; planByTrain = true } else { planDocked = dk.trip; planByTrain = false }
-                    page(Page.PLAN)
+                    // a trip for later opens Plan on its trains; one to catch now, the dock open (a sheet)
+                    if (dk.planned) { planDir = null; planPlace = dk.place; planByTrain = true; page(Page.PLAN) } else openDock = true
                 },
                 onStart = { t -> start(t, dk.to) })
+            // (0.15.0, iOS 0.48.0) after ×: "07:12 trip cleared · Undo"
+            val undo by TripDockStore.undo.collectAsState()
+            undo?.let { u ->
+                if (dock == null && r == null) androidx.compose.runtime.key(u.at) {
+                    nl.haltewekker.ui.theme.DS.Toast(u.text, androidx.compose.ui.Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        onUndo = { TripDockStore.undo(context) }, seconds = nl.haltewekker.travel.OpenTrip.UNDO_SECONDS,
+                        onDone = { TripDockStore.dropUndo(u) })
+                }
+            }
             if (showRideDock && r != null) {
                 val settings by app.store.settings.collectAsState()
                 TripDockRide(r, settings.ringAtStop) { full = Full.RIDE }
@@ -277,10 +290,17 @@ private fun Root() {
     }
     MainTabBar(nav.tab) { t -> if (t == nav.tab) toTop++; act(NavCore.Action.Select(t)) }
     }
+    // (0.15.0, iOS 0.48.0) the dock, open: over the tabs, the dock and the tab bar under it
+    val dkOpen = dock
+    if (openDock && dkOpen != null && !dkOpen.planned && r == null) OpenDockSheet(dkOpen, onClose = { openDock = false },
+        onStart = { t, to -> openDock = false; start(t, to) })
     }
+    // the open dock closes once there's nothing in the dock, a ride runs, or the walk opens over everything
+    LaunchedEffect(dock == null, r == null) { if (dock == null || r != null) openDock = false }
     // (0.10.0, iOS 0.41) walking with arrows, over whatever screen opened it
     val walk by nl.haltewekker.ui.screens.WalkNav.target.collectAsState()
     walk?.let { w -> nl.haltewekker.ui.screens.WalkScreen(w) { nl.haltewekker.ui.screens.WalkNav.close() } }
+    LaunchedEffect(walk) { if (walk != null) openDock = false }
     // (A6) the shortcuts and the widget's stop (nothing starts over a running trip: IntentActions)
     val sc by MainActivity.shortcut.collectAsState()
     val widgetStop by MainActivity.stop.collectAsState()
@@ -338,4 +358,21 @@ private fun Root() {
     widgetStop?.let { s -> nl.haltewekker.ui.StopSheet(s) { MainActivity.stop.value = null } }
     toast?.let { t -> LaunchedEffect(t) { android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_LONG).show(); toast = null } }
     nl.haltewekker.ui.friends.FriendBannerHost { chat -> chat?.let { nl.haltewekker.friends.FriendChats.toOpen.value = it }; full = null; tab(NavCore.Tab.FRIENDS) }
+}
+
+/**
+ * (0.15.0, iOS 0.48.0 `GoViewNew` as a sheet, overhaul 3.2) The dock, open: the docked trip over the tabs (it was Plan,
+ * titled "Fastest trip"). Its other times and ways, Walk there, "I'm on it"; a tap on another one and Take docks that one
+ * instead. Swipe it down, its chevron or back: the trip is in the dock again, still watched (`OpenTrip.onClose`).
+ */
+@Composable
+private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart: (nl.haltewekker.data.DoorTrip, String) -> Unit) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
+        containerColor = nl.haltewekker.ui.theme.DS.t.page) {
+        nl.haltewekker.ui.screens.PlanScreen(null, canStart = true, place = d.place, onBack = close, onStart = onStart,
+            docked = d.trip, onDocked = close, inSheet = true)
+    }
 }

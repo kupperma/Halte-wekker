@@ -197,9 +197,38 @@ final class GoStore: ObservableObject {
     func expand() { docked = false }
 
     /// (0.45.0) Back on the whole screen: it never stops the watching, it docks the trip (× in the dock does stop it);
-    /// there already, nothing is left to watch and it closes.
+    /// there already, nothing is left to watch and it closes. (0.48.0) The open trip's sheet swiped down, too
+    /// (`OpenTrip.onClose`).
     static func back(_ go: GoStore) {
-        if go.arrived { go.close() } else { go.dock() }
+        switch OpenTrip.onClose(arrived: go.arrived) {
+        case .close: go.close()
+        case .dock: go.dock()
+        }
+    }
+
+    /// (0.48.0) What × in the dock let go, so its Undo can dock the same trip again (`DockUndo`).
+    struct Snapshot {
+        let dest: Place
+        let from: CLLocation?
+        let deadline: Date?
+        let label: String?
+        let planKey: String?
+        let chosen: DoorTrip?
+        let seed: [DoorTrip]
+    }
+
+    /// The trip on screen now, for Undo (nil: nothing found yet, or the demo).
+    func snapshot() -> Snapshot? {
+        guard isOpen, !demo, let b = best else { return nil }
+        return Snapshot(dest: dest, from: here ?? fallback, deadline: deadline, label: deadlineLabel, planKey: planKey,
+                        chosen: chosen, seed: [b] + others)
+    }
+
+    /// Undo after ×: the same trip docked again and watched as before (a planned trip's "closed" mark goes again too).
+    func reopen(_ s: Snapshot) {
+        guard !isOpen, (trip?.phase ?? TripManager.Phase.idle) == .idle else { return }
+        if let k = s.planKey, Self.closedPlan(k) { UserDefaults.standard.removeObject(forKey: "go.closedPlan") }
+        open(to: s.dest, from: s.from, deadline: s.deadline, label: s.label, planKey: s.planKey, seed: s.seed, chosen: s.chosen, docked: true)
     }
 
     /// The docked departure has gone: dock the next one it found instead (the same watching).

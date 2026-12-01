@@ -255,7 +255,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // (A6) works on your route, the last way home, your year in travel; "Help improve Haltewekker?" once
             HomeTravelCards(here, onYear)
             nl.haltewekker.ui.friends.ShareAskCard()
-            BigButton("Fastest trip") { onPlan(null) }
+            BigButton("Plan a trip") { onPlan(null) }      // (0.15.0) Plan (it was "Fastest trip": that is the dock, open)
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
             Card {
                 Header("Departures near you", if (deps.isEmpty()) null else "live where shown")

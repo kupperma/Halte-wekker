@@ -43,20 +43,80 @@ extension EnvironmentValues {
     }
 }
 
+/// (0.48.0) The sheets on screen that keep the dock in sight (`TripDockInset` in a presented sheet), and the ask to close
+/// them: a sheet the root puts up (the open trip, the planned trip) waits until they have gone (`OpenTrip.step`), so a
+/// tap on the dock in a stop's sheet opens the trip instead of doing nothing.
+@MainActor
+final class DockSheets: ObservableObject {
+    static let shared = DockSheets()
+    @Published private(set) var up = 0
+    @Published private(set) var closeAsk = 0
+    func appeared() { up += 1 }
+    func gone() { up = max(0, up - 1) }
+    func closeAll() { closeAsk += 1 }
+}
+
+/// (0.48.0) × in the dock: "07:12 trip cleared · Undo" for a few seconds (`OpenTrip.undoOnClear`); Undo docks the same
+/// trip again, watched as before.
+@MainActor
+final class DockUndo: ObservableObject {
+    static let shared = DockUndo()
+    struct Pending: Identifiable {
+        let id = UUID()
+        let text: String
+        let snap: GoStore.Snapshot
+    }
+    @Published private(set) var pending: Pending?
+    func offer(_ text: String, _ snap: GoStore.Snapshot) { pending = Pending(text: text, snap: snap) }
+    func undo() {
+        guard let p = pending else { return }
+        pending = nil
+        withAnimation(DS.move) { GoStore.shared.reopen(p.snap) }
+    }
+    func done(_ id: UUID) { if pending?.id == id { pending = nil } }
+    func drop() { pending = nil }
+}
+
 /// (0.45.0) The dock in a sheet's bottom inset (one shared inset): the sheet's content ends above it, nothing under it.
+/// (0.48.0) Over the dock, the Undo toast after ×. In a presented sheet it counts itself (`DockSheets`) and closes when
+/// the root asks (to open the trip or the planned trip over the tabs: never a sheet over a sheet).
 struct TripDockInset: ViewModifier {
+    /// A sheet's root (not a tab's): it counts itself and closes when asked.
+    var inSheet = true
     @Environment(\.tripDock) private var slot
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var go: GoStore
+    @EnvironmentObject private var trip: TripManager
+    @ObservedObject private var sheets = DockSheets.shared
+    @ObservedObject private var undo = DockUndo.shared
+    @State private var counted = false
+
+    init(inSheet: Bool = true) { self.inSheet = inSheet }
+
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if slot != nil { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+            VStack(spacing: DS.s8) {
+                if let p = undo.pending, !go.isOpen, trip.phase == .idle {
+                    DS.Toast(text: p.text, undo: { undo.undo() }, seconds: OpenTrip.undoSeconds, done: { undo.done(p.id) })
+                        .padding(.horizontal, DS.edge)
+                        .id(p.id)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if slot != nil { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+            }
         }
         .animation(DS.move, value: slot?.mode)
+        .animation(DS.quick, value: undo.pending?.id)
+        .onAppear { if inSheet && !counted { counted = true; sheets.appeared() } }
+        .onDisappear { if counted { counted = false; sheets.gone() } }
+        .onChange(of: sheets.closeAsk) { _, _ in if counted { dismiss() } }
     }
 }
 
 extension View {
-    /// Keeps the trip dock in sight at the bottom of this sheet (`TripDockInset`).
-    func tripDockInset() -> some View { modifier(TripDockInset()) }
+    /// Keeps the trip dock in sight at the bottom of this sheet (`TripDockInset`). (0.48.0) `inSheet: false` for a tab's
+    /// own page (it isn't a sheet that closes for the open trip).
+    func tripDockInset(inSheet: Bool = true) -> some View { modifier(TripDockInset(inSheet: inSheet)) }
 }
 
 /// (0.43.5) The trip dock: the trip you picked, in one bar at the bottom, like a music app's mini player. Fastest trip
@@ -67,7 +127,10 @@ extension View {
 struct TripDockBar: View {
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
+    @EnvironmentObject var ns: NSStore
     @Environment(\.tripDock) private var slot
+    /// (0.48.0) Walk there (the arrows), from the dock.
+    @State private var walkTo: WalkTarget?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
@@ -87,6 +150,17 @@ struct TripDockBar: View {
         .gesture(DragGesture(minimumDistance: 24).onEnded { v in
             if v.translation.height < -40 { open() }
         })
+        .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }
+    }
+
+    /// (0.48.0) Walk there from the dock: to the first stop, with the arrows, while it's time to go.
+    private func walkTarget(_ t: DoorTrip) -> WalkTarget? {
+        let f: Ride = t.first
+        guard f.walkBefore > 0, f.fromId != "onboard", let a = f.fromLat, let o = f.fromLon else { return nil }
+        let saved: Bool = go.asOf != nil
+        return WalkTarget(name: Fmt.place(f.fromStop), lat: a, lon: o, rail: f.isTrain,
+                          catchText: saved ? nil : "the \(GoStore.what(f)) at \(Fmt.hhmm(f.departure))", leaves: saved ? nil : f.departure,
+                          spot: WalkTarget.spotOf(f, f.isTrain ? ns.rail(f) : nil))
     }
 
     /// A tap or a swipe up: the whole trip (`GoStore.expand`), the ride screen, or the change screen.
@@ -117,7 +191,7 @@ struct TripDockBar: View {
         let s: TripDock.State = state(t, now: now)
         let fill: Bool = TripDock.filled(s)
         // (0.44.0) drawn in the DS dock's shape (DS.Dock); (0.45.0) filled green to leave now
-        DS.Dock(tone: fill ? .fill : .plain, onClear: { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }) {
+        DS.Dock(tone: fill ? .fill : .plain, onClear: { clear(s) }) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
@@ -127,7 +201,7 @@ struct TripDockBar: View {
                         Text(statusText(s, t, now: now)).font(DS.footnoteStrong).monospacedDigit()
                             .foregroundStyle(statusInk(s))
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                        if s == .picked || s == .watching, t.first.walkBefore > 0 {
+                        if s == .picked, t.first.walkBefore > 0 {
                             Text(walkWords(t)).font(DS.footnote).monospacedDigit()
                                 .foregroundStyle(DS.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
@@ -151,6 +225,15 @@ struct TripDockBar: View {
         }
     }
 
+    /// × : the trip goes and its watching stops (as before); (0.48.0) with Undo for a few seconds while there was still a
+    /// trip to watch (`OpenTrip.undoOnClear`).
+    private func clear(_ s: TripDock.State) {
+        let snap: GoStore.Snapshot? = OpenTrip.undoOnClear(s) ? go.snapshot() : nil
+        let time: String? = go.best.map { Fmt.hhmm($0.first.departure) }
+        withAnimation(.easeInOut(duration: 0.35)) { go.close() }
+        if let snap { DockUndo.shared.offer(OpenTrip.clearedWords(time: time), snap) }
+    }
+
     private func statusInk(_ s: TripDock.State) -> Color {
         if TripDock.filled(s) { return DS.onAccent }
         return s == .gone || s == .boarding ? DS.warning : DS.accentText
@@ -164,6 +247,23 @@ struct TripDockBar: View {
         let fill: Bool = TripDock.filled(s)
         let ink: Color = fill ? DS.onAccent : DS.accentText
         let text: Color = fill ? DS.onAccent : DS.text
+        let walk: WalkTarget? = (s == .watching || s == .leaveSoon) && go.standing == nil ? go.best.flatMap { walkTarget($0) } : nil
+        if let w = walk, let t = go.best {
+                // (0.48.0) Walk there is in the dock: the arrows to the stop, one tap
+                Button { walkTo = w } label: {
+                    Label(s == .leaveSoon ? "Walk there" : "Walk there · \(walkWords(t))", systemImage: "figure.walk")
+                        .font(DS.subStrong).monospacedDigit().foregroundStyle(ink)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Walk there: \(walkWords(t))")
+                .accessibilityHint("The arrows to the stop")
+        }
+        extraLook(s, fill: fill, ink: ink, text: text)
+    }
+
+    @ViewBuilder private func extraLook(_ s: TripDock.State, fill: Bool, ink: Color, text: Color) -> some View {
         if let st = go.standing {
             let f: Ride = st.first
             HStack(spacing: 8) {

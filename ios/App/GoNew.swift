@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Fastest trip in the new look (0.20, phase 2): the map with your way, one big card with when to leave and what to
 /// take, the watching, the other ways, and "I'm on it". It does all the old `GoView` does, over the same `GoStore`.
+/// (0.48.0, overhaul 3.2) The trip dock, open: a large sheet over the tabs (`RootView`), no longer a screen of its own.
+/// Swipe it down (or its chevron) and the trip is in the dock again, still watched; a tap on another way takes it.
 struct GoViewNew: View {
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
@@ -15,12 +17,14 @@ struct GoViewNew: View {
     @State private var mapFocus = 0                 // the Go to card's On the map: the map shows the stop and the walk
     @State private var walkMetres: Double?          // the walk to the stop on foot, from the map
     @State private var gpsLater: (trip: String, at: Date)?      // the later time its GPS allows at your stop, from the map (0.24.5)
-    @State private var overview = true             // (0.42) the stops around you first (`NearbyOverview`)
+    /// (0.42) the stops around you (`NearbyOverview`); (0.48.0) the open trip opens on your trip (you picked it already),
+    /// the stops around you one tap away
+    @State private var overview = false
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
     var body: some View {
         GeometryReader { g in
-            let bar: CGFloat = 56                                   // the buttons along the top
+            let bar: CGFloat = 64                                   // the buttons along the top (under the sheet's handle)
             let foot: CGFloat = 136                                 // the buttons along the bottom (0.43.5: two rows)
             let window = max(200, (g.size.height - bar) * 0.40)     // the map you see above the cards
             ZStack(alignment: .top) {
@@ -45,12 +49,8 @@ struct GoViewNew: View {
                 }
                 .padding(.top, bar + window - 16)
                 VStack(spacing: 0) {
-                    topBar.frame(height: bar)
-                        // (0.43.5) a swipe down on the top makes it small (the dock), as a music app's player
-                        .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 24).onEnded { v in
-                            if v.translation.height > 60, !go.arrived { withAnimation(.easeInOut(duration: 0.35)) { go.dock() } }
-                        })
+                    // (0.48.0) the sheet's own swipe down docks it (`RootView.closedByHand`)
+                    topBar.padding(.top, DS.s8).frame(height: bar)
                     Spacer(minLength: 0)
                     bottom
                 }
@@ -63,7 +63,6 @@ struct GoViewNew: View {
                 }
             }
         }
-        .onAppear { if !NearbyOverview.opensOn(go) { overview = false } }
         .onChange(of: go.atVehicleSpeed) { _, fast in if fast { overview = false } }
         .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -80,10 +79,7 @@ struct GoViewNew: View {
     private var onChosen: Bool { go.chosen.map { $0.first.tripId == go.best?.first.tripId } ?? false }
     /// The big card's heading: "Fastest way to Breda", "For your 09:00 class", "The one you chose · to Eindhoven".
     private var heading: String {
-        let to: String = goingHome ? "home" : "to \(destWord)"
-        if onChosen { return "The one you chose · " + (go.deadlineLabel.map { "for \($0)" } ?? to) }
-        if let l = go.deadlineLabel { return "For \(l)" }
-        return "Fastest way \(to)"
+        OpenTrip.heading(dest: destWord, home: goingHome, chosen: onChosen, label: go.deadlineLabel)
     }
     /// Home is Veghel, unless you picked somewhere yourself.
     private var goingHome: Bool { go.dest == .home && live.custom == nil }
@@ -94,8 +90,8 @@ struct GoViewNew: View {
         HStack(spacing: DS.s8) {
             // (0.45.0) back never stops the watching: it docks the trip at the bottom (× in the dock lets it go); there
             // already, nothing is left to watch and back closes it
-            DSRoundButton(icon: go.arrived ? "chevron.left" : "chevron.down",
-                          label: go.arrived ? "Back to the map" : "Back to the map. It keeps watching, at the bottom.") {
+            DSRoundButton(icon: go.arrived ? "xmark" : "chevron.down",
+                          label: go.arrived ? "Close" : "Close. It keeps watching, in the dock.") {
                 withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
             }
             Spacer(minLength: 4)
@@ -161,10 +157,13 @@ struct GoViewNew: View {
         } else if go.lookingOnBoard {
             message(icon: "bus.fill", title: "Are you on a bus or train?",
                     text: "Checking how you’re moving. If you’re on one, it plans from there: stay on, or where to change.", spinner: true)
+        } else if let e = go.error {
+            // (0.48.0) the DS error: what went wrong, and Try again
+            DS.ErrorState(text: "Nothing found yet. \(e)", icon: "exclamationmark.triangle")
+                .dsCard(padding: 0)
         } else {
-            message(icon: go.error == nil ? "location.magnifyingglass" : "exclamationmark.triangle.fill",
-                    title: go.error == nil ? "Finding your fastest way" : "Nothing found yet",
-                    text: go.error ?? "From where you are to \(destWord): every bus and train, live.", spinner: go.error == nil)
+            message(icon: "location.magnifyingglass", title: "Finding your fastest way",
+                    text: "From where you are to \(destWord): every bus and train, live.", spinner: true)
         }
         if !go.watching && !go.arrived {
             DSQuietButton(title: "Watch again", icon: "bell.badge", full: true) { go.again() }
@@ -413,7 +412,7 @@ struct GoViewNew: View {
             if let a = go.asOf {
                 Text("\(Snapshots.asOf(a)) · checking again…").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
             } else if let u = go.updated {
-                Text("Checked at \(Fmt.hhmm(u)). It stops when you leave this screen.").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                Text(OpenTrip.checkedWords(time: Fmt.hhmm(u))).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -423,71 +422,77 @@ struct GoViewNew: View {
     // MARK: the other ways
 
     /// The other ways beside the fastest: when you'd leave, what you take, how long door to door, when you're there,
-    /// and how much later than the fastest.
+    /// and how much later than the fastest. (0.48.0) DS trip rows: a tap on one takes it (it's your trip now, back in the
+    /// dock); the one you have is ticked.
     private func compareCard(_ best: DoorTrip) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DS.s8) {
             HStack(alignment: .center, spacing: DS.s8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Other ways").font(DS.headline).foregroundStyle(DS.text).accessibilityAddTraits(.isHeader)
-                    Text(go.asOf.map { Snapshots.asOf($0) } ?? "If you take another one").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                    Text(go.asOf.map { Snapshots.asOf($0) } ?? "Tap one to take it instead").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
                 }
                 Spacer(minLength: 4)
                 DSQuietButton(title: "How steady", icon: "gauge.with.dots.needle.33percent") { showSteady = true }
                     .accessibilityLabel("How steady the lines are now")
             }
-            .padding(.bottom, DS.s8)
-            compareRow(best, best)
-            ForEach(go.others) { o in compareRow(o, best) }
+            .padding(.horizontal, 4)
+            DS.RowGroup {
+                compareRow(best, best)
+                ForEach(go.others) { o in
+                    DS.Divider()
+                    compareRow(o, best)
+                }
+            }
         }
-        .dsCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, DS.s8)
     }
 
     private func compareRow(_ o: DoorTrip, _ best: DoorTrip) -> some View {
-        let fastest = o.id == best.id
+        let mine: Bool = o.id == best.id
         // (on the one you chose: the others against it, sooner ones too)
-        let later = onChosen ? ChosenRide.against(chosenEnd: best.end, o.end, isChosen: fastest) : RideAhead.later(than: best.end, o.end, fastest: fastest)
-        let changes = o.rides.count - 1
+        let later: String = onChosen ? ChosenRide.against(chosenEnd: best.end, o.end, isChosen: mine) : RideAhead.later(than: best.end, o.end, fastest: mine)
+        let changes: Int = o.rides.count - 1
         let tight = Risk.weakest(o)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.s8) {
-                Text(Fmt.hhmm(o.start)).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(DS.secondary).accessibilityHidden(true)
-                Text(Fmt.hhmm(o.end)).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                Text(Fmt.rideText(o.end.timeIntervalSince(o.start) / 60)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
-                Spacer(minLength: 4)
-                Text(later).font(DS.footnoteStrong).monospacedDigit()
-                    .foregroundStyle(fastest ? DS.onAccent : later == "same time" || later.hasSuffix("sooner") ? DS.text : DS.warning)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(fastest ? AnyShapeStyle(DS.accent) : AnyShapeStyle(DS.surface3), in: Capsule())
-            }
-            HStack(spacing: 4) {
-                ForEach(Array(o.rides.enumerated()), id: \.offset) { _, r in
-                    DSLinePill(line: r.isTrain ? Transit.trainLabel(r.line) : r.line, train: r.isTrain)
-                }
-                Text("from \(Fmt.place(o.first.fromStop))\(changes > 0 ? " · \(changes) change\(changes > 1 ? "s" : "")" : "")")
-                    .font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(2)
-                if let w = tight {
-                    Text("tight: \(max(0, Int(w.slack.rounded()))) min").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.warning).fixedSize()
-                }
-            }
-            // (0.34) how this change went for you on other days
-            if let h = Risk.history(o) {
-                Text(h).font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        let tightWords: String? = tight.map { "tight: \(max(0, Int($0.slack.rounded()))) min" }
+        let from: String = "from \(Fmt.place(o.first.fromStop))" + (changes > 0 ? " · \(changes) change\(changes > 1 ? "s" : "")" : "")
+        let parts: [String] = [later, from, tightWords, Risk.history(o)].compactMap { $0 }
+        let worse: Bool = !mine && later != "same time" && !later.hasSuffix("sooner")
+        return DS.TripRow(leave: Fmt.hhmm(o.start), arrive: Fmt.hhmm(o.end), legs: Self.legs(o),
+                          duration: Fmt.rideText(o.end.timeIntervalSince(o.start) / 60), note: parts.joined(separator: " · "),
+                          warn: tight != nil || worse, selected: mine) {
+            take(o, mine: mine)
         }
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(DS.divider).frame(height: 1) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Leave \(Fmt.hhmm(o.start)), \(GoStore.what(o.first)) from \(Fmt.place(o.first.fromStop))\(changes > 0 ? ", \(changes) change\(changes > 1 ? "s" : "")" : ""), there \(Fmt.hhmm(o.end)), \(later)\(tight.map { ", tight change of \(max(0, Int($0.slack.rounded()))) minutes" } ?? "")")
+    }
+
+    /// A way from Other ways: it's your trip now (watched as the one you chose), and the trip goes back to the dock.
+    private func take(_ o: DoorTrip, mine: Bool) {
+        let tripId: String = o.first.tripId
+        let dep: Date = o.first.departure
+        let stop: String = o.first.fromId
+        Task { @MainActor in
+            let ok: Bool = mine ? true : await go.chooseDeparture(tripId: tripId, departure: dep, stopId: stop)
+            if ok { withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) } }
+        }
+    }
+
+    /// The trip's rides as DS legs (walks left out: the times say the walk).
+    static func legs(_ t: DoorTrip) -> [DSWords.Leg] {
+        t.rides.map { r in
+            let label: String = r.isTrain ? Transit.trainLabel(r.line) : r.line
+            return DSWords.Leg.ride(label, DS.chipMode(train: r.isTrain, mode: "", line: label))
+        }
     }
 
     // MARK: bottom
 
     @ViewBuilder private var bottom: some View {
         Group {
-            if go.arrived || go.best == nil {
+            if go.arrived {
                 DSPrimaryButton(title: "Back to the map", icon: "map") { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }
+            } else if go.best == nil {
+                // (0.48.0) still finding it: no button that lets the trip go (swipe down: it waits in the dock; × there)
+                EmptyView()
             } else if let st = go.standing {
                 // (0.43.5) standing at its stop with it (`StandingWith`)
                 let f: Ride = st.first

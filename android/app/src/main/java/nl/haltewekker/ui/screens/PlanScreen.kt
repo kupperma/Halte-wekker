@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -70,15 +72,19 @@ import nl.haltewekker.ui.Locator
 import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.TripRow
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Button
 
 /**
- * Fastest trip and Plan (iOS `GoNew`, the A1 part): from where you are (or home, without a location) to school, home or
- * any place you search, the trips worth taking, soonest first; pick one and start the ride. While open it plans again
- * every 40 s (20 s within 12 minutes of leaving, as iOS `GoPace`); nothing runs when it's closed.
+ * Plan (iOS `GoNew`, the A1 part): from where you are (or home, without a location) to school, home or any place you
+ * search, the trips worth taking, soonest first; pick one and Take docks it. While open it plans again every 40 s (20 s
+ * within 12 minutes of leaving, as iOS `GoPace`); nothing runs when it's closed.
+ * (0.15.0, iOS 0.48.0, overhaul 3.2) `inSheet`: the dock, open (`OpenDockSheet`): the docked trip over the tabs, titled
+ * by it ("The one you chose · to BUas"), closed with its chevron, a swipe down or back (the sheet's own), still watched.
+ * The page from the home is Plan (it was titled "Fastest trip").
  */
 @Composable
 fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null,
-               docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false) {
+               docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false, inSheet: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
@@ -86,7 +92,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // (0.10.3, iOS 0.42.4) going back stops the watching; nothing else on screen does (it runs in `RideService`).
     // (0.12.0, iOS 0.45.0) back never undoes a choice: with a trip docked its watching goes on (× in the dock stops it)
     val back = { if (nl.haltewekker.ui.TripDockStore.docked.value == null) nl.haltewekker.ride.WaitStore.stop(context, "closed"); onBack() }
-    BackHandler(onBack = back)
+    BackHandler(enabled = !inSheet, onBack = back)
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
     val watching by nl.haltewekker.ride.WaitStore.watching.collectAsState()
@@ -170,12 +176,19 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
     }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+    Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back. This stops the watching.", tint = DS.t.text) }
-            Text("Fastest trip", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (inSheet) {
+                // (0.15.0) the open dock: its chevron puts the trip back in the dock (DS round button)
+                DS.Button("Close. It keeps watching, in the dock.", kind = nl.haltewekker.ui.ds.ButtonKind.ROUND,
+                    icon = Icons.Filled.KeyboardArrowDown, onClick = back)
+            } else IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+            val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
+                else "Plan"
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f)
+                .semantics { heading() })
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else IconButton(onClick = { again++ }) { Icon(Icons.Filled.Refresh, "Plan again", tint = DS.t.text) }
         }
@@ -195,7 +208,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val d = dest
         // (0.14.0) By train is for home and school
         val trainFrom = when (d) { null -> null; profile.school -> profile.home; profile.home -> profile.school; else -> null }
-        if (d != null && !searching && trainFrom != null) {
+        if (d != null && !searching && trainFrom != null && !inSheet) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
                 FilterChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })

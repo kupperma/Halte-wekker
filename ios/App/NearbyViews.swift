@@ -67,7 +67,7 @@ struct NearbyOverview: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, -24)
             }
-            .overlay(alignment: .top) { topBar.padding(.top, 4) }
+            .overlay(alignment: .top) { topBar.padding(.top, DS.s12) }      // (0.48.0) under the sheet's handle
             .sheet(item: $picked, onDismiss: { line.stopFollowing(); refit(.force) }) { p in
                 let d: PresentationDetent = .height(Self.sheetHeight(g, mapH: mapH))
                 NearbyDetailSheet(store: store, line: line, stopId: p.id, destWord: destWord, destPhrase: destPhrase) { onClose() }
@@ -502,8 +502,8 @@ struct NearbyOverview: View {
     private var topBar: some View {
         HStack(spacing: DS.s8) {
             // (0.45.0) back docks the trip, watching on (× in the dock stops it)
-            DSRoundButton(icon: go.arrived ? "chevron.left" : "chevron.down",
-                          label: go.arrived ? "Back to the map" : "Back to the map. It keeps watching, at the bottom.") {
+            DSRoundButton(icon: go.arrived ? "xmark" : "chevron.down",
+                          label: go.arrived ? "Close" : "Close. It keeps watching, in the dock.") {
                 withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
             }
             Spacer(minLength: 4)

@@ -138,6 +138,29 @@ object TripDockStore {
         if (stopWatching && context != null && was?.planned != true) WaitStore.stop(context, "dock cleared")
     }
 
+    /** (0.15.0, iOS 0.48.0) After ×: "07:12 trip cleared · Undo" for a few seconds (`OpenTrip.undoOnClear`). */
+    data class Undo(val text: String, val docked: Docked, val at: Long = System.nanoTime())
+    private val _undo = MutableStateFlow<Undo?>(null)
+    val undo: StateFlow<Undo?> = _undo
+
+    /** × in the dock: the trip goes and its watching stops (as before), with Undo while there was still a trip to watch. */
+    fun clearByHand(context: Context, s: TripDock.State) {
+        val d = _docked.value ?: return
+        clear(context, stopWatching = true)
+        if (!d.planned && nl.haltewekker.travel.OpenTrip.undoOnClear(s))
+            _undo.value = Undo(nl.haltewekker.travel.OpenTrip.clearedWords(Fmt.time(d.trip.first.departure)), d)
+    }
+
+    /** Undo: the same trip docked again, watched as before (not over a new one or a ride). */
+    fun undo(context: Context) {
+        val u = _undo.value ?: return
+        _undo.value = null
+        if (_docked.value != null || nl.haltewekker.ride.RideStore.state.value != null) return
+        dock(context, u.docked.trip, u.docked.to, u.docked.ways, u.docked.place)
+    }
+
+    fun dropUndo(u: Undo) { if (_undo.value == u) _undo.value = null }
+
     /** The next departure after the docked one: the same way first, else any later way. */
     fun next(d: Docked, now: Double): DoorTrip? {
         val later = d.ways.filter { it.first.departure > now }
@@ -179,7 +202,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
         tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN,
-        onClear = { TripDockStore.clear(context, stopWatching = true) },
+        onClear = { TripDockStore.clearByHand(context, s) },
         clearLabel = if (d.planned) "Clear this planned trip" else "Clear this trip. This stops the watching.",
         main = {
         Column(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen).semantics { contentDescription = "Your trip: ${Fmt.time(t.first.departure)} to ${Fmt.time(t.end)}. $status. Opens the whole trip." },
@@ -195,7 +218,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                     s == TripDock.State.GONE || s == TripDock.State.BOARDING -> DS.t.warning
                     else -> DS.t.accentText
                 }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-            if ((s == TripDock.State.PICKED || s == TripDock.State.WATCHING) && f.walkBefore > 0)
+            if (s == TripDock.State.PICKED && f.walkBefore > 0)
                 Text("${f.walkBefore} min walk to ${f.fromStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         },
@@ -209,6 +232,16 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         }
         },
         extra = {
+    // (0.15.0, iOS 0.48.0) Walk there is in the dock: the arrows to the stop, while it's time to go
+    val fromAt = f.from
+    if (!d.planned && fromAt != null && f.walkBefore > 0 && standing == null && (s == TripDock.State.WATCHING || s == TripDock.State.LEAVE_SOON)) {
+        Text(if (s == TripDock.State.LEAVE_SOON) "Walk there" else "Walk there · ${f.walkBefore} min walk to ${f.fromStop}",
+            Modifier.fillMaxWidth().heightIn(min = DS.hit)
+                .clickable { nl.haltewekker.ui.screens.WalkNav.open(nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f))) }
+                .semantics { contentDescription = "Walk there: ${f.walkBefore} min walk to ${f.fromStop}. The arrows to the stop." }
+                .padding(vertical = 12.dp),
+            color = if (fill) Color.White else DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+    }
     LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING || s == TripDock.State.LEAVE_SOON
         || s == TripDock.State.AT_STOP), riding, fill = fill, onStart = onStart)
         },

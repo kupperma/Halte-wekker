@@ -47,12 +47,12 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: selection) {
             NewHome()
-                .tripDockInset()
+                .tripDockInset(inSheet: false)
                 .tabBarSolid()
                 .tabItem { Label("Trips", systemImage: "map") }
                 .tag(NavCore.Tab.trips)
             FriendsScreen(asTab: true)
-                .tripDockInset()
+                .tripDockInset(inSheet: false)
                 .tabBarSolid()
                 .tabItem { Label("Friends", systemImage: "person.2") }
                 .badge(friends.badge)
@@ -60,7 +60,7 @@ struct MainTabs: View {
             SettingsHub(tryDemo: {
                 Task { @MainActor in try? await Task.sleep(nanoseconds: 500_000_000); demo = true }
             }, asTab: true)
-                .tripDockInset()
+                .tripDockInset(inSheet: false)
                 .tabBarSolid()
                 .tabItem { Label("You", systemImage: "person.crop.circle") }
                 .tag(NavCore.Tab.you)

@@ -1,0 +1,288 @@
+{
+ "about": "(iOS 0.48.0, Android 0.15.0, overhaul 3.2) OpenTrip: Fastest trip is the trip dock, open (a large sheet over the tabs). shown: where the trip you picked is; close: what closing the open trip does (never stops the watching before you're there); step: a root sheet waits for the sheets that keep the dock to close (a sheet never over a sheet); heading; undo: x in the dock offers Undo for undoSeconds in these dock states; cleared: the toast's words; checked: the watching card's line.",
+ "undoSeconds": 5,
+ "shown": [
+  {
+   "name": "nothing picked",
+   "in": {
+    "newLook": true,
+    "open": false,
+    "docked": false,
+    "idle": true,
+    "firstRun": false
+   },
+   "want": "none"
+  },
+  {
+   "name": "picked and docked",
+   "in": {
+    "newLook": true,
+    "open": true,
+    "docked": true,
+    "idle": true,
+    "firstRun": false
+   },
+   "want": "dock"
+  },
+  {
+   "name": "the dock tapped: the open trip, a sheet over the tabs",
+   "in": {
+    "newLook": true,
+    "open": true,
+    "docked": false,
+    "idle": true,
+    "firstRun": false
+   },
+   "want": "sheet"
+  },
+  {
+   "name": "the old look has no dock: its own screen",
+   "in": {
+    "newLook": false,
+    "open": true,
+    "docked": true,
+    "idle": true,
+    "firstRun": false
+   },
+   "want": "full"
+  },
+  {
+   "name": "the old look, open",
+   "in": {
+    "newLook": false,
+    "open": true,
+    "docked": false,
+    "idle": true,
+    "firstRun": false
+   },
+   "want": "full"
+  },
+  {
+   "name": "a ride running: the ride has it",
+   "in": {
+    "newLook": true,
+    "open": true,
+    "docked": false,
+    "idle": false,
+    "firstRun": false
+   },
+   "want": "none"
+  },
+  {
+   "name": "a ride running, docked",
+   "in": {
+    "newLook": true,
+    "open": true,
+    "docked": true,
+    "idle": false,
+    "firstRun": false
+   },
+   "want": "none"
+  },
+  {
+   "name": "first run: the setup first",
+   "in": {
+    "newLook": true,
+    "open": true,
+    "docked": false,
+    "idle": true,
+    "firstRun": true
+   },
+   "want": "none"
+  }
+ ],
+ "close": [
+  {
+   "name": "not there yet: back to the dock, still watched",
+   "arrived": false,
+   "want": "dock"
+  },
+  {
+   "name": "there: nothing to watch, it closes",
+   "arrived": true,
+   "want": "close"
+  }
+ ],
+ "step": [
+  {
+   "name": "nothing wanted, nothing up",
+   "wanted": false,
+   "shown": false,
+   "others": 0,
+   "want": "none"
+  },
+  {
+   "name": "wanted, nothing else up: show",
+   "wanted": true,
+   "shown": false,
+   "others": 0,
+   "want": "show"
+  },
+  {
+   "name": "wanted over a stop sheet: that closes first",
+   "wanted": true,
+   "shown": false,
+   "others": 1,
+   "want": "closeOthers"
+  },
+  {
+   "name": "wanted over two sheets: both close first",
+   "wanted": true,
+   "shown": false,
+   "others": 2,
+   "want": "closeOthers"
+  },
+  {
+   "name": "already shown",
+   "wanted": true,
+   "shown": true,
+   "others": 0,
+   "want": "none"
+  },
+  {
+   "name": "shown, another counted under it: stays",
+   "wanted": true,
+   "shown": true,
+   "others": 1,
+   "want": "none"
+  },
+  {
+   "name": "docked again: hide",
+   "wanted": false,
+   "shown": true,
+   "others": 0,
+   "want": "hide"
+  },
+  {
+   "name": "docked again over a sheet: hide",
+   "wanted": false,
+   "shown": true,
+   "others": 1,
+   "want": "hide"
+  }
+ ],
+ "heading": [
+  {
+   "name": "fastest to a place",
+   "in": {
+    "dest": "Breda",
+    "home": false,
+    "chosen": false,
+    "label": null
+   },
+   "want": "Fastest way to Breda"
+  },
+  {
+   "name": "fastest home",
+   "in": {
+    "dest": "Veghel",
+    "home": true,
+    "chosen": false,
+    "label": null
+   },
+   "want": "Fastest way home"
+  },
+  {
+   "name": "for a class",
+   "in": {
+    "dest": "BUas",
+    "home": false,
+    "chosen": false,
+    "label": "your 09:00 class"
+   },
+   "want": "For your 09:00 class"
+  },
+  {
+   "name": "the one you chose",
+   "in": {
+    "dest": "Eindhoven",
+    "home": false,
+    "chosen": true,
+    "label": null
+   },
+   "want": "The one you chose · to Eindhoven"
+  },
+  {
+   "name": "the one you chose, home",
+   "in": {
+    "dest": "Veghel",
+    "home": true,
+    "chosen": true,
+    "label": null
+   },
+   "want": "The one you chose · home"
+  },
+  {
+   "name": "the one you chose for a class",
+   "in": {
+    "dest": "BUas",
+    "home": false,
+    "chosen": true,
+    "label": "your 09:00 class"
+   },
+   "want": "The one you chose · for your 09:00 class"
+  }
+ ],
+ "undo": [
+  {
+   "state": "empty",
+   "want": false
+  },
+  {
+   "state": "picked",
+   "want": true
+  },
+  {
+   "state": "watching",
+   "want": true
+  },
+  {
+   "state": "leaveSoon",
+   "want": true
+  },
+  {
+   "state": "atStop",
+   "want": true
+  },
+  {
+   "state": "boarding",
+   "want": true
+  },
+  {
+   "state": "gone",
+   "want": true
+  },
+  {
+   "state": "ended",
+   "want": false
+  },
+  {
+   "state": "riding",
+   "want": false
+  },
+  {
+   "state": "change",
+   "want": false
+  }
+ ],
+ "cleared": [
+  {
+   "time": null,
+   "want": "Trip cleared"
+  },
+  {
+   "time": "",
+   "want": "Trip cleared"
+  },
+  {
+   "time": "07:12",
+   "want": "07:12 trip cleared"
+  }
+ ],
+ "checked": [
+  {
+   "time": "08:12",
+   "want": "Checked at 08:12. Swipe this down and it keeps watching, in the dock."
+  }
+ ]
+}
