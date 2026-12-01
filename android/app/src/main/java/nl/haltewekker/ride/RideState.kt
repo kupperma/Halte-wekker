@@ -103,6 +103,10 @@ data class RideState(
      *  setting; it ends with the ride). Headphones in right now (followed as they come and go). */
     val loudThisRide: Boolean = false,
     val headphonesIn: Boolean = false,
+    /** (0.12.2, iOS 0.45.2 `ChangeChoices`) at a change onto a bus: every bus of the station's stop letters that gets to
+     *  the next stop, earliest there first; and one clearly sooner than the planned one, offered quietly. */
+    val changeChoices: List<ChangeChoices.Option> = emptyList(),
+    val changeFaster: FasterCard? = null,
 ) {
     /** (0.10.25, iOS 0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate. */
     fun buzzOnly(headphonesOnly: Boolean, outLoudLater: Boolean): Boolean =
@@ -134,6 +138,10 @@ data class RideState(
     /** When this leg gets you to your stop: live once it's known, else the plan's. */
     val legArrival: Double? get() = eta ?: leg?.arrival
 }
+
+/** (0.12.2, iOS 0.45.2) "Faster: 158 at 19:00 from stop D, home 19:24", with how much sooner and the walk. */
+@Serializable
+data class FasterCard(val option: ChangeChoices.Option, val sooner: Int, val text: String, val detail: String)
 
 /** (0.10.7, iOS 0.42.9 `BetterOffer`) getting off at `stop` (the vehicle there at `reachesAt`), then `trip` from there. */
 @Serializable

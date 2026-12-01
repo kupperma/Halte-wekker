@@ -305,6 +305,33 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var offline = false
     @Published private(set) var usingSaved = false
     private var nextOptions: [Ride] = []                  // the next leg's rides after this one gets in (`refreshEta`)
+    // 0.45.2: a field report of 1 December ('s-Hertogenbosch, the 306 21 min late, the 158 not listed: `ChangeChoices`)
+    /// At a change: every bus from the station's stop letters that gets to the next leg's stop, earliest there first.
+    @Published private(set) var changeChoices: [ChangeChoices.Option] = []
+    /// One of those that gets there clearly sooner than the planned one: offered quietly, taken only by a tap.
+    @Published private(set) var changeFaster: FasterOffer?
+    struct FasterOffer: Equatable {
+        let option: ChangeChoices.Option
+        let sooner: Int
+        let text: String
+        let detail: String
+    }
+    private var choicesAt: Date?
+    private var choicesKey = ""
+    private var choicesBusy = false
+    /// The ride you picked for a leg at a change ("Faster:"): what that leg expects to get on, over the plan's.
+    private var legPick: (leg: Int, planned: PlannedRide, ride: Ride)?
+    /// The ride planned for leg `k`: the one picked at the change, else the plan's.
+    func plannedRide(_ k: Int) -> PlannedRide? {
+        if let p = legPick, p.leg == k { return p.planned }
+        return route?.planned?[safe: k]
+    }
+    /// The trip ids the next leg counts as yours (the change list's "yours").
+    var pickedTripId: String? { legPick?.ride.tripId }
+
+    private func clearChoices() {
+        legPick = nil; changeFaster = nil; changeChoices = []; choicesAt = nil; choicesKey = ""
+    }
     private var readyTold = false                         // "Get ready" one stop before yours, told for this leg
     // 0.42.3: a field log of 27 November (`MissCall`, `ShortLeg`, `RideGuards.plannedNextAmong`)
     private var missHold = MissCall.Hold()                // a miss is told only once it has held a minute
@@ -553,6 +580,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                alternatives: [DoorTrip] = [], couldBe: [Vehicle] = [], picked: Bool = false, onIt: Bool = false, how: String = "hand") {
         if !demo { BatteryMeter.rideStart() }             // (a ride already on ends there first)
         resumable = nil                                   // (a new trip: the one you ended isn't gone on with)
+        clearChoices()
         route = r
         boardAlternatives = alternatives
         legs = r.legs(direction)
@@ -613,7 +641,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         DoorSideStore.shared.reset()                      // (0.42.11) the exit side is asked for this leg's stop
         missHold = MissCall.Hold(); quietLeg = false; ringInUse = false; headsign = ""; stayOnTo = nil
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
-        meant = route?.planned?[safe: index]; meantTo = leg?.to; wrongBus = nil; otherAtStop = nil      // (0.39.1)
+        meant = plannedRide(index); meantTo = leg?.to; wrongBus = nil; otherAtStop = nil      // (0.39.1)
         if index > 0, !demo, let a = changeArrived, let l = leg { noteChangeWalk(arrived: a.at, at: l.from) }
         changeToRecord = index > 0 && changeArrived != nil
         Motion.shared.live(!demo, for: "trip")
@@ -756,8 +784,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let busyNow: Bool = BusyAsk.timing(why: why, ringing: ringingNow, secondsToWake: nil) == .now
         if busyNow, let p = pendingBusy { pendingBusy = nil; BusyStore.shared.ask(line: p.line, stop: p.stop, scheduled: p.at) }
         if !demo, let l = leg, l.mode == .bus, vehicle?.isTrain != true, Date().timeIntervalSince(legStart) >= 180,
-           let line = vehicle?.line ?? route?.planned?[safe: index]?.line {
-            let p: PlannedRide? = route?.planned?[safe: index]
+           let line = vehicle?.line ?? plannedRide(index)?.line {
+            let p: PlannedRide? = plannedRide(index)
             let at: Date = p.map { $0.scheduled ?? $0.departure } ?? legStart
             if busyNow { BusyStore.shared.ask(line: line, stop: l.from.name, scheduled: at) }
             else { pendingBusy = (line, l.from.name, at); rideLog("busy ask · later (\(why))") }
@@ -784,13 +812,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.whichTrainId])
         if index + 1 < legs.count {
             phase = .transfer
-            changeArrived = (Date(), route?.planned?[safe: index]?.line ?? vehicle?.line ?? "")
+            changeArrived = (Date(), plannedRide(index)?.line ?? vehicle?.line ?? "")
             changeSince = Date(); changeFirst = nil
-            changePlanned = route?.planned?[safe: index + 1].map { TransferPolicy.Listed(id: $0.tripId, departure: $0.departure) }
+            changePlanned = plannedRide(index + 1).map { TransferPolicy.Listed(id: $0.tripId, departure: $0.departure) }
             transferAnchor = lastFix.flatMap { TransferPolicy.update(nil, with: Fix($0)) }      // standing where you got off
             // Keep looking for the next bus or train, so the next leg starts by itself once you're on board: not the one
             // you just got off (unless the next leg was planned with it too).
-            let exclude = gotOff.flatMap { id in route?.planned?[safe: index + 1]?.tripId == id ? nil : id }
+            let exclude = gotOff.flatMap { id in plannedRide(index + 1)?.tripId == id ? nil : id }
             vehicle = nil; pickedByHand = false; startDetecting(forNextLeg: true, excluding: exclude)
             updateChangeGuide()                           // (0.39) the platforms, the walk, the minutes to the next one
             Task { await loadUpcoming(force: true) }
@@ -991,6 +1019,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         music.stop()
         phase = .idle
         route = nil; legs = []; distance = nil; arrival = nil; next = nil; vehicle = nil; legArrival = nil; arrivedAt = nil
+        clearChoices()
         upcoming = []; upcomingAt = nil; upcomingError = nil; upcomingKey = ""; upcomingBoard = []; upcomingAsOf = nil; vehicleStops = []; matchMeters = nil; speed = nil; currentSpeed = nil; startDistance = nil
         roadOf = nil; offRoad = 0; farLooks = 0; boardAlternatives = []; offLooks = nil; offRouteTold = false
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candTimedOut = nil; candGPS = GPSChoice()
@@ -1170,7 +1199,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var times: [Date] = []
         if let p = changePlanned { times.append(p.departure) }
         if let f = changeFirst { times.append(f.departure) }
-        if let p = route?.planned?[safe: index + 1] { times.append(p.departure) }
+        if let p = plannedRide(index + 1) { times.append(p.departure) }
         return times
     }
 
@@ -1947,7 +1976,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 else { guard self.vehicle == nil, self.phase == .sleeping || self.phase == .awake else { return } }
                 let li = forNextLeg ? self.index + 1 : self.index
                 let mode = self.legs[safe: li]?.mode
-                let planned = self.route?.planned?[safe: li]
+                let planned = self.plannedRide(li)
                 let R = MatchRules.current()
                 // At a change: standing or walking about among the buses at a bus station isn't riding one, and the one
                 // you came in on may still be moving: none until you're going and away from where you got off. (The
@@ -2137,7 +2166,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// by the road of (`RideGuards.roadReference`): of the next leg's list, the newest that has left since you got off,
     /// else the first after. Nil: a planned trip (it has its own), or nothing listed.
     private func changeReference() -> PlannedRide? {
-        guard phase == .transfer, route?.planned?[safe: index + 1] == nil, let n = legs[safe: index + 1], let since = changeSince else { return nil }
+        guard phase == .transfer, plannedRide(index + 1) == nil, let n = legs[safe: index + 1], let since = changeSince else { return nil }
         let list = upcoming.filter { $0.from.key == n.from.key }.map(\.trip.first)
         guard let i = RideGuards.roadReference(list.map(\.departure), arrived: since, now: Date()) else { return nil }
         let r = list[i]
@@ -2577,6 +2606,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// wake-up for the new stop, no ring for the change it skips (one ringing for it goes), the lock screen and the
     /// change guide after it.
     private func applyStayRoute(_ nr: RoutePlan, to: Place, stay: Bool = true) {
+        clearChoices()
         route = nr
         legs = nr.legs(direction)
         distance = nil; arrival = nil; next = nil; legArrival = nil; legTo = nil
@@ -2768,14 +2798,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// it's that one, else the departures listed (`upcoming`).
     private func stayNum(_ v: Vehicle, known: String) -> String {
         if !known.isEmpty { return known }
-        if let p = route?.planned?[safe: index], p.tripId == v.tripId, !p.num.isEmpty { return p.num }
+        if let p = plannedRide(index), p.tripId == v.tripId, !p.num.isEmpty { return p.num }
         return upcoming.first(where: { $0.trip.first.tripId == v.tripId })?.trip.first.num ?? ""
     }
 
     /// (0.42.9) Where the vehicle really goes, for the ride's headline: its trip's last stop (else the planned headsign).
     private func noteHeadsign(_ v: Vehicle, stops: [TripStop]) {
         if let last = stops.last?.name, !last.isEmpty { headsign = Fmt.place(last); return }
-        if headsign.isEmpty, let p = route?.planned?[safe: index], p.tripId == v.tripId, !p.headsign.isEmpty { headsign = Fmt.place(p.headsign) }
+        if headsign.isEmpty, let p = plannedRide(index), p.tripId == v.tripId, !p.headsign.isEmpty { headsign = Fmt.place(p.headsign) }
     }
 
     /// It got you there: how late it was against its timetable (by its own live times when it has them), so next time
@@ -2785,7 +2815,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// Nil: under a minute, nothing to keep.
     private func keepRide(_ l: Leg, tripStart ts: Date) -> String? {
         let now = Date()
-        let planned: PlannedRide? = route?.planned?[safe: index]
+        let planned: PlannedRide? = plannedRide(index)
         var dep: Date = legStart
         if let p = planned?.departure, p > legStart, p < now { dep = p }
         guard now.timeIntervalSince(dep) >= 60 else { return nil }
@@ -3220,7 +3250,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// While choosing: your usual line breaks a tie (`UsualLine.tieBreak`, held with hysteresis for the rest of the
     /// choice while it stays close). Its slot: the moment you left, else the planned departure, else when choosing began.
     private func usualChoice(_ list: [Candidate], judged: [Judgement], nudge: [String: Double], now: Date) -> String? {
-        let planned: Date? = route?.planned?[safe: index]?.departure
+        let planned: Date? = plannedRide(index)?.departure
         let at: Date = DepartMatch.usable(departure, now: now)?.t ?? planned ?? candSince ?? now
         let cands: [(id: String, line: String, train: Bool)] = list.map { (id: $0.vehicle.tripId, line: $0.vehicle.line, train: $0.vehicle.isTrain) }
         let u: String? = HabitStore.shared.usual(cands, at: at)
@@ -3260,7 +3290,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// planned departure (`at`, else the planned one's for this leg, else the moment you left, else when it left).
     private func learnLine(_ v: Vehicle, weight: Int, at: Date? = nil) {
         guard !demo, !v.line.isEmpty else { return }
-        let planned: Date? = route?.planned?[safe: index].flatMap { $0.tripId == v.tripId ? $0.departure : nil }
+        let planned: Date? = plannedRide(index).flatMap { $0.tripId == v.tripId ? $0.departure : nil }
         let when: Date = at ?? planned ?? DepartMatch.usable(departure, now: Date())?.t ?? legFrom ?? Date()
         HabitStore.shared.rode(line: v.line, train: v.isTrain, at: when, weight: weight)
         rideLog("usual line · \(Self.logLabel(v)) \(weight > 0 ? "+" : "")\(weight)")
@@ -3540,7 +3570,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// With a change within 25 minutes (or at it): the next leg's planned ride asked again every 2 minutes, for its live
     /// time and platform (and saved).
     private func refreshPlannedNext(force: Bool = false) {
-        guard !demo, index + 1 < legs.count, let p = route?.planned?[safe: index + 1], Net.online else { return }
+        guard !demo, index + 1 < legs.count, let p = plannedRide(index + 1), Net.online else { return }
         let now = Date()
         let soon: Bool = phase == .transfer || ((legTo ?? legArrival).map { $0.timeIntervalSince(now) < 25 * 60 } ?? false)
         guard soon, force || now.timeIntervalSince(plannedNextAt) >= RideCache.every else { return }
@@ -3571,7 +3601,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// the change's list can be older, and the plan's time is the timetable's.
     /// (0.42.3) With whether its departure is a live one (`live`; a ride the plan doesn't name: its own flag).
     private func plannedGuideRide() -> (ride: ChangeGuide.Ride, live: Bool)? {
-        guard let p = route?.planned?[safe: index + 1] else {
+        guard let p = plannedRide(index + 1) else {
             guard let n = next else { return nil }
             return (ride: guideRide(n), live: n.live)
         }
@@ -3635,7 +3665,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// (0.42.3) The ride into the change (on it, or just off it): never the one offered instead.
     private func feedingRide() -> MissCall.Feeding? {
-        let p: PlannedRide? = route?.planned?[safe: index]
+        let p: PlannedRide? = plannedRide(index)
         if let v = vehicle { return MissCall.Feeding(tripId: v.tripId, line: v.line, isTrain: v.isTrain) }
         if let p { return MissCall.Feeding(tripId: p.tripId, line: p.line, isTrain: p.isTrain) }
         guard let l = legs[safe: index], let a = changeArrived, !a.fromLine.isEmpty else { return nil }
@@ -3745,6 +3775,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let legsNow: [Leg] = Array(custom[...i]) + restLegs
         let plannedNow: [PlannedRide] = Array(planned[...i]) + restPlanned
         let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: legsNow, planned: plannedNow, plannedEnd: r.plannedEnd)
+        legPick = nil; changeFaster = nil
         route = nr
         legs = nr.legs(direction)
         next = t.first
@@ -3883,7 +3914,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let walked = samples.filter { $0.timestamp >= here.timestamp.addingTimeInterval(-240) }.map { Fix($0) }
             if let w = Habits.walkSpeed(of: walked) { HabitStore.shared.addWalk(w) }
         }
-        if index > 0, changeToRecord, let a = changeArrived, let p = route?.planned?[safe: index] {
+        if index > 0, changeToRecord, let a = changeArrived, let p = plannedRide(index) {
             changeToRecord = false
             let from = GeoPoint(l.from.coordinate)
             let dep = stops.filter { Geo.metres(GeoPoint($0.coordinate), from) <= 1500 }
@@ -4298,7 +4329,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if !MatchSettings.classic() { return await findByJudging(not: v) }
         let mode = leg?.mode
         var ids: [(id: String, line: String, train: Bool)] = []
-        if let p = route?.planned?[safe: index] { ids.append((p.tripId, p.line, p.isTrain)) }
+        if let p = plannedRide(index) { ids.append((p.tripId, p.line, p.isTrain)) }
         ids += boardAlternatives.map { ($0.first.tripId, $0.first.line, $0.first.isTrain) }
         ids += await matchVehicles(mode: mode, excluding: [v.tripId]).map { ($0.vehicle.tripId, $0.vehicle.line, $0.vehicle.isTrain) }
         var tried: Set<String> = [v.tripId]
@@ -4333,7 +4364,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             anyKind = VehicleMatch.otherKindPossible(why)
         }
         var ids: [(id: String, line: String, train: Bool)] = []
-        let planned = route?.planned?[safe: index]
+        let planned = plannedRide(index)
         if let p = planned { ids.append((p.tripId, p.line, p.isTrain)) }
         ids += boardAlternatives.map { ($0.first.tripId, $0.first.line, $0.first.isTrain) }
         ids += await matchVehicles(mode: anyKind ? nil : mode, excluding: [v.tripId], place: "find nearby").map { ($0.vehicle.tripId, $0.vehicle.line, $0.vehicle.isTrain) }
@@ -4424,7 +4455,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return
         }
         // (0.42.3) on the ride the next leg was planned with: you're on the next leg already (`RideGuards.plannedNextAmong`)
-        let plannedNext: String? = route?.planned?[safe: index + 1]?.tripId
+        let plannedNext: String? = plannedRide(index + 1)?.tripId
         if let id = RideGuards.plannedNextAmong(onRoad.map { $0.tripId }, plannedNext: plannedNext),
            let r = onRoad.first(where: { $0.tripId == id }) {
             boardedPlannedNext(Vehicle(tripId: r.tripId, line: r.line, isTrain: r.isTrain), why: "on its road")
@@ -4453,7 +4484,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return
         }
         let old = vehicle, v = ob.0.vehicle
-        if RideGuards.plannedNextAmong([v.tripId], plannedNext: route?.planned?[safe: index + 1]?.tripId) != nil {
+        if RideGuards.plannedNextAmong([v.tripId], plannedNext: plannedRide(index + 1)?.tripId) != nil {
             boardedPlannedNext(v, why: "found on board")          // (0.42.3)
             return
         }
@@ -4509,8 +4540,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         boardAlternatives = ob.1
         if atChange {
             // (0.39.1) the ride you meant for the next leg stays what it was planned with
-            let was: PlannedRide? = route?.planned?[safe: index + 1]
+            let was: PlannedRide? = plannedRide(index + 1)
             let wasTo: Place? = legs[safe: index + 1]?.to
+            clearChoices()
             route = nr; legs = nr.legs(direction); index = 0
             beginLeg(vehicle: v, stops: stops, how: "replan at a change")
             meant = was; meantTo = wasTo
@@ -4611,7 +4643,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// The one you wait for at leg `li`'s stop: the planned one at its live time, else (your own routes) the first of
     /// the leg's list, every line of it yours.
     private func yoursAtStop(leg li: Int, now: Date) -> OtherAtStop.Yours? {
-        if let p = route?.planned?[safe: li] {
+        if let p = plannedRide(li) {
             let dep: Date = liveDeparture(of: p, leg: li).at
             return OtherAtStop.Yours(line: p.line, departure: dep, lines: [p.line])
         }
@@ -4686,6 +4718,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// The rest of the trip, changed under way (still on its first leg).
     private func setRoute(_ nr: RoutePlan) {
+        clearChoices()
         route = nr
         legs = nr.legs(direction)
         index = 0
@@ -4873,6 +4906,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             target = (l.from, both ? RoutePlan.all.map { $0.legs(direction)[0].to } : [l.to], l.mode)
         }
         guard let t = target else { return }
+        if phase == .transfer && t.mode == .bus { Task { await self.loadChoices(force: force) } }    // (0.45.2)
         let k = "\(t.from.key)>\(t.to.map(\.key).joined(separator: ","))>\(t.mode.rawValue)>\(index)"
         if k != upcomingKey {
             upcomingKey = k; upcomingAt = nil; upcomingError = nil
@@ -4960,6 +4994,122 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let rows = upcoming.map { ($0.trip, $0.from, $0.to) }
             Task { await NSStore.shared.enrich(rows) }     // the trains show first; NS fills in after
         }
+    }
+
+    // MARK: the change list from every stop letter (0.45.2)
+
+    /// At a change onto a bus: the station's own board with each bus's next stops, every one that gets to the next
+    /// leg's stop, earliest there first, with the walk to its stop letter (`ChangeChoices`); and a quiet "Faster:" when
+    /// one gets there clearly sooner than the planned one. At most every 2 minutes; nothing changes by itself.
+    func loadChoices(force: Bool = false) async {
+        guard !demo, phase == .transfer, let n = legs[safe: index + 1], n.mode == .bus else {
+            if !changeChoices.isEmpty || changeFaster != nil { changeChoices = []; changeFaster = nil }
+            return
+        }
+        let k = "\(index)|\(n.from.key)>\(n.to.key)"
+        if k != choicesKey { choicesKey = k; choicesAt = nil; changeChoices = []; changeFaster = nil }
+        // (a board with every bus's next stops is big: every 2 minutes in front, every 5 behind the screen)
+        let gap: TimeInterval = UIApplication.shared.applicationState == .active ? 120 : 300
+        guard !choicesBusy, Net.online, force || choicesAt.map({ Date().timeIntervalSince($0) >= gap }) ?? true else { return }
+        // a stop of the station's bus stops (one stop's board is the whole station's): the planned one's, else any listed
+        let ids: [String?] = [legPick?.ride.fromId, next?.fromId, upcoming.first?.trip.first.fromId] + n.from.ids.map { Optional($0) }
+        guard let sid = ids.compactMap({ $0 }).first(where: { !$0.isEmpty && !$0.contains(",") }) else { return }
+        choicesBusy = true
+        defer { choicesBusy = false }
+        let asked = Date()
+        let got: [ChangeChoices.Option] = await Transit.reachBoard(stopId: sid, from: asked.addingTimeInterval(-120), n: 20,
+                                                                   toIds: n.to.ids, to: GeoPoint(n.to.coordinate))
+        guard k == choicesKey, phase == .transfer else { return }
+        choicesAt = Date()
+        guard !got.isEmpty else { return }          // (nothing came: the last list stays)
+        // the board's first 20 can end before the planned one or a later one the planner has: those too (the board's
+        // own, live, first)
+        var pool: [ChangeChoices.Option] = got
+        let planned: [Ride] = upcoming.filter { $0.trip.rides.count == 1 && $0.to.key == n.to.key }.map(\.trip.first) + [next].compactMap { $0 }
+        for r in planned where !r.isTrain { pool.append(Self.choice(r)) }
+        // the walk to each stop letter: from where you are (a fresh, good fix), else from where the last leg got in
+        var origin = GeoPoint(legs[index].to.coordinate)
+        if let f = lastFix, Date().timeIntervalSince(f.timestamp) < 120, f.horizontalAccuracy >= 0, f.horizontalAccuracy < 150 {
+            origin = GeoPoint(f.coordinate)
+        }
+        let speed: Double = HabitStore.pedestrianSpeed() ?? 0
+        let opts: [ChangeChoices.Option] = pool.map { o in
+            var w = o
+            if let a = o.lat, let b = o.lon {
+                w.walk = ChangeChoices.walkSeconds(metres: Geo.metres(origin, GeoPoint(lat: a, lon: b)), speed: speed)
+            } else {
+                w.walk = 60
+            }
+            return w
+        }
+        let now: TimeInterval = Date().timeIntervalSince1970
+        let ranked = ChangeChoices.rank(opts, now: now)
+        if ranked != changeChoices { changeChoices = ranked }
+        let summary: String = ranked.prefix(5).map { o in
+            "\(o.line) \(Fmt.hhmm(Date(timeIntervalSince1970: o.departure)))\(o.letter.isEmpty ? "" : " \(o.letter)") → \(Fmt.hhmm(Date(timeIntervalSince1970: o.arrival)))"
+        }.joined(separator: ", ")
+        rideLog("change · choices to \(n.to.short): \(summary)", once: "choices|\(index)|\(summary)", every: 300)
+        updateFaster(opts, leg: n, now: now)
+    }
+
+    /// A planned bus as a change choice (its arrival: where the leg ends).
+    private static func choice(_ r: Ride) -> ChangeChoices.Option {
+        ChangeChoices.Option(tripId: r.tripId, line: r.line, letter: r.platform ?? "", stop: r.fromStop,
+                             departure: r.departure.timeIntervalSince1970, scheduled: r.scheduledDeparture.timeIntervalSince1970,
+                             live: r.live, cancelled: r.cancelled, arrival: r.arrival.timeIntervalSince1970, walk: 0,
+                             isTrain: r.isTrain, stopId: r.fromId, lat: r.fromLat, lon: r.fromLon, headsign: r.headsign)
+    }
+
+    private func updateFaster(_ opts: [ChangeChoices.Option], leg n: Leg, now: TimeInterval) {
+        let p: PlannedRide? = plannedRide(index + 1)
+        let plannedId: String? = p?.tripId ?? next?.tripId
+        let plannedLine: String = p?.line ?? next?.line ?? ""
+        var plannedArr: TimeInterval?
+        if let nx = next, nx.tripId == plannedId { plannedArr = nx.arrival.timeIntervalSince1970 }
+        guard let pid = plannedId, !pid.isEmpty,
+              let f = ChangeChoices.faster(opts, planned: pid, plannedArrival: plannedArr, now: now) else {
+            if changeFaster != nil { changeFaster = nil }
+            return
+        }
+        let o = f.option
+        let dep: String = Fmt.hhmm(Date(timeIntervalSince1970: o.departure))
+        let arr: String = Fmt.hhmm(Date(timeIntervalSince1970: o.arrival))
+        let dest: String = n.to.key == RoleLogic.homeKey ? "home" : n.to.short
+        let text: String = ChangeChoices.text(line: o.line, letter: o.letter, stop: Fmt.place(o.stop), departure: dep, dest: dest, arrival: arr)
+        let walk: Int = Int((o.walk / 60).rounded())
+        let detail: String = "\(f.sooner) min sooner than the \(plannedLine.isEmpty ? "planned one" : plannedLine) · \(walk) min walk"
+        let offer = FasterOffer(option: o, sooner: f.sooner, text: text, detail: detail)
+        if offer != changeFaster {
+            changeFaster = offer
+            rideLog("change · \(text) (\(f.sooner) min before the \(plannedLine))", once: "faster|\(index)|\(o.tripId)", every: 900)
+        }
+    }
+
+    /// "Take the 158": the next leg expects that one now (the change guide, the list's "yours", the boarding check
+    /// and the times ahead). Nothing else changes, nothing rings differently.
+    func takeFaster() {
+        guard phase == .transfer, let offer = changeFaster, let n = legs[safe: index + 1] else { return }
+        let o = offer.option
+        let dep = Date(timeIntervalSince1970: o.departure), arr = Date(timeIntervalSince1970: o.arrival)
+        let ride = Ride(tripId: o.tripId, line: o.line, name: o.line, isTrain: o.isTrain, departure: dep,
+                        scheduledDeparture: Date(timeIntervalSince1970: o.scheduled), arrival: arr, scheduledArrival: arr,
+                        fromStop: o.stop, fromId: o.stopId, toStop: n.to.name, platform: o.letter.isEmpty ? nil : o.letter,
+                        live: o.live, cancelled: false, walkBefore: Int((o.walk / 60).rounded()), headsign: o.headsign,
+                        fromLat: o.lat, fromLon: o.lon, toLat: n.to.coordinate.latitude, toLon: n.to.coordinate.longitude)
+        let planned = PlannedRide(tripId: o.tripId, line: o.line, isTrain: o.isTrain, departure: dep,
+                                  platform: o.letter.isEmpty ? nil : o.letter, scheduled: Date(timeIntervalSince1970: o.scheduled),
+                                  arrival: arr, headsign: o.headsign)
+        let was: String = plannedRide(index + 1)?.line ?? next?.line ?? ""
+        legPick = (leg: index + 1, planned: planned, ride: ride)
+        next = ride
+        if index + 2 == legs.count { arrival = arr }
+        changePlanned = TransferPolicy.Listed(id: o.tripId, departure: dep)
+        changeFaster = nil
+        rideLog("change · took the faster one: \(o.line) \(Fmt.hhmm(dep))\(o.letter.isEmpty ? "" : " from \(o.letter)") instead of the \(was)")
+        toast = "The \(o.line) at \(Fmt.hhmm(dep)) it is\(o.letter.isEmpty ? "" : ", from stop \(o.letter)")"
+        updateChangeGuide()
+        refreshEta(force: true)
+        pushActivity(force: true)
     }
 
     // MARK: starting by itself
@@ -5129,6 +5279,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard force || Date().timeIntervalSince(lastEta) >= RideTick.etaGap(changeIn: changeIn) else { return }
         lastEta = Date()
         let legs = self.legs, i = index, start = legStart, known = legArrival
+        let pick = legPick.map { (leg: $0.leg, ride: $0.ride) }
         let ways = RideNet.ways(4, inFront: UIApplication.shared.applicationState == .active)   // (0.42.12: 3 behind the screen)
         Task {
             guard i < legs.count else { return }
@@ -5146,6 +5297,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             var firstNext: Ride?
             var options: [Ride] = []
             for k in (i + 1)..<max(i + 1, legs.count) {
+                // (0.45.2) a leg whose ride you picked at the change ("Faster:"): that one, as picked
+                if let pk = pick, pk.leg == k {
+                    if firstNext == nil { firstNext = pk.ride }
+                    t = pk.ride.arrival
+                    continue
+                }
                 let l = legs[k]
                 let opts = await Transit.plan(from: l.from, to: l.to, modes: l.mode.transitModes, at: t.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
                     .filter { $0.start >= t.addingTimeInterval(60) }
@@ -5273,7 +5430,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// this leg was planned with, else the leg's own mode), by its mode and its line.
     private var rideKind: (kind: VehicleKind, line: String) {
         // ("none of these" during the ride: not the planned one's line either)
-        let planned = handLock == nil ? route?.planned?[safe: index] : nil
+        let planned = handLock == nil ? plannedRide(index) : nil
         let line = vehicle?.line ?? planned?.line ?? ""
         let train = vehicle?.isTrain ?? planned?.isTrain ?? (leg?.mode == .train)
         return (VehicleKind.of(mode: train ? "RAIL" : "BUS", line: line, isTrain: train), line)

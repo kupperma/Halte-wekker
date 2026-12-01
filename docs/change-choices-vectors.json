@@ -1,0 +1,709 @@
+{
+ "about": "ChangeChoices (iOS and Android): at a change, every bus from the station's stops that reaches the next leg's stop, ranked by when it gets there (live), with the walk to its stop letter; a quiet 'Faster:' when another one gets there at least `gain` sooner than the planned one and can still be made with `spare` to go. Times in seconds from now (now = 0). Field case 2026-12-01 18:53 's-Hertogenbosch: the 306 planned 18:58 ran 21 min late (19:19, Veghel 19:40); the 158 at 19:00 reaches Veghel, Busstation at 19:46 (46 min via Rosmalen, Berlicum, Heeswijk-Dinther), so it is listed but not faster.",
+ "gain": 300,
+ "spare": 60,
+ "radius": 300,
+ "detour": 1.25,
+ "rank": [
+  {
+   "name": "field: 306 late still first, 158 listed second, the 158 that left and the cancelled one out",
+   "now": 0,
+   "options": [
+    {
+     "tripId": "306-1858",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1560,
+     "arrival": 2820,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1900",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 420,
+     "arrival": 3180,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1944",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 3060,
+     "arrival": 4860,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1930",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 2220,
+     "arrival": 4980,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1830",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": -120,
+     "arrival": 1380,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1914x",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1260,
+     "arrival": 2400,
+     "walk": 120,
+     "cancelled": true
+    }
+   ],
+   "expect": [
+    "306-1858",
+    "158-1900",
+    "306-1944",
+    "158-1930"
+   ]
+  },
+  {
+   "name": "one you can't walk to in time is out",
+   "now": 0,
+   "options": [
+    {
+     "tripId": "a",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 120,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "b",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2700,
+     "walk": 120,
+     "cancelled": false
+    }
+   ],
+   "expect": [
+    "b"
+   ]
+  },
+  {
+   "name": "same arrival: the one that leaves first",
+   "now": 0,
+   "options": [
+    {
+     "tripId": "a",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1200,
+     "arrival": 3000,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "b",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 3000,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": [
+    "b",
+    "a"
+   ]
+  },
+  {
+   "name": "the same trip twice (two stop ids): once, the first",
+   "now": 0,
+   "options": [
+    {
+     "tripId": "a",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1200,
+     "arrival": 3000,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "a",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1200,
+     "arrival": 3000,
+     "walk": 240,
+     "cancelled": false
+    }
+   ],
+   "expect": [
+    "a"
+   ]
+  },
+  {
+   "name": "nothing",
+   "now": 0,
+   "options": [],
+   "expect": []
+  }
+ ],
+ "faster": [
+  {
+   "name": "field: the 158 gets there 6 min after the late 306: no offer",
+   "now": 0,
+   "planned": "306-1858",
+   "options": [
+    {
+     "tripId": "306-1858",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1560,
+     "arrival": 2820,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1900",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 420,
+     "arrival": 3180,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1944",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 3060,
+     "arrival": 4860,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1930",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 2220,
+     "arrival": 4980,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1830",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": -120,
+     "arrival": 1380,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1914x",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1260,
+     "arrival": 2400,
+     "walk": 120,
+     "cancelled": true
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the 306 at +40 (Veghel 19:59): the 158 at 19:00 is 13 min sooner",
+   "now": 0,
+   "planned": "306-1858",
+   "options": [
+    {
+     "tripId": "306-1858",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 2700,
+     "arrival": 3960,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1900",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 420,
+     "arrival": 3180,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1944",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 3060,
+     "arrival": 4860,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1930",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 2220,
+     "arrival": 4980,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "158-1830",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": -120,
+     "arrival": 1380,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "306-1914x",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1260,
+     "arrival": 2400,
+     "walk": 120,
+     "cancelled": true
+    }
+   ],
+   "expect": "158-1900",
+   "sooner": 13
+  },
+  {
+   "name": "exactly the gain sooner: offered",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1200,
+     "arrival": 3000,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2700,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": "f",
+   "sooner": 5
+  },
+  {
+   "name": "a second short of the gain: not",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1200,
+     "arrival": 3000,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2701,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "too close to make with a minute to spare: not",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1800,
+     "arrival": 3600,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 239,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "with the spare: offered",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1800,
+     "arrival": 3600,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 240,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": "f",
+   "sooner": 20
+  },
+  {
+   "name": "a cancelled one is never offered",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1800,
+     "arrival": 3600,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": true
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the planned one not listed and no arrival of it known: nothing to compare with",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the planned one not listed, its arrival known: compared with that",
+   "now": 0,
+   "planned": "p",
+   "plannedArrival": 3600,
+   "options": [
+    {
+     "tripId": "f",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2400,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": "f",
+   "sooner": 20
+  },
+  {
+   "name": "the earliest of two faster ones",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 1800,
+     "arrival": 4200,
+     "walk": 120,
+     "cancelled": false
+    },
+    {
+     "tripId": "f1",
+     "line": "158",
+     "letter": "D",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 3300,
+     "walk": 180,
+     "cancelled": false
+    },
+    {
+     "tripId": "f2",
+     "line": "305",
+     "letter": "E",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 900,
+     "arrival": 3000,
+     "walk": 180,
+     "cancelled": false
+    }
+   ],
+   "expect": "f2",
+   "sooner": 20
+  },
+  {
+   "name": "the planned one itself is never 'faster'",
+   "now": 0,
+   "planned": "p",
+   "options": [
+    {
+     "tripId": "p",
+     "line": "306",
+     "letter": "C",
+     "stop": "'s-Hertogenbosch, Centraal Station",
+     "departure": 600,
+     "arrival": 2400,
+     "walk": 120,
+     "cancelled": false
+    }
+   ],
+   "expect": null
+  }
+ ],
+ "reach": [
+  {
+   "name": "158 to Veghel, Busstation: Bolkenplein (420 m) is not it, the busstation (30 m) is",
+   "ids": [
+    "nl-OpenOV_NL:S:64553000",
+    "nl-OpenOV_4219829"
+   ],
+   "lat": 51.6137,
+   "lon": 5.5474,
+   "calls": [
+    {
+     "stopId": "nl-OpenOV_x1",
+     "lat": 51.62232,
+     "lon": 5.542206,
+     "arrival": 2400
+    },
+    {
+     "stopId": "nl-OpenOV_x2",
+     "lat": 51.617367,
+     "lon": 5.545914,
+     "arrival": 2640
+    },
+    {
+     "stopId": "nl-OpenOV_4266689",
+     "lat": 51.613472,
+     "lon": 5.547849,
+     "arrival": 2760
+    }
+   ],
+   "expect": 2760
+  },
+  {
+   "name": "by its stop id, wherever it is",
+   "ids": [
+    "s9"
+   ],
+   "lat": 51.0,
+   "lon": 5.0,
+   "calls": [
+    {
+     "stopId": "s1",
+     "lat": 52.0,
+     "lon": 5.0,
+     "arrival": 100
+    },
+    {
+     "stopId": "s9",
+     "lat": 52.1,
+     "lon": 5.0,
+     "arrival": 200
+    }
+   ],
+   "expect": 200
+  },
+  {
+   "name": "a call without a time is skipped",
+   "ids": [],
+   "lat": 51.6137,
+   "lon": 5.5474,
+   "calls": [
+    {
+     "stopId": "a",
+     "lat": 51.6137,
+     "lon": 5.5474,
+     "arrival": null
+    },
+    {
+     "stopId": "b",
+     "lat": 51.6138,
+     "lon": 5.5474,
+     "arrival": 900
+    }
+   ],
+   "expect": 900
+  },
+  {
+   "name": "doesn't go there",
+   "ids": [
+    "z"
+   ],
+   "lat": 51.6137,
+   "lon": 5.5474,
+   "calls": [
+    {
+     "stopId": "a",
+     "lat": 51.649353,
+     "lon": 5.624138,
+     "arrival": 3000
+    }
+   ],
+   "expect": null
+  }
+ ],
+ "walk": [
+  {
+   "metres": 0,
+   "speed": 1.25,
+   "expect": 60
+  },
+  {
+   "metres": 150,
+   "speed": 1.25,
+   "expect": 180
+  },
+  {
+   "metres": 400,
+   "speed": 1.4,
+   "expect": 360
+  },
+  {
+   "metres": 48,
+   "speed": 1.25,
+   "expect": 60
+  },
+  {
+   "metres": 1000,
+   "speed": 0,
+   "expect": 1020
+  }
+ ],
+ "text": [
+  {
+   "line": "158",
+   "letter": "D",
+   "stop": "'s-Hertogenbosch, Centraal Station",
+   "dep": "19:00",
+   "dest": "home",
+   "arr": "19:46",
+   "expect": "Faster: 158 at 19:00 from stop D, home 19:46"
+  },
+  {
+   "line": "158",
+   "letter": "",
+   "stop": "Station Noord",
+   "dep": "19:00",
+   "dest": "Veghel",
+   "arr": "19:24",
+   "expect": "Faster: 158 at 19:00 from Station Noord, Veghel 19:24"
+  },
+  {
+   "line": "300",
+   "letter": "B2",
+   "stop": "Busstation",
+   "dep": "07:05",
+   "dest": "Breda",
+   "arr": "07:50",
+   "expect": "Faster: 300 at 07:05 from stop B2, Breda 07:50"
+  },
+  {
+   "line": "300",
+   "letter": "Perron 2",
+   "stop": "Busstation",
+   "dep": "07:05",
+   "dest": "Breda",
+   "arr": "07:50",
+   "expect": "Faster: 300 at 07:05 from Perron 2, Breda 07:50"
+  }
+ ]
+}
