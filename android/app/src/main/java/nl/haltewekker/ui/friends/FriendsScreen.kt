@@ -186,7 +186,10 @@ private fun FriendsHub(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boo
     val moved by FriendStore.movedAway.collectAsState()
     if (book != null) { FriendsMapHome(push, back, full); return }
     FriendsPage {
-        FriendsTop("Friends", back)
+        // (0.13.0) the Friends tab's top: no back arrow (system back goes to Trips)
+        if (full) Text("Friends", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
+            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
+        else FriendsTop("Friends", back)
         if (moved) Card {
             Note("Your friends account was restored on another phone, so this one was signed out. Restore it here again with your backup code to move it back.")
             QuietButton("OK") { FriendStore.dismissMoved() }
