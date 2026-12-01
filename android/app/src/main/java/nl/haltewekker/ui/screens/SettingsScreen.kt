@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,8 +67,10 @@ import nl.haltewekker.ui.theme.DS
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onSetup: () -> Unit, onTestSetup: () -> Unit, onDay: () -> Unit, onCalendars: () -> Unit, onWeek: () -> Unit,
-                   onFriends: () -> Unit = {}, onYear: () -> Unit = {}) {
-    var topicName by rememberSaveable { mutableStateOf<String?>(null) }
+                   onFriends: () -> Unit = {}, onYear: () -> Unit = {}, onWear: () -> Unit = {}, asTab: Boolean = false, toTop: Int = 0) {
+    // (0.13.0, iOS 0.46.0) the You tab: What to wear, your day, week and year, then the topics; no back arrow (a tab's
+    // top), the tab tapped again goes back to this page (`toTop`)
+    var topicName by rememberSaveable(toTop) { mutableStateOf<String?>(null) }
     val topic = topicName?.let { n -> SettingsTopic.entries.firstOrNull { it.name == n } }
     if (topic != null) {
         TopicPage(topic, onBack = { topicName = null }, onSetup, onTestSetup, onDay, onCalendars, onWeek, onFriends, onYear)
@@ -74,14 +79,15 @@ fun SettingsScreen(onBack: () -> Unit, onSetup: () -> Unit, onTestSetup: () -> U
     val testLive by TestSetup.live.collectAsState()
     val app = LocalContext.current.applicationContext as App
     val p by app.store.profile.collectAsState()
-    var q by rememberSaveable { mutableStateOf("") }
-    BackHandler(onBack = onBack)
+    var q by rememberSaveable(toTop) { mutableStateOf("") }
+    if (!asTab) BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+            if (!asTab) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+            Text(if (asTab) "You" else "Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
+                modifier = if (asTab) Modifier.padding(start = 4.dp) else Modifier)
         }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = DS.t.secondary) })
@@ -96,6 +102,15 @@ fun SettingsScreen(onBack: () -> Unit, onSetup: () -> Unit, onTestSetup: () -> U
             }
         } else {
             nl.haltewekker.ui.friends.ShareAskCard()
+            if (asTab) Card(padding = 4) {
+                YouRow(Icons.Outlined.Face, "What to wear", "The weather on your rides today", onWear)
+                HorizontalDivider(color = DS.t.divider)
+                YouRow(Icons.Outlined.DateRange, "Your day", "Today’s trips, alarms and classes", onDay)
+                HorizontalDivider(color = DS.t.divider)
+                YouRow(Icons.Outlined.DateRange, "Your week", "Your classes, alarms and school dates for seven days", onWeek)
+                HorizontalDivider(color = DS.t.divider)
+                YouRow(Icons.Outlined.Star, "Your year in travel", "Your rides, minutes and places this year", onYear)
+            }
             // the "you" card: school, home, friends
             Card(Modifier.clickable { topicName = SettingsTopic.PLACES.name }) {
                 Text(p.school?.name ?: "No school set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
@@ -112,6 +127,21 @@ fun SettingsScreen(onBack: () -> Unit, onSetup: () -> Unit, onTestSetup: () -> U
             Text("Haltewekker for Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** (0.13.0) A row of the You tab's first group. */
+@Composable
+private fun YouRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp)
+        .semantics { contentDescription = "$title. $sub" },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(icon, null, tint = DS.t.secondary, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
     }
 }
 

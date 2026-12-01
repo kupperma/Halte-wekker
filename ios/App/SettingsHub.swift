@@ -46,33 +46,138 @@ extension View {
 /// Settings in the new look: opened from the home's gear.
 struct SettingsHub: View {
     var tryDemo: (() -> Void)? = nil
+    /// (0.46.0) The You tab: What to wear, your day, week and year, then the settings topics; no Done (a tab, not a
+    /// sheet), and the tab tapped again goes back to its top.
+    var asTab = false
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var tabs = TabStore.shared
     @State private var path: [SettingsRoute] = []
     @State private var query = ""
+    @State private var youSheet: YouSheet?
 
     var body: some View {
         NavigationStack(path: $path) {
-            SettingsMainList(query: query)
-                .navigationTitle("Settings")
+            SettingsMainList(query: query, you: asTab ? { youSheet = $0 } : nil)
+                .navigationTitle(asTab ? "You" : "Settings")
                 .navigationBarTitleDisplayMode(.large)
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
                 .autocorrectionDisabled()
                 .navigationDestination(for: SettingsRoute.self) { r in
-                    SettingsTopicPage(route: r, tryDemo: tryDemo, dismissSettings: { dismiss() })
+                    SettingsTopicPage(route: r, tryDemo: tryDemo, dismissSettings: { close() })
                 }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    if !asTab {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    }
                 }
         }
         .tint(DS.accentText)
         .environment(\.settingsNewLook, true)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .onChange(of: tabs.toTop[.you] ?? 0) { _, _ in if asTab { youSheet = nil; path = []; query = "" } }
+        .sheet(item: $youSheet) { s in youSheetView(s) }
+    }
+
+    /// Settings closes (a sheet), or goes back to its top (the You tab).
+    private func close() {
+        if asTab { youSheet = nil; path = []; query = "" } else { dismiss() }
+    }
+
+    @ViewBuilder private func youSheetView(_ s: YouSheet) -> some View {
+        switch s {
+        case .wear:
+            WearScreen(planRide: {
+                youSheet = nil
+                Task { @MainActor in try? await Task.sleep(nanoseconds: 450_000_000); tabs.askPlan() }
+            })
+            .tripDockInset().presentationDetents([.large])
+        case .day:
+            DaySheet(close: { youSheet = nil })
+                .tripDockInset()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        case .week:
+            DaySheet(close: { youSheet = nil }, week: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .tripDockInset()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(DS.page)
+        case .year:
+            NavigationStack { TravelYearScreen(done: { youSheet = nil }) }.tripDockInset().presentationDetents([.large])
+        }
+    }
+}
+
+/// (0.46.0) What the You tab opens over itself, one at a time.
+enum YouSheet: String, Identifiable, CaseIterable {
+    case wear, day, week, year
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .wear: return "What to wear"
+        case .day: return "Your day"
+        case .week: return "Your week"
+        case .year: return "Your year in travel"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .wear: return "cloud.sun"
+        case .day: return "sun.max"
+        case .week: return "calendar"
+        case .year: return "chart.bar"
+        }
+    }
+
+    var sub: String {
+        switch self {
+        case .wear: return "The weather on your rides today"
+        case .day: return "Today's trips, alarms and classes"
+        case .week: return "Your classes, alarms and school dates for seven days"
+        case .year: return "Your rides, minutes and places this year"
+        }
+    }
+}
+
+/// (0.46.0) A row of the You tab's first group: opens its sheet.
+private struct YouRow: View {
+    let sheet: YouSheet
+    let open: (YouSheet) -> Void
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
+
+    var body: some View {
+        Button { open(sheet) } label: {
+            HStack(spacing: DS.s12) {
+                Image(systemName: sheet.symbol)
+                    .font(.body)
+                    .foregroundStyle(DS.secondary)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sheet.title).font(DS.bodyStrong).foregroundStyle(DS.text)
+                    Text(sheet.sub).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DS.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
 /// The main page's list: the search's results while something is typed; else you, and the topics.
 private struct SettingsMainList: View {
     let query: String
+    /// (0.46.0) The You tab: its first group (What to wear, your day, week and year) opens these.
+    var you: ((YouSheet) -> Void)? = nil
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var music: NowPlaying
     @ObservedObject private var lineWatch = LineWatchStore.shared
@@ -92,6 +197,11 @@ private struct SettingsMainList: View {
     var body: some View {
         List {
             if typed.isEmpty {
+                if let you {
+                    Section {
+                        ForEach(YouSheet.allCases) { y in YouRow(sheet: y, open: you) }
+                    }
+                }
                 Section { SettingsYouCard() }
                 Section {
                     ForEach(SettingsTopic.inGroup(1)) { t in topicLink(t) }
@@ -576,7 +686,7 @@ private struct TripsSettingsRows: View {
             Button("How steady are they now?") { showSteady = true }
                 .foregroundStyle(DS.text)
                 .settingsAnchor("more.steady")
-                .sheet(isPresented: $showSteady) { SteadySheetNew().presentationDetents([.large]) }
+                .sheet(isPresented: $showSteady) { SteadySheetNew().tripDockInset().presentationDetents([.large]) }
         } header: { Text("More") }
     }
 }
@@ -630,18 +740,19 @@ private struct PlacesSettingsRows: View {
                 .settingsAnchor("places.add")
                 .sheet(isPresented: $adding) {
                     PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
+                        .tripDockInset()
                 }
         } header: { Text("Places") } footer: {
             Text(HomeStyle.of(homeStyle) == .live
                  ? "Your places are the chips under the search field, in this order: tap Edit to move them."
-                 : "Home and School are in the bar at the bottom; all your places show when you search. Tap Edit to move them.")
+                 : "Your places are in the card’s “To …” chip and show when you search. Tap Edit to move them.")
         }
         Section {
             Button("Home bus stops and lines") { liveStops = true }
                 .foregroundStyle(DS.text)
                 .settingsAnchor("places.stops")
                 .sheet(isPresented: $liveStops, onDismiss: { Task { await live.refresh(trip.direction, force: true) } }) {
-                    LiveSettingsSheet(newLook: true)
+                    LiveSettingsSheet(newLook: true).tripDockInset()
                 }
         } footer: {
             Text("The ones the home shows near home and the school alarm plans from.")

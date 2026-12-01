@@ -122,8 +122,9 @@ fun FriendsPage(content: @Composable () -> Unit) {
 
 /** Friends: the whole of it, with its own back stack. `onStart` starts a ride (Take this trip). */
 @Composable
-fun FriendsScreen(onBack: () -> Unit, canStart: Boolean, onStart: (DoorTrip, String) -> Unit, full: Boolean = false) {
-    val stack = remember { mutableStateListOf<FriendsRoute>(FriendsRoute.Hub) }
+fun FriendsScreen(onBack: () -> Unit, canStart: Boolean, onStart: (DoorTrip, String) -> Unit, full: Boolean = false, toTop: Int = 0) {
+    // (0.13.0) the Friends tab tapped again: back to its first page
+    val stack = remember(toTop) { mutableStateListOf<FriendsRoute>(FriendsRoute.Hub) }
     val toOpen by FriendChats.toOpen.collectAsState()
     val opened by FriendStore.opened.collectAsState()
     LaunchedEffect(toOpen) { toOpen?.let { stack.add(FriendsRoute.Chat(it)); FriendChats.toOpen.value = null } }

@@ -214,8 +214,10 @@ struct NewHome: View {
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var near: NearMe
     @EnvironmentObject var goStore: GoStore
-    /// (0.43.5) The dock or the ride bar, drawn above the tab bar in Next trip first (`HomeDock`).
-    @Environment(\.homeDock) private var homeDock
+    /// (0.46.0) What the trip dock holds (nil: nothing). With a trip in it, the home's own trip cards make way: the same
+    /// buses twice, in two forms, was one too many.
+    @Environment(\.tripDock) private var dockSlot
+    @ObservedObject private var tabs = TabStore.shared
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
     @ObservedObject private var outfit = OutfitStore.shared
@@ -333,8 +335,9 @@ struct NewHome: View {
                     .padding(.horizontal, DS.edge)
                     .padding(.top, 6)
                     Spacer(minLength: 0)
-                    bottomCards
+                    if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
                 }
+                .animation(DS.move, value: dockSlot == nil)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .transition(.opacity)
             }
@@ -361,9 +364,7 @@ struct NewHome: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(DS.page)
         }
-        // (0.40.2) Friends over this map: frame the faces (back where it was when it closes)
-        .onChange(of: friends.showing) { _, on in if on { friendsOpened() } else { friendsClosed() } }
-        .onChange(of: friendsFrameKey) { _, _ in if friends.showing { fitFriends() } }
+        // (0.46.0) Friends is a tab now, not a sheet over this map: nothing to frame here
     }
 
     /// The loops, search, and what a friend's trip or a style change asks of the home.
@@ -415,6 +416,7 @@ struct NewHome: View {
         .onChange(of: friends.planRequest) { _, r in
             guard let r else { return }
             friends.planRequest = nil
+            if tabs.tab != .trips { tabs.open(.trips) }        // (0.46.0) from the Friends tab: Plan on Trips
             var when: PlanCompare.When = .now
             if let by = r.arriveBy, by > Date().addingTimeInterval(10 * 60) { when = .arrive(by) }
             openPlan(to: .place(r.to, name: r.name), when: when)
@@ -466,8 +468,13 @@ struct NewHome: View {
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
-        .onAppear { if wear.ask { wear.ask = false; sheet = .weather } }
-        .onChange(of: wear.ask) { _, a in if a { wear.ask = false; sheet = .weather } }
+        .onAppear { wearAsked() }
+        .onChange(of: wear.ask) { _, _ in wearAsked() }
+        // (0.46.0) the tabs: back on Trips, what was asked of it while another tab was in front; Trips tapped again
+        // goes back to its top (Plan, search and the sheets closed); What to wear's Plan from the You tab
+        .onChange(of: tabs.tab) { _, t in if t == .trips { takeAction(); wearAsked() } }
+        .onChange(of: tabs.toTop[.trips] ?? 0) { _, _ in toTop() }
+        .onChange(of: tabs.planAsk) { _, _ in openPlan(to: nil, when: .now) }
         .sheet(item: $sheet) { s in
             switch s {
             case .settings:
@@ -478,7 +485,9 @@ struct NewHome: View {
             case .demo: DemoSheetNew().presentationDetents([.large])
             case .year: NavigationStack { TravelYearScreen(done: { sheet = nil }) }.tripDockInset().presentationDetents([.large])
             case .weather: WearScreen(planRide: { openPlan(to: nil, when: .now) }).tripDockInset().presentationDetents([.large])
-            case .addPlace: PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
+            case .addPlace:
+                PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
+                    .tripDockInset()        // (0.46.0) the dock stays in sight here too
             }
         }
         .animation(DS.quick, value: trip.toast)
@@ -495,6 +504,8 @@ struct NewHome: View {
         case .wake(let s): stop = s; wake = true
         default: return
         }
+        // (0.46.0) a stop's sheet opens over the Trips map: that tab first (it takes the action when it's in front)
+        if tabs.tab != .trips { tabs.open(.trips); return }
         actions.done()
         if wake && trip.phase != .idle { return }
         let busy = sheet != nil || tapped != nil || stopTap != nil || vehicleTap != nil || wakeAt != nil || dayOpen
@@ -504,6 +515,21 @@ struct NewHome: View {
             if busy { try? await Task.sleep(nanoseconds: 600_000_000) }
             if wake { wakeAt = WakeTarget(place: MapStopSheet.place(tappedStop), rail: stop.rail) } else { stopTap = tappedStop }
         }
+    }
+
+    /// What to wear asked for (its notification): its sheet over the Trips tab.
+    private func wearAsked() {
+        guard wear.ask else { return }
+        if tabs.tab != .trips { tabs.open(.trips); return }
+        wear.ask = false
+        sheet = .weather
+    }
+
+    /// (0.46.0) Trips tapped while it's in front: the map with nothing over it.
+    private func toTop() {
+        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; wakeAt = nil; dayOpen = false; weekOpen = false
+        searchOpen = false
+        if planOpen { closePlan() }
     }
 
     /// (0.35) In December (or after a year of rides): Your year in travel, while no trip runs. (0.36) Above it, works
@@ -637,13 +663,9 @@ struct NewHome: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Search anywhere")
             .accessibilityHint("Plan a trip")
-            Button { sheet = .settings } label: {
-                Image(systemName: "gearshape").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    .frame(width: 48, height: 52).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
+            // (0.46.0) Settings is the You tab: no gear here
         }
+        .padding(.trailing, 16)
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
         .dsFloat()
     }
@@ -729,8 +751,7 @@ struct NewHome: View {
         VStack(alignment: .trailing, spacing: 8) {
             weatherChip()
             followButton
-            weekButton
-            friendsButton
+            // (0.46.0) Your week is on the You tab, Friends is its own tab: their round buttons went
         }
     }
 
@@ -1103,8 +1124,9 @@ struct NewHome: View {
                 yearBanner
                 Spacer(minLength: 0)
                 HStack { Spacer(); followButton }
-                if trip.phase == .idle {
+                if trip.phase == .idle && dockSlot == nil {
                     // the trip picked again with the countdown's clock, so a trip that has gone makes way
+                    // ((0.46.0) not with a trip in the dock: the dock is that trip)
                     TimelineView(.periodic(from: .now, by: 15)) { tl in
                         NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero, otherTimes: heroOtherTimes,
                                      plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
@@ -1114,12 +1136,7 @@ struct NewHome: View {
             }
             .padding(.horizontal, DS.edge).padding(.top, 6).padding(.bottom, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // (0.43.5) the trip dock or the ride made smaller, above the tab bar; the tab bar stays during a ride too
-            // ("I can't go to settings or friends from here"; at a change the change bar sits below, as before)
-            if let d = homeDock { d.view.transition(.move(edge: .bottom).combined(with: .opacity)) }
-            NextTripBar(weekOpen: weekOpen, friendsWaiting: friends.badge, friends: { openFriends() },
-                        week: { withAnimation(DS.quick) { weekOpen.toggle() } },
-                        settings: { weekOpen = false; sheet = .settings })
+            // (0.46.0) its bar (Friends, Your week, Settings) went: the app's tabs are below, the dock above them
         }
     }
 

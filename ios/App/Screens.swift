@@ -70,18 +70,14 @@ struct RootView: View {
     /// only (a new one opens full), and never over the alarm (its phase has its own screen).
     @State private var rideSmall = false
 
-    /// On a ride: the ride screen, or (new look, made smaller) the home with the ride bar to come back.
-    /// (0.43.5) Next trip first has a tab bar (Friends, Your week, Settings) at the bottom: the dock and the ride bar go
-    /// above it (the home draws them, `HomeDock`), so it stays in reach during a ride.
-    private var tabbedHome: Bool { HomeStyle.of(homeStyle) == .nextTrip }
+    /// (0.46.0) The three tabs (Trips, Friends, You) are on screen: the new look's home moments, the trip docked, the
+    /// ride made smaller and the change while you look around (`mapHomeShown`). The ride screen, the alarm, the arrival,
+    /// Fastest trip and the setup take the whole screen over them.
+    private var tabsShown: Bool { mapHomeShown }
 
+    /// On a ride: the ride screen (new look, made smaller: the tabs with the ride in the dock, `tabsShown`).
     @ViewBuilder private var rideScreen: some View {
-        if newLook && rideSmall {
-            // (0.45.0) the ride made smaller is the dock (the root draws it, `dockSlot`): the ride bar went
-            NewHome()
-                .environment(\.homeDock, tabbedHome ? HomeDock(view: AnyView(TripDockBar())) : nil)
-                .transition(.opacity)
-        } else if newLook {
+        if newLook {
             RideViewNew(minimise: { withAnimation(.easeInOut(duration: 0.3)) { rideSmall = true } })
                 .transition(.opacity)
         } else {
@@ -101,25 +97,23 @@ struct RootView: View {
 
     var body: some View {
         Group {
+            if tabsShown {
+                // (0.46.0) the three tabs, the dock above the tab bar on each (the home, the ride made smaller, the change)
+                MainTabs().transition(.opacity)
+            } else {
             switch trip.phase {
             case .idle where firstRun: DS.page.ignoresSafeArea()
             case .idle where goFull: Group { if newLook { GoViewNew() } else { GoView() } }.transition(.opacity)
-            case .idle:
-                if newLook {
-                    NewHome().environment(\.homeDock, dockShown && tabbedHome ? HomeDock(view: AnyView(TripDockBar())) : nil)
-                } else { HomeView() }
+            case .idle: HomeView()
             case .alarm: if newLook { AlarmViewNew() } else { AlarmView() }
             case .transfer where browsing:
-                // (0.45.0) new look: the change is the dock (the root draws it); the old look keeps its change bar
-                if newLook {
-                    NewHome().environment(\.homeDock, tabbedHome ? HomeDock(view: AnyView(TripDockBar())) : nil)
-                } else {
-                    HomeView().safeAreaInset(edge: .bottom) { ChangeBar { withAnimation(.easeInOut(duration: 0.3)) { browsing = false } } }
-                }
+                // (the old look keeps its change bar; the new look is in the tabs, the change in the dock)
+                HomeView().safeAreaInset(edge: .bottom) { ChangeBar { withAnimation(.easeInOut(duration: 0.3)) { browsing = false } } }
             case .transfer, .finished:
                 if newLook { ArrivalViewNew(browse: { withAnimation(.easeInOut(duration: 0.3)) { browsing = true } }) }
                 else { ArrivalView(browse: { withAnimation(.easeInOut(duration: 0.3)) { browsing = true } }) }
             default: rideScreen
+            }
             }
         }
         .onChange(of: trip.phase) { _, p in
@@ -130,11 +124,8 @@ struct RootView: View {
             if p != .idle && go.isOpen { go.close() }        // a trip started: the ride screen takes over
         }
         .animation(.easeInOut(duration: 0.35), value: go.isOpen)
-        // (0.43.5) the trip you picked, docked at the bottom over the home until you're on board (then the ride);
-        // (0.45.0) the same dock is the ride made smaller and the change while you look around
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if dockMode != nil && !tabbedHome { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
-        }
+        // (0.43.5) the trip you picked, docked at the bottom until you're on board (then the ride); (0.45.0) the same dock
+        // is the ride made smaller and the change while you look around; (0.46.0) each tab draws it above the tab bar
         .animation(DS.move, value: dockMode)
         // (0.45.0, as the ride bar did) the ride made smaller opens again when it asks you to pick again, and keeps
         // the ride screen's own refresh of the buses at the stop going (it feeds which one you get on)
@@ -167,9 +158,11 @@ struct RootView: View {
         .sheet(isPresented: $setup.demoAfter) { DemoSheetNew().presentationDetents([.large]) }
         // Friends (0.25): from the home's Friends button, or a friend's link. (0.40.2) Over the home map, a sheet half up
         // with the faces drawn on that map, as search; no second map of its own.
-        .sheet(isPresented: $friends.showing) {
-            FriendsScreen(overMap: mapHomeShown)
-                .tripDockInset()      // (0.43.5) the dock over Friends too; (0.45.0) the ride and the change too
+        // (0.46.0) with the tabs on screen Friends is a tab (`MainTabs` takes the ask); over the ride screen, the arrival,
+        // Fastest trip or the old look it is still a sheet
+        .sheet(isPresented: Binding(get: { friends.showing && !tabsShown }, set: { if !$0 { friends.showing = false } })) {
+            FriendsScreen(overMap: false)
+                .tripDockInset()
         }
         .overlay {
             if let a = watch.alert, !alarming {          // (not over the alarm: after it)
