@@ -17,7 +17,11 @@ def nodes():
         out.append((t, d, (int(a) + int(c)) // 2, (int(b) + int(e)) // 2))
     return out
 def tap(pred, what):
-    for t, d, x, y in nodes():
+    ns = nodes()
+    for t, d, x, y in ns:
+        if t == "Wait" and any("isn't responding" in u for u, _, _, _ in ns):
+            sh("shell", "input", "tap", str(x), str(y)); time.sleep(2); ns = nodes(); break
+    for t, d, x, y in ns:
         if pred(t, d):
             sh("shell", "input", "tap", str(x), str(y)); print("tap", what, t or d, flush=True); return True
     print("PROBE no", what, flush=True); return False
