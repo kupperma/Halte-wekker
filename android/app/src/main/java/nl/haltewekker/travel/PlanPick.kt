@@ -59,7 +59,7 @@ object PlanPick {
 /** (iOS 0.43.5 `PlanMapFit`) The picked way's stops in the window the panels leave free (for a map under Plan). */
 object PlanMapFit {
     fun fit(points: List<GeoPoint>, width: Double, height: Double, top: Double, bottom: Double, side: Double = 24.0,
-            pad: Double = 1.12, minMetres: Double = 900.0): MapFrame.Region? {
+            pad: Double = 1.25, minMetres: Double = 900.0): MapFrame.Region? {
         val pts = points.filter { MapFrame.valid(it) }
         if (pts.isEmpty() || width <= 1 || height <= 1) return null
         val minLat = pts.minOf { it.lat }; val maxLat = pts.maxOf { it.lat }

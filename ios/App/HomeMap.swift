@@ -1495,7 +1495,8 @@ struct NewHome: View {
         let h: Double = Double(mapSize.height > 1 ? mapSize.height : 844)
         let top: Double = plan.chromeTop > 1 ? Double(plan.chromeTop) : h * 0.2
         let bottom: Double = plan.chromeBottom > 1 && Double(plan.chromeBottom) < h ? h - Double(plan.chromeBottom) : h * 0.45
-        guard let r = PlanMapFit.fit(pts, width: w, height: h, top: top, bottom: bottom) else { return }
+        // (a little room inside the panels too: MapKit fits a region to the safe area, not the whole screen)
+        guard let r = PlanMapFit.fit(pts, width: w, height: h, top: top + 28, bottom: bottom + 28) else { return }
         setFollowing(false)
         let center = CLLocationCoordinate2D(latitude: r.lat, longitude: r.lon)
         let span = MKCoordinateSpan(latitudeDelta: r.latDelta, longitudeDelta: r.lonDelta)
