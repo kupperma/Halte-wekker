@@ -1248,7 +1248,7 @@ class RideService : Service() {
         }
         val ranked = ChangeChoices.rank(opts, now)
         val summary = ranked.take(5).joinToString(", ") { "${it.line} ${Notifications.time(it.departure)}${if (it.letter.isEmpty()) "" else " " + it.letter} → ${Notifications.time(it.arrival)}" }
-        rideLogOnce("choices|$k|$summary", 300.0, "change · choices to ${next.toStop}: $summary")
+        rideLogOnce("choices|$k|$summary", 300.0, "change · choices: $summary")
         val f = ChangeChoices.faster(opts, next.tripId, next.arrival, now)
         val card = f?.let {
             val o = it.option
@@ -1256,7 +1256,7 @@ class RideService : Service() {
             val text = ChangeChoices.text(o.line, o.letter, o.stop, Notifications.time(o.departure), if (home) "home" else next.toStop, Notifications.time(o.arrival))
             FasterCard(o, it.sooner, text, "${it.sooner} min sooner than the ${next.line} · ${Math.round(o.walk / 60)} min walk")
         }
-        if (card != null && card != s.changeFaster) rideLogOnce("faster|$k|${card.option.tripId}", 900.0, "change · ${card.text} (${card.sooner} min before the ${next.line})")
+        if (card != null && card != s.changeFaster) rideLogOnce("faster|$k|${card.option.tripId}", 900.0, "change · faster: ${card.option.line} ${Notifications.time(card.option.departure)}" + (if (card.option.letter.isEmpty()) "" else " from ${card.option.letter}") + ", there ${Notifications.time(card.option.arrival)}, ${card.sooner} min before the ${next.line}")
         RideStore.update(this) { it.copy(changeChoices = ranked, changeFaster = card) }
     }
 

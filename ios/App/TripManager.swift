@@ -5048,7 +5048,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let summary: String = ranked.prefix(5).map { o in
             "\(o.line) \(Fmt.hhmm(Date(timeIntervalSince1970: o.departure)))\(o.letter.isEmpty ? "" : " \(o.letter)") → \(Fmt.hhmm(Date(timeIntervalSince1970: o.arrival)))"
         }.joined(separator: ", ")
-        rideLog("change · choices to \(n.to.short): \(summary)", once: "choices|\(index)|\(summary)", every: 300)
+        rideLog("change · choices: \(summary)", once: "choices|\(index)|\(summary)", every: 300)
         updateFaster(opts, leg: n, now: now)
     }
 
@@ -5081,7 +5081,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let offer = FasterOffer(option: o, sooner: f.sooner, text: text, detail: detail)
         if offer != changeFaster {
             changeFaster = offer
-            rideLog("change · \(text) (\(f.sooner) min before the \(plannedLine))", once: "faster|\(index)|\(o.tripId)", every: 900)
+            rideLog("change · faster: \(o.line) \(dep)\(o.letter.isEmpty ? "" : " from \(o.letter)"), there \(arr), \(f.sooner) min before the \(plannedLine)", once: "faster|\(index)|\(o.tripId)", every: 900)
         }
     }
 
