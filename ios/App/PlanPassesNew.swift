@@ -26,7 +26,7 @@ struct PlannedTripsSheetNew: View {
                     if planner.trip != nil {
                         // (0.47.0) its main button docks it (watched now, or waiting as Picked); nothing here starts the
                         // ride at home any more
-                        PlannedPassNew(friend: friendName, edit: { editing = false }, later: { later(planner.trip.map(GoStore.trainKey)) },
+                        PlannedPassNew(friend: friendName, edit: { editing = false }, later: { later(planner.trip.map { GoStore.trainKey($0) }) },
                                        dock: { door in dockTrain(door) })
                     }
                     if planner.arrive != nil {
@@ -36,7 +36,7 @@ struct PlannedTripsSheetNew: View {
                             let soon: Bool = planner.arriveChosen.map {
                                 TripDock.canDock(departure: $0.first.departure.timeIntervalSince1970, now: Date().timeIntervalSince1970)
                             } ?? false
-                            guard soon else { later(planner.arrive.map(GoStore.arriveKey)); return }
+                            guard soon else { later(planner.arrive.map { GoStore.arriveKey($0) }); return }
                             dismiss()
                             HomeActions.openPlanGo(school: false, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
                         })

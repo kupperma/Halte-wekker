@@ -321,7 +321,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
     cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
     val dayEnd = cal.timeInMillis / 1000.0
     fun train(t: DoorTrip) = t.rides.firstOrNull { it.isTrain }
-    val sorted = all.filter { train(it) != null }.sortedWith(compareBy({ train(it)!!.departure }, { train(it)!!.arrival }))
+    val sorted = all.filter { train(it) != null }.sortedWith(compareBy<DoorTrip>({ train(it)!!.departure }, { train(it)!!.arrival }))
     val byId = LinkedHashMap<String, DoorTrip>().also { m -> sorted.forEach { t -> m.putIfAbsent(train(t)!!.tripId, t) } }
     val rows = nl.haltewekker.travel.ByTrain.rows(sorted.map { t -> train(t)!!.let { nl.haltewekker.travel.ByTrain.Train(it.tripId, it.line, it.departure, it.arrival) } },
         out, now, dayStart, dayEnd, cap).mapNotNull { byId[it.id] }
