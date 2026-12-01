@@ -197,6 +197,8 @@ struct PlanSheet: View {
     var byArrival = true                    // be there by a time (or else: your friend's train)
     /// The new look (0.21): the system's grouped form in the phone's light or dark, the new tokens.
     var newLook = false
+    /// (0.43.5) Called once a plan is made (before the sheet goes): Plan opens the planned trip next, with its Go.
+    var done: (() -> Void)? = nil
     @State private var mode = 0             // 0 be there by, 1 leave at, 2 your friend's train
     private var arriveMode: Bool { mode != 2 }
     private var leaveMode: Bool { mode == 1 }
@@ -237,7 +239,7 @@ struct PlanSheet: View {
                 Section {
                     Button(arriveMode ? "Find the best trip" : "Find this trip") {
                         let e = arriveMode ? planner.setArrive(out: out, time: time, tomorrow: tomorrow, leave: leaveMode) : planner.set(out: out, time: time, tomorrow: tomorrow)
-                        if let e { error = e } else { dismiss() }
+                        if let e { error = e } else { done?(); dismiss() }
                     }
                     .foregroundStyle(newLook ? DS.accentText : pal.deep)
                     if arriveMode && planner.arrive != nil { Button("Remove this plan", role: .destructive) { planner.clearArrive(); dismiss() } }

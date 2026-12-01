@@ -17,7 +17,22 @@ final class GoStore: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private(set) var watching = false
     @Published private(set) var dest: Place = .home
-    @Published private(set) var best: DoorTrip?             // the one it's watching: the fastest you can still catch
+    @Published private(set) var best: DoorTrip? {           // the one it's watching: the fastest you can still catch
+        didSet {
+            // (0.43.5) the docked departure follows its own bus's live time; another one doesn't move it
+            guard docked, let b = best else { return }
+            if dockedTrip == nil { dockedTrip = b.first.tripId; dockedDeparture = b.first.departure }
+            else if b.first.tripId == dockedTrip { dockedDeparture = b.first.departure }
+        }
+    }
+    /// (0.43.5) Made small: the trip docked in the bar at the bottom (`TripDock`), over the home and Friends, while the
+    /// same watching runs on. Tap the bar for the whole screen again; a trip that starts takes the screen by itself.
+    @Published private(set) var docked = false
+    /// The departure that was docked, to tell when it has gone (`TripDock.State.gone`).
+    @Published private(set) var dockedDeparture: Date?
+    private var dockedTrip: String?
+    /// The whole Fastest trip screen is in front (open and not docked).
+    var fullScreen: Bool { isOpen && !docked }
     @Published private(set) var others: [DoorTrip] = []
     /// The ride you chose in Plan (0.20.2): shown and watched as your trip instead of the fastest, found again in each
     /// answer by its rides' trip ids; something faster is only a note. Nil: it picks the fastest, as before (also once
@@ -78,7 +93,9 @@ final class GoStore: ObservableObject {
     /// `chosen`: the option you picked in Plan: that one is your trip while it's still to catch (with `seed`, Plan's
     /// options, on screen at once, a Be there by too).
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
-              chosen c: DoorTrip? = nil) {
+              chosen c: DoorTrip? = nil, docked d: Bool = false) {
+        docked = d
+        dockedDeparture = c?.first.departure; dockedTrip = c?.first.tripId
         fallback = loc
         self.seed = dl == nil || c != nil ? seed : []
         chosen = c
@@ -150,6 +167,7 @@ final class GoStore: ObservableObject {
         if let k = planKey { UserDefaults.standard.set(k, forKey: "go.closedPlan") }
         planKey = nil; deadline = nil; deadlineLabel = nil; chosen = nil; chosenByHand = false
         isOpen = false
+        docked = false; dockedDeparture = nil; dockedTrip = nil
         clearPosted()
         demoTask?.cancel(); demoTask = nil
         if demo { demo = false; Demo.buses = [:] }
@@ -157,6 +175,23 @@ final class GoStore: ObservableObject {
 
     /// Watch again (after it stopped by itself).
     func again() { begin(dest) }
+
+    /// (0.43.5) Make it small: docked at the bottom, watching on.
+    func dock() {
+        guard isOpen else { return }
+        if dockedTrip == nil { dockedDeparture = best?.first.departure; dockedTrip = best?.first.tripId }
+        docked = true
+    }
+
+    /// The whole screen again.
+    func expand() { docked = false }
+
+    /// The docked departure has gone: dock the next one it found instead (the same watching).
+    func takeNext() {
+        guard let b = best else { return }
+        dockedTrip = b.first.tripId; dockedDeparture = b.first.departure
+        choose(b)
+    }
 
     private var emptyLooks = 0                 // looks in a row that found nothing (the wait grows: 4, 8, 16, 30 s)
     // 0.20.7

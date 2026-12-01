@@ -224,21 +224,22 @@ struct HomeSearchSheet: View {
     }
 
     private func option(_ t: DoorTrip) -> some View {
-        let on: Bool = t.id == (model.focused ?? model.options.first?.id)
+        let on: Bool = t.id == model.pickedId
         return OptionCard(trip: t, label: model.labels[t.id], selected: on, legBar: true,
                           mayNotRun: LiveStore.mayNotRun(t, among: model.options))
             .contentShape(Rectangle())
-            .onTapGesture { withAnimation(DS.quick) { model.focused = t.id } }
+            .onTapGesture { withAnimation(DS.quick) { model.pick(t.id) } }
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityHint("Shows it on the map; Go takes this one")
     }
 
-    private var focusedTrip: DoorTrip? { model.options.first { $0.id == model.focused } ?? model.options.first }
 
     @ViewBuilder private var goButton: some View {
         if case .place(let dest, _)? = model.to, trip.phase == .idle, !model.options.isEmpty {
-            let stop: String = focusedTrip.map { Fmt.place($0.last.toStop) } ?? dest.short
-            DSPrimaryButton(title: "Go · wake me before \(stop)", icon: "bell.and.waves.left.and.right") { go(dest) }
+            let t: DoorTrip? = model.pickedTrip
+            let stop: String = t.map { Fmt.place($0.last.toStop) } ?? dest.short
+            DSPrimaryButton(title: PlanPick.goTitle(time: t.map { Fmt.hhmm($0.first.departure) }, stop: stop),
+                            icon: "bell.and.waves.left.and.right", lines: 2) { go(dest) }
         }
     }
 
@@ -247,11 +248,11 @@ struct HomeSearchSheet: View {
         guard trip.phase == .idle else { return }
         if dest.key == Place.school.key, trip.direction != .toSchool { trip.pick(.toSchool) }
         if dest.key == Place.home.key, trip.direction != .home { trip.pick(.home) }
-        let chosen: DoorTrip? = ChosenRide.pinned(focused: model.focused, suggested: model.suggested).flatMap { id in model.options.first { $0.id == id } }
+        let chosen: DoorTrip? = ChosenRide.pinned(focused: model.pickedId, suggested: model.suggested).flatMap { id in model.trip(id) }
         let seed: [DoorTrip] = chosen == nil ? [] : model.options
         let from: CLLocation? = near.position
         close()
-        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: from, seed: seed, chosen: chosen) }
+        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: from, seed: seed, chosen: chosen, docked: true) }
     }
 
     /// A place you searched becomes the home's destination, as in Plan (`PlanTripOverlay.makeHome`).

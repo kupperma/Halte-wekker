@@ -192,21 +192,22 @@ enum HomeActions {
     }
 
     /// Hands-free now, for the school alarm's trip or the Be there by plan (as `HomeView.openPlanGo`).
-    static func openPlanGo(school: Bool, trip: TripManager, planner: Planner, goStore: GoStore, near: NearMe) {
+    static func openPlanGo(school: Bool, trip: TripManager, planner: Planner, goStore: GoStore, near: NearMe, docked: Bool = false) {
         guard trip.phase == .idle else { return }
         let now = Date()
         if school, let n = SchoolAlarm.shared.next {
             if trip.direction != .toSchool { trip.pick(.toSchool) }
             withAnimation(.easeInOut(duration: 0.35)) {
                 goStore.open(to: .school, from: near.position, deadline: n.beThere, label: "your \(Fmt.hhmm(n.classStart)) class",
-                             planKey: GoStore.schoolWindowOpen(n, now: now) ? GoStore.schoolKey(n.classStart) : nil)
+                             planKey: GoStore.schoolWindowOpen(n, now: now) ? GoStore.schoolKey(n.classStart) : nil, docked: docked)
             }
         } else if let a = planner.arrive, let T = a.when {
             if trip.direction != (a.out ? .toSchool : .home) { trip.pick(a.out ? .toSchool : .home) }
             withAnimation(.easeInOut(duration: 0.35)) {
                 goStore.open(to: a.out ? .school : .home, from: near.position, deadline: a.leaving ? nil : T,
                              label: a.leaving ? nil : "\(a.out ? RoleWords.current.school : "home") by \(a.time)",
-                             planKey: GoStore.arriveWindowOpen(a, chosen: planner.arriveChosen, now: now) ? GoStore.arriveKey(a) : nil)
+                             planKey: GoStore.arriveWindowOpen(a, chosen: planner.arriveChosen, now: now) ? GoStore.arriveKey(a) : nil,
+                             chosen: docked ? planner.arriveChosen : nil, docked: docked)
             }
         }
     }

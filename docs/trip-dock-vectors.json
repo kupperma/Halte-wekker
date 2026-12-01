@@ -1,0 +1,266 @@
+{
+  "about": "The trip dock (iOS 0.43.5 TripDock, Android 0.10.26 TripDock): picked -> watching -> boarding -> riding -> ended, and a departure that has gone. Checked by ios/Tests/TripDockTests.swift and android TripDockTest.kt. Times in seconds since 1970; 1796109240 is 07:34.",
+  "state": [
+    {
+      "name": "nothing docked",
+      "in": {
+        "docked": false,
+        "leave": null,
+        "departure": null,
+        "now": 1796100000
+      },
+      "want": "empty"
+    },
+    {
+      "name": "picked, 34 minutes to go",
+      "in": {
+        "docked": true,
+        "leave": 1796107200,
+        "departure": 1796109240,
+        "now": 1796105160
+      },
+      "want": "picked"
+    },
+    {
+      "name": "within 15 minutes of leaving: watching",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796107600
+      },
+      "want": "watching"
+    },
+    {
+      "name": "no walk time known: the departure counts",
+      "in": {
+        "docked": true,
+        "leave": null,
+        "departure": 1796109240,
+        "now": 1796108500
+      },
+      "want": "watching"
+    },
+    {
+      "name": "seen on board: boarding",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109260,
+        "seen": true
+      },
+      "want": "boarding"
+    },
+    {
+      "name": "the trip started: riding",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109400,
+        "riding": true
+      },
+      "want": "riding"
+    },
+    {
+      "name": "riding after the dock went (it closes as the ride starts)",
+      "in": {
+        "docked": false,
+        "leave": null,
+        "departure": null,
+        "now": 1796109400,
+        "riding": true
+      },
+      "want": "riding"
+    },
+    {
+      "name": "arrived or stopped: ended",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109000,
+        "ended": true
+      },
+      "want": "ended"
+    },
+    {
+      "name": "just leaving is not gone yet",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109290
+      },
+      "want": "watching"
+    },
+    {
+      "name": "left without you: gone",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109400
+      },
+      "want": "gone"
+    },
+    {
+      "name": "seen on board after its time: boarding, not gone",
+      "in": {
+        "docked": true,
+        "leave": 1796108400,
+        "departure": 1796109240,
+        "now": 1796109400,
+        "seen": true
+      },
+      "want": "boarding"
+    }
+  ],
+  "opensRide": [
+    {
+      "from": "watching",
+      "to": "riding",
+      "want": true
+    },
+    {
+      "from": "boarding",
+      "to": "riding",
+      "want": true
+    },
+    {
+      "from": "picked",
+      "to": "riding",
+      "want": true
+    },
+    {
+      "from": "empty",
+      "to": "riding",
+      "want": false
+    },
+    {
+      "from": "riding",
+      "to": "riding",
+      "want": false
+    },
+    {
+      "from": "watching",
+      "to": "gone",
+      "want": false
+    }
+  ],
+  "leaveWords": [
+    {
+      "leave": 1796107200,
+      "now": 1796105160,
+      "time": "07:20",
+      "want": "Leave in 34 min"
+    },
+    {
+      "leave": 1796107200,
+      "now": 1796107190,
+      "time": "07:20",
+      "want": "Leave now"
+    },
+    {
+      "leave": 1796107200,
+      "now": 1796107300,
+      "time": "07:20",
+      "want": "Leave now"
+    },
+    {
+      "leave": 1796107200,
+      "now": 1796103000,
+      "time": "07:20",
+      "want": "Leave at 07:20"
+    },
+    {
+      "leave": 1796107200,
+      "now": 1796107110,
+      "time": "07:20",
+      "want": "Leave in 2 min"
+    }
+  ],
+  "status": [
+    {
+      "state": "picked",
+      "leave": "Leave in 34 min",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "want": "Leave in 34 min"
+    },
+    {
+      "state": "watching",
+      "leave": "Leave in 4 min",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "want": "Leave in 4 min · watching for the 305"
+    },
+    {
+      "state": "boarding",
+      "leave": "Leave now",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "want": "On the 305? Checking…"
+    },
+    {
+      "state": "gone",
+      "leave": "Leave now",
+      "line": "305",
+      "departed": "07:34",
+      "next": "07:49",
+      "want": "Your 07:34 has left · next 07:49"
+    },
+    {
+      "state": "gone",
+      "leave": "Leave now",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "want": "Your 07:34 has left"
+    },
+    {
+      "state": "ended",
+      "leave": "",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "want": "Stopped watching"
+    }
+  ],
+  "canDock": [
+    {
+      "name": "leaves in 40 min",
+      "departure": 1796109240,
+      "now": 1796106840,
+      "want": true
+    },
+    {
+      "name": "leaves in 2 h 59",
+      "departure": 1796109240,
+      "now": 1796098500,
+      "want": true
+    },
+    {
+      "name": "tomorrow's train: not yet",
+      "departure": 1796109240,
+      "now": 1796080000,
+      "want": false
+    },
+    {
+      "name": "just left: still",
+      "departure": 1796109240,
+      "now": 1796109280,
+      "want": true
+    },
+    {
+      "name": "left minutes ago",
+      "departure": 1796109240,
+      "now": 1796109600,
+      "want": false
+    }
+  ]
+}

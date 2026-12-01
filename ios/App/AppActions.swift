@@ -52,7 +52,7 @@ struct AppActionsHandler: ViewModifier {
             let d: Direction = toSchool ? .toSchool : .home
             live.go(to: nil)
             if trip.direction != d { trip.pick(d) }
-            if goStore.isOpen { goStore.retarget(toSchool ? .school : .home) }
+            if goStore.isOpen { goStore.expand(); goStore.retarget(toSchool ? .school : .home) }
             else { HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near) }
         case .startTrip:
             actions.done()
@@ -78,7 +78,7 @@ struct AppActionsHandler: ViewModifier {
         case .openPlanned:
             HomeActions.openPlanGo(school: due?.school ?? false, trip: trip, planner: planner, goStore: goStore, near: near)
         case .openFastest:
-            if !goStore.isOpen { HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near) }
+            if !goStore.isOpen { HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near) } else { goStore.expand() }
         }
         if let text = IntentActions.startText(s) { trip.toast = text }
     }

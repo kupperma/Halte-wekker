@@ -46,6 +46,11 @@ struct GoViewNew: View {
                 .padding(.top, bar + window - 16)
                 VStack(spacing: 0) {
                     topBar.frame(height: bar)
+                        // (0.43.5) a swipe down on the top makes it small (the dock), as a music app's player
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 24).onEnded { v in
+                            if v.translation.height > 60, !go.arrived { withAnimation(.easeInOut(duration: 0.35)) { go.dock() } }
+                        })
                     Spacer(minLength: 0)
                     bottom
                 }
@@ -89,6 +94,12 @@ struct GoViewNew: View {
         HStack(spacing: DS.s8) {
             DSRoundButton(icon: "chevron.left", label: "Back to the map. This stops the watching.") {
                 withAnimation(.easeInOut(duration: 0.35)) { go.close() }
+            }
+            // (0.43.5) made small: docked at the bottom of the home, still watching; it opens the ride once you're on
+            if !go.arrived {
+                DSRoundButton(icon: "chevron.down", label: "Keep it at the bottom. It keeps watching.") {
+                    withAnimation(.easeInOut(duration: 0.35)) { go.dock() }
+                }
             }
             Spacer(minLength: 4)
             Menu {

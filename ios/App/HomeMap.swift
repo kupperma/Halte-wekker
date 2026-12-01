@@ -292,7 +292,7 @@ struct NewHome: View {
     /// The map is on screen: not under Your day, Fastest trip or the ride, and the app in front.
     private var visible: Bool {
         shown && !dayOpen && !planOpen && !weekOpen && sheet == nil && tapped == nil && stopTap == nil && vehicleTap == nil && wakeAt == nil
-            && scene == .active && !goStore.isOpen && !friends.showing
+            && scene == .active && !goStore.fullScreen && !friends.showing
     }
     /// Settings › Home style: Next trip first (concept B) instead of Live around you (concept C).
     private var nextFirst: Bool { HomeStyle.of(homeStyleRaw) == .nextTrip }
@@ -387,8 +387,15 @@ struct NewHome: View {
         }
         .onChange(of: cardIds) { _, _ in idsChangedAt = Date() }
         .onChange(of: live.updated) { _, u in if u != nil { warmedUp = true } }
-        .onChange(of: plan.focused) { _, _ in
+        // (0.43.5) the way you picked (a tap: not a swipe), fitted between Plan's panels; again once they've settled
+        .onChange(of: plan.pickedId) { _, _ in
             if planOpen { fitRoute() } else if searchOpen { showRouteIfHidden() }
+        }
+        .task(id: planFitKey) {
+            guard planOpen, plan.pickedId != nil else { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            fitRoute()
         }
         // (0.40) search over this map: its sheet leaves the map as it is, half of it in view
         .sheet(isPresented: $searchOpen, onDismiss: searchClosed) {
@@ -510,7 +517,7 @@ struct NewHome: View {
     private var map: some View {
         let drawn: (stops: [Transit.NearStop], names: Bool) = region.map { mapStops.drawn(in: $0) } ?? (stops: [], names: false)
         let showV = VehiclePick.shows(vehicleGate) && region != nil && !planOpen
-        let route = planOpen || (searchOpen && plan.to != nil) ? plan.route(plan.focused) : []
+        let route = planOpen || (searchOpen && plan.to != nil) ? plan.route(plan.pickedId) : []
         let hits: [Transit.StopHit] = searchOpen && plan.to == nil ? searchHits : []
         let focus: (tripId: String, stop: CLLocationCoordinate2D?)? = waitingFor
         let fl: FriendsOnMap.Layer = friendsLayer
@@ -1281,7 +1288,7 @@ struct NewHome: View {
         guard trip.phase == .idle else { return }
         let dest: Place = live.destination(trip.direction)
         if let mine = live.next.first(where: { $0.first.tripId == row.dep.tripId }) {
-            withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: near.position, seed: live.next, chosen: mine) }
+            withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: near.position, seed: live.next, chosen: mine, docked: true) }
             return
         }
         HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
@@ -1332,7 +1339,7 @@ struct NewHome: View {
 
     /// The way you look at in the search, on this map: moved there only when it isn't in view already.
     private func showRouteIfHidden() {
-        let c = plan.route(plan.focused)
+        let c = plan.route(plan.pickedId)
         guard c.count > 1 else { return }
         if let r = region {
             let inView: Bool = c.allSatisfy { p in
@@ -1457,14 +1464,27 @@ struct NewHome: View {
         }
     }
 
-    /// The way you look at, on the map.
+    /// Plan's panels moved by more than a little (the cards came in, the pick bar grew): fit the way again.
+    private var planFitKey: String {
+        guard planOpen else { return "" }
+        return "\(plan.pickedId ?? "")|\(Int(plan.chromeTop / 24))|\(Int(plan.chromeBottom / 24))"
+    }
+
+    /// The way you picked, on the map: (0.43.5) in the window Plan's panel at the top and its cards at the bottom leave
+    /// free (`PlanMapFit`); it was centred on the whole screen with half as much again around it, so with the panels
+    /// over most of the map a trip across Brabant showed from Haarlem to Sint-Truiden.
     private func fitRoute() {
-        let c = plan.route(plan.focused)
+        let c = plan.route(plan.pickedId)
         guard c.count > 1 else { return }
+        let pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        let w: Double = Double(mapSize.width > 1 ? mapSize.width : 390)
+        let h: Double = Double(mapSize.height > 1 ? mapSize.height : 844)
+        let top: Double = plan.chromeTop > 1 ? Double(plan.chromeTop) : h * 0.2
+        let bottom: Double = plan.chromeBottom > 1 && Double(plan.chromeBottom) < h ? h - Double(plan.chromeBottom) : h * 0.45
+        guard let r = PlanMapFit.fit(pts, width: w, height: h, top: top, bottom: bottom) else { return }
         setFollowing(false)
-        let lats = c.map(\.latitude), lons = c.map(\.longitude)
-        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lons.min()! + lons.max()!) / 2)
-        let span = MKCoordinateSpan(latitudeDelta: max(0.01, (lats.max()! - lats.min()!) * 2.2), longitudeDelta: max(0.01, (lons.max()! - lons.min()!) * 1.6))
+        let center = CLLocationCoordinate2D(latitude: r.lat, longitude: r.lon)
+        let span = MKCoordinateSpan(latitudeDelta: r.latDelta, longitudeDelta: r.lonDelta)
         withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: center, span: span)) }
     }
 }

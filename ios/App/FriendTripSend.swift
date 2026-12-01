@@ -103,11 +103,10 @@ enum TripTaker {
             let here: CLLocation? = near.position ?? trip.lastFix
             let you: GeoPoint? = here.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) }
             if let door = await mine(c, you: you, dest: dest.place) {
-                FriendStore.shared.showing = false
-                try? await Task.sleep(nanoseconds: 450_000_000)
+                // (0.43.5) docked at the bottom: Friends stays open, the trip waits in the dock till you're on board
                 let label: String? = c.by.map { "\(dest.name) by \(Fmt.hhmm($0))" }
                 withAnimation(.easeInOut(duration: 0.35)) {
-                    go.open(to: dest.place, from: here, deadline: c.by, label: label, seed: [door], chosen: door)
+                    go.open(to: dest.place, from: here, deadline: c.by, label: label, seed: [door], chosen: door, docked: true)
                 }
                 return .watching
             }

@@ -28,10 +28,24 @@ final class PlanTripModel: ObservableObject {
     @Published private(set) var labels: [String: PlanCompare.Label] = [:]
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    /// The card in view (the dots under the cards follow it). (0.43.5) Swiping no longer picks: a tap does (`picked`).
     @Published var focused: String?
+    /// (0.43.5) The way you picked by a tap (a card, or one of its Other times): at the bottom above Go, on the map, and
+    /// what Go starts. Starts on the fastest; a new answer keeps the same departure (`PlanPick.afterReplan`).
+    @Published private(set) var picked: String?
+    /// Why the pick went back to the fastest ("Your 07:34 isn’t in the new answer…").
+    @Published private(set) var pickNote: String?
+    /// Later departures of the picked way (the same lines), for Other times.
+    @Published private(set) var later: [DoorTrip] = []
+    @Published private(set) var laterLoading = false
+    /// Where Plan's panels cover the map (global points): the top panel's bottom edge and the bottom panel's top edge,
+    /// for fitting the picked way into the window between them (`PlanMapFit`).
+    @Published var chromeTop: CGFloat = 0
+    @Published var chromeBottom: CGFloat = 0
     /// The option it put first by itself (the fastest): on that one, Go lets Fastest trip pick as before.
     @Published private(set) var suggested: String?
     private var round = 0
+    private var laterRound = 0
 
     var fromHere: Bool { from == .here }
 
@@ -48,15 +62,77 @@ final class PlanTripModel: ObservableObject {
         from = t; to = f
     }
 
-    func clear() { round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil }
+    func clear() {
+        round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil
+        picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
+    }
+
+    // MARK: the pick (0.43.5)
+
+    nonisolated static func way(_ t: DoorTrip) -> PlanPick.Way {
+        PlanPick.Way(id: t.id, firstTrip: t.first.tripId, lines: t.rides.map(\.line), depart: t.first.departure.timeIntervalSince1970,
+                     time: Fmt.hhmm(t.first.departure))
+    }
+
+    /// A way on the cards or in Other times.
+    func trip(_ id: String?) -> DoorTrip? {
+        guard let id else { return nil }
+        return options.first { $0.id == id } ?? later.first { $0.id == id }
+    }
+
+    /// What Go starts: the pick, else the fastest.
+    var pickedId: String? { PlanPick.goId(pick: picked, ways: (options + later).map(Self.way), fastest: suggested) }
+    var pickedTrip: DoorTrip? { trip(pickedId) }
+
+    /// A tap on a card or a time: that one is your pick.
+    func pick(_ id: String) {
+        guard trip(id) != nil else { return }
+        picked = id; pickNote = nil
+    }
+
+    /// The departures of the picked way: the cards' ones with its lines and the later ones, soonest first (Other times).
+    var pickedWayTimes: [DoorTrip] {
+        guard let p = pickedTrip else { return [] }
+        let w = Self.way(p)
+        let all: [DoorTrip] = (options + later).filter { PlanPick.sameWay(Self.way($0), w) }
+        var out: [DoorTrip] = []
+        for t in all.sorted(by: { $0.first.departure < $1.first.departure }) where !out.contains(where: { abs($0.first.departure.timeIntervalSince(t.first.departure)) < 60 }) {
+            out.append(t)
+        }
+        return Array(out.prefix(5))
+    }
+
+    /// Ask for the next few departures of the picked way (`PlanPick.otherTimes`); kept while you pick among them.
+    func loadLater(here: CLLocation?) async {
+        guard let p = pickedTrip, let t = to else { return }
+        let w = Self.way(p)
+        if let first = later.first, PlanPick.sameWay(Self.way(first), w) { return }       // the same way: already in
+        laterRound += 1
+        let mine = laterRound
+        later = []
+        guard let a = place(from, here: here), let b = place(t, here: here) else { return }
+        laterLoading = true
+        let m = modes
+        let at: Date = p.first.departure.addingTimeInterval(60)
+        let found = await Transit.plan(from: a, to: b, modes: m, at: at, count: 8, maxTransfers: 4, arriveBy: false)
+        guard mine == laterRound else { return }
+        laterLoading = false
+        let ways: [PlanPick.Way] = found.map(Self.way)
+        let keep: [PlanPick.Way] = PlanPick.otherTimes(picked: w, candidates: ways, shown: options.map(Self.way), max: 3)
+        let byId = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
+        later = keep.compactMap { byId[$0.id] }
+    }
 
     /// Ask for the ways there (a newer question makes an older answer go unused).
     func run(here: CLLocation?) async {
         guard let t = to else { clear(); return }
         round += 1
         let mine = round
-        // a new question: the old answer goes at once (its cards and the Go title belonged to it)
-        options = []; labels = [:]; focused = nil; suggested = nil
+        // a new question: the old answer goes at once (its cards and the Go title belonged to it); the pick is kept
+        // to find again in the new answer
+        let before: PlanPick.Way? = picked.flatMap { trip($0) }.map(Self.way)
+        let wasFastest: Bool = picked == nil || picked == suggested
+        options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             options = []; labels = [:]; loading = false
             error = "Haltewekker doesn’t know where you are yet. Turn on location, or pick where you start."
@@ -97,8 +173,12 @@ final class PlanTripModel: ObservableObject {
         var deadline: Date?
         if case .arrive(let d) = when { deadline = d }
         labels = PlanCompare.labels(options.map(Self.option), deadline: deadline)
-        focused = labels.first(where: { $0.value == .fastest })?.key ?? options.first?.id
-        suggested = focused
+        let fastest: String? = labels.first(where: { $0.value == .fastest })?.key ?? options.first?.id
+        suggested = fastest
+        let kept: PlanPick.Kept = PlanPick.afterReplan(previous: wasFastest ? nil : before, ways: options.map(Self.way), fastest: fastest)
+        picked = kept.id
+        pickNote = kept.note
+        focused = kept.id
         loading = false
         error = options.isEmpty ? (Transit.trouble.recent() ?? "No trips found. Try another time, or check the places.") : nil
     }
@@ -114,7 +194,7 @@ final class PlanTripModel: ObservableObject {
 
     /// The stops it draws on the map for the option you look at: where each ride gets on and off.
     func route(_ id: String?) -> [CLLocationCoordinate2D] {
-        guard let t = options.first(where: { $0.id == id }) ?? options.first else { return [] }
+        guard let t = trip(id) ?? options.first else { return [] }
         var c: [CLLocationCoordinate2D] = []
         for r in t.rides {
             if let a = r.fromLat, let o = r.fromLon { c.append(.init(latitude: a, longitude: o)) }
@@ -171,14 +251,29 @@ struct PlanTripOverlay: View {
     var body: some View {
         VStack(spacing: 0) {
             fields.padding(.horizontal, DS.edge).padding(.top, 6)
+                .background(GeometryReader { g in
+                    let y: CGFloat = g.frame(in: .global).maxY
+                    Color.clear.onAppear { model.chromeTop = y }.onChange(of: y) { _, n in model.chromeTop = n }
+                })
             Spacer(minLength: 0)
             bottom
+                .background(GeometryReader { g in
+                    let y: CGFloat = g.frame(in: .global).minY
+                    Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
+                })
         }
+        .task(id: laterKey) { await model.loadLater(here: near.position) }
         .sheet(item: $sheet, onDismiss: {
             if let a = after { after = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = a } }
         }) { s in sheetView(s) }
         .task(id: runKey) { await model.run(here: near.position) }
         .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
+    }
+
+    /// (0.43.5) Other times are asked for once per picked way (its lines), and again for a new answer.
+    private var laterKey: String {
+        guard let t = model.pickedTrip else { return "" }
+        return t.rides.map(\.line).joined(separator: ">") + "|" + runKey + "|\(model.options.count)"
     }
 
     /// A new question when what's asked changes.
@@ -291,12 +386,75 @@ struct PlanTripOverlay: View {
                     .dsCard(radius: DS.cardRadiusSmall, padding: 14).padding(.horizontal, DS.edge)
             } else {
                 optionCards
+                pickBar.padding(.horizontal, DS.edge)
             }
             if let note { Text(note).font(DS.footnote).foregroundStyle(DS.secondary).padding(.horizontal, DS.edge) }
-            action.padding(.horizontal, DS.edge)
-            sendTrip.padding(.horizontal, DS.edge)
+            HStack(spacing: DS.s8) {
+                action
+                sendTrip
+            }
+            .padding(.horizontal, DS.edge)
         }
         .padding(.bottom, 8)
+        .animation(DS.quick, value: model.pickedId)
+    }
+
+    /// (0.43.5) Your pick, docked above Go: which one Go starts, its lines, leave → arrive, the change, and Other times
+    /// (the same way later: tap one to pick it).
+    @ViewBuilder private var pickBar: some View {
+        if let t = model.pickedTrip {
+            let times: [DoorTrip] = model.pickedWayTimes
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Your pick").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
+                    Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))").font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                PickLines(trip: t)
+                if let w = OptionCard.changeWarning(t) {
+                    Label(w, systemImage: "exclamationmark.triangle.fill").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let n = model.pickNote {
+                    Text(n).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if times.count > 1 || model.laterLoading {
+                    HStack(spacing: 6) {
+                        Text("Other times").font(DS.footnote).foregroundStyle(DS.secondary).fixedSize()
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(times) { x in timeChip(x, on: x.id == t.id) }
+                                if model.laterLoading { ProgressView().controlSize(.small).frame(width: DS.hit, height: DS.hit) }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous).stroke(DS.accent, lineWidth: 2))
+            .dsFloat()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Your pick: \(Fmt.hhmm(t.first.departure)) to \(Fmt.hhmm(t.end))")
+        }
+    }
+
+    private func timeChip(_ x: DoorTrip, on: Bool) -> some View {
+        Button {
+            withAnimation(DS.quick) { model.pick(x.id) }
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            Text(Fmt.hhmm(x.first.departure)).font(DS.subStrong).monospacedDigit()
+                .foregroundStyle(on ? DS.onAccent : DS.text)
+                .padding(.horizontal, 12).frame(minHeight: 34)
+                .background(on ? DS.accent : DS.surface3, in: Capsule())
+                .frame(minHeight: DS.hit).contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .accessibilityLabel("Leave at \(Fmt.hhmm(x.first.departure))")
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
     private var optionCards: some View {
@@ -304,13 +462,19 @@ struct PlanTripOverlay: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(model.options) { t in
-                        OptionCard(trip: t, label: model.labels[t.id], selected: t.id == model.focused, legBar: legBars,
+                        let on: Bool = t.id == model.pickedId
+                        OptionCard(trip: t, label: model.labels[t.id], selected: on, legBar: legBars,
                                    mayNotRun: LiveStore.mayNotRun(t, among: model.options), busy: busyNote(t))
                             .contentShape(Rectangle())
-                            .onTapGesture { withAnimation(DS.quick) { model.focused = t.id } }      // tap one to choose it
-                            .accessibilityAddTraits(t.id == model.focused ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityHint("Go takes this one")
-                            .containerRelativeFrame(.horizontal) { w, _ in min(300, w - 120) }
+                            // (0.43.5) a tap picks it (swiping only looks): it docks above Go, and the map shows it
+                            .onTapGesture {
+                                withAnimation(DS.quick) { model.pick(t.id) }
+                                UISelectionFeedbackGenerator().selectionChanged()
+                            }
+                            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityHint("Picks this one: Go starts it")
+                            // (0.43.5) about 1.1 cards: the next one peeks in, nothing cut mid-word
+                            .containerRelativeFrame(.horizontal) { w, _ in min(420, w - 2 * DS.edge - 22) }
                             .id(t.id)
                     }
                 }
@@ -332,7 +496,6 @@ struct PlanTripOverlay: View {
         }
     }
 
-    private var focusedTrip: DoorTrip? { model.options.first { $0.id == model.focused } ?? model.options.first }
 
     private var dayOffset: Int {
         let c = Calendar.current
@@ -373,8 +536,10 @@ struct PlanTripOverlay: View {
     @ViewBuilder private var action: some View {
         if case .place(let dest, _)? = model.to, trip.phase == .idle {
             if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
-                let stop = focusedTrip.map { Fmt.place($0.last.toStop) } ?? dest.short
-                DSPrimaryButton(title: "Go · wake me before \(stop)", icon: "bell.and.waves.left.and.right") { go(dest) }
+                let t: DoorTrip? = model.pickedTrip
+                let stop = t.map { Fmt.place($0.last.toStop) } ?? dest.short
+                DSPrimaryButton(title: PlanPick.goTitle(time: t.map { Fmt.hhmm($0.first.departure) }, stop: stop),
+                                icon: "bell.and.waves.left.and.right", lines: 2) { go(dest) }
             } else if let out = homeSchoolOut, PlanCompare.offersRemind(homeSchool: true, fromHere: false, when: model.when, day: dayOffset) {
                 DSPrimaryButton(title: "Remind me", icon: "bell") { remind(out: out) }
             }
@@ -383,12 +548,14 @@ struct PlanTripOverlay: View {
 
     /// (0.27) The option you look at, to a friend or a group.
     @ViewBuilder private var sendTrip: some View {
-        if let t = focusedTrip, case .place(let dest, _)? = model.to {
+        if let t = model.pickedTrip, case .place(let dest, _)? = model.to {
             let from: Place? = model.place(model.from, here: near.position)
             let by: Date? = { if case .arrive(let d) = model.when { return d }; return nil }()
-            SendTripButton(make: { TripCards.card(t, to: dest, from: from, by: by) })
+            // (0.43.5) beside Go, as a round button: the cards and your pick get the room
+            SendTripButton(make: { TripCards.card(t, to: dest, from: from, by: by) }, full: false, title: "Send")
                 .background(DS.surface, in: Capsule())
                 .dsFloat()
+                .fixedSize()
         }
     }
 
@@ -398,13 +565,15 @@ struct PlanTripOverlay: View {
         if dest.key == Place.home.key, trip.direction != .home { trip.pick(.home) }
         // The option you moved to is your trip there (Plan's options on screen at once); on the one Plan put first,
         // Fastest trip picks the fastest as before.
-        let chosen = ChosenRide.pinned(focused: model.focused, suggested: model.suggested).flatMap { id in model.options.first { $0.id == id } }
-        let seed = chosen == nil ? [] : model.options
+        // (0.43.5) Your pick (a tapped card or time) is the trip; it docks at the bottom of the home, watched till you're on
+        // board, and the ride takes over from there
+        let chosen = ChosenRide.pinned(focused: model.pickedId, suggested: model.suggested).flatMap { id in model.trip(id) }
+        let seed = chosen == nil ? [] : model.options + model.later
         withAnimation(.easeInOut(duration: 0.35)) {
             if case .arrive(let t) = model.when {
-                goStore.open(to: dest, from: near.position, deadline: t, label: "\(dest.short) by \(Fmt.hhmm(t))", seed: seed, chosen: chosen)
+                goStore.open(to: dest, from: near.position, deadline: t, label: "\(dest.short) by \(Fmt.hhmm(t))", seed: seed, chosen: chosen, docked: true)
             } else {
-                goStore.open(to: dest, from: near.position, seed: seed, chosen: chosen)
+                goStore.open(to: dest, from: near.position, seed: seed, chosen: chosen, docked: true)
             }
         }
         close()
@@ -469,7 +638,8 @@ struct PlanTripOverlay: View {
         case .planned:
             PlannedTripsSheetNew()
         case .newPlan(let byArrival):
-            PlanSheet(byArrival: byArrival, newLook: true)
+            // (0.43.5) planned: straight on to the planned trip, whose Go docks it (no extra tap through More ways)
+            PlanSheet(byArrival: byArrival, newLook: true, done: { after = .planned })
         }
     }
 }
@@ -494,14 +664,7 @@ struct OptionCard: View {
             Text(label?.rawValue ?? "Option").font(DS.footnoteStrong).foregroundStyle(label == .fastest ? DS.accentText : DS.secondary)
             Text("\(Fmt.hhmm(trip.first.departure)) → \(Fmt.hhmm(trip.end))").font(DS.bigNumber).monospacedDigit().foregroundStyle(DS.text)
                 .lineLimit(1).minimumScaleFactor(0.8)
-            HStack(spacing: 5) {
-                ForEach(Array(trip.rides.enumerated()), id: \.offset) { k, r in
-                    if k > 0 { Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(DS.secondary) }
-                    DSLinePill(line: r.isTrain ? Transit.trainLabel(r.line) : r.line, train: r.isTrain)
-                }
-                Text("· \(Fmt.rideText(trip.end.timeIntervalSince(trip.start) / 60))").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
-                    .lineLimit(1)
-            }
+            PickLines(trip: trip)
             if legBar { DSLegBar(legs: NextTrip.legs(of: trip)) }
             if mayNotRun {
                 Label(GhostDepartures.unsureText, systemImage: "antenna.radiowaves.left.and.right.slash")
@@ -516,7 +679,8 @@ struct OptionCard: View {
                     Text(note(changes.first)).foregroundStyle(DS.secondary)
                 }
             }
-            .font(DS.sub).monospacedDigit().lineLimit(2)
+            .font(DS.sub).monospacedDigit().lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)          // (0.43.5) wraps, never "2 min to cha…"
             if busy.full { BusyTagLine(note: busy) }
             StudentFareLine(rides: trip.rides)           // (0.36) with a student travel product
         }
@@ -526,6 +690,17 @@ struct OptionCard: View {
         .overlay(RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous).stroke(selected ? DS.accent : .clear, lineWidth: 2))
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         .accessibilityElement(children: .combine)
+    }
+
+    /// (0.43.5) "4 min to change at Den Bosch" when the change is tight (red), else nil.
+    static func changeWarning(_ trip: DoorTrip) -> String? {
+        for k in trip.rides.indices.dropFirst() {
+            let ch = Fmt.mins(trip.rides[k].departure.timeIntervalSince(trip.rides[k - 1].arrival))
+            if Risk.changeNote(after: trip.rides[k - 1], minutes: ch, walk: trip.rides[k].walkBefore, onto: trip.rides[k]).red {
+                return "\(ch) min to change at \(Fmt.place(trip.rides[k - 1].toStop))"
+            }
+        }
+        return nil
     }
 
     /// "Platform 4 · 7 min to change", "Direct · 3 min walk first".
@@ -539,6 +714,34 @@ struct OptionCard: View {
             if trip.first.walkBefore > 0 { parts.append("\(trip.first.walkBefore) min walk first") }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// (0.43.5) A way's lines as pills and how long it takes: on one line when it fits, else the time under the pills
+/// (never cut).
+struct PickLines: View {
+    let trip: DoorTrip
+    var body: some View {
+        let mins: String = Fmt.rideText(trip.end.timeIntervalSince(trip.start) / 60)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                pills
+                Text("· \(mins)").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                pills
+                Text(mins).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+            }
+        }
+    }
+    private var pills: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(trip.rides.enumerated()), id: \.offset) { k, r in
+                if k > 0 { Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(DS.secondary) }
+                DSLinePill(line: r.isTrain ? Transit.trainLabel(r.line) : r.line, train: r.isTrain)
+            }
+        }
+        .fixedSize()
     }
 }
 

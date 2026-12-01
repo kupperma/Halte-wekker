@@ -31,12 +31,17 @@ struct RootView: View {
     private var mapHomeShown: Bool {
         guard newLook else { return false }
         switch trip.phase {
-        case .idle: return !firstRun && !go.isOpen
+        case .idle: return !firstRun && !goFull
         case .transfer: return browsing
         case .alarm, .finished: return false
         default: return rideSmall
         }
     }
+    /// (0.43.5) Fastest trip has the whole screen: open and not docked (the old look has no dock: always whole).
+    private var goFull: Bool { go.isOpen && (!go.docked || !newLook) }
+    /// The trip dock is at the bottom (`TripDockBar`).
+    private var dockShown: Bool { go.isOpen && go.docked && newLook && trip.phase == .idle && !firstRun }
+
     /// The stop alarm is ringing: nothing goes over it.
     private var alarming: Bool { if case .alarm = trip.phase { return true }; return false }
 
@@ -74,7 +79,7 @@ struct RootView: View {
         Group {
             switch trip.phase {
             case .idle where firstRun: DS.page.ignoresSafeArea()
-            case .idle where go.isOpen: Group { if newLook { GoViewNew() } else { GoView() } }.transition(.opacity)
+            case .idle where goFull: Group { if newLook { GoViewNew() } else { GoView() } }.transition(.opacity)
             case .idle: if newLook { NewHome() } else { HomeView() }
             case .alarm: if newLook { AlarmViewNew() } else { AlarmView() }
             case .transfer where browsing:
@@ -97,14 +102,20 @@ struct RootView: View {
             if p != .idle && go.isOpen { go.close() }        // a trip started: the ride screen takes over
         }
         .animation(.easeInOut(duration: 0.35), value: go.isOpen)
+        // (0.43.5) the trip you picked, docked at the bottom over the home until you're on board (then the ride)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if dockShown { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(DS.move, value: dockShown)
+        .animation(.easeInOut(duration: 0.35), value: go.docked)
         // a test setup in use (Settings › Your school and home › Test the setup as a new user): the way back
         .safeAreaInset(edge: .top, spacing: 0) {
-            if setup.testLive && trip.phase == .idle && !go.isOpen { TestSetupBanner().transition(.move(edge: .top).combined(with: .opacity)) }
+            if setup.testLive && trip.phase == .idle && !goFull { TestSetupBanner().transition(.move(edge: .top).combined(with: .opacity)) }
         }
         .animation(DS.quick, value: setup.testLive)
         // (0.32) once, for someone whose setup was done before it asked: Help improve Haltewekker
         .safeAreaInset(edge: .top, spacing: 0) {
-            if askShare && trip.phase == .idle && !go.isOpen && !firstRun && setup.mode == nil {
+            if askShare && trip.phase == .idle && !goFull && !firstRun && setup.mode == nil {
                 ShareAskCard().transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -116,7 +127,10 @@ struct RootView: View {
         .sheet(isPresented: $setup.demoAfter) { DemoSheetNew().presentationDetents([.large]) }
         // Friends (0.25): from the home's Friends button, or a friend's link. (0.40.2) Over the home map, a sheet half up
         // with the faces drawn on that map, as search; no second map of its own.
-        .sheet(isPresented: $friends.showing) { FriendsScreen(overMap: mapHomeShown) }
+        .sheet(isPresented: $friends.showing) {
+            FriendsScreen(overMap: mapHomeShown)
+                .safeAreaInset(edge: .bottom, spacing: 0) { if dockShown { TripDockBar() } }      // (0.43.5) the dock over Friends too
+        }
         .overlay {
             if let a = watch.alert, !alarming {          // (not over the alarm: after it)
                 if newLook {

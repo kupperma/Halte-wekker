@@ -28,12 +28,12 @@ struct PlannedTripsSheetNew: View {
                         PlannedPassNew(friend: friendName, edit: { editing = false }, wake: { r in
                             if let t = planner.trip { trip.pick(t.out ? .toSchool : .home) }
                             startReq = StartRequest(route: r)
-                        })
+                        }, dock: { door in dockTrain(door) })
                     }
                     if planner.arrive != nil {
                         ArrivePassNew(edit: { editing = true }, go: {
                             dismiss()
-                            HomeActions.openPlanGo(school: false, trip: trip, planner: planner, goStore: goStore, near: near)
+                            HomeActions.openPlanGo(school: false, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
                         }, wake: { t in
                             if let a = planner.arrive { trip.pick(a.out ? .toSchool : .home) }
                             if let via = t.via, let r = RoutePlan.all.first(where: { $0.station.short == via }) { startReq = StartRequest(route: r) }
@@ -56,6 +56,17 @@ struct PlannedTripsSheetNew: View {
         .onChange(of: planner.options.map(\.id)) { _, _ in pickFriendsTrain() }
         .sheet(item: $startReq) { StartSheet(req: $0, newLook: true).presentationDetents([.medium, .large]) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true, newLook: true) }
+    }
+
+    /// (0.43.5) Go on the train's-time trip: docked at the bottom of the home (Plan and this sheet go), watched till
+    /// you're on board, the ride from there.
+    private func dockTrain(_ door: DoorTrip) {
+        guard trip.phase == .idle, let t = planner.trip else { return }
+        if trip.direction != (t.out ? .toSchool : .home) { trip.pick(t.out ? .toSchool : .home) }
+        dismiss()
+        withAnimation(.easeInOut(duration: 0.35)) {
+            goStore.open(to: t.out ? .school : .home, from: near.position, seed: [door], chosen: door, docked: true)
+        }
     }
 
     /// The friend's name, while the planned train is still theirs.
@@ -204,6 +215,8 @@ struct PlannedPassNew: View {
     var friend: String? = nil
     let edit: () -> Void
     let wake: (RoutePlan) -> Void
+    /// (0.43.5) Go: the trip docks at the bottom of the home and is watched till you're on board (`TripDock`).
+    var dock: ((DoorTrip) -> Void)? = nil
     @State private var open: Set<Int> = []
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
@@ -302,7 +315,15 @@ struct PlannedPassNew: View {
         }
         .padding(.horizontal, DS.s4)
         VStack(spacing: DS.s8) {
-            if let r = op.route {
+            let door: DoorTrip = op.door
+            let dockable: Bool = dock != nil && TripDock.canDock(departure: door.first.departure.timeIntervalSince1970, now: Date().timeIntervalSince1970)
+            if dockable, let dock {
+                DSPrimaryButton(title: PlanPick.goTitle(time: Fmt.hhmm(door.first.departure), stop: Fmt.place(door.last.toStop)),
+                                icon: "bell.and.waves.left.and.right", lines: 2) { dock(door) }
+                if let r = op.route {
+                    DSQuietButton(title: "Start the alarm now", icon: "bell", full: true) { wake(r) }
+                }
+            } else if let r = op.route {
                 DSPrimaryButton(title: "Wake me on this trip", icon: "bell.and.waves.left.and.right") { wake(r) }
             }
             // (0.27) to a friend or a group; (0.43) or as a link for anyone
