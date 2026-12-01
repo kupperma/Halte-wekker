@@ -210,15 +210,21 @@ export function sideOf(data, track, from, at) {
     if (!near || near.d > NEAR_RAIL) { skipped++; continue; }
     const s = Math.sign(cross(near.dir, [c[0] - near.at[0], c[1] - near.at[1]]));
     if (s === 0) { skipped++; continue; }
+    let island = false;
     if (!mine && !p.edge) {
       // one area for both sides of an island (or a platform between two tracks): which is this track can't be told
       const other = all.find((o) => Math.sign(cross(near.dir, [c[0] - o.at[0], c[1] - o.at[1]])) === -s);
       if (other && other.d < near.d * OTHER_SIDE && other.d <= NEAR_RAIL && !otherHalf(c, near, other)) { skipped++; continue; }
+      // (2026-12-01) a section of an island ("3b") by its area alone, no rail tagged with its track: 's-Hertogenbosch
+      // 3b said "left" for sure and the doors opened on the right. The island's sections are drawn as separate areas
+      // per side and section (3a, 3b, 4a, 4b), and which one faces which track rests on how they were drawn and named,
+      // which the geometry can't check: an estimate ("(estimate)" in the apps), never a sure side.
+      island = !!other && other.d <= NEAR_RAIL && /[a-z]$/.test(t);
     }
     const along = near.dir[0] * v[0] + near.dir[1] * v[1];
     if (Math.abs(along) < 0.2) { skipped++; continue; }
     const side = s * Math.sign(along) > 0 ? "left" : "right";
-    sides.push({ side, sure: Math.abs(along) >= 0.5 && near.d <= 15, ref: normTrack(p.refs.split(/[;,/]/).find((r) => refMatch(r, t)) || p.refs) });
+    sides.push({ side, sure: Math.abs(along) >= 0.5 && near.d <= 15 && !island, ref: normTrack(p.refs.split(/[;,/]/).find((r) => refMatch(r, t)) || p.refs) });
     if (!ref) ref = sides.at(-1).ref;
   }
   if (!sides.length) return none(skipped ? "ambiguous" : "no_platform");

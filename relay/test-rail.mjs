@@ -54,8 +54,10 @@ const CASES = {
   ],
   "s-hertogenbosch": [
     ["1", "vught", "right", "high"], ["1", "zaltbommel", "left", "high"],
-    ["3a", "vught", "left", "high"], ["3b", "vught", "left", "high"], ["4a", "vught", "right", "high"], ["4b", "zaltbommel", "left", "high"],
-    ["6a", "vught", "left", "high"], ["7b", "vught", "right", "high"], ["7a", "rosmalen", "left", "high"],
+    // (2026-12-01) a section of an island by its area alone: an estimate. 3b from Tilburg said "left" for sure on the IC
+    // from Breda, and the doors opened on the other side.
+    ["3a", "vught", "left", "low"], ["3b", "vught", "left", "low"], ["4a", "vught", "right", "low"], ["4b", "zaltbommel", "left", "low"],
+    ["6a", "vught", "left", "low"], ["7b", "vught", "right", "low"], ["7a", "rosmalen", "left", "low"],
     ["3", "vught", "left", "low"],          // no part letter: both parts, a looser match
   ],
   eindhoven: [
