@@ -90,8 +90,9 @@ enum TripDock {
         departure > now - goneAfter && departure - now <= maxHours * 3600
     }
 
-    /// The ride screen opens by itself on this change (the dock becomes the ride).
-    static func opensRide(from a: State, to b: State) -> Bool { b == .riding && a != .riding && a != .empty }
+    /// The ride screen opens by itself on this change (the dock becomes the ride). (0.45.0) Not from a change: that is
+    /// the same ride going on.
+    static func opensRide(from a: State, to b: State) -> Bool { b == .riding && a != .riding && a != .empty && a != .change }
 
     /// "Leave now", "Leave in 4 min", "Leave at 08:15" (an hour or more away).
     static func leaveWords(leave: Double, now: Double, time: String) -> String {
