@@ -46,6 +46,35 @@ enum OnBoardRules {
         return first.id
     }
 
+    // MARK: (0.45.1) the ones it can't tell from the best
+
+    /// s: another line this close to the best (seconds off its times) can't be told from it.
+    static let rivalGap: TimeInterval = 30
+    /// Rivals kept at most (with the best, the ride chooses between 3 at most).
+    static let rivalMax = 2
+
+    /// One that passed, as `rivals` sees it.
+    struct Passed: Equatable, Sendable {
+        let id: String
+        let line: String
+        let cost: Double
+        let timetableOnly: Bool
+    }
+
+    /// From the field report of 1 December (Breda): "on board · 374 gps 8 s | 5 gps 17 s | 2 gps 22 s | 375 live 29 s →
+    /// best 374", and the trip started on the 374 by "I'm on this one" while you were on the 5. Of the others that passed,
+    /// those of another line (or the same line to elsewhere: another trip) within `rivalGap` of the best, cheapest first, at
+    /// most `rivalMax`; a timetable-only one only when the best is timetable-only too. The ride then chooses between them
+    /// (and asks, "5 or 374?") instead of taking the best for sure.
+    static func rivals(_ passed: [Passed], best: String) -> [String] {
+        guard let b = passed.first(where: { $0.id == best }), b.cost.isFinite else { return [] }
+        let others: [Passed] = passed.filter { p in
+            p.id != best && p.cost.isFinite && p.cost - b.cost <= rivalGap && (b.timetableOnly || !p.timetableOnly)
+        }
+        let sorted: [Passed] = others.sorted { $0.cost != $1.cost ? $0.cost < $1.cost : $0.id < $1.id }
+        return Array(sorted.prefix(rivalMax).map(\.id))
+    }
+
     /// The home may start a trip on the bus or train it found you on: no trip on (a running one is never restarted,
     /// least of all on the same one), and not one a trip already started on by itself or that you ended a ride on.
     static func mayAutoStart(_ tripId: String, idle: Bool, running: String?, blocked: Set<String>) -> Bool {

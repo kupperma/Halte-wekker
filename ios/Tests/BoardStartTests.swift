@@ -73,6 +73,10 @@ final class BoardStartTests: XCTestCase {
         }
     }
 
+    func test_gpsSure() {
+        XCTAssertEqual(num(v, "gpsSure"), WaitStart.gpsSure)
+    }
+
     func test_needed() throws {
         let list = try XCTUnwrap(v["needed"] as? [[String: Any]])
         let rules = WaitStart.Rules(oneLook: 100, close: 30)
@@ -81,6 +85,7 @@ final class BoardStartTests: XCTestCase {
             k.planned = c["planned"] as? Bool ?? false
             k.plannedLine = c["plannedLine"] as? Bool ?? false
             k.byRoute = c["byRoute"] as? Bool ?? false
+            k.gpsAge = num(c, "gpsAge")
             XCTAssertEqual(WaitStart.needed(k, rules: rules), c["expect"] as? Int, name(c))
         }
     }

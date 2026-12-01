@@ -30,6 +30,10 @@ enum WaitStart {
     static let maxStep: TimeInterval = 30
     /// s: its own GPS fix at most this old makes it "by its GPS".
     static let gpsFresh: TimeInterval = 90
+    /// s: (0.45.1) …and at most this old makes one look (or two) enough to start on it. From the field report of 1
+    /// December: on bus 5 out of Breda station, the ride started on the 374 by its fix 79 s old on the second look, with
+    /// the 375, the 2 and the 371 on the same road. An older fix counts as its times do (three looks for another line).
+    static let gpsSure: TimeInterval = 45
     /// s: below speed for longer than this, the moving starts again (where you got on).
     static let runBreak: TimeInterval = 90
     /// m: the stop you got on at is at most this far from where you started moving.
@@ -141,6 +145,8 @@ enum WaitStart {
         var byRoute: Bool = false           // (0.43.2) the planned ride by its route alone (`BoardStart.onRoute`)
 
         var byGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsFresh } ?? false }
+        /// (0.45.1) by a fix fresh enough to start on it in fewer looks (`gpsSure`).
+        var bySureGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsSure } ?? false }
     }
 
     struct Rules: Equatable, Sendable {
@@ -171,7 +177,7 @@ enum WaitStart {
     static func needed(_ c: Candidate, rules r: Rules) -> Int {
         if c.byRoute { return BoardStart.routeLooks }
         let ours: Bool = c.planned || c.plannedLine
-        if c.byGPS { return ours && c.cost < r.oneLook ? 1 : 2 }
+        if c.bySureGPS { return ours && c.cost < r.oneLook ? 1 : 2 }
         if c.planned && c.cost < r.oneLook { return 1 }
         return c.plannedLine ? 2 : 3
     }

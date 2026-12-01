@@ -298,6 +298,17 @@ final class LiveStore: ObservableObject {
         else { outcome = "none · timetable only, not moving like a bus or train" }
         FieldLog.shared.add(.match, FieldFormat.match("on board", judged, outcome: outcome, count: judged.count))
         guard let id = pick else { return nil }
+        // (0.45.1) the ones it can't tell from it: "I'm on this one" on it starts the ride choosing between them
+        let lineOf = Dictionary(tracks.map { ($0.tripId, ($0.line, $0.isTrain)) }, uniquingKeysWith: { a, _ in a })
+        let passed: [OnBoardRules.Passed] = judged.compactMap { j in
+            guard case .success = j.result, let c = ranked.first(where: { $0.id == j.id })?.cost else { return nil }
+            return OnBoardRules.Passed(id: j.id, line: j.line, cost: c, timetableOnly: OnBoardRules.timetableOnly(j))
+        }
+        let rivals: [Vehicle] = OnBoardRules.rivals(passed, best: id).compactMap { r in
+            lineOf[r].map { Vehicle(tripId: r, line: $0.0, isTrain: $0.1) }
+        }
+        OnBoardRivals.shared.set(id, rivals)
+        if !rivals.isEmpty { FieldLog.shared.add(.match, "on board · can't tell \(FieldFormat.label(id, lines)) from \(rivals.map { FieldFormat.label($0.tripId, lines) }.joined(separator: ", ")): it chooses between them") }
         let pieces = segs.filter { $0.tripId == id }
         return pieces.filter { $0.departure <= now }.max { $0.departure < $1.departure } ?? pieces.min { $0.departure < $1.departure }
     }
@@ -903,5 +914,20 @@ final class LiveStore: ObservableObject {
             }
         }
         return out
+    }
+}
+
+
+/// (0.45.1) The ones the last on-board look couldn't tell from the bus or train it found you on (`OnBoardRules.rivals`),
+/// for "I'm on this one": the ride starts choosing between them. Kept 3 minutes.
+final class OnBoardRivals: @unchecked Sendable {
+    static let shared = OnBoardRivals()
+    private let lock = NSLock()
+    private var kept: (best: String, rivals: [Vehicle], at: Date)?
+    func set(_ best: String, _ rivals: [Vehicle]) { lock.lock(); kept = (best, rivals, Date()); lock.unlock() }
+    func of(_ best: String) -> [Vehicle] {
+        lock.lock(); defer { lock.unlock() }
+        guard let k = kept, k.best == best, Date().timeIntervalSince(k.at) < 180 else { return [] }
+        return k.rivals
     }
 }

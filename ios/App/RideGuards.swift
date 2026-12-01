@@ -152,3 +152,77 @@ enum RideGuards {
         return found.first { $0 == p }
     }
 }
+
+/// (0.45.1) Off the route of the one it follows, with nothing else fitting: a quiet word, with the way on. From the field
+/// report of 1 December (Breda): on bus 5 the ride followed the 374 to Zundert, and the bus went into the centre while
+/// the 374 went on its own road; no other bus fitted (the 5 wasn't among the ones it looked at), so every same-bus look
+/// said "a detour, or no better one: look again in a while", and the screen kept the 374's plan to the end. Now, when
+/// your GPS has been off its road (a bus 400 m, a train 700 m, as `RideGuards.switchToFitting`) for `offFor` without a
+/// look back on it, still off on the newest look, and no other one fits: say so once a leg, quietly (no sound), with the
+/// way to where you're going from where you are. Not for one you picked yourself (that one asks "Still on…?"), and not
+/// while you're still on the trip's own way (`tripMetres`, when known: within that distance of the planned route).
+enum OffRoute {
+    static let offFor: TimeInterval = 60
+
+    /// One same-bus look: how far your newest fix was from the road of the one it follows (nil: not known), and from the
+    /// trip's own planned way (nil: not known).
+    struct Look: Equatable, Sendable {
+        let at: Date
+        let heldMetres: Double?
+        var tripMetres: Double? = nil
+    }
+
+    static func limit(isTrain: Bool) -> Double { isTrain ? RideGuards.fitOffRoadTrain : RideGuards.fitOffRoadBus }
+
+    /// Tell now: off its road for `offFor` (looks with its road known; a look on it starts the run again), still off on
+    /// the newest look, no other one fits, not picked by hand, not told on this leg, not on the trip's own way.
+    static func due(_ looks: [Look], isTrain: Bool, otherFits: Bool, byHand: Bool, told: Bool) -> Bool {
+        guard !otherFits, !byHand, !told else { return false }
+        let lim: Double = limit(isTrain: isTrain)
+        let known: [Look] = looks.filter { $0.heldMetres.map(\.isFinite) ?? false }.sorted { $0.at < $1.at }
+        guard let last = known.last, let m = last.heldMetres, m > lim else { return false }
+        if let t = last.tripMetres, t.isFinite, t <= lim { return false }
+        var first: Look = last
+        for l in known.reversed() {
+            guard let h = l.heldMetres, h > lim else { break }
+            first = l
+        }
+        return last.at.timeIntervalSince(first.at) >= offFor
+    }
+
+    /// "You’ve left bus 374’s route", "You’ve left the Intercity’s route".
+    static func title(line: String, isTrain: Bool) -> String {
+        let l: String = line.trimmingCharacters(in: .whitespaces)
+        if isTrain { return "You’ve left the \(l.isEmpty ? "train" : l == "IC" ? "Intercity" : l == "SPR" ? "Sprinter" : l)’s route" }
+        return "You’ve left bus \(l.isEmpty ? "?" : l)’s route"
+    }
+
+    /// The way on from here: "To BUas: bus 5 from Breda, Vlaszak at 15:52." With no way found: "Get off at the next stop:
+    /// it plans the way to BUas from there."
+    static func body(to dest: String, line: String?, isTrain: Bool, from: String?, at: String?) -> String {
+        guard let line, !line.isEmpty, let at, !at.isEmpty else {
+            return "Get off at the next stop: it plans the way to \(dest) from there."
+        }
+        let what: String = isTrain ? (line == "IC" ? "the Intercity" : line == "SPR" ? "the Sprinter" : "train \(line)") : "bus \(line)"
+        let place: String = (from ?? "").trimmingCharacters(in: .whitespaces)
+        return "To \(dest): \(what)\(place.isEmpty ? "" : " from \(place)") at \(at)."
+    }
+
+    /// "off route · 374·5512 off its road 1240 m for 95 s · told: To BUas: bus 5 from Breda, Vlaszak at 15:52."
+    static func logLine(label: String, metres: Double, seconds: TimeInterval, body: String) -> String {
+        "off route · \(label) off its road \(Int((metres / 10).rounded()) * 10) m for \(Int(seconds.rounded())) s · told: \(body)"
+    }
+
+    /// How long the newest run off its road has lasted (0: on it, or not known).
+    static func offSeconds(_ looks: [Look], isTrain: Bool) -> TimeInterval {
+        let lim: Double = limit(isTrain: isTrain)
+        let known: [Look] = looks.filter { $0.heldMetres.map(\.isFinite) ?? false }.sorted { $0.at < $1.at }
+        guard let last = known.last, (last.heldMetres ?? 0) > lim else { return 0 }
+        var first: Look = last
+        for l in known.reversed() {
+            guard let h = l.heldMetres, h > lim else { break }
+            first = l
+        }
+        return last.at.timeIntervalSince(first.at)
+    }
+}

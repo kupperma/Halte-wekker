@@ -166,6 +166,11 @@ class RideService : Service() {
     private var chooseJob: Job? = null
     private var departure: nl.haltewekker.match.Departure? = null
     private var gpsRuns: Map<String, WrongBus.Run> = emptyMap()
+    /** (0.12.1, iOS 0.45.1 `OffRoute`) the looks at how far you are from the followed one's road, per leg and vehicle. */
+    private var offKey = ""
+    private var offLooks: List<OffRoute.Look> = emptyList()
+    private var offTold = false
+    private var offLookAt = 0.0
     private var rivalAt = 0.0
     private var waitLogged = 0.0
     private var otherAt = 0.0
@@ -537,6 +542,8 @@ class RideService : Service() {
                 checkOtherAtStop(now)
                 // (A7, iOS 0.39.1) on another line than planned: is its own GPS with you (the wrong bus)?
                 wrongBusLook(now)
+                // (0.12.1, iOS 0.45.1) off the followed one's road a minute, nothing else fitting: a quiet word
+                offRouteLook(now)
                 val v = RideStore.state.value?.vehicleTripId ?: leg.tripId
                 // (0.10.9, iOS 0.42.12 `RideNet`) its live times every 2 minutes far from the stop, every 45 s near it
                 val tripEvery = RideStore.state.value?.let { cur ->
@@ -1429,6 +1436,49 @@ class RideService : Service() {
         val judged = try { withContext(Dispatchers.Default) { choice.judgeOne(mine, RideChoice.Cand(v, s.vehicleLine ?: leg.line, leg.isTrain), now, true) } } catch (_: Exception) { emptyList() }
         noteGPSRuns(judged)
         checkWrongBus(v, split = false)
+    }
+
+    /**
+     * (0.12.1, iOS 0.45.1 `OffRoute`) Every 30 s on a ride with a vehicle it follows by itself: how far your newest good
+     * fix is from that one's road. Off it a minute or more (a bus 400 m, a train 700 m) with no choice running: once a
+     * leg, without sound, the ride screen's card and a notification, with the way on from here to where you're going.
+     * Nothing else changes: the trip, the alarm and the GPS go on as they were.
+     */
+    private suspend fun offRouteLook(now: Double) {
+        if (now - offLookAt < 30) return
+        offLookAt = now
+        val s = RideStore.state.value ?: return
+        val leg = s.leg ?: return
+        if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) return
+        val v = s.vehicleTripId ?: leg.tripId
+        val key = "${s.index}|$v"
+        if (key != offKey) {
+            if (key.substringBefore('|') != offKey.substringBefore('|')) offTold = false     // a new leg: may tell again
+            offKey = key; offLooks = emptyList()
+        }
+        val f = fixes.lastOrNull { it.accuracy >= 0 && it.accuracy < 80 && now - it.t <= 45 } ?: return
+        if (!(f.speed >= 4)) return
+        val t = try { Transit.trip(v, maxAge = 120.0) } catch (_: Exception) { null } ?: return
+        if (t.path.size < 2) return
+        val m = nl.haltewekker.core.Geo.project(f.p, t.path)?.crossTrack
+        offLooks = (offLooks + OffRoute.Look(now, m?.takeIf { it.isFinite() })).filter { now - it.at <= 600 }
+        val line = s.vehicleLine ?: leg.line
+        if (!OffRoute.due(offLooks, leg.isTrain, choice.active, s.vehicleSource == VehicleSource.BY_HAND, offTold)) return
+        offTold = true
+        val end = s.trip.last.to
+        val plans = if (end == null) emptyList() else try {
+            Transit.plan("${f.p.lat},${f.p.lon}", "${end.lat},${end.lon}", Iso.now(), count = 3, detailed = false)
+        } catch (_: Exception) { emptyList() }
+        val r = plans.firstOrNull()?.rides?.firstOrNull()
+        val dest = nl.haltewekker.ui.Fmt.place(s.trip.last.toStop)
+        val body = OffRoute.body(dest, r?.line, r?.isTrain ?: false, r?.let { nl.haltewekker.ui.Fmt.place(it.fromStop) }, r?.let { Notifications.time(it.departure) })
+        val title = OffRoute.title(line, leg.isTrain)
+        val cur = RideStore.state.value ?: return
+        if (cur.leg?.tripId != leg.tripId || cur.index != s.index) return
+        RideStore.update(this) { it.copy(wrongBus = RideAlert(title, body, v)) }
+        FieldLog.ride(OffRoute.logLine(FieldFormat.label(v, mapOf(v to line)), m ?: 0.0, OffRoute.offSeconds(offLooks, leg.isTrain), body))
+        Notifications.rideNote(this, "offroute-${s.startedAt.toLong()}-${s.index}", title, body, silent = true)
+        notifyRide(force = true)
     }
 
     /** The best way on from the wrong one, by the planner: from where you are to the trip's end, on this vehicle. */

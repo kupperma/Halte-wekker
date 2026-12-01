@@ -1029,7 +1029,7 @@ struct HomeView: View {
     /// Wake me up for a trip from anywhere; on a bus or train, the alarm starts with the one you're on.
     private func wake(_ t: DoorTrip) {
         guard let r = RoutePlan.from(t) else { return }
-        if let ob = live.onBoard, t.first.tripId == ob.vehicle.tripId { trip.start(r, vehicle: ob.vehicle) } else { trip.start(r) }
+        if let ob = live.onBoard, t.first.tripId == ob.vehicle.tripId { trip.start(r, vehicle: ob.vehicle, couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId)) } else { trip.start(r) }
     }
 
     /// The walk to where a ride leaves from (to catch that ride), if we know where its stop is.

@@ -14,6 +14,7 @@ struct RidePickSheet: View {
     @State private var checking: String?               // the row tapped, while it looks at what picking it does
     @State private var confirm: TripManager.HandPick?
     @State private var note: String?
+    @State private var query = ""                      // (0.45.1) a line by its number, when the list is long
 
     private var riding: Bool { trip.phase == .sleeping || trip.phase == .awake }
 
@@ -24,6 +25,7 @@ struct RidePickSheet: View {
                     Text("Tap the one you’re on. It stays with that one for the rest of this leg, and wakes you for its stop.")
                         .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
                     if let note { DSNote(icon: "exclamationmark.triangle.fill", text: note) }
+                    if rows.count >= RidePick.searchFrom { searchField }
                     VStack(alignment: .leading, spacing: 0) {
                         if !loaded {
                             ForEach(0..<3, id: \.self) { _ in DSSkeletonRow() }
@@ -32,7 +34,12 @@ struct RidePickSheet: View {
                                 .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
                                 .padding(.vertical, DS.s12)
                         }
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { k, r in
+                        if loaded, !rows.isEmpty, shown.isEmpty {
+                            Text("No bus or train \(query.trimmingCharacters(in: .whitespaces)) around you just now.")
+                                .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, DS.s12)
+                        }
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { k, r in
                             if k > 0 { Divider().overlay(DS.divider) }
                             row(r)
                         }
@@ -71,6 +78,30 @@ struct RidePickSheet: View {
         .onChange(of: riding) { _, r in if !r { dismiss() } }      // the stop, the alarm, the end: the sheet goes
     }
 
+    private var shown: [RidePick.Row] { RidePick.matching(rows, query) }
+
+    /// (0.45.1) "Line number": the rows of that line only.
+    private var searchField: some View {
+        HStack(spacing: DS.s8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(DS.secondary)
+            TextField("Line number, e.g. 5", text: $query)
+                .keyboardType(.numbersAndPunctuation)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .font(DS.body)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DS.secondary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+            }
+        }
+        .frame(minHeight: DS.hit)
+        .dsPanel(padding: DS.s12)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Find a line by its number")
+    }
+
     private func load() async {
         guard !loading else { return }
         loading = true
@@ -81,14 +112,16 @@ struct RidePickSheet: View {
 
     private func row(_ r: RidePick.Row) -> some View {
         let title = RidePick.title(line: r.line, isTrain: r.isTrain, headsign: r.headsign)
-        let detail = RidePick.detail(metres: r.metres, byGPS: r.byGPS)
+        let detail: String = r.stopTime.map { t in RidePick.stopDetail(stop: r.stop, time: Fmt.hhmm(t), left: t <= Date()) }
+            ?? RidePick.detail(metres: r.metres, byGPS: r.byGPS)
+        let fitWords: String? = RidePick.fitWords(r.fit == .none && r.moves ? .yourWay : r.fit)
         return Button { pick(r) } label: {
             HStack(spacing: DS.s12) {
                 DSLinePill(line: r.line, train: r.isTrain, mode: r.mode).frame(width: 46, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Text(detail).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
-                    if r.moves { Text("Moves with you").font(DS.footnoteStrong).foregroundStyle(DS.accentText) }
+                    if let w = fitWords { Text(w).font(DS.footnoteStrong).foregroundStyle(r.fit == .withYou ? DS.accentText : DS.secondary) }
                 }
                 Spacer(minLength: 4)
                 if checking == r.tripId {
@@ -104,7 +137,7 @@ struct RidePickSheet: View {
         .buttonStyle(.plain)
         .disabled(checking != nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(detail)\(r.moves ? ", moves with you" : "")\(r.current ? ", the one it thinks you’re on" : "")")
+        .accessibilityLabel("\(title), \(detail)\(fitWords.map { ", " + $0.lowercased() } ?? "")\(r.current ? ", the one it thinks you’re on" : "")")
         .accessibilityHint("Tap if you’re on this one")
         .accessibilityAddTraits(r.current ? [.isButton, .isSelected] : [.isButton])
     }

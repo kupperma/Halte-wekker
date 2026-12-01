@@ -53,4 +53,20 @@ class WrongRideTest {
         assertTrue(switchedAt!! < r.dn("oldHoldUntil")!!)
         assertTrue(switchedAt > 85)
     }
+    @Test fun offRoute() {
+        val o = v["offRoute"]!!.jsonObject
+        assertEquals(o.dn("offFor")!!, nl.haltewekker.ride.OffRoute.OFF_FOR, 0.0)
+        val cases = o["cases"]!!.jsonArray
+        assertTrue(cases.size >= 10)
+        for (e in cases) {
+            val c = e.jsonObject
+            val looks = c["looks"]!!.jsonArray.map { val l = it.jsonObject; nl.haltewekker.ride.OffRoute.Look(l.dn("at")!!, l.dn("heldMetres"), l.dn("tripMetres")) }
+            assertEquals(c.s("name"), c.b("expect"), nl.haltewekker.ride.OffRoute.due(looks, c.b("train"), c.b("otherFits"), c.b("byHand"), c.b("told")))
+        }
+        for (e in o["words"]!!.jsonArray) { val c = e.jsonObject; assertEquals(c.s("expect"), nl.haltewekker.ride.OffRoute.title(c.s("line") ?: "", c.b("train"))) }
+        for (e in o["body"]!!.jsonArray) {
+            val c = e.jsonObject
+            assertEquals(c.s("expect"), nl.haltewekker.ride.OffRoute.body(c.s("to") ?: "", c.s("line"), c.b("train"), c.s("from"), c.s("at")))
+        }
+    }
 }
