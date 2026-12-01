@@ -2,7 +2,7 @@ name: Build Android app
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 

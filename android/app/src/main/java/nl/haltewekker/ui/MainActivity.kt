@@ -165,6 +165,36 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): a set-up user, a made-up trip docked or riding, one tab or page open, for emulator shots
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null) {
+            if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+                school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+            val now = System.currentTimeMillis() / 1000.0
+            val dep = now + 540
+            val walk = 5
+            val r1 = nl.haltewekker.data.Ride(tripId = "probe-306", line = "306", name = "306", isTrain = false, departure = dep, scheduledDeparture = dep,
+                arrival = dep + 1500, scheduledArrival = dep + 1500, fromStop = "Veghel, Bolkenplein", fromId = "probe:bk", toStop = "Eindhoven Centraal",
+                walkBefore = walk, fromLat = 51.6150, fromLon = 5.5402, toLat = 51.4433, toLon = 5.4814, mode = "BUS")
+            val r2 = nl.haltewekker.data.Ride(tripId = "probe-ic", line = "IC", name = "Intercity", isTrain = true, departure = dep + 1800, scheduledDeparture = dep + 1800,
+                arrival = dep + 4200, scheduledArrival = dep + 4200, fromStop = "Eindhoven Centraal", fromId = "probe:ehv", toStop = "Breda",
+                platform = "3", walkBefore = 4, fromLat = 51.4433, fromLon = 5.4814, toLat = 51.5953, toLon = 4.7800, mode = "RAIL")
+            val t = nl.haltewekker.data.DoorTrip(listOf(r1, r2), dep - walk * 60, dep + 4800)
+            val buas = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)
+            if (probeOpen.startsWith("dock")) TripDockStore.dock(context, t, "BUas", place = buas)
+            if (probeOpen.startsWith("ride")) { RideService.start(context, t, "BUas", 0, null) }
+            kotlinx.coroutines.delay(1500)
+            full = if (probeOpen == "ride") Full.RIDE else null
+            nav = when (probeOpen) {
+                "dockFriends", "rideFriends", "friends" -> NavCore.reduce(nav, NavCore.Action.Open(NavCore.Tab.FRIENDS, null)).state
+                "dockYou", "rideYou", "you" -> NavCore.reduce(nav, NavCore.Action.Open(NavCore.Tab.YOU, null)).state
+                "dockWear" -> NavCore.reduce(nav, NavCore.Action.Open(NavCore.Tab.YOU, Page.WEAR)).state
+                "dockPlan" -> NavCore.reduce(nav, NavCore.Action.Open(NavCore.Tab.TRIPS, Page.PLAN)).state
+                else -> nav
+            }
+        }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
     val dock by TripDockStore.docked.collectAsState()
