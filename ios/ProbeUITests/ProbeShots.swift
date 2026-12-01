@@ -25,7 +25,8 @@ final class ProbeShots: XCTestCase {
             if b.exists { b.tap() }
         }
     }
-    func settle(_ s: Int) { for _ in 0..<s { allow(); Thread.sleep(forTimeInterval: 1) } }
+    var allowed = 0
+    func settle(_ s: Int) { for i in 0..<s { if i == 0 && allowed < 6 { allowed += 1; allow() }; Thread.sleep(forTimeInterval: 1) } }
 
     @discardableResult
     func run(_ args: [String], ready: Bool = true) -> XCUIApplication {
@@ -259,7 +260,7 @@ final class ProbeShots: XCTestCase {
     }
 
     /// (ds1) The main screens, the same list before and after: light, dark, big text.
-    func test7Main() {
+    func test0Main() {
         for (v, extra) in [("light", [String]()), ("dark", ["-probeDark", "YES"]),
                            ("big", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])] {
             for o in ["home", "fastest", "plan", "stop", "settings", "friends", "wear", "week"] {

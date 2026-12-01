@@ -45,7 +45,7 @@ jobs:
           if [ "${GITHUB_REF_NAME}" = "claude/ds1-before-probe" ]; then export SIMCTL_CHILD_PROBE_NO_DS=1; fi
           xcodebuild test -project Haltewekker.xcodeproj -scheme HaltewekkerProbe -destination "id=$UDID" \
             -derivedDataPath build-sim -resultBundlePath /tmp/probe.xcresult CODE_SIGNING_ALLOWED=NO \
-            -only-testing:HaltewekkerProbeUITests/ProbeShots/test6DS -only-testing:HaltewekkerProbeUITests/ProbeShots/test7Main \
+            -only-testing:HaltewekkerProbeUITests/ProbeShots/test0Main -only-testing:HaltewekkerProbeUITests/ProbeShots/test6DS \
             -only-testing:HaltewekkerProbeUITests/ProbeShots/test5Dock \
             2>&1 | tee t.log | { grep -E "error:|PROBE|Test Case|TEST (SUCCEEDED|FAILED)" || true; }
       - name: Collect
