@@ -66,6 +66,7 @@ final class ProbeShots: XCTestCase {
         if small.exists { small.tap() }
         settle(4); shot("12b-ride-small-tabs-reachable")
         run(["-probeOpen", "busyRide"]); settle(14); shot("13-busy-ask-over-the-ride")
+        run(["-probeOpen", "dock", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]); settle(12); shot("14-dock-big-text")
         run(["-probeOpen", "trainForm"]); settle(10); shot("9a-train-time-before")
         run(["-probeOpen", "trainDock"]); settle(12); shot("9b-train-time-docked")
     }
