@@ -1064,6 +1064,8 @@ final class GoStore: ObservableObject {
         if let p = best, p.id != t.id { rest.insert(p, at: 0) }
         others = Self.nextOnes(rest.filter { $0.first.tripId != t.first.tripId })
         best = t
+        // (0.48.0) the dock follows the one you picked (its "has left" is about this departure now)
+        dockedTrip = t.first.tripId; dockedDeparture = t.first.departure
         overdue = false; hurry = nil; missed = nil; error = nil
         told[t.first.tripId] = t.first.live ? t.first.delay : 0
         toldEnd = t.end

@@ -158,7 +158,7 @@ struct GoViewNew: View {
             message(icon: "bus.fill", title: "Are you on a bus or train?",
                     text: "Checking how you’re moving. If you’re on one, it plans from there: stay on, or where to change.", spinner: true)
         } else if let e = go.error {
-            // (0.48.0) the DS error: what went wrong, and Try again
+            // (0.48.0) the DS error, in plain words (Watch again under it once it stops)
             DS.ErrorState(text: "Nothing found yet. \(e)", icon: "exclamationmark.triangle")
                 .dsCard(padding: 0)
         } else {
