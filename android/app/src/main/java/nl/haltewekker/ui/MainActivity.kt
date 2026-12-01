@@ -5,6 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class Screen { HOME, PLAN, RIDE, SETTINGS, SETUP, TEST_SETUP, DAY, CALENDARS, WEEK, FRIENDS, YEAR, WEAR }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Root() {
     val context = LocalContext.current
@@ -127,8 +131,15 @@ private fun Root() {
     var friendsFull by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(ride == null) { if (ride == null && screen == Screen.RIDE) screen = Screen.HOME }
-    // (0.10.3, iOS 0.42.4) the trip started by itself while Fastest trip watched: the ride screen takes over
-    LaunchedEffect(ride?.startedAt) { if (ride?.auto == true && screen == Screen.PLAN) screen = Screen.RIDE }
+    // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
+    val dock by TripDockStore.docked.collectAsState()
+    // (0.10.3, iOS 0.42.4) the trip started by itself while Fastest trip watched: the ride screen takes over; (0.10.26)
+    // also while it waited in the dock, whatever screen was in front
+    LaunchedEffect(ride?.startedAt) {
+        val wasDocked = TripDockStore.docked.value != null
+        if (ride != null) TripDockStore.clear(null, stopWatching = false)
+        if (ride?.auto == true && (screen == Screen.PLAN || wasDocked) && screen != Screen.SETUP && screen != Screen.TEST_SETUP) screen = Screen.RIDE
+    }
     // made smaller holds while it doesn't ring: the alarm opens the ride full again (iOS RideBar.keepsSmall)
     LaunchedEffect(ride?.phase) { if (ride?.phase == Phase.ALARM && screen != Screen.SETUP && screen != Screen.TEST_SETUP) screen = Screen.RIDE }
     LaunchedEffect(asked) {
@@ -162,6 +173,12 @@ private fun Root() {
     androidx.activity.compose.BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP && screen != Screen.TEST_SETUP) {
         screen = if (screen == Screen.CALENDARS || screen == Screen.WEEK) Screen.SETTINGS else Screen.HOME
     }
+    // (0.10.26) Plan opened from the dock: on the docked trip
+    var planDocked by remember { mutableStateOf<nl.haltewekker.data.DoorTrip?>(null) }
+    val showDock = dock != null && r == null && screen != Screen.PLAN && screen != Screen.RIDE
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
+        .then(if (showDock) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier)) {
     when (screen) {
         // (A8.1, iOS 0.40.2) Friends is a sheet over the home map, not a screen of its own
         Screen.HOME, Screen.SETUP, Screen.TEST_SETUP, Screen.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; screen = Screen.PLAN }, onRide = { screen = Screen.RIDE },
@@ -170,7 +187,8 @@ private fun Root() {
             onYear = { screen = Screen.YEAR }, friendsOpen = screen == Screen.FRIENDS, friendsFull = friendsFull,
             onFriendsClose = { screen = Screen.HOME }, onPlanTo = { p -> planDir = null; planPlace = p; screen = Screen.PLAN },
             onWear = { screen = Screen.WEAR })
-        Screen.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { screen = Screen.HOME }, onStart = { t, to -> start(t, to) })
+        Screen.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; screen = Screen.HOME },
+            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; screen = Screen.HOME })
         Screen.RIDE -> if (r != null) RideScreen(r, onBack = { screen = Screen.HOME }) else screen = Screen.HOME
         Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME }, onSetup = { screen = Screen.SETUP },
             onTestSetup = { if (TestSetup.start(context)) screen = Screen.TEST_SETUP }, onDay = { screen = Screen.DAY },
@@ -183,6 +201,12 @@ private fun Root() {
             onStart = { t, to -> start(t, to) })
         Screen.CALENDARS -> CalendarsScreen(onBack = { screen = Screen.SETTINGS })
         Screen.WEEK -> WeekScreen(onBack = { screen = Screen.SETTINGS })
+    }
+    }
+    val dk = dock
+    if (showDock && dk != null) TripDockBar(dk, riding = r != null,
+        onOpen = { planDir = null; planPlace = dk.place; planDocked = dk.trip; screen = Screen.PLAN },
+        onStart = { t -> start(t, dk.to) })
     }
     // (0.10.0, iOS 0.41) walking with arrows, over whatever screen opened it
     val walk by nl.haltewekker.ui.screens.WalkNav.target.collectAsState()

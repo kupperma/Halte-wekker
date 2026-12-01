@@ -1,0 +1,82 @@
+package nl.haltewekker.travel
+
+import nl.haltewekker.core.GeoPoint
+import nl.haltewekker.data.DoorTrip
+import nl.haltewekker.friends.MapFrame
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * (0.10.26, iOS 0.43.5 `PlanPick`) A trip is picked by a tap (a way, or one of its Other times); the pick sits at the
+ * bottom above Go, and Go starts that one. A new answer keeps the same departure, else the fastest with a note.
+ * docs/plan-pick-vectors.json.
+ */
+object PlanPick {
+    data class Way(val id: String, val firstTrip: String, val lines: List<String>, val depart: Double, val time: String)
+    data class Kept(val id: String?, val note: String?)
+
+    fun way(t: DoorTrip, time: String): Way = Way(t.id, t.first.tripId, t.rides.map { it.line }, t.first.departure, time)
+
+    fun goId(pick: String?, ways: List<Way>, fastest: String?): String? {
+        if (pick != null && ways.any { it.id == pick }) return pick
+        if (fastest != null && ways.any { it.id == fastest }) return fastest
+        return ways.firstOrNull()?.id
+    }
+
+    fun sameDeparture(a: Way, b: Way): Boolean {
+        if (a.firstTrip.isNotEmpty() && a.firstTrip == b.firstTrip) return true
+        return a.lines == b.lines && abs(a.depart - b.depart) <= 60
+    }
+
+    fun sameWay(a: Way, b: Way): Boolean = a.lines.isNotEmpty() && a.lines == b.lines
+
+    fun afterReplan(previous: Way?, ways: List<Way>, fastest: String?): Kept {
+        val fallback = goId(null, ways, fastest)
+        if (previous == null) return Kept(fallback, null)
+        ways.firstOrNull { sameDeparture(it, previous) }?.let { return Kept(it.id, null) }
+        if (fallback == null) return Kept(null, "Your ${previous.time} isn’t in the new answer.")
+        return Kept(fallback, "Your ${previous.time} isn’t in the new answer: Go takes the fastest now.")
+    }
+
+    fun otherTimes(picked: Way, candidates: List<Way>, shown: List<Way> = emptyList(), max: Int = 3): List<Way> {
+        val out = mutableListOf<Way>()
+        for (c in candidates.sortedBy { it.depart }) {
+            if (!sameWay(c, picked) || c.depart <= picked.depart + 30) continue
+            if (out.any { abs(it.depart - c.depart) < 60 }) continue
+            if (shown.any { sameDeparture(it, c) }) continue
+            out.add(c)
+            if (out.size >= max) break
+        }
+        return out
+    }
+
+    fun goTitle(time: String?, stop: String): String =
+        if (time.isNullOrEmpty()) "Go · wake me before $stop" else "Go · $time · wake me before $stop"
+}
+
+/** (iOS 0.43.5 `PlanMapFit`) The picked way's stops in the window the panels leave free (for a map under Plan). */
+object PlanMapFit {
+    fun fit(points: List<GeoPoint>, width: Double, height: Double, top: Double, bottom: Double, side: Double = 24.0,
+            pad: Double = 1.12, minMetres: Double = 900.0): MapFrame.Region? {
+        val pts = points.filter { MapFrame.valid(it) }
+        if (pts.isEmpty() || width <= 1 || height <= 1) return null
+        val minLat = pts.minOf { it.lat }; val maxLat = pts.maxOf { it.lat }
+        val minLon = pts.minOf { it.lon }; val maxLon = pts.maxOf { it.lon }
+        val midLat = (minLat + maxLat) / 2
+        val midLon = (minLon + maxLon) / 2
+        val k = max(0.05, cos(midLat * Math.PI / 180))
+        val minDeg = minMetres / 111_320
+        val spanLat = max(minDeg, (maxLat - minLat) * pad)
+        val spanLon = max(minDeg / k, (maxLon - minLon) * pad)
+        val t = max(0.0, top); val b = max(0.0, bottom)
+        val freeH = max(1.0 / 6.0, (height - t - b) / height)
+        val freeW = max(0.5, (width - 2 * max(0.0, side)) / width)
+        val aspect = height / width
+        val latDelta = min(170.0, max(spanLat / freeH, spanLon * k * aspect / freeW))
+        val lonDelta = min(350.0, latDelta / (k * aspect))
+        val windowMid = min(0.9, max(0.1, (t + (height - t - b) / 2) / height))
+        return MapFrame.Region(midLat + latDelta * (windowMid - 0.5), midLon, latDelta, lonDelta)
+    }
+}

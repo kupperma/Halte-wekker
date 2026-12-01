@@ -153,7 +153,10 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
         s.trips.forEach { t ->
             TripRow(t, s.now, selected = shown?.id == t.id) { s.selected = t.id }
             if (shown?.id == t.id) {
-                if (canStart) BigButton("Go") { onStart(t, d.name) }
+                // (0.10.26, iOS 0.43.5) Go docks it at the bottom: watched till you're on board, then the ride
+                if (canStart) BigButton(nl.haltewekker.travel.PlanPick.goTitle(nl.haltewekker.ui.Fmt.time(t.first.departure), t.last.toStop)) {
+                    if (nl.haltewekker.ui.TripDockStore.dock(context, t, d.name, s.trips, d)) onClose() else onStart(t, d.name)
+                }
                 else Text("A ride is running: end it first.", color = DS.t.secondary)
             }
         }

@@ -4,6 +4,11 @@ import nl.haltewekker.travel.GhostDepartures
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +58,7 @@ import nl.haltewekker.data.PlaceHit
 import nl.haltewekker.data.Transit
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.profile.SavedPlace
+import nl.haltewekker.travel.PlanPick
 import nl.haltewekker.ui.BigButton
 import nl.haltewekker.ui.Card
 import nl.haltewekker.ui.Direction
@@ -69,7 +75,8 @@ import nl.haltewekker.ui.theme.DS
  * every 40 s (20 s within 12 minutes of leaving, as iOS `GoPace`); nothing runs when it's closed.
  */
 @Composable
-fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null) {
+fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null,
+               docked: DoorTrip? = null, onDocked: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
@@ -85,15 +92,17 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var searching by rememberSaveable { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
-    var trips by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
+    var trips by remember { mutableStateOf(listOfNotNull(docked)) }
     var loading by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<String?>(null) }
+    // (0.10.26, iOS 0.43.5) your pick: a tap on a way (or one of its Other times); Go docks it. Opened from the dock: on it
+    var selected by remember { mutableStateOf(docked?.id) }
+    var pickNote by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     var again by remember { mutableIntStateOf(0) }
     var fromLabel by remember { mutableStateOf("") }
-    var goTrip by remember { mutableStateOf<DoorTrip?>(null) }
-    var showNearby by rememberSaveable { mutableStateOf(nearbyFirst(canStart, planned = false)) }
+    var goTrip by remember { mutableStateOf(docked) }
+    var showNearby by rememberSaveable { mutableStateOf(docked == null && nearbyFirst(canStart, planned = false)) }
 
     LaunchedEffect(dest, again) {
         val d = dest ?: return@LaunchedEffect
@@ -113,7 +122,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
                 val kept = goTrip?.takeIf { g -> g.first.departure > n - 60 && got.none { it.id == g.id } }
-                if (got.isNotEmpty() || trips.isEmpty()) trips = listOfNotNull(kept) + got
+                if (got.isNotEmpty() || trips.isEmpty()) {
+                    // (0.10.26) the pick stays on the same departure (its id changes with a live time), else the fastest with a note
+                    val before = trips.firstOrNull { it.id == selected }?.let { PlanPick.way(it, Fmt.time(it.first.departure)) }
+                    trips = listOfNotNull(kept) + got
+                    if (before != null) {
+                        val k = PlanPick.afterReplan(before, trips.map { PlanPick.way(it, Fmt.time(it.first.departure)) }, trips.firstOrNull()?.id)
+                        selected = k.id; pickNote = k.note
+                    }
+                }
                 // (A8.1, iOS 0.40) "Time to go", later by your own walking speed once learned (2 min spare)
                 nl.haltewekker.travel.TimeToGo.check(context, trips.firstOrNull(), now)
                 val leaveIn = got.firstOrNull()?.let { it.first.departure - now }
@@ -143,7 +160,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
     }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back. This stops the watching.", tint = DS.t.text) }
@@ -182,20 +200,20 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     .mapNotNull { id -> trips.firstOrNull { it.id == id } }
                 val big = ordered.firstOrNull { it.id == selected } ?: ordered.firstOrNull()
                 ordered.forEach { t ->
-                    TripRow(t, now, selected = selected == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
-                        selected = if (selected == t.id) null else t.id
+                    TripRow(t, now, selected = big?.id == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
+                        selected = t.id; pickNote = null          // (0.10.26) a tap picks it: Go below starts it
                     }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
                     if (big?.id == t.id) FromStopFold(t, trips.filter { it.id != t.id }, d.planId) { sw ->
                         trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id
                     }
-                    if (selected == t.id) Card {
+                    if (big?.id == t.id && selected == t.id) Card {
                         t.rides.forEach { LegRow(it) }
                         // (0.10.0, iOS 0.41) "Walk there": to the first stop with arrows, or in the maps app
                         t.first.from?.let { at -> WalkThere(WalkTarget(at, t.first.fromStop, t.first.platform, t.first.departure, walkWhat(t.first))) }
                         TripNotes(t, trips, now)
                         if (t.walkAfter > 0) Text("Walk ${t.walkAfter} min to ${d.name}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-                        if (canStart) BigButton("I'm on it: start the ride") { onStart(t, d.name) }
+                        if (canStart) nl.haltewekker.ui.QuietButton("I'm on it: start the ride") { onStart(t, d.name) }
                         else Text("A ride is running: end it first.", color = DS.t.secondary)
                         // A3: as a card a friend can take
                         nl.haltewekker.ui.friends.SendTripButton { nl.haltewekker.ui.friends.TripCards.card(t, d.name, d.point, d == profile.home) }
@@ -205,5 +223,52 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         }
         if (d == null && !searching) Text("Pick where to go.", color = DS.t.secondary)
         Spacer(Modifier.height(24.dp))
+    }
+    // (0.10.26, iOS 0.43.5) your pick, docked at the bottom above Go: which one Go starts, its lines, the change, Other times
+    val d2 = dest
+    val pick = trips.firstOrNull { it.id == selected } ?: trips.firstOrNull()
+    if (d2 != null && !searching && !(showNearby && canStart) && pick != null && canStart) {
+        PickPanel(pick, trips, pickNote, onPick = { selected = it; pickNote = null }) {
+            if (nl.haltewekker.ui.TripDockStore.dock(context, pick, d2.name, trips, d2)) onDocked() else onStart(pick, d2.name)
+        }
+    }
+    }
+}
+
+/** (0.10.26, iOS 0.43.5 `pickBar`) Your pick and its Other times (the same lines, later), and Go: it docks the trip. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PickPanel(t: DoorTrip, trips: List<DoorTrip>, note: String?, onPick: (String) -> Unit, onGo: () -> Unit) {
+    val w = PlanPick.way(t, Fmt.time(t.first.departure))
+    val times = trips.filter { PlanPick.sameWay(PlanPick.way(it, ""), w) }.sortedBy { it.first.departure }
+        .fold(mutableListOf<DoorTrip>()) { acc, x -> if (acc.none { kotlin.math.abs(it.first.departure - x.first.departure) < 60 }) acc.add(x); acc }.take(5)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(DS.t.surface)
+            .border(2.dp, DS.t.accent, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your pick", color = DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = DS.t.text, fontWeight = FontWeight.Bold)
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                t.rides.forEach { nl.haltewekker.ui.RidePill(it) }
+                Text("· ${Fmt.minutes(t.totalMinutes)}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.align(Alignment.CenterVertically))
+            }
+            nl.haltewekker.travel.HabitStore.tightWords(t)?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
+            note?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+            if (times.size > 1) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Other times", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    times.forEach { x ->
+                        val on = x.id == t.id
+                        Text(Fmt.time(x.first.departure), Modifier.heightIn(min = DS.hit).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(if (on) DS.t.accent else DS.t.surface3).clickable { onPick(x.id) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            color = if (on) androidx.compose.ui.graphics.Color.White else DS.t.text, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        BigButton(PlanPick.goTitle(Fmt.time(t.first.departure), t.last.toStop), onClick = onGo)
     }
 }

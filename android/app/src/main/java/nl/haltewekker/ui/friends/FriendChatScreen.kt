@@ -267,7 +267,12 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
                 Text(r.note, color = DS.t.secondary)
                 r.trip.rides.forEach { LegRow(it) }
                 Text("Leave ${TravelWords.clock(r.trip.start)} · there ${TravelWords.clock(r.trip.end)}", color = DS.t.text, fontWeight = FontWeight.SemiBold)
-                if (canStart) BigButton("I'm on it: start the ride") { onStart(r.trip, r.to) } else Text("A ride is running: end it first.", color = DS.t.secondary)
+                // (0.10.26, iOS 0.43.5) Go docks it at the bottom (Friends stays open), watched till you're on board
+                if (canStart && nl.haltewekker.travel.TripDock.canDock(r.trip.first.departure, System.currentTimeMillis() / 1000.0))
+                    BigButton(nl.haltewekker.travel.PlanPick.goTitle(TravelWords.clock(r.trip.first.departure), r.trip.last.toStop)) {
+                        nl.haltewekker.ui.TripDockStore.dock(context, r.trip, r.to)
+                    }
+                if (canStart) QuietButton("I'm on it: start the ride") { onStart(r.trip, r.to) } else Text("A ride is running: end it first.", color = DS.t.secondary)
             }
             is TakeResult.Later -> Card {
                 Header("Later", "to ${r.to}")
