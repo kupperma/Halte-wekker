@@ -227,6 +227,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     // still the same bus? (on board, every half minute)
     private var sameCheckAt = Date.distantPast
     private var offRoad = 0
+    private var offLooks: (tripId: String, looks: [OffRoute.Look])?     // (0.45.1) the same-bus looks' road distances
+    private var offRouteTold = false                                    // (0.45.1) "You've left bus 374's route": told on this leg
     private var checkingSame = false
     private var roadOf: (tripId: String, trip: LiveTrip, at: Date)?
     private var farLooks = 0                               // looks in a row far from where its own times put it
@@ -599,7 +601,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         vehicle = v
         vehicleStops = []; matchMeters = nil; pickedByHand = false; byTimetable = false; startDistance = nil
         handLock = nil; stillOnAsk = nil
-        roadOf = nil; offRoad = 0; farLooks = 0; sameCheckAt = Date().addingTimeInterval(45)
+        roadOf = nil; offRoad = 0; farLooks = 0; sameCheckAt = Date().addingTimeInterval(45); offLooks = nil; offRouteTold = false
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candTimedOut = nil; candGPS = GPSChoice()
         legClosest = nil; awayLooked = false
         transferAnchor = nil; changeSince = nil; finishedAt = nil; finishTask?.cancel(); finishTask = nil
@@ -990,7 +992,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         phase = .idle
         route = nil; legs = []; distance = nil; arrival = nil; next = nil; vehicle = nil; legArrival = nil; arrivedAt = nil
         upcoming = []; upcomingAt = nil; upcomingError = nil; upcomingKey = ""; upcomingBoard = []; upcomingAsOf = nil; vehicleStops = []; matchMeters = nil; speed = nil; currentSpeed = nil; startDistance = nil
-        roadOf = nil; offRoad = 0; farLooks = 0; boardAlternatives = []
+        roadOf = nil; offRoad = 0; farLooks = 0; boardAlternatives = []; offLooks = nil; offRouteTold = false
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candTimedOut = nil; candGPS = GPSChoice()
         legFrom = nil; legTo = nil; maxDistance = nil
         handLock = nil; stillOnAsk = nil; pickAgain = false; headsignOf = [:]
@@ -2860,6 +2862,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let here2 = lastFix ?? here
         var rows = RidePick.gather(here: GeoPoint(here2.coordinate), now: Date(), tracks: tracks, judged: judged,
                                    candidates: cands.map(\.vehicle.tripId), current: vehicle?.tripId, modes: modes)
+        // (0.45.1) and every line leaving the stops around you lately, so the one you're on is always there to pick
+        rows = RidePick.addStops(rows, await pickStopRides(near: here2), now: Date())
         // where each one goes (its trip, asked once a sheet)
         let ask = rows.map(\.tripId).filter { headsignOf[$0] == nil }
         let headJobs: [@Sendable () async -> String?] = ask.map { id in { @Sendable in await Transit.liveTrip(id)?.headsign } }
@@ -2869,6 +2873,30 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         for k in rows.indices { rows[k].headsign = headsignOf[rows[k].tripId] ?? "" }
         return rows
     }
+
+    /// (0.45.1) The departures of the stops within 500 m of you from 20 minutes ago (`RidePick.addStops`), for the
+    /// "I'm actually on…" sheet; asked once a minute at most within 150 m of where they were asked (the sheet looks
+    /// every 10 s).
+    private func pickStopRides(near loc: CLLocation) async -> [RidePick.StopRide] {
+        let now = Date()
+        if let k = pickStopsKept, now.timeIntervalSince(k.at) < 60, loc.distance(from: k.at2) < 150 { return k.rides }
+        let stops: [Transit.NearStop] = await Transit.$urgent.withValue(true) { await Transit.nearStops(loc.coordinate) }
+        let close: [Transit.NearStop] = Array(stops.filter { $0.meters <= RidePick.stopsNear }.prefix(6))
+        guard !close.isEmpty else { return [] }
+        let byId: [String: Transit.NearStop] = Dictionary(close.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let deps: [BoardDeparture] = await Transit.$urgent.withValue(true) {
+            await Transit.board(stopIds: close.map(\.id), from: now.addingTimeInterval(-RidePick.stopsBack), n: 40)
+        }
+        let rides: [RidePick.StopRide] = deps.compactMap { d in
+            guard let s = byId[d.stopId] else { return nil }
+            return RidePick.StopRide(tripId: d.tripId, line: d.line, isTrain: d.train, headsign: Fmt.place(d.headsign),
+                                     stop: Fmt.place(d.stopName.isEmpty ? s.name : d.stopName), time: d.time, metres: s.meters,
+                                     cancelled: d.cancelled)
+        }
+        pickStopsKept = (now, loc, rides)
+        return rides
+    }
+    private var pickStopsKept: (at: Date, at2: CLLocation, rides: [RidePick.StopRide])?
 
     /// A row picked in the sheet, looked at before the ride takes it.
     struct HandPick: Identifiable {
@@ -3895,6 +3923,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             await sameBusByJudging(v, trip: t.noCatchUp(asOf: road.at, isTrain: v.isTrain), leg: leg, last: last, limit: limit, now: now)
             return
         }
+        noteOffLook(v, metres: Self.metres(from: last.coordinate, to: t.path), now: now)
         if Self.metres(from: last.coordinate, to: t.path) < limit {
             offRoad = 0
             if !v.isTrain, !t.line.isEmpty, t.line != v.line {
@@ -3929,6 +3958,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if !found.others.isEmpty, vehicle == found.vehicle { beginChoosing([found.vehicle] + found.others) }
         } else {
             sameCheckAt = Date().addingTimeInterval(120)      // a detour, or no better one: look again in a while
+            await tellOffRoute(v)                             // (0.45.1) off its road a minute or more: say so, quietly
         }
     }
 
@@ -3954,7 +3984,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard vehicle == v, cands.isEmpty else { return }
         BatteryLog.shared.check()
         var judged = track.map { VehicleMatch.judgeAll(recentFixes, [$0], strictTimes: false) } ?? []
-        let away = VehicleMatch.offRoad(Self.metres(from: last.coordinate, to: t.path), isTrain: v.isTrain)
+        let roadMetres: Double = Self.metres(from: last.coordinate, to: t.path)
+        let away = VehicleMatch.offRoad(roadMetres, isTrain: v.isTrain)
+        noteOffLook(v, metres: roadMetres, now: now)
         var verdict = VehicleMatch.verdict(judged.first?.result, offRoad: away)
         var mine = judged.first
         var byGPS = VehicleMatch.gpsKeeps(mine?.evidence, isTrain: v.isTrain)
@@ -4044,7 +4076,45 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             beginChoosing([v, found.vehicle] + found.others)
         } else {
             sameCheckAt = Date().addingTimeInterval(120)      // a detour, or no better one: look again in a while
+            await tellOffRoute(v)                             // (0.45.1) off its road a minute or more: say so, quietly
         }
+    }
+
+    /// (0.45.1) One same-bus look's distance from the road of the one it follows (`OffRoute`): the last 10 minutes.
+    private func noteOffLook(_ v: Vehicle, metres: Double, now: Date) {
+        var list: [OffRoute.Look] = offLooks?.tripId == v.tripId ? (offLooks?.looks ?? []) : []
+        list.append(OffRoute.Look(at: now, heldMetres: metres.isFinite ? metres : nil))
+        list.removeAll { now.timeIntervalSince($0.at) > 600 }
+        offLooks = (v.tripId, list)
+    }
+
+    /// (0.45.1) Off the road of the one it follows for a minute or more and no other one fits (`OffRoute.due`): once a
+    /// leg, quietly (no sound), on the ride screen's card and as a notification, with the way on from where you are to
+    /// where you're going. Nothing else changes: the trip, the alarm and the GPS go on as they were.
+    private func tellOffRoute(_ v: Vehicle) async {
+        guard !demo, let ol = offLooks, ol.tripId == v.tripId, vehicle == v, phase == .sleeping || phase == .awake else { return }
+        guard OffRoute.due(ol.looks, isTrain: v.isTrain, otherFits: !cands.isEmpty, byHand: pickedByHand || handLock != nil,
+                           told: offRouteTold) else { return }
+        offRouteTold = true
+        guard let here = samples.last, let final = legs.last?.to else { return }
+        let ways: [DoorTrip] = await Transit.$urgent.withValue(true) { await Transit.tripsFrom(here.coordinate, to: final, count: 3, keep: 3) }
+        guard vehicle == v, phase == .sleeping || phase == .awake else { return }
+        let r: Ride? = ways.first?.rides.first
+        let body: String = OffRoute.body(to: final.short, line: r?.line, isTrain: r?.isTrain ?? false, from: r.map { Fmt.place($0.fromStop) },
+                                         at: r.map { Fmt.hhmm($0.departure) })
+        let title: String = OffRoute.title(line: v.line, isTrain: v.isTrain)
+        wrongBus = WrongBus.Alert(title: title, body: body, tripId: v.tripId)
+        let m: Double = ol.looks.last?.heldMetres ?? 0
+        rideLog(OffRoute.logLine(label: Self.logLabel(v), metres: m, seconds: OffRoute.offSeconds(ol.looks, isTrain: v.isTrain), body: body))
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = body
+        c.sound = nil                                       // quiet: a word, not an alarm
+        c.interruptionLevel = .active
+        c.userInfo = ["kind": "info"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "offroute-\(Int((tripStart ?? Date()).timeIntervalSince1970))-\(index)",
+                                                                     content: c, trigger: nil)) { _ in }
+        pushActivity(force: true)
     }
 
     /// Start choosing between buses that fit about as well. Nothing changes on screen but "checking"; the one it shows

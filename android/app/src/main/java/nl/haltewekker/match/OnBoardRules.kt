@@ -42,6 +42,24 @@ object OnBoardRules {
         return ranked
     }
 
+    /** (0.12.1, iOS 0.45.1) s: another one this close to the best (s off its times) can't be told from it. */
+    const val RIVAL_GAP = 30.0
+    const val RIVAL_MAX = 2
+
+    data class Passed(val id: String, val line: String, val cost: Double, val timetableOnly: Boolean)
+
+    /**
+     * (0.12.1, iOS 0.45.1 `OnBoardRules.rivals`) Of the others that passed, those within `RIVAL_GAP` of the best, cheapest
+     * first, `RIVAL_MAX` at most; a timetable-only one only when the best is too. 1 December, Breda: "374 gps 8 s | 5 gps
+     * 17 s | 2 gps 22 s | 375 live 29 s → best 374" while you were on the 5: the ride chooses between them now.
+     */
+    fun rivals(passed: List<Passed>, best: String): List<String> {
+        val b = passed.firstOrNull { it.id == best } ?: return emptyList()
+        if (!b.cost.isFinite()) return emptyList()
+        return passed.filter { p -> p.id != best && p.cost.isFinite() && p.cost - b.cost <= RIVAL_GAP && (b.timetableOnly || !p.timetableOnly) }
+            .sortedWith(compareBy<Passed> { it.cost }.thenBy { it.id }).take(RIVAL_MAX).map { it.id }
+    }
+
     fun mayAutoStart(tripId: String, idle: Boolean, running: String?, blocked: Set<String>): Boolean =
         idle && running != tripId && tripId !in blocked
 

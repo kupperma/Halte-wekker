@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.match.Fix
 import nl.haltewekker.ride.BoardStart
@@ -80,12 +81,15 @@ class BoardStartTest {
         }
     }
 
+    @Test fun gpsSure() = assertEquals(v["gpsSure"]!!.jsonPrimitive.double, WaitStart.GPS_SURE, 0.0)
+
     @Test fun needed() {
         val rules = WaitStart.Rules(oneLook = 100.0, close = 30.0)
         for (e in v["needed"]!!.jsonArray) {
             val c = e.jsonObject
             val k = WaitStart.Candidate("a", "305·0001", "305", c.d("cost"), planned = c["planned"]!!.jsonPrimitive.boolean,
-                plannedLine = c["plannedLine"]!!.jsonPrimitive.boolean, byRoute = c["byRoute"]!!.jsonPrimitive.boolean)
+                plannedLine = c["plannedLine"]!!.jsonPrimitive.boolean, byRoute = c["byRoute"]!!.jsonPrimitive.boolean,
+                gpsAge = c["gpsAge"]?.jsonPrimitive?.doubleOrNull)
             assertEquals(c.name(), c["expect"]!!.jsonPrimitive.int, WaitStart.needed(k, rules))
         }
     }

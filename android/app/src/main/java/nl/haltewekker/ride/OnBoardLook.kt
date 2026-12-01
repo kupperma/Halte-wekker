@@ -116,9 +116,12 @@ class OnBoardLook {
         val t = tracks.first { it.tripId == best }
         val j = judged.firstOrNull { it.id == best }
         val bestCost = ranked.firstOrNull { it.id == best }?.cost
-        val others = if (byGps != null || bestCost == null) emptyList() else ranked
-            .filter { it.id != best && it.cost - bestCost <= CLOSE }
-            .take(2).mapNotNull { rk -> tracks.firstOrNull { it.tripId == rk.id }?.let { RideChoice.Cand(it.tripId, it.line, it.isTrain) } }
+        // (0.12.1, iOS 0.45.1) by its own GPS too: the ones it can't tell from it (`OnBoardRules.rivals`: 1 December, the
+        // 374 by GPS 8 s off its times, the 5 17 s, the 2 22 s) stay in the running
+        val otherIds: List<String> = if (bestCost == null) emptyList() else if (byGps != null) OnBoardRules.rivals(ranked.mapNotNull { rk ->
+            judged.firstOrNull { it.id == rk.id }?.let { OnBoardRules.Passed(rk.id, it.line, rk.cost, OnBoardRules.timetableOnly(it)) }
+        }, best) else ranked.filter { it.id != best && it.cost - bestCost <= CLOSE }.take(2).map { it.id }
+        val others = otherIds.mapNotNull { id -> tracks.firstOrNull { it.tripId == id }?.let { RideChoice.Cand(it.tripId, it.line, it.isTrain) } }
         return Found(t.tripId, t.line, t.isTrain, j?.evidence?.gps == true, others, t.realTime || j?.evidence?.gps == true)
     }
 

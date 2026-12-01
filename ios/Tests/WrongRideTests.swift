@@ -57,4 +57,27 @@ final class WrongRideTests: XCTestCase {
         // while the planned one was still on its road (the shared track out of the station) it held
         XCTAssertGreaterThan(try XCTUnwrap(switchedAt), 85)
     }
+    // MARK: (0.45.1) off its route, nothing else fitting: a quiet word
+
+    func test_offRoute() throws {
+        let o: [String: Any] = try XCTUnwrap(v["offRoute"] as? [String: Any])
+        XCTAssertEqual(num(o, "offFor"), OffRoute.offFor)
+        let cases: [[String: Any]] = try XCTUnwrap(o["cases"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(cases.count, 10)
+        for c in cases {
+            let looks: [OffRoute.Look] = try XCTUnwrap(c["looks"] as? [[String: Any]]).map { l in
+                OffRoute.Look(at: t0.addingTimeInterval(num(l, "at") ?? 0), heldMetres: num(l, "heldMetres"), tripMetres: num(l, "tripMetres"))
+            }
+            let due: Bool = OffRoute.due(looks, isTrain: c["train"] as? Bool ?? false, otherFits: c["otherFits"] as? Bool ?? false,
+                                         byHand: c["byHand"] as? Bool ?? false, told: c["told"] as? Bool ?? false)
+            XCTAssertEqual(due, c["expect"] as? Bool, c["name"] as? String ?? "")
+        }
+        for c in try XCTUnwrap(o["words"] as? [[String: Any]]) {
+            XCTAssertEqual(OffRoute.title(line: c["line"] as? String ?? "", isTrain: c["train"] as? Bool ?? false), c["expect"] as? String)
+        }
+        for c in try XCTUnwrap(o["body"] as? [[String: Any]]) {
+            XCTAssertEqual(OffRoute.body(to: c["to"] as? String ?? "", line: c["line"] as? String, isTrain: c["train"] as? Bool ?? false,
+                                         from: c["from"] as? String, at: c["at"] as? String), c["expect"] as? String)
+        }
+    }
 }

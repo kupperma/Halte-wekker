@@ -152,7 +152,7 @@ enum HomeActions {
               OnBoardRules.mayAutoStart(ob.vehicle.tripId, idle: trip.phase == .idle, running: trip.vehicle?.tripId, blocked: autoStartedOn),
               let t = onBoardTrip(live: live), let r = RoutePlan.from(t) else { return }
         autoStartedOn.insert(ob.vehicle.tripId)
-        trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], how: "Home on board, by itself")
+        trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId), how: "Home on board, by itself")
     }
 
     /// What the outfit screen plans for (as `HomeView.updateOutfit`).
@@ -218,7 +218,8 @@ enum HomeActions {
     static func startOnThisOne(_ t: DoorTrip, live: LiveStore, trip: TripManager) {
         guard trip.phase == .idle, let r = RoutePlan.from(t) else { return }
         if let ob = live.onBoard, t.first.tripId == ob.vehicle.tripId {
-            trip.start(r, vehicle: ob.vehicle, alternatives: [t], how: "Home map hand")
+            // (0.45.1) ones it can't tell from it (the 5 and the 374 out of Breda station): it chooses between them
+            trip.start(r, vehicle: ob.vehicle, alternatives: [t], couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId), how: "Home map hand")
         } else if live.onBoard != nil {
             let f = t.first
             trip.start(r, vehicle: Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain), alternatives: [t], picked: true,

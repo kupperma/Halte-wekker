@@ -317,8 +317,9 @@ object Notifications {
     }
 
     /** (A7) A time-sensitive note of the ride ("You’re on the 154…", "That’s the 154 — not yours"), timed out by its kind. */
-    fun rideNote(context: Context, tag: String, title: String, text: String) {
+    fun rideNote(context: Context, tag: String, title: String, text: String, silent: Boolean = false) {
         val b = NotificationCompat.Builder(context, NEWS)
+            .setSilent(silent)
             .setSmallIcon(R.drawable.ic_stat_ride)
             .setContentTitle(title)
             .setContentText(text)

@@ -1114,6 +1114,43 @@
    "plannedLine": true,
    "cost": 0,
    "expect": 1
+  },
+  {
+   "name": "another line by its own GPS 20 s old: two looks",
+   "planned": false,
+   "plannedLine": false,
+   "cost": 10,
+   "gpsAge": 20,
+   "expect": 2,
+   "byRoute": false
+  },
+  {
+   "name": "1 December, Breda: the 374 by its own GPS 79 s old, not the planned line: three looks, as by its times",
+   "planned": false,
+   "plannedLine": false,
+   "cost": 10,
+   "gpsAge": 79,
+   "expect": 3,
+   "byRoute": false
+  },
+  {
+   "name": "the planned line by GPS 50 s old: two looks, as by its times",
+   "planned": false,
+   "plannedLine": true,
+   "cost": 10,
+   "gpsAge": 50,
+   "expect": 2,
+   "byRoute": false
+  },
+  {
+   "name": "the planned ride by GPS 30 s old, close: one look",
+   "planned": true,
+   "plannedLine": true,
+   "cost": 10,
+   "gpsAge": 30,
+   "expect": 1,
+   "byRoute": false
   }
- ]
+ ],
+ "gpsSure": 45
 }
