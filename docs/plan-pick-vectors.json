@@ -76,7 +76,7 @@
     {"name": "the screenshot: Veghel, Den Bosch, Breda, Nassausingel on a 393 x 852 map, panel 170 at the top, cards 430 at the bottom",
      "points": [[51.6160, 5.5440], [51.6900, 5.2930], [51.5950, 4.7800], [51.5860, 4.7930]],
      "width": 393, "height": 852, "top": 170, "bottom": 430, "side": 24,
-     "maxLatDelta": 1.35},
+     "maxLatDelta": 1.5},
     {"name": "a short city trip stays a city",
      "points": [[51.5890, 4.7770], [51.5860, 4.7930]],
      "width": 393, "height": 852, "top": 170, "bottom": 430, "side": 24,

@@ -879,7 +879,7 @@ struct RideBarNew: View {
                                            byLocation: trip.handLock != nil, asked: trip.stillOnAsk != nil)
         let wake: String = RideBar.wakeText(w, ringAtStop: trip.ringAtStop)
         let title: String = RideBar.title(vehicle: v?.title, to: to)
-        let detail: String = RideBar.detail(next: nextName, yours: yours, countdown: c)
+        let detail: String = RideBar.detail(next: nextName, yours: yours, countdown: c, arrive: eta.map { Fmt.hhmm($0) })
         let spoken: String = RideBar.spoken(title: title, next: nextName, yours: yours, countdown: c, wake: wake)
         return Button(action: open) {
             content(v: v, title: title, detail: detail, wake: wake, w: w)

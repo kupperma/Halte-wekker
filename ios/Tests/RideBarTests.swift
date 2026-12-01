@@ -18,8 +18,11 @@ final class RideBarTests: XCTestCase {
         XCTAssertEqual(RideBar.title(vehicle: nil, to: "Uden"), "To Uden")
         XCTAssertEqual(RideBar.title(vehicle: nil, to: ""), "Your trip")
         let c = RideAhead.Countdown(value: "12", unit: "min", spoken: "12 minutes")
-        XCTAssertEqual(RideBar.detail(next: "Veghel, Busstation", yours: false, countdown: c), "Next: Veghel, Busstation · 12 min")
-        XCTAssertEqual(RideBar.detail(next: "Uden", yours: true, countdown: c), "12 min")
+        XCTAssertEqual(RideBar.detail(next: "Veghel, Busstation", yours: false, countdown: c), "Next stop Veghel, Busstation · 12 min to your stop")
+        XCTAssertEqual(RideBar.detail(next: "Uden", yours: true, countdown: c), "12 min to your stop")
+        // (0.43.5) the screenshot's "Next: Afrit A50 · 26 min": the minutes are to your stop, said so
+        XCTAssertEqual(RideBar.detail(next: "Afrit A50", yours: false, countdown: RideAhead.countdown(eta: Date(timeIntervalSince1970: 1560), metres: nil, now: Date(timeIntervalSince1970: 0)), arrive: "07:54"),
+                       "Next stop Afrit A50 · arrive 07:54 (26 min)")
         XCTAssertEqual(RideBar.detail(next: nil, yours: false, countdown: nil), "")
         XCTAssertEqual(RideBar.spoken(title: "Bus 305 to Uden", next: "Zeeland", yours: false, countdown: c, wake: "Wakes you before your stop"),
                        "Bus 305 to Uden, 12 minutes to go, next stop Zeeland, Wakes you before your stop")

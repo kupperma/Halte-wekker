@@ -214,6 +214,8 @@ struct NewHome: View {
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var near: NearMe
     @EnvironmentObject var goStore: GoStore
+    /// (0.43.5) The dock or the ride bar, drawn above the tab bar in Next trip first (`HomeDock`).
+    @Environment(\.homeDock) private var homeDock
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
     @ObservedObject private var outfit = OutfitStore.shared
@@ -1110,7 +1112,7 @@ struct NewHome: View {
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
                              otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
             })
         }
         guard let d = HomeActions.due(trip: trip, planner: planner, now: Date()) else {
@@ -1118,7 +1120,7 @@ struct NewHome: View {
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
                              otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
             })
         }
         return AnyView(NudgeCard(leave: d.leave, ride: d.trip.first, sub: d.sub) {
@@ -1150,18 +1152,18 @@ struct NewHome: View {
                     TimelineView(.periodic(from: .now, by: 15)) { tl in
                         NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero, otherTimes: heroOtherTimes,
                                      plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
                     }
                 }
             }
             .padding(.horizontal, DS.edge).padding(.top, 6).padding(.bottom, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // (not while a trip runs: at a change the bar to your trip takes its place)
-            if trip.phase == .idle {
-                NextTripBar(weekOpen: weekOpen, friendsWaiting: friends.badge, friends: { openFriends() },
-                            week: { withAnimation(DS.quick) { weekOpen.toggle() } },
-                            settings: { weekOpen = false; sheet = .settings })
-            }
+            // (0.43.5) the trip dock or the ride made smaller, above the tab bar; the tab bar stays during a ride too
+            // ("I can't go to settings or friends from here"; at a change the change bar sits below, as before)
+            if let d = homeDock { d.view.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            NextTripBar(weekOpen: weekOpen, friendsWaiting: friends.badge, friends: { openFriends() },
+                        week: { withAnimation(DS.quick) { weekOpen.toggle() } },
+                        settings: { weekOpen = false; sheet = .settings })
         }
     }
 
@@ -1237,6 +1239,17 @@ struct NewHome: View {
     }
 
     static let onTheMoveNote = "You’re on the move: finding the bus or train you’re on."
+
+    /// (0.43.5) "Keep looking with the screen off" on the card while you're on the move and nothing is found: the
+    /// watching, docked at the bottom, going on in the background with its "Looking" Live Activity.
+    private var lookOffAction: (() -> Void)? {
+        guard live.onTheMove, trip.phase == .idle, goStore.lookingOff == nil else { return nil }
+        return {
+            if !goStore.isOpen { HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true) }
+            else { goStore.dock() }
+            goStore.keepLookingOff()
+        }
+    }
 
     /// Moving like a bus or train and not at its first stop (0.26.2): no "time to leave" for this trip
     /// (`OnBoardRules.leaveCardHidden`).
@@ -1325,9 +1338,10 @@ struct NewHome: View {
         } else if resumeOffer(Date()) != nil {
             trip.resumeTrip()
         } else if let d = dueHere(Date()) {
-            HomeActions.openPlanGo(school: d.school, trip: trip, planner: planner, goStore: goStore, near: near)
+            // (0.43.5) the next trip docks at the bottom, watched till you're on board
+            HomeActions.openPlanGo(school: d.school, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
         } else {
-            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
+            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true)
         }
     }
 
@@ -1340,7 +1354,7 @@ struct NewHome: View {
             withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: near.position, seed: live.next, chosen: mine, docked: true) }
             return
         }
-        HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
+        HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true)
         let stopId: String = t.first.fromId
         let walk: Int = t.first.walkBefore
         let g: GoStore = goStore
@@ -1530,7 +1544,8 @@ struct NewHome: View {
         let h: Double = Double(mapSize.height > 1 ? mapSize.height : 844)
         let top: Double = plan.chromeTop > 1 ? Double(plan.chromeTop) : h * 0.2
         let bottom: Double = plan.chromeBottom > 1 && Double(plan.chromeBottom) < h ? h - Double(plan.chromeBottom) : h * 0.45
-        guard let r = PlanMapFit.fit(pts, width: w, height: h, top: top, bottom: bottom) else { return }
+        // (a little room inside the panels too: MapKit fits a region to the safe area, not the whole screen)
+        guard let r = PlanMapFit.fit(pts, width: w, height: h, top: top + 28, bottom: bottom + 28) else { return }
         setFollowing(false)
         let center = CLLocationCoordinate2D(latitude: r.lat, longitude: r.lon)
         let span = MKCoordinateSpan(latitudeDelta: r.latDelta, longitudeDelta: r.lonDelta)

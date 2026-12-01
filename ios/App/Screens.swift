@@ -50,11 +50,17 @@ struct RootView: View {
     @State private var rideSmall = false
 
     /// On a ride: the ride screen, or (new look, made smaller) the home with the ride bar to come back.
+    /// (0.43.5) Next trip first has a tab bar (Friends, Your week, Settings) at the bottom: the dock and the ride bar go
+    /// above it (the home draws them, `HomeDock`), so it stays in reach during a ride.
+    private var tabbedHome: Bool { HomeStyle.of(homeStyle) == .nextTrip }
+
     @ViewBuilder private var rideScreen: some View {
         if newLook && rideSmall {
+            let bar = RideBarNew { withAnimation(.easeInOut(duration: 0.3)) { rideSmall = false } }
             NewHome()
+                .environment(\.homeDock, tabbedHome ? HomeDock(view: AnyView(bar)) : nil)
                 .safeAreaInset(edge: .bottom) {
-                    RideBarNew { withAnimation(.easeInOut(duration: 0.3)) { rideSmall = false } }
+                    if !tabbedHome { bar }
                 }
                 .transition(.opacity)
         } else if newLook {
@@ -80,7 +86,10 @@ struct RootView: View {
             switch trip.phase {
             case .idle where firstRun: DS.page.ignoresSafeArea()
             case .idle where goFull: Group { if newLook { GoViewNew() } else { GoView() } }.transition(.opacity)
-            case .idle: if newLook { NewHome() } else { HomeView() }
+            case .idle:
+                if newLook {
+                    NewHome().environment(\.homeDock, dockShown && tabbedHome ? HomeDock(view: AnyView(TripDockBar())) : nil)
+                } else { HomeView() }
             case .alarm: if newLook { AlarmViewNew() } else { AlarmView() }
             case .transfer where browsing:
                 Group { if newLook { NewHome() } else { HomeView() } }
@@ -104,7 +113,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: go.isOpen)
         // (0.43.5) the trip you picked, docked at the bottom over the home until you're on board (then the ride)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if dockShown { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if dockShown && !tabbedHome { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .animation(DS.move, value: dockShown)
         .animation(.easeInOut(duration: 0.35), value: go.docked)

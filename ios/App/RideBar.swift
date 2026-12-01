@@ -30,11 +30,16 @@ enum RideBar {
         return to.isEmpty ? v : "\(v) to \(to)"
     }
 
-    /// "Next: Veghel, Busstation · 12 min": the next stop (not when it's yours) and the countdown.
-    static func detail(next: String?, yours: Bool, countdown: RideAhead.Countdown?) -> String {
+    /// "Next stop Veghel, Busstation · arrive 07:54 (12 min)": the next stop (not when it's yours), and when you reach
+    /// your stop. (0.43.5) It said "Next: Afrit A50 · 26 min", which reads as 26 minutes to Afrit A50; the minutes are to
+    /// your stop. Without the time: "12 min to your stop"; by distance: "1.4 km to your stop".
+    static func detail(next: String?, yours: Bool, countdown: RideAhead.Countdown?, arrive: String? = nil) -> String {
         var parts: [String] = []
-        if let n = next, !n.isEmpty, !yours { parts.append("Next: \(n)") }
-        if let c = countdown { parts.append("\(c.value) \(c.unit)") }
+        if let n = next, !n.isEmpty, !yours { parts.append("Next stop \(n)") }
+        if let c = countdown {
+            if c.unit == "min", let a = arrive { parts.append("arrive \(a) (\(c.value) min)") }
+            else { parts.append("\(c.value) \(c.unit) to your stop") }
+        }
         return parts.joined(separator: " · ")
     }
 

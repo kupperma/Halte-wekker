@@ -137,6 +137,19 @@ object WaitStore {
     /** Fastest trip opened: it may watch again. */
     fun opened() { stoppedFor = null }
 
+    // (0.10.26, iOS 0.43.5) the bus standing at the stop with you (`StandingWith`): asked Yes / No
+    internal val _standing = MutableStateFlow<nl.haltewekker.data.DoorTrip?>(null)
+    val standing: StateFlow<nl.haltewekker.data.DoorTrip?> = _standing
+    @Volatile var declined: Set<String> = emptySet(); private set
+    /** No: not that one (not asked again while it watches). */
+    fun standingNo() { _standing.value?.let { declined = declined + it.first.tripId }; _standing.value = null }
+
+    // (0.10.26) "Keep looking with the screen off": since when (null: not); the watching's notification keeps it going
+    private val _lookingOff = MutableStateFlow<Double?>(null)
+    val lookingOff: StateFlow<Double?> = _lookingOff
+    fun keepLookingOff() { if (_watching.value || _request.value != null) _lookingOff.value = nl.haltewekker.core.Iso.now() }
+    fun stopLookingOff() { _lookingOff.value = null }
+
     /** Fastest trip has `r` on screen: watch it (the service starts once; later calls only change what it watches). */
     fun watch(context: Context, r: WaitWatch.Request) {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
@@ -162,5 +175,6 @@ object WaitStore {
     internal fun ended(stopped: String? = null) {
         if (stopped != null) stoppedFor = stopped
         _request.value = null; _watching.value = false; _atVehicleSpeed.value = false
+        _standing.value = null; declined = emptySet(); _lookingOff.value = null
     }
 }

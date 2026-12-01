@@ -74,7 +74,7 @@ enum PlanPick {
 enum PlanMapFit {
     /// `size`: the map's width and height (points); `top`, `bottom`: what covers it there; `side`: room left and right.
     static func fit(_ points: [GeoPoint], width: Double, height: Double, top: Double, bottom: Double, side: Double = 24,
-                    pad: Double = 1.12, minMetres: Double = 900) -> MapFrame.Region? {
+                    pad: Double = 1.25, minMetres: Double = 900) -> MapFrame.Region? {
         let pts: [GeoPoint] = points.filter(MapFrame.valid)
         guard let first = pts.first, width > 1, height > 1 else { return nil }
         var minLat: Double = first.lat, maxLat: Double = first.lat, minLon: Double = first.lon, maxLon: Double = first.lon

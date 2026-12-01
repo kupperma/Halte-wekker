@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// (0.43.5) A bar the root hands the home to draw at its bottom, above its own tab bar (Friends, Your week,
+/// Settings) in the Next trip first look: the trip dock, or the ride made smaller. Nil: the root insets it itself.
+struct HomeDock {
+    let view: AnyView
+}
+
+private struct HomeDockKey: EnvironmentKey {
+    static let defaultValue: HomeDock? = nil
+}
+
+extension EnvironmentValues {
+    var homeDock: HomeDock? {
+        get { self[HomeDockKey.self] }
+        set { self[HomeDockKey.self] = newValue }
+    }
+}
+
 /// (0.43.5) The trip dock: the trip you picked, in one bar at the bottom of the home and of Friends, like a music app's
 /// mini player. Fastest trip made small: its watching runs on behind it (`GoStore`), the ride screen takes over by
 /// itself once you're on board, "I'm on it" starts it by hand, a tap (or a swipe up) opens the whole trip, × lets it go.
@@ -35,6 +52,7 @@ struct TripDockBar: View {
     @ViewBuilder private func bar(now: Date) -> some View {
         let t: DoorTrip? = go.best
         let s: TripDock.State = state(t, now: now)
+        VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 10) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -70,12 +88,49 @@ struct TripDockBar: View {
             .buttonStyle(DSPressStyle())
             .accessibilityLabel("Clear this trip. This stops the watching.")
         }
+        extra(s)
+        }
         .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 8)
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
         .overlay(alignment: .top) {
             Capsule().fill(DS.secondary.opacity(0.4)).frame(width: 36, height: 4).padding(.top, 4).accessibilityHidden(true)
         }
         .dsFloat()
+    }
+
+    /// (0.43.5) Under the bar: "Looks like you're on the 305 (leaves 07:34) · Yes / No" (`StandingWith`), else the
+    /// background look ("Keep looking with the screen off", or "Looking in the background · Stop").
+    @ViewBuilder private func extra(_ s: TripDock.State) -> some View {
+        if let st = go.standing {
+            let f: Ride = st.first
+            HStack(spacing: 8) {
+                Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
+                    .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                pill("Yes", hint: "Starts the ride on it now") { go.standingYes() }
+                Button("No") { go.standingNo() }
+                    .font(DS.subStrong).foregroundStyle(DS.accentText).frame(minWidth: DS.hit, minHeight: DS.hit)
+            }
+            .padding(.trailing, 10)
+        } else if go.lookingOff != nil {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.iphone").foregroundStyle(DS.accentText)
+                Text(BackgroundLook.lookingTitle).font(DS.footnoteStrong).foregroundStyle(DS.text)
+                Spacer(minLength: 4)
+                Button("Stop") { go.stopLookingOff() }
+                    .font(DS.subStrong).foregroundStyle(DS.accentText).frame(minWidth: DS.hit, minHeight: DS.hit)
+                    .accessibilityHint("Stops looking with the screen off")
+            }
+            .padding(.trailing, 10)
+        } else if s == .watching || s == .boarding,
+                  BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
+            Button { go.keepLookingOff() } label: {
+                Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(DS.accentText)
+                    .frame(minHeight: DS.hit).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Lock your phone: it keeps looking and starts the ride by itself")
+        }
     }
 
     private func statusText(_ s: TripDock.State, _ t: DoorTrip, now: Date) -> String {
