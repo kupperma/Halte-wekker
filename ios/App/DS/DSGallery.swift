@@ -28,18 +28,26 @@ struct DSGallery: View {
         .background(DS.page.ignoresSafeArea())
     }
 
+    private func sample(_ k: DS.ButtonKind) -> String {
+        switch k {
+        case .danger: return "Stop the alarm"
+        case .text: return "Show the whole trip"
+        case .secondary: return "Other times"
+        default: return "Take this trip"
+        }
+    }
+
     private func label(_ t: String) -> some View { Text(t.uppercased()).font(DS.caption).foregroundStyle(DS.secondary) }
 
     @ViewBuilder private var buttons: some View {
         ForEach(DS.ButtonKind.allCases.filter { $0 != .round }, id: \.self) { k in
             label(k.rawValue)
             ForEach(DS.ButtonState.allCases, id: \.self) { st in
-                DS.Button(title: k == .danger ? "Stop the alarm" : k == .text ? "Show the whole trip" : k == .secondary ? "Other times" : "Take this trip",
-                          kind: k, icon: k == .primary ? "bell" : nil, state: st) {}
+                DS.Button(title: sample(k), kind: k, icon: k == .primary ? "bell" : nil, state: st) {}
             }
         }
         label("small 44 · round · hold")
-        HStack(spacing: DS.s8) {
+        DSFlow(spacing: DS.s8, lineSpacing: DS.s8) {
             DS.Button(title: "I’m on it", size: .small, full: false) {}
             DS.Button(title: "Leave in 10", kind: .secondary, size: .small, full: false) {}
             DS.Button(title: "Edit", kind: .text, size: .small) {}
@@ -49,7 +57,7 @@ struct DSGallery: View {
         DS.Button(title: "Stop the alarm", kind: .danger, hold: 1) {}
         label("old names, now these")
         DSPrimaryButton(title: "DSPrimaryButton", icon: "bell") {}
-        HStack { DSQuietButton(title: "DSQuietButton") {}; DSRoundButton(icon: "xmark", label: "Close") {} }
+        DSFlow(spacing: DS.s8, lineSpacing: DS.s8) { DSQuietButton(title: "DSQuietButton") {}; DSRoundButton(icon: "xmark", label: "Close") {} }
         label("segmented and section")
         DS.Segmented(options: ["Leave now", "Leave at", "Arrive by", "By train"], selected: $seg)
         DS.Segmented(options: ["Times", "Map"], selected: $seg2)
@@ -71,18 +79,18 @@ struct DSGallery: View {
             }
         }
         label("widget: tinted · clear")
-        HStack(spacing: 6) {
+        DSFlow(spacing: 6, lineSpacing: 6) {
             DS.LineChip(line: "306", mode: .bus, widget: .tinted)
             DS.LineChip(line: "IC", mode: .intercity, widget: .tinted)
             DS.LineChip(line: "306", mode: .bus, widget: .clear).padding(4).background(Color.gray, in: RoundedRectangle(cornerRadius: 8))
         }
         label("tags")
-        HStack(spacing: 6) {
+        DSFlow(spacing: 6, lineSpacing: 6) {
             DS.Tag(text: "Fastest", kind: .fastest); DS.Tag(text: "Surest", kind: .surest); DS.Tag(text: "Often full", kind: .full)
             DS.Tag(text: "Tight change", kind: .tight); DS.Tag(text: "Cancelled", kind: .cancelled)
         }
         label("DSLinePill (old name)")
-        HStack { DSLinePill(line: "306", train: false); DSLinePill(line: "IC", train: true); DSLinePill(line: "SPR", train: true) }
+        DSFlow(spacing: 6, lineSpacing: 6) { DSLinePill(line: "306", train: false); DSLinePill(line: "IC", train: true); DSLinePill(line: "SPR", train: true) }
     }
 
     @ViewBuilder private var cards: some View {
@@ -107,7 +115,7 @@ struct DSGallery: View {
             DS.StopRow(name: "Veghel, Oprit N265", walk: "17 min walk", lines: [.ride("305", .bus), .ride("306", .bus)], leave: "07:01")
         }
         label("map cards")
-        HStack(alignment: .top, spacing: DS.s8) {
+        DSFlow(spacing: DS.s8, lineSpacing: DS.s8) {
             DS.MapCard(kind: .stop, lines: [.ride("306", .bus), .ride("305", .bus)], main: "leave 07:12 · 5 min walk", sub: "there 08:58")
             DS.MapCard(kind: .vehicle, lines: [.ride("306", .bus)], title: "to Eindhoven", main: "live · 2 min late · Bolkenplein", sub: "07:14")
         }
@@ -147,7 +155,7 @@ struct DSGallery: View {
 
     private func dockMain(_ title: String, _ lines: [DSWords.Leg], _ status: String, warn: Bool = false, fill: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+            DSFlow(spacing: 6, lineSpacing: 3) {
                 Text(title).font(DS.bodyStrong).monospacedDigit().foregroundStyle(fill ? DS.onAccent : DS.text).lineLimit(1)
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in DS.LineChip(line: l.line, mode: l.mode, size: .s) }
             }
@@ -159,7 +167,12 @@ struct DSGallery: View {
         .accessibilityLabel(DSWords.dock(title: title, status: status))
     }
 
-    @ViewBuilder private var dock: some View {
+    /// The docks as the real one draws them: words capped at xxLarge (`TripDockBar`).
+    private var dock: some View {
+        VStack(alignment: .leading, spacing: DS.s16) { docks }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    @ViewBuilder private var docks: some View {
         let both: [DSWords.Leg] = [.ride("306", .bus), .ride("IC", .intercity)]
         label("picked")
         DS.Dock(onClear: {}) { dockMain("07:12 → 08:58", both, "Leave at 07:12 · tomorrow") } control: { EmptyView() } extra: { EmptyView() }

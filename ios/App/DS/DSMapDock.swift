@@ -16,6 +16,15 @@ extension DS {
         var sub: String? = nil
         var action: () -> Void = {}
 
+        private var words: String {
+            var parts: [String] = []
+            if !lines.isEmpty { parts.append(DSWords.list(lines.map { DSWords.chip(line: $0.line, mode: $0.mode) })) }
+            if let title { parts.append(title) }
+            parts.append(main)
+            if let sub { parts.append(sub) }
+            return parts.joined(separator: ", ")
+        }
+
         var body: some View {
             SwiftUI.Button(action: action) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -34,8 +43,7 @@ extension DS {
             }
             .buttonStyle(DSPressStyle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(([lines.isEmpty ? nil : DSWords.list(lines.map { DSWords.chip(line: $0.line, mode: $0.mode) }), title, main, sub]
-                                    .compactMap { $0 }).joined(separator: ", "))
+            .accessibilityLabel(words)
             .accessibilityAddTraits(.isButton)
             .accessibilitySortPriority(1)
         }
