@@ -28,14 +28,22 @@ struct DSGallery: View {
         .background(DS.page.ignoresSafeArea())
     }
 
+    private func sample(_ k: DS.ButtonKind) -> String {
+        switch k {
+        case .danger: return "Stop the alarm"
+        case .text: return "Show the whole trip"
+        case .secondary: return "Other times"
+        default: return "Take this trip"
+        }
+    }
+
     private func label(_ t: String) -> some View { Text(t.uppercased()).font(DS.caption).foregroundStyle(DS.secondary) }
 
     @ViewBuilder private var buttons: some View {
         ForEach(DS.ButtonKind.allCases.filter { $0 != .round }, id: \.self) { k in
             label(k.rawValue)
             ForEach(DS.ButtonState.allCases, id: \.self) { st in
-                DS.Button(title: k == .danger ? "Stop the alarm" : k == .text ? "Show the whole trip" : k == .secondary ? "Other times" : "Take this trip",
-                          kind: k, icon: k == .primary ? "bell" : nil, state: st) {}
+                DS.Button(title: sample(k), kind: k, icon: k == .primary ? "bell" : nil, state: st) {}
             }
         }
         label("small 44 · round · hold")
