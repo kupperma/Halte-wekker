@@ -175,10 +175,10 @@ final class PlanTripModel: ObservableObject {
         labels = PlanCompare.labels(options.map(Self.option), deadline: deadline)
         let fastest: String? = labels.first(where: { $0.value == .fastest })?.key ?? options.first?.id
         suggested = fastest
-        let kept: PlanPick.Kept = PlanPick.afterReplan(previous: wasFastest ? nil : before, ways: options.map(Self.way), fastest: fastest)
-        picked = kept.id
-        pickNote = kept.note
-        focused = kept.id
+        let pickKept: PlanPick.Kept = PlanPick.afterReplan(previous: wasFastest ? nil : before, ways: options.map(Self.way), fastest: fastest)
+        picked = pickKept.id
+        pickNote = pickKept.note
+        focused = pickKept.id
         loading = false
         error = options.isEmpty ? (Transit.trouble.recent() ?? "No trips found. Try another time, or check the places.") : nil
     }
