@@ -119,8 +119,17 @@ object Notifications {
         val text = parts.joinToString(" · ")
         // (A8) the change line (the miss first) under it
         val change = listOfNotNull(s.platformNote, s.changeMiss, s.changeLine).firstOrNull()
-        b.setContentTitle(title).setContentText(text)
-        if (change != null) b.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$change"))
+        // (0.10.25, iOS 0.43.4) no headphones with the wake-up armed: it says it'll only buzz, first
+        val st = (context.applicationContext as nl.haltewekker.App).store.settings.value
+        val buzz = s.buzzOnly(st.headphonesOnly, st.outLoudLater)
+        if (buzz) {
+            b.setContentTitle(title).setContentText(RingRule.BUZZ_ONLY_TEXT)
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(RingRule.BUZZ_ONLY_TEXT, text, change).joinToString("\n")))
+            b.addAction(0, RingRule.LOUD_THIS_RIDE_TITLE, action(context, RideService.ACTION_LOUD_RIDE, 21))
+        } else {
+            b.setContentTitle(title).setContentText(text)
+            if (change != null) b.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$change"))
+        }
         if (s.changeSwitch != null) b.addAction(0, "Switch", action(context, RideService.ACTION_SWITCH_CHANGE, 17))
         val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
         val done = ((nl.haltewekker.core.Iso.now() - leg.departure) / total).coerceIn(0.0, 1.0)

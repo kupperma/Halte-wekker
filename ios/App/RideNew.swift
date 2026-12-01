@@ -285,6 +285,7 @@ struct RideViewNew: View {
             DSNote(icon: "bell.and.waves.left.and.right.fill", tint: DS.warning,
                    text: trip.ringAtStop ? "You’re awake. A chime when you’re there." : "You’re awake. Get your things ready.")
         }
+        BuzzOnlyNote()                                      // (0.43.4) "No headphones: the alarm will only buzz"
         stopsAhead
         changeAhead
         if trip.next == nil, trip.legs.count > 1, let a = trip.arrival {
@@ -990,6 +991,32 @@ struct ChangeGuideRows: View {
                 .disabled(trip.switchingChange)
                 .accessibilityHint("Plans the rest of your trip from \(at) with this one")
             }
+        }
+    }
+}
+
+/// (0.43.4) No headphones while this leg's wake-up is armed: "No headphones: the alarm will only buzz", with "Out loud
+/// this ride" (this ride only, never stored; the rest of the train hears it then). Gone when headphones come in.
+struct BuzzOnlyNote: View {
+    @EnvironmentObject var trip: TripManager
+    var body: some View {
+        if trip.buzzOnly {
+            VStack(alignment: .leading, spacing: DS.s8) {
+                Label { Text(RingRule.buzzOnlyText).font(DS.subStrong).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true) }
+                    icon: { Image(systemName: "speaker.slash.fill").foregroundStyle(DS.warning) }
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { trip.loudThisRide = true }
+                } label: {
+                    Label(RingRule.loudThisRideTitle, systemImage: "speaker.wave.2.fill")
+                        .font(DS.subStrong).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered).tint(DS.warning)
+                .accessibilityHint("The alarm rings out of the speaker on this ride only")
+            }
+            .padding(DS.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DS.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: DS.inner(DS.cardRadius, padding: DS.s8), style: .continuous))
+            .transition(.opacity)
         }
     }
 }

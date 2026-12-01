@@ -809,7 +809,7 @@ struct HomeView: View {
                     if i > 0 {
                         let prev = t.rides[i - 1]
                         let ch = Fmt.mins(ride.departure.timeIntervalSince(prev.arrival))
-                        let note = Risk.changeNote(after: prev, minutes: ch, walk: ride.walkBefore)     // (after a slow bus: why it's red)
+                        let note = Risk.changeNote(after: prev, minutes: ch, walk: ride.walkBefore, onto: ride)     // (after a slow bus: why it's red)
                         let why = note.why.map { " · \($0)" } ?? ""
                         Label("\(ch) min to change at \(Fmt.place(prev.toStop))\(ride.walkBefore > 0 ? ", \(ride.walkBefore) min walk" : "")\(why)", systemImage: "arrow.triangle.swap")
                             .font(BoardInk.sans(10.5, .semibold)).foregroundStyle(note.red ? Paper.lateInk : Paper.ink.opacity(0.8))
@@ -1858,6 +1858,7 @@ struct RideView: View {
             Text(trip.ringAtStop ? "You’re awake. A chime when you’re there." : "You’re awake. Get your things ready.")
                 .font(HWFont.body(13, bold: true)).foregroundStyle(Paper.late).frame(maxWidth: .infinity).padding(.top, 8)
         }
+        BuzzOnlyNote().padding(.horizontal, 14).padding(.top, 8)      // (0.43.4) "No headphones: the alarm will only buzz"
         if let line = afterLine { Text(line).font(HWFont.body(12)).foregroundStyle(Paper.muted).frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.horizontal, 14).padding(.top, 8) }
         if let song = music.song { SongPill(song: song, pal: pal).padding(.horizontal, 14).padding(.top, 10) }
         Spacer(minLength: 10)
@@ -2325,7 +2326,7 @@ struct SettingsView: View {
                         Button("Allow location Always") { trip.askForAlways() }.foregroundStyle(link)
                     }
                     Toggle(isOn: $trip.announce) { label("Station announcement", "A jingle and a voice that names your stop, before the alarm.") }
-                    Toggle(isOn: $trip.quietWhenInUse) { label("Just a notification when I’m on my phone", "If your phone is unlocked and in use when it would ring, you’re awake: one chime instead of the alarm on repeat, still with Stop alarm on the lock screen and in the app. Locked, it rings as usual. (Only with a passcode on your phone.)") }
+                    Toggle(isOn: $trip.quietWhenInUse) { label("Just a notification when I’m on my phone", "If your phone is unlocked and in use when it would ring, you’re awake: one chime first, still with Stop alarm on the lock screen and in the app; not stopped within 30 seconds, it rings as usual. Locked, it rings as usual. (Only with a passcode on your phone.)") }
                     Toggle(isOn: $trip.ringAtStop) { label("Chime at the stop", "The station jingle, the announcement and a notification when you arrive. No second alarm to stop: the leg ends by itself.") }
                     Toggle(isOn: $trip.autoHome) { label("Switch to Home at school", "When you reach \(RoleWords.current.school), the app switches to going home once that day. Switch back whenever you like.") }
                     Toggle(isOn: $trip.movingStation) { label("Moving station", "The station and train behind the home and ride screens. It pauses when the screen is off. Off shows a still picture.") }
@@ -2350,11 +2351,12 @@ struct SettingsView: View {
                 } header: { Text("Alarm") } footer: { Text("The alarm also rings in silent mode (with headphones, or out loud when Sound only with headphones is off). Keep the volume up. Every alarm rings on the lock screen too: tap Stop alarm on the trip, or on the notification.") }
                 Section {
                     Picker("Backup alarm", selection: $trip.backupMinutes) {
+                        Text("3 min after the arrival").tag(RingRule.backupAtArrival)
                         Text("Off").tag(0)
                         ForEach([10, 15, 20, 25, 30, 40, 50, 60, 75, 90], id: \.self) { m in Text("After \(m) min").tag(m) }
                     }
                 } header: { Text("Backup alarm") } footer: {
-                    Text("On every leg it also rings after this time, even if GPS drops out. Pick a bit longer than your longest ride.")
+                    Text("On every leg with a wake-up it also rings 3 minutes after the bus or train is due at your stop (by its live time), even if GPS drops out or the app was stopped. Or after a fixed time on the leg.")
                 }
                 LockScreenSection()
                 Section {

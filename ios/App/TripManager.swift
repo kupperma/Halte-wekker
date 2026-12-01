@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import CoreLocation
 import Foundation
 import LocalAuthentication
@@ -32,6 +33,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         didSet {
             // the home screen's stills (some 25 MB decoded) aren't kept while a trip runs; back when it's over
             LiveStore.rideOn = phase != .idle     // (the home's own on-board look waits while a trip runs)
+            if phase != oldValue { syncBackup() }  // (0.43.4) the backup by the arrival: only while the wake-up is armed
             if oldValue == .idle, phase != .idle { StillCache.shared.purge() }
             else if oldValue != .idle, phase == .idle, UIApplication.shared.applicationState != .background { StillCache.shared.warm() }
         }
@@ -50,9 +52,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if let p = checkOutPending, let v = vehicle, v.tripId == p.gotOff, oldValue?.tripId != v.tripId { checkOutLook(speed: nil, sameVehicle: true) }
         }
     }
-    @Published private(set) var legArrival: Date?
+    @Published private(set) var legArrival: Date? { didSet { if legArrival != oldValue { syncBackup() } } }
     @Published private(set) var legFrom: Date?          // when this bus or train left (or should have)
-    @Published private(set) var legTo: Date?            // when it reaches your stop: live, or from the timetable
+    // when it reaches your stop: live, or from the timetable (0.43.4: the backup by the arrival moves with it)
+    @Published private(set) var legTo: Date? { didSet { if legTo != oldValue { syncBackup() } } }
     @Published private(set) var locationDenied = false
     @Published private(set) var autoStarted = false
     @Published var arrivedAt: String?
@@ -90,10 +93,19 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published var quietWhenInUse: Bool = UserDefaults.standard.object(forKey: "quietWhenInUse") as? Bool ?? true {
         didSet { UserDefaults.standard.set(quietWhenInUse, forKey: "quietWhenInUse") }
     }
-    /// The backup alarm on every leg: it also rings after this many minutes, even if GPS drops out (0: off). In Settings.
-    @Published var backupMinutes: Int = UserDefaults.standard.integer(forKey: "backupMinutes") {
+    /// The backup alarm on every leg, even if GPS drops out or iOS stops the app. In Settings. (0.43.4) On by default:
+    /// 3 minutes after the leg's arrival at your stop (`RingRule.backupAtArrival`, -1), moved with its live time; never
+    /// set reads as that, so only a choice of Off (0) stays off; a number of minutes on the leg, as picked before.
+    @Published var backupMinutes: Int = UserDefaults.standard.object(forKey: "backupMinutes") as? Int ?? RingRule.backupAtArrival {
         didSet { UserDefaults.standard.set(backupMinutes, forKey: "backupMinutes") }
     }
+    /// (0.43.4) "Out loud this ride": without headphones the alarm rings out loud on this ride only (never stored; it
+    /// ends with the trip). Off unless you tap it.
+    @Published var loudThisRide = false {
+        didSet { sound.loudThisRide = loudThisRide; if loudThisRide != oldValue { rideLog("ring · out loud this ride: \(loudThisRide ? "on" : "off")"); syncBackup(); pushActivity(force: true) } }
+    }
+    /// (0.43.4) Headphones (wired, USB, Bluetooth) in right now: kept up to date as they come and go.
+    @Published private(set) var headphonesIn: Bool = AlarmSound.privateOutput()
     @Published var autoHome: Bool = UserDefaults.standard.object(forKey: "autoHome") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoHome, forKey: "autoHome"); updateWatching() }
     }
@@ -165,6 +177,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var againSent = false
     private var startedAtLeg = 0
     private var backupTask: Task<Void, Never>?
+    private var fullRingTask: Task<Void, Never>?           // (0.43.4) the in-use chime: as usual after 30 s
+    private var backupOnArrival = false                    // (0.43.4) this trip's backup goes by the leg's arrival
+    private var backupHold = false                         // …not while a leg begins (the last one's times still there)
     private var lastWatchCheck = Date.distantPast
     private var upcomingKey = ""
     private var upcomingBusy = false
@@ -443,6 +458,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         Motion.shared.listen("trip") { [weak self] in self?.motionChanged() }
         GoStore.shared.trip = self
         SchoolAlarm.shared.trip = self
+        // (0.43.4) headphones in or out: the ride screen's and the lock screen's "it will only buzz", and the backup's sound
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.headphonesChanged() }
+        }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.awaySince = Date()
@@ -571,10 +590,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         case .idle, .finished: tracked = going || watchLeft != nil
         default: tracked = true
         }
+        backupHold = true                                 // (0.43.4: not by the last leg's arrival, as this one begins)
         phase = .sleeping
         distance = nil; forceArrival = false; maxDistance = legSpan; legStartMetres = nil; heldPick = nil; heldFromPlan = false
         legStart = Date()
         arrival = nil; next = nil; legArrival = nil; legFrom = nil; legTo = nil
+        backupHold = false; syncBackup()
         vehicle = v
         vehicleStops = []; matchMeters = nil; pickedByHand = false; byTimetable = false; startDistance = nil
         handLock = nil; stillOnAsk = nil
@@ -954,6 +975,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         finishTask?.cancel(); finishTask = nil; finishedAt = nil
         watchLeft = nil; transferAnchor = nil; changeSince = nil; changeFirst = nil; changePlanned = nil
         setBackup(0)
+        loudThisRide = false                              // (0.43.4) "Out loud this ride" ends with it
         sound.endTrip()
         music.stop()
         phase = .idle
@@ -1425,6 +1447,21 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 else { self.idleBest = m.vehicle.tripId }
             }
         }
+        // (0.43.4) while it rings: the distance and the lock screen go on (they froze at the ring); at the stop the one
+        // chime while you used the phone, never stopped, goes on as at the stop (a ring on repeat rings on until stopped)
+        if case .alarm(let approach) = phase, let leg {
+            let d = loc.distance(from: CLLocation(latitude: leg.to.coordinate.latitude, longitude: leg.to.coordinate.longitude))
+            if loc.horizontalAccuracy >= 0 && loc.horizontalAccuracy < 250 { distance = d; accuracy = loc.horizontalAccuracy }
+            if approach, ringInUse, d <= arriveM, loc.horizontalAccuracy >= 0, loc.horizontalAccuracy <= 600 {
+                noteWakeOutcome(arrivedRinging: true)     // (0.39) there before you stopped it: next time a little earlier
+                ringInUse = false
+                sound.stop(); cancelAgain()
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [WristNotice.alarmId])
+                if ringAtStop || forceArrival { arrive() } else { legDone(why: "by GPS, quietly") }
+            }
+            pushActivity(force: false)
+            return
+        }
         guard let leg, phase == .sleeping || phase == .awake else { return }
         // (0.34) a good fix: where you are, and the end of any reckoning; on a ride its timer follows you meanwhile
         if DeadReckon.good(accuracy: loc.horizontalAccuracy) {
@@ -1571,10 +1608,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.42.9) Every ring rings the same way (`RingShow`): the ringing state with Stop on the lock screen, the alarm's
     /// own notification, the alarm card in the app. In use, it's one chime (no loop); no headphones, vibration only.
     private func ring(approach: Bool, why: String = "approach", fire: WakeRule.Fire? = nil) {
-        let inUse = quietWhenInUse && phoneInUse() && !demo
-        let quiet: Bool = sound.quietNow
-        let kind: RingShow.Kind = RingShow.kind(inUse: inUse, quiet: quiet)
-        let how: String = inUse ? ", phone in use: one chime" : quiet ? ", no headphones: vibration only" : ""
+        // (0.43.4) the decision in one pure place (`RingRule`, docs/ring-vectors.json)
+        let input: RingRule.Input = ringInput(inUse: quietWhenInUse && !demo && phoneInUse())
+        let decision: RingRule.Decision = RingRule.decide(input)
+        let inUse: Bool = decision.kind == .phoneInUse
+        let quiet: Bool = RingRule.quiet(input)
+        let kind: RingShow.Kind = decision.kind
+        let how: String = inUse ? ", phone in use: one chime, as usual after 30 s" : quiet ? ", no headphones: vibration only" : ""
         rideLog(FieldFormat.rideRing(why + how + ", ringing on the lock screen", metres: distance,
                                      legAge: Date().timeIntervalSince(legStart), started: legStartMetres))
         setBackup(0)
@@ -1593,7 +1633,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         phase = .alarm(approach: approach)
         ringInUse = inUse
         if approach, !demo { ringNote = (Date(), legIsTrain, nil) }      // (0.39) for the adaptive wake-up
-        if RingShow.sound(kind, quiet: quiet, outLoudLater: outLoudLater) == .chimeOnce {
+        if decision.sound == .chimeOnce {
             sound.chime(announcement: announcement(approach: approach))
         } else {
             sound.ring(announcement: announcement(approach: approach))
@@ -1601,7 +1641,36 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         tripNotice(c, .alarm, category: RingShow.category(kind))
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: RingShow.notificationId(kind) ?? WristNotice.alarmId, content: c, trigger: nil))
         pushActivity(force: true)
-        if !inUse { scheduleAgain(approach: approach, secs: secs) }
+        if !inUse { scheduleAgain(approach: approach, secs: secs) } else { scheduleFullRing(approach: approach, secs: secs, decision: decision) }
+    }
+
+    /// What the ring rule goes by now (`RingRule.Input`).
+    private func ringInput(inUse: Bool) -> RingRule.Input {
+        RingRule.Input(inUse: inUse, quietWhenInUse: quietWhenInUse, headphonesOnly: headphonesOnly, headphonesIn: AlarmSound.privateOutput(),
+                       loudThisRide: loudThisRide, outLoudLater: outLoudLater, demo: demo)
+    }
+
+    /// (0.43.4) The one chime while you used the phone, not stopped within 30 s: it rings as usual after all (you may
+    /// have dozed off with a video on), with its repeat after 30 s more. Stop alarm, a new ring or the leg ending
+    /// cancels it.
+    private func scheduleFullRing(approach: Bool, secs: Double?, decision: RingRule.Decision) {
+        fullRingTask?.cancel()
+        let rangAt = Date()
+        ringSerial += 1
+        let serial = ringSerial
+        fullRingTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((decision.fullAfter ?? RingRule.inUseFullAfter) * 1_000_000_000))
+            guard let self, !Task.isCancelled, self.ringSerial == serial else { return }
+            let ringing: Bool = { if case .alarm(let a) = self.phase { return a == approach }; return false }()
+            guard self.ringInUse, RingRule.fullDue(decision, rangFor: Date().timeIntervalSince(rangAt), stillRinging: ringing) else { return }
+            let full: RingRule.Decision = RingRule.full(self.ringInput(inUse: false))
+            self.ringInUse = false
+            self.rideLog(FieldFormat.rideRing("not stopped in 30 s while in use: rings as usual" + (full.kind == .headphonesQuiet ? ", no headphones: vibration only" : ""),
+                                              metres: self.distance, legAge: Date().timeIntervalSince(self.legStart), started: self.legStartMetres))
+            self.sound.ring(announcement: self.announcement(approach: approach))
+            self.pushActivity(force: true)
+            self.scheduleAgain(approach: approach, secs: nil)
+        }
     }
 
     /// How soon, as the title says it: by the time rule's seconds, else the distance.
@@ -1640,6 +1709,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     private func cancelAgain() {
         againTask?.cancel(); againTask = nil
+        fullRingTask?.cancel(); fullRingTask = nil
         againSent = false
     }
 
@@ -1743,30 +1813,86 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     // MARK: backup alarm
 
-    /// Rings after this many minutes even if GPS drops out (0 = off).
+    /// Rings after this many minutes even if GPS drops out (0 = off). (0.43.4) `RingRule.backupAtArrival` (-1, the
+    /// default): 3 minutes after the leg's arrival at your stop instead, moved with its live time (`syncBackup`).
     private func setBackup(_ minutes: Int) {
         backupTask?.cancel(); backupTask = nil; backupAt = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["backup"])
-        guard minutes > 0 else { return }
-        backupAt = Date().addingTimeInterval(Double(minutes) * 60)
-        backupTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(minutes) * 60_000_000_000)
-            // (also awake: a leg that started inside its wake distance has had no alarm yet; one that rang cancelled this)
-            guard let self, !Task.isCancelled, self.phase == .sleeping || self.phase == .awake else { return }
-            self.ring(approach: true, why: "backup")
+        backupOnArrival = false
+        switch RingRule.backup(stored: minutes) {
+        case .off: return
+        case .atArrival:
+            backupOnArrival = true
+            syncBackup()
+        case .after(let m):
+            scheduleBackup(at: Date().addingTimeInterval(Double(m) * 60), why: "backup", awakeToo: true)
         }
-        // A notification as well, in case iOS stops the app.
+    }
+
+    /// (0.43.4) The backup by the leg's arrival, as things stand: armed while this leg's wake-up is (asleep, not a
+    /// quiet leg), at its arrival at your stop (live when known) plus 3 minutes; moved when that moves, gone when it
+    /// rang, was stopped, or the leg ended or was switched.
+    private func syncBackup() {
+        guard backupOnArrival, !backupHold else { return }
+        let wakeUp: Bool = phase == .sleeping && !quietLeg && leg != nil
+        let to: Date? = RingRule.backupAt(.atArrival, arrival: legTo ?? legArrival, legStart: legStart, now: Date(), wakeUp: wakeUp)
+        guard RingRule.backupMoves(was: backupAt, to: to) || (to != nil && backupSoundSet != backupSoundNow) else { return }
+        backupTask?.cancel(); backupTask = nil; backupAt = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["backup"])
+        guard let to else { return }
+        scheduleBackup(at: to, why: "backup, 3 min after the arrival", awakeToo: false)
+    }
+
+    /// Whether the backup's notification would sound now (headphones in, out loud this ride, or "Out loud if I don't
+    /// stop it"), and as it was scheduled.
+    private var backupSoundNow: Bool {
+        RingRule.backupSound(headphonesOnly: headphonesOnly, headphonesIn: AlarmSound.privateOutput(), loudThisRide: loudThisRide, outLoudLater: outLoudLater)
+    }
+    private var backupSoundSet: Bool?
+
+    private func scheduleBackup(at: Date, why: String, awakeToo: Bool) {
+        backupAt = at
+        let wait: TimeInterval = max(1, at.timeIntervalSinceNow)
+        backupTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            // (by minutes also awake: a leg that started inside its wake distance has had no alarm yet; one that rang
+            // cancelled this. By the arrival only while its wake-up is armed)
+            guard let self, !Task.isCancelled, self.phase == .sleeping || (awakeToo && self.phase == .awake) else { return }
+            self.ring(approach: true, why: why)
+        }
+        // A notification as well, in case iOS stops the app (a little after the ring in the app, which takes it back).
         let c = UNMutableNotificationContent()
         let t = WristNotice.backup(stop: leg?.to.short)
         c.title = t.title
         c.body = t.body
-        // (0.42.9) without headphones, not out of the speaker (unless "Out loud if I don't stop it" is on)
-        c.sound = headphonesOnly && !outLoudLater ? nil : .default
+        // (0.42.9) without headphones, not out of the speaker (unless "Out loud if I don't stop it" is on, or out loud
+        // this ride)
+        let loud: Bool = backupSoundNow
+        backupSoundSet = loud
+        c.sound = loud ? .default : nil
         c.interruptionLevel = .timeSensitive
         c.userInfo = ["kind": "go"]
         tripNotice(c, .backup, category: RingShow.category(.backup))
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "backup", content: c,
-                                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false))) { _ in }
+                                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait + 15, repeats: false))) { _ in }
+    }
+
+    /// (0.43.4) Headphones in or out: the "it will only buzz" line, the lock screen and the backup's sound follow.
+    private func headphonesChanged() {
+        let now: Bool = AlarmSound.privateOutput()
+        guard now != headphonesIn else { return }
+        headphonesIn = now
+        guard phase != .idle else { return }
+        rideLog("ring · headphones \(now ? "in" : "out")")
+        syncBackup()
+        pushActivity(force: true)
+    }
+
+    /// (0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate.
+    var buzzOnly: Bool {
+        let armed: Bool = phase == .sleeping && !quietLeg && leg != nil
+        return RingRule.buzzOnly(wakeUpArmed: armed, headphonesOnly: headphonesOnly, headphonesIn: headphonesIn,
+                                 loudThisRide: loudThisRide, outLoudLater: outLoudLater)
     }
 
     // MARK: which bus or train you're on
@@ -1788,6 +1914,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             var wait: TimeInterval = 3
             var leftSince: Date?                                    // since when you've clearly left on the planned one
             var pickLooks: [(at: Date, metres: Double?)] = []       // the one you picked: how far you were from its road, look by look
+            var fitLooks: [RideGuards.FitLook] = []                 // (0.43.4) look by look: the best, and the held one's road
             var retryAt: [String: Date] = [:]                       // a plan again refused: not again before then
             while !Task.isCancelled {
                 // (Motion & Fitness saying "automotive" ends the wait at once: `motionChanged`)
@@ -1819,6 +1946,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 let kind = ranked.filter { mode == nil || $0.vehicle.isTrain == (mode == .train) }
                 guard var m = kind.first ?? ranked.first else {
                     lastBest = nil
+                    fitLooks.append(RideGuards.FitLook(at: Date(), best: nil, fits: false, sameKind: false, heldMetres: nil))
                     // At a change, going and away, none matched: on the planned one's road, that's its line (late, missed
                     // and a later one, or none of them showing): the next leg, held on that road. Your own routes plan
                     // nothing for the next leg: the one listed for it that just left (`changeReference`) is the road.
@@ -1860,6 +1988,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                    let pm = ranked.first(where: { $0.vehicle.tripId == p.tripId }), pm.score < m.score + R.plannedEdge { m = pm }
                 // 0.38: nothing planned decides it: your usual line here at this time breaks a tie (`UsualLine.tieBreak`)
                 if planned.map({ $0.tripId != m.vehicle.tripId }) ?? true, let u = self.usualTie(kind.isEmpty ? ranked : kind, best: m) { m = u }
+                // (0.43.4) this look for `RideGuards.switchToFitting`: the best, whether it fits, and its kind against the
+                // planned one's
+                let fitsNow: Bool = m.cost < R.expected
+                let sameKindNow: Bool = planned.map { $0.isTrain == m.vehicle.isTrain } ?? false
+                fitLooks.append(RideGuards.FitLook(at: Date(), best: m.vehicle.tripId, fits: fitsNow, sameKind: sameKindNow, heldMetres: nil))
+                if fitLooks.count > 6 { fitLooks.removeFirst(fitLooks.count - 6) }
                 // One look is enough for one it expects, or one right with you of the line it planned; others it wants
                 // to see twice.
                 let otherKind = mode != nil && m.vehicle.isTrain != (mode == .train)
@@ -1896,9 +2030,22 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                             let held = planned.flatMap { p in p.tripId == self.heldPick && p.tripId != m.vehicle.tripId ? p : nil }
                             var ruledOut = true
                             if let p = held {
-                                if let look = await self.roadLook(of: p.tripId) { pickLooks.append(look) }
+                                let look = await self.roadLook(of: p.tripId)
+                                if let look { pickLooks.append(look) }
                                 guard !Task.isCancelled, !self.pickedByHand else { return }
                                 ruledOut = RideGuards.pickRuledOut(pickLooks, isTrain: p.isTrain, fromPlan: self.heldFromPlan)
+                                // (0.43.4) another one of its kind fits your GPS on two looks in a row while the held one
+                                // is off its road (27 November: kept 10 minutes): switch at once
+                                if let last = fitLooks.last, let lm = look?.metres {
+                                    fitLooks[fitLooks.count - 1] = RideGuards.FitLook(at: last.at, best: last.best, fits: last.fits,
+                                                                                      sameKind: last.sameKind, heldMetres: lm)
+                                }
+                                if !ruledOut, RideGuards.switchToFitting(fitLooks, heldIsTrain: p.isTrain) == m.vehicle.tripId {
+                                    ruledOut = true
+                                    let heldName: String = FieldFormat.vehicle(line: p.line, tripId: p.tripId, isTrain: p.isTrain)
+                                    let other: String = FieldFormat.vehicle(line: m.vehicle.line, tripId: m.vehicle.tripId, isTrain: m.vehicle.isTrain)
+                                    self.rideLog("switch · \(other) fits on 2 looks, \(heldName) \(FieldFormat.metres(look?.metres ?? 0)) from its road: plan again from it")
+                                }
                             }
                             switch RideGuards.onOtherVehicle(atChange: forNextLeg, picked: held != nil, ruledOut: ruledOut) {
                             case .keepPick:
@@ -5010,6 +5157,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         st.changeLeaves = extra.changeLeaves
         st.changeMiss = extra.changeMiss
         st.walkTurn = isRiding ? walkTurn : nil                         // (0.41) walking with arrows
+        st.buzzOnly = buzzOnly                                          // (0.43.4) "No headphones: the alarm will only buzz"
         return st
     }
 
@@ -5067,7 +5215,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { noteActivityMiss("Live Activities are off for Haltewekker"); return }
         Self.endLeftoverActivities()
         do {
-            let a = try Activity.request(attributes: TripAttributes(routeName: route.name), content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+            let stale: Date = Date().addingTimeInterval(LiveStale.after(secondsToStop: (legArrival ?? legTo).map { $0.timeIntervalSinceNow }))
+            let a = try Activity.request(attributes: TripAttributes(routeName: route.name), content: ActivityContent(state: state, staleDate: stale), pushType: nil)
             activity = a
             activityMiss = nil
             NoticeSweep.liveActivity(true)
@@ -5139,17 +5288,22 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let look: String = "\(s.distanceText)|\(ActivityThrottle.progressStep(s.progress))"
         let say: String = "\(s.legTitle)|\(s.awake)|\(s.ringing)|\(s.kicker)|\(s.changeMiss ?? "")"
             + "|\(s.walkTurn ?? "")"                                       // (0.41: a new turn goes at once; it changes only per turn)
+            + "|\(s.buzzOnly)"                                             // (0.43.4: "it will only buzz", at once)
         let since = Date().timeIntervalSince(lastActivity)
         let change = ActivityCadence.change(say: say != lastActivitySay, meaningful: key != lastActivityKey, look: look != lastActivityLook)
         let near = activityNear
-        guard ActivityCadence.send(change, near: near, sinceLast: since) else {
+        // (0.43.4) a stale date a few minutes ahead (`LiveStale`): sent again before it, also when nothing changed
+        let toStop: Double? = (legArrival ?? legTo).map { $0.timeIntervalSinceNow }
+        let refresh: Bool = LiveStale.refreshDue(sinceLast: since, secondsToStop: toStop)
+        guard refresh || ActivityCadence.send(change, near: near, sinceLast: since) else {
             if let after = ActivityCadence.later(change, near: near, sinceLast: since) { pushActivityLater(after: after) }
             return
         }
         activityLater?.cancel(); activityLater = nil
         lastActivity = Date(); lastActivityKey = key; lastActivitySay = say; lastActivityLook = look
         BatteryLog.shared.activityUpdate()
-        Task { await activity.update(ActivityContent(state: s, staleDate: nil)) }
+        let stale: Date = Date().addingTimeInterval(LiveStale.after(secondsToStop: toStop))
+        Task { await activity.update(ActivityContent(state: s, staleDate: stale)) }
     }
 
     /// (0.42.12) The lock screen is near the stop: awake or ringing, the stop within 5 minutes; at a change, the next

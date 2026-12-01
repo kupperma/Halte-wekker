@@ -73,6 +73,41 @@ enum RideGuards {
         return prev.m > limit && !known.contains { $0.at >= prev.at && $0.m <= limit }
     }
 
+    // MARK: (0.43.4) another one fits, the held one is off its road: switch at once
+
+    static let fitOffRoadTrain = 700.0, fitOffRoadBus = 400.0
+    /// Two looks "in a row": at most this far apart (a GPS stall between them breaks the row).
+    static let fitRowGap: TimeInterval = 60
+
+    /// One look of the detection while a ride is held on its road: the best match (`best`: its trip; nil, none), whether
+    /// it fits your GPS (`fits`: its cost under the expected limit) and is the same kind as the held one (`sameKind`),
+    /// and how far you were from the held one's road on this look (`heldMetres`; nil: not looked at, or its road not
+    /// to be had).
+    struct FitLook: Equatable, Sendable {
+        let at: Date
+        let best: String?
+        let fits: Bool
+        let sameKind: Bool
+        let heldMetres: Double?
+    }
+
+    /// 27 November: the IC you stayed on fitted your GPS on every look while the planned one was 2.3 to 2.7 km off its
+    /// road, and the hold went on for 10 minutes (the alarm rang 1.3 min before the stop). Now: the same other one of
+    /// the same kind fitting on the newest two looks in a row, and the held one off its road on the newest look (700 m
+    /// for a train, 400 m for a bus) and not on it on the look before: switch at once (plan again from that one, its
+    /// wake-up with it). The trip of the one to switch to, or nil: hold.
+    static func switchToFitting(_ looks: [FitLook], heldIsTrain: Bool) -> String? {
+        let limit: Double = heldIsTrain ? fitOffRoadTrain : fitOffRoadBus
+        let sorted: [FitLook] = looks.sorted { $0.at < $1.at }
+        guard sorted.count >= 2 else { return nil }
+        let b: FitLook = sorted[sorted.count - 1], a: FitLook = sorted[sorted.count - 2]
+        guard let id = b.best, a.best == id, a.fits, b.fits, a.sameKind, b.sameKind,
+              b.at.timeIntervalSince(a.at) <= fitRowGap else { return nil }
+        guard let m = b.heldMetres, m.isFinite, m > limit else { return nil }
+        if let p = a.heldMetres, p.isFinite, p <= limit { return nil }
+        return id
+    }
+
     enum OtherVehicle: Equatable { case replan, keepPick, startNextLeg }
 
     /// Another vehicle, seen twice, that doesn't go where the leg goes: plan the rest again from it, or keep the one

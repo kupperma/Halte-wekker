@@ -1,0 +1,305 @@
+{
+ "about": "ChangeRoom.floor (iOS 0.43.4, Android 0.10.25): from a bus to a train at least 5 min, arriving to leaving, unless your own days of that change (3 or more) show you make it on 4 of 5. Gaps in seconds.",
+ "busToTrain": 5,
+ "ownDays": 3,
+ "floor": [
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "floor": 5
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 2,
+   "days": 2,
+   "floor": 5
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 3,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 2,
+   "days": 3,
+   "floor": 5
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 4,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 3,
+   "days": 5,
+   "floor": 5
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 8,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 7,
+   "days": 10,
+   "floor": 5
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 0,
+   "days": 0,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 2,
+   "days": 2,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 3,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 2,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 4,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 3,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 8,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 7,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 2,
+   "days": 2,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 3,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 2,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 4,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 3,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 8,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 7,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 0,
+   "days": 0,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 2,
+   "days": 2,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 3,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 2,
+   "days": 3,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 4,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 3,
+   "days": 5,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 8,
+   "days": 10,
+   "floor": 0
+  },
+  {
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 7,
+   "days": 10,
+   "floor": 0
+  }
+ ],
+ "underFloor": [
+  {
+   "name": "Eindhoven: the 305 in 08:12, the IC out 08:14",
+   "gap": 120,
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 1,
+   "days": 3,
+   "expect": true
+  },
+  {
+   "name": "the IC out 08:13: 1 min",
+   "gap": 60,
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "expect": true
+  },
+  {
+   "name": "5 min is enough",
+   "gap": 300,
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "expect": false
+  },
+  {
+   "name": "4 min 50 s is not",
+   "gap": 290,
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "expect": true
+  },
+  {
+   "name": "your own days say you make it: no floor",
+   "gap": 120,
+   "fromTrain": false,
+   "toTrain": true,
+   "made": 5,
+   "days": 5,
+   "expect": false
+  },
+  {
+   "name": "train to train: not this rule",
+   "gap": 120,
+   "fromTrain": true,
+   "toTrain": true,
+   "made": 0,
+   "days": 0,
+   "expect": false
+  },
+  {
+   "name": "train to bus: not this rule",
+   "gap": 60,
+   "fromTrain": true,
+   "toTrain": false,
+   "made": 0,
+   "days": 0,
+   "expect": false
+  },
+  {
+   "name": "bus to bus: not this rule",
+   "gap": 60,
+   "fromTrain": false,
+   "toTrain": false,
+   "made": 0,
+   "days": 0,
+   "expect": false
+  }
+ ]
+}

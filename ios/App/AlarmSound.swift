@@ -41,8 +41,11 @@ final class AlarmSound: NSObject, AVSpeechSynthesizerDelegate {
         return AVAudioSession.sharedInstance().currentRoute.outputs.contains { mine.contains($0.portType) }
     }
 
-    /// Right now it would only vibrate (the setting is on and no headphones are in).
-    var quietNow: Bool { headphonesOnly && !Self.privateOutput() }
+    /// (0.43.4) "Out loud this ride": tapped on the ride screen, for this ride only (the trip sets it back).
+    var loudThisRide = false
+
+    /// Right now it would only vibrate (the setting is on, no headphones are in, not out loud this ride: `RingRule`).
+    var quietNow: Bool { RingRule.quiet(headphonesOnly: headphonesOnly, headphonesIn: Self.privateOutput(), loudThisRide: loudThisRide) }
     private var alarm: AVAudioPlayer?
     private var jingle: AVAudioPlayer?
     private var silent: AVAudioPlayer?

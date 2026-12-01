@@ -109,7 +109,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 val n = Iso.now()
                 // (iOS 0.42.8) at a station, NS's live board moves its trains to their live times first
                 val answer = Transit.nsLive(context, Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), here)
-                val got = TransitParse.keepUseful(answer, n, 6)
+                val got = TransitParse.keepUseful(answer, n, 6, tight = nl.haltewekker.travel.HabitStore::tight)
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
                 val kept = goTrip?.takeIf { g -> g.first.departure > n - 60 && got.none { it.id == g.id } }

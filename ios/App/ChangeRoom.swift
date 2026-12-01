@@ -15,6 +15,29 @@ enum ChangeRoom {
         }
     }
 
+    // MARK: (0.43.4) from a bus to a train
+
+    /// The least time from a bus to a train at a station, arriving to leaving: the bus station is often outside it
+    /// (Eindhoven Centraal: the 305 in at 08:12, the IC out at 08:13 or 08:14, missed on 2 of 3 mornings).
+    static let busToTrain = 5.0
+    /// Your own changes say you make it with less: this many days of that change at least, made on 4 of 5 of them.
+    static let ownDays = 3
+
+    /// The least minutes a change needs, arriving to leaving, whatever the planner's walk says: 5 from a bus to a train;
+    /// less only when your own days of that change show you make it (`made` of `days`); 0: no floor (the rest as before).
+    static func floor(fromTrain: Bool, toTrain: Bool, made: Int, days: Int) -> Double {
+        guard !fromTrain, toTrain else { return 0 }
+        if days >= ownDays, made * 5 >= days * 4 { return 0 }
+        return busToTrain
+    }
+
+    /// The change from arriving at `arrival` onto one leaving at `departure` is under its floor: a tight change.
+    static func underFloor(arrival: Date, departure: Date, fromTrain: Bool, toTrain: Bool, made: Int, days: Int) -> Bool {
+        let f: Double = floor(fromTrain: fromTrain, toTrain: toTrain, made: made, days: days)
+        guard f > 0 else { return false }
+        return departure.timeIntervalSince(arrival) / 60 < f - 0.01
+    }
+
     /// The minutes more than usual.
     static func extra(afterGrade g: String?) -> Double { needed(afterGrade: g) - usual }
 

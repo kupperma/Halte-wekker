@@ -69,6 +69,19 @@ object HabitStore {
         return ChangeOdds.words(made, days)
     }
 
+    /** (0.10.25) Your days of the change into ride `i` of `t` (made, days), for the bus-to-train floor (`ChangeFloor`). */
+    fun changeTally(t: DoorTrip, i: Int): Pair<Int, Int> {
+        val a = t.rides.getOrNull(i - 1) ?: return 0 to 0
+        val b = t.rides.getOrNull(i) ?: return 0 to 0
+        return changes.value.tally(ChangeOdds.key(a.line, b.line, b.fromStop, b.departure, ZoneId.systemDefault()))
+    }
+
+    /** (0.10.25) A bus-to-train change of `t` under 5 min, by your own days of it too (`ChangeFloor`). */
+    fun tight(t: DoorTrip): Boolean = ChangeFloor.tightAt(t) { i -> changeTally(t, i) } != null
+
+    /** "Tight change at Eindhoven Centraal: 2 min from the bus to the train" (null: none). */
+    fun tightWords(t: DoorTrip): String? = ChangeFloor.words(t) { i -> changeTally(t, i) }
+
     /** Your walking speed for the planner (m/s), when it's clearly not its own. */
     fun pedestrianSpeed(): Double? = Habits.pedestrianSpeed(book.value)
 

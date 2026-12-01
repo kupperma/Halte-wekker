@@ -156,7 +156,10 @@ private struct TripFooter: View {
     var showArrival = true
     var body: some View {
         HStack(spacing: 8) {
-            if let f = footnote(s) {
+            // (0.43.4) no headphones with the wake-up armed: say it'll only buzz (a missed change still comes first)
+            if s.buzzOnly, s.changeMiss == nil {
+                NoticeLine(text: "No headphones: the alarm will only buzz", icon: "speaker.slash.fill", color: look.warning, size: size)
+            } else if let f = footnote(s) {
                 switch f {
                 case .song: SongLine(s: s, look: look, size: size)
                 case .next(let n): Text(n).font(.system(size: size, weight: .medium)).foregroundStyle(look.secondary).lineLimit(1)
@@ -170,6 +173,19 @@ private struct TripFooter: View {
                     .foregroundStyle(look.text).lineLimit(1).fixedSize().layoutPriority(2)
             }
         }
+    }
+}
+
+/// (0.43.4) One line with its icon: "No headphones: the alarm will only buzz", "Not live: open Haltewekker".
+private struct NoticeLine: View {
+    let text: String, icon: String, color: Color
+    var size: CGFloat = 13
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: size - 1, weight: .bold))
+            Text(text).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(color)
     }
 }
 
@@ -213,6 +229,8 @@ struct StopButton: View {
 /// it, and the song or the next ride. Light or dark with the phone.
 struct LockScreenTrip: View {
     let s: TripAttributes.ContentState
+    /// (0.43.4) Nothing has updated it for a while (the app was closed): greyed, and it says so.
+    var stale = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let look = LiveLook.of(scheme)
@@ -237,9 +255,11 @@ struct LockScreenTrip: View {
                 .frame(height: 28)
                 .id(s.stopName)                              // a new leg: a new vehicle rolls in
             // (0.42.1: bigger, the one thing to do while it rings; it stops it without unlocking)
-            if s.ringing { StopButton(size: 17) }
+            if stale { NoticeLine(text: "Not live: open Haltewekker", icon: "exclamationmark.circle", color: look.secondary) }
+            else if s.ringing { StopButton(size: 17) }
             else { TripFooter(s: s, look: look) }
         }
+        .grayscale(stale ? 1 : 0).opacity(stale ? 0.6 : 1)
         .padding(.horizontal, 18).padding(.vertical, 14)
         .background(look.surface)
         .activityBackgroundTint(look.surface)
@@ -250,9 +270,9 @@ struct LockScreenTrip: View {
 struct TripLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripAttributes.self) { ctx in
-            LockScreenTrip(s: ctx.state)
+            LockScreenTrip(s: ctx.state, stale: ctx.isStale)
         } dynamicIsland: { ctx in
-            let s = ctx.state, look = LiveLook.islandLook
+            let s = ctx.state, look = LiveLook.islandLook, stale = ctx.isStale
             return DynamicIsland {
                 // The regions beside the camera are narrow: short, and allowed to shrink a little.
                 DynamicIslandExpandedRegion(.leading) {
@@ -276,10 +296,12 @@ struct TripLiveActivity: Widget {
                             .lineLimit(1).minimumScaleFactor(0.75)
                         RideTrack(progress: s.progress, kind: s.kind, stops: s.stops, look: look, tint: stateTint(s, look))
                             .frame(height: 24).id(s.stopName)
-                        if s.ringing { StopButton(size: 14) }
+                        if stale { NoticeLine(text: "Not live: open Haltewekker", icon: "exclamationmark.circle", color: look.secondary, size: 12) }
+                        else if s.ringing { StopButton(size: 14) }
                         else { TripFooter(s: s, look: look, size: 12, showArrival: riding(s)) }
                     }
                     .padding(.horizontal, 4)
+                    .opacity(stale ? 0.6 : 1)
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
@@ -288,7 +310,10 @@ struct TripLiveActivity: Widget {
                         .foregroundStyle(look.text).lineLimit(1)
                 }
             } compactTrailing: {
-                if s.ringing {
+                if stale {
+                    // (0.43.4) not live any more: no countdown or bell that nothing updates
+                    Image(systemName: "exclamationmark.circle").font(.system(size: 13, weight: .bold)).foregroundStyle(look.secondary)
+                } else if s.ringing {
                     // (0.42.1) ringing: the bell, and a press on the island opens Stop alarm
                     Image(systemName: "bell.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(look.warning)
                 } else if riding(s) {
@@ -298,7 +323,9 @@ struct TripLiveActivity: Widget {
                     Image(systemName: st.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(look.accent)
                 }
             } minimal: {
-                if s.ringing {
+                if stale {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(look.secondary)
+                } else if s.ringing {
                     Image(systemName: "bell.fill").foregroundStyle(look.warning)
                 } else {
                     Image(systemName: glyph(s.kind)).foregroundStyle(look.glyph(s.kind))

@@ -102,7 +102,8 @@ object TransitParse {
      * arrives sooner), at most `keep` (iOS `keepUseful` / `nextTrips`).
      */
     fun keepUseful(all: List<DoorTrip>, now: Double, keep: Int, here: nl.haltewekker.core.GeoPoint? = null, speed: Double = WalkFirst.PLANNER_SPEED,
-                   log: ((String) -> Unit)? = null): List<DoorTrip> {
+                   log: ((String) -> Unit)? = null,
+                   tight: (DoorTrip) -> Boolean = { nl.haltewekker.travel.ChangeFloor.tightAt(it) != null }): List<DoorTrip> {
         val seen = HashSet<String>()
         // (iOS 0.42.8) walks by their distance, a short first hop swapped for the walk; kept by the live departure
         var note: String? = null
@@ -110,7 +111,9 @@ object TransitParse {
         note?.let { n -> log?.invoke(n) }
         val sorted = fixed.filter { LiveKeep.keep(LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), now) && seen.add(it.id) }
             .sortedBy { it.first.departure }
-        val kept = sorted.filter { t -> sorted.none { it.id != t.id && it.first.departure >= t.first.departure && it.end < t.end } }
+        // (0.10.25, iOS 0.43.4) a bus-to-train change under 5 min goes when one without it is there within half an hour
+        val floored = nl.haltewekker.travel.ChangeFloor.keep(sorted, tight)
+        val kept = floored.filter { t -> floored.none { it.id != t.id && it.first.departure >= t.first.departure && it.end < t.end } }
         return kept.take(keep)
     }
 

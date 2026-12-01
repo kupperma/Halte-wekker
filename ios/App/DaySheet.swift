@@ -257,7 +257,7 @@ struct DaySheet: View {
                 let prev = t.rides[k - 1]
                 let ch = Fmt.mins(r.departure.timeIntervalSince(prev.arrival))
                 x.change = ch
-                x.tight = Risk.changeNote(after: prev, minutes: ch, walk: r.walkBefore).red
+                x.tight = Risk.changeNote(after: prev, minutes: ch, walk: r.walkBefore, onto: r).red
             }
             return x
         }

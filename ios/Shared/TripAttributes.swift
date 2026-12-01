@@ -36,6 +36,8 @@ struct TripAttributes: ActivityAttributes {
         var changeMiss: String? = nil   // "You’ll miss the 08:12 — take the 08:27 from platform 4"
         // 0.41: walking with arrows to the next stop (optional too)
         var walkTurn: String? = nil     // the next turn: "→ 40 m · Hoogstraat"
+        // 0.43.4: no headphones, the wake-up armed: "No headphones: the alarm will only buzz" (optional too)
+        var buzzOnly: Bool = false
 
         /// The kind to draw.
         var kind: VehicleKind { VehicleKind.stored(vehicle, isTrain: isTrain) }
@@ -49,7 +51,7 @@ extension TripAttributes.ContentState {
     enum CodingKeys: String, CodingKey {
         case legTitle, isTrain, distanceText, arrival, finalName, nextText, awake, goingHome, kicker, stopName, progress,
              legFrom, legTo, song, artist, songPlaying, musicApp, stops, ringing, vehicle, line,
-             nextStop, delay, platform, changeText, changeLeaves, changeMiss, walkTurn
+             nextStop, delay, platform, changeText, changeLeaves, changeMiss, walkTurn, buzzOnly
     }
 
     init(from decoder: Decoder) throws {
@@ -82,6 +84,7 @@ extension TripAttributes.ContentState {
         changeLeaves = try c.decodeIfPresent(Date.self, forKey: .changeLeaves)
         changeMiss = try c.decodeIfPresent(String.self, forKey: .changeMiss)
         walkTurn = try c.decodeIfPresent(String.self, forKey: .walkTurn)
+        buzzOnly = try c.decodeIfPresent(Bool.self, forKey: .buzzOnly) ?? false
     }
 
     /// (0.39) The line under the ride on the lock screen: "Next: Vught · 3 min late · platform 5" (nil: nothing known).

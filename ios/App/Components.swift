@@ -265,7 +265,7 @@ struct BoardingPass: View {
         if let n = trip.rides[safe: i + 1] {
             let ch = Fmt.mins(n.departure.timeIntervalSince(ride.arrival))
             // red under 2 minutes; after a slow bus under the 4 or 6 it needs, saying so
-            let note = Risk.changeNote(after: ride, minutes: ch, walk: n.walkBefore)
+            let note = Risk.changeNote(after: ride, minutes: ch, walk: n.walkBefore, onto: n)
             let why = note.why.map { " · \($0)" } ?? ""
             out.append(PassLine(text: "\(ch) min to change\(n.walkBefore > 0 ? ", \(n.walkBefore) min walk" : "")\(why)", warn: note.red))
             // (0.34) how this change went for you on other days

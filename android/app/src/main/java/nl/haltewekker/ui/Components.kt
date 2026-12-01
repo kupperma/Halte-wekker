@@ -173,6 +173,10 @@ fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, busy: Pair<Bool
         val f = t.first
         Text("from ${f.fromStop}${f.platform?.let { " · platform $it" } ?: ""}${if (f.delay > 0) " · +${f.delay} min" else ""}${if (f.cancelled) " · cancelled" else ""}",
             color = if (f.cancelled || f.delay > 2) DS.t.warning else DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        // (0.10.25, iOS 0.43.4) a bus-to-train change under 5 min: say so (it's kept only when nothing better is near)
+        nl.haltewekker.travel.HabitStore.tightWords(t)?.let {
+            Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+        }
         // (0.10.14, iOS 0.42.18) "Often full" (your own answers), and a less busy one still in time
         if (busy?.first == true) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(nl.haltewekker.travel.BusyBus.TAG, color = DS.t.warning, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,

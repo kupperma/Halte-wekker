@@ -1659,8 +1659,10 @@ struct GoView: View {
             let safer = go.others.filter { Risk.penalty($0) < Risk.penalty(t) - 2 }.min { $0.end < $1.end }
             // a slow bus (its speed rank B or C) wants more room: say so first
             let slow = Risk.feederGrade(a).flatMap { g in ChangeRoom.extra(afterGrade: g) > 0 ? g : nil }
-            let why = slow.map { "this \(a.line) is \($0)-rank, slow on this stretch, so a change after it wants \(Int(ChangeRoom.needed(afterGrade: $0))) min" }
+            let floorWhy: String? = Risk.floorWhy(from: a, onto: n)          // (0.43.4) a bus to a train: 5 min
+            let usualWhy = slow.map { "this \(a.line) is \($0)-rank, slow on this stretch, so a change after it wants \(Int(ChangeRoom.needed(afterGrade: $0))) min" }
                 ?? story.map { "the \(a.line) here was \($0)" } ?? (a.isTrain ? "trains are sometimes a few minutes late" : "buses are often a few minutes late")
+            let why: String = floorWhy ?? usualWhy
             let then = safer.map { o in
                 let same = Int(o.end.timeIntervalSince1970 / 60) == Int(t.end.timeIntervalSince1970 / 60)
                 return " Safer: \(GoStore.what(o.first)) at \(Fmt.hhmm(o.first.departure))" + (same ? ", there at the same time." : ", there \(Fmt.hhmm(o.end)).")
@@ -1775,7 +1777,7 @@ struct GoView: View {
             ForEach(Array(t.rides.enumerated()).dropFirst(), id: \.offset) { i, ride in
                 let prev = t.rides[i - 1]
                 let ch = Fmt.mins(ride.departure.timeIntervalSince(prev.arrival))
-                let note = Risk.changeNote(after: prev, minutes: ch, walk: ride.walkBefore)     // (after a slow bus: why it's red)
+                let note = Risk.changeNote(after: prev, minutes: ch, walk: ride.walkBefore, onto: ride)     // (after a slow bus: why it's red)
                 let why = note.why.map { " · \($0)" } ?? ""
                 Label("\(ch) min to change at \(Fmt.place(prev.toStop))\(ride.walkBefore > 0 ? ", \(ride.walkBefore) min walk" : "")\(why)", systemImage: "arrow.triangle.swap")
                     .font(BoardInk.sans(10.5, .semibold)).foregroundStyle(note.red ? Paper.lateInk : Paper.ink.opacity(0.8))

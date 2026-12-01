@@ -150,7 +150,8 @@ private struct SettingsMainList: View {
     }
 
     private var tripsLine: String {
-        let backup: String = trip.backupMinutes == 0 ? "no backup alarm" : "backup after \(trip.backupMinutes) min"
+        let m: Int = trip.backupMinutes
+        let backup: String = m == 0 ? "no backup alarm" : m < 0 ? "backup 3 min after arrival" : "backup after \(m) min"
         return "\(trip.soundKind.title) · \(backup)"
     }
 
@@ -448,7 +449,7 @@ private struct TripsSettingsRows: View {
             }
             SettingsSwitch(title: "Station announcement", detail: "A jingle and a voice that names your stop, before the alarm.", isOn: $trip.announce)
                 .settingsAnchor("trips.announce")
-            SettingsSwitch(title: "Just a notification when I’m on my phone", detail: "If your phone is unlocked and in use when it would ring, you’re awake: one chime instead of the alarm on repeat, still with Stop alarm on the lock screen and in the app. Locked, it rings as usual. (Only with a passcode on your phone.)", isOn: $trip.quietWhenInUse)
+            SettingsSwitch(title: "Just a notification when I’m on my phone", detail: "If your phone is unlocked and in use when it would ring, you’re awake: one chime first, still with Stop alarm on the lock screen and in the app; not stopped within 30 seconds, it rings as usual. Locked, it rings as usual. (Only with a passcode on your phone.)", isOn: $trip.quietWhenInUse)
                 .settingsAnchor("trips.quiet")
             SettingsSwitch(title: "Chime at the stop", detail: "The station jingle, the announcement and a notification when you arrive. No second alarm to stop: the leg ends by itself.", isOn: $trip.ringAtStop)
                 .settingsAnchor("trips.chime")
@@ -544,12 +545,13 @@ private struct TripsSettingsRows: View {
     @ViewBuilder private var backup: some View {
         Section {
             Picker("Backup alarm", selection: $trip.backupMinutes) {
+                Text("3 min after the arrival").tag(RingRule.backupAtArrival)
                 Text("Off").tag(0)
                 ForEach([10, 15, 20, 25, 30, 40, 50, 60, 75, 90], id: \.self) { m in Text("After \(m) min").tag(m) }
             }
             .settingsAnchor("alarm.backup")
         } footer: {
-            Text("On every leg it also rings after this time, even if GPS drops out. Pick a bit longer than your longest ride.")
+            Text("On every leg with a wake-up it also rings 3 minutes after the bus or train is due at your stop (by its live time), even if GPS drops out or the app was stopped. Or after a fixed time on the leg.")
         }
     }
 

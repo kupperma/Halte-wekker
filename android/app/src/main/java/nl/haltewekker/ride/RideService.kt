@@ -77,6 +77,8 @@ class RideService : Service() {
         /** (0.10.7) the faster stop offered: "Do this", "Keep my plan". */
         const val ACTION_BETTER_TAKE = "nl.haltewekker.ride.BETTER_TAKE"
         const val ACTION_BETTER_KEEP = "nl.haltewekker.ride.BETTER_KEEP"
+        /** (0.10.25, iOS 0.43.4) "Out loud this ride": no headphones, and you want to hear it on this ride. */
+        const val ACTION_LOUD_RIDE = "nl.haltewekker.ride.LOUD_RIDE"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
 
@@ -235,6 +237,7 @@ class RideService : Service() {
             ACTION_SWITCH_CHANGE -> scope.launch { switchChange() }
             ACTION_BETTER_TAKE -> takeBetterStop()
             ACTION_BETTER_KEEP -> keepPlan()
+            ACTION_LOUD_RIDE -> loudThisRide()
         }
         begin()
         return START_STICKY
@@ -287,7 +290,48 @@ class RideService : Service() {
         nl.haltewekker.travel.HabitStore.load(this)
         nl.haltewekker.travel.TravelLogStore.load(this)
         if (tick?.isActive != true) tick = scope.launch { tickLoop() }
+        watchHeadphones()
         scheduleBackup()
+        notifyRide(force = true)
+    }
+
+    // MARK: (0.10.25, iOS 0.43.4) headphones, and "Out loud this ride"
+
+    private var audioCallback: android.media.AudioDeviceCallback? = null
+
+    /** Headphones in or out: the ride screen's and the notification's "it will only buzz" follow. */
+    private fun watchHeadphones() {
+        noteHeadphones()
+        if (audioCallback != null) return
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val cb = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = noteHeadphones()
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = noteHeadphones()
+        }
+        am.registerAudioDeviceCallback(cb, android.os.Handler(android.os.Looper.getMainLooper()))
+        audioCallback = cb
+    }
+
+    private fun unwatchHeadphones() {
+        val cb = audioCallback ?: return
+        audioCallback = null
+        getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(cb)
+    }
+
+    private fun noteHeadphones() {
+        val s = RideStore.state.value ?: return
+        val now = AudioRoute.privateOutput(this)
+        if (s.headphonesIn == now) return
+        RideStore.update(this) { it.copy(headphonesIn = now) }
+        FieldLog.ride("ring · headphones ${if (now) "in" else "out"}")
+        notifyRide(force = true)
+    }
+
+    private fun loudThisRide() {
+        val s = RideStore.state.value ?: return
+        if (s.loudThisRide) return
+        RideStore.update(this) { it.copy(loudThisRide = true) }
+        FieldLog.ride("ring · out loud this ride: on")
         notifyRide(force = true)
     }
 
@@ -542,7 +586,8 @@ class RideService : Service() {
         val s = RideStore.state.value ?: return
         if (s.phase != Phase.SLEEPING) return
         val st = app.store.settings.value
-        val quiet = WakeRules.quiet(st.headphonesOnly, AudioRoute.privateOutput(this))
+        // (0.10.25, iOS 0.43.4 `RingRule`) no headphones: vibration only, unless "Out loud this ride"
+        val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
         val leg = s.leg
         FieldLog.ride(FieldFormat.rideRing(why, s.distance, Iso.now() - s.legStart, s.legStartMetres ?: startMetres(s)))
         val minutes = (fire as? WakeRule.Fire.Time)?.minutes
@@ -587,7 +632,7 @@ class RideService : Service() {
         val next = s.trip.rides.getOrNull(s.index + 1)
         FieldLog.ride(FieldFormat.rideArrive(if (s.quietLeg) "by GPS, quietly" else "by GPS", s.distance, s.accuracy, Iso.now() - s.legStart, s.legStartMetres))
         legDone()
-        val quiet = WakeRules.quiet(st.headphonesOnly, AudioRoute.privateOutput(this))
+        val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
         AlarmPlayer.chime(this, if (st.announce) WakeRules.announcement(leg.toStop, leg.isTrain, false) else null, quiet)
         Notifications.arrived(this, leg.toStop, s = s, then = next?.let {
             "Next: ${if (it.isTrain) it.line else "bus ${it.line}"} at ${Notifications.time(it.departure)} from ${it.fromStop}" +
@@ -700,6 +745,7 @@ class RideService : Service() {
 
     private fun stopRide() {
         if (watch.watching) stopWatch("stopped")
+        unwatchHeadphones()
         tick?.cancel()
         PlatformWatch.clear()
         stopReckon()
@@ -1661,7 +1707,12 @@ class RideService : Service() {
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
         if (s.phase != Phase.SLEEPING) return
-        val at = WakeRules.backupAt(s.legArrival, leg.isTrain, s.wakeMetres, Iso.now(), app.store.settings.value.backupAlarm)
+        val now = Iso.now()
+        val on = app.store.settings.value.backupAlarm
+        // (0.10.25, iOS 0.43.4) before the arrival as before; that time gone already (a late start, a leg near its end),
+        // 3 minutes after the arrival (`RingRule.backupAt`), so a leg with a wake-up always has one
+        val at = WakeRules.backupAt(s.legArrival, leg.isTrain, s.wakeMetres, now, on)
+            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, s.legArrival, s.legStart, now, wakeUp = !s.quietLeg)
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at

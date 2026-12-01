@@ -1,0 +1,2597 @@
+{
+ "about": "RingRule (iOS 0.43.4, Android 0.10.25): how the trip alarm rings. In use: one chime, as usual after 30 s; no headphones (Sound only with headphones on): vibration only, out loud after a minute only with Out loud if I don't stop it, out loud at once only after Out loud this ride; the line No headphones: the alarm will only buzz; the backup alarm, 3 min after the arrival by default. Kinds: alarm, headphonesQuiet, phoneInUse. Sounds: loop, vibrate, vibrateLoudAfter, chimeOnce. Times in seconds from the leg start.",
+ "inUseFullAfter": 30,
+ "backupAfterArrival": 180,
+ "backupMoveBy": 20,
+ "buzzOnlyText": "No headphones: the alarm will only buzz",
+ "loudThisRideTitle": "Out loud this ride",
+ "decide": [
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": false,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": false,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": false,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrate",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrate"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "headphonesQuiet",
+   "sound": "vibrateLoudAfter",
+   "fullAfter": null,
+   "fullKind": "headphonesQuiet",
+   "fullSound": "vibrateLoudAfter"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": false,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": false,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": false,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": false
+   },
+   "kind": "phoneInUse",
+   "sound": "chimeOnce",
+   "fullAfter": 30,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  },
+  {
+   "input": {
+    "inUse": true,
+    "quietWhenInUse": true,
+    "headphonesOnly": true,
+    "headphonesIn": true,
+    "loudThisRide": true,
+    "outLoudLater": true,
+    "demo": true
+   },
+   "kind": "alarm",
+   "sound": "loop",
+   "fullAfter": null,
+   "fullKind": "alarm",
+   "fullSound": "loop"
+  }
+ ],
+ "fullDue": [
+  {
+   "inUse": true,
+   "rangFor": 29.9,
+   "stillRinging": true,
+   "expect": false
+  },
+  {
+   "inUse": true,
+   "rangFor": 30,
+   "stillRinging": true,
+   "expect": true
+  },
+  {
+   "inUse": true,
+   "rangFor": 45,
+   "stillRinging": false,
+   "expect": false
+  },
+  {
+   "inUse": false,
+   "rangFor": 45,
+   "stillRinging": true,
+   "expect": false
+  }
+ ],
+ "buzzOnly": [
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": false,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "wakeUpArmed": true,
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": false
+  }
+ ],
+ "backupSound": [
+  {
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": false,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": false
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": false,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": false,
+   "outLoudLater": true,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": false,
+   "expect": true
+  },
+  {
+   "headphonesOnly": true,
+   "headphonesIn": true,
+   "loudThisRide": true,
+   "outLoudLater": true,
+   "expect": true
+  }
+ ],
+ "backupStored": [
+  {
+   "stored": null,
+   "mode": "atArrival"
+  },
+  {
+   "stored": 0,
+   "mode": "off"
+  },
+  {
+   "stored": -1,
+   "mode": "atArrival"
+  },
+  {
+   "stored": -5,
+   "mode": "atArrival"
+  },
+  {
+   "stored": 10,
+   "mode": "after",
+   "minutes": 10
+  },
+  {
+   "stored": 90,
+   "mode": "after",
+   "minutes": 90
+  }
+ ],
+ "backupAt": [
+  {
+   "name": "the default: 3 min after the arrival",
+   "mode": "atArrival",
+   "arrival": 1500,
+   "now": 60,
+   "wakeUp": true,
+   "expect": 1680
+  },
+  {
+   "name": "a live time later: it moves with it",
+   "mode": "atArrival",
+   "arrival": 1800,
+   "now": 900,
+   "wakeUp": true,
+   "expect": 1980
+  },
+  {
+   "name": "no arrival known yet: none",
+   "mode": "atArrival",
+   "arrival": null,
+   "now": 60,
+   "wakeUp": true,
+   "expect": null
+  },
+  {
+   "name": "no wake-up on this leg (short, or started near its stop): none",
+   "mode": "atArrival",
+   "arrival": 1500,
+   "now": 60,
+   "wakeUp": false,
+   "expect": null
+  },
+  {
+   "name": "off: none",
+   "mode": "off",
+   "arrival": 1500,
+   "now": 60,
+   "wakeUp": true,
+   "expect": null
+  },
+  {
+   "name": "already past: never in the past",
+   "mode": "atArrival",
+   "arrival": 100,
+   "now": 400,
+   "wakeUp": true,
+   "expect": null
+  },
+  {
+   "name": "just ahead still counts",
+   "mode": "atArrival",
+   "arrival": 100,
+   "now": 279,
+   "wakeUp": true,
+   "expect": 280
+  },
+  {
+   "name": "a number of minutes on the leg, as picked before",
+   "mode": "after",
+   "minutes": 40,
+   "arrival": 1500,
+   "now": 60,
+   "wakeUp": true,
+   "expect": 2400
+  },
+  {
+   "name": "minutes, no wake-up: none",
+   "mode": "after",
+   "minutes": 40,
+   "arrival": 1500,
+   "now": 60,
+   "wakeUp": false,
+   "expect": null
+  }
+ ],
+ "backupMoves": [
+  {
+   "was": null,
+   "to": null,
+   "expect": false
+  },
+  {
+   "was": null,
+   "to": 100,
+   "expect": true
+  },
+  {
+   "was": 100,
+   "to": null,
+   "expect": true
+  },
+  {
+   "was": 100,
+   "to": 119,
+   "expect": false
+  },
+  {
+   "was": 100,
+   "to": 120,
+   "expect": true
+  },
+  {
+   "was": 100,
+   "to": 81,
+   "expect": false
+  },
+  {
+   "was": 100,
+   "to": 40,
+   "expect": true
+  }
+ ]
+}

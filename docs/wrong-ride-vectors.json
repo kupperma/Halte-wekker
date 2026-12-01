@@ -1,0 +1,442 @@
+{
+ "about": "RideGuards.switchToFitting (iOS 0.43.4, Android 0.10.25): another vehicle of the held one's kind fits your GPS on the newest two looks in a row (60 s apart at most), and the held one is off its road on the newest look (a train 700 m, a bus 400 m) and not on it the look before: switch at once. Times in seconds. The replay is 27 November, anonymised (P: the planned train, Y: the one you stayed on; cost: GPS seconds off its times as logged, fits under 30): the old hold lasted 10 minutes; now it switches at the second far look.",
+ "fitOffRoadTrain": 700,
+ "fitOffRoadBus": 400,
+ "fitRowGap": 60,
+ "fitCost": 30,
+ "cases": [
+  {
+   "name": "two looks in a row, the held train 2.3 km off its road: switch",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2307
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": "A"
+  },
+  {
+   "name": "the held train on its road the look before (a shared track parting): hold",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 600
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "its road unknown the look before: the newest decides",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": null
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 900
+    }
+   ],
+   "expect": "A"
+  },
+  {
+   "name": "the held train 700 m off: not over the limit",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 800
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 700
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the newest look its road not known: hold",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2307
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": null
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "only one look: hold",
+   "train": true,
+   "looks": [
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "another best the look before: not in a row",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "B",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2307
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "no best the look before (not sure): not in a row",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": null,
+     "fits": false,
+     "sameKind": false,
+     "heldMetres": null
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "it did not fit the look before: hold",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": false,
+     "sameKind": true,
+     "heldMetres": 2307
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a bus where a train is held: not the same kind",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": false,
+     "heldMetres": 2307
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": false,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a GPS stall between the looks (90 s): not in a row",
+   "train": true,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2307
+    },
+    {
+     "at": 90,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a bus: 450 m off its road",
+   "train": false,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 420
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 450
+    }
+   ],
+   "expect": "A"
+  },
+  {
+   "name": "a bus: 350 m off is not enough",
+   "train": false,
+   "looks": [
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 420
+    },
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 350
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "out of order: sorted by time",
+   "train": true,
+   "looks": [
+    {
+     "at": 8,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2330
+    },
+    {
+     "at": 0,
+     "best": "A",
+     "fits": true,
+     "sameKind": true,
+     "heldMetres": 2307
+    }
+   ],
+   "expect": "A"
+  }
+ ],
+ "replay": {
+  "heldIsTrain": true,
+  "held": "P",
+  "looks": [
+   {
+    "at": 4,
+    "best": "Y",
+    "cost": 30,
+    "heldMetres": null
+   },
+   {
+    "at": 11,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": 20
+   },
+   {
+    "at": 18,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": null
+   },
+   {
+    "at": 26,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": null
+   },
+   {
+    "at": 33,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": null
+   },
+   {
+    "at": 41,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": null
+   },
+   {
+    "at": 48,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": null
+   },
+   {
+    "at": 56,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": null
+   },
+   {
+    "at": 71,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": null
+   },
+   {
+    "at": 78,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": null
+   },
+   {
+    "at": 85,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": 0
+   },
+   {
+    "at": 93,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": null
+   },
+   {
+    "at": 100,
+    "best": "Y",
+    "cost": 21,
+    "heldMetres": null
+   },
+   {
+    "at": 108,
+    "best": "Y",
+    "cost": 21,
+    "heldMetres": null
+   },
+   {
+    "at": 115,
+    "best": "Y",
+    "cost": 21,
+    "heldMetres": null
+   },
+   {
+    "at": 123,
+    "best": "Y",
+    "cost": 21,
+    "heldMetres": null
+   },
+   {
+    "at": 130,
+    "best": null,
+    "cost": null,
+    "heldMetres": null
+   },
+   {
+    "at": 137,
+    "best": null,
+    "cost": null,
+    "heldMetres": null
+   },
+   {
+    "at": 145,
+    "best": null,
+    "cost": null,
+    "heldMetres": null
+   },
+   {
+    "at": 174,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": 2307
+   },
+   {
+    "at": 182,
+    "best": "Y",
+    "cost": 14,
+    "heldMetres": 2330
+   },
+   {
+    "at": 189,
+    "best": "Y",
+    "cost": 16,
+    "heldMetres": 2680
+   },
+   {
+    "at": 197,
+    "best": "Y",
+    "cost": 10,
+    "heldMetres": 2702
+   }
+  ],
+  "switchAt": 182,
+  "oldHoldUntil": 648
+ }
+}

@@ -137,6 +137,12 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 else -> ""
             }, color = DS.t.secondary)
             s.note?.let { if (s.phase == Phase.AWAKE) Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+            // (0.10.25, iOS 0.43.4) no headphones with the wake-up armed: it'll only buzz; out loud on this ride only if you say so
+            val settings = (context.applicationContext as nl.haltewekker.App).store.settings.value
+            if (s.buzzOnly(settings.headphonesOnly, settings.outLoudLater)) {
+                Note(nl.haltewekker.ride.RingRule.BUZZ_ONLY_TEXT)
+                QuietButton(nl.haltewekker.ride.RingRule.LOUD_THIS_RIDE_TITLE) { RideService.send(context, RideService.ACTION_LOUD_RIDE) }
+            }
             if (s.phase == Phase.SLEEPING) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val km = s.wakeMetres / 1000
                 QuietButton("−") { if (km > 0.5) RideService.send(context, RideService.ACTION_WAKE, km - 0.5) }

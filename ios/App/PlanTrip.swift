@@ -488,7 +488,7 @@ struct OptionCard: View {
         let changes = Array(trip.rides.indices.dropFirst())
         let tight = changes.first { k in
             let ch = Fmt.mins(trip.rides[k].departure.timeIntervalSince(trip.rides[k - 1].arrival))
-            return Risk.changeNote(after: trip.rides[k - 1], minutes: ch, walk: trip.rides[k].walkBefore).red
+            return Risk.changeNote(after: trip.rides[k - 1], minutes: ch, walk: trip.rides[k].walkBefore, onto: trip.rides[k]).red
         }
         VStack(alignment: .leading, spacing: 8) {
             Text(label?.rawValue ?? "Option").font(DS.footnoteStrong).foregroundStyle(label == .fastest ? DS.accentText : DS.secondary)

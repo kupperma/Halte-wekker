@@ -99,7 +99,15 @@ data class RideState(
      *  asked for it (the station, platform and stop before: asked again only when that changes). */
     val doorSide: String? = null,
     val doorKey: String? = null,
+    /** (0.10.25, iOS 0.43.4) "Out loud this ride": without headphones the alarm rings out loud on this ride only (never a
+     *  setting; it ends with the ride). Headphones in right now (followed as they come and go). */
+    val loudThisRide: Boolean = false,
+    val headphonesIn: Boolean = false,
 ) {
+    /** (0.10.25, iOS 0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate. */
+    fun buzzOnly(headphonesOnly: Boolean, outLoudLater: Boolean): Boolean =
+        RingRule.buzzOnly(phase == Phase.SLEEPING && !quietLeg && leg != null, headphonesOnly, headphonesIn, loudThisRide, outLoudLater)
+
     val leg: Ride? get() = trip.rides.getOrNull(index)
     /** "Intercity", "Sprinter", "Bus 305": the vehicle you're on (else the planned one). */
     val vehicleTitle: String? get() {

@@ -301,7 +301,12 @@ enum Risk {
         let r = t.rides[i - 1], n = t.rides[i]
         // (0.34) the planner's walk is at your own walking speed once it's learned (`Transit.plan`); the room a change
         // needs, your own change time when that's more (`HabitStore.changeNeed`)
-        let slack = n.departure.timeIntervalSince(r.arrival) / 60 - HabitStore.shared.changeNeed(walk: n.walkBefore)
+        // (0.43.4) from a bus to a train at least 5 minutes, arriving to leaving (the bus station is often outside
+        // it: Eindhoven), unless your own days of this change say you make it with less (`ChangeRoom.floor`)
+        let mine = HabitStore.shared.tally(from: r.line, to: n.line, at: n.fromStop, time: n.departure)
+        let floor: Double = ChangeRoom.floor(fromTrain: r.isTrain, toTrain: n.isTrain, made: mine.made, days: mine.days)
+        let need: Double = max(HabitStore.shared.changeNeed(walk: n.walkBefore), floor)
+        let slack = n.departure.timeIntervalSince(r.arrival) / 60 - need
         if slack < 0 { return 0.95 }
         // its live times already have the delay it has now; what's left is how much later it could still get
         let already = r.live ? r.arrival.timeIntervalSince(r.scheduledArrival) / 60 : 0
@@ -315,7 +320,6 @@ enum Risk {
         let model = ChangeRoom.missChance(slack: slack, typical: typical, already: already, soon: soon, learned: learned,
                                           extra: ChangeRoom.feederExtra(isTrain: r.isTrain, grade: feederGrade(r)))
         // (0.34) how this change went for you on other days, at this time of day (`ChangeOdds`)
-        let mine = HabitStore.shared.tally(from: r.line, to: n.line, at: n.fromStop, time: n.departure)
         return ChangeOdds.missChance(model: model, made: mine.made, days: mine.days)
     }
 
@@ -324,8 +328,23 @@ enum Risk {
     static func feederGrade(_ r: Ride) -> String? { r.isTrain ? nil : r.speedGrade }
 
     /// "N min to change" after `r`: red under the room it needs, and why when it's the slow bus (`ChangeRoom.changeNote`).
-    static func changeNote(after r: Ride, minutes: Int, walk: Int) -> (red: Bool, why: String?) {
-        ChangeRoom.changeNote(minutes: minutes, walk: walk, isTrain: r.isTrain, grade: feederGrade(r))
+    static func changeNote(after r: Ride, minutes: Int, walk: Int, onto n: Ride? = nil) -> (red: Bool, why: String?) {
+        let base: (red: Bool, why: String?) = ChangeRoom.changeNote(minutes: minutes, walk: walk, isTrain: r.isTrain, grade: feederGrade(r))
+        // (0.43.4) from a bus to a train: 5 minutes at least, unless your own days of it say less is fine
+        guard let n, !base.red else { return base }
+        let mine = HabitStore.shared.tally(from: r.line, to: n.line, at: n.fromStop, time: n.departure)
+        let floor: Double = ChangeRoom.floor(fromTrain: r.isTrain, toTrain: n.isTrain, made: mine.made, days: mine.days)
+        guard floor > 0, Double(minutes) < floor else { return base }
+        return (true, "bus to train, needs \(Int(floor))")
+    }
+
+    /// (0.43.4) Why a change is tight when it's under the bus-to-train floor: "a change from a bus to a train wants 5
+    /// min" (nil: it isn't).
+    static func floorWhy(from r: Ride, onto n: Ride) -> String? {
+        let mine = HabitStore.shared.tally(from: r.line, to: n.line, at: n.fromStop, time: n.departure)
+        guard ChangeRoom.underFloor(arrival: r.arrival, departure: n.departure, fromTrain: r.isTrain, toTrain: n.isTrain,
+                                    made: mine.made, days: mine.days) else { return nil }
+        return "a change from a bus to a train wants \(Int(ChangeRoom.busToTrain)) min"
     }
 
     /// Minutes it's likely to cost: each change's chance of missing it times the wait for the next one after it.

@@ -84,7 +84,8 @@ class NearbyStore(val destId: String, private val seed: List<DoorTrip>) {
             val list = w.getOrPut(gs[i].id) { mutableListOf() }
             if (list.none { it.id == t.id }) list.add(t)
         }
-        return gs to w.mapValues { e -> e.value.sortedBy { it.first.departure } }
+        // (0.10.25, iOS 0.43.4) per stop: a bus-to-train change under 5 min goes when one without it is there within half an hour
+        return gs to w.mapValues { e -> ChangeFloor.keep(e.value.sortedBy { it.first.departure }, HabitStore::tight) }
     }
 
     /** The departure as the window takes it (`Nearby.Dep`): when you leave your door, the longest wait anywhere. */
