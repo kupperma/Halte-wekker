@@ -72,6 +72,11 @@ class MainActivity : ComponentActivity() {
         // the alarm's Open stops it (iOS 0.24.6 had an Open that left it ringing)
         if (i.getBooleanExtra(EXTRA_STOP_WAKE, false)) WakeService.stop(this)
         i.getStringExtra(EXTRA_SCREEN)?.let { asked.value = it }
+        // (0.10.26, iOS 0.43.5) "Was the 305 full?" tapped: the question over whatever is open
+        if (i.getBooleanExtra(nl.haltewekker.travel.BusyStore.EXTRA_ASK, false)) {
+            val line = i.getStringExtra("line"); val stop = i.getStringExtra("stop")
+            if (line != null && stop != null) nl.haltewekker.travel.BusyStore.show(nl.haltewekker.travel.BusyStore.Prompt(line, stop, i.getIntExtra("weekday", 1), i.getIntExtra("minute", 0)))
+        }
         // A3: a friend link (haltewekker://friend?…, the https /add page) or a Friends notification
         val link = i.dataString
         if (link != null && nl.haltewekker.friends.FriendStore.handle(link)) asked.value = SCREEN_FRIENDS
@@ -251,6 +256,21 @@ private fun Root() {
         }
     }
     if (busNow) nl.haltewekker.ui.BusNowDialog { busNow = false }
+    // (0.10.26, iOS 0.43.5) "Was the 305 full?" from its notification, over whatever is open (the ride too)
+    val busyAsk by nl.haltewekker.travel.BusyStore.prompt.collectAsState()
+    busyAsk?.let { p ->
+        val (title, body) = nl.haltewekker.travel.BusyBus.ask(p.line)
+        androidx.compose.material3.AlertDialog(onDismissRequest = { nl.haltewekker.travel.BusyStore.answer(context, null) },
+            title = { androidx.compose.material3.Text(title) }, text = { androidx.compose.material3.Text(body) },
+            confirmButton = {
+                androidx.compose.foundation.layout.Row {
+                    for (lv in nl.haltewekker.travel.BusyBus.Level.values().reversed()) {
+                        androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, lv) }) { androidx.compose.material3.Text(lv.word) }
+                    }
+                }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, null) }) { androidx.compose.material3.Text("Not now") } })
+    }
     widgetStop?.let { s -> nl.haltewekker.ui.StopSheet(s) { MainActivity.stop.value = null } }
     toast?.let { t -> LaunchedEffect(t) { android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_LONG).show(); toast = null } }
     nl.haltewekker.ui.friends.FriendBannerHost { chat -> chat?.let { nl.haltewekker.friends.FriendChats.toOpen.value = it }; screen = Screen.FRIENDS }

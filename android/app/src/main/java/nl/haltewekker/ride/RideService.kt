@@ -621,7 +621,7 @@ class RideService : Service() {
         val s = RideStore.state.value ?: return
         if (s.phase != Phase.ALARM) return
         noteWakeOutcome(s, stopped = true)
-        if (app.store.settings.value.ringAtStop) RideStore.update(this) { it.copy(phase = Phase.AWAKE) } else legDone()
+        if (app.store.settings.value.ringAtStop) RideStore.update(this) { it.copy(phase = Phase.AWAKE) } else legDone("alarm stopped")
         notifyRide(force = true)
     }
 
@@ -631,7 +631,7 @@ class RideService : Service() {
         val st = app.store.settings.value
         val next = s.trip.rides.getOrNull(s.index + 1)
         FieldLog.ride(FieldFormat.rideArrive(if (s.quietLeg) "by GPS, quietly" else "by GPS", s.distance, s.accuracy, Iso.now() - s.legStart, s.legStartMetres))
-        legDone()
+        legDone(if (s.quietLeg) "by GPS, quietly" else "by GPS")
         val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
         AlarmPlayer.chime(this, if (st.announce) WakeRules.announcement(leg.toStop, leg.isTrain, false) else null, quiet)
         Notifications.arrived(this, leg.toStop, s = s, then = next?.let {
@@ -640,7 +640,10 @@ class RideService : Service() {
         } ?: "Get off here: your trip is done.")
     }
 
-    private fun legDone() {
+    /** (0.10.26, iOS 0.43.5) "Was it full?" held back until the leg has really ended (or the trip is over). */
+    private var pendingBusy: Triple<String, String, Double>? = null
+
+    private fun legDone(why: String = "by hand") {
         val s0 = RideStore.state.value ?: return
         val now = Iso.now()
         // (A6, iOS 0.35) how late this ride got you to its stop, for the leaderboard's "the 305 was 18 min late"
@@ -661,10 +664,16 @@ class RideService : Service() {
                 now - s0.legStart >= 120 && nl.haltewekker.match.UsualLine.learnsFound(line, l.isTrain, l.line, l.isTrain)) learnLine(line, l.isTrain, l.departure, nl.haltewekker.match.UsualLine.CONFIRMED)
         }
         // (0.10.14, iOS 0.42.18) off a bus after a real ride: the quiet "Was it full?" (the busy-bus warning learns from it)
+        // (0.10.26, iOS 0.43.5) only once the leg has really ended (`BusyAsk`): a wake-up stopped before the stop waits
+        val busyNow = nl.haltewekker.travel.BusyAsk.timing(why, s0.phase == Phase.ALARM, null) == nl.haltewekker.travel.BusyAsk.Timing.NOW
+        if (busyNow) pendingBusy?.let { p -> pendingBusy = null; try { nl.haltewekker.travel.BusyStore.ask(this, p.first, p.second, p.third) } catch (_: Exception) {} }
         s0.leg?.let { l ->
-            if (!l.isTrain && now - s0.legStart >= 180) try {
-                nl.haltewekker.travel.BusyStore.ask(this, s0.vehicleLine ?: l.line, l.fromStop, l.scheduledDeparture)
-            } catch (_: Exception) {}
+            if (!l.isTrain && now - s0.legStart >= 180) {
+                if (busyNow) try {
+                    nl.haltewekker.travel.BusyStore.ask(this, s0.vehicleLine ?: l.line, l.fromStop, l.scheduledDeparture)
+                } catch (_: Exception) {}
+                else { pendingBusy = Triple(s0.vehicleLine ?: l.line, l.fromStop, l.scheduledDeparture); FieldLog.ride("busy ask · later ($why)") }
+            }
         }
         choice.clear(); chooseJob?.cancel(); chooseJob = null
         Notifications.cancelTag(this, Notifications.ASK_TAG, Notifications.NEWS_ID + 3)
@@ -717,6 +726,7 @@ class RideService : Service() {
     }
 
     private fun end(byHand: Boolean) {
+        pendingBusy?.let { p -> pendingBusy = null; try { nl.haltewekker.travel.BusyStore.ask(this, p.first, p.second, p.third) } catch (_: Exception) {} }
         RideStore.state.value?.let { s -> FieldLog.ride(FieldFormat.rideEnd(if (s.finished) "after the last stop" else if (byHand) "by hand" else "by itself")) }
         FieldLog.flush()
         RideStore.state.value?.let { s ->
@@ -965,7 +975,7 @@ class RideService : Service() {
         val label = FieldFormat.vehicle(line, tripId, isTrain)
         rideLogOnce("on-next|${s.index}", 120.0, "arrive · already on the next leg's $label ($why): this leg is done")
         FieldLog.ride(FieldFormat.rideArrive("on the next leg's ride", s.distance, s.accuracy, now - s.legStart, s.legStartMetres))
-        legDone()
+        legDone("on the next leg's ride")
         val cur = RideStore.state.value ?: return
         if (cur.index != s.index + 1) return
         RideStore.update(this) { it.copy(vehicleTripId = tripId, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, changeArrived = null) }

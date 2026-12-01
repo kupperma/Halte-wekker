@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject var watch: WatchStore
     @EnvironmentObject var go: GoStore
     @ObservedObject private var notices = Notices.shared
+    @ObservedObject private var busyAsk = BusyStore.shared
     @ObservedObject private var morning = Morning.shared
     @State private var browsing = false         // at a change: looking at the map and the boards for a bit
     @AppStorage(NewLook.key) private var newLookSetting = true      // the map-first home (0.19); off: the station home
@@ -151,6 +152,19 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: watch.alert)
+        // (0.43.5) "Was the 305 full?" from its notification: over whatever is open (the ride, the dock, any tab), not
+        // over the alarm
+        .overlay(alignment: .bottom) {
+            if let p = busyAsk.prompt, !alarming {
+                ZStack(alignment: .bottom) {
+                    Color.black.opacity(0.25).ignoresSafeArea().onTapGesture { busyAsk.answer(nil) }
+                    BusyAskCard(prompt: p).padding(.bottom, DS.s16)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(6)
+            }
+        }
+        .animation(DS.move, value: busyAsk.prompt)
         // after the school alarm: the morning screen, with your photo
         .overlay {
             if morning.showing {

@@ -15,6 +15,43 @@ final class BusyStore: ObservableObject {
 
     @Published private(set) var reports: [BusyBus.Report] = []
 
+    /// (0.43.5) The question on screen (its notification's body was tapped): over whatever is open.
+    struct Prompt: Identifiable, Equatable, Sendable {
+        var id: String { "\(line)|\(stop)|\(weekday)|\(minute)" }
+        let line: String
+        let stop: String
+        let weekday: Int
+        let minute: Int
+
+        nonisolated static func from(_ info: [AnyHashable: Any]) -> Prompt? {
+            guard let line = info["busyLine"] as? String, let stop = info["busyStop"] as? String,
+                  let wd = (info["busyWeekday"] as? NSNumber)?.intValue, let m = (info["busyMinute"] as? NSNumber)?.intValue else { return nil }
+            return Prompt(line: line, stop: stop, weekday: wd, minute: m)
+        }
+    }
+    @Published var prompt: Prompt?
+
+    func show(_ p: Prompt) {
+        prompt = p
+        FieldLog.shared.add(.ride, "busy ask · shown")
+    }
+
+    /// An answer from the question on screen.
+    func answer(_ level: BusyBus.Level?) {
+        guard let p = prompt else { return }
+        prompt = nil
+        guard let level else { FieldLog.shared.add(.ride, "busy ask · not now"); return }
+        answered(BusyBus.Report(line: p.line, stop: p.stop, weekday: p.weekday, minute: p.minute, level: level, at: Date()), how: "in the app")
+    }
+
+    /// An answer kept; the question goes from the lock screen.
+    func answered(_ r: BusyBus.Report, how: String) {
+        add(r)
+        FieldLog.shared.add(.ride, "busy ask · answered \(r.level.word.lowercased()) (\(how))")
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.idPrefix + "ask"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.idPrefix + "ask"])
+    }
+
     private init() {
         if let d = UserDefaults.standard.data(forKey: Self.key), let r = try? JSONDecoder().decode([BusyBus.Report].self, from: d) {
             reports = r

@@ -153,3 +153,35 @@ enum BusyBus {
         ("Was the \(line) full?", "One tap: it learns which buses are often full and warns you next time.")
     }
 }
+
+/// (0.43.5) When "Was the 305 full?" is asked, and what a tap on it does. From 1 December: it came while still on the
+/// trip (the wake-up stopped before the stop ends the leg), and tapping its body opened nothing. Now it's asked once the
+/// leg has really ended (at the stop by GPS, "I'm off", on the next leg's ride, the trip over), never while the alarm
+/// rings or is due within `wakeWindow`; its buttons answer without opening the app, and a tap on it shows the question
+/// over whatever is open (the ride too). Plain values (docs/busy-ask-vectors.json; Android `BusyAsk`).
+enum BusyAsk {
+    enum Timing: String, Equatable, Sendable { case now, later }
+    enum Route: Equatable, Sendable { case answer(BusyBus.Level), sheet, none }
+
+    static let wakeWindow: Double = 5 * 60
+    /// The ways a leg ends for real (you're off the bus, or on the next one).
+    static let ended: Set<String> = ["by GPS", "by GPS, quietly", "by hand", "on the next leg's ride", "trip ended"]
+
+    static func timing(why: String, ringing: Bool, secondsToWake: Double?) -> Timing {
+        guard ended.contains(why), !ringing else { return .later }
+        if let s = secondsToWake, s >= 0, s < wakeWindow { return .later }
+        return .now
+    }
+
+    /// A response to the question's notification: a button answers; the body (default action) shows the question.
+    static func route(action: String, isBusyAsk: Bool, defaultAction: String, full: String, busy: String, fine: String) -> Route {
+        guard isBusyAsk else { return .none }
+        switch action {
+        case full: return .answer(.full)
+        case busy: return .answer(.busy)
+        case fine: return .answer(.fine)
+        case defaultAction: return .sheet
+        default: return .none
+        }
+    }
+}

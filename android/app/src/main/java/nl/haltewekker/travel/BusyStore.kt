@@ -82,6 +82,12 @@ object BusyStore {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setTimeoutAfter(3 * 3600_000L)
             .setAutoCancel(true)
+            // (0.10.26, iOS 0.43.5) a tap on its body: the question in the app, over whatever is open (the ride too)
+            .setContentIntent(android.app.PendingIntent.getActivity(c, 79,
+                Intent(c, nl.haltewekker.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(EXTRA_ASK, true).putExtra("line", line).putExtra("stop", BusyBus.stopKey(stop))
+                    .putExtra("weekday", weekday(scheduled)).putExtra("minute", minute(scheduled)),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         for (lv in BusyBus.Level.values().reversed()) {
             val i = Intent(c, BusyReceiver::class.java).setAction(ACTION)
                 .putExtra("level", lv.ordinal).putExtra("line", line).putExtra("stop", BusyBus.stopKey(stop))
@@ -92,6 +98,23 @@ object BusyStore {
     }
 
     fun answered(c: Context) = Notifications.cancelTag(c, TAG, ID)
+
+    const val EXTRA_ASK = "busyAsk"
+    /** (0.10.26) The question on screen: line, stop key, weekday, minute (from its notification's body). */
+    data class Prompt(val line: String, val stop: String, val weekday: Int, val minute: Int)
+    val prompt = kotlinx.coroutines.flow.MutableStateFlow<Prompt?>(null)
+
+    fun show(p: Prompt) { prompt.value = p; FieldLog.ride("busy ask · shown") }
+
+    /** An answer from the question on screen (null: not now). */
+    fun answer(c: Context, level: BusyBus.Level?) {
+        val p = prompt.value ?: return
+        prompt.value = null
+        if (level == null) { FieldLog.ride("busy ask · not now"); return }
+        add(c, BusyBus.Report(p.line, p.stop, p.weekday, p.minute, level.ordinal, System.currentTimeMillis() / 1000.0))
+        FieldLog.ride("busy ask · answered ${level.word.lowercase()} (in the app)")
+        answered(c)
+    }
 }
 
 /** A tap on Full, Busy or Fine: kept, and the question goes. */
@@ -103,6 +126,7 @@ class BusyReceiver : BroadcastReceiver() {
         val r = BusyBus.Report(line, stop, intent.getIntExtra("weekday", 1), intent.getIntExtra("minute", 0),
             intent.getIntExtra("level", 0), System.currentTimeMillis() / 1000.0)
         BusyStore.add(context, r)
+        FieldLog.ride("busy ask · answered ${BusyBus.level(r).word.lowercase()} (from the notification)")
         BusyStore.answered(context)
     }
 }

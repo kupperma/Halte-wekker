@@ -170,3 +170,33 @@ struct TripDockBar: View {
         .accessibilityHint(hint)
     }
 }
+
+/// (0.43.5) "Was the 305 full?" on screen: its notification's body was tapped (during a ride too). Over whatever is open.
+struct BusyAskCard: View {
+    let prompt: BusyStore.Prompt
+    @ObservedObject private var busy = BusyStore.shared
+
+    var body: some View {
+        let w = BusyBus.ask(line: prompt.line)
+        VStack(alignment: .leading, spacing: DS.s12) {
+            Text(w.title).font(DS.headline).foregroundStyle(DS.text).accessibilityAddTraits(.isHeader)
+            Text(w.body).font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: DS.s8) {
+                ForEach([BusyBus.Level.full, .busy, .fine], id: \.self) { l in
+                    Button { withAnimation(DS.quick) { busy.answer(l) } } label: {
+                        Text(l.word).font(DS.bodyStrong).foregroundStyle(l == .full ? DS.onAccent : DS.text)
+                            .frame(maxWidth: .infinity, minHeight: DS.hit)
+                            .background(l == .full ? DS.accent : DS.surface3, in: Capsule())
+                    }
+                    .buttonStyle(DSPressStyle())
+                }
+            }
+            Button("Not now") { withAnimation(DS.quick) { busy.answer(nil) } }
+                .font(DS.subStrong).foregroundStyle(DS.accentText).frame(maxWidth: .infinity, minHeight: DS.hit)
+        }
+        .padding(DS.s16)
+        .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+        .dsFloat()
+        .padding(.horizontal, DS.edge)
+    }
+}
