@@ -458,6 +458,7 @@ struct NewHome: View {
         }
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
+        .onAppear { probeRun() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { if wear.ask { wear.ask = false; sheet = .weather } }
         .onChange(of: wear.ask) { _, a in if a { wear.ask = false; sheet = .weather } }
@@ -479,6 +480,54 @@ struct NewHome: View {
 
     /// (0.37) The widget's tap (a stop's sheet) and Siri's Wake me at a stop (its screen, to confirm): over the home,
     /// once what's open on it is closed.
+    @MainActor private static var probeDone = false
+    /// PROBE ONLY (never merged): the plan-time shots (`-probeOpen <name>`).
+    private func probeRun() {
+        guard let k = UserDefaults.standard.string(forKey: "probeOpen"), !Self.probeDone else { return }
+        Self.probeDone = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            let ways = ProbePlantime.ways(now: Date())
+            switch k {
+            case "plan", "planOld":
+                rememberForPlan()
+                plan.probeLoad(Array(ways.prefix(3)), later: Array(ways.dropFirst(3)), to: .place(Place.school, name: "BUas"))
+                withAnimation(DS.quick) { planOpen = true }
+            case "planPick":
+                rememberForPlan()
+                plan.probeLoad(Array(ways.prefix(3)), later: Array(ways.dropFirst(3)), to: .place(Place.school, name: "BUas"))
+                withAnimation(DS.quick) { planOpen = true }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                plan.pick(ways[1].id)
+            case "planLater":
+                rememberForPlan()
+                plan.probeLoad(Array(ways.prefix(3)), later: Array(ways.dropFirst(3)), to: .place(Place.school, name: "BUas"))
+                withAnimation(DS.quick) { planOpen = true }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                plan.pick(ways[1].id)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                plan.pick(ways[3].id)
+            case "dock", "dockFriends", "dockExpand", "dockRide":
+                goStore.open(to: .school, from: CLLocation(latitude: 51.6168, longitude: 5.5440), seed: ways, chosen: ways[1], docked: true)
+                if k == "dockFriends" { try? await Task.sleep(nanoseconds: 2_500_000_000); friends.showing = true }
+                if k == "dockExpand" { try? await Task.sleep(nanoseconds: 2_500_000_000); goStore.expand() }
+                if k == "dockRide" {
+                    try? await Task.sleep(nanoseconds: 9_000_000_000)
+                    trip.startDemo(from: CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440), line: "305")
+                }
+            case "trainForm":
+                rememberForPlan()
+                withAnimation(DS.quick) { planOpen = true }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                PlanTripOverlay.probeSheet = .newPlan(byArrival: false)
+            case "trainDock":
+                let t = ProbePlantime.train(now: Date())
+                goStore.open(to: .school, from: CLLocation(latitude: 51.6168, longitude: 5.5440), seed: [t], chosen: t, docked: true)
+            default: break
+            }
+        }
+    }
+
     private func takeAction() {
         guard let a = actions.current else { return }
         let stop: StopBoardCore.Stop

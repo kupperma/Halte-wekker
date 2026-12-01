@@ -19,6 +19,9 @@ struct HaltewekkerApp: App {
             AlarmResponder.shared.install()
             let recovered = SetupStore.recoverAtLaunch()
             _ = ProfileStore.shared
+            if UserDefaults.standard.bool(forKey: "probeReady"), !ProfileStore.shared.profile.setupDone {
+                ProfileStore.shared.replace(ProfileLogic.legacy(places: nil))      // PROBE ONLY: a set-up user
+            }
             _ = PlacesStore.shared
             _ = StopsStore.shared
             if recovered {

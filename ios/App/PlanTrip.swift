@@ -104,6 +104,7 @@ final class PlanTripModel: ObservableObject {
 
     /// Ask for the next few departures of the picked way (`PlanPick.otherTimes`); kept while you pick among them.
     func loadLater(here: CLLocation?) async {
+        if probeFrozen { return }
         guard let p = pickedTrip, let t = to else { return }
         let w = Self.way(p)
         if let first = later.first, PlanPick.sameWay(Self.way(first), w) { return }       // the same way: already in
@@ -124,7 +125,21 @@ final class PlanTripModel: ObservableObject {
     }
 
     /// Ask for the ways there (a newer question makes an older answer go unused).
+    /// PROBE ONLY: made-up ways, kept (no asking).
+    var probeFrozen = false
+    func probeLoad(_ trips: [DoorTrip], later l: [DoorTrip], to e: End) {
+        probeFrozen = true
+        from = .here; to = e
+        options = trips
+        labels = PlanCompare.labels(trips.map(Self.option), deadline: nil)
+        let f: String? = labels.first(where: { $0.value == .fastest })?.key ?? trips.first?.id
+        suggested = f; picked = f; focused = f
+        later = l
+        loading = false; error = nil
+    }
+
     func run(here: CLLocation?) async {
+        if probeFrozen { return }
         guard let t = to else { clear(); return }
         round += 1
         let mine = round
@@ -233,6 +248,7 @@ enum PlanSheetKind: Identifiable, Equatable {
 }
 
 struct PlanTripOverlay: View {
+    @MainActor static var probeSheet: PlanSheetKind?
     @ObservedObject var model: PlanTripModel
     var pickOnOpen = false                              // opened from Search: straight to Where to?
     var legBars = false                                 // Next trip first: each option with its leg bar (B2)
@@ -268,6 +284,9 @@ struct PlanTripOverlay: View {
         }) { s in sheetView(s) }
         .task(id: runKey) { await model.run(here: near.position) }
         .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
+            if let s = Self.probeSheet { Self.probeSheet = nil; sheet = s }        // PROBE ONLY
+        }
     }
 
     /// (0.43.5) Other times are asked for once per picked way (its lines), and again for a new answer.
