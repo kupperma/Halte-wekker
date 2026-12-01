@@ -64,7 +64,7 @@ object TripDock {
     fun canDock(departure: Double, now: Double, maxHours: Double = 3.0): Boolean =
         departure > now - GONE_AFTER && departure - now <= maxHours * 3600
 
-    fun opensRide(from: State, to: State): Boolean = to == State.RIDING && from != State.RIDING && from != State.EMPTY
+    fun opensRide(from: State, to: State): Boolean = to == State.RIDING && from != State.RIDING && from != State.EMPTY && from != State.CHANGE
 
     fun leaveWords(leave: Double, now: Double, time: String): String {
         val s = leave - now

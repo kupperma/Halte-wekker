@@ -69,8 +69,8 @@ struct TripDockBar: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
             switch slot?.mode {
-            case .ride: DockRide(open: slot?.openRide ?? {}, now: tl.date)
-            case .change: DockChange(open: slot?.openChange ?? {}, now: tl.date)
+            case .ride?: DockRide(open: slot?.openRide ?? {}, now: tl.date)
+            case .change?: DockChange(open: slot?.openChange ?? {}, now: tl.date)
             default: bar(now: tl.date)
             }
         }
@@ -88,8 +88,8 @@ struct TripDockBar: View {
     /// A tap or a swipe up: the whole trip (`GoStore.expand`), the ride screen, or the change screen.
     private func open() {
         switch slot?.mode {
-        case .ride: slot?.openRide()
-        case .change: slot?.openChange()
+        case .ride?: slot?.openRide()
+        case .change?: slot?.openChange()
         default: withAnimation(.easeInOut(duration: 0.35)) { go.expand() }
         }
     }
