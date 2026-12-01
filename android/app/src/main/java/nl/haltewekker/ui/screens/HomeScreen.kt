@@ -179,9 +179,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 .clip(CircleShape).background(DS.t.surface)) {
                 Icon(Icons.Filled.Search, "Search a place", tint = DS.t.text)
             }
-            // the ride made smaller (iOS 0.26.1): the bar over the map while a trip runs
-            if (ride != null) RideBarView(ride, settings.ringAtStop, now, Modifier.statusBarsPadding().padding(start = 8.dp, end = 164.dp, top = 8.dp)
-                .align(Alignment.TopStart), onRide)
+            // (0.12.0, iOS 0.45.0) the ride made smaller is the dock at the bottom now (`TripDockRide`), not a bar up here
             }
         }
         if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
@@ -238,7 +236,10 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         TripNotes(first, next, now)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             QuietButton("More trips") { onPlan(dir) }
-                            if (ride == null) QuietButton("I'm on it: start the ride") { onStart(first, target.name) }
+                            // (0.12.0, iOS 0.45.0) it docks the trip (watched till you're on board); it started the ride at once
+                            if (ride == null) QuietButton(nl.haltewekker.travel.PlanPick.goTitle(Fmt.time(first.first.departure), first.last.toStop)) {
+                                if (!nl.haltewekker.ui.TripDockStore.dock(context, first, target.name, next, target)) onStart(first, target.name)
+                            }
                         }
                     }
                 }
@@ -297,21 +298,3 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
         style = MaterialTheme.typography.bodySmall)
 }
 
-/** The ride made smaller: what you're on, the countdown, how the wake-up stands; tap to open it full. */
-@Composable
-fun RideBarView(r: RideState, ringAtStop: Boolean, now: Double, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val leg = r.leg
-    val vehicle = r.vehicleLine?.let { if (leg?.isTrain == true) it else "Bus $it" }
-    val wake = RideBar.wake(r.phase, r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
-    Row(modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-        .background(if (r.phase == Phase.ALARM) DS.t.warning else DS.t.surface).clickable(onClick = onOpen).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (leg != null) LinePill(r.vehicleLine ?: leg.line, leg.kind)
-        Column(Modifier.weight(1f)) {
-            Text(RideBar.title(vehicle, leg?.toStop ?: r.destination), color = DS.t.text, fontWeight = FontWeight.Bold, maxLines = 1)
-            val d = RideBar.detail(RideBar.countdown(r.legArrival, r.distance, now), r.index, r.trip.rides.size)
-            Text(listOf(d, RideBar.wakeText(wake, ringAtStop)).filter { it.isNotEmpty() }.joinToString(" · "), color = DS.t.secondary,
-                style = MaterialTheme.typography.bodySmall, maxLines = 1)
-        }
-    }
-}

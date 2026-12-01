@@ -239,7 +239,8 @@ struct HomeSearchSheet: View {
             let t: DoorTrip? = model.pickedTrip
             let stop: String = t.map { Fmt.place($0.last.toStop) } ?? dest.short
             DSPrimaryButton(title: PlanPick.goTitle(time: t.map { Fmt.hhmm($0.first.departure) }, stop: stop),
-                            icon: "bell.and.waves.left.and.right", lines: 2) { go(dest) }
+                            icon: t?.first.isTrain == true ? "tram.fill" : "bus.fill", lines: 2) { go(dest) }
+                .accessibilityHint(PlanPick.goHint(stop: stop))
         }
     }
 

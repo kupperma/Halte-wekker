@@ -391,7 +391,11 @@ fun DayScreen(onBack: () -> Unit, onSettings: () -> Unit, canStart: Boolean, onS
                 Header("The trip", "${Fmt.time(t.start)} → ${Fmt.time(t.end)}")
                 t.rides.forEach { LegRow(it) }
                 if (t.walkAfter > 0) Text("Walk ${t.walkAfter} min to school", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-                if (canStart && t.first.departure - now < 90 * 60 && t.first.departure > now - 10 * 60) BigButton("I'm on it: start the ride") { onStart(t, schoolName) }
+                // (0.12.0, iOS 0.45.0) it docks the trip at the bottom, watched till you're on board (it started the ride at once)
+                if (canStart && t.first.departure - now < 90 * 60 && t.first.departure > now - 10 * 60)
+                    BigButton(nl.haltewekker.travel.PlanPick.goTitle(Fmt.time(t.first.departure), t.last.toStop)) {
+                        if (!nl.haltewekker.ui.TripDockStore.dock(c, t, schoolName)) onStart(t, schoolName)
+                    }
             }
         }
         val days = week.filter { it.classStart > now - 12 * 3600 }

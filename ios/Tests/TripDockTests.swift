@@ -22,6 +22,8 @@ final class TripDockTests: XCTestCase {
             input.seen = i["seen"] as? Bool ?? false
             input.riding = i["riding"] as? Bool ?? false
             input.ended = i["ended"] as? Bool ?? false
+            input.atStop = i["atStop"] as? Bool ?? false
+            input.change = i["change"] as? Bool ?? false
             XCTAssertEqual(TripDock.state(input).rawValue, c["want"] as? String, c["name"] as? String ?? "")
         }
     }
@@ -48,7 +50,9 @@ final class TripDockTests: XCTestCase {
         for c in cases {
             let s: TripDock.State = try XCTUnwrap(TripDock.State(rawValue: c["state"] as? String ?? ""))
             let got: String = TripDock.status(s, leave: c["leave"] as? String ?? "", line: c["line"] as? String ?? "",
-                                              departed: c["departed"] as? String ?? "", next: c["next"] as? String)
+                                              departed: c["departed"] as? String ?? "", next: c["next"] as? String,
+                                              walk: c["walk"] as? String, stop: c["stop"] as? String, due: c["due"] as? String,
+                                              there: c["there"] as? String)
             XCTAssertEqual(got, c["want"] as? String)
         }
     }
@@ -62,5 +66,41 @@ extension TripDockTests {
             let n: Double = (c["now"] as? NSNumber)?.doubleValue ?? 0
             XCTAssertEqual(TripDock.canDock(departure: d, now: n), c["want"] as? Bool, c["name"] as? String ?? "")
         }
+    }
+}
+
+/// (0.45.0) At the stop, when it leaves, and the change's words.
+extension TripDockTests {
+    func test_vectors_atStop() throws {
+        let cases: [[String: Any]] = try XCTUnwrap(v["atStop"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(cases.count, 4)
+        for c in cases {
+            let w: Int = (c["walkBefore"] as? NSNumber)?.intValue ?? 0
+            XCTAssertEqual(TripDock.atStop(walkBefore: w, metres: num(c["metres"])), c["want"] as? Bool, c["name"] as? String ?? "")
+        }
+    }
+
+    func test_vectors_dueWords() throws {
+        let cases: [[String: Any]] = try XCTUnwrap(v["dueWords"] as? [[String: Any]])
+        for c in cases {
+            let got: String = TripDock.dueWords(departure: num(c["departure"]) ?? 0, now: num(c["now"]) ?? 0, time: c["time"] as? String ?? "")
+            XCTAssertEqual(got, c["want"] as? String)
+        }
+    }
+
+    func test_vectors_changeWords() throws {
+        let cases: [[String: Any]] = try XCTUnwrap(v["changeWords"] as? [[String: Any]])
+        for c in cases {
+            let w: Int = (c["walk"] as? NSNumber)?.intValue ?? 0
+            let got: String = TripDock.changeWords(line: c["line"] as? String ?? "", time: c["time"] as? String ?? "",
+                                                   platform: c["platform"] as? String, walk: w)
+            XCTAssertEqual(got, c["want"] as? String)
+        }
+    }
+
+    func test_filled_onlyToLeaveNow() {
+        XCTAssertTrue(TripDock.filled(.leaveSoon))
+        XCTAssertFalse(TripDock.filled(.watching))
+        XCTAssertFalse(TripDock.filled(.riding))
     }
 }

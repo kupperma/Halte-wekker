@@ -34,7 +34,7 @@ class TripDockTest {
         for (c in cs) {
             val i = c["in"]!!.jsonObject
             val got = TripDock.state(TripDock.Input(flag(i, "docked"), num(i["leave"]), num(i["departure"]), num(i["now"])!!,
-                flag(i, "seen"), flag(i, "riding"), flag(i, "ended")))
+                flag(i, "seen"), flag(i, "riding"), flag(i, "ended"), flag(i, "atStop"), flag(i, "change")))
             assertEquals(str(c["name"]), str(c["want"]), got.key)
         }
     }
@@ -54,7 +54,7 @@ class TripDockTest {
     @Test fun vectors_status() {
         for (c in cases("status")) {
             assertEquals(str(c["want"]), TripDock.status(TripDock.State.of(str(c["state"])!!), str(c["leave"]) ?: "", str(c["line"]) ?: "",
-                str(c["departed"]) ?: "", str(c["next"])))
+                str(c["departed"]) ?: "", str(c["next"]), str(c["walk"]), str(c["stop"]), str(c["due"]), str(c["there"])))
         }
     }
 
@@ -62,5 +62,28 @@ class TripDockTest {
         for (c in cases("canDock")) {
             assertEquals(str(c["name"]), c["want"]!!.jsonPrimitive.boolean, TripDock.canDock(c["departure"]!!.jsonPrimitive.double, c["now"]!!.jsonPrimitive.double))
         }
+    }
+
+    // (0.12.0, iOS 0.45.0) at the stop, when it leaves, the change's words
+    @Test fun vectors_atStop() {
+        val cs = cases("atStop")
+        assertTrue(cs.size >= 4)
+        for (c in cs) assertEquals(str(c["name"]), c["want"]!!.jsonPrimitive.boolean,
+            TripDock.atStop(c["walkBefore"]!!.jsonPrimitive.double.toInt(), num(c["metres"])))
+    }
+
+    @Test fun vectors_dueWords() {
+        for (c in cases("dueWords")) assertEquals(str(c["want"]),
+            TripDock.dueWords(c["departure"]!!.jsonPrimitive.double, c["now"]!!.jsonPrimitive.double, str(c["time"])!!))
+    }
+
+    @Test fun vectors_changeWords() {
+        for (c in cases("changeWords")) assertEquals(str(c["want"]),
+            TripDock.changeWords(str(c["line"])!!, str(c["time"])!!, str(c["platform"]), c["walk"]!!.jsonPrimitive.double.toInt()))
+    }
+
+    @Test fun filled_onlyToLeaveNow() {
+        assertTrue(TripDock.filled(TripDock.State.LEAVE_SOON))
+        assertTrue(!TripDock.filled(TripDock.State.WATCHING))
     }
 }

@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// (0.43.5) A bar the root hands the home to draw at its bottom, above its own tab bar (Friends, Your week,
@@ -17,17 +18,61 @@ extension EnvironmentValues {
     }
 }
 
-/// (0.43.5) The trip dock: the trip you picked, in one bar at the bottom of the home and of Friends, like a music app's
-/// mini player. Fastest trip made small: its watching runs on behind it (`GoStore`), the ride screen takes over by
-/// itself once you're on board, "I'm on it" starts it by hand, a tap (or a swipe up) opens the whole trip, × lets it go.
-/// What it says is `TripDock`'s.
+/// (0.45.0) Where the one dock is and what it holds: the trip you picked (idle, docked), the ride made smaller, or the
+/// change while you look around. The root sets it (`RootView`); every sheet that keeps the dock in its bottom inset
+/// (`tripDockInset`) reads it, so the dock stays in sight over Settings, What to wear, a stop and Friends. Nil: no dock.
+struct TripDockSlot {
+    enum Mode: Equatable { case trip, ride, change }
+    var mode: Mode
+    /// The ride screen again (the ride made smaller), and the change screen again (looking around at a change).
+    var openRide: () -> Void = {}
+    var openChange: () -> Void = {}
+}
+
+private struct TripDockSlotKey: EnvironmentKey {
+    static let defaultValue: TripDockSlot? = nil
+}
+
+extension EnvironmentValues {
+    var tripDock: TripDockSlot? {
+        get { self[TripDockSlotKey.self] }
+        set { self[TripDockSlotKey.self] = newValue }
+    }
+}
+
+/// (0.45.0) The dock in a sheet's bottom inset (one shared inset): the sheet's content ends above it, nothing under it.
+struct TripDockInset: ViewModifier {
+    @Environment(\.tripDock) private var slot
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if slot != nil { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(DS.move, value: slot?.mode)
+    }
+}
+
+extension View {
+    /// Keeps the trip dock in sight at the bottom of this sheet (`TripDockInset`).
+    func tripDockInset() -> some View { modifier(TripDockInset()) }
+}
+
+/// (0.43.5) The trip dock: the trip you picked, in one bar at the bottom, like a music app's mini player. Fastest trip
+/// made small: its watching runs on behind it (`GoStore`), the ride screen takes over by itself once you're on board,
+/// "I'm on it" starts it by hand, a tap (or a swipe up) opens the whole trip, × lets it go. What it says is `TripDock`'s.
+/// (0.45.0) The one bar for the whole trip: it is also the ride made smaller (it replaces the ride bar) and the change
+/// while you look around (it replaces the change bar). Over the home and every sheet that keeps it (`tripDockInset`).
 struct TripDockBar: View {
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
+    @Environment(\.tripDock) private var slot
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
-            bar(now: tl.date)
+            switch slot?.mode {
+            case .ride?: DockRide(open: slot?.openRide ?? {}, now: tl.date)
+            case .change?: DockChange(open: slot?.openChange ?? {}, now: tl.date)
+            default: bar(now: tl.date)
+            }
         }
         // (0.43.5, big text) the bar takes its whole height (the safe-area inset reserves it, the home moves up), and its
         // words stop growing where three short lines still fit
@@ -40,8 +85,13 @@ struct TripDockBar: View {
         })
     }
 
+    /// A tap or a swipe up: the whole trip (`GoStore.expand`), the ride screen, or the change screen.
     private func open() {
-        withAnimation(.easeInOut(duration: 0.35)) { go.expand() }
+        switch slot?.mode {
+        case .ride?: slot?.openRide()
+        case .change?: slot?.openChange()
+        default: withAnimation(.easeInOut(duration: 0.35)) { go.expand() }
+        }
     }
 
     private func state(_ t: DoorTrip?, now: Date) -> TripDock.State {
@@ -50,25 +100,30 @@ struct TripDockBar: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
+        if let f = t?.first, let a = f.fromLat, let o = f.fromLon {
+            let away: Double? = go.here.map { $0.distance(from: CLLocation(latitude: a, longitude: o)) }
+            i.atStop = TripDock.atStop(walkBefore: f.walkBefore, metres: away)
+        }
         return TripDock.state(i)
     }
 
     @ViewBuilder private func bar(now: Date) -> some View {
         let t: DoorTrip? = go.best
         let s: TripDock.State = state(t, now: now)
-        // (0.44.0) drawn in the DS dock's shape (DS.Dock); what it says and does is unchanged
-        DS.Dock(onClear: { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }) {
+        let fill: Bool = TripDock.filled(s)
+        // (0.44.0) drawn in the DS dock's shape (DS.Dock); (0.45.0) filled green to leave now
+        DS.Dock(tone: fill ? .fill : .plain, onClear: { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
                         Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))").font(DS.bodyStrong).monospacedDigit()
-                            .foregroundStyle(DS.text).lineLimit(1).minimumScaleFactor(0.8)
-                        PickLines(trip: t)
+                            .foregroundStyle(fill ? DS.onAccent : DS.text).lineLimit(1).minimumScaleFactor(0.8)
+                        PickLines(trip: t, ink: fill ? DS.onAccent : DS.secondary)
                         Text(statusText(s, t, now: now)).font(DS.footnoteStrong).monospacedDigit()
-                            .foregroundStyle(s == .gone || s == .boarding ? DS.warning : DS.accentText)
+                            .foregroundStyle(statusInk(s))
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                         if s == .picked || s == .watching, t.first.walkBefore > 0 {
-                            Text("\(t.first.walkBefore) min walk to \(Fmt.place(t.first.fromStop))").font(DS.footnote).monospacedDigit()
+                            Text(walkWords(t)).font(DS.footnote).monospacedDigit()
                                 .foregroundStyle(DS.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
@@ -91,34 +146,44 @@ struct TripDockBar: View {
         }
     }
 
+    private func statusInk(_ s: TripDock.State) -> Color {
+        if TripDock.filled(s) { return DS.onAccent }
+        return s == .gone || s == .boarding ? DS.warning : DS.accentText
+    }
+
+    private func walkWords(_ t: DoorTrip) -> String { "\(t.first.walkBefore) min walk to \(Fmt.place(t.first.fromStop))" }
+
     /// (0.43.5) Under the bar: "Looks like you're on the 305 (leaves 07:34) · Yes / No" (`StandingWith`), else the
     /// background look ("Keep looking with the screen off", or "Looking in the background · Stop").
     @ViewBuilder private func extra(_ s: TripDock.State) -> some View {
+        let fill: Bool = TripDock.filled(s)
+        let ink: Color = fill ? DS.onAccent : DS.accentText
+        let text: Color = fill ? DS.onAccent : DS.text
         if let st = go.standing {
             let f: Ride = st.first
             HStack(spacing: 8) {
                 Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
-                    .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
+                    .font(DS.subStrong).monospacedDigit().foregroundStyle(text).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                pill("Yes", hint: "Starts the ride on it now") { go.standingYes() }
+                pill("Yes", hint: "Starts the ride on it now", tone: fill ? .fill : .plain) { go.standingYes() }
                 Button("No") { go.standingNo() }
-                    .font(DS.subStrong).foregroundStyle(DS.accentText).frame(minWidth: DS.hit, minHeight: DS.hit)
+                    .font(DS.subStrong).foregroundStyle(ink).frame(minWidth: DS.hit, minHeight: DS.hit)
             }
             .padding(.trailing, 10)
         } else if go.lookingOff != nil {
             HStack(spacing: 8) {
-                Image(systemName: "lock.iphone").foregroundStyle(DS.accentText)
-                Text(BackgroundLook.lookingTitle).font(DS.footnoteStrong).foregroundStyle(DS.text)
+                Image(systemName: "lock.iphone").foregroundStyle(ink)
+                Text(BackgroundLook.lookingTitle).font(DS.footnoteStrong).foregroundStyle(text)
                 Spacer(minLength: 4)
                 Button("Stop") { go.stopLookingOff() }
-                    .font(DS.subStrong).foregroundStyle(DS.accentText).frame(minWidth: DS.hit, minHeight: DS.hit)
+                    .font(DS.subStrong).foregroundStyle(ink).frame(minWidth: DS.hit, minHeight: DS.hit)
                     .accessibilityHint("Stops looking with the screen off")
             }
             .padding(.trailing, 10)
-        } else if s == .watching || s == .boarding,
+        } else if s == .watching || s == .boarding || s == .leaveSoon || s == .atStop,
                   BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
             Button { go.keepLookingOff() } label: {
-                Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(DS.accentText)
+                Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(ink)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
             }
@@ -133,7 +198,11 @@ struct TripDockBar: View {
         let line: String = f.isTrain ? Transit.trainLabel(f.line) : f.line
         let departed: String = go.dockedDeparture.map { Fmt.hhmm($0) } ?? Fmt.hhmm(f.departure)
         let next: String? = t.first.departure > (go.dockedDeparture ?? .distantPast) ? Fmt.hhmm(t.first.departure) : nil
-        return TripDock.status(s, leave: leave, line: line, departed: departed, next: next)
+        let walk: String? = f.walkBefore > 0 ? walkWords(t) : nil
+        let due: String = TripDock.dueWords(departure: f.departure.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(f.departure))
+        let there: String? = go.arrived ? go.dest.short : nil
+        return TripDock.status(s, leave: leave, line: line, departed: departed, next: next,
+                               walk: walk, stop: Fmt.place(f.fromStop), due: due, there: there)
     }
 
     @ViewBuilder private func control(_ s: TripDock.State, _ t: DoorTrip?) -> some View {
@@ -144,17 +213,150 @@ struct TripDockBar: View {
             }
         case .ended:
             pill("Watch again", hint: "Looks for your trip again") { go.again() }
-        case .picked, .watching, .boarding:
+        case .picked, .watching, .boarding, .leaveSoon, .atStop:
             if let t {
-                pill("I’m on it", hint: "Starts the ride now, with the alarm") { go.startByHand(t) }
+                pill("I’m on it", hint: "Starts the ride now, with the alarm", tone: TripDock.filled(s) ? .fill : .plain) { go.startByHand(t) }
             }
-        case .empty, .riding:
+        case .empty, .riding, .change:
             EmptyView()
         }
     }
 
-    private func pill(_ title: String, hint: String, _ tap: @escaping () -> Void) -> some View {
-        DS.DockPill(title: title, hint: hint, action: tap)
+    private func pill(_ title: String, hint: String, tone: DS.DockTone = .plain, _ tap: @escaping () -> Void) -> some View {
+        DS.DockPill(title: title, hint: hint, tone: tone, action: tap)
+    }
+}
+
+/// (0.45.0) The dock while you ride, the ride screen made smaller (it was the ride bar, `RideBarNew`): the line, where
+/// to, the next stop and the minutes, and where the wake-up stands (`RideBar`'s words). A tap opens the ride. No ×: the
+/// ride is stopped on the ride screen, never by a stray tap here.
+struct DockRide: View {
+    @EnvironmentObject var trip: TripManager
+    let open: () -> Void
+    let now: Date
+
+    var body: some View {
+        let v: Vehicle? = trip.vehicle
+        let to: String = trip.leg?.to.short ?? ""
+        let eta: Date? = trip.legArrival ?? trip.legTo
+        let c: RideAhead.Countdown? = trip.waitingToBoard ? nil : RideAhead.countdown(eta: eta, metres: trip.distance, now: now)
+        let next: TripStop? = trip.waitingToBoard ? nil : trip.nextStop
+        let yours: Bool = next.map { isYourStop($0) } ?? false
+        let nextName: String? = next.map { Fmt.stop($0.name) }
+        let w: RideBar.Wake = RideBar.wake(awake: trip.phase == .awake, waitingToBoard: trip.waitingToBoard, vehicleKnown: v != nil,
+                                           byLocation: trip.handLock != nil, asked: trip.stillOnAsk != nil)
+        let wake: String = RideBar.wakeText(w, ringAtStop: trip.ringAtStop)
+        let title: String = RideBar.title(vehicle: v?.title, to: to)
+        let detail: String = RideBar.detail(next: nextName, yours: yours, countdown: c, arrive: eta.map { Fmt.hhmm($0) })
+        let spoken: String = RideBar.spoken(title: title, next: nextName, yours: yours, countdown: c, wake: wake)
+        DS.Dock {
+            Button(action: open) {
+                HStack(spacing: DS.s12) {
+                    badge(v)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        if !detail.isEmpty {
+                            Text(detail).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Label(wake, systemImage: icon(w)).font(DS.footnoteStrong).foregroundStyle(tint(w))
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: DS.hit)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityHint("Opens your ride")
+            .accessibilityAddTraits(.isButton)
+        } control: {
+            Image(systemName: "chevron.up").font(.body.weight(.bold)).foregroundStyle(DS.accentText)
+                .frame(minWidth: DS.hit, minHeight: DS.hit).accessibilityHidden(true)
+        } extra: {
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private func badge(_ v: Vehicle?) -> some View {
+        if let v {
+            DSLinePill(line: v.isTrain ? Transit.trainLabel(v.line) : v.line, train: v.isTrain)
+        } else {
+            let train: Bool = trip.leg?.mode == .train
+            Image(systemName: train ? "tram.fill" : "bus.fill").font(.body.weight(.bold)).foregroundStyle(DS.onAccent)
+                .frame(width: 36, height: 36).background(DS.mode(train: train), in: Circle())
+        }
+    }
+
+    private func icon(_ w: RideBar.Wake) -> String {
+        switch w {
+        case .question: return "questionmark.circle.fill"
+        case .boarding: return "clock"
+        case .finding: return "location.magnifyingglass"
+        case .sleeping: return "bell.fill"
+        case .awake: return "bell.and.waves.left.and.right.fill"
+        }
+    }
+
+    private func tint(_ w: RideBar.Wake) -> Color {
+        switch w {
+        case .question, .awake: return DS.warning
+        case .boarding, .finding, .sleeping: return DS.accentText
+        }
+    }
+
+    /// The ride screen's own test (`RideViewNew.isYourStop`): its time is your stop's, or it's within 300 m of it.
+    private func isYourStop(_ n: TripStop) -> Bool {
+        if let t = n.arrival, let mine = trip.legTo, t == mine { return true }
+        guard let to = trip.leg?.to.coordinate else { return false }
+        let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
+        return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
+    }
+}
+
+/// (0.45.0) The dock at a change while you look around (it was the change bar): "Change at Eindhoven", "IC 08:19 ·
+/// platform 3 · 4 min walk". A tap goes back to the change screen.
+struct DockChange: View {
+    @EnvironmentObject var trip: TripManager
+    let open: () -> Void
+    let now: Date
+
+    var body: some View {
+        let at: String = trip.leg?.to.short ?? "your stop"
+        let title: String = TripDock.status(.change, leave: "", line: "", departed: "", next: nil, stop: at)
+        let r: Ride? = trip.next
+        let sub: String? = r.map { n in
+            TripDock.changeWords(line: n.isTrain ? (n.name.isEmpty ? Transit.trainLabel(n.line) : n.name) : "Bus \(n.line)",
+                                 time: Fmt.hhmm(n.departure), platform: n.platform, walk: n.walkBefore)
+        }
+        DS.Dock {
+            Button(action: open) {
+                HStack(spacing: DS.s12) {
+                    Image(systemName: "arrow.triangle.swap").font(.body.weight(.bold)).foregroundStyle(DS.onAccent)
+                        .frame(width: 36, height: 36).background(DS.accent, in: Circle()).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        if let sub {
+                            Text(sub).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.accentText)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: DS.hit)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Back to your change")
+        } control: {
+            Image(systemName: "chevron.up").font(.body.weight(.bold)).foregroundStyle(DS.accentText)
+                .frame(minWidth: DS.hit, minHeight: DS.hit).accessibilityHidden(true)
+        } extra: {
+            EmptyView()
+        }
     }
 }
 

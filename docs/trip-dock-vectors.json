@@ -1,5 +1,5 @@
 {
-  "about": "The trip dock (iOS 0.43.5 TripDock, Android 0.10.26 TripDock): picked -> watching -> boarding -> riding -> ended, and a departure that has gone. Checked by ios/Tests/TripDockTests.swift and android TripDockTest.kt. Times in seconds since 1970; 1796109240 is 07:34.",
+  "about": "The trip dock (iOS 0.43.5 TripDock, Android 0.10.26 TripDock): picked -> watching -> boarding -> riding -> ended, and a departure that has gone. Checked by ios/Tests/TripDockTests.swift and android TripDockTest.kt. Times in seconds since 1970; 1796109240 is 07:34. (iOS 0.45.0, Android 0.12.0) leave soon, at the stop and change: what you see, from signals that exist; atStop, dueWords and changeWords.",
   "state": [
     {
       "name": "nothing docked",
@@ -115,6 +115,113 @@
         "seen": true
       },
       "want": "boarding"
+    },
+    {
+      "name": "two minutes to leaving: leave soon (the dock fills)",
+      "in": {
+        "docked": true,
+        "leave": 1796108640,
+        "departure": 1796109240,
+        "now": 1796108540
+      },
+      "want": "leaveSoon"
+    },
+    {
+      "name": "leave time passed, walking, bus still to come: leave soon",
+      "in": {
+        "docked": true,
+        "leave": 1796108640,
+        "departure": 1796109240,
+        "now": 1796108940
+      },
+      "want": "leaveSoon"
+    },
+    {
+      "name": "three minutes to leaving: still watching",
+      "in": {
+        "docked": true,
+        "leave": 1796108640,
+        "departure": 1796109240,
+        "now": 1796108460
+      },
+      "want": "watching"
+    },
+    {
+      "name": "no walk, bus in 90 s, not known at the stop: leave soon",
+      "in": {
+        "docked": true,
+        "leave": null,
+        "departure": 1796109240,
+        "now": 1796109150
+      },
+      "want": "leaveSoon"
+    },
+    {
+      "name": "at the stop: at stop",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796109060,
+        "atStop": true
+      },
+      "want": "atStop"
+    },
+    {
+      "name": "at the stop 40 min early: at stop, not picked",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796106840,
+        "atStop": true
+      },
+      "want": "atStop"
+    },
+    {
+      "name": "at the stop and it left without you: gone",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796109360,
+        "atStop": true
+      },
+      "want": "gone"
+    },
+    {
+      "name": "at the stop and seen on board: boarding",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796109250,
+        "atStop": true,
+        "seen": true
+      },
+      "want": "boarding"
+    },
+    {
+      "name": "riding, at a change: change",
+      "in": {
+        "docked": false,
+        "leave": null,
+        "departure": null,
+        "now": 1796111040,
+        "riding": true,
+        "change": true
+      },
+      "want": "change"
+    },
+    {
+      "name": "missed, two minutes late: gone (the dock offers the next)",
+      "in": {
+        "docked": true,
+        "leave": 1796108940,
+        "departure": 1796109240,
+        "now": 1796109360
+      },
+      "want": "gone"
     }
   ],
   "opensRide": [
@@ -146,6 +253,21 @@
     {
       "from": "watching",
       "to": "gone",
+      "want": false
+    },
+    {
+      "from": "leaveSoon",
+      "to": "riding",
+      "want": true
+    },
+    {
+      "from": "atStop",
+      "to": "riding",
+      "want": true
+    },
+    {
+      "from": "change",
+      "to": "riding",
       "want": false
     }
   ],
@@ -229,6 +351,61 @@
       "departed": "07:34",
       "next": null,
       "want": "Stopped watching"
+    },
+    {
+      "state": "leaveSoon",
+      "leave": "Leave now",
+      "line": "306",
+      "departed": "07:34",
+      "next": null,
+      "walk": "5 min walk to Bolkenplein",
+      "want": "Leave now · 5 min walk to Bolkenplein"
+    },
+    {
+      "state": "leaveSoon",
+      "leave": "Leave in 2 min",
+      "line": "306",
+      "departed": "07:34",
+      "next": null,
+      "want": "Leave in 2 min · watching for the 306"
+    },
+    {
+      "state": "atStop",
+      "leave": "Leave now",
+      "line": "306",
+      "departed": "07:34",
+      "next": null,
+      "stop": "Bolkenplein",
+      "due": "in 3 min",
+      "want": "At Bolkenplein · the 306 in 3 min"
+    },
+    {
+      "state": "atStop",
+      "leave": "Leave now",
+      "line": "IC",
+      "departed": "07:34",
+      "next": null,
+      "stop": "Eindhoven",
+      "due": "now",
+      "want": "At Eindhoven · the IC now"
+    },
+    {
+      "state": "change",
+      "leave": "",
+      "line": "IC",
+      "departed": "",
+      "next": null,
+      "stop": "Eindhoven",
+      "want": "Change at Eindhoven"
+    },
+    {
+      "state": "ended",
+      "leave": "",
+      "line": "305",
+      "departed": "07:34",
+      "next": null,
+      "there": "BUas",
+      "want": "You’re at BUas"
     }
   ],
   "canDock": [
@@ -261,6 +438,75 @@
       "departure": 1796109240,
       "now": 1796109600,
       "want": false
+    }
+  ],
+  "atStop": [
+    {
+      "name": "no walk, 40 m away",
+      "walkBefore": 0,
+      "metres": 40,
+      "want": true
+    },
+    {
+      "name": "no walk, 300 m away",
+      "walkBefore": 0,
+      "metres": 300,
+      "want": false
+    },
+    {
+      "name": "a 3 min walk left",
+      "walkBefore": 3,
+      "metres": 60,
+      "want": false
+    },
+    {
+      "name": "no fix",
+      "walkBefore": 0,
+      "metres": null,
+      "want": false
+    }
+  ],
+  "dueWords": [
+    {
+      "departure": 1796109240,
+      "now": 1796109070,
+      "time": "07:34",
+      "want": "in 3 min"
+    },
+    {
+      "departure": 1796109240,
+      "now": 1796109220,
+      "time": "07:34",
+      "want": "now"
+    },
+    {
+      "departure": 1796109240,
+      "now": 1796105540,
+      "time": "07:34",
+      "want": "at 07:34"
+    }
+  ],
+  "changeWords": [
+    {
+      "line": "IC",
+      "time": "08:19",
+      "platform": "3",
+      "walk": 4,
+      "want": "IC 08:19 · platform 3 · 4 min walk"
+    },
+    {
+      "line": "306",
+      "time": "08:02",
+      "platform": null,
+      "walk": 0,
+      "want": "306 08:02"
+    },
+    {
+      "line": "Sprinter",
+      "time": "08:21",
+      "platform": "",
+      "walk": 2,
+      "want": "Sprinter 08:21 · 2 min walk"
     }
   ]
 }

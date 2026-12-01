@@ -43,7 +43,7 @@ struct NextTripCard: View {
         let trip: DoorTrip
         let destName: String        // "Home", "BUas"
         let asOf: Date?             // a saved answer: "as of 08:12"
-        var startTitle: String? = nil   // nil: "Start · wake me before <stop>"
+        var startTitle: String? = nil   // nil: "Take this trip" (0.45.0: it docks the trip; it said "Start · wake me before <stop>")
         /// (0.40) Your own walk to the first stop (`WalkPlan`), when it's learned: "6 min walk · leave by 08:06 (2 min spare)".
         var walk: WalkPlan.Shown? = nil
         /// (0.40) Its first ride has no live data close to leaving, on a line that has it (`GhostDepartures`).
@@ -258,8 +258,8 @@ struct NextTripCard: View {
             }
             RainAdviceLine(trip: s.trip)                  // (0.37) rain on the walk, before the trip
             if let wear { WearEntryRow(trip: s.trip, toHome: s.toHome, dest: s.destName, open: wear) }
-            DSPrimaryButton(title: s.startTitle ?? "Start · wake me before \(Fmt.place(s.trip.last.toStop))", icon: "play.fill", lines: 2, action: start)
-                .accessibilityHint("Opens the hands-free trip")
+            DSPrimaryButton(title: s.startTitle ?? PlanPick.goTitle(time: nil, stop: ""), icon: s.trip.first.isTrain ? "tram.fill" : "bus.fill", lines: 2, action: start)
+                .accessibilityHint(PlanPick.goHint(stop: Fmt.place(s.trip.last.toStop)))
         }
     }
 }

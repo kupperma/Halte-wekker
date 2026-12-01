@@ -92,14 +92,11 @@ struct GoViewNew: View {
 
     private var topBar: some View {
         HStack(spacing: DS.s8) {
-            DSRoundButton(icon: "chevron.left", label: "Back to the map. This stops the watching.") {
-                withAnimation(.easeInOut(duration: 0.35)) { go.close() }
-            }
-            // (0.43.5) made small: docked at the bottom of the home, still watching; it opens the ride once you're on
-            if !go.arrived {
-                DSRoundButton(icon: "chevron.down", label: "Keep it at the bottom. It keeps watching.") {
-                    withAnimation(.easeInOut(duration: 0.35)) { go.dock() }
-                }
+            // (0.45.0) back never stops the watching: it docks the trip at the bottom (× in the dock lets it go); there
+            // already, nothing is left to watch and back closes it
+            DSRoundButton(icon: go.arrived ? "chevron.left" : "chevron.down",
+                          label: go.arrived ? "Back to the map" : "Back to the map. It keeps watching, at the bottom.") {
+                withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
             }
             Spacer(minLength: 4)
             Menu {

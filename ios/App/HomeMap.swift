@@ -347,6 +347,7 @@ struct NewHome: View {
         layers
         .sheet(isPresented: $dayOpen) {
             DaySheet(close: { dayOpen = false })
+                .tripDockInset()        // (0.45.0) the trip dock stays in sight over every sheet
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -355,6 +356,7 @@ struct NewHome: View {
         .sheet(isPresented: $weekOpen) {
             DaySheet(close: { weekOpen = false }, week: true)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .tripDockInset()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(DS.page)
@@ -402,6 +404,7 @@ struct NewHome: View {
         // (0.40) search over this map: its sheet leaves the map as it is, half of it in view
         .sheet(isPresented: $searchOpen, onDismiss: searchClosed) {
             HomeSearchSheet(model: plan, hits: $searchHits, morePlan: { searchToPlan() }, close: { searchOpen = false })
+                .tripDockInset()
                 .presentationDetents([.fraction(0.5), .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
                 .presentationDragIndicator(.visible)
@@ -421,17 +424,19 @@ struct NewHome: View {
 
     var body: some View {
         homeLoops
-        .sheet(item: $tapped) { DepartureDetailSheet(tap: $0).presentationDetents([.medium, .large]) }
+        .sheet(item: $tapped) { DepartureDetailSheet(tap: $0).tripDockInset().presentationDetents([.medium, .large]) }
         .sheet(item: $stopTap) { s in
             MapStopSheet(stop: s) { from in planFrom(stop: s, from: from) }
+                .tripDockInset()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $vehicleTap) { v in
             LiveBusSheet(target: v.target, newLook: true, onIt: onIt(v), me: riding(v.target.tripId))
+                .tripDockInset()
                 .presentationDetents([.large])
         }
-        .sheet(item: $wakeAt) { WakeAtStopNew(preset: $0) }
+        .sheet(item: $wakeAt) { WakeAtStopNew(preset: $0).tripDockInset() }
         .onChange(of: camera) { _, c in
             // MapKit says a hand moved it
             if following && c.positionedByUser { setFollowing(false) }
@@ -469,10 +474,10 @@ struct NewHome: View {
                 // (0.32.1: topics with a search; the old look keeps `SettingsView`)
                 SettingsHub(tryDemo: {
                     Task { @MainActor in try? await Task.sleep(nanoseconds: 500_000_000); sheet = .demo }
-                }).presentationDetents([.large])
+                }).tripDockInset().presentationDetents([.large])
             case .demo: DemoSheetNew().presentationDetents([.large])
-            case .year: NavigationStack { TravelYearScreen(done: { sheet = nil }) }.presentationDetents([.large])
-            case .weather: WearScreen(planRide: { openPlan(to: nil, when: .now) }).presentationDetents([.large])
+            case .year: NavigationStack { TravelYearScreen(done: { sheet = nil }) }.tripDockInset().presentationDetents([.large])
+            case .weather: WearScreen(planRide: { openPlan(to: nil, when: .now) }).tripDockInset().presentationDetents([.large])
             case .addPlace: PlaceSearchSheet(title: "Add a place") { hit in places.add(name: Fmt.place(hit.name), lat: hit.lat, lon: hit.lon, stopIds: hit.stopIds) }
             }
         }
@@ -1179,7 +1184,8 @@ struct NewHome: View {
             let walk: WalkPlan.Shown = WalkPlan.mine(t.first)
             let here: String = Fmt.place(t.first.fromStop)
             let lines: Set<String> = Set(live.next.filter { Fmt.place($0.first.fromStop) == here }.map(\.first.line))
-            return .trip(.init(title: "", leave: WalkPlan.leave(t.start, walk), trip: t, destName: dest, asOf: live.nextAsOf, startTitle: "Start",
+            return .trip(.init(title: "", leave: WalkPlan.leave(t.start, walk), trip: t, destName: dest, asOf: live.nextAsOf,
+                               startTitle: PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: ""),
                                walk: walk, mayNotRun: LiveStore.mayNotRun(t, among: live.next, now: now), lines: lines,
                                toHome: live.destination(trip.direction).key == Place.home.key))
         case .none:

@@ -192,7 +192,7 @@ enum HomeActions {
     }
 
     /// Hands-free now, for the school alarm's trip or the Be there by plan (as `HomeView.openPlanGo`).
-    static func openPlanGo(school: Bool, trip: TripManager, planner: Planner, goStore: GoStore, near: NearMe, docked: Bool = false) {
+    static func openPlanGo(school: Bool, trip: TripManager, planner: Planner, goStore: GoStore, near: NearMe, docked: Bool = true) {
         guard trip.phase == .idle else { return }
         let now = Date()
         if school, let n = SchoolAlarm.shared.next {
@@ -246,7 +246,7 @@ enum HomeActions {
     }
 
     /// The hands-free Fastest trip to where you're going now, seeded with the home's trips from here (as `HomeView.openGo`).
-    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe, docked: Bool = false) {
+    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe, docked: Bool = true) {
         var seed: [DoorTrip] = []
         if live.onBoard == nil, live.nextAsOf == nil, let h = live.here, let u = live.updated, Date().timeIntervalSince(u) < 180,
            let p = near.position, p.distance(from: h) < 300 {

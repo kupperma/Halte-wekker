@@ -417,7 +417,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
             val go = (selected?.let { id -> trips.firstOrNull { it.id == id } }) ?: s.best?.let { trips.getOrNull(it.index) }
             if (go != null) {
                 val inMin = max(0, ((go.first.departure - walk * 60.0 - now) / 60).roundToInt())    // (0.10.22) the stop's one walk
-                BigButton("Go · leave in $inMin min") { onGo(go) }
+                BigButton(nl.haltewekker.travel.PlanPick.goTitle(Fmt.time(go.first.departure), go.last.toStop) + " · leave in $inMin min") { onGo(go) }
                 go.first.from?.let { at -> WalkThere(WalkTarget(at, go.first.fromStop, go.first.platform, go.first.departure, walkWhat(go.first))) }
             }
         }

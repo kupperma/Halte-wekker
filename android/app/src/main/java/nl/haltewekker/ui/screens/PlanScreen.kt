@@ -81,8 +81,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // (0.10.3, iOS 0.42.4) going back stops the watching; nothing else on screen does (it runs in `RideService`)
-    val back = { nl.haltewekker.ride.WaitStore.stop(context, "closed"); onBack() }
+    // (0.10.3, iOS 0.42.4) going back stops the watching; nothing else on screen does (it runs in `RideService`).
+    // (0.12.0, iOS 0.45.0) back never undoes a choice: with a trip docked its watching goes on (× in the dock stops it)
+    val back = { if (nl.haltewekker.ui.TripDockStore.docked.value == null) nl.haltewekker.ride.WaitStore.stop(context, "closed"); onBack() }
     BackHandler(onBack = back)
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
@@ -217,8 +218,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         t.first.from?.let { at -> WalkThere(WalkTarget(at, t.first.fromStop, t.first.platform, t.first.departure, walkWhat(t.first))) }
                         TripNotes(t, trips, now)
                         if (t.walkAfter > 0) Text("Walk ${t.walkAfter} min to ${d.name}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-                        if (canStart) nl.haltewekker.ui.QuietButton("I'm on it: start the ride") { onStart(t, d.name) }
-                        else Text("A ride is running: end it first.", color = DS.t.secondary)
+                        // (0.12.0, iOS 0.45.0) "I'm on it" only on the trip you docked (this is it, open); else Take, below, docks it
+                        if (canStart && docked != null) nl.haltewekker.ui.QuietButton("I'm on it") { onStart(t, d.name) }
+                        else if (!canStart) Text("A ride is running: end it first.", color = DS.t.secondary)
                         // A3: as a card a friend can take
                         nl.haltewekker.ui.friends.SendTripButton { nl.haltewekker.ui.friends.TripCards.card(t, d.name, d.point, d == profile.home) }
                     }
