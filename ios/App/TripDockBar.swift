@@ -22,11 +22,14 @@ extension EnvironmentValues {
 /// change while you look around. The root sets it (`RootView`); every sheet that keeps the dock in its bottom inset
 /// (`tripDockInset`) reads it, so the dock stays in sight over Settings, What to wear, a stop and Friends. Nil: no dock.
 struct TripDockSlot {
-    enum Mode: Equatable { case trip, ride, change }
+    /// (0.47.0) `planned`: a trip planned for later (by a train's time, Be there by), waiting as Picked (`DockPlanned`).
+    enum Mode: Equatable { case trip, ride, change, planned }
     var mode: Mode
     /// The ride screen again (the ride made smaller), and the change screen again (looking around at a change).
     var openRide: () -> Void = {}
     var openChange: () -> Void = {}
+    /// (0.47.0) The planned trip, open (Planned trips).
+    var openPlanned: () -> Void = {}
 }
 
 private struct TripDockSlotKey: EnvironmentKey {
@@ -71,6 +74,7 @@ struct TripDockBar: View {
             switch slot?.mode {
             case .ride?: DockRide(open: slot?.openRide ?? {}, now: tl.date)
             case .change?: DockChange(open: slot?.openChange ?? {}, now: tl.date)
+            case .planned?: DockPlanned(open: slot?.openPlanned ?? {}, now: tl.date)
             default: bar(now: tl.date)
             }
         }
@@ -90,6 +94,7 @@ struct TripDockBar: View {
         switch slot?.mode {
         case .ride?: slot?.openRide()
         case .change?: slot?.openChange()
+        case .planned?: slot?.openPlanned()
         default: withAnimation(.easeInOut(duration: 0.35)) { go.expand() }
         }
     }

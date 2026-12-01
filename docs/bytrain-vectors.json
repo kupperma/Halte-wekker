@@ -1,0 +1,387 @@
+{
+ "_about": "Plan by train time (overhaul 3.1): the day's trains as rows (ByTrain on iOS and Android). Times are seconds since 1970; the day runs from dayStart to dayEnd.",
+ "rows": [
+  {
+   "name": "tomorrow to school: Eindhoven :13 and :43 and Den Bosch :20 and :50, soonest first, a repeat once",
+   "out": true,
+   "now": 1796157000,
+   "from": 1796166000,
+   "to": 1796252400,
+   "max": 10,
+   "trains": [
+    {
+     "id": "ehv-0613",
+     "line": "IC",
+     "dep": 1796188380,
+     "arr": 1796191080
+    },
+    {
+     "id": "ehv-0643",
+     "line": "IC",
+     "dep": 1796190180,
+     "arr": 1796192880
+    },
+    {
+     "id": "ehv-0713",
+     "line": "IC",
+     "dep": 1796191980,
+     "arr": 1796194680
+    },
+    {
+     "id": "ehv-0743",
+     "line": "IC",
+     "dep": 1796193780,
+     "arr": 1796196480
+    },
+    {
+     "id": "db-0620",
+     "line": "IC",
+     "dep": 1796188800,
+     "arr": 1796190720
+    },
+    {
+     "id": "db-0650",
+     "line": "IC",
+     "dep": 1796190600,
+     "arr": 1796192520
+    },
+    {
+     "id": "db-0720",
+     "line": "IC",
+     "dep": 1796192400,
+     "arr": 1796194320
+    },
+    {
+     "id": "ehv-0713",
+     "line": "IC",
+     "dep": 1796191980,
+     "arr": 1796195400
+    },
+    {
+     "id": "ehv-2213",
+     "line": "IC",
+     "dep": 1796159580,
+     "arr": 1796162280
+    }
+   ],
+   "want": [
+    "ehv-0613",
+    "db-0620",
+    "ehv-0643",
+    "db-0650",
+    "ehv-0713",
+    "db-0720",
+    "ehv-0743"
+   ]
+  },
+  {
+   "name": "at most max rows",
+   "out": true,
+   "now": 1796157000,
+   "from": 1796166000,
+   "to": 1796252400,
+   "max": 3,
+   "trains": [
+    {
+     "id": "ehv-0613",
+     "line": "IC",
+     "dep": 1796188380,
+     "arr": 1796191080
+    },
+    {
+     "id": "ehv-0643",
+     "line": "IC",
+     "dep": 1796190180,
+     "arr": 1796192880
+    },
+    {
+     "id": "ehv-0713",
+     "line": "IC",
+     "dep": 1796191980,
+     "arr": 1796194680
+    },
+    {
+     "id": "ehv-0743",
+     "line": "IC",
+     "dep": 1796193780,
+     "arr": 1796196480
+    },
+    {
+     "id": "db-0620",
+     "line": "IC",
+     "dep": 1796188800,
+     "arr": 1796190720
+    },
+    {
+     "id": "db-0650",
+     "line": "IC",
+     "dep": 1796190600,
+     "arr": 1796192520
+    },
+    {
+     "id": "db-0720",
+     "line": "IC",
+     "dep": 1796192400,
+     "arr": 1796194320
+    }
+   ],
+   "want": [
+    "ehv-0613",
+    "db-0620",
+    "ehv-0643"
+   ]
+  },
+  {
+   "name": "today: a train that has left goes, one leaving within the minute stays",
+   "out": true,
+   "now": 1796192010,
+   "from": 1796166000,
+   "to": 1796252400,
+   "max": 10,
+   "trains": [
+    {
+     "id": "ehv-0613",
+     "line": "IC",
+     "dep": 1796188380,
+     "arr": 1796191080
+    },
+    {
+     "id": "ehv-0643",
+     "line": "IC",
+     "dep": 1796190180,
+     "arr": 1796192880
+    },
+    {
+     "id": "ehv-0713",
+     "line": "IC",
+     "dep": 1796191980,
+     "arr": 1796194680
+    },
+    {
+     "id": "ehv-0743",
+     "line": "IC",
+     "dep": 1796193780,
+     "arr": 1796196480
+    }
+   ],
+   "want": [
+    "ehv-0713",
+    "ehv-0743"
+   ]
+  },
+  {
+   "name": "home: by the departure from the far station, the day's window on it",
+   "out": false,
+   "now": 1796157000,
+   "from": 1796166000,
+   "to": 1796252400,
+   "max": 10,
+   "trains": [
+    {
+     "id": "bd-2350",
+     "line": "IC",
+     "dep": 1796251800,
+     "arr": 1796254500
+    },
+    {
+     "id": "bd-1532",
+     "line": "IC",
+     "dep": 1796221920,
+     "arr": 1796224620
+    },
+    {
+     "id": "bd-1502",
+     "line": "IC",
+     "dep": 1796220120,
+     "arr": 1796222820
+    },
+    {
+     "id": "bd-0002",
+     "line": "IC",
+     "dep": 1796252520,
+     "arr": 1796255220
+    }
+   ],
+   "want": [
+    "bd-1502",
+    "bd-1532",
+    "bd-2350"
+   ]
+  },
+  {
+   "name": "nothing that day",
+   "out": true,
+   "now": 1796157000,
+   "from": 1796166000,
+   "to": 1796252400,
+   "max": 10,
+   "trains": [
+    {
+     "id": "ehv-2213",
+     "line": "IC",
+     "dep": 1796159580,
+     "arr": 1796162280
+    }
+   ],
+   "want": []
+  }
+ ],
+ "askAt": [
+  {
+   "name": "today: from ten minutes ago",
+   "day": 0,
+   "now": 1796157000,
+   "dayStart": 1796079600,
+   "want": 1796156400
+  },
+  {
+   "name": "today just after midnight: not before the day",
+   "day": 0,
+   "now": 1796079900,
+   "dayStart": 1796079600,
+   "want": 1796079600
+  },
+  {
+   "name": "tomorrow: from five in the morning",
+   "day": 1,
+   "now": 1796157000,
+   "dayStart": 1796166000,
+   "want": 1796184000
+  }
+ ],
+ "status": [
+  {
+   "name": "today, within the hour: as the dock",
+   "leave": 1796158080,
+   "now": 1796157000,
+   "time": "21:48",
+   "day": null,
+   "want": "Leave in 18 min"
+  },
+  {
+   "name": "today, later",
+   "leave": 1796163000,
+   "now": 1796157000,
+   "time": "23:10",
+   "day": null,
+   "want": "Leave at 23:10"
+  },
+  {
+   "name": "tomorrow",
+   "leave": 1796189460,
+   "now": 1796157000,
+   "time": "06:31",
+   "day": "tomorrow",
+   "want": "Leave at 06:31 · tomorrow"
+  },
+  {
+   "name": "another day",
+   "leave": 1796275860,
+   "now": 1796157000,
+   "time": "06:31",
+   "day": "Thursday 3 Dec",
+   "want": "Leave at 06:31 · Thursday 3 Dec"
+  }
+ ],
+ "shows": [
+  {
+   "name": "planned for tomorrow",
+   "departure": 1796190000,
+   "now": 1796157000,
+   "hidden": false,
+   "want": true
+  },
+  {
+   "name": "taken off the dock",
+   "departure": 1796190000,
+   "now": 1796157000,
+   "hidden": true,
+   "want": false
+  },
+  {
+   "name": "leaving now",
+   "departure": 1796157030,
+   "now": 1796157000,
+   "hidden": false,
+   "want": true
+  },
+  {
+   "name": "left a minute and more ago",
+   "departure": 1796156939,
+   "now": 1796157000,
+   "hidden": false,
+   "want": false
+  }
+ ],
+ "watchesNow": [
+  {
+   "name": "the night before: not yet",
+   "leave": 1796189460,
+   "departure": 1796190000,
+   "now": 1796157000,
+   "want": false
+  },
+  {
+   "name": "21 min before leaving: not yet",
+   "leave": 1796189460,
+   "departure": 1796190000,
+   "now": 1796188200,
+   "want": false
+  },
+  {
+   "name": "19 min before leaving: watching",
+   "leave": 1796189460,
+   "departure": 1796190000,
+   "now": 1796188320,
+   "want": true
+  },
+  {
+   "name": "4 min after the bus left: still",
+   "leave": 1796189460,
+   "departure": 1796190000,
+   "now": 1796190240,
+   "want": true
+  },
+  {
+   "name": "6 min after: gone",
+   "leave": 1796189460,
+   "departure": 1796190000,
+   "now": 1796190360,
+   "want": false
+  }
+ ],
+ "title": [
+  {
+   "out": true,
+   "far": "Breda",
+   "day": "tomorrow",
+   "want": "Trains to Breda · tomorrow"
+  },
+  {
+   "out": false,
+   "far": "Breda",
+   "day": "today",
+   "want": "Trains from Breda · today"
+  }
+ ],
+ "a11y": [
+  {
+   "line": "IC",
+   "dep": "07:13",
+   "from": "Eindhoven",
+   "arr": "07:58",
+   "to": "Breda",
+   "friend": null,
+   "want": "IC 07:13 from Eindhoven, at Breda 07:58"
+  },
+  {
+   "line": "IC",
+   "dep": "07:43",
+   "from": "Eindhoven",
+   "arr": "08:28",
+   "to": "Breda",
+   "friend": "Sam",
+   "want": "IC 07:43 from Eindhoven, at Breda 08:28, Sam’s train"
+  }
+ ]
+}

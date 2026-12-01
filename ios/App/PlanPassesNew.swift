@@ -2,8 +2,8 @@ import SwiftUI
 
 // Plan › More ways › Be there by and Friend's train, when one is planned (0.21): the planned trips in the new look. The
 // same as `PlannedTripsSheet`, `ArrivePass` and `PlannedPass` (the old look keeps those, as boarding passes), over the
-// same `Planner`, in the phone's light or dark. Changing a plan opens `PlanSheet`, starting the alarm `StartSheet`,
-// both in the new look.
+// same `Planner`, in the phone's light or dark. Changing a plan opens `PlanSheet` in the new look. (0.47.0) Opened
+// from the planned trip's dock; Take this trip docks it, nothing here starts the ride at home.
 
 /// Your Be there by plan and your friend's train: view, change, remove, start. (0.43) Who to ride with comes first:
 /// tap a friend and the trip is planned around the train they sent you, in one go.
@@ -14,7 +14,6 @@ struct PlannedTripsSheetNew: View {
     @EnvironmentObject var near: NearMe
     @Environment(\.dismiss) private var dismiss
     @State private var editing: Bool?            // true: Be there by, false: friend's train
-    @State private var startReq: StartRequest?
     @State private var choice: RideWithChoice? = RideWithChoice.load()
 
     var body: some View {
@@ -25,19 +24,21 @@ struct PlannedTripsSheetNew: View {
                         RideWithRow(choice: $choice, byTime: { editing = false }, close: { dismiss() })
                     }
                     if planner.trip != nil {
-                        PlannedPassNew(friend: friendName, edit: { editing = false }, wake: { r in
-                            if let t = planner.trip { trip.pick(t.out ? .toSchool : .home) }
-                            startReq = StartRequest(route: r)
-                        }, dock: { door in dockTrain(door) })
+                        // (0.47.0) its main button docks it (watched now, or waiting as Picked); nothing here starts the
+                        // ride at home any more
+                        PlannedPassNew(friend: friendName, edit: { editing = false }, later: { later(planner.trip.map(GoStore.trainKey)) },
+                                       dock: { door in dockTrain(door) })
                     }
                     if planner.arrive != nil {
                         ArrivePassNew(edit: { editing = true }, go: {
+                            // (0.47.0) watched now when it leaves within Fastest trip's three hours; else it waits in the
+                            // dock as Picked and is watched from 20 minutes before (as it opened by itself before)
+                            let soon: Bool = planner.arriveChosen.map {
+                                TripDock.canDock(departure: $0.first.departure.timeIntervalSince1970, now: Date().timeIntervalSince1970)
+                            } ?? false
+                            guard soon else { later(planner.arrive.map(GoStore.arriveKey)); return }
                             dismiss()
                             HomeActions.openPlanGo(school: false, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
-                        }, wake: { t in
-                            if let a = planner.arrive { trip.pick(a.out ? .toSchool : .home) }
-                            if let via = t.via, let r = RoutePlan.all.first(where: { $0.station.short == via }) { startReq = StartRequest(route: r) }
-                            else if let r = RoutePlan.from(t) { trip.start(r); dismiss() }
                         })
                     } else {
                         DSQuietButton(title: "Be there by, or leave at…", icon: "flag.checkered", full: true) { editing = true }
@@ -54,8 +55,13 @@ struct PlannedTripsSheetNew: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onAppear { pickFriendsTrain() }
         .onChange(of: planner.options.map(\.id)) { _, _ in pickFriendsTrain() }
-        .sheet(item: $startReq) { StartSheet(req: $0, newLook: true).presentationDetents([.medium, .large]) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true, newLook: true) }
+    }
+
+    /// (0.47.0) A trip for later: in the dock again (if it was taken off it), and back where you were.
+    private func later(_ key: String?) {
+        if let key { PlannedDockStore.shared.show(key) }
+        dismiss()
     }
 
     /// (0.43.5) Go on the train's-time trip: docked at the bottom of the home (Plan and this sheet go), watched till
@@ -65,7 +71,7 @@ struct PlannedTripsSheetNew: View {
         if trip.direction != (t.out ? .toSchool : .home) { trip.pick(t.out ? .toSchool : .home) }
         dismiss()
         withAnimation(.easeInOut(duration: 0.35)) {
-            goStore.open(to: t.out ? .school : .home, from: near.position, seed: [door], chosen: door, docked: true)
+            goStore.open(to: t.out ? .school : .home, from: near.position, planKey: GoStore.trainKey(t), seed: [door], chosen: door, docked: true)
         }
     }
 
@@ -119,7 +125,6 @@ struct ArrivePassNew: View {
     @EnvironmentObject var planner: Planner
     let edit: () -> Void
     var go: () -> Void = {}
-    let wake: (DoorTrip) -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 34
 
     var body: some View {
@@ -173,7 +178,6 @@ struct ArrivePassNew: View {
                     TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest, newLook: true)
                     VStack(spacing: DS.s8) {
                         DSPrimaryButton(title: "Take this trip", icon: "bolt.fill", action: go)
-                        DSQuietButton(title: "Wake me on this trip now", icon: "bell.and.waves.left.and.right", full: true) { wake(t) }
                         // (0.27) to a friend or a group: "Thursday: be at BUas by 09:00, this way"
                         SendTripButton(make: { TripCards.card(t, to: a.out ? Place.school : Place.home, by: a.leaving ? nil : a.when) })
                     }
@@ -214,7 +218,8 @@ struct PlannedPassNew: View {
     /// The friend whose train it is ("With Sam"), when you picked them under Ride with.
     var friend: String? = nil
     let edit: () -> Void
-    let wake: (RoutePlan) -> Void
+    /// (0.47.0) Take this trip on one for later: it waits in the dock as Picked.
+    var later: () -> Void = {}
     /// (0.43.5) Go: the trip docks at the bottom of the home and is watched till you're on board (`TripDock`).
     var dock: ((DoorTrip) -> Void)? = nil
     @State private var open: Set<Int> = []
@@ -321,11 +326,10 @@ struct PlannedPassNew: View {
                 DSPrimaryButton(title: PlanPick.goTitle(time: Fmt.hhmm(door.first.departure), stop: Fmt.place(door.last.toStop)),
                                 icon: door.first.isTrain ? "tram.fill" : "bus.fill", lines: 2) { dock(door) }
                     .accessibilityHint(PlanPick.goHint(stop: Fmt.place(door.last.toStop)))
-                if let r = op.route {
-                    DSQuietButton(title: "Start the alarm now", icon: "bell", full: true) { wake(r) }
-                }
-            } else if let r = op.route {
-                DSPrimaryButton(title: "Wake me on this trip", icon: "bell.and.waves.left.and.right") { wake(r) }
+            } else {
+                // (0.47.0) for later: it waits in the dock and is watched from 20 minutes before you leave
+                DSPrimaryButton(title: "Take this trip", icon: "bolt.fill") { later() }
+                    .accessibilityHint("It waits at the bottom till it’s time to go")
             }
             // (0.27) to a friend or a group; (0.43) or as a link for anyone
             SendTripButton(make: { TripCards.card(op.door, to: t.out ? Place.school : Place.home) })

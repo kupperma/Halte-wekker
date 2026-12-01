@@ -168,11 +168,20 @@ private fun Root() {
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
     val dock by TripDockStore.docked.collectAsState()
+    // (0.14.0, iOS 0.47.0) a trip planned for later (Plan › When › By train) is still in the dock in the morning, and is
+    // watched from 20 minutes before you leave
+    LaunchedEffect(Unit) { TripDockStore.restore(context) }
+    LaunchedEffect(dock?.planned) {
+        while (TripDockStore.docked.value?.planned == true) {
+            TripDockStore.due(context)
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
     // (0.10.3, iOS 0.42.4) the trip started by itself while Fastest trip watched: the ride screen takes over; (0.10.26)
     // also while it waited in the dock, whatever tab was in front
     LaunchedEffect(ride?.startedAt) {
         val wasDocked = TripDockStore.docked.value != null
-        if (ride != null) TripDockStore.clear(null, stopWatching = false)
+        if (ride != null && TripDockStore.docked.value?.planned != true) TripDockStore.clear(context, stopWatching = false)
         if (ride?.auto == true && (nav.page == Page.PLAN || wasDocked) && full != Full.SETUP && full != Full.TEST_SETUP) full = Full.RIDE
     }
     // made smaller holds while it doesn't ring: the alarm opens the ride full again (iOS RideBar.keepsSmall)
@@ -209,6 +218,8 @@ private fun Root() {
     androidx.activity.compose.BackHandler(enabled = full == null && NavCore.reduce(nav, NavCore.Action.Back).handled) { back() }
     // (0.10.26) Plan opened from the dock: on the docked trip
     var planDocked by remember { mutableStateOf<nl.haltewekker.data.DoorTrip?>(null) }
+    // (0.14.0) Plan opened from a trip planned for later: on its trains (When › By train)
+    var planByTrain by remember { mutableStateOf(false) }
     val onRide = full == Full.RIDE && r != null
     // (0.12.0, iOS 0.45.0) one dock at the bottom of every tab: the trip you picked (not on Plan opened from the dock,
     // which is that trip open), or the ride made smaller; (0.13.0) above the tab bar, never over the ride
@@ -221,8 +232,9 @@ private fun Root() {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
         .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
     when (nav.page) {
-        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; back() },
-            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; back() })
+        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; planByTrain = false; back() },
+            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; planByTrain = false; back() },
+            byTrain = planByTrain)
         Page.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { back() })
         Page.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { back() },
             onPlan = { planDir = null; planPlace = null; page(Page.PLAN) })
@@ -251,7 +263,11 @@ private fun Root() {
         androidx.compose.foundation.layout.Column {
             val dk = dock
             if (showDock && dk != null) TripDockBar(dk, riding = r != null,
-                onOpen = { planDir = null; planPlace = dk.place; planDocked = dk.trip; page(Page.PLAN) },
+                onOpen = {
+                    planDir = null; planPlace = dk.place
+                    if (dk.planned) { planDocked = null; planByTrain = true } else { planDocked = dk.trip; planByTrain = false }
+                    page(Page.PLAN)
+                },
                 onStart = { t -> start(t, dk.to) })
             if (showRideDock && r != null) {
                 val settings by app.store.settings.collectAsState()

@@ -149,10 +149,17 @@ final class GoStore: ObservableObject {
 
     /// The app opened around the time to leave for a trip you planned: open this screen for it (once; not again after you
     /// close it).
-    func openForPlan(to d: Place, from loc: CLLocation?, deadline dl: Date?, label: String?, key: String) {
+    /// (0.47.0) `seed`, `chosen`: a trip planned by a train's time opens on its own way (the bus, the train, the bus).
+    func openForPlan(to d: Place, from loc: CLLocation?, deadline dl: Date?, label: String?, key: String, seed: [DoorTrip] = [],
+                     chosen c: DoorTrip? = nil) {
         guard !isOpen, UserDefaults.standard.string(forKey: "go.closedPlan") != key else { return }
-        open(to: d, from: loc, deadline: dl, label: label, planKey: key)
+        open(to: d, from: loc, deadline: dl, label: label, planKey: key, seed: seed, chosen: c)
     }
+
+    /// (0.47.0) A trip planned by a train's time, as a plan's key (closing its dock means not by itself again).
+    static func trainKey(_ t: PlannedTrip) -> String { "train-\(t.date)-\(t.time)-\(t.out ? "out" : "home")" }
+    /// This plan's dock was closed with ×.
+    static func closedPlan(_ key: String) -> Bool { UserDefaults.standard.string(forKey: "go.closedPlan") == key }
 
     /// Somewhere else to go (from the menu at the top).
     func retarget(_ d: Place) {

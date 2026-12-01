@@ -24,6 +24,8 @@ final class PlanTripModel: ObservableObject {
     @Published var to: End?
     @Published var when: PlanCompare.When = .now
     @Published var modes: String?                // nil every mode, "RAIL", "BUS"
+    /// (0.47.0) When › By train: the day's trains instead of the ways (0 today, 1 tomorrow); nil: the ways.
+    @Published var trainDay: Int?
     @Published private(set) var options: [DoorTrip] = []
     @Published private(set) var labels: [String: PlanCompare.Label] = [:]
     @Published private(set) var loading = false
@@ -125,7 +127,7 @@ final class PlanTripModel: ObservableObject {
 
     /// Ask for the ways there (a newer question makes an older answer go unused).
     func run(here: CLLocation?) async {
-        guard let t = to else { clear(); return }
+        guard let t = to, trainDay == nil else { clear(); return }
         round += 1
         let mine = round
         // a new question: the old answer goes at once (its cards and the Go title belonged to it); the pick is kept
@@ -268,6 +270,16 @@ struct PlanTripOverlay: View {
         }) { s in sheetView(s) }
         .task(id: runKey) { await model.run(here: near.position) }
         .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
+        // (0.47.0) By train is for home and school: somewhere else, the ways again
+        .onChange(of: trainOut) { _, o in if o == nil { model.trainDay = nil } }
+    }
+
+    /// (0.47.0) When › By train is offered: to School (true) or Home (false), with trains between them (`TrainTime`).
+    private var trainOut: Bool? {
+        guard TrainTime.available, case .place(let b, _)? = model.to else { return nil }
+        if b.key == Place.school.key { return true }
+        if b.key == Place.home.key { return false }
+        return nil
     }
 
     /// (0.43.5) Other times are asked for once per picked way (its lines), and again for a new answer.
@@ -278,7 +290,7 @@ struct PlanTripOverlay: View {
 
     /// A new question when what's asked changes.
     private var runKey: String {
-        "\(near.position == nil)|\(placeKey(model.from))>\(model.to.map(placeKey) ?? "")|\(whenKey)|\(model.modes ?? "")"
+        "\(near.position == nil)|\(placeKey(model.from))>\(model.to.map(placeKey) ?? "")|\(whenKey)|\(model.modes ?? "")|\(model.trainDay ?? -1)"
     }
     private func placeKey(_ e: PlanTripModel.End) -> String {
         if case .place(let p, _) = e { return p.key + p.ids.joined(separator: ",") }
@@ -325,12 +337,14 @@ struct PlanTripOverlay: View {
                 }
                 .buttonStyle(DSPressStyle())
                 .accessibilityHint("Pick when, and the options")
-                Button { sheet = .when } label: {
-                    Text(model.modes == nil ? "Options" : model.modes == "RAIL" ? "Trains only" : "Buses only").font(DS.sub).foregroundStyle(DS.text)
-                        .padding(.horizontal, 12).frame(minHeight: 36).background(DS.surface3, in: Capsule())
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                if model.trainDay == nil {
+                    Button { sheet = .when } label: {
+                        Text(model.modes == nil ? "Options" : model.modes == "RAIL" ? "Trains only" : "Buses only").font(DS.sub).foregroundStyle(DS.text)
+                            .padding(.horizontal, 12).frame(minHeight: 36).background(DS.surface3, in: Capsule())
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(DSPressStyle())
                 }
-                .buttonStyle(DSPressStyle())
             }
             .padding(.leading, 52)
             .frame(minHeight: 44)
@@ -354,6 +368,7 @@ struct PlanTripOverlay: View {
     }
 
     private var whenText: String {
+        if let d = model.trainDay { return d == 0 ? "By train · today" : "By train · tomorrow" }
         switch model.when {
         case .now: return "Leave now"
         case .leave(let d): return "Leave \(dayWord(d))\(Fmt.hhmm(d))"
@@ -373,6 +388,9 @@ struct PlanTripOverlay: View {
         VStack(spacing: 10) {
             if model.to == nil {
                 MoreWaysList { sheet = $0 }.padding(.horizontal, DS.edge)
+            } else if let d = model.trainDay, let out = trainOut {
+                // (0.47.0) the day's trains: a tap on one is your trip, docked
+                ByTrainCard(out: out, day: d) { t in takeTrain(t, out: out, day: d) }.padding(.horizontal, DS.edge)
             } else if model.loading && model.options.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Finding the ways there…").font(DS.headline).foregroundStyle(DS.text)
@@ -534,7 +552,7 @@ struct PlanTripOverlay: View {
     }
 
     @ViewBuilder private var action: some View {
-        if case .place(let dest, _)? = model.to, trip.phase == .idle {
+        if case .place(let dest, _)? = model.to, trip.phase == .idle, model.trainDay == nil {
             if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
                 let t: DoorTrip? = model.pickedTrip
                 let stop = t.map { Fmt.place($0.last.toStop) } ?? dest.short
@@ -599,6 +617,14 @@ struct PlanTripOverlay: View {
         Task { await live.refresh(trip.direction, at: near.position) }
     }
 
+    /// (0.47.0) A train from the list: the plan is made on it (`Planner.set`, as before) and it goes to the dock; Plan
+    /// closes, back where you were.
+    private func takeTrain(_ t: DoorTrip, out: Bool, day: Int) {
+        if let e = PlannedDockStore.shared.take(t, out: out, day: day, planner: planner) { note = e; return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        close()
+    }
+
     private func remind(out: Bool) {
         let t: Date, leave: Bool
         switch model.when {
@@ -609,7 +635,7 @@ struct PlanTripOverlay: View {
         if let e = planner.setArrive(out: out, time: t, tomorrow: dayOffset == 1, leave: leave) {
             note = e
         } else {
-            note = "Planned. You get a reminder ten minutes before you have to leave; it’s under More ways › Be there by."
+            note = "Planned. It waits at the bottom, and a reminder comes ten minutes before you have to leave."
         }
     }
 
@@ -630,8 +656,10 @@ struct PlanTripOverlay: View {
         case .pickTo:
             EndPickerSheet(title: "Where to?", allowHere: model.from != .here, more: { after = $0 }) { model.to = $0; makeHome($0) }
         case .when:
-            PlanWhenSheet(when: model.when, modes: model.modes) { w, m in model.when = w; model.modes = m }
-                .presentationDetents([.medium, .large])
+            PlanWhenSheet(when: model.when, modes: model.modes, trainDay: model.trainDay, trains: trainOut != nil) { w, m, d in
+                model.when = w; model.modes = m; model.trainDay = d
+            }
+            .presentationDetents([.medium, .large])
         case .wakeAtStop:
             WakeAtStopNew()
         case .route(let id):
@@ -856,8 +884,8 @@ struct EndPickerSheet: View {
     }
 }
 
-/// Today's other ways to set off, kept within reach: an alarm at a single stop, one of your routes by hand, your
-/// friend's train, and Be there by.
+/// Today's other ways to set off, kept within reach: an alarm at a single stop, one of your routes, and (0.47.0) your
+/// planned trips once there is one. A train's time and Be there by are in When now (By train, Be there by), one level.
 struct MoreWaysRows: View {
     @EnvironmentObject var planner: Planner
     let open: (PlanSheetKind) -> Void
@@ -865,20 +893,18 @@ struct MoreWaysRows: View {
         Group {
             item("mappin.and.ellipse", "Wake me at a stop", "A single stop, or one you saved") { open(.wakeAtStop) }
             ForEach(RoutePlan.all) { r in
-                item("bell.and.waves.left.and.right", "My route \(r.name.lowercased())", "Start the alarm by hand") { open(.route(r.id)) }
+                item("bell.and.waves.left.and.right", "My route \(r.name.lowercased())", "Watch for it, or start the alarm on board") { open(.route(r.id)) }
             }
-            // (on the corridor its trains between Breda and the two hubs; off it between the stations nearest Home and
-            // School, when both have one within 5 km: 0.24)
-            if TrainTime.available {
-                let w = TrainTime.words
-                item("tram.fill", w.title, planner.trip.map { "\($0.dayLabel) · \(w.arriveLeave(out: $0.out)) \($0.time)" } ?? "Plan by the time of a train") {
-                    open(planner.trip == nil ? .newPlan(byArrival: false) : .planned)
-                }
-            }
-            item("flag.checkered", "Be there by", planner.arrive.map { "\($0.dayLabel) · \($0.out ? "school" : "home") \($0.leaving ? "leave" : "by") \($0.time)" } ?? "Or leave at a time, to school or home") {
-                open(planner.arrive == nil ? .newPlan(byArrival: true) : .planned)
+            if let sub = plannedSub {
+                item("calendar", "Planned trips", sub) { open(.planned) }
             }
         }
+    }
+    /// "Tomorrow · train at Breda 07:58", "Today · BUas by 09:00"; nil with nothing planned.
+    private var plannedSub: String? {
+        if let t = planner.trip { return "\(t.dayLabel) · \(TrainTime.words.arriveLeave(out: t.out)) \(t.time)" }
+        if let a = planner.arrive { return "\(a.dayLabel) · \(a.out ? "school" : "home") \(a.leaving ? "leave" : "by") \(a.time)" }
+        return nil
     }
     private func item(_ icon: String, _ title: String, _ sub: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
@@ -912,21 +938,28 @@ struct MoreWaysList: View {
 
 // MARK: when, and the options
 
-/// "Leave now ▾": leave now, at a time, or be there by a time; and the options the planner has (trains or buses only).
+/// "Leave now ▾": leave now, at a time, or be there by a time; (0.47.0) or by train (the day's trains, to School or
+/// Home); and the options the planner has (trains or buses only).
 struct PlanWhenSheet: View {
-    let done: (PlanCompare.When, String?) -> Void
+    let trains: Bool
+    let done: (PlanCompare.When, String?, Int?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind: Int
     @State private var time: Date
     @State private var modes: String
+    @State private var day: Int
 
-    init(when: PlanCompare.When, modes: String?, done: @escaping (PlanCompare.When, String?) -> Void) {
+    init(when: PlanCompare.When, modes: String?, trainDay: Int? = nil, trains: Bool = false,
+         done: @escaping (PlanCompare.When, String?, Int?) -> Void) {
         self.done = done
+        self.trains = trains
         switch when {
         case .now: _kind = State(initialValue: 0); _time = State(initialValue: Date().addingTimeInterval(30 * 60))
         case .leave(let d): _kind = State(initialValue: 1); _time = State(initialValue: d)
         case .arrive(let d): _kind = State(initialValue: 2); _time = State(initialValue: d)
         }
+        if trains, trainDay != nil { _kind = State(initialValue: 3) }
+        _day = State(initialValue: trainDay ?? (Calendar.current.component(.hour, from: Date()) >= 19 ? 1 : 0))
         _modes = State(initialValue: modes ?? "")
     }
 
@@ -934,14 +967,26 @@ struct PlanWhenSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("When", selection: $kind) { Text("Leave now").tag(0); Text("Leave at").tag(1); Text("Be there by").tag(2) }
-                        .pickerStyle(.segmented)
-                    if kind != 0 {
+                    Picker("When", selection: $kind) {
+                        Text(trains ? "Now" : "Leave now").tag(0); Text("Leave at").tag(1); Text("Arrive by").tag(2)
+                        if trains { Text("By train").tag(3) }
+                    }
+                    .pickerStyle(.segmented)
+                    if kind == 1 || kind == 2 {
                         DatePicker(kind == 1 ? "Leave at" : "Be there by", selection: $time, in: Date().addingTimeInterval(-10 * 60)...Date().addingTimeInterval(30 * 86400))
+                    } else if kind == 3 {
+                        Picker("Day", selection: $day) { Text("Today").tag(0); Text("Tomorrow").tag(1) }
+                            .pickerStyle(.segmented)
+                    }
+                } footer: {
+                    if kind == 3 {
+                        Text("The day’s trains. Tap one and it’s your trip, with the buses planned around it.")
                     }
                 }
-                Section("Options") {
-                    Picker("Travel by", selection: $modes) { Text("Bus and train").tag(""); Text("Train only").tag("RAIL"); Text("Bus only").tag("BUS") }
+                if kind != 3 {
+                    Section("Options") {
+                        Picker("Travel by", selection: $modes) { Text("Bus and train").tag(""); Text("Train only").tag("RAIL"); Text("Bus only").tag("BUS") }
+                    }
                 }
             }
             .navigationTitle("When")
@@ -950,7 +995,11 @@ struct PlanWhenSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        done(kind == 0 ? .now : kind == 1 ? .leave(time) : .arrive(time), modes.isEmpty ? nil : modes)
+                        if kind == 3 {
+                            done(.now, nil, day)
+                        } else {
+                            done(kind == 0 ? .now : kind == 1 ? .leave(time) : .arrive(time), modes.isEmpty ? nil : modes, nil)
+                        }
                         dismiss()
                     }
                 }

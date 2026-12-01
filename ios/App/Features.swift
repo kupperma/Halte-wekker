@@ -525,9 +525,13 @@ struct StartSheet: View {
     /// The new look (0.21): the system's grouped form in the phone's light or dark, the new tokens.
     var newLook = false
     @EnvironmentObject var trip: TripManager
+    @EnvironmentObject var goStore: GoStore
     @Environment(\.dismiss) private var dismiss
     @State private var kms: [Double] = []
     @State private var mode: Mode = .train
+    /// (0.47.0, overhaul) My route in the new look, not on a bus or train yet: Take this trip docks it (watched till you're
+    /// on board, the alarm from there); on board it starts the alarm at once, as before. Read once, when it opens.
+    @State private var docks = false
 
     private var legs: [Leg] {
         if let r = req.route { return r.legs(trip.direction) }
@@ -545,7 +549,13 @@ struct StartSheet: View {
                         Picker("Riding", selection: $mode) { Text("Bus").tag(Mode.bus); Text("Train").tag(Mode.train) }.pickerStyle(.segmented)
                     }
                 }
-                ForEach(Array(legs.enumerated()), id: \.offset) { i, l in
+                if docks {
+                    Section {
+                        Text("It watches for your bus and train from where you are, and starts the alarm by itself once you’re on.")
+                            .font(DS.footnote).foregroundStyle(DS.secondary)
+                    }
+                }
+                ForEach(Array((docks ? [] : legs).enumerated()), id: \.offset) { i, l in
                     Section(req.stop == nil ? "\(l.mode.title) to \(l.to.name)" : "Wake me") {
                         let k = kms[safe: i] ?? trip.km(for: l)
                         Stepper("Ring \(Fmt.km(k)) before the stop", value: km(i, l), in: 0.5...(l.mode == .bus ? 10 : 15), step: 0.5)
@@ -554,7 +564,13 @@ struct StartSheet: View {
                     }
                 }
                 Section {
-                    Button("Start sleeping") { go() }.font(newLook ? DS.bodyStrong : HWFont.display(17)).foregroundStyle(newLook ? DS.accentText : pal.deep)
+                    if docks {
+                        Button("Take this trip") { dock() }.font(DS.bodyStrong).foregroundStyle(DS.accentText)
+                            .accessibilityHint("Docks it at the bottom. Once you’re on, the alarm starts by itself.")
+                    } else {
+                        Button(newLook ? "Start the alarm now" : "Start sleeping") { go() }
+                            .font(newLook ? DS.bodyStrong : HWFont.display(17)).foregroundStyle(newLook ? DS.accentText : pal.deep)
+                    }
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
             }
@@ -567,6 +583,7 @@ struct StartSheet: View {
         .onAppear {
             if let p = req.stop { mode = StopsStore.shared.mode(for: p) }
             kms = legs.map(trip.km(for:))
+            docks = newLook && req.route != nil && trip.phase == .idle && !trip.movingLikeVehicle
         }
         .onChange(of: mode) { _, _ in kms = legs.map(trip.km(for:)) }
     }
@@ -576,6 +593,15 @@ struct StartSheet: View {
             while kms.count <= i { kms.append(trip.km(for: legs[kms.count])) }
             kms[i] = v
         })
+    }
+
+    /// (0.47.0) My route, not on board yet: docked to where it goes, watched as every trip is (no ride starts at home).
+    private func dock() {
+        guard trip.phase == .idle else { dismiss(); return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            goStore.open(to: trip.direction == .toSchool ? .school : .home, from: trip.lastFix, docked: true)
+        }
+        dismiss()
     }
 
     private func go() {

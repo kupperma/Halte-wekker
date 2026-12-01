@@ -62,15 +62,62 @@ import nl.haltewekker.ui.ds.DockPill
  * by hand; tap it for the whole trip (Plan); × lets it go.
  */
 object TripDockStore {
-    data class Docked(val trip: DoorTrip, val to: String, val place: SavedPlace, val ways: List<DoorTrip>, val departure: Double)
+    /** (0.14.0) `planned`: a trip for later (Plan › When › By train) waiting as Picked, not watched yet; kept on the
+     *  phone (`PREFS`) so it's still there in the morning. */
+    @kotlinx.serialization.Serializable
+    data class Docked(val trip: DoorTrip, val to: String, val place: SavedPlace, val ways: List<DoorTrip>, val departure: Double,
+                      val planned: Boolean = false)
 
     private val _docked = MutableStateFlow<Docked?>(null)
     val docked: StateFlow<Docked?> = _docked
+    private const val PREFS = "trip_dock"
+    private const val KEY = "planned"
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private var restored = false
+
+    /**
+     * (0.14.0, iOS 0.47.0) A trip taken from Plan's train list: docked and watched now when it leaves within Fastest
+     * trip's three hours (`TripDock.canDock`), else waiting in the dock as Picked until it's time (`ByTrain.watchesNow`,
+     * `due`). False: nowhere to watch for.
+     */
+    fun plan(context: Context, t: DoorTrip, to: String, place: SavedPlace?, ways: List<DoorTrip> = emptyList()): Boolean {
+        if (TripDock.canDock(t.first.departure, Iso.now())) { forget(context); return dock(context, t, to, ways, place) }
+        val p = place ?: t.last.to?.let { SavedPlace(to, it.lat, it.lon) } ?: return false
+        val d = Docked(t, to, p, ways.filter { it.id != t.id }, t.first.departure, planned = true)
+        if (_docked.value?.planned == false) WaitStore.stop(context, "dock replaced")
+        _docked.value = d
+        try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json.encodeToString(Docked.serializer(), d)).apply() } catch (_: Exception) {}
+        return true
+    }
+
+    /** Once per run of the app: the trip planned for later comes back into the dock (unless it has gone). */
+    fun restore(context: Context) {
+        if (restored) return
+        restored = true
+        if (_docked.value != null) return
+        val text = try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null } ?: return
+        val d = try { json.decodeFromString(Docked.serializer(), text) } catch (_: Exception) { null }
+        if (d == null || !nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, Iso.now(), false)) { forget(context); return }
+        _docked.value = d.copy(planned = true)
+    }
+
+    /** The planned trip: watched from 20 minutes before you leave (the same watching as any docked trip); gone: cleared. */
+    fun due(context: Context, now: Double = Iso.now()) {
+        val d = _docked.value ?: return
+        if (!d.planned) return
+        if (!nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, now, false)) { clear(context, stopWatching = false); return }
+        if (nl.haltewekker.travel.ByTrain.watchesNow(d.trip.start, d.trip.first.departure, now)) dock(context, d.trip, d.to, d.ways, d.place)
+    }
+
+    private fun forget(context: Context) {
+        try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply() } catch (_: Exception) {}
+    }
 
     /** Dock `t` (to `to`), with the other ways to fall back on; false: nowhere to watch for (no end point). */
     fun dock(context: Context, t: DoorTrip, to: String, ways: List<DoorTrip> = emptyList(), place: SavedPlace? = null): Boolean {
         val p = place ?: t.last.to?.let { SavedPlace(to, it.lat, it.lon) } ?: return false
         val rest = ways.filter { it.id != t.id }
+        forget(context)
         WaitStore.opened()
         WaitStore.watch(context, WaitWatch.Request(p.name, p.planId, GeoPoint(p.lat, p.lon), listOf(t) + rest))
         _docked.value = Docked(t, to, p, rest, t.first.departure)
@@ -85,8 +132,10 @@ object TripDockStore {
 
     /** × (and the watching stops), or a trip started (the ride has it: the watching is the service's to end). */
     fun clear(context: Context?, stopWatching: Boolean) {
+        val was = _docked.value
         _docked.value = null
-        if (stopWatching && context != null) WaitStore.stop(context, "dock cleared")
+        if (context != null) forget(context)
+        if (stopWatching && context != null && was?.planned != true) WaitStore.stop(context, "dock cleared")
     }
 
     /** The next departure after the docked one: the same way first, else any later way. */
@@ -113,12 +162,14 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         val a = f.fromLat; val o = f.fromLon
         if (a == null || o == null) null else nl.haltewekker.ui.Locator.last(context)?.let { nl.haltewekker.core.Geo.metres(it, GeoPoint(a, o)) }
     }
-    val s = TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now, seen = seen, riding = riding,
-        ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
+    // (0.14.0) a trip for later isn't watched yet: Picked, never "stopped watching"
+    val s = if (d.planned) TripDock.State.PICKED else TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now,
+        seen = seen, riding = riding, ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
     val fill = TripDock.filled(s)
     val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
-    val status = TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },
+    val status = if (d.planned) nl.haltewekker.travel.ByTrain.status(t.start, now, Fmt.time(t.start), dayWord(t.start, now))
+        else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },
         walk = walk, stop = f.fromStop, due = TripDock.dueWords(f.departure, now, Fmt.time(f.departure)))
     val ink = if (fill) Color.White else DS.t.secondary
     val standing by WaitStore.standing.collectAsState()
@@ -129,6 +180,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
         tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN,
         onClear = { TripDockStore.clear(context, stopWatching = true) },
+        clearLabel = if (d.planned) "Clear this planned trip" else "Clear this trip. This stops the watching.",
         main = {
         Column(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen).semantics { contentDescription = "Your trip: ${Fmt.time(t.first.departure)} to ${Fmt.time(t.end)}. $status. Opens the whole trip." },
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -152,7 +204,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
             TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP ->
-                DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(t) }
+                if (!d.planned) DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(t) }
             else -> {}
         }
         },
@@ -194,6 +246,22 @@ fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: B
 
 @Composable
 private fun DockPill(title: String, onClick: () -> Unit) = DS.DockPill(title, onClick = onClick)
+
+/** (0.14.0) "tomorrow", "Thursday 3 Dec"; null today (iOS `PlannedDockStore.dayWord`). */
+fun dayWord(t: Double, now: Double): String? {
+    val c = java.util.Calendar.getInstance()
+    c.timeInMillis = (now * 1000).toLong()
+    val today = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    c.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val tomorrow = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    c.timeInMillis = (t * 1000).toLong()
+    val day = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    return when (day) {
+        today -> null
+        tomorrow -> "tomorrow"
+        else -> java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale.UK).format(java.util.Date((t * 1000).toLong()))
+    }
+}
 
 /**
  * (0.12.0, iOS 0.45.0 `DockRide`) The dock while you ride: the ride made smaller, at the bottom of every screen but the

@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
@@ -76,7 +78,7 @@ import nl.haltewekker.ui.theme.DS
  */
 @Composable
 fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null,
-               docked: DoorTrip? = null, onDocked: () -> Unit = {}) {
+               docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
@@ -105,10 +107,14 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var again by remember { mutableIntStateOf(0) }
     var fromLabel by remember { mutableStateOf("") }
     var goTrip by remember { mutableStateOf(docked) }
-    var showNearby by rememberSaveable { mutableStateOf(docked == null && nearbyFirst(canStart, planned = false)) }
+    var showNearby by rememberSaveable { mutableStateOf(docked == null && !byTrain && nearbyFirst(canStart, planned = false)) }
+    // (0.14.0, iOS 0.47.0, overhaul 3.1) When: now (the ways from here), or By train today or tomorrow (the day's trains,
+    // to School or Home: tap one and it's your trip, docked)
+    var trainDay by rememberSaveable { mutableStateOf(if (byTrain) (if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 19) 1 else 0) else null) }
 
-    LaunchedEffect(dest, again) {
+    LaunchedEffect(dest, again, trainDay) {
         val d = dest ?: return@LaunchedEffect
+        if (trainDay != null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val here = Locator.last(context)
@@ -143,8 +149,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     }
     // (0.10.3, iOS 0.42.4) the ways on screen are watched (the chosen one first): the trip starts by itself once you're
     // on board, wherever you get on, whatever is on screen (`RideService`, `WaitWatch`)
-    LaunchedEffect(dest, trips, selected, canStart) {
+    LaunchedEffect(dest, trips, selected, canStart, trainDay) {
         val d = dest ?: return@LaunchedEffect
+        if (trainDay != null) return@LaunchedEffect
         if (!canStart || trips.isEmpty()) return@LaunchedEffect
         val n = Iso.now()
         val live = trips.filter { it.first.departure > n - 20 * 60 }
@@ -186,7 +193,21 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             }
         }
         val d = dest
-        if (d != null && !searching) {
+        // (0.14.0) By train is for home and school
+        val trainFrom = when (d) { null -> null; profile.school -> profile.home; profile.home -> profile.school; else -> null }
+        if (d != null && !searching && trainFrom != null) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
+                FilterChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })
+                FilterChip(trainDay == 1, { trainDay = 1; showNearby = false }, label = { Text("By train · tomorrow") })
+            }
+        }
+        val day = trainDay
+        if (d != null && !searching && trainFrom != null && day != null) {
+            ByTrainList(trainFrom, d, out = d == profile.school, day = day) { t ->
+                if (nl.haltewekker.ui.TripDockStore.plan(context, t, d.name, d)) onDocked()
+            }
+        } else if (d != null && !searching) {
             // (0.10.0, iOS 0.42.0/0.42.2) Fastest trip opens on the stops around you (not on board); "Your trip and other
             // times" shows the trip cards as before, "All stops around you" goes back
             if (showNearby && canStart) NearbyView(d.planId, d.name, trips, isHome = d == profile.home, onTrip = { showNearby = false },
@@ -233,7 +254,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // (0.10.26, iOS 0.43.5) your pick, docked at the bottom above Go: which one Go starts, its lines, the change, Other times
     val d2 = dest
     val pick = trips.firstOrNull { it.id == selected } ?: trips.firstOrNull()
-    if (d2 != null && !searching && !(showNearby && canStart) && pick != null && canStart) {
+    if (d2 != null && !searching && !(showNearby && canStart) && pick != null && canStart && trainDay == null) {
         PickPanel(pick, trips, pickNote, onPick = { selected = it; pickNote = null }) {
             if (nl.haltewekker.ui.TripDockStore.dock(context, pick, d2.name, trips, d2)) onDocked() else onStart(pick, d2.name)
         }
@@ -278,3 +299,68 @@ private fun PickPanel(t: DoorTrip, trips: List<DoorTrip>, note: String?, onPick:
         BigButton(PlanPick.goTitle(Fmt.time(t.first.departure), t.last.toStop), onClick = onGo)
     }
 }
+
+/**
+ * (0.14.0, iOS 0.47.0 `ByTrainCard`) The day's trains between your two places: each door-to-door trip that rides a
+ * train, once per train, soonest first (`ByTrain.rows`). A tap on one is your trip: docked now when it leaves within
+ * three hours, else waiting in the dock as Picked (`TripDockStore.plan`).
+ */
+@Composable
+private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int, onTake: (DoorTrip) -> Unit) {
+    var all by remember(from, to, day) { mutableStateOf<List<DoorTrip>>(emptyList()) }
+    var cap by remember(from, to, day) { mutableIntStateOf(10) }
+    var more by remember(from, to, day) { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var asked by remember(from, to, day) { mutableStateOf(false) }
+    val now = Iso.now()
+    val cal = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        add(java.util.Calendar.DAY_OF_YEAR, day)
+    }
+    val dayStart = cal.timeInMillis / 1000.0
+    cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val dayEnd = cal.timeInMillis / 1000.0
+    fun train(t: DoorTrip) = t.rides.firstOrNull { it.isTrain }
+    val sorted = all.filter { train(it) != null }.sortedWith(compareBy({ train(it)!!.departure }, { train(it)!!.arrival }))
+    val byId = LinkedHashMap<String, DoorTrip>().also { m -> sorted.forEach { t -> m.putIfAbsent(train(t)!!.tripId, t) } }
+    val rows = nl.haltewekker.travel.ByTrain.rows(sorted.map { t -> train(t)!!.let { nl.haltewekker.travel.ByTrain.Train(it.tripId, it.line, it.departure, it.arrival) } },
+        out, now, dayStart, dayEnd, cap).mapNotNull { byId[it.id] }
+    LaunchedEffect(from, to, day, more) {
+        loading = true
+        val at = if (more > 0 && rows.isNotEmpty()) rows.last().start + 60 else nl.haltewekker.travel.ByTrain.askAt(day, Iso.now(), dayStart)
+        val got = Transit.plan(from.planId, to.planId, at, count = 10)
+        all = all + got
+        loading = false; asked = true
+    }
+    Card {
+        val far = rows.firstOrNull()?.let { t -> train(t)?.let { if (out) it.toStop else it.fromStop } } ?: to.name
+        Text(nl.haltewekker.travel.ByTrain.title(out, far, if (day == 0) "today" else "tomorrow"), color = DS.t.text, fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium)
+        if (rows.isEmpty() && loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        else if (rows.isEmpty() && asked) Note(Transit.lastTrouble ?: "No trains found for that day. Try again in a moment.")
+        rows.forEach { t ->
+            val r = train(t)!!
+            val label = nl.haltewekker.travel.ByTrain.a11y(r.line, Fmt.time(r.departure), r.fromStop, Fmt.time(r.arrival), r.toStop, null) +
+                ". Leave ${Fmt.time(t.start)}, there ${Fmt.time(t.end)}."
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { onTake(t) }
+                .rowLabel(label).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("${Fmt.time(r.departure)} → ${Fmt.time(r.arrival)}", color = DS.t.text, fontWeight = FontWeight.Bold)
+                    Text("${r.fromStop} → ${r.toStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    Text("Leave ${Fmt.time(t.start)} · there ${Fmt.time(t.end)}", color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
+                }
+                nl.haltewekker.ui.RidePill(r)
+            }
+        }
+        if (rows.isNotEmpty()) {
+            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else androidx.compose.material3.TextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
+        }
+        Text("Pick the train you want to be on. It waits at the bottom till it’s time to go, and is watched from 20 minutes before you leave.",
+            color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun Modifier.rowLabel(label: String): Modifier =
+    this.then(Modifier.semantics(mergeDescendants = true) { contentDescription = label })

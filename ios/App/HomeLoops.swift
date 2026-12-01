@@ -188,6 +188,19 @@ enum HomeActions {
                                     label: a.leaving ? nil : "\(a.out ? RoleWords.current.school : "home") by \(a.time)",
                                     key: GoStore.arriveKey(a))
             }
+            return
+        }
+        // (0.47.0) a trip planned by a train's time, waiting in the dock: from 20 minutes before you leave it is watched
+        // (Fastest trip made small, on its own way), as a Be there by is; not once it was taken off the dock
+        if let t = planner.trip, !planner.options.isEmpty, let door = planner.chosen?.door,
+           ByTrain.watchesNow(leave: door.start.timeIntervalSince1970, departure: door.first.departure.timeIntervalSince1970,
+                              now: now.timeIntervalSince1970),
+           !PlannedDockStore.shared.isHidden(GoStore.trainKey(t)) {
+            if trip.direction != (t.out ? .toSchool : .home) { trip.pick(t.out ? .toSchool : .home) }
+            withAnimation(.easeInOut(duration: 0.35)) {
+                goStore.openForPlan(to: t.out ? .school : .home, from: near.position, deadline: nil, label: nil,
+                                    key: GoStore.trainKey(t), seed: [door], chosen: door)
+            }
         }
     }
 

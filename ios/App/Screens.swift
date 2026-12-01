@@ -5,6 +5,10 @@ struct RootView: View {
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var watch: WatchStore
     @EnvironmentObject var go: GoStore
+    @EnvironmentObject var planner: Planner
+    @ObservedObject private var plannedDock = PlannedDockStore.shared
+    /// (0.47.0) The planned trip, open from its dock.
+    @State private var plannedOpen = false
     @ObservedObject private var notices = Notices.shared
     @ObservedObject private var busyAsk = BusyStore.shared
     @ObservedObject private var morning = Morning.shared
@@ -42,6 +46,11 @@ struct RootView: View {
     private var goFull: Bool { go.isOpen && (!go.docked || !newLook) }
     /// The trip dock is at the bottom (`TripDockBar`).
     private var dockShown: Bool { go.isOpen && go.docked && newLook && trip.phase == .idle && !firstRun }
+    /// (0.47.0) A trip planned for later waits in the dock as Picked (a train's time, Be there by), while nothing else
+    /// is docked.
+    private var plannedShown: Bool {
+        newLook && !firstRun && trip.phase == .idle && !go.isOpen && plannedDock.item(planner) != nil
+    }
 
     /// (0.45.0) The one dock, and what it holds: the trip you picked, the ride made smaller, or the change while you look
     /// around. Over the home and every sheet that keeps it (`tripDockInset`); never over the alarm, the ride screen, the
@@ -49,7 +58,7 @@ struct RootView: View {
     private var dockMode: TripDockSlot.Mode? {
         guard newLook, !firstRun else { return nil }
         switch trip.phase {
-        case .idle: return dockShown ? .trip : nil
+        case .idle: return dockShown ? .trip : plannedShown ? .planned : nil
         case .alarm, .finished: return nil
         case .transfer: return browsing ? .change : nil
         default: return rideSmall ? .ride : nil
@@ -60,7 +69,8 @@ struct RootView: View {
         guard let m = dockMode else { return nil }
         return TripDockSlot(mode: m,
                             openRide: { withAnimation(.easeInOut(duration: 0.3)) { rideSmall = false } },
-                            openChange: { withAnimation(.easeInOut(duration: 0.3)) { browsing = false } })
+                            openChange: { withAnimation(.easeInOut(duration: 0.3)) { browsing = false } },
+                            openPlanned: { plannedOpen = true })
     }
 
     /// The stop alarm is ringing: nothing goes over it.
@@ -156,6 +166,10 @@ struct RootView: View {
             SetupFlow(mode: m, draft: setup.draft(for: m))
         }
         .sheet(isPresented: $setup.demoAfter) { DemoSheetNew().presentationDetents([.large]) }
+        // (0.47.0) the planned trip from its dock (view, change, remove, take it now)
+        .sheet(isPresented: $plannedOpen) { PlannedTripsSheetNew() }
+        // (0.47.0) a train taken from Plan's list docks once the planner has its buses
+        .onChange(of: planner.options.map(\.id)) { _, _ in plannedDock.dockIfReady(planner: planner, go: go, trip: trip) }
         // Friends (0.25): from the home's Friends button, or a friend's link. (0.40.2) Over the home map, a sheet half up
         // with the faces drawn on that map, as search; no second map of its own.
         // (0.46.0) with the tabs on screen Friends is a tab (`MainTabs` takes the ask); over the ride screen, the arrival,
