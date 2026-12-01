@@ -261,7 +261,7 @@ struct MorningViewNew: View {
                     }
                 }
                 Button { showOutfit = true } label: { DSOutfitLine() }.buttonStyle(.plain)
-                DSPrimaryButton(title: "Go hands-free", icon: "bolt.fill") { go(p) }
+                DSPrimaryButton(title: "Take this trip", icon: "bolt.fill") { go(p) }
             } else {
                 Text("No class planned today.").font(DS.headline).foregroundStyle(DS.text)
             }

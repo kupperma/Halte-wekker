@@ -391,7 +391,8 @@ struct NearbyDetailSheet: View {
                 }
                 TimelineView(.periodic(from: .now, by: 15)) { tl in
                     let m: Int = Int((leaveAt.timeIntervalSince(tl.date) / 60).rounded(.down))
-                    let title: String = going ? "Making it your trip…" : m <= 0 ? "Go · leave now" : "Go · leave in \(m) min"
+                    let take: String = PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: "")
+                    let title: String = going ? "Making it your trip…" : m <= 0 ? "\(take) · leave now" : "\(take) · leave in \(m) min"
                     DSPrimaryButton(title: title, icon: t.first.isTrain ? "tram.fill" : "bus.fill") { take(t, walk: walk.planned) }
                         .disabled(going)
                         .accessibilityHint("Makes the \(GoStore.what(t.first)) at \(Fmt.hhmm(t.first.departure)) your trip; it watches that one")

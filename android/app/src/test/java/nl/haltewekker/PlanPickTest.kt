@@ -62,6 +62,7 @@ class PlanPickTest {
 
     @Test fun vectors_goTitle() {
         for (c in cases("goTitle")) assertEquals(str(c["want"]), PlanPick.goTitle(str(c["time"]), str(c["stop"]) ?: ""))
+        for (c in cases("goHint")) assertEquals(str(c["want"]), PlanPick.goHint(str(c["stop"]) ?: ""))
     }
 
     @Test fun vectors_mapFit() {

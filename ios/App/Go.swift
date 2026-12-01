@@ -92,8 +92,11 @@ final class GoStore: ObservableObject {
     /// it doesn't open by itself for that trip again.
     /// `chosen`: the option you picked in Plan: that one is your trip while it's still to catch (with `seed`, Plan's
     /// options, on screen at once, a Be there by too).
+    /// (0.45.0) `docked`: every way in docks the trip at the bottom now (the home's chips, Siri, the morning's Go, a
+    /// planned trip opening by itself); a tap on the dock opens the whole screen. The old look has no dock and shows it
+    /// whole regardless (`RootView.goFull`).
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
-              chosen c: DoorTrip? = nil, docked dk: Bool = false) {
+              chosen c: DoorTrip? = nil, docked dk: Bool = true) {
         docked = dk
         dockedDeparture = c?.first.departure; dockedTrip = c?.first.tripId
         fallback = loc
@@ -185,6 +188,12 @@ final class GoStore: ObservableObject {
 
     /// The whole screen again.
     func expand() { docked = false }
+
+    /// (0.45.0) Back on the whole screen: it never stops the watching, it docks the trip (× in the dock does stop it);
+    /// there already, nothing is left to watch and it closes.
+    static func back(_ go: GoStore) {
+        if go.arrived { go.close() } else { go.dock() }
+    }
 
     /// The docked departure has gone: dock the next one it found instead (the same watching).
     func takeNext() {

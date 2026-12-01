@@ -181,10 +181,13 @@ private fun Root() {
     }
     // (0.10.26) Plan opened from the dock: on the docked trip
     var planDocked by remember { mutableStateOf<nl.haltewekker.data.DoorTrip?>(null) }
-    val showDock = dock != null && r == null && screen != Screen.PLAN && screen != Screen.RIDE
+    // (0.12.0, iOS 0.45.0) one dock at the bottom of every screen: the trip you picked (not on Plan opened from the dock,
+    // which is that trip open), or the ride made smaller (it was the ride bar at the top of the home); never over the ride
+    val showDock = r == null && dock != null && !(screen == Screen.PLAN && planDocked != null) && screen != Screen.RIDE
+    val showRideDock = r != null && screen != Screen.RIDE
     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
-        .then(if (showDock) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier)) {
+        .then(if (showDock || showRideDock) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier)) {
     when (screen) {
         // (A8.1, iOS 0.40.2) Friends is a sheet over the home map, not a screen of its own
         Screen.HOME, Screen.SETUP, Screen.TEST_SETUP, Screen.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; screen = Screen.PLAN }, onRide = { screen = Screen.RIDE },
@@ -213,6 +216,10 @@ private fun Root() {
     if (showDock && dk != null) TripDockBar(dk, riding = r != null,
         onOpen = { planDir = null; planPlace = dk.place; planDocked = dk.trip; screen = Screen.PLAN },
         onStart = { t -> start(t, dk.to) })
+    if (showRideDock && r != null) {
+        val settings by app.store.settings.collectAsState()
+        TripDockRide(r, settings.ringAtStop) { screen = Screen.RIDE }
+    }
     }
     // (0.10.0, iOS 0.41) walking with arrows, over whatever screen opened it
     val walk by nl.haltewekker.ui.screens.WalkNav.target.collectAsState()

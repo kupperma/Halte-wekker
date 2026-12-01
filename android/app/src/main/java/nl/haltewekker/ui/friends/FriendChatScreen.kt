@@ -268,11 +268,15 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
                 r.trip.rides.forEach { LegRow(it) }
                 Text("Leave ${TravelWords.clock(r.trip.start)} · there ${TravelWords.clock(r.trip.end)}", color = DS.t.text, fontWeight = FontWeight.SemiBold)
                 // (0.10.26, iOS 0.43.5) Go docks it at the bottom (Friends stays open), watched till you're on board
-                if (canStart && nl.haltewekker.travel.TripDock.canDock(r.trip.first.departure, System.currentTimeMillis() / 1000.0))
+                // (0.12.0, iOS 0.45.0) Take is the one way in; "I'm on it" lives in the dock. Only a trip too far off to dock
+                // keeps starting by hand here.
+                val dockable = nl.haltewekker.travel.TripDock.canDock(r.trip.first.departure, System.currentTimeMillis() / 1000.0)
+                if (canStart && dockable)
                     BigButton(nl.haltewekker.travel.PlanPick.goTitle(TravelWords.clock(r.trip.first.departure), r.trip.last.toStop)) {
                         nl.haltewekker.ui.TripDockStore.dock(context, r.trip, r.to)
                     }
-                if (canStart) QuietButton("I'm on it: start the ride") { onStart(r.trip, r.to) } else Text("A ride is running: end it first.", color = DS.t.secondary)
+                if (canStart && !dockable) QuietButton("I'm on it: start the ride") { onStart(r.trip, r.to) }
+                else if (!canStart) Text("A ride is running: end it first.", color = DS.t.secondary)
             }
             is TakeResult.Later -> Card {
                 Header("Later", "to ${r.to}")

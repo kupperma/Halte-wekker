@@ -501,8 +501,10 @@ struct NearbyOverview: View {
 
     private var topBar: some View {
         HStack(spacing: DS.s8) {
-            DSRoundButton(icon: "chevron.left", label: "Back to the map. This stops the watching.") {
-                withAnimation(.easeInOut(duration: 0.35)) { go.close() }
+            // (0.45.0) back docks the trip, watching on (× in the dock stops it)
+            DSRoundButton(icon: go.arrived ? "chevron.left" : "chevron.down",
+                          label: go.arrived ? "Back to the map" : "Back to the map. It keeps watching, at the bottom.") {
+                withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
             }
             Spacer(minLength: 4)
             Button(action: onClose) {

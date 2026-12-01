@@ -61,10 +61,16 @@ enum PlanPick {
         return out
     }
 
-    /// Go's words: "Go · 07:34 · wake me before Nassausingel".
+    /// Go's words. (0.45.0) It picks the trip (it docks it), it doesn't start the alarm: "Take the 07:34", "Take this
+    /// trip"; where it wakes you is in its hint (`goHint`). It said "Go · 07:34 · wake me before Nassausingel".
     static func goTitle(time: String?, stop: String) -> String {
-        guard let t = time, !t.isEmpty else { return "Go · wake me before \(stop)" }
-        return "Go · \(t) · wake me before \(stop)"
+        guard let t = time, !t.isEmpty else { return "Take this trip" }
+        return "Take the \(t)"
+    }
+
+    /// (0.45.0) Go's hint: what taking it does.
+    static func goHint(stop: String) -> String {
+        "Docks it at the bottom. Once you’re on, it wakes you before \(stop)."
     }
 }
 

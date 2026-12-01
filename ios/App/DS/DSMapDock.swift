@@ -52,9 +52,8 @@ extension DS {
     enum DockTone: String, CaseIterable { case plain, fill }
 
     /// Dock(state, the trip; open, onIt, takeNext, clear): the bar the trip you picked lives in (0.43.5's trip dock,
-    /// `TripDockBar`, draws itself in this). Radius 22, a handle, × to clear; its padding and float shadow as 0.43.5
-    /// (phase 2 moves it to e3 when it goes over every sheet). What it says and does stays the dock's (`TripDock`):
-    /// this is only its shape.
+    /// `TripDockBar`, draws itself in this). Radius 22, a handle, × to clear; (0.45.0) at elevation e3, as a sheet, now
+    /// that it goes over every sheet. What it says and does stays the dock's (`TripDock`): this is only its shape.
     struct Dock<Main: View, Control: View, Extra: View>: View {
         var tone: DockTone = .plain
         var clearLabel = "Clear this trip. This stops the watching."
@@ -86,7 +85,7 @@ extension DS {
                 Capsule().fill((tone == .fill ? DS.onAccent : DS.secondary).opacity(0.4)).frame(width: 36, height: 4).padding(.top, 4)
                     .accessibilityHidden(true)
             }
-            .dsElevation(HWTokens.elevation_e1)
+            .dsElevation(HWTokens.elevation_e3)
         }
     }
 

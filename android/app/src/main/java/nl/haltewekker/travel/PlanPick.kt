@@ -52,8 +52,12 @@ object PlanPick {
         return out
     }
 
+    /** (0.12.0, iOS 0.45.0) It picks the trip (docks it), it doesn't start the alarm: "Take the 07:34", "Take this trip". */
     fun goTitle(time: String?, stop: String): String =
-        if (time.isNullOrEmpty()) "Go · wake me before $stop" else "Go · $time · wake me before $stop"
+        if (time.isNullOrEmpty()) "Take this trip" else "Take the $time"
+
+    /** What taking it does (for TalkBack). */
+    fun goHint(stop: String): String = "Docks it at the bottom. Once you’re on, it wakes you before $stop."
 }
 
 /** (iOS 0.43.5 `PlanMapFit`) The picked way's stops in the window the panels leave free (for a map under Plan). */

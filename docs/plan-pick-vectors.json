@@ -69,8 +69,11 @@
      "max": 3, "want": ["d", "f", "g"]}
   ],
   "goTitle": [
-    {"time": "07:34", "stop": "Nassausingel", "want": "Go · 07:34 · wake me before Nassausingel"},
-    {"time": null, "stop": "Nassausingel", "want": "Go · wake me before Nassausingel"}
+    {"time": "07:34", "stop": "Nassausingel", "want": "Take the 07:34"},
+    {"time": null, "stop": "Nassausingel", "want": "Take this trip"}
+  ],
+  "goHint": [
+    {"stop": "Nassausingel", "want": "Docks it at the bottom. Once you’re on, it wakes you before Nassausingel."}
   ],
   "mapFit": [
     {"name": "the screenshot: Veghel, Den Bosch, Breda, Nassausingel on a 393 x 852 map, panel 170 at the top, cards 430 at the bottom",

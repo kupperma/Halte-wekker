@@ -539,7 +539,8 @@ struct PlanTripOverlay: View {
                 let t: DoorTrip? = model.pickedTrip
                 let stop = t.map { Fmt.place($0.last.toStop) } ?? dest.short
                 DSPrimaryButton(title: PlanPick.goTitle(time: t.map { Fmt.hhmm($0.first.departure) }, stop: stop),
-                                icon: "bell.and.waves.left.and.right", lines: 2) { go(dest) }
+                                icon: t?.first.isTrain == true ? "tram.fill" : "bus.fill", lines: 2) { go(dest) }
+                    .accessibilityHint(PlanPick.goHint(stop: stop))
             } else if let out = homeSchoolOut, PlanCompare.offersRemind(homeSchool: true, fromHere: false, when: model.when, day: dayOffset) {
                 DSPrimaryButton(title: "Remind me", icon: "bell") { remind(out: out) }
             }
@@ -721,23 +722,25 @@ struct OptionCard: View {
 /// (never cut).
 struct PickLines: View {
     let trip: DoorTrip
+    /// (0.45.0) The minutes' and chevrons' ink (on the filled dock: `DS.onAccent`).
+    var ink: Color = DS.secondary
     var body: some View {
         let mins: String = Fmt.rideText(trip.end.timeIntervalSince(trip.start) / 60)
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 5) {
                 pills
-                Text("· \(mins)").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize()
+                Text("· \(mins)").font(DS.footnote).monospacedDigit().foregroundStyle(ink).fixedSize()
             }
             VStack(alignment: .leading, spacing: 4) {
                 pills
-                Text(mins).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                Text(mins).font(DS.footnote).monospacedDigit().foregroundStyle(ink)
             }
         }
     }
     private var pills: some View {
         HStack(spacing: 5) {
             ForEach(Array(trip.rides.enumerated()), id: \.offset) { k, r in
-                if k > 0 { Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(DS.secondary) }
+                if k > 0 { Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(ink) }
                 DSLinePill(line: r.isTrain ? Transit.trainLabel(r.line) : r.line, train: r.isTrain)
             }
         }

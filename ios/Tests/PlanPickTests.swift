@@ -61,6 +61,13 @@ final class PlanPickTests: XCTestCase {
         }
     }
 
+    func test_vectors_goHint() throws {
+        let cases: [[String: Any]] = try XCTUnwrap(v["goHint"] as? [[String: Any]])
+        for c in cases {
+            XCTAssertEqual(PlanPick.goHint(stop: c["stop"] as? String ?? ""), c["want"] as? String)
+        }
+    }
+
     /// Every point of the way lands in the window between the panels (with the side room), and the map is no bigger
     /// than the vector allows.
     func test_vectors_mapFit() throws {

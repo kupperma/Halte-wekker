@@ -172,7 +172,7 @@ struct ArrivePassNew: View {
                     Divider().overlay(DS.divider)
                     TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest, newLook: true)
                     VStack(spacing: DS.s8) {
-                        DSPrimaryButton(title: "Go hands-free", icon: "bolt.fill", action: go)
+                        DSPrimaryButton(title: "Take this trip", icon: "bolt.fill", action: go)
                         DSQuietButton(title: "Wake me on this trip now", icon: "bell.and.waves.left.and.right", full: true) { wake(t) }
                         // (0.27) to a friend or a group: "Thursday: be at BUas by 09:00, this way"
                         SendTripButton(make: { TripCards.card(t, to: a.out ? Place.school : Place.home, by: a.leaving ? nil : a.when) })
@@ -319,7 +319,8 @@ struct PlannedPassNew: View {
             let dockable: Bool = dock != nil && TripDock.canDock(departure: door.first.departure.timeIntervalSince1970, now: Date().timeIntervalSince1970)
             if dockable, let dock {
                 DSPrimaryButton(title: PlanPick.goTitle(time: Fmt.hhmm(door.first.departure), stop: Fmt.place(door.last.toStop)),
-                                icon: "bell.and.waves.left.and.right", lines: 2) { dock(door) }
+                                icon: door.first.isTrain ? "tram.fill" : "bus.fill", lines: 2) { dock(door) }
+                    .accessibilityHint(PlanPick.goHint(stop: Fmt.place(door.last.toStop)))
                 if let r = op.route {
                     DSQuietButton(title: "Start the alarm now", icon: "bell", full: true) { wake(r) }
                 }

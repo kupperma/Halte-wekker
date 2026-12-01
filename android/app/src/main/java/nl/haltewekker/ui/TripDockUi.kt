@@ -107,29 +107,42 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
     val t = d.trip
-    val s = TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now, seen = seen, riding = riding,
-        ended = request == null))
-    val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
     val f = t.first
-    val status = TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) })
+    // (0.12.0, iOS 0.45.0) at its first stop already: no walk left and this close (the last fix the phone has)
+    val away = remember(now) {
+        val a = f.fromLat; val o = f.fromLon
+        if (a == null || o == null) null else nl.haltewekker.ui.Locator.last(context)?.let { nl.haltewekker.core.Geo.metres(it, GeoPoint(a, o)) }
+    }
+    val s = TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now, seen = seen, riding = riding,
+        ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
+    val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
+    val fill = TripDock.filled(s)
+    val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
+    val status = TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },
+        walk = walk, stop = f.fromStop, due = TripDock.dueWords(f.departure, now, Fmt.time(f.departure)))
+    val ink = if (fill) Color.White else DS.t.secondary
     val standing by WaitStore.standing.collectAsState()
     val lookingOff by WaitStore.lookingOff.collectAsState()
     val watching by WaitStore.watching.collectAsState()
     // (0.11.0) drawn in the DS dock's shape (DS.Dock: radius 22, the handle, ×); what it says and does is unchanged
-    DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+    DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
+        tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN,
         onClear = { TripDockStore.clear(context, stopWatching = true) },
         main = {
         Column(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen).semantics { contentDescription = "Your trip: ${Fmt.time(t.first.departure)} to ${Fmt.time(t.end)}. $status. Opens the whole trip." },
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = if (fill) Color.White else DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 t.rides.forEach { RidePill(it) }
-                Text("· ${Fmt.minutes(t.totalMinutes)}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,
+                Text("· ${Fmt.minutes(t.totalMinutes)}", color = ink, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.align(Alignment.CenterVertically))
             }
-            Text(status, color = if (s == TripDock.State.GONE || s == TripDock.State.BOARDING) DS.t.warning else DS.t.accentText,
-                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+            Text(status, color = when {
+                    fill -> Color.White
+                    s == TripDock.State.GONE || s == TripDock.State.BOARDING -> DS.t.warning
+                    else -> DS.t.accentText
+                }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
             if ((s == TripDock.State.PICKED || s == TripDock.State.WATCHING) && f.walkBefore > 0)
                 Text("${f.walkBefore} min walk to ${f.fromStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
@@ -138,12 +151,14 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         when (s) {
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
             TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
-            TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING -> DockPill("I'm on it") { onStart(t) }
+            TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP ->
+                DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(t) }
             else -> {}
         }
         },
         extra = {
-    LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING), riding, onStart)
+    LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING || s == TripDock.State.LEAVE_SOON
+        || s == TripDock.State.AT_STOP), riding, onStart, fill)
         },
     )
 }
@@ -153,27 +168,62 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
  * (`StandingWith`), else "Keep looking with the screen off", or "Looking in the background · Stop".
  */
 @Composable
-fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, onStart: (DoorTrip) -> Unit) {
+fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, onStart: (DoorTrip) -> Unit, fill: Boolean = false) {
+    val text = if (fill) Color.White else DS.t.text
+    val link = if (fill) Color.White else DS.t.accentText
     if (standing != null) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(nl.haltewekker.ride.StandingWith.question(standing.first.line, Fmt.time(standing.first.departure)), color = DS.t.text,
+            Text(nl.haltewekker.ride.StandingWith.question(standing.first.line, Fmt.time(standing.first.departure)), color = text,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            DockPill("Yes") { onStart(standing) }
+            DS.DockPill("Yes", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(standing) }
             Text("No", Modifier.heightIn(min = DS.hit).clickable { WaitStore.standingNo() }.padding(horizontal = 12.dp, vertical = 12.dp),
-                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+                color = link, fontWeight = FontWeight.SemiBold)
         }
     } else if (lookingOff != null) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(nl.haltewekker.ride.BackgroundLook.LOOKING, color = DS.t.text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
+            Text(nl.haltewekker.ride.BackgroundLook.LOOKING, color = text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f))
             Text("Stop", Modifier.heightIn(min = DS.hit).clickable { WaitStore.stopLookingOff() }.padding(horizontal = 12.dp, vertical = 12.dp),
-                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+                color = link, fontWeight = FontWeight.SemiBold)
         }
     } else if (offer && nl.haltewekker.ride.BackgroundLook.offers(true, riding, false)) {
         Text(nl.haltewekker.ride.BackgroundLook.BUTTON, Modifier.heightIn(min = DS.hit).clickable { WaitStore.keepLookingOff() }.padding(vertical = 12.dp),
-            color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+            color = link, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun DockPill(title: String, onClick: () -> Unit) = DS.DockPill(title, onClick = onClick)
+
+/**
+ * (0.12.0, iOS 0.45.0 `DockRide`) The dock while you ride: the ride made smaller, at the bottom of every screen but the
+ * ride's (it was the ride bar at the top of the home). What you're on, the countdown, how the wake-up stands; a tap
+ * opens the ride. No ×: the ride is stopped on the ride screen, never by a stray tap here.
+ */
+@Composable
+fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: () -> Unit) {
+    var now by remember { mutableDoubleStateOf(Iso.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(10_000); now = Iso.now() } }
+    val leg = r.leg
+    val vehicle = r.vehicleLine?.let { if (leg?.isTrain == true) it else "Bus $it" }
+    val wake = nl.haltewekker.ride.RideBar.wake(r.phase, r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
+    val title = nl.haltewekker.ride.RideBar.title(vehicle, leg?.toStop ?: r.destination)
+    val detail = nl.haltewekker.ride.RideBar.detail(nl.haltewekker.ride.RideBar.countdown(r.legArrival, r.distance, now), r.index, r.trip.rides.size)
+    val wakeText = nl.haltewekker.ride.RideBar.wakeText(wake, ringAtStop)
+    DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
+        .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
+        main = {
+            Row(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen)
+                .semantics { contentDescription = listOf(title, detail, wakeText).filter { it.isNotEmpty() }.joinToString(", ") + ". Opens your ride." },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (leg != null) LinePill(r.vehicleLine ?: leg.line, leg.kind)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    if (detail.isNotEmpty()) Text(detail, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    Text(wakeText, color = if (r.phase == nl.haltewekker.ride.Phase.AWAKE) DS.t.warning else DS.t.accentText,
+                        fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                }
+            }
+        },
+    )
+}
