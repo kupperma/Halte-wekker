@@ -79,6 +79,8 @@ class RideService : Service() {
         const val ACTION_BETTER_KEEP = "nl.haltewekker.ride.BETTER_KEEP"
         /** (0.10.25, iOS 0.43.4) "Out loud this ride": no headphones, and you want to hear it on this ride. */
         const val ACTION_LOUD_RIDE = "nl.haltewekker.ride.LOUD_RIDE"
+        /** (0.13.1, iOS 0.46.1) "Take the 158": the next leg expects the faster one offered at the change. */
+        const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
 
@@ -243,6 +245,7 @@ class RideService : Service() {
             ACTION_BETTER_TAKE -> takeBetterStop()
             ACTION_BETTER_KEEP -> keepPlan()
             ACTION_LOUD_RIDE -> loudThisRide()
+            ACTION_TAKE_FASTER -> takeFaster()
         }
         begin()
         return START_STICKY
@@ -1212,6 +1215,77 @@ class RideService : Service() {
         if (g.missed && s.changeMiss == null) FieldLog.ride("change · ${g.missText}")
         RideStore.update(this) { it.copy(changeLine = line, changeMiss = g.missText, changeSwitch = sw) }
         pendingSwitch = if (sw != null) g.target else null
+        if (atChange && !next.isTrain) updateChoices(k, next, prev, now)
+        else if (s.changeChoices.isNotEmpty() || s.changeFaster != null) RideStore.update(this) { it.copy(changeChoices = emptyList(), changeFaster = null) }
+    }
+
+    private var choicesAt: Pair<String, Double>? = null
+
+    /**
+     * (0.13.1, iOS 0.46.1 `ChangeChoices`) At a change onto a bus: the station's own board with each bus's next stops,
+     * every one that gets to the next stop, earliest there first, with the walk to its stop letter; a quiet "Faster:"
+     * when one gets there clearly sooner than the planned one. At most every 2 minutes; nothing switches by itself.
+     */
+    private suspend fun updateChoices(k: Int, next: nl.haltewekker.data.Ride, prev: nl.haltewekker.data.Ride, now: Double) {
+        val key = "$k|${next.fromId}"
+        if (choicesAt?.let { it.first == key && now - it.second < 120 } == true) return
+        val dest = next.to ?: return
+        if (next.fromId.isEmpty() || next.fromId.contains(",")) return
+        val got = try { Transit.reachBoard(next.fromId, now - 120, 20, emptyList(), dest) } catch (_: Exception) { emptyList() }
+        choicesAt = key to now
+        if (got.isEmpty()) return
+        val s = RideStore.state.value ?: return
+        if (s.index != k) return
+        val fresh = s.lastFixAt?.let { now - it < 120 } == true && s.lastLat != null && s.lastLon != null
+        val origin = if (fresh) nl.haltewekker.core.GeoPoint(s.lastLat!!, s.lastLon!!) else prev.to ?: next.from ?: dest
+        val speed = nl.haltewekker.travel.Habits.walkSpeed(nl.haltewekker.travel.HabitStore.book.value) ?: 0.0
+        // the board's first 20 can end before the planned one: it too (the board's own, live, first)
+        val pool = got + ChangeChoices.Option(next.tripId, next.line, next.platform ?: "", next.fromStop, next.departure, next.scheduledDeparture,
+            next.live, next.cancelled, next.arrival, 0.0, next.isTrain, next.fromId, next.fromLat, next.fromLon, next.headsign)
+        val opts = pool.map { o ->
+            val w = if (o.lat != null && o.lon != null) ChangeChoices.walkSeconds(nl.haltewekker.core.Geo.metres(origin, nl.haltewekker.core.GeoPoint(o.lat, o.lon)), speed) else 60.0
+            o.copy(walk = w)
+        }
+        val ranked = ChangeChoices.rank(opts, now)
+        val summary = ranked.take(5).joinToString(", ") { "${it.line} ${Notifications.time(it.departure)}${if (it.letter.isEmpty()) "" else " " + it.letter} → ${Notifications.time(it.arrival)}" }
+        rideLogOnce("choices|$k|$summary", 300.0, "change · choices: $summary")
+        val f = ChangeChoices.faster(opts, next.tripId, next.arrival, now)
+        val card = f?.let {
+            val o = it.option
+            val home = s.destination.equals("home", ignoreCase = true) && k == s.trip.rides.size - 1
+            val text = ChangeChoices.text(o.line, o.letter, o.stop, Notifications.time(o.departure), if (home) "home" else next.toStop, Notifications.time(o.arrival))
+            FasterCard(o, it.sooner, text, "${it.sooner} min sooner than the ${next.line} · ${Math.round(o.walk / 60)} min walk")
+        }
+        if (card != null && card != s.changeFaster) rideLogOnce("faster|$k|${card.option.tripId}", 900.0, "change · faster: ${card.option.line} ${Notifications.time(card.option.departure)}" + (if (card.option.letter.isEmpty()) "" else " from ${card.option.letter}") + ", there ${Notifications.time(card.option.arrival)}, ${card.sooner} min before the ${next.line}")
+        RideStore.update(this) { it.copy(changeChoices = ranked, changeFaster = card) }
+    }
+
+    /** "Take the 158": this leg's ride is that one now (what it looks for to get on, the change line, the times ahead). */
+    private fun takeFaster() {
+        val s = RideStore.state.value ?: return
+        val card = s.changeFaster ?: return
+        val atChange = s.index > 0 && s.vehicleTripId == null && s.changeArrived != null
+        if (!atChange) return
+        val k = s.index
+        val next = s.trip.rides.getOrNull(k) ?: return
+        val o = card.option
+        val ride = next.copy(tripId = o.tripId, line = o.line, name = o.line, isTrain = o.isTrain, departure = o.departure,
+            scheduledDeparture = o.scheduled, arrival = o.arrival, scheduledArrival = o.arrival, fromStop = o.stop, fromId = o.stopId,
+            platform = o.letter.ifEmpty { null }, live = o.live, cancelled = false, walkBefore = Math.round(o.walk / 60).toInt(), num = "",
+            headsign = o.headsign, plannedPlatform = o.letter.ifEmpty { null }, fromLat = o.lat ?: next.fromLat, fromLon = o.lon ?: next.fromLon,
+            mode = if (o.isTrain) next.mode else "BUS", walkMetres = null)
+        val rides = s.trip.rides.toMutableList().also { it[k] = ride }
+        val end = if (k == rides.size - 1) o.arrival + (s.trip.end - next.arrival).coerceAtLeast(0.0) else s.trip.end
+        RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = end), changeFaster = null, changeMiss = null, changeSwitch = null) }
+        FieldLog.ride("change · took the faster one: ${FieldFormat.vehicle(o.line, o.tripId, o.isTrain)} at ${Notifications.time(o.departure)}" +
+            (if (o.letter.isEmpty()) "" else " from ${o.letter}") + " instead of the ${next.line}")
+        pendingSwitch = null
+        changeBoard = null
+        missHold = MissCall.Hold()
+        choicesAt = null
+        etaAt = 0.0
+        scheduleBackup()
+        notifyRide(force = true)
     }
 
     private var nextTrip: Pair<String, TransitParse.LiveTrip>? = null

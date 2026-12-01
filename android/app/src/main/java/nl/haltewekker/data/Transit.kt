@@ -199,6 +199,13 @@ object Transit {
         }.awaitAll().flatten().sortedBy { it.time }
     }
 
+    /** (0.13.1, iOS 0.46.1) At a change: the station of `stopId`'s board with next stops, the ones that get to the next leg's stop. */
+    suspend fun reachBoard(stopId: String, from: Double, n: Int, toIds: List<String>, to: GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> =
+        withContext(Dispatchers.Default) {
+            ask("/v6/stoptimes", listOf("stopId" to stopId, "n" to "$n", "time" to Iso.format(from), "fetchStops" to "true"))
+                ?.let { TransitParse.parseReach(it, stopId, toIds, to) } ?: emptyList()
+        }
+
     /** Vehicles running in a box now and in the next minutes (the live map; matching). */
     suspend fun vehicles(min: GeoPoint, max: GeoPoint, back: Double = 60.0, ahead: Double = 240.0, allTrips: Boolean = false): List<VehicleSegment> =
         withContext(Dispatchers.Default) {

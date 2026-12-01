@@ -202,6 +202,34 @@ object TransitParse {
         }
     }
 
+    /**
+     * (0.13.1, iOS 0.46.1 `Transit.reachBoard`) A station's board with each departure's next stops: the ones that get to
+     * the next leg's stop (`ChangeChoices.reach`), with when; the walk to each is the caller's.
+     */
+    fun parseReach(body: String, stopId: String, toIds: List<String>, to: nl.haltewekker.core.GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> {
+        val list = json(body).obj?.a("stopTimes") ?: return emptyList()
+        return list.mapNotNull { e ->
+            val st = e.obj ?: return@mapNotNull null
+            val p = st.o("place") ?: JsonObject(emptyMap())
+            val t = p.t("departure") ?: return@mapNotNull null
+            val calls = st.a("nextStops").mapNotNull { it.obj }.mapNotNull { c ->
+                val la = c.d("lat") ?: return@mapNotNull null
+                val lo = c.d("lon") ?: return@mapNotNull null
+                nl.haltewekker.ride.ChangeChoices.Call(c.s("stopId") ?: "", la, lo, c.t("arrival") ?: c.t("departure"))
+            }
+            val there = nl.haltewekker.ride.ChangeChoices.reach(calls, toIds, to) ?: return@mapNotNull null
+            val mode = st.s("mode") ?: "BUS"
+            nl.haltewekker.ride.ChangeChoices.Option(
+                tripId = st.s("tripId") ?: "", line = st.s("routeShortName") ?: "?", letter = p.s("track") ?: p.s("scheduledTrack") ?: "",
+                stop = p.s("name") ?: "", departure = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
+                cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
+                arrival = there, walk = 0.0, isTrain = isTrainMode(mode), stopId = p.s("stopId") ?: stopId,
+                lat = p.d("lat"), lon = p.d("lon"), headsign = st.s("headsign") ?: "",
+                origin = p.s("stopId")?.let { it.isNotEmpty() && it == st.o("tripFrom")?.s("stopId") } ?: false,
+            )
+        }
+    }
+
     // MARK: vehicles running (/v1/map/trips)
 
     /** Each piece's first trip (`allTrips`: every trip on it), as iOS `vehicleSegments` / `liveVehicles`. */

@@ -643,6 +643,11 @@ struct ArrivalViewNew: View {
                 }
                 .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s16)
             }
+            // (0.46.1) the status bar keeps the page behind it: what scrolls up goes under it, never over the clock
+            // (field, 1 December: "You're at 's-He…" over 18:53)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: 0).background(DS.page, ignoresSafeAreaEdges: .top)
+            }
             VStack(spacing: 6) {
                 if nextLeg != nil {
                     DSPrimaryButton(title: "Start next leg", icon: "play.fill") { trip.nextLeg() }
@@ -702,6 +707,17 @@ struct ArrivalViewNew: View {
             // (0.39) the platforms, the walk, the minutes; missed: the one you make instead, one tap to switch
             ChangeGuideRows(guide: g, at: trip.leg?.to.short ?? n.from.short).dsPanel()
         }
+        if let f = trip.changeFaster {
+            // (0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
+            DSFasterNote(offer: f).dsPanel()
+        }
+        if let r = trip.next, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
+            // (0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            Label("It starts here: the \(c.delayMinutes) min late is only a guess. Be at \(ChangeChoices.fromWords(letter: c.letter, stop: Fmt.place(c.stop))) by \(Fmt.hhmm(Date(timeIntervalSince1970: c.scheduled))).",
+                  systemImage: "exclamationmark.circle")
+                .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if let r = trip.next {
             // (0.20.4) where to go for the next one, which one, the walk there
             let stop = GoToCard.leavesFrom(r, or: n.from)
@@ -720,9 +736,16 @@ struct ArrivalViewNew: View {
             }
             .dsPanel()
         }
-        DSTransferList(all: trip.upcoming, updated: trip.upcomingAt, error: trip.upcomingError, mode: n.mode,
-                       dest: n.mode == .train || !RoleWords.current.onCorridor ? n.to.short : "Veghel", asOf: trip.upcomingAsOf)
-            .dsPanel()
+        let dest: String = n.mode == .train || !RoleWords.current.onCorridor ? n.to.short : "Veghel"
+        if n.mode == .bus && !trip.changeChoices.isEmpty {
+            // (0.46.1) every stop letter's buses that get there, the first there on top (`ChangeChoices`)
+            DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.next?.tripId)
+                .dsPanel()
+        } else {
+            DSTransferList(all: trip.upcoming, updated: trip.upcomingAt, error: trip.upcomingError, mode: n.mode,
+                           dest: dest, asOf: trip.upcomingAsOf)
+                .dsPanel()
+        }
     }
 
     /// Under the Go to card at a change: "Breda around 16:40. It starts by itself once you're on board."

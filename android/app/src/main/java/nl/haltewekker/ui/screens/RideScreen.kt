@@ -161,7 +161,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             TripNotes(nl.haltewekker.data.DoorTrip(s.trip.rides.drop(s.index), leg.departure, s.trip.end), emptyList(), now)
         }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
-        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null) Card {
+        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Card {
             Header("Your change")
             // (0.10.6) getting off for it: which side
             if (!(s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING)) s.doorSide?.let { Text("Get off at ${leg?.toStop ?: "your stop"}: ${it.replaceFirstChar { c -> c.lowercase() }}", color = DS.t.text) }
@@ -170,6 +170,22 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             s.changeMiss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
             s.changeLine?.let { Text(it, color = DS.t.text) }
             if (s.changeSwitch != null) QuietButton("Switch to that one") { RideService.send(context, RideService.ACTION_SWITCH_CHANGE) }
+            // (0.13.1, iOS 0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            s.changeChoices.firstOrNull { it.tripId == leg?.tripId && it.origin && it.delayMinutes >= 5 }?.let { c ->
+                Text("It starts here: the ${c.delayMinutes} min late is only a guess. Be at ${nl.haltewekker.ride.ChangeChoices.fromWords(c.letter, c.stop)} by ${Fmt.time(c.scheduled)}.",
+                    color = DS.t.warning, fontWeight = FontWeight.SemiBold)
+            }
+            // (0.13.1, iOS 0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
+            s.changeFaster?.let { f ->
+                Text(f.text, color = DS.t.text, fontWeight = FontWeight.SemiBold)
+                Text(f.detail, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                QuietButton("Take the ${f.option.line}") { RideService.send(context, RideService.ACTION_TAKE_FASTER) }
+            }
+            // (0.13.1, iOS 0.46.1 `ChangeChoices`) every stop letter's buses that get there, the first there on top
+            if (s.changeChoices.isNotEmpty()) {
+                Header("Next buses to ${leg?.toStop ?: "your stop"}")
+                s.changeChoices.take(6).forEach { o -> ChoiceRow(o, mine = o.tripId == leg?.tripId) }
+            }
             // (0.10.0, iOS 0.41) at the change: walk there with arrows (or in the maps app)
             val atChange = s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING
             val nx = if (atChange) leg else s.trip.rides.getOrNull(s.index + 1)
@@ -195,5 +211,29 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         if (s.lastFixAt == null && s.phase == Phase.SLEEPING) Note("No GPS yet. The backup alarm still rings by time before your stop.")
         if (s.phase != Phase.FINISHED) HoldButton("Hold to end the trip") { RideService.send(context, RideService.ACTION_END); onBack() }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** (0.13.1, iOS 0.46.1 `DSChangeChoiceRow`) "306 · from stop C · 2 min walk", when it leaves and when it's there. */
+@Composable
+private fun ChoiceRow(o: nl.haltewekker.ride.ChangeChoices.Option, mine: Boolean) {
+    val d = o.delayMinutes
+    val late0 = if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else if (o.live) "on time" else "timetable"
+    // (a delay where its trip starts is only predicted: field, 1 December, the 306 "+21" left at 18:59)
+    val late = if (o.origin && d >= 3) "$late0, may be sooner (it starts here)" else late0
+    val walk = Math.round(o.walk / 60)
+    val ride = maxOf(1L, Math.round((o.arrival - o.departure) / 60))
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LinePill(o.line, nl.haltewekker.data.VehicleKind.of("BUS", o.line, o.isTrain)); Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text("From ${nl.haltewekker.ride.ChangeChoices.fromWords(o.letter, o.stop)} · $walk min walk" + if (mine) " · yours" else "",
+                color = DS.t.text, fontWeight = FontWeight.SemiBold)
+            Text("Leaves ${Fmt.time(o.departure)} · $late · $ride min ride", color = if (d >= 3) DS.t.warning else DS.t.secondary,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Fmt.time(o.arrival), color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text("there", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

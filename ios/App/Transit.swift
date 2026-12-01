@@ -911,6 +911,47 @@ enum Transit {
         }
     }
 
+    /// (0.46.1) At a change: every departure from the station of `stopId` (one stop's board is its whole station: every
+    /// stop letter) with when it gets to the next leg's stop (`ChangeChoices.reach`: one of `toIds`, or within 300 m of
+    /// `to`), live as the board's times are. Only the ones that get there; the walk to each is the caller's.
+    static func reachBoard(stopId: String, from: Date, n: Int, toIds: [String], to: GeoPoint) async -> [ChangeChoices.Option] {
+        let q: [URLQueryItem] = [.init(name: "stopId", value: stopId), .init(name: "n", value: String(n)),
+                                 .init(name: "time", value: iso.string(from: from)), .init(name: "fetchStops", value: "true")]
+        guard let json = try? await get("/v6/stoptimes", q) as? [String: Any], let list = json["stopTimes"] as? [[String: Any]] else { return [] }
+        var out: [ChangeChoices.Option] = []
+        for st in list {
+            if let o = reachOption(st, stopId: stopId, toIds: toIds, to: to) { out.append(o) }
+        }
+        return out
+    }
+
+    private static func reachOption(_ st: [String: Any], stopId: String, toIds: [String], to: GeoPoint) -> ChangeChoices.Option? {
+        let p = st["place"] as? [String: Any] ?? [:]
+        guard let t = date(p["departure"]) else { return nil }
+        let next: [[String: Any]] = (st["nextStops"] as? [[String: Any]]) ?? []
+        let calls: [ChangeChoices.Call] = next.compactMap { s in
+            guard let a = s["lat"] as? Double, let o = s["lon"] as? Double else { return nil }
+            let at: Date? = date(s["arrival"]) ?? date(s["departure"])
+            return ChangeChoices.Call(stopId: (s["stopId"] as? String) ?? "", lat: a, lon: o, arrival: at?.timeIntervalSince1970)
+        }
+        guard let there = ChangeChoices.reach(calls, ids: toIds, at: to) else { return nil }
+        let m = (st["mode"] as? String) ?? "BUS"
+        let c1: Bool = (st["cancelled"] as? Bool) ?? false
+        let c2: Bool = (st["tripCancelled"] as? Bool) ?? false
+        let c3: Bool = (p["cancelled"] as? Bool) ?? false
+        let letter: String = (p["track"] as? String) ?? (p["scheduledTrack"] as? String) ?? ""
+        let sched: Date = date(p["scheduledDeparture"]) ?? t
+        let here: String = (p["stopId"] as? String) ?? ""
+        let first: String = ((st["tripFrom"] as? [String: Any])?["stopId"] as? String) ?? ""
+        return ChangeChoices.Option(tripId: (st["tripId"] as? String) ?? "", line: (st["routeShortName"] as? String) ?? "?",
+                                    letter: letter, stop: (p["name"] as? String) ?? "", departure: t.timeIntervalSince1970,
+                                    scheduled: sched.timeIntervalSince1970, live: (st["realTime"] as? Bool) ?? false,
+                                    cancelled: c1 || c2 || c3, arrival: there, walk: 0,
+                                    isTrain: !(m.contains("BUS") || m.contains("COACH")), stopId: (p["stopId"] as? String) ?? stopId,
+                                    lat: p["lat"] as? Double, lon: p["lon"] as? Double, headsign: (st["headsign"] as? String) ?? "",
+                                    origin: !here.isEmpty && here == first)
+    }
+
     /// Which way a departure goes: towards its next stops a kilometre or so on (or else its last stop), and their names.
     private static func heading(_ st: [String: Any], _ p: [String: Any]) -> Heading? {
         guard let la = p["lat"] as? Double, let lo = p["lon"] as? Double else { return nil }
