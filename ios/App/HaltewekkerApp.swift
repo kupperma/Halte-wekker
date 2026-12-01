@@ -19,6 +19,9 @@ struct HaltewekkerApp: App {
             AlarmResponder.shared.install()
             let recovered = SetupStore.recoverAtLaunch()
             _ = ProfileStore.shared
+            if UserDefaults.standard.bool(forKey: "probeReady"), !ProfileStore.shared.profile.setupDone {
+                ProfileStore.shared.replace(ProfileLogic.legacy(places: nil))      // PROBE ONLY: a set-up user
+            }
             _ = PlacesStore.shared
             _ = StopsStore.shared
             if recovered {
@@ -64,6 +67,11 @@ struct HaltewekkerApp: App {
                     Task { await TravelNotes.shared.tick() }
                 }
                 .onAppear {
+                    if UserDefaults.standard.bool(forKey: "probeDark") {     // PROBE ONLY
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            for sc in UIApplication.shared.connectedScenes { (sc as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = .dark } }
+                        }
+                    }
                     Watchdog.shared.mark("drawing the first screen")
                     let t = trip
                     // The station video is silent and must never stop your music: after the first frame (a call to the
