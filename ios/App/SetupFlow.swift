@@ -16,6 +16,8 @@ struct SetupFlow: View {
     init(mode: SetupStore.Mode, draft: SetupDraft) {
         self.mode = mode
         _draft = State(initialValue: draft)
+        let ps = UserDefaults.standard.integer(forKey: "probeStep")          // PROBE ONLY
+        if ps > 0, let st = SetupStep(rawValue: ps) { _step = State(initialValue: st) }
     }
 
     var body: some View {

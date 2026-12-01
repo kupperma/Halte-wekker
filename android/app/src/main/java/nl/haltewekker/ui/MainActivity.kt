@@ -135,6 +135,16 @@ private fun Root() {
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
     // (A8.1, iOS 0.40.2) Friends opened from Settings: its sheet full height
     var friendsFull by rememberSaveable { mutableStateOf(false) }
+    // PROBE ONLY (never merged): a set-up user and one screen open, for emulator shots
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null) {
+            if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+                school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+            screen = when (probeOpen) { "plan" -> Screen.PLAN; "settings" -> Screen.SETTINGS; "friends" -> Screen.FRIENDS; "wear" -> Screen.WEAR
+                "day" -> Screen.DAY; "week" -> Screen.WEEK; "year" -> Screen.YEAR; else -> Screen.HOME }
+        }
+    }
 
     LaunchedEffect(ride == null) { if (ride == null && screen == Screen.RIDE) screen = Screen.HOME }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
