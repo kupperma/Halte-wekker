@@ -29,6 +29,10 @@ struct TripDockBar: View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
             bar(now: tl.date)
         }
+        // (0.43.5, big text) the bar takes its whole height (the safe-area inset reserves it, the home moves up), and its
+        // words stop growing where three short lines still fit
+        .fixedSize(horizontal: false, vertical: true)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, DS.edge)
         .padding(.top, 6).padding(.bottom, 4)
         .gesture(DragGesture(minimumDistance: 24).onEnded { v in
@@ -58,14 +62,14 @@ struct TripDockBar: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
                         Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))").font(DS.bodyStrong).monospacedDigit()
-                            .foregroundStyle(DS.text).lineLimit(1)
+                            .foregroundStyle(DS.text).lineLimit(1).minimumScaleFactor(0.8)
                         PickLines(trip: t)
                         Text(statusText(s, t, now: now)).font(DS.footnoteStrong).monospacedDigit()
                             .foregroundStyle(s == .gone || s == .boarding ? DS.warning : DS.accentText)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                         if s == .picked || s == .watching, t.first.walkBefore > 0 {
                             Text("\(t.first.walkBefore) min walk to \(Fmt.place(t.first.fromStop))").font(DS.footnote).monospacedDigit()
-                                .foregroundStyle(DS.secondary).lineLimit(1)
+                                .foregroundStyle(DS.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
                         HStack(spacing: 8) {
@@ -126,7 +130,8 @@ struct TripDockBar: View {
                   BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
             Button { go.keepLookingOff() } label: {
                 Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(DS.accentText)
-                    .frame(minHeight: DS.hit).contentShape(Rectangle())
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Lock your phone: it keeps looking and starts the ride by itself")
