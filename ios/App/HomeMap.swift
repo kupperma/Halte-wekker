@@ -1276,9 +1276,10 @@ struct NewHome: View {
         } else if resumeOffer(Date()) != nil {
             trip.resumeTrip()
         } else if let d = dueHere(Date()) {
-            HomeActions.openPlanGo(school: d.school, trip: trip, planner: planner, goStore: goStore, near: near)
+            // (0.43.5) the next trip docks at the bottom, watched till you're on board
+            HomeActions.openPlanGo(school: d.school, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
         } else {
-            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
+            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true)
         }
     }
 
@@ -1291,7 +1292,7 @@ struct NewHome: View {
             withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: near.position, seed: live.next, chosen: mine, docked: true) }
             return
         }
-        HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near)
+        HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true)
         let stopId: String = t.first.fromId
         let walk: Int = t.first.walkBefore
         let g: GoStore = goStore

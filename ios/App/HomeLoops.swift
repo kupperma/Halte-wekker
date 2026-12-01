@@ -246,12 +246,12 @@ enum HomeActions {
     }
 
     /// The hands-free Fastest trip to where you're going now, seeded with the home's trips from here (as `HomeView.openGo`).
-    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe) {
+    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe, docked: Bool = false) {
         var seed: [DoorTrip] = []
         if live.onBoard == nil, live.nextAsOf == nil, let h = live.here, let u = live.updated, Date().timeIntervalSince(u) < 180,
            let p = near.position, p.distance(from: h) < 300 {
             seed = live.next
         }
-        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: live.destination(trip.direction), from: near.position, seed: seed) }
+        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: live.destination(trip.direction), from: near.position, seed: seed, docked: docked) }
     }
 }
