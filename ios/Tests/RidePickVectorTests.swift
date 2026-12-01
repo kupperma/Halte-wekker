@@ -106,4 +106,17 @@ final class RidePickVectorTests: XCTestCase {
                            c["expect"] as? String)
         }
     }
+
+    /// The ones the on-board look can't tell from its best (`OnBoardRules.rivals`), with 1 December's look.
+    func test_rivals() throws {
+        XCTAssertEqual(num(v, "rivalGap"), OnBoardRules.rivalGap)
+        XCTAssertEqual(num(v, "rivalMax").map(Int.init), OnBoardRules.rivalMax)
+        for c in try XCTUnwrap(v["rivals"] as? [[String: Any]]) {
+            let passed: [OnBoardRules.Passed] = try XCTUnwrap(c["passed"] as? [[String: Any]]).map { p in
+                OnBoardRules.Passed(id: p["id"] as? String ?? "", line: p["line"] as? String ?? "", cost: num(p, "cost") ?? .nan,
+                                    timetableOnly: p["timetableOnly"] as? Bool ?? false)
+            }
+            XCTAssertEqual(OnBoardRules.rivals(passed, best: c["best"] as? String ?? ""), c["expect"] as? [String], c["name"] as? String ?? "")
+        }
+    }
 }

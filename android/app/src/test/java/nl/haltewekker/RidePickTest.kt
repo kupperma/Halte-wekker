@@ -92,4 +92,16 @@ class RidePickTest {
             assertEquals(c.s("expect"), RidePick.stopDetail(c.s("stop") ?: "", c.s("time") ?: "", c.b("left")))
         }
     }
+
+    /** The ones the on-board look can't tell from its best (`OnBoardRules.rivals`), with 1 December's look. */
+    @Test fun rivals() {
+        assertEquals(v.dn("rivalGap")!!, nl.haltewekker.match.OnBoardRules.RIVAL_GAP, 0.0)
+        assertEquals(v["rivalMax"]!!.jsonPrimitive.int, nl.haltewekker.match.OnBoardRules.RIVAL_MAX)
+        for (e in v["rivals"]!!.jsonArray) {
+            val c = e.jsonObject
+            val passed = c["passed"]!!.jsonArray.map { val p = it.jsonObject
+                nl.haltewekker.match.OnBoardRules.Passed(p.s("id") ?: "", p.s("line") ?: "", p.dn("cost") ?: Double.NaN, p.b("timetableOnly")) }
+            assertEquals(c.s("name"), c.ids("expect"), nl.haltewekker.match.OnBoardRules.rivals(passed, c.s("best") ?: ""))
+        }
+    }
 }

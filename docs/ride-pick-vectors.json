@@ -559,5 +559,148 @@
    "left": false,
    "expect": "Leaves Breda, Vlaszak at 15:39 · by its times"
   }
+ ],
+ "rivalGap": 30,
+ "rivalMax": 2,
+ "rivals": [
+  {
+   "name": "1 December, Breda (the field log's on-board look, 15:35:47): 374 gps 8 s, 5 gps 17 s, 2 gps 22 s, 375 live 29 s, 372 live 85 s: the 5 and the 2 stay in the running",
+   "best": "374",
+   "passed": [
+    {
+     "id": "374",
+     "line": "374",
+     "cost": 8,
+     "timetableOnly": false
+    },
+    {
+     "id": "5",
+     "line": "5",
+     "cost": 17,
+     "timetableOnly": false
+    },
+    {
+     "id": "2",
+     "line": "2",
+     "cost": 22,
+     "timetableOnly": false
+    },
+    {
+     "id": "375",
+     "line": "375",
+     "cost": 29,
+     "timetableOnly": false
+    },
+    {
+     "id": "372",
+     "line": "372",
+     "cost": 85,
+     "timetableOnly": false
+    },
+    {
+     "id": "176",
+     "line": "176",
+     "cost": 87,
+     "timetableOnly": false
+    }
+   ],
+   "expect": [
+    "5",
+    "2"
+   ]
+  },
+  {
+   "name": "clearly apart: none",
+   "best": "a",
+   "passed": [
+    {
+     "id": "a",
+     "line": "305",
+     "cost": 5,
+     "timetableOnly": false
+    },
+    {
+     "id": "b",
+     "line": "306",
+     "cost": 60,
+     "timetableOnly": false
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "just within 30 s",
+   "best": "a",
+   "passed": [
+    {
+     "id": "a",
+     "line": "305",
+     "cost": 5,
+     "timetableOnly": false
+    },
+    {
+     "id": "b",
+     "line": "306",
+     "cost": 35,
+     "timetableOnly": false
+    }
+   ],
+   "expect": [
+    "b"
+   ]
+  },
+  {
+   "name": "a timetable-only one never stands beside one by its own GPS or live times",
+   "best": "a",
+   "passed": [
+    {
+     "id": "a",
+     "line": "305",
+     "cost": 5,
+     "timetableOnly": false
+    },
+    {
+     "id": "b",
+     "line": "306",
+     "cost": 6,
+     "timetableOnly": true
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "both timetable-only: it does",
+   "best": "a",
+   "passed": [
+    {
+     "id": "a",
+     "line": "305",
+     "cost": 5,
+     "timetableOnly": true
+    },
+    {
+     "id": "b",
+     "line": "306",
+     "cost": 6,
+     "timetableOnly": true
+    }
+   ],
+   "expect": [
+    "b"
+   ]
+  },
+  {
+   "name": "the best not among them: none",
+   "best": "z",
+   "passed": [
+    {
+     "id": "a",
+     "line": "305",
+     "cost": 5,
+     "timetableOnly": false
+    }
+   ],
+   "expect": []
+  }
  ]
 }

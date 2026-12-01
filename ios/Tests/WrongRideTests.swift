@@ -80,19 +80,4 @@ final class WrongRideTests: XCTestCase {
                                          from: c["from"] as? String, at: c["at"] as? String), c["expect"] as? String)
         }
     }
-
-    /// 1 December, Breda, look by look as the same-bus check saw them (anonymised): told once the 5 had gone its own way
-    /// for a minute, while the old code only looked again in a while.
-    func test_offRouteBreda1December() throws {
-        let o: [String: Any] = try XCTUnwrap(v["offRoute"] as? [String: Any])
-        guard let r = o["replay"] as? [String: Any] else { return }
-        var looks: [OffRoute.Look] = []
-        var toldAt: Double?
-        for l in try XCTUnwrap(r["looks"] as? [[String: Any]]) {
-            let at: Double = num(l, "at") ?? 0
-            looks.append(OffRoute.Look(at: t0.addingTimeInterval(at), heldMetres: num(l, "heldMetres")))
-            if toldAt == nil, OffRoute.due(looks, isTrain: false, otherFits: false, byHand: false, told: false) { toldAt = at }
-        }
-        XCTAssertEqual(toldAt, num(r, "toldAt"))
-    }
 }

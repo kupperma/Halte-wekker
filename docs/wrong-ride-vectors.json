@@ -440,9 +440,36 @@
   "oldHoldUntil": 648
  },
  "offRoute": {
-  "about": "OffRoute.due (iOS 0.45.1, Android 0.12.1): off the followed one's road (a bus 400 m, a train 700 m: fitOffRoadBus/Train) for offFor s without a look back on it, still off on the newest look, no other one fitting, not picked by hand, not told on this leg, and not within that distance of the trip's own way (tripMetres, when known): a quiet word with the way on. Times in seconds.",
+  "about": "OffRoute.due (iOS 0.45.1, Android 0.12.1): off the followed one's road (a bus 400 m, a train 700 m: fitOffRoadBus/Train) for offFor s without a look back on it, still off on the newest look, no other one fitting, not picked by hand, not told on this leg, and not within that distance of the trip's own way (tripMetres, when known): a quiet word with the way on. Times in seconds. The Breda case follows the ride's lines and times; its distances are illustrative (the field log keeps no coordinates and this ride shared no GPS points).",
   "offFor": 60,
   "cases": [
+   {
+    "name": "1 December, Breda, as the ride had it: the 374 followed, your bus 5 off its road 1.2 km a minute after they parted at Vlaszak, no other one fitting: tell (the ride said nothing)",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 40,
+      "tripMetres": null
+     },
+     {
+      "at": 30,
+      "heldMetres": 520,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 880,
+      "tripMetres": null
+     },
+     {
+      "at": 90,
+      "heldMetres": 1240,
+      "tripMetres": null
+     }
+    ],
+    "expect": true
+   },
    {
     "name": "a bus off its road 30 s: not yet",
     "train": false,
