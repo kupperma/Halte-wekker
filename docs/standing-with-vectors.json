@@ -1,0 +1,858 @@
+{
+ "about": "The bus standing at the stop with you (iOS 0.43.5 StandingWith, Android 0.10.26), and Keep looking with the screen off (BackgroundLook). The replay is the field log of 1 December 06:06-06:31 UTC: next to the waiting 305 for 20 minutes, every look said 'moving 0 m/s · no candidates · held by standing'. Checked by ios/Tests/StandingWithTests.swift and android StandingWithTest.kt.",
+ "replay": {
+  "name": "1 December: next to the 305 at Veghel, Busstation, then it leaves with you",
+  "ride": {
+   "id": "305-2718",
+   "line": "305",
+   "departure": 1796106840,
+   "stop": [
+    51.6161,
+    5.544
+   ]
+  },
+  "looks": [
+   {
+    "now": 1796105190,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105170,
+    "moving": false,
+    "want": "none"
+   },
+   {
+    "now": 1796105250,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105230,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105310,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105290,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105370,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105350,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105430,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105410,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105490,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105470,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105550,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105530,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105610,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105590,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105670,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105650,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105730,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105710,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105790,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105770,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105850,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105830,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105910,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105890,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796105970,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796105950,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106030,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106010,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106090,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106070,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106150,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106130,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106210,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106190,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106270,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106250,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106330,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106310,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106390,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106370,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106450,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106430,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106510,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106490,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106570,
+    "you": [
+     51.616,
+     5.544
+    ],
+    "bus": [
+     51.616135,
+     5.544
+    ],
+    "busAt": 1796106550,
+    "moving": false,
+    "want": "probably"
+   },
+   {
+    "now": 1796106850,
+    "you": [
+     51.6166,
+     5.545
+    ],
+    "bus": [
+     51.6168,
+     5.5452
+    ],
+    "busAt": 1796106840,
+    "moving": true,
+    "want": "start"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "its fix 60 m away: not with you",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616539,
+      5.544
+     ],
+     "busAt": 1796105180,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105250,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616539,
+      5.544
+     ],
+     "busAt": 1796105240,
+     "moving": false,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "its fix 2 minutes old: not counted",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105070,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105250,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105130,
+     "moving": false,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "30 s together is not yet 45",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105190,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105220,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105220,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105240,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105240,
+     "moving": false,
+     "want": "probably"
+    }
+   ]
+  },
+  {
+   "name": "not at its stop (a bus passing in traffic)",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.618,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105190,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105250,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105250,
+     "moving": false,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "well past its departure: not that one",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796107040,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796107030,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796107100,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796107090,
+     "moving": false,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "moving off without having stood with it: no start by this rule",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105190,
+     "moving": true,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "you said No: not asked again",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "declined": [
+    "305-2718"
+   ],
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105190,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105250,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105250,
+     "moving": false,
+     "want": "none"
+    }
+   ]
+  },
+  {
+   "name": "probable, then it leaves without you (its fix 300 m off): no start",
+   "ride": {
+    "id": "305-2718",
+    "line": "305",
+    "departure": 1796106840,
+    "stop": [
+     51.6161,
+     5.544
+    ]
+   },
+   "looks": [
+    {
+     "now": 1796105190,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105190,
+     "moving": false,
+     "want": "none"
+    },
+    {
+     "now": 1796105250,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.616135,
+      5.544
+     ],
+     "busAt": 1796105250,
+     "moving": false,
+     "want": "probably"
+    },
+    {
+     "now": 1796105310,
+     "you": [
+      51.616,
+      5.544
+     ],
+     "bus": [
+      51.6187,
+      5.544
+     ],
+     "busAt": 1796105305,
+     "moving": true,
+     "want": "none"
+    }
+   ]
+  }
+ ],
+ "fetchDue": [
+  {
+   "name": "leaves in 10 min, never fetched",
+   "departures": [
+    1796105790
+   ],
+   "now": 1796105190,
+   "last": null,
+   "want": true
+  },
+  {
+   "name": "fetched 20 s ago",
+   "departures": [
+    1796105790
+   ],
+   "now": 1796105190,
+   "last": 1796105170,
+   "want": false
+  },
+  {
+   "name": "fetched 50 s ago",
+   "departures": [
+    1796105790
+   ],
+   "now": 1796105190,
+   "last": 1796105140,
+   "want": true
+  },
+  {
+   "name": "nothing leaves within 20 min",
+   "departures": [
+    1796106990
+   ],
+   "now": 1796105190,
+   "last": null,
+   "want": false
+  },
+  {
+   "name": "just left (1 min ago) still counts",
+   "departures": [
+    1796105130
+   ],
+   "now": 1796105190,
+   "last": null,
+   "want": true
+  }
+ ],
+ "question": [
+  {
+   "line": "305",
+   "leaves": "07:34",
+   "want": "Looks like you’re on the 305 (leaves 07:34)"
+  }
+ ],
+ "backgroundLook": [
+  {
+   "name": "still looking",
+   "since": 1796105190,
+   "now": 1796105790,
+   "riding": false,
+   "stop": false,
+   "watching": true,
+   "want": "keep"
+  },
+  {
+   "name": "a ride started: the Live Activity becomes the ride's",
+   "since": 1796105190,
+   "now": 1796105790,
+   "riding": true,
+   "stop": false,
+   "watching": false,
+   "want": "ride"
+  },
+  {
+   "name": "Stop tapped",
+   "since": 1796105190,
+   "now": 1796105250,
+   "riding": false,
+   "stop": true,
+   "watching": true,
+   "want": "stopped"
+  },
+  {
+   "name": "the watching ended (you're there, closed)",
+   "since": 1796105190,
+   "now": 1796105250,
+   "riding": false,
+   "stop": false,
+   "watching": false,
+   "want": "ended"
+  },
+  {
+   "name": "45 minutes, nothing found",
+   "since": 1796105190,
+   "now": 1796107890,
+   "riding": false,
+   "stop": false,
+   "watching": true,
+   "want": "timedOut"
+  },
+  {
+   "name": "44 minutes: not yet",
+   "since": 1796105190,
+   "now": 1796107830,
+   "riding": false,
+   "stop": false,
+   "watching": true,
+   "want": "keep"
+  }
+ ],
+ "offers": [
+  {
+   "watching": true,
+   "riding": false,
+   "looking": false,
+   "want": true
+  },
+  {
+   "watching": true,
+   "riding": false,
+   "looking": true,
+   "want": false
+  },
+  {
+   "watching": false,
+   "riding": false,
+   "looking": false,
+   "want": false
+  },
+  {
+   "watching": true,
+   "riding": true,
+   "looking": false,
+   "want": false
+  }
+ ]
+}

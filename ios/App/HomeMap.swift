@@ -214,6 +214,8 @@ struct NewHome: View {
     @EnvironmentObject var planner: Planner
     @EnvironmentObject var near: NearMe
     @EnvironmentObject var goStore: GoStore
+    /// (0.43.5) The dock or the ride bar, drawn above the tab bar in Next trip first (`HomeDock`).
+    @Environment(\.homeDock) private var homeDock
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
     @ObservedObject private var outfit = OutfitStore.shared
@@ -1061,7 +1063,7 @@ struct NewHome: View {
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
                              otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
             })
         }
         guard let d = HomeActions.due(trip: trip, planner: planner, now: Date()) else {
@@ -1069,7 +1071,7 @@ struct NewHome: View {
             return AnyView(TimelineView(.periodic(from: .now, by: 15)) { tl in
                 NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero,
                              otherTimes: heroOtherTimes, plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
             })
         }
         return AnyView(NudgeCard(leave: d.leave, ride: d.trip.first, sub: d.sub) {
@@ -1101,18 +1103,18 @@ struct NewHome: View {
                     TimelineView(.periodic(from: .now, by: 15)) { tl in
                         NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero, otherTimes: heroOtherTimes,
                                      plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather })
+                             wear: { sheet = .weather }, lookOff: lookOffAction)
                     }
                 }
             }
             .padding(.horizontal, DS.edge).padding(.top, 6).padding(.bottom, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // (not while a trip runs: at a change the bar to your trip takes its place)
-            if trip.phase == .idle {
-                NextTripBar(weekOpen: weekOpen, friendsWaiting: friends.badge, friends: { openFriends() },
-                            week: { withAnimation(DS.quick) { weekOpen.toggle() } },
-                            settings: { weekOpen = false; sheet = .settings })
-            }
+            // (0.43.5) the trip dock or the ride made smaller, above the tab bar; the tab bar stays during a ride too
+            // ("I can't go to settings or friends from here"; at a change the change bar sits below, as before)
+            if let d = homeDock { d.view.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            NextTripBar(weekOpen: weekOpen, friendsWaiting: friends.badge, friends: { openFriends() },
+                        week: { withAnimation(DS.quick) { weekOpen.toggle() } },
+                        settings: { weekOpen = false; sheet = .settings })
         }
     }
 
@@ -1188,6 +1190,17 @@ struct NewHome: View {
     }
 
     static let onTheMoveNote = "You’re on the move: finding the bus or train you’re on."
+
+    /// (0.43.5) "Keep looking with the screen off" on the card while you're on the move and nothing is found: the
+    /// watching, docked at the bottom, going on in the background with its "Looking" Live Activity.
+    private var lookOffAction: (() -> Void)? {
+        guard live.onTheMove, trip.phase == .idle, goStore.lookingOff == nil else { return nil }
+        return {
+            if !goStore.isOpen { HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true) }
+            else { goStore.dock() }
+            goStore.keepLookingOff()
+        }
+    }
 
     /// Moving like a bus or train and not at its first stop (0.26.2): no "time to leave" for this trip
     /// (`OnBoardRules.leaveCardHidden`).

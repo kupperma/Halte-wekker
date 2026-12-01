@@ -21,7 +21,7 @@ struct GoViewNew: View {
     var body: some View {
         GeometryReader { g in
             let bar: CGFloat = 56                                   // the buttons along the top
-            let foot: CGFloat = 84                                  // the button along the bottom
+            let foot: CGFloat = 136                                 // the buttons along the bottom (0.43.5: two rows)
             let window = max(200, (g.size.height - bar) * 0.40)     // the map you see above the cards
             ZStack(alignment: .top) {
                 GoMap(ride: go.arrived ? nil : go.best?.first, here: go.here,
@@ -491,9 +491,36 @@ struct GoViewNew: View {
         Group {
             if go.arrived || go.best == nil {
                 DSPrimaryButton(title: "Back to the map", icon: "map") { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }
+            } else if let st = go.standing {
+                // (0.43.5) standing at its stop with it (`StandingWith`)
+                let f: Ride = st.first
+                VStack(spacing: 6) {
+                    Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
+                        .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).multilineTextAlignment(.center)
+                    HStack(spacing: DS.s8) {
+                        DSPrimaryButton(title: "Yes, start", icon: f.isTrain ? "tram.fill" : "bus.fill") { go.standingYes() }
+                        DSQuietButton(title: "No", icon: "xmark", full: false) { go.standingNo() }.fixedSize()
+                    }
+                }
             } else if let t = go.best, RoutePlan.from(t) != nil {
-                DSPrimaryButton(title: "I’m on it · start now", icon: t.first.isTrain ? "tram.fill" : "bus.fill") { go.startByHand(t) }
-                    .accessibilityHint("Only if it hasn’t noticed by itself that you’re on board.")
+                VStack(spacing: 6) {
+                    DSPrimaryButton(title: "I’m on it · start now", icon: t.first.isTrain ? "tram.fill" : "bus.fill") { go.startByHand(t) }
+                        .accessibilityHint("Only if it hasn’t noticed by itself that you’re on board.")
+                    // (0.43.5) keep looking with the phone locked, with its Live Activity
+                    if go.lookingOff != nil {
+                        HStack(spacing: 8) {
+                            Label(BackgroundLook.lookingTitle, systemImage: "lock.iphone").font(DS.footnoteStrong).foregroundStyle(DS.text)
+                            Spacer(minLength: 4)
+                            Button("Stop") { go.stopLookingOff() }.font(DS.subStrong).foregroundStyle(DS.accentText).frame(minWidth: DS.hit, minHeight: DS.hit)
+                        }
+                    } else if BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
+                        Button { go.keepLookingOff() } label: {
+                            Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(DS.accentText)
+                                .frame(maxWidth: .infinity, minHeight: DS.hit).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
         .padding(.horizontal, DS.edge).padding(.bottom, 6)

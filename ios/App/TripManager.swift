@@ -5210,7 +5210,52 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var lastNextStop: String?                     // the Live Activity's next stop at its last push
     private var activityWatch: Task<Void, Never>?
 
+    /// (0.43.5) "Keep looking with the screen off": a small "Looking for your bus or train" Live Activity, started on that
+    /// tap (the app is in front, so iOS allows it; never on the watching flipping on and off). The ride that starts by
+    /// itself takes this same one over (`startActivity` finds it there, `pushActivity` makes it the ride's): a ride
+    /// started on a locked phone has its Live Activity now. False: not started (Live Activities off, one running).
+    @discardableResult func startLookingActivity(to dest: String, line: String?, isTrain: Bool) -> Bool {
+        guard phase == .idle, activity == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        Self.endLeftoverActivities()
+        let what: String = line.map { isTrain ? "the \($0)" : "the \($0)" } ?? "your bus or train"
+        let st = TripAttributes.ContentState(legTitle: "Looking for \(what)", isTrain: isTrain, distanceText: "", arrival: nil, finalName: dest,
+                                             nextText: "It starts your ride and the wake-up by itself", awake: false, goingHome: false,
+                                             kicker: "LOOKING", stopName: dest, progress: 0, legFrom: nil, legTo: nil, song: nil, artist: nil,
+                                             songPlaying: false, musicApp: nil)
+        do {
+            let a = try Activity.request(attributes: TripAttributes(routeName: "To \(dest)"),
+                                         content: ActivityContent(state: st, staleDate: Date().addingTimeInterval(BackgroundLook.limit)), pushType: nil)
+            activity = a
+            lookingActivity = true
+            rideLog("activity · looking for your bus or train (screen off)")
+            return true
+        } catch {
+            noteActivityMiss("looking: " + String(String(describing: error).prefix(100)))
+            return false
+        }
+    }
+
+    /// The looking ended without a ride (Stop, nothing found, the watching ended): its Live Activity goes.
+    func endLookingActivity() {
+        guard lookingActivity, phase == .idle, let a = activity else { lookingActivity = false; return }
+        activity = nil; lookingActivity = false
+        Task { await a.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// The Live Activity there now is the looking one (until a ride takes it over).
+    private(set) var lookingActivity = false
+
     private func startActivity() {
+        // (0.43.5) the looking one becomes the ride's: the same Live Activity, now with the ride
+        if lookingActivity, let a = activity {
+            lookingActivity = false
+            activityMiss = nil
+            NoticeSweep.liveActivity(true)
+            watchActivity(a)
+            rideLog("activity · the looking one is the ride's now")
+            pushActivity(force: true)
+            return
+        }
         guard let route, activity == nil, phase != .finished else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { noteActivityMiss("Live Activities are off for Haltewekker"); return }
         Self.endLeftoverActivities()

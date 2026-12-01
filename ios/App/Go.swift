@@ -316,6 +316,125 @@ final class GoStore: ObservableObject {
         look?.cancel(); look = nil
         seen = nil
         trip?.setGo(false)
+        endLookingOff()
+        standing = nil; standState = StandingWith.State(); standFetched = nil
+    }
+
+    // MARK: keep looking with the screen off (0.43.5)
+
+    /// "Keep looking with the screen off" was tapped at this time (nil: not looking in the background).
+    @Published private(set) var lookingOff: Date?
+    private var lookTimer: Task<Void, Never>?
+
+    /// The watching goes on with the phone locked (its GPS goes on in the background while it watches, `GPSPolicy`),
+    /// and a small "Looking for your bus or train" Live Activity starts now; it becomes the ride's when one starts.
+    /// After `BackgroundLook.limit` with nothing found: it stops, with one quiet notice.
+    func keepLookingOff() {
+        guard isOpen, watching, trip?.phase == .idle, lookingOff == nil else { return }
+        let since = Date()
+        lookingOff = since
+        let f: Ride? = best?.first
+        trip?.startLookingActivity(to: dest.short, line: f.map { $0.isTrain ? Transit.trainLabel($0.line) : $0.line }, isTrain: f?.isTrain ?? false)
+        FieldLog.shared.add(.ride, "wait · keep looking with the screen off")
+        lookTimer?.cancel()
+        lookTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(BackgroundLook.limit * 1_000_000_000))
+            guard let self, !Task.isCancelled, let s = self.lookingOff else { return }
+            let o = BackgroundLook.outcome(since: s.timeIntervalSince1970, now: Date().timeIntervalSince1970,
+                                           riding: self.trip?.phase != .idle, stopTapped: false, watching: self.watching)
+            guard o == .timedOut else { return }
+            self.stopLookingOff()
+            self.tell(BackgroundLook.timeoutTitle, "Nothing moved with you in \(Int(BackgroundLook.limit / 60)) minutes · open Haltewekker to look again",
+                      kind: "info", sound: false)
+        }
+    }
+
+    /// Stop: the background look ends (its Live Activity goes); the watching on screen goes on.
+    func stopLookingOff() {
+        FieldLog.shared.add(.ride, "wait · stopped looking in the background")
+        endLookingOff()
+    }
+
+    private func endLookingOff() {
+        lookTimer?.cancel(); lookTimer = nil
+        guard lookingOff != nil else { return }
+        lookingOff = nil
+        trip?.endLookingActivity()
+    }
+
+    // MARK: the bus standing at the stop with you (0.43.5, `StandingWith`)
+
+    /// Probably the one you're on, standing at its stop with you: asked "Looks like you're on the 305 (leaves 07:34)".
+    @Published private(set) var standing: DoorTrip?
+    private var standState = StandingWith.State()
+    private var standFetched: Date?
+
+    /// Yes: start the ride on it now.
+    func standingYes() {
+        guard let t = standing else { return }
+        FieldLog.shared.add(.match, "stand · yes, on \(t.first.line)")
+        standing = nil
+        startByHand(t)
+    }
+
+    /// No: not that one (not asked again for it).
+    func standingNo() {
+        guard let t = standing else { return }
+        FieldLog.shared.add(.match, "stand · no, not the \(t.first.line)")
+        standState.declined.insert(t.first.tripId)
+        standing = nil
+    }
+
+    /// One look while you stand (or just moved off): the ways on screen leaving soon, by their own GPS. Returns a ride
+    /// to start now (it left with you on it), else nil.
+    private func standLook(moving: Bool, now: Date) async -> (DoorTrip, Vehicle)? {
+        guard let trip, let me = trip.lastFix else { return nil }
+        let ways: [DoorTrip] = ([best].compactMap { $0 } + others).filter { $0.first.fromId != "onboard" }
+        let soon: [DoorTrip] = ways.filter { abs($0.first.departure.timeIntervalSince(now)) <= StandingWith.fetchAhead }
+        guard !soon.isEmpty else { return nil }
+        // their positions, fetched every 45 s or so while you stand (only then: none of this while nothing leaves soon)
+        if StandingWith.fetchDue(departures: soon.map { $0.first.departure.timeIntervalSince1970 }, now: now.timeIntervalSince1970,
+                                 lastFetch: standFetched?.timeIntervalSince1970) {
+            standFetched = now
+            RealPositionsStore.shared.matcherLooks(trains: soon.contains { $0.first.isTrain }, now: now)
+        }
+        let you = GeoPoint(lat: me.coordinate.latitude, lon: me.coordinate.longitude)
+        // the one it's been with, else the nearest by its fix
+        var pick: (DoorTrip, GPSFix)?
+        for t in soon {
+            guard let g = RealPositionsStore.shared.gps(for: t.first.tripId, isTrain: t.first.isTrain, now: now) else { continue }
+            if t.first.tripId == standState.id { pick = (t, g.fix); break }
+            let d: Double = Geo.metres(g.fix.point, you)
+            if let p = pick, Geo.metres(p.1.point, you) <= d { continue }
+            pick = (t, g.fix)
+        }
+        guard let p = pick else {
+            if standing != nil { standing = nil }
+            return nil
+        }
+        let t: DoorTrip = p.0
+        let fix: GPSFix = p.1
+        let f: Ride = t.first
+        let stop: GeoPoint? = f.fromLat.flatMap { a in f.fromLon.map { GeoPoint(lat: a, lon: $0) } }
+        let ride = StandingWith.Ride(id: f.tripId, line: f.line, departure: f.departure.timeIntervalSince1970, stop: stop)
+        let look = StandingWith.Look(now: now.timeIntervalSince1970, you: you, bus: fix.point, busAt: fix.at.timeIntervalSince1970, moving: moving)
+        let (st, call) = StandingWith.step(standState, ride: ride, look: look)
+        standState = st
+        switch call {
+        case .none:
+            if standing != nil && !moving { standing = nil }
+            return nil
+        case .probably:
+            if standing?.id != t.id {
+                standing = t
+                FieldLog.shared.add(.match, "stand · probably on \(f.line) (\(Int(Geo.metres(fix.point, you))) m, leaves \(Fmt.hhmm(f.departure)))")
+            }
+            return nil
+        case .start:
+            FieldLog.shared.add(.match, "stand · it left with you: start on \(f.line)")
+            standing = nil
+            return (t, Vehicle(tripId: f.tripId, line: f.isTrain ? Transit.trainLabel(f.line) : f.line, isTrain: f.isTrain))
+        }
     }
 
     /// While it seems offline, one real look every this many seconds anyway (the phone can say offline when it isn't).
@@ -1013,6 +1132,14 @@ final class GoStore: ObservableObject {
         let fast: Bool = WaitStart.movingRule(moving, motion: hint) == nil
         if fast != atVehicleSpeed { atVehicleSpeed = fast }
         if fast { if fastSince == nil { fastSince = now } } else if moving.seconds <= 0 { fastSince = nil }
+        // (0.43.5) standing at the stop with the bus (`StandingWith`): asked Yes / No; once it leaves with you, started
+        // at once (no further looks)
+        if let hit = await standLook(moving: fast, now: now) {
+            guard watching, trip.phase == .idle else { return nil }
+            let v: Vehicle = hit.1
+            if await startOn(v, couldBe: [], watched: hit.0, fixes: fixes, how: "standing with it, then moving with it") == nil { return "\(v.tripId)|start" }
+        }
+        guard watching, trip.phase == .idle else { return nil }
         let stretch = VehicleSpeed.stretch(trip.speedFixes, now: now, window: WaitStart.window)
         let kind: VehicleSpeed.Kind = VehicleSpeed.kind(speed: moving.speed, stretchSpeed: stretch.speed)
         let fitting: [Match] = ranked.filter { VehicleSpeed.fits(kind, isTrain: $0.vehicle.isTrain) }

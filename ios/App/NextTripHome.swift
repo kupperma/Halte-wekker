@@ -89,6 +89,9 @@ struct NextTripCard: View {
     var fromStop: ((FromStop.Row, DoorTrip) -> Void)? = nil
     /// (0.43.3) What to wear for this ride: its line at the bottom opens it. Nil: no line.
     var wear: (() -> Void)? = nil
+    /// (0.43.5) On the move, nothing found yet: "Keep looking with the screen off" (the watching, docked, in the
+    /// background with its Live Activity). Nil: not offered.
+    var lookOff: (() -> Void)? = nil
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
     var body: some View {
@@ -120,6 +123,10 @@ struct NextTripCard: View {
             Text("No trip planned").font(DS.title).foregroundStyle(DS.text).accessibilityAddTraits(.isHeader)
             Text(note ?? (chip == nil ? "Plan one, or tap a place below to see the way there." : "Plan one, or pick another place above."))
                 .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            if let lookOff {
+                DSPrimaryButton(title: BackgroundLook.buttonTitle, icon: "lock.iphone", lines: 2, action: lookOff)
+                    .accessibilityHint("Lock your phone: it keeps looking for the bus or train you’re on and starts the ride by itself")
+            }
             Button(action: plan) {
                 Label("Plan a trip", systemImage: "magnifyingglass").font(DS.bodyStrong).foregroundStyle(DS.accentSoftText)
                     .frame(maxWidth: .infinity, minHeight: 48)
