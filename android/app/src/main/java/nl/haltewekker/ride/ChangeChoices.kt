@@ -8,7 +8,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * (0.12.2, iOS 0.45.2 `ChangeChoices`) At a change: every bus from the station's stops (all its stop letters) that gets
+ * (0.13.1, iOS 0.46.1 `ChangeChoices`) At a change: every bus from the station's stops (all its stop letters) that gets
  * you to the next leg's stop, ranked by when it gets there, live, with the walk to its own stop letter counted; and a
  * quiet "Faster:" when another one gets there clearly sooner than the planned one and can still be made.
  *

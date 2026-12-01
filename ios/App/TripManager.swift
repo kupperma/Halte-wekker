@@ -305,7 +305,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var offline = false
     @Published private(set) var usingSaved = false
     private var nextOptions: [Ride] = []                  // the next leg's rides after this one gets in (`refreshEta`)
-    // 0.45.2: a field report of 1 December ('s-Hertogenbosch, the 306 21 min late, the 158 not listed: `ChangeChoices`)
+    // 0.46.1: a field report of 1 December ('s-Hertogenbosch, the 306 21 min late, the 158 not listed: `ChangeChoices`)
     /// At a change: every bus from the station's stop letters that gets to the next leg's stop, earliest there first.
     @Published private(set) var changeChoices: [ChangeChoices.Option] = []
     /// One of those that gets there clearly sooner than the planned one: offered quietly, taken only by a tap.
@@ -4906,7 +4906,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             target = (l.from, both ? RoutePlan.all.map { $0.legs(direction)[0].to } : [l.to], l.mode)
         }
         guard let t = target else { return }
-        if phase == .transfer && t.mode == .bus { Task { await self.loadChoices(force: force) } }    // (0.45.2)
+        if phase == .transfer && t.mode == .bus { Task { await self.loadChoices(force: force) } }    // (0.46.1)
         let k = "\(t.from.key)>\(t.to.map(\.key).joined(separator: ","))>\(t.mode.rawValue)>\(index)"
         if k != upcomingKey {
             upcomingKey = k; upcomingAt = nil; upcomingError = nil
@@ -4996,7 +4996,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
     }
 
-    // MARK: the change list from every stop letter (0.45.2)
+    // MARK: the change list from every stop letter (0.46.1)
 
     /// At a change onto a bus: the station's own board with each bus's next stops, every one that gets to the next
     /// leg's stop, earliest there first, with the walk to its stop letter (`ChangeChoices`); and a quiet "Faster:" when
@@ -5297,7 +5297,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             var firstNext: Ride?
             var options: [Ride] = []
             for k in (i + 1)..<max(i + 1, legs.count) {
-                // (0.45.2) a leg whose ride you picked at the change ("Faster:"): that one, as picked
+                // (0.46.1) a leg whose ride you picked at the change ("Faster:"): that one, as picked
                 if let pk = pick, pk.leg == k {
                     if firstNext == nil { firstNext = pk.ride }
                     t = pk.ride.arrival

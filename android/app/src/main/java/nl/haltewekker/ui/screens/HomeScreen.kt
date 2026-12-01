@@ -81,7 +81,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Unit, onStart: (DoorTrip, String) -> Unit, onSettings: () -> Unit,
                onDay: () -> Unit, onResume: (ResumeOffer) -> Unit, onFriends: () -> Unit = {}, onYear: () -> Unit = {},
                friendsOpen: Boolean = false, friendsFull: Boolean = false, onFriendsClose: () -> Unit = {},
-               onPlanTo: (nl.haltewekker.profile.SavedPlace?) -> Unit = { onPlan(null) }, onWear: () -> Unit = {}) {
+               onPlanTo: (nl.haltewekker.profile.SavedPlace?) -> Unit = { onPlan(null) }, onWear: () -> Unit = {},
+               tabs: Boolean = false, toTop: Int = 0) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val model: HomeModel = viewModel()
@@ -168,14 +169,17 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     }
                 }) { sw, ne, z -> model.setBounds(sw, ne, z) }
             if (!sheet) {
+            // (0.13.0, iOS 0.46.0) with the tabs, Settings is the You tab and Friends its own tab: their buttons went
+            if (!tabs) {
             IconButton(onClick = onSettings, modifier = Modifier.statusBarsPadding().padding(8.dp).align(Alignment.TopEnd)
                 .clip(CircleShape).background(DS.t.surface)) {
                 Icon(Icons.Filled.Settings, "Settings", tint = DS.t.text)
             }
             // A3: Friends, with requests and new lines as a badge
             nl.haltewekker.ui.friends.FriendsHomeButton(Modifier.statusBarsPadding().padding(top = 8.dp, end = 60.dp).align(Alignment.TopEnd), onFriends)
+            }
             // (A8.1, iOS 0.40.0) search over this map
-            IconButton(onClick = { searchOpen = true; searchUp = false }, modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = 112.dp).align(Alignment.TopEnd)
+            IconButton(onClick = { searchOpen = true; searchUp = false }, modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = if (tabs) 8.dp else 112.dp).align(Alignment.TopEnd)
                 .clip(CircleShape).background(DS.t.surface)) {
                 Icon(Icons.Filled.Search, "Search a place", tint = DS.t.text)
             }
@@ -208,7 +212,10 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     }
                 }
             }
-            Card {
+            // (0.13.0, iOS 0.46.0) with a trip in the dock (or a ride made smaller) the dock is that trip: the card with
+            // the same buses goes until it's cleared
+            val docked by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
+            if (!tabs || (docked == null && ride == null)) Card {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(dir == Direction.TO_SCHOOL, { model.pick(Direction.TO_SCHOOL); scope.launch { model.refreshNext(true) } },
                         label = { Text("To school") }, enabled = profile.school != null)
@@ -277,7 +284,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
         SearchSheet(search, canStart = ride == null, onStart = { t, to -> searchOpen = false; onStart(t, to) },
             onMore = { p -> searchOpen = false; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
     }
-    if (friendsOpen) nl.haltewekker.ui.friends.FriendsScreen(onBack = onFriendsClose, canStart = ride == null, onStart = onStart, full = friendsFull)
+    if (friendsOpen) nl.haltewekker.ui.friends.FriendsScreen(onBack = onFriendsClose, canStart = ride == null, onStart = onStart, full = friendsFull, toTop = toTop)
     }
 }
 

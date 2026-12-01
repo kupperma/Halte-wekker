@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.45.2) The change list from every stop letter, ranked by when you get there, and the quiet "Faster:"
+/// (0.46.1) The change list from every stop letter, ranked by when you get there, and the quiet "Faster:"
 /// (`ChangeChoices`), against docs/change-choices-vectors.json (Android checks the same vectors). The field case:
 /// 's-Hertogenbosch, 2026-12-01 18:53, the 306 21 min late and the 158 at 19:00 listed but not faster.
 final class ChangeChoicesTests: XCTestCase {

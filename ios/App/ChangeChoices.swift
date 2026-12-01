@@ -1,6 +1,6 @@
 import Foundation
 
-/// (0.45.2) At a change: every bus from the station's stops (all its stop letters) that gets you to the next leg's stop,
+/// (0.46.1) At a change: every bus from the station's stops (all its stop letters) that gets you to the next leg's stop,
 /// ranked by when it gets there, live, with the walk to its own stop letter counted; and a quiet "Faster:" when another
 /// one gets there clearly sooner than the planned one (late, say) and can still be made.
 ///

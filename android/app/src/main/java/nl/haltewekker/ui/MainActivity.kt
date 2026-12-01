@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import nl.haltewekker.App
 import nl.haltewekker.auto.ResumeStore
+import nl.haltewekker.core.NavCore
 import nl.haltewekker.profile.TestSetup
 import nl.haltewekker.ride.Notifications
 import nl.haltewekker.ride.Phase
@@ -119,7 +120,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, PLAN, RIDE, SETTINGS, SETUP, TEST_SETUP, DAY, CALENDARS, WEEK, FRIENDS, YEAR, WEAR }
+/** (0.13.0) What takes the whole screen over the tabs: the ride (and its alarm) and the setup. */
+private enum class Full { RIDE, SETUP, TEST_SETUP }
+
+/** (0.13.0, iOS 0.46.0) The pages a tab can open (at most two deep, `NavCore`). */
+private object Page {
+    const val PLAN = "plan"
+    const val DAY = "day"
+    const val WEEK = "week"
+    const val CALENDARS = "calendars"
+    const val YEAR = "year"
+    const val WEAR = "wear"
+}
+
+/** The tabs and their pages kept across a rotation (as one list of strings). */
+private val NavSaver = androidx.compose.runtime.saveable.listSaver<NavCore.State, String>(
+    save = { s -> listOf(s.tab.key) + NavCore.Tab.values().map { s.stack(it).joinToString(",") } + listOf(s.sheet ?: "") },
+    restore = { l ->
+        val tabs = NavCore.Tab.values()
+        NavCore.State(NavCore.Tab.of(l[0]), tabs.mapIndexed { i, t -> t to l[i + 1].split(",").filter { it.isNotEmpty() } }.toMap(),
+            l.getOrNull(tabs.size + 1)?.ifEmpty { null })
+    })
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -129,96 +150,116 @@ private fun Root() {
     val profile by app.store.profile.collectAsState()
     val ride by RideStore.state.collectAsState()
     val asked by MainActivity.asked.collectAsState()
-    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // (0.13.0, iOS 0.46.0) three tabs, Trips, Friends and You, each keeping its own pages (`NavCore`); the ride and the
+    // setup take the whole screen over them
+    var nav by rememberSaveable(stateSaver = NavSaver) { mutableStateOf(NavCore.State()) }
+    var full by rememberSaveable { mutableStateOf<Full?>(null) }
+    fun act(a: NavCore.Action) { nav = NavCore.reduce(nav, a).state }
+    // bumped when the tab in front is tapped again: its own inner pages (a settings topic, a friend) go back to the top
+    var toTop by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    fun back() { act(NavCore.Action.Back) }
+    /** A page in the tab in front (Plan always opens on Trips). */
+    fun page(p: String) { if (p == Page.PLAN && nav.tab != NavCore.Tab.TRIPS) act(NavCore.Action.Open(NavCore.Tab.TRIPS, p)) else act(NavCore.Action.Push(p)) }
+    fun tab(t: NavCore.Tab) { act(NavCore.Action.Open(t, null)) }
     var planDir by rememberSaveable { mutableStateOf<Direction?>(null) }
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
-    // (A8.1, iOS 0.40.2) Friends opened from Settings: its sheet full height
-    var friendsFull by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(ride == null) { if (ride == null && screen == Screen.RIDE) screen = Screen.HOME }
+    LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
     val dock by TripDockStore.docked.collectAsState()
     // (0.10.3, iOS 0.42.4) the trip started by itself while Fastest trip watched: the ride screen takes over; (0.10.26)
-    // also while it waited in the dock, whatever screen was in front
+    // also while it waited in the dock, whatever tab was in front
     LaunchedEffect(ride?.startedAt) {
         val wasDocked = TripDockStore.docked.value != null
         if (ride != null) TripDockStore.clear(null, stopWatching = false)
-        if (ride?.auto == true && (screen == Screen.PLAN || wasDocked) && screen != Screen.SETUP && screen != Screen.TEST_SETUP) screen = Screen.RIDE
+        if (ride?.auto == true && (nav.page == Page.PLAN || wasDocked) && full != Full.SETUP && full != Full.TEST_SETUP) full = Full.RIDE
     }
     // made smaller holds while it doesn't ring: the alarm opens the ride full again (iOS RideBar.keepsSmall)
-    LaunchedEffect(ride?.phase) { if (ride?.phase == Phase.ALARM && screen != Screen.SETUP && screen != Screen.TEST_SETUP) screen = Screen.RIDE }
+    LaunchedEffect(ride?.phase) { if (ride?.phase == Phase.ALARM && full != Full.SETUP && full != Full.TEST_SETUP) full = Full.RIDE }
     LaunchedEffect(asked) {
-        if (asked == MainActivity.SCREEN_DAY && profile.setupDone) screen = Screen.DAY
-        if (asked == MainActivity.SCREEN_FRIENDS && profile.setupDone) screen = Screen.FRIENDS
-        if (asked == MainActivity.SCREEN_WEAR && profile.setupDone) screen = Screen.WEAR
+        if (asked == MainActivity.SCREEN_DAY && profile.setupDone) act(NavCore.Action.Open(NavCore.Tab.YOU, Page.DAY))
+        if (asked == MainActivity.SCREEN_FRIENDS && profile.setupDone) tab(NavCore.Tab.FRIENDS)
+        if (asked == MainActivity.SCREEN_WEAR && profile.setupDone) act(NavCore.Action.Open(NavCore.Tab.TRIPS, Page.WEAR))
         MainActivity.asked.value = null
     }
 
     fun start(t: nl.haltewekker.data.DoorTrip, to: String, index: Int = 0, resumed: nl.haltewekker.auto.ResumeOffer? = null) {
-        if (!Perms.location(context)) { screen = Screen.SETTINGS; return }
+        if (!Perms.location(context)) { tab(NavCore.Tab.YOU); return }
         RideService.start(context, t, to, index, resumed)
-        screen = Screen.RIDE
+        full = Full.RIDE
     }
 
     // (relay 2026-11-27) a live link someone sent you, opened here
     val liveView by nl.haltewekker.friends.LiveView.view.collectAsState()
     if (liveView != null) { nl.haltewekker.ui.friends.LiveViewScreen(onClose = { nl.haltewekker.friends.LiveView.close() }); return }
 
-    if (screen == Screen.TEST_SETUP) {
-        SetupScreen(test = true, onDone = { screen = Screen.HOME }, onCancel = { TestSetup.cancel(context); screen = Screen.SETTINGS })
+    if (full == Full.TEST_SETUP) {
+        SetupScreen(test = true, onDone = { full = null; tab(NavCore.Tab.TRIPS) }, onCancel = { TestSetup.cancel(context); full = null; tab(NavCore.Tab.YOU) })
         return
     }
-    if (!profile.setupDone || screen == Screen.SETUP) {
-        SetupScreen(onDone = { screen = Screen.HOME }, onCancel = if (profile.setupDone) ({ screen = Screen.SETTINGS }) else null)
+    if (!profile.setupDone || full == Full.SETUP) {
+        SetupScreen(onDone = { full = null; tab(NavCore.Tab.TRIPS) }, onCancel = if (profile.setupDone) ({ full = null; tab(NavCore.Tab.YOU) }) else null)
         return
     }
     val r = ride
-    // (A8, iOS 0.40.2) system back (and the predictive back gesture) leaves every screen over the home; the screens'
-    // own handlers (a friend's page, a sub page) come first, the first-run setup holds back
-    androidx.activity.compose.BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP && screen != Screen.TEST_SETUP) {
-        screen = if (screen == Screen.CALENDARS || screen == Screen.WEEK) Screen.SETTINGS else Screen.HOME
-    }
+    // (0.13.0, iOS 0.46.0) system back (and the predictive back gesture): the page you're on, then the tab's top, then
+    // Trips; at the top of Trips it leaves the app. The screens' own handlers (a friend's page, a sub page) come first.
+    // It never clears the dock or stops the watching (× does).
+    androidx.activity.compose.BackHandler(enabled = full == null && NavCore.reduce(nav, NavCore.Action.Back).handled) { back() }
     // (0.10.26) Plan opened from the dock: on the docked trip
     var planDocked by remember { mutableStateOf<nl.haltewekker.data.DoorTrip?>(null) }
-    // (0.12.0, iOS 0.45.0) one dock at the bottom of every screen: the trip you picked (not on Plan opened from the dock,
-    // which is that trip open), or the ride made smaller (it was the ride bar at the top of the home); never over the ride
-    val showDock = r == null && dock != null && !(screen == Screen.PLAN && planDocked != null) && screen != Screen.RIDE
-    val showRideDock = r != null && screen != Screen.RIDE
+    val onRide = full == Full.RIDE && r != null
+    // (0.12.0, iOS 0.45.0) one dock at the bottom of every tab: the trip you picked (not on Plan opened from the dock,
+    // which is that trip open), or the ride made smaller; (0.13.0) above the tab bar, never over the ride
+    val showDock = r == null && dock != null && !(nav.page == Page.PLAN && planDocked != null) && !onRide
+    val showRideDock = r != null && !onRide
+    if (onRide && r != null) {
+        RideScreen(r, onBack = { full = null })
+    } else {
     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
-        .then(if (showDock || showRideDock) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier)) {
-    when (screen) {
-        // (A8.1, iOS 0.40.2) Friends is a sheet over the home map, not a screen of its own
-        Screen.HOME, Screen.SETUP, Screen.TEST_SETUP, Screen.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; screen = Screen.PLAN }, onRide = { screen = Screen.RIDE },
-            onStart = { t, to -> start(t, to) }, onSettings = { screen = Screen.SETTINGS }, onDay = { screen = Screen.DAY },
-            onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) }, onFriends = { friendsFull = false; screen = Screen.FRIENDS },
-            onYear = { screen = Screen.YEAR }, friendsOpen = screen == Screen.FRIENDS, friendsFull = friendsFull,
-            onFriendsClose = { screen = Screen.HOME }, onPlanTo = { p -> planDir = null; planPlace = p; screen = Screen.PLAN },
-            onWear = { screen = Screen.WEAR })
-        Screen.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; screen = Screen.HOME },
-            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; screen = Screen.HOME })
-        Screen.RIDE -> if (r != null) RideScreen(r, onBack = { screen = Screen.HOME }) else screen = Screen.HOME
-        Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME }, onSetup = { screen = Screen.SETUP },
-            onTestSetup = { if (TestSetup.start(context)) screen = Screen.TEST_SETUP }, onDay = { screen = Screen.DAY },
-            onCalendars = { screen = Screen.CALENDARS }, onWeek = { screen = Screen.WEEK }, onFriends = { friendsFull = true; screen = Screen.FRIENDS },
-            onYear = { screen = Screen.YEAR })
-        Screen.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { screen = Screen.HOME })
-        Screen.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { screen = Screen.HOME },
-            onPlan = { planDir = null; planPlace = null; screen = Screen.PLAN })
-        Screen.DAY -> DayScreen(onBack = { screen = Screen.HOME }, onSettings = { screen = Screen.SETTINGS }, canStart = r == null,
+        .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
+    when (nav.page) {
+        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planDocked = null; back() },
+            onStart = { t, to -> planDocked = null; start(t, to) }, docked = planDocked, onDocked = { planDocked = null; back() })
+        Page.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { back() })
+        Page.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { back() },
+            onPlan = { planDir = null; planPlace = null; page(Page.PLAN) })
+        Page.DAY -> DayScreen(onBack = { back() }, onSettings = { tab(NavCore.Tab.YOU) }, canStart = r == null,
             onStart = { t, to -> start(t, to) })
-        Screen.CALENDARS -> CalendarsScreen(onBack = { screen = Screen.SETTINGS })
-        Screen.WEEK -> WeekScreen(onBack = { screen = Screen.SETTINGS })
+        Page.CALENDARS -> CalendarsScreen(onBack = { back() })
+        Page.WEEK -> WeekScreen(onBack = { back() })
+        else -> when (nav.tab) {
+            // (A8.1, iOS 0.40.2) Friends is a sheet over the home map (its faces on that map); (0.13.0) the Friends tab
+            NavCore.Tab.TRIPS, NavCore.Tab.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; page(Page.PLAN) },
+                onRide = { full = Full.RIDE }, onStart = { t, to -> start(t, to) }, onSettings = { tab(NavCore.Tab.YOU) },
+                onDay = { page(Page.DAY) }, onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) },
+                onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { page(Page.YEAR) }, friendsOpen = nav.tab == NavCore.Tab.FRIENDS,
+                friendsFull = true, onFriendsClose = { back() }, onPlanTo = { p -> planDir = null; planPlace = p; page(Page.PLAN) },
+                onWear = { page(Page.WEAR) }, tabs = true, toTop = toTop)
+            NavCore.Tab.YOU -> SettingsScreen(onBack = { back() }, onSetup = { full = Full.SETUP },
+                onTestSetup = { if (TestSetup.start(context)) full = Full.TEST_SETUP }, onDay = { page(Page.DAY) },
+                onCalendars = { page(Page.CALENDARS) }, onWeek = { page(Page.WEEK) }, onFriends = { tab(NavCore.Tab.FRIENDS) },
+                onYear = { page(Page.YEAR) }, onWear = { page(Page.WEAR) }, asTab = true, toTop = toTop)
+        }
     }
     }
-    val dk = dock
-    if (showDock && dk != null) TripDockBar(dk, riding = r != null,
-        onOpen = { planDir = null; planPlace = dk.place; planDocked = dk.trip; screen = Screen.PLAN },
-        onStart = { t -> start(t, dk.to) })
-    if (showRideDock && r != null) {
-        val settings by app.store.settings.collectAsState()
-        TripDockRide(r, settings.ringAtStop) { screen = Screen.RIDE }
+    // the dock sits above the tab bar: the bar keeps the navigation bar's inset, not the dock
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth()
+        .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
+        androidx.compose.foundation.layout.Column {
+            val dk = dock
+            if (showDock && dk != null) TripDockBar(dk, riding = r != null,
+                onOpen = { planDir = null; planPlace = dk.place; planDocked = dk.trip; page(Page.PLAN) },
+                onStart = { t -> start(t, dk.to) })
+            if (showRideDock && r != null) {
+                val settings by app.store.settings.collectAsState()
+                TripDockRide(r, settings.ringAtStop) { full = Full.RIDE }
+            }
+        }
+    }
+    MainTabBar(nav.tab) { t -> if (t == nav.tab) toTop++; act(NavCore.Action.Select(t)) }
     }
     }
     // (0.10.0, iOS 0.41) walking with arrows, over whatever screen opened it
@@ -240,10 +281,10 @@ private fun Root() {
                 val a = if (k == nl.haltewekker.ui.Shortcuts.WAKE) nl.haltewekker.widget.IntentActions.Action.StartTrip
                     else nl.haltewekker.widget.IntentActions.Action.Fastest(k == nl.haltewekker.ui.Shortcuts.SCHOOL)
                 when (val o = nl.haltewekker.widget.IntentActions.outcome(a, idle)) {
-                    is nl.haltewekker.widget.IntentActions.Outcome.Refuse -> { toast = o.why; screen = Screen.RIDE }
+                    is nl.haltewekker.widget.IntentActions.Outcome.Refuse -> { toast = o.why; if (RideStore.state.value != null) full = Full.RIDE }
                     else -> {
                         planDir = when (k) { nl.haltewekker.ui.Shortcuts.HOME -> Direction.HOME; nl.haltewekker.ui.Shortcuts.SCHOOL -> Direction.TO_SCHOOL; else -> null }
-                        screen = Screen.PLAN
+                        page(Page.PLAN)
                     }
                 }
             }
@@ -255,9 +296,9 @@ private fun Root() {
                 val s = nl.haltewekker.widget.IntentActions.start(idle, next?.first?.departure, nl.haltewekker.core.Iso.now())
                 nl.haltewekker.widget.IntentActions.startText(s)?.let { toast = it }
                 when (s) {
-                    nl.haltewekker.widget.IntentActions.Start.ALREADY_RUNNING -> screen = Screen.RIDE
+                    nl.haltewekker.widget.IntentActions.Start.ALREADY_RUNNING -> if (RideStore.state.value != null) full = Full.RIDE
                     nl.haltewekker.widget.IntentActions.Start.START_NOW -> if (next != null && dest != null) start(next, if (dir == Direction.HOME) "Home" else dest.name)
-                    else -> { planDir = dir; screen = Screen.PLAN }
+                    else -> { planDir = dir; page(Page.PLAN) }
                 }
             }
         }
@@ -280,5 +321,5 @@ private fun Root() {
     }
     widgetStop?.let { s -> nl.haltewekker.ui.StopSheet(s) { MainActivity.stop.value = null } }
     toast?.let { t -> LaunchedEffect(t) { android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_LONG).show(); toast = null } }
-    nl.haltewekker.ui.friends.FriendBannerHost { chat -> chat?.let { nl.haltewekker.friends.FriendChats.toOpen.value = it }; screen = Screen.FRIENDS }
+    nl.haltewekker.ui.friends.FriendBannerHost { chat -> chat?.let { nl.haltewekker.friends.FriendChats.toOpen.value = it }; full = null; tab(NavCore.Tab.FRIENDS) }
 }

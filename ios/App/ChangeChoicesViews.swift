@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// (0.45.2) At a change onto a bus: every bus from the station's stop letters that gets you to the next leg's stop,
+/// (0.46.1) At a change onto a bus: every bus from the station's stop letters that gets you to the next leg's stop,
 /// earliest there first, with the walk to its letter (`ChangeChoices`). Yours is marked; nothing here switches by itself.
 struct DSChangeChoiceList: View {
     let choices: [ChangeChoices.Option]

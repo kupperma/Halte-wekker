@@ -50,8 +50,13 @@ struct FriendsScreen: View {
         overMap ? PresentationBackgroundInteraction.enabled(upThrough: Self.half) : PresentationBackgroundInteraction.disabled
     }
 
-    init(overMap: Bool = false) {
+    /// (0.46.0) The Friends tab: a page of its own, not a sheet (no Done; the tab tapped again goes back to its top).
+    let asTab: Bool
+    @ObservedObject private var tabs = TabStore.shared
+
+    init(overMap: Bool = false, asTab: Bool = false) {
         self.overMap = overMap
+        self.asTab = asTab
         _detent = State(initialValue: overMap ? Self.half : .large)
     }
 
@@ -80,6 +85,7 @@ struct FriendsScreen: View {
             path = [.friend(id)]
         }
         .onDisappear { onMap.focus = nil; onMap.tapped = nil }
+        .onChange(of: tabs.toTop[.friends] ?? 0) { _, _ in if asTab { path = [] } }
         // the shapes of friends' rides, for the home map
         .task(id: tripIds.joined(separator: ",")) { await routes.load(tripIds) }
         // (0.27) a chat to open (a notification tapped, a friend's "Message")
@@ -135,7 +141,9 @@ struct FriendsScreen: View {
                         .accessibilityLabel("Add a friend")
                 }
             }
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            if !asTab {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
         }
     }
 
@@ -747,10 +755,12 @@ struct FriendBackupSheet: View {
 /// Settings › Friends (in either look): opens the Friends screen.
 struct FriendsSettingsSection: View {
     @ObservedObject private var store = FriendStore.shared
+    @Environment(\.inTabs) private var inTabs
     @State private var open = false
     var body: some View {
         Section {
-            Button { open = true } label: {
+            // (0.46.0) with the tabs, Friends is a tab: this row goes there (no Friends sheet over the You tab)
+            Button { if inTabs { TabStore.shared.open(.friends) } else { open = true } } label: {
                 HStack {
                     Label("Friends", systemImage: "person.2")
                     Spacer()

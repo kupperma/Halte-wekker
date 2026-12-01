@@ -203,7 +203,7 @@ object TransitParse {
     }
 
     /**
-     * (0.12.2, iOS 0.45.2 `Transit.reachBoard`) A station's board with each departure's next stops: the ones that get to
+     * (0.13.1, iOS 0.46.1 `Transit.reachBoard`) A station's board with each departure's next stops: the ones that get to
      * the next leg's stop (`ChangeChoices.reach`), with when; the walk to each is the caller's.
      */
     fun parseReach(body: String, stopId: String, toIds: List<String>, to: nl.haltewekker.core.GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> {

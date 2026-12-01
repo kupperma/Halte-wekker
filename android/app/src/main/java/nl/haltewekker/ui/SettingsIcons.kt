@@ -37,6 +37,10 @@ object SettingsIcons {
             .build()
     }
 
+    /** (0.13.0) The Trips and Friends tabs' icons (the same thin glyphs). */
+    val map: ImageVector get() = make("map", P.MAP)
+    val friends: ImageVector get() = make("group", P.FRIENDS)
+
     fun of(t: SettingsTopic): ImageVector = when (t) {
         SettingsTopic.TRIPS -> make("bus", P.TRIPS)
         SettingsTopic.PLACES -> make("home", P.PLACES)

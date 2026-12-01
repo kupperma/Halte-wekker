@@ -643,7 +643,7 @@ struct ArrivalViewNew: View {
                 }
                 .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s16)
             }
-            // (0.45.2) the status bar keeps the page behind it: what scrolls up goes under it, never over the clock
+            // (0.46.1) the status bar keeps the page behind it: what scrolls up goes under it, never over the clock
             // (field, 1 December: "You're at 's-He…" over 18:53)
             .safeAreaInset(edge: .top, spacing: 0) {
                 Color.clear.frame(height: 0).background(DS.page, ignoresSafeAreaEdges: .top)
@@ -708,11 +708,11 @@ struct ArrivalViewNew: View {
             ChangeGuideRows(guide: g, at: trip.leg?.to.short ?? n.from.short).dsPanel()
         }
         if let f = trip.changeFaster {
-            // (0.45.2) another bus gets there clearly sooner: quietly, one tap to take it
+            // (0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
             DSFasterNote(offer: f).dsPanel()
         }
         if let r = trip.next, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
-            // (0.45.2) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            // (0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
             Label("It starts here: the \(c.delayMinutes) min late is only a guess. Be at \(ChangeChoices.fromWords(letter: c.letter, stop: Fmt.place(c.stop))) by \(Fmt.hhmm(Date(timeIntervalSince1970: c.scheduled))).",
                   systemImage: "exclamationmark.circle")
                 .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.warning)
@@ -738,7 +738,7 @@ struct ArrivalViewNew: View {
         }
         let dest: String = n.mode == .train || !RoleWords.current.onCorridor ? n.to.short : "Veghel"
         if n.mode == .bus && !trip.changeChoices.isEmpty {
-            // (0.45.2) every stop letter's buses that get there, the first there on top (`ChangeChoices`)
+            // (0.46.1) every stop letter's buses that get there, the first there on top (`ChangeChoices`)
             DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.next?.tripId)
                 .dsPanel()
         } else {

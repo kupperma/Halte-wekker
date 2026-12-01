@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.12.2, iOS 0.45.2 `ChangeChoicesTests`) The change list from every stop letter and the quiet "Faster:", against docs/change-choices-vectors.json. */
+/** (0.13.1, iOS 0.46.1 `ChangeChoicesTests`) The change list from every stop letter and the quiet "Faster:", against docs/change-choices-vectors.json. */
 class ChangeChoicesTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/change-choices-vectors.json", "../docs/change-choices-vectors.json", "docs/change-choices-vectors.json").map(::File).first { it.exists() }

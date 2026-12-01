@@ -103,7 +103,7 @@ data class RideState(
      *  setting; it ends with the ride). Headphones in right now (followed as they come and go). */
     val loudThisRide: Boolean = false,
     val headphonesIn: Boolean = false,
-    /** (0.12.2, iOS 0.45.2 `ChangeChoices`) at a change onto a bus: every bus of the station's stop letters that gets to
+    /** (0.13.1, iOS 0.46.1 `ChangeChoices`) at a change onto a bus: every bus of the station's stop letters that gets to
      *  the next stop, earliest there first; and one clearly sooner than the planned one, offered quietly. */
     val changeChoices: List<ChangeChoices.Option> = emptyList(),
     val changeFaster: FasterCard? = null,
@@ -139,7 +139,7 @@ data class RideState(
     val legArrival: Double? get() = eta ?: leg?.arrival
 }
 
-/** (0.12.2, iOS 0.45.2) "Faster: 158 at 19:00 from stop D, home 19:24", with how much sooner and the walk. */
+/** (0.13.1, iOS 0.46.1) "Faster: 158 at 19:00 from stop D, home 19:24", with how much sooner and the walk. */
 @Serializable
 data class FasterCard(val option: ChangeChoices.Option, val sooner: Int, val text: String, val detail: String)
 

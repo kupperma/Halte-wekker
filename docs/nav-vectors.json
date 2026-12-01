@@ -1,0 +1,609 @@
+{
+ "about": "(iOS 0.46.0, Android 0.13.0) NavCore: three tabs (trips, friends, you), each with at most two pages and one sheet over them. Each case starts at `start`, applies `do` in order and wants `want`; `handled` is the last action's (false: back at the top of Trips leaves the app). The trip dock is never part of it.",
+ "maxDepth": 2,
+ "cases": [
+  {
+   "name": "opens on Trips",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "tab to You",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "select": "you"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "each tab keeps its place",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "week"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "select": "friends"
+    },
+    {
+     "select": "you"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "week"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "tapping the tab you are on goes to its top",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic",
+     "detail"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "select": "you"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "tapping another tab keeps the first one's pages",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "select": "trips"
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a tab closes the sheet",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "stop"
+   },
+   "do": [
+    {
+     "select": "friends"
+    }
+   ],
+   "want": {
+    "tab": "friends",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "push a page",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "push": "wear"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "wear"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "at most two deep: the third replaces the detail",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic",
+     "detail"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "push": "other"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic",
+     "other"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "the same page twice is one",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "push": "topic"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back closes the sheet first",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": "steady"
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back closes the page",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic",
+     "detail"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back from a tab's top goes to Trips",
+   "start": {
+    "tab": "friends",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back keeps the tab's pages it leaves",
+   "start": {
+    "tab": "friends",
+    "trips": [],
+    "friends": [
+     "chat"
+    ],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back at the top of Trips leaves the app",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": false
+  },
+  {
+   "name": "back at the top of Trips keeps other tabs",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": false
+  },
+  {
+   "name": "back from Trips' page",
+   "start": {
+    "tab": "trips",
+    "trips": [
+     "plan"
+    ],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a link opens a tab on its page",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "stop"
+   },
+   "do": [
+    {
+     "open": "friends",
+     "page": "chat"
+    }
+   ],
+   "want": {
+    "tab": "friends",
+    "trips": [],
+    "friends": [
+     "chat"
+    ],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a link to a tab's top",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "open": "you"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a sheet replaces the sheet",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "stop"
+   },
+   "do": [
+    {
+     "sheet": "vehicle"
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "vehicle"
+   },
+   "handled": true
+  },
+  {
+   "name": "a sheet swiped down",
+   "start": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "stop"
+   },
+   "do": [
+    {
+     "close": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a page closes the sheet",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": "steady"
+   },
+   "do": [
+    {
+     "push": "topic"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "Settings \u203a Friends now goes back where it came from",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "do": [
+    {
+     "select": "friends"
+    },
+    {
+     "back": true
+    },
+    {
+     "select": "you"
+    }
+   ],
+   "want": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "topic"
+    ],
+    "sheet": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back never goes past Trips",
+   "start": {
+    "tab": "you",
+    "trips": [],
+    "friends": [],
+    "you": [
+     "a",
+     "b"
+    ],
+    "sheet": "s"
+   },
+   "do": [
+    {
+     "back": true
+    },
+    {
+     "back": true
+    },
+    {
+     "back": true
+    },
+    {
+     "back": true
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "tab": "trips",
+    "trips": [],
+    "friends": [],
+    "you": [],
+    "sheet": null
+   },
+   "handled": false
+  }
+ ]
+}

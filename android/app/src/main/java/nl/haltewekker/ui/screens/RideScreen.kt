@@ -170,18 +170,18 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             s.changeMiss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
             s.changeLine?.let { Text(it, color = DS.t.text) }
             if (s.changeSwitch != null) QuietButton("Switch to that one") { RideService.send(context, RideService.ACTION_SWITCH_CHANGE) }
-            // (0.12.2, iOS 0.45.2) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
+            // (0.13.1, iOS 0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
             s.changeChoices.firstOrNull { it.tripId == leg?.tripId && it.origin && it.delayMinutes >= 5 }?.let { c ->
                 Text("It starts here: the ${c.delayMinutes} min late is only a guess. Be at ${nl.haltewekker.ride.ChangeChoices.fromWords(c.letter, c.stop)} by ${Fmt.time(c.scheduled)}.",
                     color = DS.t.warning, fontWeight = FontWeight.SemiBold)
             }
-            // (0.12.2, iOS 0.45.2) another bus gets there clearly sooner: quietly, one tap to take it
+            // (0.13.1, iOS 0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
             s.changeFaster?.let { f ->
                 Text(f.text, color = DS.t.text, fontWeight = FontWeight.SemiBold)
                 Text(f.detail, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                 QuietButton("Take the ${f.option.line}") { RideService.send(context, RideService.ACTION_TAKE_FASTER) }
             }
-            // (0.12.2, iOS 0.45.2 `ChangeChoices`) every stop letter's buses that get there, the first there on top
+            // (0.13.1, iOS 0.46.1 `ChangeChoices`) every stop letter's buses that get there, the first there on top
             if (s.changeChoices.isNotEmpty()) {
                 Header("Next buses to ${leg?.toStop ?: "your stop"}")
                 s.changeChoices.take(6).forEach { o -> ChoiceRow(o, mine = o.tripId == leg?.tripId) }
@@ -214,7 +214,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     }
 }
 
-/** (0.12.2, iOS 0.45.2 `DSChangeChoiceRow`) "306 · from stop C · 2 min walk", when it leaves and when it's there. */
+/** (0.13.1, iOS 0.46.1 `DSChangeChoiceRow`) "306 · from stop C · 2 min walk", when it leaves and when it's there. */
 @Composable
 private fun ChoiceRow(o: nl.haltewekker.ride.ChangeChoices.Option, mine: Boolean) {
     val d = o.delayMinutes

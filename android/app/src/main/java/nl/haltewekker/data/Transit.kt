@@ -199,7 +199,7 @@ object Transit {
         }.awaitAll().flatten().sortedBy { it.time }
     }
 
-    /** (0.12.2, iOS 0.45.2) At a change: the station of `stopId`'s board with next stops, the ones that get to the next leg's stop. */
+    /** (0.13.1, iOS 0.46.1) At a change: the station of `stopId`'s board with next stops, the ones that get to the next leg's stop. */
     suspend fun reachBoard(stopId: String, from: Double, n: Int, toIds: List<String>, to: GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> =
         withContext(Dispatchers.Default) {
             ask("/v6/stoptimes", listOf("stopId" to stopId, "n" to "$n", "time" to Iso.format(from), "fetchStops" to "true"))

@@ -79,7 +79,7 @@ class RideService : Service() {
         const val ACTION_BETTER_KEEP = "nl.haltewekker.ride.BETTER_KEEP"
         /** (0.10.25, iOS 0.43.4) "Out loud this ride": no headphones, and you want to hear it on this ride. */
         const val ACTION_LOUD_RIDE = "nl.haltewekker.ride.LOUD_RIDE"
-        /** (0.12.2, iOS 0.45.2) "Take the 158": the next leg expects the faster one offered at the change. */
+        /** (0.13.1, iOS 0.46.1) "Take the 158": the next leg expects the faster one offered at the change. */
         const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
@@ -1222,7 +1222,7 @@ class RideService : Service() {
     private var choicesAt: Pair<String, Double>? = null
 
     /**
-     * (0.12.2, iOS 0.45.2 `ChangeChoices`) At a change onto a bus: the station's own board with each bus's next stops,
+     * (0.13.1, iOS 0.46.1 `ChangeChoices`) At a change onto a bus: the station's own board with each bus's next stops,
      * every one that gets to the next stop, earliest there first, with the walk to its stop letter; a quiet "Faster:"
      * when one gets there clearly sooner than the planned one. At most every 2 minutes; nothing switches by itself.
      */

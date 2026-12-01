@@ -911,7 +911,7 @@ enum Transit {
         }
     }
 
-    /// (0.45.2) At a change: every departure from the station of `stopId` (one stop's board is its whole station: every
+    /// (0.46.1) At a change: every departure from the station of `stopId` (one stop's board is its whole station: every
     /// stop letter) with when it gets to the next leg's stop (`ChangeChoices.reach`: one of `toIds`, or within 300 m of
     /// `to`), live as the board's times are. Only the ones that get there; the walk to each is the caller's.
     static func reachBoard(stopId: String, from: Date, n: Int, toIds: [String], to: GeoPoint) async -> [ChangeChoices.Option] {
