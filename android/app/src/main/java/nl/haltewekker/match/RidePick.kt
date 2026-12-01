@@ -1,7 +1,7 @@
 package nl.haltewekker.match
 
 /**
- * (0.11.1, iOS 0.44.1 `RidePick`) The list of the buses and trains you could be on during a ride, as iOS's "I'm actually
+ * (0.12.1, iOS 0.45.1 `RidePick`) The list of the buses and trains you could be on during a ride, as iOS's "I'm actually
  * on…" sheet builds it: every line leaving the stops around you lately (`addStops`), a line found by its number
  * (`matching`), and "Moves with you" said only of one whose own fresh GPS has it right with you (`fit`). From the field
  * report of 1 December (Breda): on bus 5, the iOS sheet listed eight others and not the 5, four of them "Moves with

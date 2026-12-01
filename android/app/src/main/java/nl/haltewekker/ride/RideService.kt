@@ -166,7 +166,7 @@ class RideService : Service() {
     private var chooseJob: Job? = null
     private var departure: nl.haltewekker.match.Departure? = null
     private var gpsRuns: Map<String, WrongBus.Run> = emptyMap()
-    /** (0.11.1, iOS 0.44.1 `OffRoute`) the looks at how far you are from the followed one's road, per leg and vehicle. */
+    /** (0.12.1, iOS 0.45.1 `OffRoute`) the looks at how far you are from the followed one's road, per leg and vehicle. */
     private var offKey = ""
     private var offLooks: List<OffRoute.Look> = emptyList()
     private var offTold = false
@@ -542,7 +542,7 @@ class RideService : Service() {
                 checkOtherAtStop(now)
                 // (A7, iOS 0.39.1) on another line than planned: is its own GPS with you (the wrong bus)?
                 wrongBusLook(now)
-                // (0.11.1, iOS 0.44.1) off the followed one's road a minute, nothing else fitting: a quiet word
+                // (0.12.1, iOS 0.45.1) off the followed one's road a minute, nothing else fitting: a quiet word
                 offRouteLook(now)
                 val v = RideStore.state.value?.vehicleTripId ?: leg.tripId
                 // (0.10.9, iOS 0.42.12 `RideNet`) its live times every 2 minutes far from the stop, every 45 s near it
@@ -1439,7 +1439,7 @@ class RideService : Service() {
     }
 
     /**
-     * (0.11.1, iOS 0.44.1 `OffRoute`) Every 30 s on a ride with a vehicle it follows by itself: how far your newest good
+     * (0.12.1, iOS 0.45.1 `OffRoute`) Every 30 s on a ride with a vehicle it follows by itself: how far your newest good
      * fix is from that one's road. Off it a minute or more (a bus 400 m, a train 700 m) with no choice running: once a
      * leg, without sound, the ride screen's card and a notification, with the way on from here to where you're going.
      * Nothing else changes: the trip, the alarm and the GPS go on as they were.

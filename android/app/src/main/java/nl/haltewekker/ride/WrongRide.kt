@@ -34,7 +34,7 @@ object WrongRide {
 }
 
 /**
- * (0.11.1, iOS 0.44.1 `OffRoute`) Off the route of the one it follows, with nothing else fitting: a quiet word, with the
+ * (0.12.1, iOS 0.45.1 `OffRoute`) Off the route of the one it follows, with nothing else fitting: a quiet word, with the
  * way on. 1 December, Breda: on bus 5 the ride followed the 374 to Zundert while the 5 went into the centre, and nothing
  * was said. Now: off its road (a bus 400 m, a train 700 m) for `OFF_FOR` s without a look back on it, still off on the
  * newest look, no other one fitting, not picked by hand, not told on this leg, not on the trip's own way (`tripMetres`,

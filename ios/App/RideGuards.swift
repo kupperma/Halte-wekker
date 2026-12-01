@@ -153,7 +153,7 @@ enum RideGuards {
     }
 }
 
-/// (0.44.1) Off the route of the one it follows, with nothing else fitting: a quiet word, with the way on. From the field
+/// (0.45.1) Off the route of the one it follows, with nothing else fitting: a quiet word, with the way on. From the field
 /// report of 1 December (Breda): on bus 5 the ride followed the 374 to Zundert, and the bus went into the centre while
 /// the 374 went on its own road; no other bus fitted (the 5 wasn't among the ones it looked at), so every same-bus look
 /// said "a detour, or no better one: look again in a while", and the screen kept the 374's plan to the end. Now, when

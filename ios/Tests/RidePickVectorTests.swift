@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.44.1) The "I'm actually on…" list against docs/ride-pick-vectors.json (Android checks the same): "Moves with you"
+/// (0.45.1) The "I'm actually on…" list against docs/ride-pick-vectors.json (Android checks the same): "Moves with you"
 /// only by a fresh own GPS fix right with you, every line leaving the stops around you lately, a line by its number;
 /// with the field report of 1 December (Breda: the 5 missing from a list of eight).
 final class RidePickVectorTests: XCTestCase {

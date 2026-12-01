@@ -38,7 +38,7 @@ object WaitStart {
     const val MAX_STEP = 30.0
     /** s: its own GPS fix at most this old makes it "by its GPS". */
     const val GPS_FRESH = 90.0
-    /** s: (0.11.1, iOS 0.44.1) …and at most this old makes one look (or two) enough to start on it: 1 December, the 374
+    /** s: (0.12.1, iOS 0.45.1) …and at most this old makes one look (or two) enough to start on it: 1 December, the 374
      *  started on by its fix 79 s old while you were on the 5 (an older fix counts as its times do). */
     const val GPS_SURE = 45.0
     /** s: below speed for longer than this, the moving starts again (where you got on). */
@@ -143,7 +143,7 @@ object WaitStart {
         val byRoute: Boolean = false,
     ) {
         val byGPS: Boolean get() = gpsAge?.let { it <= GPS_FRESH } ?: false
-        /** (0.11.1) by a fix fresh enough to start on it in fewer looks (`GPS_SURE`). */
+        /** (0.12.1) by a fix fresh enough to start on it in fewer looks (`GPS_SURE`). */
         val bySureGPS: Boolean get() = gpsAge?.let { it <= GPS_SURE } ?: false
     }
 

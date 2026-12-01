@@ -440,7 +440,7 @@
   "oldHoldUntil": 648
  },
  "offRoute": {
-  "about": "OffRoute.due (iOS 0.44.1, Android 0.11.1): off the followed one's road (a bus 400 m, a train 700 m: fitOffRoadBus/Train) for offFor s without a look back on it, still off on the newest look, no other one fitting, not picked by hand, not told on this leg, and not within that distance of the trip's own way (tripMetres, when known): a quiet word with the way on. Times in seconds.",
+  "about": "OffRoute.due (iOS 0.45.1, Android 0.12.1): off the followed one's road (a bus 400 m, a train 700 m: fitOffRoadBus/Train) for offFor s without a look back on it, still off on the newest look, no other one fitting, not picked by hand, not told on this leg, and not within that distance of the trip's own way (tripMetres, when known): a quiet word with the way on. Times in seconds.",
   "offFor": 60,
   "cases": [
    {

@@ -227,8 +227,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     // still the same bus? (on board, every half minute)
     private var sameCheckAt = Date.distantPast
     private var offRoad = 0
-    private var offLooks: (tripId: String, looks: [OffRoute.Look])?     // (0.44.1) the same-bus looks' road distances
-    private var offRouteTold = false                                    // (0.44.1) "You've left bus 374's route": told on this leg
+    private var offLooks: (tripId: String, looks: [OffRoute.Look])?     // (0.45.1) the same-bus looks' road distances
+    private var offRouteTold = false                                    // (0.45.1) "You've left bus 374's route": told on this leg
     private var checkingSame = false
     private var roadOf: (tripId: String, trip: LiveTrip, at: Date)?
     private var farLooks = 0                               // looks in a row far from where its own times put it
@@ -2862,7 +2862,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let here2 = lastFix ?? here
         var rows = RidePick.gather(here: GeoPoint(here2.coordinate), now: Date(), tracks: tracks, judged: judged,
                                    candidates: cands.map(\.vehicle.tripId), current: vehicle?.tripId, modes: modes)
-        // (0.44.1) and every line leaving the stops around you lately, so the one you're on is always there to pick
+        // (0.45.1) and every line leaving the stops around you lately, so the one you're on is always there to pick
         rows = RidePick.addStops(rows, await pickStopRides(near: here2), now: Date())
         // where each one goes (its trip, asked once a sheet)
         let ask = rows.map(\.tripId).filter { headsignOf[$0] == nil }
@@ -2874,14 +2874,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return rows
     }
 
-    /// (0.44.1) The departures of the stops within 500 m of you from 20 minutes ago (`RidePick.addStops`), for the
+    /// (0.45.1) The departures of the stops within 500 m of you from 20 minutes ago (`RidePick.addStops`), for the
     /// "I'm actually on…" sheet; asked once a minute at most within 150 m of where they were asked (the sheet looks
     /// every 10 s).
     private func pickStopRides(near loc: CLLocation) async -> [RidePick.StopRide] {
         let now = Date()
         if let k = pickStopsKept, now.timeIntervalSince(k.at) < 60, loc.distance(from: k.at2) < 150 { return k.rides }
         let stops: [Transit.NearStop] = await Transit.$urgent.withValue(true) { await Transit.nearStops(loc.coordinate) }
-        let close: [NearStop] = Array(stops.filter { $0.meters <= RidePick.stopsNear }.prefix(6))
+        let close: [Transit.NearStop] = Array(stops.filter { $0.meters <= RidePick.stopsNear }.prefix(6))
         guard !close.isEmpty else { return [] }
         let byId: [String: Transit.NearStop] = Dictionary(close.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let deps: [BoardDeparture] = await Transit.$urgent.withValue(true) {
@@ -3958,7 +3958,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if !found.others.isEmpty, vehicle == found.vehicle { beginChoosing([found.vehicle] + found.others) }
         } else {
             sameCheckAt = Date().addingTimeInterval(120)      // a detour, or no better one: look again in a while
-            await tellOffRoute(v)                             // (0.44.1) off its road a minute or more: say so, quietly
+            await tellOffRoute(v)                             // (0.45.1) off its road a minute or more: say so, quietly
         }
     }
 
@@ -4076,11 +4076,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             beginChoosing([v, found.vehicle] + found.others)
         } else {
             sameCheckAt = Date().addingTimeInterval(120)      // a detour, or no better one: look again in a while
-            await tellOffRoute(v)                             // (0.44.1) off its road a minute or more: say so, quietly
+            await tellOffRoute(v)                             // (0.45.1) off its road a minute or more: say so, quietly
         }
     }
 
-    /// (0.44.1) One same-bus look's distance from the road of the one it follows (`OffRoute`): the last 10 minutes.
+    /// (0.45.1) One same-bus look's distance from the road of the one it follows (`OffRoute`): the last 10 minutes.
     private func noteOffLook(_ v: Vehicle, metres: Double, now: Date) {
         var list: [OffRoute.Look] = offLooks?.tripId == v.tripId ? (offLooks?.looks ?? []) : []
         list.append(OffRoute.Look(at: now, heldMetres: metres.isFinite ? metres : nil))
@@ -4088,7 +4088,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         offLooks = (v.tripId, list)
     }
 
-    /// (0.44.1) Off the road of the one it follows for a minute or more and no other one fits (`OffRoute.due`): once a
+    /// (0.45.1) Off the road of the one it follows for a minute or more and no other one fits (`OffRoute.due`): once a
     /// leg, quietly (no sound), on the ride screen's card and as a notification, with the way on from where you are to
     /// where you're going. Nothing else changes: the trip, the alarm and the GPS go on as they were.
     private func tellOffRoute(_ v: Vehicle) async {

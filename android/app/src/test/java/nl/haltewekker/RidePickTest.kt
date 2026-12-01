@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.11.1, iOS 0.44.1 `RidePickVectorTests`) the "I'm actually on…" list against docs/ride-pick-vectors.json, with 1 December in Breda. */
+/** (0.12.1, iOS 0.45.1 `RidePickVectorTests`) the "I'm actually on…" list against docs/ride-pick-vectors.json, with 1 December in Breda. */
 class RidePickTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/ride-pick-vectors.json", "../docs/ride-pick-vectors.json", "docs/ride-pick-vectors.json").map(::File).first { it.exists() }

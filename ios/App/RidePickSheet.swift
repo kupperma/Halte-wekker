@@ -14,7 +14,7 @@ struct RidePickSheet: View {
     @State private var checking: String?               // the row tapped, while it looks at what picking it does
     @State private var confirm: TripManager.HandPick?
     @State private var note: String?
-    @State private var query = ""                      // (0.44.1) a line by its number, when the list is long
+    @State private var query = ""                      // (0.45.1) a line by its number, when the list is long
 
     private var riding: Bool { trip.phase == .sleeping || trip.phase == .awake }
 
@@ -80,7 +80,7 @@ struct RidePickSheet: View {
 
     private var shown: [RidePick.Row] { RidePick.matching(rows, query) }
 
-    /// (0.44.1) "Line number": the rows of that line only.
+    /// (0.45.1) "Line number": the rows of that line only.
     private var searchField: some View {
         HStack(spacing: DS.s8) {
             Image(systemName: "magnifyingglass").foregroundStyle(DS.secondary)

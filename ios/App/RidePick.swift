@@ -5,7 +5,7 @@ import Foundation
 enum RidePick {
     static let near = 600.0             // m: one of the map pieces around you this close (by its own GPS, else by its times)
     static let limit = 40               // rows at most (the one it shows and the matcher's candidates are always there;
-                                        //    0.44.1: was 8, which left the bus you were on out of a busy station's list)
+                                        //    0.45.1: was 8, which left the bus you were on out of a busy station's list)
     static let slack: TimeInterval = 30 // s before its first piece and after its last its times still put it at that end
 
     struct Row: Equatable, Sendable, Identifiable {
@@ -19,8 +19,8 @@ enum RidePick {
         let moves: Bool                 // it passed the matcher's tests on your fixes: it moves with you
         let current: Bool               // the one the app thinks you're on
         let candidate: Bool             // the matcher has it in the running
-        var fit: Fit = .none            // (0.44.1) how sure "moves with you" is (`fit`)
-        var stop = ""                   // (0.44.1) a departure from a stop near you: that stop ("" a map piece)
+        var fit: Fit = .none            // (0.45.1) how sure "moves with you" is (`fit`)
+        var stop = ""                   // (0.45.1) a departure from a stop near you: that stop ("" a map piece)
         var stopTime: Date? = nil       // …and its time there
         var id: String { tripId }
     }
@@ -87,7 +87,7 @@ enum RidePick {
 
     private static func order(_ r: Row) -> Int { r.fit == .withYou ? 0 : r.moves ? 1 : 2 }
 
-    // MARK: (0.44.1) every line around you, and "moves with you" told apart
+    // MARK: (0.45.1) every line around you, and "moves with you" told apart
     //
     // From the field report of 1 December (Breda, station to Vlaszak): on bus 5, the ride took the 374 by its GPS fix
     // 79 s old, and the sheet listed 375, 374, 2, 371, 9, 170, 2 and 8: the 5 wasn't among them (8 rows at most, and
