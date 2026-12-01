@@ -438,5 +438,290 @@
   ],
   "switchAt": 182,
   "oldHoldUntil": 648
+ },
+ "offRoute": {
+  "about": "OffRoute.due (iOS 0.44.1, Android 0.11.1): off the followed one's road (a bus 400 m, a train 700 m: fitOffRoadBus/Train) for offFor s without a look back on it, still off on the newest look, no other one fitting, not picked by hand, not told on this leg, and not within that distance of the trip's own way (tripMetres, when known): a quiet word with the way on. Times in seconds.",
+  "offFor": 60,
+  "cases": [
+   {
+    "name": "a bus off its road 30 s: not yet",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 120,
+      "tripMetres": null
+     },
+     {
+      "at": 30,
+      "heldMetres": 450,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 700,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "a bus off its road 60 s: tell",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 120,
+      "tripMetres": null
+     },
+     {
+      "at": 30,
+      "heldMetres": 450,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 700,
+      "tripMetres": null
+     },
+     {
+      "at": 90,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": true
+   },
+   {
+    "name": "back on its road in between: the run starts again",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 30,
+      "heldMetres": 800,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 200,
+      "tripMetres": null
+     },
+     {
+      "at": 90,
+      "heldMetres": 700,
+      "tripMetres": null
+     },
+     {
+      "at": 120,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "its road not known on a look: that look doesn't break the run",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 30,
+      "heldMetres": null,
+      "tripMetres": null
+     },
+     {
+      "at": 70,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": true
+   },
+   {
+    "name": "a train 600 m off for 2 minutes: within a train's 700 m",
+    "train": true,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 600,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 650,
+      "tripMetres": null
+     },
+     {
+      "at": 120,
+      "heldMetres": 690,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "a train 900 m off for a minute: tell",
+    "train": true,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 800,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": true
+   },
+   {
+    "name": "still on the trip's own way (another bus on the same road): no",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": 150
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "off the trip's way too: tell",
+    "train": false,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": 1200
+     }
+    ],
+    "expect": true
+   },
+   {
+    "name": "another one fits: it switches instead",
+    "train": false,
+    "otherFits": true,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "picked by hand: that one asks “Still on…?” instead",
+    "train": false,
+    "byHand": true,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "told on this leg already",
+    "train": false,
+    "told": true,
+    "looks": [
+     {
+      "at": 0,
+      "heldMetres": 500,
+      "tripMetres": null
+     },
+     {
+      "at": 60,
+      "heldMetres": 900,
+      "tripMetres": null
+     }
+    ],
+    "expect": false
+   },
+   {
+    "name": "no looks",
+    "train": false,
+    "looks": [],
+    "expect": false
+   }
+  ],
+  "words": [
+   {
+    "line": "374",
+    "train": false,
+    "expect": "You’ve left bus 374’s route"
+   },
+   {
+    "line": "IC",
+    "train": true,
+    "expect": "You’ve left the Intercity’s route"
+   },
+   {
+    "line": "",
+    "train": false,
+    "expect": "You’ve left bus ?’s route"
+   }
+  ],
+  "body": [
+   {
+    "to": "BUas",
+    "line": "5",
+    "train": false,
+    "from": "Breda, Vlaszak",
+    "at": "15:52",
+    "expect": "To BUas: bus 5 from Breda, Vlaszak at 15:52."
+   },
+   {
+    "to": "BUas",
+    "line": "IC",
+    "train": true,
+    "from": "",
+    "at": "16:02",
+    "expect": "To BUas: the Intercity at 16:02."
+   },
+   {
+    "to": "BUas",
+    "line": null,
+    "train": false,
+    "from": null,
+    "at": null,
+    "expect": "Get off at the next stop: it plans the way to BUas from there."
+   }
+  ]
  }
 }

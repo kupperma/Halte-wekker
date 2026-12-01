@@ -57,4 +57,42 @@ final class WrongRideTests: XCTestCase {
         // while the planned one was still on its road (the shared track out of the station) it held
         XCTAssertGreaterThan(try XCTUnwrap(switchedAt), 85)
     }
+    // MARK: (0.44.1) off its route, nothing else fitting: a quiet word
+
+    func test_offRoute() throws {
+        let o: [String: Any] = try XCTUnwrap(v["offRoute"] as? [String: Any])
+        XCTAssertEqual(num(o, "offFor"), OffRoute.offFor)
+        let cases: [[String: Any]] = try XCTUnwrap(o["cases"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(cases.count, 10)
+        for c in cases {
+            let looks: [OffRoute.Look] = try XCTUnwrap(c["looks"] as? [[String: Any]]).map { l in
+                OffRoute.Look(at: t0.addingTimeInterval(num(l, "at") ?? 0), heldMetres: num(l, "heldMetres"), tripMetres: num(l, "tripMetres"))
+            }
+            let due: Bool = OffRoute.due(looks, isTrain: c["train"] as? Bool ?? false, otherFits: c["otherFits"] as? Bool ?? false,
+                                         byHand: c["byHand"] as? Bool ?? false, told: c["told"] as? Bool ?? false)
+            XCTAssertEqual(due, c["expect"] as? Bool, c["name"] as? String ?? "")
+        }
+        for c in try XCTUnwrap(o["words"] as? [[String: Any]]) {
+            XCTAssertEqual(OffRoute.title(line: c["line"] as? String ?? "", isTrain: c["train"] as? Bool ?? false), c["expect"] as? String)
+        }
+        for c in try XCTUnwrap(o["body"] as? [[String: Any]]) {
+            XCTAssertEqual(OffRoute.body(to: c["to"] as? String ?? "", line: c["line"] as? String, isTrain: c["train"] as? Bool ?? false,
+                                         from: c["from"] as? String, at: c["at"] as? String), c["expect"] as? String)
+        }
+    }
+
+    /// 1 December, Breda, look by look as the same-bus check saw them (anonymised): told once the 5 had gone its own way
+    /// for a minute, while the old code only looked again in a while.
+    func test_offRouteBreda1December() throws {
+        let o: [String: Any] = try XCTUnwrap(v["offRoute"] as? [String: Any])
+        guard let r = o["replay"] as? [String: Any] else { return }
+        var looks: [OffRoute.Look] = []
+        var toldAt: Double?
+        for l in try XCTUnwrap(r["looks"] as? [[String: Any]]) {
+            let at: Double = num(l, "at") ?? 0
+            looks.append(OffRoute.Look(at: t0.addingTimeInterval(at), heldMetres: num(l, "heldMetres")))
+            if toldAt == nil, OffRoute.due(looks, isTrain: false, otherFits: false, byHand: false, told: false) { toldAt = at }
+        }
+        XCTAssertEqual(toldAt, num(r, "toldAt"))
+    }
 }

@@ -53,4 +53,33 @@ class WrongRideTest {
         assertTrue(switchedAt!! < r.dn("oldHoldUntil")!!)
         assertTrue(switchedAt > 85)
     }
+    @Test fun offRoute() {
+        val o = v["offRoute"]!!.jsonObject
+        assertEquals(o.dn("offFor")!!, nl.haltewekker.ride.OffRoute.OFF_FOR, 0.0)
+        val cases = o["cases"]!!.jsonArray
+        assertTrue(cases.size >= 10)
+        for (e in cases) {
+            val c = e.jsonObject
+            val looks = c["looks"]!!.jsonArray.map { val l = it.jsonObject; nl.haltewekker.ride.OffRoute.Look(l.dn("at")!!, l.dn("heldMetres"), l.dn("tripMetres")) }
+            assertEquals(c.s("name"), c.b("expect"), nl.haltewekker.ride.OffRoute.due(looks, c.b("train"), c.b("otherFits"), c.b("byHand"), c.b("told")))
+        }
+        for (e in o["words"]!!.jsonArray) { val c = e.jsonObject; assertEquals(c.s("expect"), nl.haltewekker.ride.OffRoute.title(c.s("line") ?: "", c.b("train"))) }
+        for (e in o["body"]!!.jsonArray) {
+            val c = e.jsonObject
+            assertEquals(c.s("expect"), nl.haltewekker.ride.OffRoute.body(c.s("to") ?: "", c.s("line"), c.b("train"), c.s("from"), c.s("at")))
+        }
+    }
+
+    /** 1 December, Breda, look by look: told once the 5 had gone its own way for a minute. */
+    @Test fun offRouteBreda1December() {
+        val r = v["offRoute"]!!.jsonObject["replay"]?.jsonObject ?: return
+        val looks = ArrayList<nl.haltewekker.ride.OffRoute.Look>()
+        var toldAt: Double? = null
+        for (e in r["looks"]!!.jsonArray) {
+            val l = e.jsonObject
+            looks += nl.haltewekker.ride.OffRoute.Look(l.dn("at")!!, l.dn("heldMetres"))
+            if (toldAt == null && nl.haltewekker.ride.OffRoute.due(looks, false, false, false, false)) toldAt = l.dn("at")
+        }
+        assertEquals(r.dn("toldAt"), toldAt)
+    }
 }

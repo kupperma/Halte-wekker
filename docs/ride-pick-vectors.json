@@ -1,0 +1,563 @@
+{
+ "about": "RidePick (iOS 0.44.1, Android 0.11.1): the \"I'm actually on…\" list. fit: \"Moves with you\" only by its own GPS fix at most withYouAge s old within withYouMetres; one that only passed the matcher's tests \"goes your way\". addStops: every line leaving the stops within stopsNear m from stopsBack s ago to stopsAhead s ahead, perLine per line and direction (the newest that left first), each trip once at its nearest stop, after the rows, by line and direction, each one's newest that left first, then the next that hasn't. matching: a line by its number exactly, or (3 letters or more) its headsign or stop. Times in seconds from now (0). The Breda case is the field report of 1 December, anonymised: on bus 5 out of Breda station the list had 375, 374 (GPS 79 s, shown), 2, 371, 9, 170, 2, 8 and not the 5.",
+ "withYouMetres": 150,
+ "withYouAge": 45,
+ "stopsNear": 500,
+ "stopsBack": 1200,
+ "stopsAhead": 180,
+ "perLine": 2,
+ "searchFrom": 6,
+ "limit": 40,
+ "fit": [
+  {
+   "name": "passed by GPS 20 s old, 90 m: with you",
+   "passed": true,
+   "byGPS": true,
+   "gpsAge": 20,
+   "metres": 90,
+   "expect": "withYou"
+  },
+  {
+   "name": "1 December: the 374 passed by GPS 79 s old, 190 m: your way only",
+   "passed": true,
+   "byGPS": true,
+   "gpsAge": 79,
+   "metres": 190,
+   "expect": "yourWay"
+  },
+  {
+   "name": "passed by GPS 30 s old but 300 m away: your way",
+   "passed": true,
+   "byGPS": true,
+   "gpsAge": 30,
+   "metres": 300,
+   "expect": "yourWay"
+  },
+  {
+   "name": "1 December: the 375 passed by its times 40 m: your way (its times can't tell it from the others on that road)",
+   "passed": true,
+   "byGPS": false,
+   "gpsAge": null,
+   "metres": 40,
+   "expect": "yourWay"
+  },
+  {
+   "name": "GPS age not known: your way",
+   "passed": true,
+   "byGPS": true,
+   "gpsAge": null,
+   "metres": 50,
+   "expect": "yourWay"
+  },
+  {
+   "name": "didn't pass: none",
+   "passed": false,
+   "byGPS": true,
+   "gpsAge": 10,
+   "metres": 20,
+   "expect": "none"
+  }
+ ],
+ "rank": {
+  "rows": [
+   {
+    "tripId": "e",
+    "line": "1",
+    "headsign": "",
+    "metres": null,
+    "byGPS": false,
+    "moves": false,
+    "current": false,
+    "fit": "none"
+   },
+   {
+    "tripId": "d",
+    "line": "1",
+    "headsign": "",
+    "metres": 100,
+    "byGPS": false,
+    "moves": false,
+    "current": false,
+    "fit": "none"
+   },
+   {
+    "tripId": "c",
+    "line": "1",
+    "headsign": "",
+    "metres": 100,
+    "byGPS": false,
+    "moves": false,
+    "current": true,
+    "fit": "none"
+   },
+   {
+    "tripId": "b",
+    "line": "1",
+    "headsign": "",
+    "metres": 50,
+    "byGPS": false,
+    "moves": false,
+    "current": false,
+    "fit": "none"
+   },
+   {
+    "tripId": "a",
+    "line": "1",
+    "headsign": "",
+    "metres": 900,
+    "byGPS": false,
+    "moves": true,
+    "current": false,
+    "fit": "yourWay"
+   },
+   {
+    "tripId": "w",
+    "line": "1",
+    "headsign": "",
+    "metres": 120,
+    "byGPS": true,
+    "moves": true,
+    "current": false,
+    "fit": "withYou"
+   }
+  ],
+  "expect": [
+   "w",
+   "a",
+   "b",
+   "c",
+   "d",
+   "e"
+  ]
+ },
+ "addStops": [
+  {
+   "name": "1 December, Breda: the 5 left the station 4 minutes ago and is added after the map's rows, as are the lines not on the map",
+   "rows": [
+    {
+     "tripId": "t375",
+     "line": "375",
+     "headsign": "",
+     "metres": 40,
+     "byGPS": false,
+     "moves": true,
+     "current": false,
+     "fit": "yourWay"
+    },
+    {
+     "tripId": "t374",
+     "line": "374",
+     "headsign": "",
+     "metres": 190,
+     "byGPS": true,
+     "moves": true,
+     "current": true,
+     "fit": "yourWay"
+    },
+    {
+     "tripId": "t2k",
+     "line": "2",
+     "headsign": "",
+     "metres": 360,
+     "byGPS": false,
+     "moves": true,
+     "current": false,
+     "fit": "yourWay"
+    },
+    {
+     "tripId": "t371",
+     "line": "371",
+     "headsign": "",
+     "metres": 430,
+     "byGPS": false,
+     "moves": true,
+     "current": false,
+     "fit": "yourWay"
+    },
+    {
+     "tripId": "t9",
+     "line": "9",
+     "headsign": "",
+     "metres": 60,
+     "byGPS": false,
+     "moves": false,
+     "current": false,
+     "fit": "none"
+    },
+    {
+     "tripId": "t170",
+     "line": "170",
+     "headsign": "",
+     "metres": 80,
+     "byGPS": true,
+     "moves": false,
+     "current": false,
+     "fit": "none"
+    },
+    {
+     "tripId": "t2h",
+     "line": "2",
+     "headsign": "",
+     "metres": 110,
+     "byGPS": false,
+     "moves": false,
+     "current": false,
+     "fit": "none"
+    },
+    {
+     "tripId": "t8",
+     "line": "8",
+     "headsign": "",
+     "metres": null,
+     "byGPS": false,
+     "moves": false,
+     "current": false,
+     "fit": "none"
+    }
+   ],
+   "deps": [
+    {
+     "tripId": "t5a",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "Breda, Centraal Station",
+     "time": -240,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t5a",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "Breda, Vlaszak",
+     "time": -60,
+     "metres": 260,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t374",
+     "line": "374",
+     "headsign": "Zundert",
+     "stop": "Breda, Centraal Station",
+     "time": -300,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t5b",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "Breda, Centraal Station",
+     "time": -1140,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t5c",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "Breda, Centraal Station",
+     "time": -1500,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t5d",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "Breda, Centraal Station",
+     "time": 360,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t1",
+     "line": "1",
+     "headsign": "Haagse Beemden",
+     "stop": "Breda, Centraal Station",
+     "time": -120,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t1x",
+     "line": "1",
+     "headsign": "Haagse Beemden",
+     "stop": "Breda, Centraal Station",
+     "time": -100,
+     "metres": 150,
+     "cancelled": true,
+     "isTrain": false
+    },
+    {
+     "tripId": "t10",
+     "line": "10",
+     "headsign": "Hoge Vucht",
+     "stop": "Breda, Centraal Station",
+     "time": 120,
+     "metres": 150,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "t3far",
+     "line": "3",
+     "headsign": "Princenhage",
+     "stop": "Breda, Haagweg",
+     "time": -60,
+     "metres": 900,
+     "cancelled": false,
+     "isTrain": false
+    }
+   ],
+   "now": 0,
+   "expect": [
+    "t375",
+    "t374",
+    "t2k",
+    "t371",
+    "t9",
+    "t170",
+    "t2h",
+    "t8",
+    "t1",
+    "t5a",
+    "t5b",
+    "t10"
+   ],
+   "expectStop": {
+    "t5a": "Breda, Centraal Station",
+    "t1": "Breda, Centraal Station"
+   }
+  },
+  {
+   "name": "one that hasn't left yet comes after the ones that left, two per line and direction",
+   "rows": [],
+   "deps": [
+    {
+     "tripId": "a1",
+     "line": "5",
+     "headsign": "Tuinzigt",
+     "stop": "S",
+     "time": 60,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "a2",
+     "line": "5",
+     "headsign": "Tuinzigt",
+     "stop": "S",
+     "time": -30,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "a3",
+     "line": "5",
+     "headsign": "Centrum",
+     "stop": "S",
+     "time": -600,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": false
+    },
+    {
+     "tripId": "a4",
+     "line": "5",
+     "headsign": "Tuinzigt",
+     "stop": "S",
+     "time": 150,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": false
+    }
+   ],
+   "now": 0,
+   "expect": [
+    "a3",
+    "a2",
+    "a1"
+   ],
+   "expectStop": {}
+  },
+  {
+   "name": "trains too, one per trip",
+   "rows": [
+    {
+     "tripId": "r1",
+     "line": "IC",
+     "headsign": "",
+     "metres": 300,
+     "byGPS": true,
+     "moves": false,
+     "current": false,
+     "fit": "none"
+    }
+   ],
+   "deps": [
+    {
+     "tripId": "r1",
+     "line": "IC",
+     "headsign": "Roosendaal",
+     "stop": "Breda",
+     "time": -60,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": true
+    },
+    {
+     "tripId": "r2",
+     "line": "SPR",
+     "headsign": "Dordrecht",
+     "stop": "Breda",
+     "time": -30,
+     "metres": 100,
+     "cancelled": false,
+     "isTrain": true
+    }
+   ],
+   "now": 0,
+   "expect": [
+    "r1",
+    "r2"
+   ],
+   "expectStop": {
+    "r2": "Breda"
+   }
+  }
+ ],
+ "matching": {
+  "rows": [
+   {
+    "tripId": "a",
+    "line": "5",
+    "headsign": "Centrum",
+    "stop": ""
+   },
+   {
+    "tripId": "b",
+    "line": "50",
+    "headsign": "Oosterhout",
+    "stop": ""
+   },
+   {
+    "tripId": "c",
+    "line": "375",
+    "headsign": "Etten-Leur",
+    "stop": ""
+   },
+   {
+    "tripId": "d",
+    "line": "2",
+    "headsign": "Kievitsloop",
+    "stop": "Breda, Vlaszak"
+   },
+   {
+    "tripId": "e",
+    "line": "IC",
+    "headsign": "Roosendaal",
+    "stop": ""
+   }
+  ],
+  "cases": [
+   {
+    "q": "5",
+    "expect": [
+     "a"
+    ]
+   },
+   {
+    "q": " Bus 5 ",
+    "expect": [
+     "a"
+    ]
+   },
+   {
+    "q": "lijn 50",
+    "expect": [
+     "b"
+    ]
+   },
+   {
+    "q": "",
+    "expect": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ]
+   },
+   {
+    "q": "37",
+    "expect": []
+   },
+   {
+    "q": "375",
+    "expect": [
+     "c"
+    ]
+   },
+   {
+    "q": "kiev",
+    "expect": [
+     "d"
+    ]
+   },
+   {
+    "q": "vlaszak",
+    "expect": [
+     "d"
+    ]
+   },
+   {
+    "q": "ic",
+    "expect": [
+     "e"
+    ]
+   },
+   {
+    "q": "xyz",
+    "expect": []
+   }
+  ]
+ },
+ "words": [
+  {
+   "fit": "withYou",
+   "expect": "Moves with you"
+  },
+  {
+   "fit": "yourWay",
+   "expect": "Goes your way"
+  },
+  {
+   "fit": "none",
+   "expect": null
+  }
+ ],
+ "stopDetail": [
+  {
+   "stop": "Breda, Vlaszak",
+   "time": "15:31",
+   "left": true,
+   "expect": "Left Breda, Vlaszak at 15:31 · by its times"
+  },
+  {
+   "stop": "Breda, Vlaszak",
+   "time": "15:39",
+   "left": false,
+   "expect": "Leaves Breda, Vlaszak at 15:39 · by its times"
+  }
+ ]
+}
