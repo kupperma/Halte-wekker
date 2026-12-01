@@ -10,7 +10,7 @@ struct WeatherHour: Codable, Hashable {
     let rain: Double           // mm in the hour
     let code: Int              // WMO weather code
     let wind: Double           // km/h
-    /// (0.43.2) The UV index, when the forecast said (older kept answers have none).
+    /// (0.43.3) The UV index, when the forecast said (older kept answers have none).
     var uv: Double? = nil
 
     /// Wet enough to want a raincoat: rain or snow likely, or some expected (drizzle can come with a low chance).

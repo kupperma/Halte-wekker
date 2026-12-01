@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.43.2) What to wear, design D1 "Answer first" (`WearTrip`): the steps and their outdoor parts, the items and the
+/// (0.43.3) What to wear, design D1 "Answer first" (`WearTrip`): the steps and their outdoor parts, the items and the
 /// sentence, the layer change, the reason, the hours and the words, against docs/wear-trip-vectors.json (as Android's
 /// `WearTripTest`).
 final class WearTripTests: XCTestCase {

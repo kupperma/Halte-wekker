@@ -114,6 +114,7 @@ class FriendRelay(val me: FriendIdentity, val device: String, private val base: 
                 .readTimeout(15, TimeUnit.SECONDS)
                 .callTimeout(20, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(false)
+                .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener)
                 .build()
         }
     }

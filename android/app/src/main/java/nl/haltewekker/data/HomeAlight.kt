@@ -46,6 +46,13 @@ object HomeAlight {
         return if (Geo.metres(calls[near].point, p) <= 150) near else null
     }
 
+    /**
+     * (iOS 0.43.2) A way home already on (started from Fastest trip, by itself, or after a switch) gets the same look
+     * once: the stop it picks is used when it's still at least 2 minutes off and the alarm isn't ringing on the last leg.
+     */
+    fun runningKeep(arrival: Double, now: Double, onLastLeg: Boolean, ringing: Boolean): Boolean =
+        !(onLastLeg && ringing) && arrival - now >= 120
+
     /** A way home with its last ride got off at your own stop, by its trip's calls (null: as it was). */
     fun apply(t: DoorTrip, stops: List<TripStop>, own: List<Own>, place: GeoPoint, speed: Double): DoorTrip? {
         val r = t.last

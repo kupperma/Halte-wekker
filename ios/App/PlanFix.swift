@@ -115,3 +115,64 @@ enum WalkFirst {
         return "walk · planner \(plannerMinutes) min\(m) · yours \(yours) min (\(v) m/s) · used \(usedYours ? "yours" : "the planner's")"
     }
 }
+
+/// (0.42.8) NS's live board merged into a station's ways (`Transit.nsLive`): a way's first train found on the board by
+/// its number (with a planned and an actual time) moves to its live time, every leg of that trip with it
+/// (`NearbyLive`); a way whose changes it no longer makes (`LiveKeep.connects`) goes. Shared vectors
+/// `docs/ns-live-vectors.json` (`NSLiveMergeTests`; Android `NSLiveMerge`, `NSLiveMergeTest`).
+enum NSLiveMerge {
+    struct Dep: Equatable {
+        var num: String
+        var planned: Date?
+        var actual: Date?
+    }
+
+    struct Leg: Equatable {
+        var tripId: String
+        var num: String
+        var train: Bool
+        var departure: Date
+        var scheduledDeparture: Date
+        var arrival: Date
+        var scheduledArrival: Date
+        var live: Bool
+        var toStop: String
+        var walkBefore: Int
+    }
+
+    struct Way: Equatable {
+        var start: Date
+        var end: Date
+        var legs: [Leg]
+    }
+
+    /// Each way as it is now (the same order), or nil where it goes.
+    static func apply(_ ways: [Way], board: [Dep], now: Date) -> [Way?] {
+        var ups: [NearbyLive.Update] = []
+        for w in ways {
+            guard let f = w.legs.first, f.train, !f.num.isEmpty,
+                  let d = board.first(where: { $0.num == f.num }), let p = d.planned, let a = d.actual else { continue }
+            ups.append(NearbyLive.Update(tripId: f.tripId, departureDelay: a.timeIntervalSince(p), live: true, asOf: now))
+        }
+        guard !ups.isEmpty else { return ways }
+        let byTrip: [String: NearbyLive.Update] = NearbyLive.merge([:], ups)
+        return ways.map { w -> Way? in
+            guard let f = w.legs.first, byTrip[f.tripId] != nil else { return w }
+            let legs: [NearbyLive.Leg] = w.legs.map { l in
+                NearbyLive.Leg(tripId: l.tripId, departure: l.departure, scheduledDeparture: l.scheduledDeparture, arrival: l.arrival,
+                               scheduledArrival: l.scheduledArrival, live: l.live, toStop: l.toStop)
+            }
+            let r = NearbyLive.trip(start: w.start, end: w.end, legs: legs, updates: byTrip, answered: nil)
+            var out: [Leg] = []
+            for (o, n) in zip(w.legs, r.legs) {
+                var l = o
+                l.departure = n.departure
+                l.arrival = n.arrival
+                l.live = n.live
+                out.append(l)
+            }
+            let ok: Bool = LiveKeep.connects(arrivals: out.map(\.arrival), departures: out.map(\.departure), walks: out.map(\.walkBefore))
+            return ok ? Way(start: r.start, end: r.end, legs: out) : nil
+        }
+    }
+}

@@ -44,7 +44,9 @@ object Locator {
             for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 try { if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, ms, metres, l, Looper.getMainLooper()) } catch (_: Exception) {}
             }
+            // (iOS 0.20.7) the battery and data log: the home screen's GPS
+            nl.haltewekker.logs.BatteryLogStore.gps("home", nl.haltewekker.logs.GPSMode.BEST, nl.haltewekker.logs.GPSReason.HOME)
         }
-        awaitClose { lm.removeUpdates(l) }
+        awaitClose { lm.removeUpdates(l); nl.haltewekker.logs.BatteryLogStore.gps("home", null, null) }
     }
 }

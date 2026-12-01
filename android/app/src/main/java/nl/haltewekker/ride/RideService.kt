@@ -280,6 +280,8 @@ class RideService : Service() {
     }
 
     private fun begin() {
+        // (iOS 0.20.7) the battery and data log: what this ride costs
+        RideStore.state.value?.let { nl.haltewekker.logs.BatteryLogStore.rideStart(it.startedAt, it.trip.rides.size) }
         if (intervalMs == 0L) requestLocation(RideGPS.intervalMs(false))
         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
         nl.haltewekker.travel.HabitStore.load(this)
@@ -300,6 +302,9 @@ class RideService : Service() {
         // (0.10.9, iOS 0.42.12 `RideAccuracy`) the rough tier: the network provider every 20 s (300 m), and the fixes
         // others ask for; the GPS chip only when there's no network provider (then once a minute)
         val reduced = ms == RideAccuracy.REDUCED_MS
+        val rs = RideStore.state.value
+        nl.haltewekker.logs.BatteryLogStore.gps("trip", if (reduced) nl.haltewekker.logs.GPSMode.HUNDRED else nl.haltewekker.logs.GPSMode.BEST,
+            if (rs == null) nl.haltewekker.logs.GPSReason.FASTEST else if (rs.changeLowGPS) nl.haltewekker.logs.GPSReason.CHANGE else nl.haltewekker.logs.GPSReason.RIDE)
         val minMetres = if (reduced) RideAccuracy.REDUCED_FILTER.toFloat() else if (ms > 5000) 75f else 0f
         try {
             val network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
@@ -441,6 +446,7 @@ class RideService : Service() {
             val leg = s.leg
             val now = Iso.now()
             if (leg != null && !s.finished) {
+                homeRecheck(s)
                 if (s.vehicleTripId == null && s.phase == Phase.SLEEPING) {
                     // (A6, iOS 0.33) walking (the step detector) under 43 km/h isn't a vehicle, whatever the fixes say
                     val moving = nl.haltewekker.motion.MotionRules.movingLikeVehicle(OnBoardRules.movingByTrack(fixes.toList(), now),
@@ -451,6 +457,7 @@ class RideService : Service() {
                         val dep = nl.haltewekker.match.DepartMatch.usable(departure, now)
                         val lines = nl.haltewekker.travel.HabitStore.book.value.lines
                         var f = withContext(Dispatchers.Default) { look.look(mine, leg, now, real, dep, lines) }
+                        nl.haltewekker.logs.BatteryLogStore.check()
                         noteGPSRuns(look.lastJudged)
                         // (A7, iOS 0.39.1) never the planned one by its timetable alone long before (or long after) it leaves
                         if (f != null && !f.live && f.tripId == leg.tripId && !TimetableStart.allowed(now, leg.departure)) {
@@ -699,6 +706,8 @@ class RideService : Service() {
         nl.haltewekker.motion.StepMotion.stop()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
         intervalMs = 0
+        nl.haltewekker.logs.BatteryLogStore.gps("trip", null, null)
+        nl.haltewekker.logs.BatteryLogStore.rideEnd()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -740,6 +749,7 @@ class RideService : Service() {
         notifyLater?.cancel(); notifyLater = null
         lastNotify = now; lastPhase = s?.phase; shownSay = say; shownKey = key; shownLook = look
         Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s))
+        nl.haltewekker.logs.BatteryLogStore.update()
     }
 
     // MARK: (A6) what a leg leaves behind: the kept ride, the check-out reminder, the habits, money back
@@ -1445,6 +1455,49 @@ class RideService : Service() {
         backupScheduledFor = null; scheduleBackup()
     }
 
+    // MARK: (iOS 0.42.13 `HomeAlight`, 0.43.2) a way home already on: off at your own home stop
+
+    private var homeLooked: String? = null
+
+    /**
+     * Once per trip (and again after its last ride changed): a way home started anywhere (Fastest trip, by itself, a
+     * switch) gets the home screen's look, off at your own home stop when its last ride calls there. Only while that
+     * stop is still at least 2 minutes off, never while it rings on the last leg; on the last leg the wake-up goes by
+     * the new stop (as "stay on").
+     */
+    private fun homeRecheck(s: RideState) {
+        val last = s.trip.rides.lastOrNull() ?: return
+        val key = "${s.startedAt}|${last.tripId}|${s.trip.rides.size}"
+        if (homeLooked == key) return
+        homeLooked = key
+        val prof = app.store.profile.value
+        val home = prof.home ?: return
+        if (s.destination != "Home" && s.destination != home.name) return
+        if (prof.homeStops.isEmpty() || last.tripId.isEmpty() || last.fromId == "onboard") return
+        scope.launch {
+            val stops = try { nl.haltewekker.data.Transit.trip(last.tripId)?.stops } catch (_: Exception) { null } ?: return@launch
+            val own = prof.homeStops.map { nl.haltewekker.data.HomeAlight.Own(it.id, GeoPoint(it.lat, it.lon)) }
+            val speed = nl.haltewekker.travel.HabitStore.pedestrianSpeed() ?: nl.haltewekker.data.WalkFirst.PLANNER_SPEED
+            val cur = RideStore.state.value ?: return@launch
+            if (cur.startedAt != s.startedAt || cur.trip.rides.lastOrNull()?.tripId != last.tripId || cur.finished) return@launch
+            val t = nl.haltewekker.data.HomeAlight.apply(cur.trip, stops, own, home.point, speed) ?: return@launch
+            val lastLeg = cur.index == cur.trip.rides.size - 1
+            if (!nl.haltewekker.data.HomeAlight.runningKeep(t.last.arrival, Iso.now(), lastLeg, cur.phase == Phase.ALARM)) return@launch
+            FieldLog.ride("home · off at ${t.last.toStop} ${Notifications.time(t.last.arrival)} (your stop) instead of ${last.toStop} ${Notifications.time(last.arrival)} · on the way")
+            if (lastLeg) {
+                RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end),
+                    eta = null, distance = null, better = null, doorSide = null, doorKey = null,
+                    phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
+                etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+                legClosest = null; awayLooked = false; wakeBeforeAt = null
+            } else {
+                RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end)) }
+            }
+            homeLooked = "${s.startedAt}|${t.last.tripId}|${cur.trip.rides.size}"
+            notifyRide(force = true)
+        }
+    }
+
     // MARK: (0.10.7, iOS 0.42.9 `BetterStop`) the best place to get off
 
     private var betterAt = 0.0
@@ -1763,24 +1816,41 @@ class RideService : Service() {
         val kind = VehicleSpeed.kind(moving.speed, stretch.second)
         val trainLike = moving.speed >= VehicleSpeed.RAIL_SPEED || stretch.second >= VehicleSpeed.RAIL_SPEED
         // nothing moves with you while you stand: no request then (the call is "standing" whatever is around)
-        val seen = if (moving.seconds > 0 || moving.speed >= 2)
+        var seen = if (moving.seconds > 0 || moving.speed >= 2)
             withContext(Dispatchers.Default) {
                 waitLook.look(mine, planned, WaitWatch.targets(r), now, app.store.settings.value.realPositions, WaitStart.RULES.close,
                     goal = r.dest, kind = kind, trainLike = trainLike, fast = fast)
             }
         else WaitLook.Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         if (!watch.watching || RideStore.state.value != null) return 0.0
+        // (0.10.23, iOS 0.43.2) nothing fits while you move like a bus: the planned bus by its route alone (`BoardStart.onRoute`:
+        // a late one without GPS of its own, its times far off, isn't listed near you)
+        var route: BoardStart.Route? = null
+        if (seen.cands.isEmpty() && fast && planned != null && !planned.isTrain && VehicleSpeed.fits(kind, false) &&
+            (seen.plannedGpsAge ?: Double.MAX_VALUE) > WaitStart.GPS_FRESH) {
+            route = withContext(Dispatchers.Default) { waitLook.route(planned, mine, now) }
+            if (!watch.watching || RideStore.state.value != null) return 0.0
+            if (route?.fits == true) {
+                val c = WaitStart.Candidate(id = planned.tripId, label = FieldFormat.vehicle(planned.line, planned.tripId, false), line = planned.line,
+                    cost = WaitStart.RULES.oneLook + WaitStart.RULES.close, reaches = true, planned = true, plannedLine = true, toward = true, byRoute = true)
+                seen = seen.copy(cands = listOf(c), lines = seen.lines + (planned.tripId to planned.line), trains = seen.trains + (planned.tripId to false))
+            }
+        }
         var out = WaitStart.step(watch.wait, moving, hint, seen.cands, WaitStart.RULES)
         // (0.10.20, iOS 0.42.25) nothing to choose from while you move: why, per source
         val why = waitLook.why
         if (seen.cands.isEmpty() && fast && why != null) out = out.copy(line = out.line.replace("no candidates", why))
+        // (0.10.23) and why the planned bus isn't one by its route
+        route?.takeIf { seen.cands.isEmpty() && fast && !it.fits }?.let { out = out.copy(line = out.line + " · its route: " + it.why) }
         watch = watch.copy(wait = out.state)
         val busy = moving.seconds > 0 || seen.cands.isNotEmpty()
         val key: String? = when (val call = out.call) {
             is WaitStart.Call.Start -> {
                 logLook(out.line, "start", true, now)
                 val label = FieldFormat.vehicle(seen.lines[call.id] ?: "", call.id, seen.trains[call.id] ?: false)
-                startOn(call.id, seen, r, mine, VehicleSpeed.how(moving, kind))?.let { FieldLog.match("wait · $label · not started: $it") }
+                val byRoute = seen.cands.firstOrNull { it.id == call.id }?.byRoute == true
+                val how = if (byRoute) BoardStart.how(moving, route?.along ?: 0.0) else VehicleSpeed.how(moving, kind)
+                startOn(call.id, seen, r, mine, how)?.let { FieldLog.match("wait · $label · not started: $it") }
                 "${call.id}|${out.progress}"
             }
             is WaitStart.Call.WrongBus -> {
@@ -1813,7 +1883,19 @@ class RideService : Service() {
         }
         if (!watch.watching || RideStore.state.value != null) return "stopped watching"
         val boarded = boardedFrom(way, id, line, train, mine)
-        if (WaitWatch.atItsStop(boarded.first.to?.let { Geo.metres(here.p, it) }, here.accuracy)) return "its stop is where you are"
+        // (0.10.23, iOS 0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`): the leg is at its
+        // stop at once and the change takes over
+        val stopM = boarded.first.to?.let { Geo.metres(here.p, it) }
+        if (WaitWatch.atItsStop(stopM, here.accuracy)) {
+            val legs = boarded.rides.size
+            val movingNow = BoardStart.movingNow(mine, Iso.now())
+            val what = FieldFormat.vehicle(line, id, train)
+            if (BoardStart.refuses(stopM, here.accuracy, legs, movingNow)) {
+                FieldLog.ride("refused · Go board onto $what: its stop ${FieldFormat.metres(stopM)} from you · leg 1/$legs${if (movingNow) ", moving" else ""}")
+                return "its stop is where you are"
+            }
+            FieldLog.ride("near its stop · Go board onto $what: its stop ${FieldFormat.metres(stopM)} from you, moving, leg 1/$legs: started, the change takes over")
+        }
         if (!watch.watching || RideStore.state.value != null) return "stopped watching"
         // the others that fit about as well: the ride keeps them in the running until there's real distance between them
         val best = seen.ranked.firstOrNull { it.id == id }?.cost
@@ -1938,6 +2020,8 @@ class RideService : Service() {
         if (watch.watching) { FieldLog.ride(WaitStart.offLine("the service ended")); WaitStore.ended() }
         scope.cancel()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
+        nl.haltewekker.logs.BatteryLogStore.gps("trip", null, null)
+        nl.haltewekker.logs.BatteryLogStore.flush()
         if (RideStore.state.value == null && nl.haltewekker.school.WakeService.ringing.value == null) AlarmPlayer.shutdown(this)
         super.onDestroy()
     }

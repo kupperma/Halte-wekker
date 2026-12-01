@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SCREEN = "screen"
         const val SCREEN_DAY = "day"
         const val SCREEN_FRIENDS = "friends"
-        /** (0.10.23) What to wear: the widgets' tap. */
+        /** (0.10.24) What to wear: the widgets' tap. */
         const val SCREEN_WEAR = "wear"
         const val EXTRA_STOP_WAKE = "stopWake"
         /** A screen asked for from outside (the alarm's Open, a notification). */
@@ -86,12 +86,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         nl.haltewekker.friends.FriendChats.foreground = true
+        nl.haltewekker.logs.BatteryLogStore.scene(true, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.LogShareStore.tick()          // (A4) shared ride logs: at most once an hour
     }
 
     override fun onStop() {
         super.onStop()
         nl.haltewekker.friends.FriendChats.foreground = false
+        nl.haltewekker.logs.BatteryLogStore.scene(false, nl.haltewekker.ride.RideStore.state.value != null)
+        nl.haltewekker.logs.BatteryLogStore.flush()
     }
 
     override fun onResume() {

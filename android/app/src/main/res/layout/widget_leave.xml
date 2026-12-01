@@ -55,7 +55,7 @@
         android:maxLines="1"
         android:textColor="@color/widget_secondary"
         android:textSize="12sp" />
-    <!-- (0.10.23, design Wear2Widgets) what to wear for this ride; tap: What to wear -->
+    <!-- (0.10.24, design Wear2Widgets) what to wear for this ride; tap: What to wear -->
     <TextView
         android:id="@+id/leave_wear"
         android:layout_width="match_parent"

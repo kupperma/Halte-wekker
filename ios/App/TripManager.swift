@@ -560,6 +560,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if let v { beginChoosing([v] + couldBe) }
         startActivity()
         saveRidesAhead()                                  // (0.39) the trip's rides on the phone, for stretches without signal
+        recheckHome()                                     // (0.43.2) a way home: off at your own home stop
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
@@ -679,12 +680,23 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// A ride started without you (by itself, by Fastest trip, or planned again from a vehicle) whose first stop is
     /// where you are already would ring and say "You're at …" at once: refused (`RideGuards.startsAtItsStop`), with a
     /// line in the field log. (Started by hand it still goes.)
-    func refusesAtItsStop(_ r: RoutePlan, at i: Int = 0, direction dir: Direction? = nil, what: String, vehicle v: Vehicle) -> Bool {
-        guard let f = lastFix, let l = r.legs(dir ?? direction)[safe: i] else { return false }
+    /// `onTheWay` (0.43.2, Go board): moving now on a leg with more after it, it isn't refused (`BoardStart.refuses`):
+    /// the leg is at its stop at once and the change takes over.
+    func refusesAtItsStop(_ r: RoutePlan, at i: Int = 0, direction dir: Direction? = nil, what: String, vehicle v: Vehicle,
+                          onTheWay: Bool = false) -> Bool {
+        let legs: [Leg] = r.legs(dir ?? direction)
+        guard let f = lastFix, let l = legs[safe: i] else { return false }
         let d = f.distance(from: CLLocation(latitude: l.to.coordinate.latitude, longitude: l.to.coordinate.longitude))
         guard RideGuards.startsAtItsStop(targetMetres: d, accuracy: f.horizontalAccuracy) else { return false }
-        rideLog(FieldFormat.rideRefused(what, vehicle: Self.logLabel(v), stopMetres: d, accuracy: f.horizontalAccuracy),
-                once: "refused|\(what)|\(v.tripId)", every: 60)
+        let left: Int = legs.count - i
+        let moving: Bool = BoardStart.movingNow(recentFixes, now: Date())
+        if onTheWay, !BoardStart.refuses(stopMetres: d, accuracy: f.horizontalAccuracy, legsLeft: left, movingNow: moving) {
+            rideLog("near its stop · \(what) \(Self.logLabel(v)): its stop \(FieldFormat.metres(d)) from you, moving, leg \(i + 1)/\(legs.count): "
+                    + "started, the change takes over", once: "near|\(what)|\(v.tripId)", every: 60)
+            return false
+        }
+        rideLog(FieldFormat.rideRefused(what, vehicle: Self.logLabel(v), stopMetres: d, accuracy: f.horizontalAccuracy)
+                + " · leg \(i + 1)/\(legs.count)\(moving ? ", moving" : "")", once: "refused|\(what)|\(v.tripId)", every: 60)
         return true
     }
 
@@ -2400,14 +2412,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.42.9) The trip now stays on the vehicle you're on to `to` (this leg's new end), the rest as in `nr`: the
     /// wake-up for the new stop, no ring for the change it skips (one ringing for it goes), the lock screen and the
     /// change guide after it.
-    private func applyStayRoute(_ nr: RoutePlan, to: Place) {
+    private func applyStayRoute(_ nr: RoutePlan, to: Place, stay: Bool = true) {
         route = nr
         legs = nr.legs(direction)
         distance = nil; arrival = nil; next = nil; legArrival = nil; legTo = nil
         maxDistance = legSpan
         // the wake-up goes by the new stop: not by the old one's live arrival or road
         wakeLive = nil; wakeRoute = []; legClosest = nil; awayLooked = false
-        stayOnTo = to.short
+        if stay { stayOnTo = to.short }
         betterOffer = nil
         if phase == .awake { phase = .sleeping; forceArrival = false; quietLeg = false }
         if case .alarm = phase {
@@ -2421,6 +2433,65 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         updateChangeGuide()
         pushActivity(force: true)
         Task { await loadUpcoming(force: true) }
+    }
+
+    // MARK: (0.43.2) a way home already on: off at your own home stop
+
+    private var homeLooked: String?
+
+    /// Once per trip (and again after a switch changed its last ride): a way home started anywhere (by itself, from a
+    /// plan, a resumed one) gets Fastest trip's look (`Transit.homeAlight`): off at your own home stop when its last ride
+    /// calls there. Only while that stop is still at least 2 minutes off and never while it rings on the last leg
+    /// (`HomeAlight.runningKeep`); on the last leg the wake-up goes by the new stop, as staying on does.
+    private func recheckHome() {
+        guard !demo, direction == .home, let r = route, let custom = r.custom, let planned = r.planned,
+              custom.count == planned.count, let lastLeg = custom.last, let lastRide = planned.last, !lastRide.tripId.isEmpty else { return }
+        let key: String = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(lastRide.tripId)|\(custom.count)"
+        guard homeLooked != key else { return }
+        homeLooked = key
+        let own: [HomeAlight.Own] = StopsStore.shared.boardStops.map { b in
+            HomeAlight.Own(id: b.id, point: b.lat.flatMap { a in b.lon.map { GeoPoint(lat: a, lon: $0) } })
+        }
+        guard !own.isEmpty else { return }
+        let place = GeoPoint(lat: Place.home.coordinate.latitude, lon: Place.home.coordinate.longitude)
+        let speed: Double = HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed
+        let start: Date? = tripStart
+        Task { [weak self] in
+            guard let stops = await Transit.boardStops(lastRide.tripId, maxAge: RideTick.tripCache) else { return }
+            guard let me = self, me.tripStart == start, me.route?.planned?.last?.tripId == lastRide.tripId else { return }
+            let calls: [HomeAlight.Call] = stops.map { HomeAlight.Call(id: $0.id, name: $0.name, point: $0.point, arrival: $0.arrival ?? $0.departure) }
+            guard let fi = HomeAlight.index(of: lastLeg.from.ids.first ?? "", point: GeoPoint(lastLeg.from.coordinate), in: calls),
+                  let ti = HomeAlight.index(of: "", point: GeoPoint(lastLeg.to.coordinate), in: calls, after: fi),
+                  let pi = HomeAlight.pick(calls: calls, from: fi, plannerTo: ti, own: own, place: place, speed: speed),
+                  let at = calls[pi].arrival else { return }
+            me.applyHomeStop(calls[pi], at: at, was: lastLeg.to.name, wasAt: lastRide.arrival, speed: speed, place: place)
+        }
+    }
+
+    private func applyHomeStop(_ c: HomeAlight.Call, at: Date, was: String, wasAt: Date?, speed: Double, place: GeoPoint) {
+        guard let r = route, var custom = r.custom, var planned = r.planned, let lastLeg = custom.last, let lastRide = planned.last else { return }
+        let onLast: Bool = index == custom.count - 1
+        let ringing: Bool = { if case .alarm = phase { return true }; return false }()
+        guard HomeAlight.runningKeep(arrival: at, now: Date(), onLastLeg: onLast, ringing: ringing) else { return }
+        let name: String = HomeAlight.fullName(c.name)
+        let to = Place(key: "s:\(c.name)|\(c.point.lat),\(c.point.lon)", name: c.name, short: name, ids: ["\(c.point.lat),\(c.point.lon)"],
+                       coordinate: .init(latitude: c.point.lat, longitude: c.point.lon), spoken: name)
+        custom[custom.count - 1] = Leg(mode: lastLeg.mode, from: lastLeg.from, to: to)
+        var ride: PlannedRide = lastRide
+        ride.arrival = at
+        planned[planned.count - 1] = ride
+        let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: custom, planned: planned, plannedEnd: r.plannedEnd)
+        let walk: Int = HomeAlight.walkMinutes(c.point, place, speed: speed)
+        let wasTime: String = wasAt.map { " " + Fmt.hhmm($0) } ?? ""
+        rideLog("home · off at \(c.name) \(Fmt.hhmm(at)) (your stop, \(walk) min walk) instead of \(was)\(wasTime) · on the way")
+        homeLooked = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(ride.tripId)|\(custom.count)"
+        if onLast {
+            applyStayRoute(nr, to: to, stay: false)
+        } else {
+            route = nr
+            legs = nr.legs(direction)
+            pushActivity(force: true)
+        }
     }
 
     // MARK: (0.42.9) the best place to get off
@@ -3494,6 +3565,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         toast = "Switched to the \(Fmt.hhmm(t.first.departure))\(plat)"
         updateChangeGuide()
         saveRidesAhead()
+        recheckHome()
         refreshEta(force: true)
         Task { await loadUpcoming(force: true) }
         pushActivity(force: true)
@@ -4978,6 +5050,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// November (only "You're on the Bus 305 · started by itself" on the lock screen, no Live Activity). iOS lets an app
     /// start one only while it's in front: a ride that starts by itself with the phone locked gets it when you open the
     /// app (`appBecameActive`), and until then its notice stays the lock screen's (`NoticeExpiry`: not the 2 minutes).
+    /// (0.43.2) Not done: a "waiting" Live Activity started while Fastest trip watches in front, to be updated into the
+    /// ride when it starts by itself on a locked phone. iOS would allow that (only `Activity.request` needs the app in
+    /// front; an update from the background is fine), but: the field logs show the watching going on and off every few
+    /// seconds while you look around the app (on, closed, on, closed), so it would flash on the lock screen and spend
+    /// ActivityKit's request budget; the lock screen's layout is a ride's ("Get off at …", "… to go"), so a waiting one
+    /// needs its own layout, which can't be checked on a phone tonight; and a watch that ends without a ride (you're
+    /// there, the trip has gone, 3 hours) must end it on every path. Until then: the notice "You're on the …" stays on
+    /// the lock screen with its full time, and the Live Activity starts when the app is opened (`appBecameActive`).
     private var activityMiss: String?
     private var lastNextStop: String?                     // the Live Activity's next stop at its last push
     private var activityWatch: Task<Void, Never>?

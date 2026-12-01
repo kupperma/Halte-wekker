@@ -6,7 +6,7 @@
     <color name="widget_secondary">#A3ABB3</color>
     <color name="widget_warning">#FF8A5C</color>
     <color name="widget_accent">#4CC792</color>
-    <!-- (0.10.23) What to wear: the cold feels-like, and the soft square under an item -->
+    <!-- (0.10.24) What to wear: the cold feels-like, and the soft square under an item -->
     <color name="widget_cold">#8CCBFF</color>
     <color name="widget_chip">#1AFFFFFF</color>
 </resources>

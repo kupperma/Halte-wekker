@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * (0.10.23, iOS 0.43.2 `WearTrip.swift`) What to wear, the "Answer first" screen (design D1): which ride, one line of
+ * (0.10.24, iOS 0.43.3 `WearTrip.swift`) What to wear, the "Answer first" screen (design D1): which ride, one line of
  * what to wear built from the same item list as its icons, the temperature when you leave, one reason from the real
  * trip (its walks and waits outside), the trip step by step with the outdoor parts marked, the way back in one line and
  * the hours from leaving until home. A layer change only when the feels moves 3° or more and holds for at least an

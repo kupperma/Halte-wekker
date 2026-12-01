@@ -121,7 +121,7 @@ object WearInk {
 }
 
 /**
- * (0.10.23, iOS 0.43.2 `WearScreen`) What to wear, design D1 "Answer first": which ride, what to wear (the sentence is
+ * (0.10.24, iOS 0.43.3 `WearScreen`) What to wear, design D1 "Answer first": which ride, what to wear (the sentence is
  * the icons' own list), how cold, why (one part of the real trip); then the trip step by step with the parts outside
  * marked, the way back in one line and the feels-like from leaving until home. Out | Back on top; after the last ride
  * it is tomorrow's.

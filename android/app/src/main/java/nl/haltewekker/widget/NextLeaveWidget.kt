@@ -127,7 +127,7 @@ object NextLeaveStore {
         p.edit().putString("leave.key", key).putString("leave.opts", json.encodeToString(ser, list)).putFloat("leave.reload", until.toFloat()).apply()
         val pick = LeaveCore.pick(list, now, b, beThere)
         val title = if (out) "To ${school.name}" else "Home"
-        // (0.10.23) what to wear for it: the forecast where you set off and where you're going
+        // (0.10.24) what to wear for it: the forecast where you set off and where you're going
         val wear = pick?.let { o ->
             val a = nl.haltewekker.weather.WearForecast.series(c, from.point).hours
             val d = nl.haltewekker.weather.WearForecast.series(c, to.point).hours
@@ -173,7 +173,7 @@ object NextLeaveStore {
         v.setTextColor(R.id.leave_ride, c.getColor(if (o.cancelled || o.delay >= 3) R.color.widget_warning else R.color.widget_text))
         v.setTextViewText(R.id.leave_arrive, "arrive ${hhmm(o.arrival)}" + (then?.let { " · then ${hhmm(it.departure)}" } ?: ""))
         v.setOnClickPendingIntent(R.id.leave_root, open(c))
-        // (0.10.23, design Wear2Widgets) "Winter coat, scarf, gloves · 1°, feels −3°"; tap: What to wear
+        // (0.10.24, design Wear2Widgets) "Winter coat, scarf, gloves · 1°, feels −3°"; tap: What to wear
         if (wear != null && wear.items.isNotEmpty()) {
             v.setViewVisibility(R.id.leave_wear, View.VISIBLE)
             v.setTextViewText(R.id.leave_wear, "${wear.sentence} · ${nl.haltewekker.weather.WearTrip.deg(wear.start.temp)}, feels ${nl.haltewekker.weather.WearTrip.deg(wear.start.feels)}")

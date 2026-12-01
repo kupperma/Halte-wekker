@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- (0.10.23, design Wear2Widgets small) What to wear: the leave time and the sky, the temperature (big), its feels,
+<!-- (0.10.24, design Wear2Widgets small) What to wear: the leave time and the sky, the temperature (big), its feels,
      and up to four items as icons (the same list as the app's sentence). Each line one line: nothing overlaps. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wear_root"

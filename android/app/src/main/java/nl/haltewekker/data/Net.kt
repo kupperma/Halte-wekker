@@ -26,6 +26,7 @@ object Net {
         .readTimeout(25, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener)
         .build()
 
     suspend fun get(url: String, params: List<Pair<String, String>> = emptyList(), etag: String? = null): NetAnswer =

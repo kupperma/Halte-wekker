@@ -3,6 +3,39 @@
 The rules and numbers for each are in [logs-export.md](logs-export.md) › For Android (parity), with the iOS files and
 their tests.
 
+## Parity (iOS 0.43.2, Android 0.10.23): the known Android gaps closed
+
+Each item is also marked where it was left open below.
+
+- [x] **NS's live board in Fastest trip** (iOS 0.42.8): Android's Fastest trip now moves a train to NS's live time by
+      train number at a station (iRail's in Belgium) and drops a way whose changes it no longer makes. The rules moved
+      into `NSLiveMerge` on both (iOS `Transit.nsLive` calls it), shared vectors `docs/ns-live-vectors.json`.
+- [x] **Battery & data** (iOS 0.20.7, 0.42.12): Android has the battery and data log and its page (Settings ›
+      Battery & data, under the battery settings). Decisions: real bytes come from OkHttp's `EventListener` (bodies as
+      read from the network plus header sizes, "measured"); mobile = the active network is cellular; "behind the
+      screen" is counted only while a ride runs (an Android process kept in memory isn't the app running); the ride
+      notification's updates stand in for Live Activity updates.
+- [x] **Listening now in the live view**: the card (5-bar meter) in Android's in-app live-link view; Friends' page
+      had it already.
+- [x] **Train crowding** for "Often full" on Android: NS's crowd forecast and iRail's occupancy (`TrainCrowd`).
+- [x] **Leave now at your walking speed** on Android (`WalkPlan`, as iOS `WalkPlan.mine`).
+- [x] **Home stop on a ride already running** (both): a way home started anywhere (Fastest trip, by itself, resumed,
+      after a switch) gets the home screen's `HomeAlight` look once per trip and again after its last ride changed:
+      off at your own home stop when its last ride calls there. Used only while that stop is still at least 2 minutes
+      off and never while it rings on the last leg (`HomeAlight.runningKeep`, tested on both); on the last leg the
+      wake-up goes by the new stop as "stay on" does (without its "Stay on to" headline), on an earlier leg only the
+      plan changes. iOS `TripManager.recheckHome` (trips with `direction == .home`), Android `RideService.homeRecheck`
+      (destination "Home" or your home's name). Logged `home · off at … (your stop) instead of … · on the way`.
+- [x] **The battery log's "walking with arrows"** GPS reason on Android (and the home map's GPS).
+
+Not done (and why):
+- A repeated "still the same one?" look on Android: the on-board matcher's own look, changed by another branch the
+  same night.
+- Wake me at a place, a large widget, Near me without a fix, a Live Activity for the leave time, an afternoon Leave now,
+  `BoardAt`'s reboarding, the lock-screen turn line, a home-map `Advance.place`, `Risk` ranking habits, Activity
+  Recognition, the year as a picture, settings search scrolling to the row, lock-screen widgets: each needs a new
+  surface, a platform API Android lacks (no Play Services), or is larger than a safe overnight change.
+
 ## iOS 0.42.19 (widgets: readable lines, two stops, Near me, addresses and places)
 
 Shipped with Android 0.10.15. Pure rules in `WidgetSourceCore` (iOS `ios/Shared/WidgetSourceCore.swift`, Android
@@ -50,7 +83,7 @@ Decisions (the user said to decide):
   latest ride still in time"), and the Leave now buffer. To school before 12:00, home from 12:00. No settings screen.
 - **Leave now:** built on the school alarm's plan (the ride it picked for the next school day), not on GetReady (that
   one is on board, one stop before yours). Time = live departure − your walk (iOS: `WalkPlan.mine`, your own speed once
-  learned; Android: the planner's walk) − buffer (default 1 min, 0–10). Looked at again before it's due: iOS at each
+  learned; Android: the same `WalkPlan` since 0.10.23) − buffer (default 1 min, 0–10). Looked at again before it's due: iOS at each
   plan, at each background wake-up (asked for 12 min before) and when the skip rule may have changed; Android wakes
   itself 4 min before (exact alarm when allowed). Late → later; cancelled → said at once with the next departure of the
   same line (or same way) from that stop, and set again for that one. Skipped by the school alarm's own rule
@@ -60,15 +93,19 @@ Decisions (the user said to decide):
 - **Busy buses:** answers kept per line + stop (name as a key) + weekday + minute; a prediction needs ≥ 2 answers
   within 30 min (the same weekday first, other weekdays at half weight, never weekend for weekday), weighing ≥ 0.6
   (half-life 28 days, gone after 120). Full ≥ 1.4 on a 0/1/2 scale, busy ≥ 0.7. Trains: the NS/iRail crowd forecast
-  (3 = full), iOS only (Android has no NS crowd forecast yet). "Less busy" = the closest ride in time that is not
+  (3 = full), on both (Android since 0.10.23). "Less busy" = the closest ride in time that is not
   full (known before unknown), still to leave, and there by the be-there time (plan by arrival) or within 10 min of
   the full one. The question comes a minute after a bus leg of 3+ min ends, silent.
 
 Left out:
 - [ ] A Live Activity for the leave time (the widget and the notification cover it; starting one ahead of time would
       need push or the app open).
-- [ ] Android: train crowding (no NS crowd forecast on Android), so "Often full" on Android is buses only.
-- [ ] Android: Leave now uses the planner's walk, not a learned walking speed (Android has no `WalkPlan` yet).
+- [x] Android: train crowding. **Android 0.10.23:** `travel/TrainCrowd.kt` (`TrainCrowdTest`): NS's crowd forecast
+      (relay `/ns/trips`, first train's station to the last train's, kept 5 min per half hour) and iRail's occupancy in
+      Belgium, by train number; Fastest trip's "Often full" (`BusyStore.note(…, crowd)`) as iOS. The stops around you
+      pass none, as on iOS.
+- [x] Android: Leave now at your learned walking speed. **Android 0.10.23:** `LeaveNow.arm` takes the walk from
+      `WalkWords.leave` (`WalkPlan`: your speed once 5 walks are learned, 2 min spare), as iOS `WalkPlan.mine`.
 - [ ] An afternoon "Leave now" for the way home (no saved end-of-day schedule to go by; the widget covers it).
 
 ## iOS 0.42.17 (Belgium)
@@ -212,8 +249,16 @@ judged on every look. Rules and numbers in
 - [x] **Candidate prefilter** (`CandidatePrefilter`). **Android 0.10.9:** `OnBoardLook.look`.
 - [x] **Smaller plans** (`detailedLegs=false`). **Android 0.10.9:** `Transit.plan(detailed = false)` for the ride's
       own plans (the home map still draws the shapes it gets).
-- [ ] Android: a Battery & data screen with the ride cost (iOS `BatteryLog`): Android has no battery log yet.
-- [ ] Android: a repeated "still the same one?" look, so the rough tier can expire and look again as on iOS.
+- [x] Android: a Battery & data screen with the ride cost. **Android 0.10.23:** `logs/BatteryLog.kt` (iOS's
+      `BatteryLog` + `BatteryReport`, `BatteryLogTest` with iOS's cases), `logs/BatteryLogStore.kt` (every request of
+      the app's HTTP clients through an OkHttp `EventListener`: bytes read and written with headers, mobile by the
+      active network; GPS of the ride, a change wait, Fastest trip's watch, the home map and walking with arrows; the
+      ride notification's updates in place of Live Activity updates; matcher checks; CPU via `Process.getElapsedCpuTime`;
+      time behind the screen only while a ride runs; the battery from the sticky battery broadcast), shown on
+      Settings › Battery & data (`ui/screens/BatteryUi.kt`) with "Copy as text" and the ride's `cost ·` field-log line.
+- [ ] Android: a repeated "still the same one?" look, so the rough tier can expire and look again as on iOS. Not in
+      Android 0.10.23: it is the on-board matcher's own look (`ride/`, `match/`), changed by another branch the
+      same night; left for that work.
 ## iOS 0.42.11 (which side you get out)
 
 The request "I would like the app to also show which side you get out of the train". The relay's new
@@ -312,7 +357,10 @@ and `ios/App/PlanFix.swift` (`LiveKeep`, `WalkFirst`; tests `NearbyLiveTests`, `
       `/ns/departures`) moves a train of the answer to its live time by train number, and a way whose changes it no
       longer makes (room ≥ the walk, ≥ 1 min) goes. Fastest trip's next ones: the five there soonest, shown by live
       departure. **Android 0.10.5:** `data/PlanFix.kt` `LiveKeep` (`PlanFixTest`), `TransitParse.keepUseful` by live
-      departure, `Transit.tripsFrom` and the plan screens from 15 minutes back. NS's board merge: not on Android yet.
+      departure, `Transit.tripsFrom` and the plan screens from 15 minutes back. **Android 0.10.23:** NS's board merge
+      in Fastest trip (`Transit.nsLive`: the station within 350 m, its board 45 s, iRail's in Belgium), the rules in
+      `NSLiveMerge` (iOS `PlanFix.swift`, Android `data/PlanFix.kt`), shared vectors `docs/ns-live-vectors.json`
+      (`NSLiveMergeTests`, `NSLiveMergeTest`).
 - [x] **Walks by their distance, no silly hop first.** The first walk is timed by its distance (the planner's foot
       route `distance`, or the straight line × 1.3 when that route is over twice the straight line) at the speed it
       was planned with (yours after 5 walks, else 1.2 m/s), never longer than the planner's minutes; a first ride of 6
@@ -336,7 +384,9 @@ vectors `docs/music-vectors.json` are checked by the relay, iOS and Android alik
       `FriendTravelShare.build`/`tick`, `LiveLinkStore.state`, `LiveRules.key`.
 - [x] **A friend's page**: the "LISTENING NOW" strip, "💬 Message" and "🎧 Listen too". **Android 0.10.4:**
       `FriendListeningStrip` on `FriendMapPage`. (Android's own live-link view doesn't show the card yet; the page does.)
-- [ ] Android: the card in the app's own live-link view (`LiveViewScreen`), drawn in its dark colours.
+- [x] Android: the card in the app's own live-link view (`LiveViewScreen`), drawn in its dark colours. **Android
+      0.10.23:** `ListeningCard` (with the 5-bar `MusicMeter`) under the headline while the song is fresh, in the
+      dark tokens.
 
 ## iOS 0.42.6
 
@@ -699,7 +749,8 @@ platform. Rules in `ios/App/WalkGuide.swift` (tests `WalkGuideTests`); the map, 
       ("→ 40 m · Hoogstraat", the stop's platform for the last one) after a "you'll miss it" line; a new optional
       `walkTurn` in the state (an older state still decodes). Sent per turn (at the new step and at the 30 m buzz), not
       per metre. Android: the same line in the ongoing trip notification.
-- [ ] The battery log has a new GPS reason "walking with arrows". **Android 0.10.0:** no battery log on Android; the field log says `walk · with arrows to … · gps on (walking with arrows)` and `walk · closed · gps off`. The lock-screen turn line (above) is not built yet.
+- [x] The battery log has a new GPS reason "walking with arrows". **Android 0.10.23:** counted by the battery log
+      (`GPSReason.WALK`, channel `walk`). Before, **Android 0.10.0:** no battery log on Android; the field log says `walk · with arrows to … · gps on (walking with arrows)` and `walk · closed · gps off`. The lock-screen turn line (above) is not built yet.
 
 ## iOS 0.40.3
 

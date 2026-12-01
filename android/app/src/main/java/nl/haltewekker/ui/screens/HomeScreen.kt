@@ -230,7 +230,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         WalkLine(first, now)
                         FocusLine(focus, first)
                         TripRow(first, now) { onPlan(dir) }
-                        // (0.10.23, design Wear2Entry) what to wear for this same ride; the row opens What to wear
+                        // (0.10.24, design Wear2Entry) what to wear for this same ride; the row opens What to wear
                         WearEntryRow(first, dir == Direction.HOME, target.name, onWear)
                         // (A8, iOS 0.40) "Buses from <stop> ▾": the next departures from where you get on
                         FromStopFold(first, next.drop(1), target.planId) { t -> model.putFirst(t) }

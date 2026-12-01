@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// (0.43.2) What to wear, design D1 "Answer first": read top to bottom once with a coat half on. Which ride, what to
+/// (0.43.3) What to wear, design D1 "Answer first": read top to bottom once with a coat half on. Which ride, what to
 /// wear (the sentence is the icons' own list), how cold, why (one part of the real trip); then the trip step by step
 /// with the parts outside marked, the way back in one line and the feels-like from leaving until home. Out | Back on
 /// top; after the last ride it is tomorrow's.

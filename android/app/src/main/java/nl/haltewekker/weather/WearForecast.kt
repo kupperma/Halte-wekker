@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * (0.10.23, iOS 0.43.2 `WearForecast.swift` / `Weather`) Open-Meteo's hours at a place for What to wear: two decimals
+ * (0.10.24, iOS 0.43.3 `WearForecast.swift` / `Weather`) Open-Meteo's hours at a place for What to wear: two decimals
  * (about a kilometre), one small request per place, kept half an hour in memory and the last answer kept on the phone
  * (for no internet, up to 12 hours). Used by the screen and both widgets.
  */

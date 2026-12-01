@@ -1,0 +1,36 @@
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:00:00 ride wait · watching on · its look at what you get on runs (in front)
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:00:05 match vehicle shown · 305·0001 · no gps: ovapi positions not in · by times
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:00:06 match wait · moving 0 m/s 0 s · no candidates · held by standing
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:06 match wait · moving 9 m/s 4 s · no candidates · held by not at bus speed for 30 s yet
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:08 ride gps · bus or train speed suspected: the best GPS
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:18 match board · n=30 · 4·1000 gps 2000 m from its times | planned ·0001 not in answer → none
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:18 match wait · moving 12 m/s 16 s · no candidates · held by not at bus speed for 30 s yet
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:32 match wait · moving 13 m/s 30 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:38 match wait · moving 14 m/s 36 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:44 match wait · moving 13 m/s 42 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:01:50 match wait · moving 13 m/s 48 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:02:40 match wait · moving 11 m/s 90 s · candidates bus 305·0002 times fits · held by seen 1 of 2 looks
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:02:46 match wait · moving 11 m/s 96 s · candidates bus 305·0002 times fits · start bus 305·0002
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:02:46 ride start · by speed · 40 km/h for 96 s · bus 305·0002 · its stop 18000 m from you · leg 1/1
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:02:46 ride wait · watching off · the trip started
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 08:30:00 ride end · 10 min after the last stop
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:00:00 ride wait · watching on · its look at what you get on runs (in front)
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:00:06 match wait · moving 0 m/s 0 s · no candidates · held by standing
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:10 match depart · stood 60 s, left 09:01:00 · 1·0003 left then (gps 20 s)
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:10 match wait · moving 8 m/s 8 s · candidates bus 1·0003 gps 30 s fits · held by not at bus speed for 30 s yet
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:30 match board · n=20 · 1·0003 (planned) gps 5 s | 9·0009 gps off its path 300 m → best 1·0003
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:30 match wait · moving 10 m/s 30 s · candidates bus 1·0003 gps 50 s fits · start bus 1·0003
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:30 match wait · bus 1·0003 · not started: its stop is where you are
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:01:30 ride refused · Go board onto bus 1·0003: its stop 470 m from you (±10) · leg 1/2, moving
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:02:30 match wait · moving 9 m/s 60 s · candidates bus 1·0003 gps 60 s fits · start bus 1·0003
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:02:30 match wait · bus 1·0003 · not started: no way on from it
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:03:00 ride start · Go board · bus 1·0003 · its stop 800 m from you · leg 1/2
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:03:00 ride wait · watching off · the trip started
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 09:20:00 ride end · by hand
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:00:00 ride wait · watching on · its look at what you get on runs (in front)
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:01:00 match wait · moving 20 m/s 40 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:02:00 match wait · moving 22 m/s 100 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:03:00 match wait · moving 25 m/s 118 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:04:00 match wait · moving 24 m/s 116 s · no candidates · held by no bus or train fits your gps
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:04:10 ride start · Go hand · no vehicle yet · its stop 40000 m from you · leg 1/1
+2026-11-02T07:40:00Z 00000000 0.43.2 (170) 2026-11-02 10:04:10 ride wait · watching off · the trip started

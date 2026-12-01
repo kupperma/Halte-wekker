@@ -223,6 +223,7 @@ private fun TopicPage(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Unit,
                     Toggle("Save battery on long rides", "Far from your stop on a known bus or train, and waiting at a change: rough location instead of GPS. The best GPS is back well before your stop and before the next one leaves.", s.roughGPSOnLongRides) { v -> set { it.copy(roughGPSOnLongRides = v) } }
                 }
                 PermissionsCard(showExtras = true)
+                BatteryDataCards()
             }
             SettingsTopic.SHARE -> nl.haltewekker.ui.friends.LogShareCard()
             SettingsTopic.ADVANCED -> {

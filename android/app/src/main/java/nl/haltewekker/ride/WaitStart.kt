@@ -136,6 +136,8 @@ object WaitStart {
         val plannedLine: Boolean = false,
         /** (0.10.17) heads your way (`VehicleSpeed.heading`; null: not known). */
         val toward: Boolean? = null,
+        /** (0.10.23, iOS 0.43.2) the planned ride by its route alone (`BoardStart.onRoute`). */
+        val byRoute: Boolean = false,
     ) {
         val byGPS: Boolean get() = gpsAge?.let { it <= GPS_FRESH } ?: false
     }
@@ -157,6 +159,7 @@ object WaitStart {
 
     /** Looks needed before it starts on `c`. */
     fun needed(c: Candidate, rules: Rules): Int {
+        if (c.byRoute) return BoardStart.ROUTE_LOOKS
         val ours = c.planned || c.plannedLine
         if (c.byGPS) return if (ours && c.cost < rules.oneLook) 1 else 2
         if (c.planned && c.cost < rules.oneLook) return 1
@@ -220,7 +223,7 @@ object WaitStart {
     private fun round(x: Double): Int = if (x >= 0) Math.floor(x + 0.5).toInt() else -Math.floor(-x + 0.5).toInt()
 
     private fun describe(c: Candidate): String {
-        val how = c.gpsAge?.takeIf { c.byGPS }?.let { "gps ${round(max(0.0, it))} s" } ?: "times"
+        val how = c.gpsAge?.takeIf { c.byGPS }?.let { "gps ${round(max(0.0, it))} s" } ?: if (c.byRoute) "route" else "times"
         val goes = when (c.reaches) { true -> "fits"; false -> if (c.toward == true) "your way" else "elsewhere"; null -> "stops ?" }
         return "${c.label} $how $goes"
     }

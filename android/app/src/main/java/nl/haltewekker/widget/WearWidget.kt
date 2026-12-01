@@ -28,7 +28,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * (0.10.23, iOS 0.43.2 `WearWidget.swift`, design Wear2Widgets small) "What to wear" on the home screen: the leave
+ * (0.10.24, iOS 0.43.3 `WearWidget.swift`, design Wear2Widgets small) "What to wear" on the home screen: the leave
  * time of your next ride, the temperature when you leave, its feels, and up to four things to take (the same list as
  * the app's sentence). From your Home and School and the planner, with its own Open-Meteo answer at both ends; after
  * 19:00 tomorrow morning's ride. Asked again every 30 minutes by an inexact AlarmManager broadcast to itself (no
