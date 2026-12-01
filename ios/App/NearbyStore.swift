@@ -116,7 +116,14 @@ final class NearbyStore: ObservableObject {
 
     /// Look around `here` for ways to `dest` (again only when you've moved 250 m, it's another destination, or it's a
     /// few minutes old). `seed`: the trips Fastest trip has, put with their stops.
+    static var probeSeed: ((NearbyStore) -> Void)?
+    func probeLoad(here h: CLLocation, dest d: Place, ways ws: [(Nearby.Group, [DoorTrip], Int?)]) {
+        here = h; dest = d
+        ways = ws.map { Way(group: $0.0, trips: $0.1, check: $0.1.isEmpty ? .unasked : .done, walked: $0.2) }
+        recompute()
+    }
     func open(here h: CLLocation, dest d: Place, seed s: [DoorTrip]) {
+        if let p = Self.probeSeed { if dest == nil { p(self) }; return }
         let near: Bool = here.map { $0.distance(from: h) < 250 } ?? false
         let same: Bool = dest?.key == d.key && near && (startedAt.map { Date().timeIntervalSince($0) < Self.refreshAfter } ?? false)
         absorb(s)
@@ -299,6 +306,7 @@ final class NearbyStore: ObservableObject {
     /// The stop's sheet: its own plan when the search had no way from it (one stop at a time, not while Transitous
     /// asks to slow down), and its next departures of the lines its ways take (`/v6/stoptimes`, kept a minute).
     func more(_ id: String) async {
+        if Self.probeSeed != nil { return }
         guard let i = ways.firstIndex(where: { $0.id == id }), dest != nil else { return }
         let needsPlan: Bool = ways[i].trips.isEmpty && (ways[i].check == .unasked || ways[i].check == .failed)
         if needsPlan { ways[i].check = .asking }
