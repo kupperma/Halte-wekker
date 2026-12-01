@@ -32,3 +32,4 @@ enum ProbePlantime {
     /// A train's time trip: the bus to the station, the train, the bus.
     static func train(now: Date) -> DoorTrip { way(9, now: now, base: 41, via: "bosch") }
 }
+

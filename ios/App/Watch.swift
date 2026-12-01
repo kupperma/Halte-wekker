@@ -89,7 +89,7 @@ final class WatchStore: ObservableObject {
             append(later, code: lc, from: Fmt.place(later.fromStop), to: ld, auto: auto)
         }
         persist()
-        if auto == false { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        if auto == false { if !UserDefaults.standard.bool(forKey: "probeReady") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } } }
         return true
     }
 

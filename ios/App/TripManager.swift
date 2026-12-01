@@ -570,7 +570,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         setBackup(backup ?? backupMinutes)
         sound.startTrip()
         music.start()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !UserDefaults.standard.bool(forKey: "probeReady") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
         beginLeg(vehicle: v, stops: stops, how: how)
         watchLeft = nil                                   // (a trip runs: the look after leaving a station is over)

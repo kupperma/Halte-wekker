@@ -25,7 +25,8 @@ final class ProbeShots: XCTestCase {
             if b.exists && b.isHittable { b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         }
     }
-    func settle(_ s: Int) { for _ in 0..<s { allow(); Thread.sleep(forTimeInterval: 1) } }
+    func settle(_ s: Int) { Thread.sleep(forTimeInterval: Double(s)) }
+    func settleAllowing(_ s: Int) { for _ in 0..<s { allow(); Thread.sleep(forTimeInterval: 1) } }
 
     @discardableResult
     func run(_ args: [String]) -> XCUIApplication {
@@ -38,7 +39,7 @@ final class ProbeShots: XCTestCase {
 
     func testPlantime() {
         // warm up (first launch: permissions, the map's tiles)
-        run([]); settle(15)
+        run([]); settleAllowing(15)
         let p = run(["-probeOpen", "plan"]); settle(10); shot("1-plan-fastest-picked")
         dump("plan-tree", p)
         // tap the second card (07:3x, the 305): it becomes the pick

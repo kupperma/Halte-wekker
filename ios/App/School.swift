@@ -556,7 +556,7 @@ enum WakeAlarm {
             return AlarmManager.shared.authorizationState == .authorized
         }
         #endif
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !UserDefaults.standard.bool(forKey: "probeReady") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         return false
     }
 

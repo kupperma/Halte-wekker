@@ -228,7 +228,7 @@ final class GoStore: ObservableObject {
         // in the background while it watches: `GPSPolicy`). Motion & Fitness too: it was the home screen's alone.
         Motion.shared.live(true, for: "go")
         FieldLog.shared.add(.ride, WaitStart.onLine(again: again, inFront: UIApplication.shared.applicationState == .active))
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !UserDefaults.standard.bool(forKey: "probeReady") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         trip?.setGo(true)
         look?.cancel()
         look = Task { [weak self] in await self?.firstLook() }    // on a bus or train already? at the same time as planning

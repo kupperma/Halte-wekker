@@ -52,7 +52,7 @@ final class LineWatchStore: ObservableObject {
     /// on another stop of the same name).
     func toggle(stopId: String, stopName: String, line: String, headsign: String, tripId: String? = nil, delay: Int? = nil) {
         if let w = matching(stopId: stopId, stopName: stopName, line: line, headsign: headsign) { stop(w.id); return }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !UserDefaults.standard.bool(forKey: "probeReady") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         var w = LineWatch(stopId: stopId, stopName: stopName, line: line, headsign: headsign, since: Date())
         w.tripId = tripId; w.told = delay
         watches.append(w)
