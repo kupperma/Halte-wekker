@@ -436,7 +436,7 @@ struct NearbyOverview: View {
     private func vehicleChip(_ v: NearbyLineModel.Coming) -> some View {
         Text(v.train ? Transit.trainLabel(v.line) : v.line)
             .font(DS.caption).monospacedDigit()
-            .foregroundStyle(DS.onAccent)
+            .foregroundStyle(DS.onMode(train: v.train, line: v.line))
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(DS.mode(train: v.train, line: v.line), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white, lineWidth: 2))
@@ -788,7 +788,7 @@ struct NearbyMiniCard: View {
             HStack(spacing: 5) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     Text(l.0).font(.system(size: 10, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(DS.onAccent).lineLimit(1).fixedSize()
+                        .foregroundStyle(DS.onMode(train: l.1, line: l.0)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(DS.mode(train: l.1, line: l.0), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
@@ -869,7 +869,7 @@ struct NearbyMiniPill: View {
         HStack(spacing: 4) {
             if let l = line {
                 Text(l.0).font(.system(size: 10, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(DS.onAccent).lineLimit(1).fixedSize()
+                    .foregroundStyle(DS.onMode(train: l.1, line: l.0)).lineLimit(1).fixedSize()
                     .padding(.horizontal, 4).padding(.vertical, 1)
                     .background(DS.mode(train: l.1, line: l.0), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             }

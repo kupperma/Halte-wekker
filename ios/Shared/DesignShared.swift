@@ -4,27 +4,27 @@ import SwiftUI
 /// values; the widget can't see App files, so it reads them from here.
 enum DSCore {
     /// The one accent: fills (white text on it).
-    static let accent: UInt32 = 0x0E7A55
+    static let accent: UInt32 = HWTokens.light.accent
     /// The accent as text or an icon on a dark surface.
-    static let accentTextDark: UInt32 = 0x4CC792
+    static let accentTextDark: UInt32 = HWTokens.dark.accentText
     /// Late, cancelled, a tight change, "Wake up".
-    static let warning: UInt32 = 0xA84219
-    static let warningDark: UInt32 = 0xFF8A5C
+    static let warning: UInt32 = HWTokens.light.warning
+    static let warningDark: UInt32 = HWTokens.dark.warning
     /// Line pills, glyphs and drawings, by kind (set C1, 0.20.4): the bus orange, the intercity indigo, the sprinter
     /// cyan; each with a slightly darker shade (the drawings' doors) and a slightly lighter one (their stripe and nose).
-    /// A train it can't tell more about takes the intercity's. White bold text on each: bus 3.5:1, intercity 8.0:1,
-    /// sprinter 3.6:1 (fine at pill size: bold, and AA for large text).
-    static let bus: UInt32 = 0xE0632E
+    /// A train it can't tell more about takes the intercity's. (0.44.0, from design/tokens.json) Dark text on the bus
+    /// and the sprinter (5.1:1, 5.0:1), white on the intercity (8.0:1) and the tram: `LiveLook.pillText`.
+    static let bus: UInt32 = HWTokens.bus.fill
     static let busLight: UInt32 = 0xE4794B
     static let busDoor: UInt32 = 0xC55728
-    static let intercity: UInt32 = 0x3B44B0
+    static let intercity: UInt32 = HWTokens.intercity.fill
     static let intercityLight: UInt32 = 0x565EBB
     static let intercityDoor: UInt32 = 0x343C9B
-    static let sprinter: UInt32 = 0x0A93B5
+    static let sprinter: UInt32 = HWTokens.sprinter.fill
     static let sprinterLight: UInt32 = 0x2CA2BF
     static let sprinterDoor: UInt32 = 0x09819F
-    static let tram: UInt32 = 0x6B3FA0
-    static let tramDark: UInt32 = 0x7A55B0
+    static let tram: UInt32 = HWTokens.tram.fill
+    static let tramDark: UInt32 = HWTokens.tram.fillDark
 }
 
 /// The Live Activity's colours, for the phone's light or dark (the Dynamic Island is always dark).
@@ -60,4 +60,13 @@ struct LiveLook {
         }
     }
     func glyph(_ k: VehicleKind) -> Color { pill(k) }
+    /// (0.44.0) The text on a line pill: dark on the bus orange and the sprinter cyan, white on the rest (AA on each).
+    func pillText(_ k: VehicleKind) -> Color {
+        switch k {
+        case .bus: return Color(hex: HWTokens.bus.text)
+        case .sprinter: return Color(hex: HWTokens.sprinter.text)
+        case .tram, .metro: return Color(hex: HWTokens.tram.text)
+        case .ic, .train: return Color(hex: HWTokens.intercity.text)
+        }
+    }
 }

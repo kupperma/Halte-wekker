@@ -10,35 +10,54 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import nl.haltewekker.data.VehicleKind
 
-/** The iOS new look's tokens (`Design.swift`, `DesignShared.swift`), light and dark. */
+/** A token colour (0xRRGGBB, from design/tokens.json via `HWTokens`), opaque. */
+fun tokenColor(v: Long): Color = Color(0xFF000000L or v)
+
+/**
+ * The new look's tokens, light and dark: (0.11.0) built from the one token file (design/tokens.json → `HWTokens`,
+ * Tokens.kt), the same values as iOS `DS`.
+ */
 @Immutable
 data class Tokens(
     val text: Color, val secondary: Color, val surface: Color, val surface2: Color, val surface3: Color, val divider: Color,
     val accent: Color, val accentText: Color, val accentSoft: Color, val accentSoftText: Color, val warning: Color,
     val page: Color, val legQuiet: Color, val tram: Color,
+    val warningSoft: Color = Color.Unspecified, val danger: Color = Color.Unspecified, val dangerSoft: Color = Color.Unspecified,
+    val toast: Color = Color.Unspecified, val onToast: Color = Color.Unspecified, val toastAction: Color = Color.Unspecified,
+    val ferry: Color = Color.Unspecified, val isDark: Boolean = false,
 ) {
     companion object {
-        val bus = Color(0xFFE0632E)
-        val intercity = Color(0xFF3B44B0)
-        val sprinter = Color(0xFF0A93B5)
-        val onAccent = Color.White
+        val bus = tokenColor(HWTokens.bus.fill)
+        val intercity = tokenColor(HWTokens.intercity.fill)
+        val sprinter = tokenColor(HWTokens.sprinter.fill)
+        val onAccent = tokenColor(HWTokens.light.onAccent)
 
-        val light = Tokens(
-            text = Color(0xFF14171A), secondary = Color(0xFF5B636B), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF6F7F9),
-            surface3 = Color(0xFFF1F3F5), divider = Color(0xFFECEEF0), accent = Color(0xFF0E7A55), accentText = Color(0xFF0E7A55),
-            accentSoft = Color(0xFFE3F3EC), accentSoftText = Color(0xFF0A5C40), warning = Color(0xFFA84219), page = Color(0xFFF1F3F5),
-            legQuiet = Color(0xFF8A929A), tram = Color(0xFF6B3FA0),
+        private fun of(p: HWTokens.Palette, dark: Boolean) = Tokens(
+            text = tokenColor(p.text), secondary = tokenColor(p.secondary), surface = tokenColor(p.surface), surface2 = tokenColor(p.surface2),
+            surface3 = tokenColor(p.surface3), divider = tokenColor(p.divider), accent = tokenColor(p.accent), accentText = tokenColor(p.accentText),
+            accentSoft = tokenColor(p.accentSoft), accentSoftText = tokenColor(p.accentSoftText), warning = tokenColor(p.warning),
+            page = tokenColor(p.page), legQuiet = tokenColor(p.legQuiet),
+            tram = tokenColor(if (dark) HWTokens.tram.fillDark else HWTokens.tram.fill),
+            warningSoft = tokenColor(p.warningSoft), danger = tokenColor(p.danger), dangerSoft = tokenColor(p.dangerSoft),
+            toast = tokenColor(p.toast), onToast = tokenColor(p.onToast), toastAction = tokenColor(p.toastAction),
+            ferry = tokenColor(if (dark) HWTokens.ferry.fillDark else HWTokens.ferry.fill), isDark = dark,
         )
-        val dark = Tokens(
-            text = Color(0xFFECEEF0), secondary = Color(0xFFA3ABB3), surface = Color(0xFF1C1F23), surface2 = Color(0xFF24282D),
-            surface3 = Color(0xFF2C3137), divider = Color(0xFF33383E), accent = Color(0xFF0E7A55), accentText = Color(0xFF4CC792),
-            accentSoft = Color(0xFF163A2C), accentSoftText = Color(0xFF8FE0BB), warning = Color(0xFFFF8A5C), page = Color(0xFF111417),
-            legQuiet = Color(0xFF6B747E), tram = Color(0xFF7A55B0),
-        )
+        /** (0.11.0) The text on a pill drawn in a mode's fill (an ARGB the map code passes): dark on bus and sprinter. */
+        fun onFill(argb: Int): Color {
+            val rgb = argb.toLong() and 0xFFFFFFL
+            val m = HWTokens.modes.values.firstOrNull { it.fill == rgb || it.fillDark == rgb }
+            return tokenColor(m?.text ?: HWTokens.light.onAccent)
+        }
+        val light = of(HWTokens.light, false)
+        val dark = of(HWTokens.dark, true)
     }
 
     /** The pill colour for a kind of vehicle (set C1: the bus orange, the intercity indigo, the sprinter cyan). */
@@ -48,19 +67,63 @@ data class Tokens(
         VehicleKind.TRAM, VehicleKind.METRO -> tram
         else -> intercity
     }
+
+    /** (0.11.0) The text on a kind's pill: dark on the bus orange and the sprinter cyan (5.1:1, 5.0:1), white on the rest. */
+    fun onKind(k: VehicleKind): Color = when (k) {
+        VehicleKind.BUS -> tokenColor(HWTokens.bus.text)
+        VehicleKind.SPRINTER -> tokenColor(HWTokens.sprinter.text)
+        VehicleKind.TRAM, VehicleKind.METRO -> tokenColor(HWTokens.tram.text)
+        else -> tokenColor(HWTokens.intercity.text)
+    }
 }
 
 val LocalTokens = staticCompositionLocalOf { Tokens.light }
 
 object DS {
-    val cardRadius = 24.dp
-    val chipRadius = 20.dp
-    val fieldRadius = 16.dp
-    val pillRadius = 6.dp
-    val edge = 12.dp
-    val hit = 44.dp
-    val cta = 56.dp
+    val cardRadius = HWTokens.radius_card.dp
+    val chipRadius = HWTokens.radius_group.dp
+    val groupRadius = HWTokens.radius_group.dp
+    val dockRadius = HWTokens.radius_dock.dp
+    val fieldRadius = HWTokens.radius_field.dp
+    val pillRadius = HWTokens.radius_pill.dp
+    val sheetRadius = HWTokens.radius_sheet.dp
+    /** The side margin (0.11.0: 12 → 16). */
+    val edge = HWTokens.space_edge.dp
+    val hit = HWTokens.space_hit.dp
+    val cta = HWTokens.space_cta.dp
+    val s4 = HWTokens.space_s4.dp
+    val s8 = HWTokens.space_s8.dp
+    val s12 = HWTokens.space_s12.dp
+    val s16 = HWTokens.space_s16.dp
+    val s20 = HWTokens.space_s20.dp
+    val s24 = HWTokens.space_s24.dp
+    val s32 = HWTokens.space_s32.dp
+    val iconS = HWTokens.icon_s.dp
+    val iconM = HWTokens.icon_m.dp
+    val iconL = HWTokens.icon_l.dp
     val t: Tokens @Composable get() = LocalTokens.current
+}
+
+/** (0.11.0) A type token as a text style (sp, so it follows the font size setting; tabular numbers on). */
+fun typeStyle(s: HWTokens.TypeStyle): TextStyle = TextStyle(
+    fontSize = s.size.sp, lineHeight = s.line.sp,
+    fontWeight = when (s.weight) { "bold" -> FontWeight.Bold; "semibold" -> FontWeight.SemiBold; else -> FontWeight.Normal },
+    fontFeatureSettings = "tnum",
+)
+
+/** The type scale (design/tokens.json): the same names as iOS `DS`. */
+object DSType {
+    val largeTitle = typeStyle(HWTokens.type_largeTitle)
+    val title = typeStyle(HWTokens.type_title)
+    val headline = typeStyle(HWTokens.type_headline)
+    val body = typeStyle(HWTokens.type_body)
+    val bodyStrong = typeStyle(HWTokens.type_bodyStrong)
+    val sub = typeStyle(HWTokens.type_sub)
+    val subStrong = typeStyle(HWTokens.type_subStrong)
+    val footnote = typeStyle(HWTokens.type_footnote)
+    val footnoteStrong = typeStyle(HWTokens.type_footnoteStrong)
+    val caption = typeStyle(HWTokens.type_caption)
+    val number = typeStyle(HWTokens.type_number)
 }
 
 @Composable
@@ -71,17 +134,20 @@ fun HaltewekkerTheme(content: @Composable () -> Unit) {
         primary = t.accentText, onPrimary = Color(0xFF00281A), primaryContainer = t.accentSoft, onPrimaryContainer = t.accentSoftText,
         secondary = t.secondary, background = t.page, onBackground = t.text, surface = t.surface, onSurface = t.text,
         surfaceVariant = t.surface2, onSurfaceVariant = t.secondary, surfaceContainer = t.surface2, surfaceContainerHigh = t.surface3,
-        outline = t.divider, outlineVariant = t.divider, error = t.warning,
+        outline = t.divider, outlineVariant = t.divider, error = t.danger,
     ) else lightColorScheme(
         primary = t.accent, onPrimary = Color.White, primaryContainer = t.accentSoft, onPrimaryContainer = t.accentSoftText,
         secondary = t.secondary, background = t.page, onBackground = t.text, surface = t.surface, onSurface = t.text,
         surfaceVariant = t.surface2, onSurfaceVariant = t.secondary, surfaceContainer = t.surface2, surfaceContainerHigh = t.surface3,
-        outline = t.divider, outlineVariant = t.divider, error = t.warning,
+        outline = t.divider, outlineVariant = t.divider, error = t.danger,
     )
+    // (0.11.0) the footnote token: Material's bodySmall 12 sp → 13 sp (iOS footnote), the rest as Material has them
+    val base = Typography()
+    val typography = base.copy(bodySmall = base.bodySmall.copy(fontSize = HWTokens.type_footnote.size.sp, lineHeight = HWTokens.type_footnote.line.sp))
     val shapes = Shapes(
         small = RoundedCornerShape(DS.fieldRadius), medium = RoundedCornerShape(DS.chipRadius), large = RoundedCornerShape(DS.cardRadius),
     )
     CompositionLocalProvider(LocalTokens provides t) {
-        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes, content = content)
     }
 }

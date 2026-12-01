@@ -64,25 +64,15 @@ struct DSHoldButton: View {
     }
 }
 
-/// A quiet button: a capsule in the third surface, accent text, 44 pt high.
+/// A quiet button: a capsule in the third surface, accent text, 44 pt high. (0.44.0: the DS button, secondary and
+/// small, keeping its accent words until phase 4.)
 struct DSQuietButton: View {
     let title: String
     var icon: String? = nil
     var full = false
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.subheadline.weight(.semibold)) }
-                Text(title).font(DS.subStrong).lineLimit(2).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(DS.accentText)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: full ? .infinity : nil, minHeight: DS.hit)
-            .background(DS.surface3, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(DSPressStyle())
+        DS.Button(title: title, kind: .secondary, size: .small, icon: icon, full: full, lines: 2, tint: DS.accentText, action: action)
     }
 }
 
@@ -201,21 +191,12 @@ struct DSSongCard: View {
     }
 }
 
-/// A round 44 pt button floating over a map or a page (back, close).
+/// A round 44 pt button floating over a map or a page (back, close). (0.44.0: the DS button, round.)
 struct DSRoundButton: View {
     let icon: String
     let label: String
     let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.body.weight(.bold)).foregroundStyle(DS.text)
-                .frame(width: DS.hit, height: DS.hit)
-                .background(DS.surface, in: Circle())
-                .dsFloat()
-        }
-        .buttonStyle(DSPressStyle())
-        .accessibilityLabel(label)
-    }
+    var body: some View { DS.Button(title: label, kind: .round, icon: icon, action: action) }
 }
 
 extension View {

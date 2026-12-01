@@ -56,8 +56,8 @@ struct TripDockBar: View {
     @ViewBuilder private func bar(now: Date) -> some View {
         let t: DoorTrip? = go.best
         let s: TripDock.State = state(t, now: now)
-        VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 10) {
+        // (0.44.0) drawn in the DS dock's shape (DS.Dock); what it says and does is unchanged
+        DS.Dock(onClear: { withAnimation(.easeInOut(duration: 0.35)) { go.close() } }) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
@@ -84,22 +84,11 @@ struct TripDockBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the whole trip")
+        } control: {
             control(s, t)
-            Button { withAnimation(.easeInOut(duration: 0.35)) { go.close() } } label: {
-                Image(systemName: "xmark").font(.body.weight(.bold)).foregroundStyle(DS.secondary)
-                    .frame(width: DS.hit, height: DS.hit).contentShape(Rectangle())
-            }
-            .buttonStyle(DSPressStyle())
-            .accessibilityLabel("Clear this trip. This stops the watching.")
+        } extra: {
+            extra(s)
         }
-        extra(s)
-        }
-        .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 8)
-        .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
-        .overlay(alignment: .top) {
-            Capsule().fill(DS.secondary.opacity(0.4)).frame(width: 36, height: 4).padding(.top, 4).accessibilityHidden(true)
-        }
-        .dsFloat()
     }
 
     /// (0.43.5) Under the bar: "Looks like you're on the 305 (leaves 07:34) · Yes / No" (`StandingWith`), else the
@@ -165,14 +154,7 @@ struct TripDockBar: View {
     }
 
     private func pill(_ title: String, hint: String, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            Text(title).font(DS.subStrong).monospacedDigit().foregroundStyle(DS.onAccent).lineLimit(1).fixedSize()
-                .padding(.horizontal, 14).frame(minHeight: 40)
-                .background(DS.accent, in: Capsule())
-                .frame(minHeight: DS.hit).contentShape(Rectangle())
-        }
-        .buttonStyle(DSPressStyle())
-        .accessibilityHint(hint)
+        DS.DockPill(title: title, hint: hint, action: tap)
     }
 }
 

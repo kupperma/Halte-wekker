@@ -735,7 +735,7 @@ private fun MiniCardView(c: MiniCard) {
         .padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             c.lines.forEach { (line, colour) ->
-                Text(line, color = Color.White, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                Text(line, color = nl.haltewekker.ui.theme.Tokens.onFill(colour), fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.background(rgb(colour), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
             if (c.more > 0) Text("+${c.more}", color = DS.t.secondary, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -776,7 +776,7 @@ private fun MiniPillView(c: MiniCard) {
         // (0.10.22) its line and arrival, "158 19:47"
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             c.lines.firstOrNull()?.let { (line, colour) ->
-                Text(line, color = Color.White, fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                Text(line, color = nl.haltewekker.ui.theme.Tokens.onFill(colour), fontSize = fixedSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.background(rgb(colour), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
             }
             Text(c.pill, color = DS.t.text, fontSize = fixedSp(13f), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)

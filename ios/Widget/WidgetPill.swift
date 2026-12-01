@@ -8,6 +8,8 @@ import WidgetKit
 struct WidgetLinePill: View {
     let text: String
     let fill: Color
+    /// (0.44.0) The text on the fill: dark on the bus and the sprinter (`LiveLook.pillText`).
+    var ink: Color = .white
     var size: CGFloat = 12
     var radius: CGFloat = 5
     var minWidth: CGFloat = 32
@@ -24,7 +26,7 @@ struct WidgetLinePill: View {
             .padding(.horizontal, hPad).padding(.vertical, vPad)
             .frame(minWidth: minWidth, minHeight: minHeight)
         if mode == .fullColor {
-            label.foregroundStyle(.white)
+            label.foregroundStyle(ink)
                 .background(fill, in: shape)
         } else {
             label.foregroundStyle(.primary)

@@ -313,7 +313,7 @@ struct LeaveView: View {
 
     private func pill(_ o: LeaveCore.Option) -> some View {
         // (0.42.19) readable tinted and on the lock screen too
-        WidgetLinePill(text: o.line, fill: look.pill(kind(o)))
+        WidgetLinePill(text: o.line, fill: look.pill(kind(o)), ink: look.pillText(kind(o)))
     }
 }
 

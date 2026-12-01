@@ -162,7 +162,7 @@ struct VehiclePill: View {
                 Image(systemName: "location.north.fill").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(b))
             }
         }
-        .foregroundStyle(DS.onAccent)
+        .foregroundStyle(DS.onMode(train: v.isTrain, mode: v.mode, line: v.line))
         .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 4)
         .background(DS.mode(train: v.isTrain, mode: v.mode, line: v.line), in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))      // (no shadow: up to 60 move every 2 s)

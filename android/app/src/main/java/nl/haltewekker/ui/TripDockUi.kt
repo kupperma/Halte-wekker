@@ -52,6 +52,8 @@ import nl.haltewekker.ride.WaitWatch
 import nl.haltewekker.travel.PlanPick
 import nl.haltewekker.travel.TripDock
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Dock
+import nl.haltewekker.ui.ds.DockPill
 
 /**
  * (0.10.26, iOS 0.43.5) The trip dock: a trip you picked (Plan's Go, the search's Go, a friend's trip) waits in one bar
@@ -113,11 +115,11 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val standing by WaitStore.standing.collectAsState()
     val lookingOff by WaitStore.lookingOff.collectAsState()
     val watching by WaitStore.watching.collectAsState()
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-        .shadow(8.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(DS.t.surface)
-        .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } }
-        .padding(start = 14.dp, end = 2.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // (0.11.0) drawn in the DS dock's shape (DS.Dock: radius 22, the handle, ×); what it says and does is unchanged
+    DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+        .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
+        onClear = { TripDockStore.clear(context, stopWatching = true) },
+        main = {
         Column(Modifier.weight(1f).heightIn(min = DS.hit).clickable(onClick = onOpen).semantics { contentDescription = "Your trip: ${Fmt.time(t.first.departure)} to ${Fmt.time(t.end)}. $status. Opens the whole trip." },
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
@@ -131,18 +133,19 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             if ((s == TripDock.State.PICKED || s == TripDock.State.WATCHING) && f.walkBefore > 0)
                 Text("${f.walkBefore} min walk to ${f.fromStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
+        },
+        control = {
         when (s) {
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
             TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING -> DockPill("I'm on it") { onStart(t) }
             else -> {}
         }
-        IconButton(onClick = { TripDockStore.clear(context, stopWatching = true) }, modifier = Modifier.size(DS.hit)) {
-            Icon(Icons.Filled.Close, "Clear this trip. This stops the watching.", tint = DS.t.secondary)
-        }
-    }
+        },
+        extra = {
     LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING), riding, onStart)
-    }
+        },
+    )
 }
 
 /**
@@ -173,7 +176,4 @@ fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: B
 }
 
 @Composable
-private fun DockPill(title: String, onClick: () -> Unit) {
-    Text(title, Modifier.heightIn(min = DS.hit).clip(CircleShape).background(DS.t.accent).clickable(onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-}
+private fun DockPill(title: String, onClick: () -> Unit) = DS.DockPill(title, onClick = onClick)

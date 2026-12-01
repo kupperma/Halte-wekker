@@ -1,0 +1,63 @@
+{
+  "about": "What the DS components say to VoiceOver and TalkBack (overhaul phase 1). iOS DSWordsTests and Android DSWordsTest check every case. Modes: bus, intercity, sprinter, tram, ferry.",
+  "chip": [
+    { "line": "306", "mode": "bus", "state": "live", "want": "Bus 306" },
+    { "line": "IC", "mode": "intercity", "state": "cancelled", "want": "Intercity, cancelled" },
+    { "line": "SPR", "mode": "sprinter", "state": "live", "want": "Sprinter" },
+    { "line": "3500", "mode": "sprinter", "state": "planned", "want": "Sprinter 3500, planned" },
+    { "line": "", "mode": "tram", "state": "live", "want": "Tram" },
+    { "line": " 1 ", "mode": "tram", "state": "live", "want": "Tram 1" },
+    { "line": "F1", "mode": "ferry", "state": "live", "want": "Ferry F1" }
+  ],
+  "lineWord": [
+    { "line": "306", "mode": "bus", "want": "bus 306" },
+    { "line": "IC", "mode": "intercity", "want": "IC" },
+    { "line": "SPR", "mode": "sprinter", "want": "sprinter" },
+    { "line": "3500", "mode": "intercity", "want": "intercity 3500" },
+    { "line": "", "mode": "ferry", "want": "ferry" }
+  ],
+  "list": [
+    { "items": [], "want": "" },
+    { "items": ["306"], "want": "306" },
+    { "items": ["306", "305"], "want": "306 and 305" },
+    { "items": ["306", "", "305", "158"], "want": "306, 305 and 158" }
+  ],
+  "trip": [
+    { "leave": "07:12", "arrive": "08:58", "legs": [["", "walk"], ["306", "bus"], ["IC", "intercity"], ["", "walk"]], "change": "Den Bosch", "changeMinutes": 6, "tag": null,
+      "want": "Leave 07:12, there 08:58, bus 306 then IC, change at Den Bosch 6 min" },
+    { "leave": "07:42", "arrive": "09:28", "legs": [["305", "bus"]], "change": null, "changeMinutes": null, "tag": "Fastest",
+      "want": "Leave 07:42, there 09:28, bus 305, fastest" },
+    { "leave": "08:12", "arrive": "09:58", "legs": [], "change": "Eindhoven", "changeMinutes": null, "tag": "",
+      "want": "Leave 08:12, there 09:58, change at Eindhoven" }
+  ],
+  "stop": [
+    { "name": "Bolkenplein", "walk": "5 min walk", "lines": ["306", "305"], "leave": "07:12", "tag": null, "want": "Bolkenplein, 5 min walk, 306 and 305, leave 07:12" },
+    { "name": "Veghel, Oprit N265", "walk": null, "lines": [], "leave": null, "tag": "Fastest", "want": "Veghel, Oprit N265, fastest" }
+  ],
+  "dock": [
+    { "title": "07:12 → 08:58", "status": "Leave in 9 min · watching for the 306", "want": "Your trip: 07:12 to 08:58. Leave in 9 min · watching for the 306" },
+    { "title": "306 to Eindhoven", "status": "", "want": "Your trip: 306 to Eindhoven" }
+  ],
+  "banner": [
+    { "kind": "info", "text": "Works on the IC tonight", "want": "Works on the IC tonight" },
+    { "kind": "warning", "text": "No headphones: the alarm will only buzz", "want": "Warning: No headphones: the alarm will only buzz" },
+    { "kind": "danger", "text": "Your 07:12 is cancelled", "want": "Important: Your 07:12 is cancelled" }
+  ],
+  "error": [
+    { "text": "No connection", "age": "07:01", "want": "No connection. Times from 07:01" },
+    { "text": "No connection", "age": null, "want": "No connection" }
+  ],
+  "hold": [
+    { "title": "Stop the alarm", "want": "Hold to stop the alarm" },
+    { "title": "Hold to end the trip", "want": "Hold to end the trip" }
+  ],
+  "segment": [
+    { "option": "Leave now", "index": 0, "count": 4, "want": "Leave now, 1 of 4" },
+    { "option": "By train", "index": 3, "count": 4, "want": "By train, 4 of 4" }
+  ],
+  "toastSeconds": [
+    { "seconds": 5, "screenReader": false, "want": 5 },
+    { "seconds": 5, "screenReader": true, "want": 10 },
+    { "seconds": 8, "screenReader": true, "want": 16 }
+  ]
+}

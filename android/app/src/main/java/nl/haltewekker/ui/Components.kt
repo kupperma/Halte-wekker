@@ -49,6 +49,12 @@ import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.data.Ride
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Button
+import nl.haltewekker.ui.ds.ButtonKind
+import nl.haltewekker.ui.ds.ButtonSize
+import nl.haltewekker.ui.ds.ButtonState
+import nl.haltewekker.ui.ds.LineChip
+import nl.haltewekker.ui.ds.modeOf
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,12 +88,12 @@ fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable 
     )
 }
 
-/** The line pill: "306" on the bus orange, "IC" on indigo, "SPR" on cyan (white bold text). */
+/** The line pill: "306" on the bus orange, "IC" on indigo, "SPR" on cyan. (0.11.0: the DS line chip, dark text on the
+ *  bus and the sprinter.) */
 @Composable
 fun LinePill(line: String, kind: VehicleKind, modifier: Modifier = Modifier) {
     val label = if (kind == VehicleKind.BUS && line.length <= 4) line else line.take(6)
-    Text(label, modifier.clip(RoundedCornerShape(DS.pillRadius)).background(DS.t.kind(kind)).padding(horizontal = 6.dp, vertical = 2.dp),
-        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+    DS.LineChip(label, modifier, mode = DS.modeOf(kind))
 }
 
 @Composable
@@ -111,23 +117,16 @@ fun Note(text: String, tint: Color = DS.t.warning, icon: ImageVector? = null) {
     }
 }
 
-/** The big button (accent fill, white text, 56 dp). */
+/** The big button (accent fill, white text, 56 dp). (0.11.0: the DS button, primary.) */
 @Composable
-fun BigButton(title: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Color = DS.t.accent, onClick: () -> Unit) {
-    Box(modifier.fillMaxWidth().heightIn(min = DS.cta).clip(CircleShape).background(if (enabled) fill else DS.t.surface3)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        Text(title, color = if (enabled) Color.White else DS.t.secondary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-    }
-}
+fun BigButton(title: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Color = DS.t.accent, onClick: () -> Unit) =
+    DS.Button(title, modifier, state = if (enabled) ButtonState.ENABLED else ButtonState.DISABLED, fill = fill, onClick = onClick)
 
-/** A quiet button: a capsule in the third surface, accent text, 44 dp high. */
+/** A quiet button: a capsule in the third surface, accent text, 44 dp high. (0.11.0: the DS button, secondary and small,
+ *  keeping its accent words until phase 4.) */
 @Composable
-fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = DS.hit).clip(CircleShape).background(DS.t.surface3).clickable(onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center) {
-        Text(title, color = DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-    }
-}
+fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    DS.Button(title, modifier, kind = ButtonKind.SECONDARY, size = ButtonSize.SMALL, full = false, lines = 2, tint = DS.t.accentText, onClick = onClick)
 
 /** Hold to confirm, so a sleepy tap doesn't end things (iOS `DSHoldButton`): the accent fills while you hold. */
 @Composable

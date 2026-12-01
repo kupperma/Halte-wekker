@@ -488,7 +488,7 @@ struct StopBoardView: View {
         let size: CGFloat = compact ? 11 : 12
         let w: CGFloat = compact ? 30 : 32
         let h: CGFloat = compact ? 16 : 18
-        return WidgetLinePill(text: d.line, fill: look.pill(kind), size: size, minWidth: w, minHeight: h)
+        return WidgetLinePill(text: d.line, fill: look.pill(kind), ink: look.pillText(kind), size: size, minWidth: w, minHeight: h)
     }
 
     private func row(_ d: StopBoardCore.Departure, compact: Bool) -> some View {

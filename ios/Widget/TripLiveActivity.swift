@@ -90,7 +90,7 @@ struct LivePill: View {
     var size: CGFloat = 14
     var body: some View {
         // (0.42.19) an outline with the line in the primary colour when tinted or on the lock screen (`WidgetLinePill`)
-        WidgetLinePill(text: VehicleKind.pillText(line: s.line, kind: s.kind), fill: look.pill(s.kind), size: size, radius: 6,
+        WidgetLinePill(text: VehicleKind.pillText(line: s.line, kind: s.kind), fill: look.pill(s.kind), ink: look.pillText(s.kind), size: size, radius: 6,
                        minWidth: size * 2.4, minHeight: 0, hPad: size * 0.45, vPad: size * 0.15)
             .fixedSize()
             .accessibilityLabel(s.kind == .bus ? "Bus \(s.line)" : VehicleKind.pillText(line: s.line, kind: s.kind))
