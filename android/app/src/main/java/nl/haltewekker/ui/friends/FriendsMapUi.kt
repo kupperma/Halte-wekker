@@ -115,29 +115,6 @@ fun MapSheet(up: Boolean, onUp: (Boolean) -> Unit, peek: Dp, onClose: (() -> Uni
     }
 }
 
-/** A friend's card in the sheet's row: face, name, what they're on, when they arrive. */
-@Composable
-fun FriendMiniCard(friend: Friend, travel: FriendTravelSeen?, campus: Boolean, picture: ByteArray?, now: Double, onClick: () -> Unit) {
-    val s = travel?.state
-    val line = s?.let { TravelWords.cardLine(it) } ?: if (campus) "On campus" else "Not travelling now"
-    val time = s?.let { TravelWords.cardTime(it) }
-    val ring = s?.let { ringColour(it) } ?: if (campus) DS.t.accent else Color.Transparent
-    val stale = travel?.let { TravelAge.freshness(it, now) == TravelFreshness.STALE } == true
-    val bot = TestFriendBot.account.collectAsState().value == friend.id
-    Column(Modifier.width(156.dp).heightIn(min = 96.dp).alpha(if (stale) 0.7f else 1f).clip(RoundedCornerShape(18.dp)).background(DS.t.surface)
-        .clickable(onClickLabel = "Shows ${friend.name}’s page", onClick = onClick)
-        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(friend.name, line, time).joinToString(". ") }
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(34.dp).border(2.dp, ring, CircleShape).padding(2.dp)) { Avatar(friend.name, picture, 30.dp) }
-            Text(friend.name, color = DS.t.text, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            if (bot) TestFriendTag()
-        }
-        Text(line, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-        if (time != null) Text(time, color = DS.t.text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-    }
-}
-
 /** A tile of the sheet's buttons: an icon over its words ("Chats · 3", "Groups", "Compare"). */
 @Composable
 fun FriendsTile(icon: ImageVector, title: String, modifier: Modifier = Modifier, spoken: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
@@ -146,27 +123,6 @@ fun FriendsTile(icon: ImageVector, title: String, modifier: Modifier = Modifier,
         .padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
         Icon(icon, null, tint = if (enabled) DS.t.accentText else DS.t.secondary, modifier = Modifier.size(22.dp))
         Text(title, color = DS.t.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
-    }
-}
-
-/** "‹ Friends": back to the list, floating over the map. */
-@Composable
-fun MapBackPill(title: String, onClick: () -> Unit) {
-    Row(Modifier.heightIn(min = DS.hit).shadow(4.dp, CircleShape).clip(CircleShape).background(DS.t.surface)
-        .clickable(onClickLabel = "Back to $title", onClick = onClick).padding(start = 6.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        @Suppress("DEPRECATION")
-        Icon(Icons.Filled.KeyboardArrowLeft, null, tint = DS.t.text)
-        Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-/** A round button floating over the map ("…", Done). */
-@Composable
-fun MapRoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(DS.hit).shadow(4.dp, CircleShape).clip(CircleShape).background(DS.t.surface).clickable(onClick = onClick)
-        .semantics { contentDescription = label; role = Role.Button }, contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = DS.t.text)
     }
 }
 

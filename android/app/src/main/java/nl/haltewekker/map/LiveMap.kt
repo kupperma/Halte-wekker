@@ -322,7 +322,3 @@ object PinBitmap {
         return b
     }
 }
-
-/** Fits a trip's places on a map (for later screens). */
-fun boundsOf(points: List<GeoPoint>): LatLngBounds? =
-    if (points.size < 2) null else LatLngBounds.Builder().apply { points.forEach { include(LatLng(it.lat, it.lon)) } }.build()
