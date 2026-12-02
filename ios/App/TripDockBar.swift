@@ -352,6 +352,8 @@ struct DockRide: View {
                         }
                         Label(wake, systemImage: icon(w)).font(DS.footnoteStrong).foregroundStyle(tint(w))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        // (0.52.2) the song playing now, where the chevron was (it did only what this tap does)
+                        DockSongLine(music: trip.music)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -364,8 +366,7 @@ struct DockRide: View {
             .accessibilityHint("Opens your ride")
             .accessibilityAddTraits(.isButton)
         } control: {
-            Image(systemName: "chevron.up").font(.body.weight(.bold)).foregroundStyle(DS.accentText)
-                .frame(minWidth: DS.hit, minHeight: DS.hit).accessibilityHidden(true)
+            EmptyView()
         } extra: {
             EmptyView()
         }
@@ -404,6 +405,43 @@ struct DockRide: View {
         guard let to = trip.leg?.to.coordinate else { return false }
         let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
         return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
+    }
+}
+
+/// (0.52.2) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
+/// artist on one line. Only read from the ride's player reading and Listening now; nothing when neither has a song.
+struct DockSongLine: View {
+    @ObservedObject var music: NowPlaying
+    @ObservedObject private var share = MusicShareStore.shared
+    @ScaledMetric(relativeTo: .footnote) private var thumb: CGFloat = 24
+
+    var body: some View {
+        let p: Song? = music.song
+        let player: DockSong.Seen? = p.map { DockSong.Seen(title: $0.title, artist: $0.artist, playing: $0.playing, age: nil) }
+        let c: MusicNow? = share.current
+        let shared: DockSong.Seen? = c.map { DockSong.Seen(title: $0.title, artist: $0.artist, playing: $0.playing, age: Date().timeIntervalSince($0.seen)) }
+        if let shown = DockSong.pick(player: player, shared: shared) {
+            HStack(spacing: DS.s8) {
+                cover(shown.from == "player" ? p : nil, url: shown.from == "shared" ? MusicShare.cover(c?.coverUrl).flatMap(URL.init(string:)) : nil)
+                Text(shown.line).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Playing \(shown.title)\(shown.artist.isEmpty ? "" : " by \(shown.artist)")")
+        }
+    }
+
+    @ViewBuilder private func cover(_ song: Song?, url: URL?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        if let img = song?.image {
+            Image(uiImage: img).resizable().scaledToFill().frame(width: thumb, height: thumb).clipShape(shape)
+        } else if let u = song?.artURL ?? url {
+            AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { DS.surface3 }
+                .frame(width: thumb, height: thumb).clipShape(shape)
+        } else {
+            Image(systemName: "music.note").font(DS.footnote.weight(.semibold)).foregroundStyle(DS.accentText)
+                .frame(width: thumb, height: thumb)
+        }
     }
 }
 
