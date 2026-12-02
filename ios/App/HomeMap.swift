@@ -254,7 +254,7 @@ struct NewHome: View {
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
-    /// (0.52.3) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
+    /// (0.52.2) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
     @State private var vehicleCard: CardTap?
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
@@ -429,7 +429,7 @@ struct NewHome: View {
             if following && c.positionedByUser { setFollowing(false) }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
-        // (0.52.3) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
+        // (0.52.2) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
         .task(id: showVehicles && visible && warmedUp) {
             while !Task.isCancelled && showVehicles && visible && warmedUp {
                 publishNearby()
@@ -888,7 +888,7 @@ struct NewHome: View {
         if wake { wakeAt = WakeTarget(place: MapStopSheet.place(s), rail: s.rail) } else { stopTap = s }
     }
 
-    /// A bus or train tapped: (0.52.3) its small card over the map, with "I'm on this one" when it could be yours
+    /// A bus or train tapped: (0.52.2) its small card over the map, with "I'm on this one" when it could be yours
     /// (`BoardAsk.cardStart`); "Where it goes" opens its live sheet as before.
     private func tapVehicle(_ v: LiveVehiclesModel.Moving) {
         guard !friends.showing else { return }
@@ -901,7 +901,7 @@ struct NewHome: View {
         }
     }
 
-    /// (0.52.3) The tapped one's card: what "I'm on this one" starts, if anything.
+    /// (0.52.2) The tapped one's card: what "I'm on this one" starts, if anything.
     struct CardTap: Identifiable {
         let target: LiveTrackTarget
         let trip: DoorTrip?
@@ -954,7 +954,7 @@ struct NewHome: View {
                            close: { withAnimation(DS.move) { vehicleCard = nil } })
     }
 
-    /// (0.52.3) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
+    /// (0.52.2) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
     /// whether you move like a bus or train.
     private func publishNearby() {
         guard let r = region, let p = near.position ?? trip.lastFix else { return }
@@ -1490,7 +1490,12 @@ struct NewHome: View {
     private func fitRoute() {
         let c = plan.route(plan.pickedId)
         guard c.count > 1 else { return }
-        let pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        var pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        // (0.52.2) you too, when you're near where it starts (from your location: the walk to the first stop)
+        if let me = near.position, let s = c.first,
+           me.distance(from: CLLocation(latitude: s.latitude, longitude: s.longitude)) < 5000 {
+            pts.append(GeoPoint(lat: me.coordinate.latitude, lon: me.coordinate.longitude))
+        }
         let w: Double = Double(mapSize.width > 1 ? mapSize.width : 390)
         let h: Double = Double(mapSize.height > 1 ? mapSize.height : 844)
         let top: Double = plan.chromeTop > 1 ? Double(plan.chromeTop) : h * 0.2

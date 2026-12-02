@@ -10,6 +10,8 @@ enum PlanCompare {
         let changes: Int
         /// The least room at any change, in minutes (nil: no change).
         let minRoom: Int?
+        /// (0.52.3) A change in it is tight (the card's red "2 min to change at Eindhoven").
+        var tight: Bool = false
     }
 
     enum Label: String, Equatable {
@@ -17,6 +19,10 @@ enum PlanCompare {
         case latest = "Latest still in time"
         case room = "Most room to change"
         case fewest = "Fewest changes"
+        /// (0.52.3) The fastest, when its change is tight and a safe way is the pick (`SafePick`).
+        case fastestTight = "Fastest · tight change"
+        /// (0.52.3) The pick instead of a fastest with a tight change: there at most 10 min later, no tight change.
+        case surest = "Surest"
     }
 
     /// At most one label per option; each label on one option. `deadline`: Be there by.
@@ -42,6 +48,22 @@ enum PlanCompare {
             out[few.id] = .fewest
         }
         return out
+    }
+
+    /// (0.52.3) The default pick (`SafePick`): the fastest, unless its change is tight and a way without one is there
+    /// at most 10 min later (in time, with a deadline). Then that one is Surest and the fastest "Fastest · tight
+    /// change"; it stays in the list. Returns the labels and the pick.
+    static func safePick(_ opts: [Option], labels: [String: Label], deadline: Date?) -> (labels: [String: Label], pick: String?) {
+        let fastest: String? = labels.first(where: { $0.value == .fastest })?.key
+        let inTime: [Option] = deadline.map { d in opts.filter { $0.arrive <= d } } ?? opts
+        let pool: [Option] = inTime.isEmpty ? opts : inTime
+        let ways: [SafePick.Way] = pool.map { SafePick.Way(id: $0.id, arrive: $0.arrive.timeIntervalSince1970, tight: $0.tight) }
+        let pick: String? = SafePick.suggested(ways, fastest: fastest)
+        guard let p = pick, let f = fastest, p != f else { return (labels, fastest ?? pick) }
+        var out: [String: Label] = labels
+        out[f] = .fastestTight
+        out[p] = .surest
+        return (out, p)
     }
 
     /// Drop the ones another option beats outright (leaves no earlier and arrives sooner), the earliest first.

@@ -60,7 +60,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { now = Iso.now(); delay(5_000) } }
     val leg = s.leg
-    // (0.19.3, iOS 0.52.3) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
+    // (0.19.4, iOS 0.52.2) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
     val vehicleStops = rememberVehicleStops(s.vehicleTripId)
     val legStops = remember(vehicleStops, s.index, leg?.toStop) { legStops(s, vehicleStops) }
     var picking by remember { mutableStateOf(false) }
@@ -168,7 +168,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             if (s.choosing.size > 1) Text("Checking: ${s.choosing.joinToString(" or ")}…", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             if (s.vehicleSource == VehicleSource.NONE) QuietButton("I'm on it") { RideService.send(context, RideService.ACTION_ON_IT) }
-            // (0.19.3, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
+            // (0.19.4, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
             val asking = s.vehicleTripId == null || s.choosing.size > 1
             Text(if (asking) "Which one are you on?" else "Not this one?",
                 Modifier.heightIn(min = DS.hit).clickable(role = androidx.compose.ui.semantics.Role.Button) { picking = true }.padding(vertical = 12.dp),
@@ -178,7 +178,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             // (0.19.1, iOS 0.52.1) NS: a train still to come ends early, is shorter, … (the current one too, before you're on)
             nl.haltewekker.ui.TrainNoticeLines(s.trip.rides.drop(if (s.vehicleTripId != null) s.index + 1 else s.index))
         }
-        // (0.19.3, iOS 0.52.3) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
+        // (0.19.4, iOS 0.52.2) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
         if (leg != null && s.phase != Phase.FINISHED && (legStops.size >= 2 || s.exitNote != null)) StopsAheadCard(s, legStops, now)
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Card {

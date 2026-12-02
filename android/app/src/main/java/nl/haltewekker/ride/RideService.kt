@@ -83,12 +83,12 @@ class RideService : Service() {
         const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
-        /** (0.19.3, iOS 0.52.3) "I'm on this one" (the dock's short list, the map's card, "I'm actually on…"): that bus or
+        /** (0.19.4, iOS 0.52.2) "I'm on this one" (the dock's short list, the map's card, "I'm actually on…"): that bus or
          *  train, picked by hand for this leg, as the answer to "305 or 306?" is (`handPicked`). */
         const val ACTION_PICK = "nl.haltewekker.ride.PICK"
         const val EXTRA_LINE = "line"
         const val EXTRA_TRAIN = "train"
-        /** (0.19.3, iOS 0.52.3) a stop ahead tapped: your stop now (last leg), and Undo. */
+        /** (0.19.4, iOS 0.52.2) a stop ahead tapped: your stop now (last leg), and Undo. */
         const val ACTION_SET_STOP = "nl.haltewekker.ride.SET_STOP"
         const val ACTION_UNDO_STOP = "nl.haltewekker.ride.UNDO_STOP"
         const val EXTRA_LAT = "lat"
@@ -1453,7 +1453,7 @@ class RideService : Service() {
         scope.launch { stayOnIfItGoes(tripId) }
     }
 
-    /** (0.19.3) "I'm on this one" from a list or the map's card: logged as a pick by hand, then as an answer is. */
+    /** (0.19.4) "I'm on this one" from a list or the map's card: logged as a pick by hand, then as an answer is. */
     private fun pickByHand(tripId: String, line: String, train: Boolean) {
         val s = RideStore.state.value ?: return
         FieldLog.ride(FieldFormat.handPick(FieldFormat.vehicle(line, tripId, train), vehicleText(s), s.distance, null))
@@ -1716,7 +1716,7 @@ class RideService : Service() {
         }
     }
 
-    // MARK: (0.19.3, iOS 0.52.3 `RideStops`) a bus or train you didn't plan: off at its stop nearest where you're going
+    // MARK: (0.19.4, iOS 0.52.2 `RideStops`) a bus or train you didn't plan: off at its stop nearest where you're going
 
     private var exitLooked: String? = null
     private var stopUndoRide: nl.haltewekker.data.Ride? = null

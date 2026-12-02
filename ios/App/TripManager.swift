@@ -610,7 +610,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         startActivity()
         saveRidesAhead()                                  // (0.39) the trip's rides on the phone, for stretches without signal
         recheckHome()                                     // (0.43.2) a way home: off at your own home stop
-        // (0.52.3) on a bus or train you didn't plan (by itself, or picked on board): off where it's nearest home
+        // (0.52.2) on a bus or train you didn't plan (by itself, or picked on board): off where it's nearest home
         unplannedStart = (auto || how.contains("on board")) && (v.map { $0.tripId != r.planned?.first?.tripId } ?? false)
         exitNote = nil; yourStopUndo = nil
         recheckExit()
@@ -2664,7 +2664,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
     }
 
-    // MARK: (0.52.3) a bus or train you didn't plan: off at its stop nearest where you're going
+    // MARK: (0.52.2) a bus or train you didn't plan: off at its stop nearest where you're going
 
     /// The ride started on one you didn't plan (by itself, or picked on board).
     private var unplannedStart = false
@@ -2712,7 +2712,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
     }
 
-    // MARK: (0.52.3) your stop, by hand: tap a stop ahead
+    // MARK: (0.52.2) your stop, by hand: tap a stop ahead
 
     /// The stop before the one you tapped, for Undo (the route as it was).
     struct YourStopUndo: Equatable {
@@ -3108,7 +3108,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             }
         }
         sameCheckAt = Date().addingTimeInterval(30)
-        // (0.52.3) planned again from one you picked: off where it's nearest where you're going
+        // (0.52.2) planned again from one you picked: off where it's nearest where you're going
         if p.route != nil { unplannedStart = true; exitNote = nil; recheckExit() }
         pushActivity(force: true)
     }
@@ -4879,7 +4879,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         pushActivity(force: false)
     }
 
-    /// (0.52.3) All of its stops, as the trip's answer had them (before they're cut to yours): a tapped stop or Undo
+    /// (0.52.2) All of its stops, as the trip's answer had them (before they're cut to yours): a tapped stop or Undo
     /// cuts them again at once.
     private var vehicleAllStops: [TripStop] = []
 

@@ -67,7 +67,7 @@ fun DS.LineChip(line: String, modifier: Modifier = Modifier, mode: DSWords.Mode 
         state == ChipState.CANCELLED -> c.secondary to Modifier.background(c.surface3, shape)
         else -> tokenColor(tk.text) to Modifier.background(fill, shape)
     }
-    Text(line.ifEmpty { "?" },
+    Text(DSWords.chipText(line, mode),
         modifier.then(bgMod).defaultMinSize(minWidth = w.dp).padding(horizontal = h.dp, vertical = v.dp)
             .clearAndSetSemantics { contentDescription = DSWords.chip(line, mode, state.name.lowercase()) },
         color = fg, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,

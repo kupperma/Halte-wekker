@@ -8,7 +8,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * (0.19.3, iOS 0.52.3 `RideStops`) Field, 2 December, the 158 to Veghel that started by itself: "Bolkenplein is closer
+ * (0.19.4, iOS 0.52.2 `RideStops`) Field, 2 December, the 158 to Veghel that started by itself: "Bolkenplein is closer
  * to my home", and "why is the middle bar so long?". Where to get off a bus or train you didn't plan (`nearest`, with
  * `notOn` when your own stop isn't on it), and every stop still to come as a dot on the ride's bar by its time (`bar`,
  * long runs with no stop labelled), the list folded after 3 (`list`). Plain values, tested against
