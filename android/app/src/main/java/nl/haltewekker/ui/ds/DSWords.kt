@@ -13,6 +13,13 @@ object DSWords {
         companion object { fun of(key: String): Mode? = entries.firstOrNull { it.key == key } }
     }
 
+    /** (0.19.3) What a chip shows: its line, or (empty, "?") its mode: "Train", "Bus", "Tram", "Ferry". Never "?". */
+    fun chipText(line: String, mode: Mode): String {
+        val t = line.trim()
+        if (t.isNotEmpty() && t.any { it != '?' }) return t
+        return if (mode.isTrain) "Train" else mode.title
+    }
+
     /** One part of a trip: a walk, or a ride on a line. */
     data class Leg(val line: String, val mode: Mode, val walk: Boolean) {
         companion object {

@@ -174,8 +174,15 @@ final class PlanTripModel: ObservableObject {
         options = when == .now ? LiveStore.ghostOrdered(found, now: Date()) : found
         var deadline: Date?
         if case .arrive(let d) = when { deadline = d }
-        labels = PlanCompare.labels(options.map(Self.option), deadline: deadline)
-        let fastest: String? = labels.first(where: { $0.value == .fastest })?.key ?? options.first?.id
+        // (0.52.3) a fastest with a tight change isn't the pick when a safe one is there at most 10 min later (`SafePick`)
+        let opts2: [PlanCompare.Option] = options.map { t in
+            var o: PlanCompare.Option = Self.option(t)
+            o.tight = OptionCard.changeWarning(t) != nil
+            return o
+        }
+        let safe = PlanCompare.safePick(opts2, labels: PlanCompare.labels(opts2, deadline: deadline), deadline: deadline)
+        labels = safe.labels
+        let fastest: String? = safe.pick ?? options.first?.id
         suggested = fastest
         let pickKept: PlanPick.Kept = PlanPick.afterReplan(previous: wasFastest ? nil : before, ways: options.map(Self.way), fastest: fastest)
         picked = pickKept.id
@@ -429,6 +436,9 @@ struct PlanTripOverlay: View {
                     Spacer(minLength: 0)
                 }
                 PickLines(trip: t)
+                if let v = OptionCard.via(t) {
+                    Text(v).font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if let w = OptionCard.changeWarning(t) {
                     Label(w, systemImage: "exclamationmark.triangle.fill").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.warning)
                         .fixedSize(horizontal: false, vertical: true)
@@ -688,10 +698,14 @@ struct OptionCard: View {
             return Risk.changeNote(after: trip.rides[k - 1], minutes: ch, walk: trip.rides[k].walkBefore, onto: trip.rides[k]).red
         }
         VStack(alignment: .leading, spacing: 8) {
-            Text(label?.rawValue ?? "Option").font(DS.footnoteStrong).foregroundStyle(label == .fastest ? DS.accentText : DS.secondary)
+            Text(label?.rawValue ?? "Option").font(DS.footnoteStrong).foregroundStyle(Self.labelInk(label))
             Text("\(Fmt.hhmm(trip.first.departure)) → \(Fmt.hhmm(trip.end))").font(DS.bigNumber).monospacedDigit().foregroundStyle(DS.text)
                 .lineLimit(1).minimumScaleFactor(0.8)
             PickLines(trip: trip)
+            // (0.52.3) where you change, so "IC › 305" doesn't read as a 305 from here: "IC to Eindhoven, then bus 305"
+            if let v = Self.via(trip) {
+                Text(v).font(DS.sub).foregroundStyle(DS.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
             if legBar { DSLegBar(legs: NextTrip.legs(of: trip)) }
             if mayNotRun {
                 Label(GhostDepartures.unsureText, systemImage: "antenna.radiowaves.left.and.right.slash")
@@ -717,6 +731,22 @@ struct OptionCard: View {
         .overlay(RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous).stroke(selected ? DS.accent : .clear, lineWidth: 2))
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         .accessibilityElement(children: .combine)
+    }
+
+    /// (0.52.3) "IC to Eindhoven, then bus 305" (nil: direct).
+    static func via(_ trip: DoorTrip) -> String? {
+        LineLabel.via(trip.rides.map { r in
+            LineLabel.Leg(label: r.isTrain ? Transit.trainLabel(r.line) : r.line, kind: r.isTrain ? "train" : "bus",
+                          to: Fmt.place(r.toStop))
+        })
+    }
+
+    static func labelInk(_ l: PlanCompare.Label?) -> Color {
+        switch l {
+        case .fastest?, .surest?: return DS.accentText
+        case .fastestTight?: return DS.warning
+        default: return DS.secondary
+        }
     }
 
     /// (0.43.5) "4 min to change at Den Bosch" when the change is tight (red), else nil.
