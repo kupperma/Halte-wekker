@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import androidx.compose.ui.input.pointer.pointerInput
+import nl.haltewekker.ui.ds.Symbol
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -183,15 +185,21 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     // (travelling ones where they are, the ones on campus at school), without routes and without moving the map; a
     // face tapped opens their page on the Friends tab. Not while searching (that map is the way you pick).
     val homeFaces = nl.haltewekker.ui.friends.friendFaces()
-    Box(Modifier.fillMaxSize().background(DS.t.page)) {
+    // (0.20.0, iOS's home) the map fills the screen, behind the status bar; the card is a sheet over it with three
+    // detents like iOS's: peek (Plan and Stops around you), half (golden ratio: the card 38.2 %, the map 61.8 %) and
+    // large. Drag its top to move it, tap the grabber to fold it down (or back up); it scrolls inside at large.
+    val sheetState = remember { HomeSheet() }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(DS.t.page)) {
+    val full = maxHeight
+    val sheetH = sheetState.height(full)
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(if (sheet) 1f else 0.42f)) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
             LiveMap(Modifier.fillMaxSize(), centre = here ?: profile.home?.point, me = here, dots = if (friendsOpen) emptyList() else dots,
                 focus = focusDots, pins = pins, lines = if (searchOpen) search.lines() else emptyList(),
                 faces = fl?.pins ?: if (searchOpen) emptyList() else homeFaces, pictures = friendPictures, stops = fl?.stops ?: emptyList(),
                 frame = when { fl != null -> fl.frame; searchOpen -> search.frame(); else -> emptyList() },
                 frameMode = if (searchOpen) nl.haltewekker.map.FrameMode.IF_OUTSIDE else nl.haltewekker.map.FrameMode.FIT,
-                cover = fl?.cover ?: if (searchOpen) (if (searchUp) 0.92 else 0.5) else 0.0, dark = dark, accent = DS.t.accent.toArgb(),
+                cover = fl?.cover ?: if (searchOpen) (if (searchUp) 0.92 else 0.5) else if (sheet) 0.0 else (sheetH / full).toDouble(), dark = dark, accent = DS.t.accent.toArgb(),
                 onTap = { id ->
                     when {
                         id.startsWith("face:") -> nl.haltewekker.ui.friends.FriendsOverMap.tapped.value = id.removePrefix("face:")
@@ -200,7 +208,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
             // (0.19.2) follow me: filled while the map follows you; tapped, it follows you again (or stops)
             if (!sheet && Locator.granted(context)) {
-                IconButton(onClick = { following = !following }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp)
+                IconButton(onClick = { following = !following }, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (sheet) 0.dp else sheetH).padding(12.dp).size(48.dp)
+                    .shadow(4.dp, CircleShape)
                     .clip(CircleShape).background(DS.t.surface)
                     .semantics { contentDescription = if (following) "Following your location. Tap to stop following" else "Follow my location" }) {
                     Icon(if (following) Icons.Filled.LocationOn else Icons.Outlined.LocationOnOutlined, null,
@@ -212,7 +221,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             if (!tabs) {
             IconButton(onClick = onSettings, modifier = Modifier.statusBarsPadding().padding(8.dp).align(Alignment.TopEnd)
                 .clip(CircleShape).background(DS.t.surface)) {
-                Icon(Icons.Filled.Settings, "Settings", tint = DS.t.text)
+                DS.Symbol("gearshape", size = 22.dp, tint = DS.t.text, label = "Settings")
             }
             // A3: Friends, with requests and new lines as a badge
             nl.haltewekker.ui.friends.FriendsHomeButton(Modifier.statusBarsPadding().padding(top = 8.dp, end = 60.dp).align(Alignment.TopEnd), onFriends)
@@ -220,12 +229,27 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // (A8.1, iOS 0.40.0) search over this map
             IconButton(onClick = { searchOpen = true; searchUp = false }, modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = if (tabs) 8.dp else 112.dp).align(Alignment.TopEnd)
                 .clip(CircleShape).background(DS.t.surface)) {
-                Icon(Icons.Filled.Search, "Search a place", tint = DS.t.text)
+                DS.Symbol("magnifyingglass", size = 22.dp, tint = DS.t.text, label = "Search a place")
             }
             // (0.12.0, iOS 0.45.0) the ride made smaller is the dock at the bottom now (`TripDockRide`), not a bar up here
             }
         }
-        if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
+    }
+        if (!sheet) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetH)
+            .shadow(12.dp, RoundedCornerShape(topStart = DS.sheetRadius, topEnd = DS.sheetRadius))
+            .clip(RoundedCornerShape(topStart = DS.sheetRadius, topEnd = DS.sheetRadius)).background(DS.t.page)) {
+            // the grabber: drag the card up or down; a tap folds it (iOS 0.52.2)
+            Box(Modifier.fillMaxWidth().height(22.dp)
+                .pointerInput(full) {
+                    androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragEnd = { sheetState.settle(full) }) { _, dy ->
+                        sheetState.drag(-dy / density, full)
+                    }
+                }
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (sheetState.detent == HomeSheet.Detent.PEEK) "Show more" else "Show less") { sheetState.tap() }
+                .semantics { contentDescription = "Card handle" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 36.dp, height = 5.dp).clip(CircleShape).background(DS.t.secondary.copy(alpha = 0.45f)))
+            }
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // (0.18.0) Plan and the stops around you first, side by side, in sight without scrolling (they were under
             // the trip card, the school card, the travel cards and the share ask: below the fold). (0.15.0) Plan was
@@ -266,12 +290,12 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             val docked by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
             if (!tabs || (docked == null && ride == null)) Card {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(dir == Direction.TO_SCHOOL, { model.pick(Direction.TO_SCHOOL); scope.launch { model.refreshNext(true) } },
+                    nl.haltewekker.ui.ds.DSChip(dir == Direction.TO_SCHOOL, { model.pick(Direction.TO_SCHOOL); scope.launch { model.refreshNext(true) } },
                         label = { Text("To school") }, enabled = profile.school != null)
-                    FilterChip(dir == Direction.HOME, { model.pick(Direction.HOME); scope.launch { model.refreshNext(true) } },
+                    nl.haltewekker.ui.ds.DSChip(dir == Direction.HOME, { model.pick(Direction.HOME); scope.launch { model.refreshNext(true) } },
                         label = { Text("Home") }, enabled = profile.home != null)
                     Spacer(Modifier.weight(1f))
-                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = DS.t.secondary, strokeWidth = 2.dp)
                 }
                 val first = next.firstOrNull()
                 val target = model.target(dir)
@@ -280,7 +304,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     first == null && !loading -> Text("No trip found right now.", color = DS.t.secondary)
                     first != null -> {
                         val habits by nl.haltewekker.travel.HabitStore.book.collectAsState()
-                        Text("Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = DS.t.text)
+                        Text("Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}", style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text)
                         WalkLine(first, now)
                         FocusLine(focus, first)
                         TripRow(first, now) { onPlan(dir) }
@@ -328,7 +352,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
         }
-    }
+        }
     if (searchOpen) nl.haltewekker.ui.friends.MapSheet(searchUp, { searchUp = it }, 380.dp, onClose = { searchOpen = false; search.q = "" }) {
         SearchSheet(search, canStart = ride == null, onStart = { t, to -> searchOpen = false; onStart(t, to) },
             onMore = { p -> searchOpen = false; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
@@ -354,3 +378,30 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
         style = MaterialTheme.typography.bodySmall)
 }
 
+
+
+/**
+ * (0.20.0) The home card's height, in three detents like iOS's sheet: peek (its first row), half (38.2 % of the
+ * screen: the golden ratio, the map keeping 61.8 %) and large (88 %). Dragged, it follows the finger and settles on the
+ * nearest detent; a tap on the grabber folds it to peek, or opens it to half from peek.
+ */
+@androidx.compose.runtime.Stable
+class HomeSheet {
+    enum class Detent { PEEK, HALF, LARGE }
+    var detent by androidx.compose.runtime.mutableStateOf(Detent.HALF)
+    private var dragged by androidx.compose.runtime.mutableStateOf<Float?>(null)
+    private fun of(d: Detent, full: androidx.compose.ui.unit.Dp): Float = when (d) {
+        Detent.PEEK -> 150f
+        Detent.HALF -> full.value * 0.382f + 40f
+        Detent.LARGE -> full.value * 0.88f
+    }
+    fun height(full: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+        androidx.compose.ui.unit.Dp((dragged ?: of(detent, full)).coerceIn(of(Detent.PEEK, full), of(Detent.LARGE, full)))
+    fun drag(dy: Float, full: androidx.compose.ui.unit.Dp) { dragged = (dragged ?: of(detent, full)) + dy }
+    fun settle(full: androidx.compose.ui.unit.Dp) {
+        val h = dragged ?: return
+        detent = Detent.values().minBy { kotlin.math.abs(of(it, full) - h) }
+        dragged = null
+    }
+    fun tap() { detent = if (detent == Detent.PEEK) Detent.HALF else Detent.PEEK }
+}

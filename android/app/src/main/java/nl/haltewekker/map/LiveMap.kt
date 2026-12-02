@@ -116,7 +116,7 @@ fun LiveMap(
                 m.uiSettings.isLogoEnabled = false
                 m.uiSettings.isCompassEnabled = false
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(52.09, 5.12)).zoom(12.0).build()
-                m.setStyle(Style.Builder().fromUri(MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(MapLook.url(dark))) { s ->
                     for (id in listOf("lines", "fstops", "dots", "focus", "pins", "faces")) s.addSource(GeoJsonSource(id))
                     s.addLayer(LineLayer("route-rides", "lines").withFilter(Expression.eq(Expression.get("walk"), false)).withProperties(
                         PropertyFactory.lineColor(Expression.get("color")), PropertyFactory.lineOpacity(Expression.get("opacity")),

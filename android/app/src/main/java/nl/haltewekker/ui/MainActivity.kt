@@ -1,5 +1,9 @@
 package nl.haltewekker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -409,8 +413,15 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
     // (0.16.0) back is ours, not the sheet's own: the pages inside it (a stop, the stops around you) close first
     // (`SheetPages`), then the sheet (its own back handling sits before ours in the window, so it is off)
+    // (0.20.0) iOS's large sheet: below the status bar with the map's edge showing above it, its own grabber
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
-        containerColor = nl.haltewekker.ui.theme.DS.t.page,
+        modifier = androidx.compose.ui.Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 10.dp),
+        containerColor = nl.haltewekker.ui.theme.DS.t.page, scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f),
+        dragHandle = {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 6.dp, bottom = 4.dp)
+                .size(width = 36.dp, height = 5.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(nl.haltewekker.ui.theme.DS.t.secondary.copy(alpha = 0.45f)))
+        },
         properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
         // the sheet's window has its own back dispatcher (a ComponentDialog): the handlers inside go to it
         val view = androidx.compose.ui.platform.LocalView.current

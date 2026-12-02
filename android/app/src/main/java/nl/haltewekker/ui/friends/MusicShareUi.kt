@@ -97,7 +97,7 @@ fun MusicShareCard() {
                 from == MusicFrom.PLAYER -> Text("Any music app on this phone (Spotify, YouTube Music, …). The cover comes from Apple’s public search, never from your phone.",
                     color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                 else -> {
-                    OutlinedTextField(user, { MusicShareStore.setUser(c, it) }, label = { Text("Last.fm username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    nl.haltewekker.ui.ds.DSTextField(user, { MusicShareStore.setUser(c, it) }, label = { Text("Last.fm username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text(if (from == MusicFrom.SPOTIFY) "Connect Spotify to Last.fm once (last.fm › Settings › Applications › Spotify scrobbling); Haltewekker then reads what Last.fm says is playing."
                         else "Any app that scrobbles to your Last.fm account.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                 }
@@ -117,7 +117,7 @@ fun MusicShareCard() {
 @Composable
 private fun Choice(title: String, selected: Boolean, pick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClick = pick), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected, pick)
+        nl.haltewekker.ui.ds.DSRadio(selected, pick)
         Text(title, color = DS.t.text)
     }
 }
