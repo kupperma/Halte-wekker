@@ -40,6 +40,10 @@ final class PlanTripModel: ObservableObject {
     /// Later departures of the picked way (the same lines), for Other times.
     @Published private(set) var later: [DoorTrip] = []
     @Published private(set) var laterLoading = false
+    /// (0.53.0) Later trips for the results chart, asked as its window nears the last one loaded (`ResultsChart.needsMore`).
+    @Published private(set) var more: [DoorTrip] = []
+    @Published private(set) var moreLoading = false
+    private var moreAsked: Double?
     /// Where Plan's panels cover the map (global points): the top panel's bottom edge and the bottom panel's top edge,
     /// for fitting the picked way into the window between them (`PlanMapFit`).
     @Published var chromeTop: CGFloat = 0
@@ -67,6 +71,7 @@ final class PlanTripModel: ObservableObject {
     func clear() {
         round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil
         picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
+        more = []; moreAsked = nil; moreLoading = false
     }
 
     // MARK: the pick (0.43.5)
@@ -79,7 +84,32 @@ final class PlanTripModel: ObservableObject {
     /// A way on the cards or in Other times.
     func trip(_ id: String?) -> DoorTrip? {
         guard let id else { return nil }
-        return options.first { $0.id == id } ?? later.first { $0.id == id }
+        return options.first { $0.id == id } ?? later.first { $0.id == id } ?? more.first { $0.id == id }
+    }
+
+    /// (0.53.0) Every trip the results chart shows: the answer, then the later ones (none twice).
+    var chartTrips: [DoorTrip] {
+        let ways: [PlanPick.Way] = options.map(Self.way)
+        return options + more.filter { m in !ways.contains(where: { PlanPick.sameDeparture($0, Self.way(m)) }) }
+    }
+
+    /// (0.53.0) The next trips after `after` (the last one loaded), once per last one; a newer question drops them.
+    func loadMore(after: Double, here: CLLocation?) async {
+        guard moreAsked != after, let t = to, trainDay == nil, let a = place(from, here: here), let b = place(t, here: here) else { return }
+        moreAsked = after
+        let mine = round
+        moreLoading = true
+        let m = modes
+        let found = await Transit.plan(from: a, to: b, modes: m, at: Date(timeIntervalSince1970: after + 60), count: 6, maxTransfers: 4, arriveBy: false)
+        guard mine == round else { return }
+        moreLoading = false
+        let now = Date()
+        let kept: [DoorTrip] = found.filter { t in
+            LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.start, cancelled: t.first.cancelled), now: now)
+        }
+        let useful: [String] = PlanCompare.useful(kept.map(Self.option)).map(\.id)
+        let have = Set((options + more).map(\.id))
+        more += kept.filter { useful.contains($0.id) && !have.contains($0.id) }
     }
 
     /// What Go starts: the pick, else the fastest.
@@ -135,6 +165,7 @@ final class PlanTripModel: ObservableObject {
         let before: PlanPick.Way? = picked.flatMap { trip($0) }.map(Self.way)
         let wasFastest: Bool = picked == nil || picked == suggested
         options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
+        more = []; moreAsked = nil; moreLoading = false
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             options = []; labels = [:]; loading = false
             error = "Haltewekker doesn’t know where you are yet. Turn on location, or pick where you start."
@@ -212,6 +243,33 @@ final class PlanTripModel: ObservableObject {
         return c
     }
 
+    /// (0.53.0) One part of the picked way on the map: a ride in its colour, or a walk (dotted).
+    struct RouteLeg: Identifiable {
+        enum Kind { case bus, train, walk }
+        let id: Int
+        let coords: [CLLocationCoordinate2D]
+        let kind: Kind
+    }
+
+    /// (0.53.0) The way on the map in its legs: from you (walking) to its first stop, each ride, the walks between, and
+    /// on to the place.
+    func routeLegs(_ id: String?, here: CLLocation?) -> [RouteLeg] {
+        guard let t = trip(id) ?? options.first else { return [] }
+        var out: [RouteLeg] = []
+        var prev: CLLocationCoordinate2D? = from == .here ? here?.coordinate : place(from, here: here)?.coordinate
+        for r in t.rides {
+            let a: CLLocationCoordinate2D? = r.fromLat.flatMap { la in r.fromLon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } }
+            let b: CLLocationCoordinate2D? = r.toLat.flatMap { la in r.toLon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } }
+            if let p = prev, let a { out.append(RouteLeg(id: out.count, coords: [p, a], kind: .walk)) }
+            if let a, let b { out.append(RouteLeg(id: out.count, coords: [a, b], kind: r.isTrain ? .train : .bus)) }
+            prev = b ?? prev
+        }
+        if let p = prev, let end = to.flatMap({ place($0, here: here) })?.coordinate {
+            out.append(RouteLeg(id: out.count, coords: [p, end], kind: .walk))
+        }
+        return out
+    }
+
     // recent destinations of Plan (on the phone)
     static let recentsKey = "plan.recents"
     static func recents() -> [Destination] {
@@ -257,6 +315,55 @@ struct PlanTripOverlay: View {
     @State private var note: String?
 
     var body: some View {
+        Group {
+            if showsChart { results } else { planPanels }
+        }
+        .sheet(item: $sheet, onDismiss: {
+            if let a = after { after = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = a } }
+        }) { s in sheetView(s) }
+        .task(id: runKey) { await model.run(here: near.position) }
+        .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
+        // (0.47.0) By train is for home and school: somewhere else, the ways again
+        .onChange(of: trainOut) { _, o in if o == nil { model.trainDay = nil } }
+    }
+
+    /// (0.53.0, concept S3) With a place to go and the ways (not By train): the results chart over the map.
+    private var showsChart: Bool { model.to != nil && model.trainDay == nil }
+
+    private var results: some View {
+        let dest: Place? = { if case .place(let p, _)? = model.to { return p }; return nil }()
+        let menu: [(String, () -> Void)] = [
+            ("Change where to", { sheet = .pickTo }),
+            ("Change from: \(model.from.label)", { sheet = .pickFrom }),
+            ("Swap from and to", { withAnimation(DS.quick) { model.swap() } }),
+        ]
+        return PlanResultsView(model: model, title: "To \(model.to?.label ?? "")", destName: model.to?.label ?? "",
+                               home: dest?.key == Place.home.key, whenText: whenText,
+                               takeTitle: { t in takeTitle(t) }, take: { t in takeAction(t) }, menu: menu,
+                               onBack: close, onWhen: { sheet = .when }, note: note)
+    }
+
+    /// (0.53.0) The chart's button: Take (it docks the trip, as Go did), or Remind me for a planned home–school time.
+    private func takeTitle(_ t: DoorTrip) -> String? {
+        guard case .place = model.to, trip.phase == .idle else { return nil }
+        if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
+            return PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: Fmt.place(t.last.toStop))
+        }
+        if homeSchoolOut != nil, PlanCompare.offersRemind(homeSchool: true, fromHere: false, when: model.when, day: dayOffset) { return "Remind me" }
+        return nil
+    }
+
+    private func takeAction(_ t: DoorTrip) {
+        guard case .place(let dest, _)? = model.to else { return }
+        if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
+            model.pick(t.id)
+            go(dest)
+        } else if let out = homeSchoolOut {
+            remind(out: out)
+        }
+    }
+
+    private var planPanels: some View {
         VStack(spacing: 0) {
             fields.padding(.horizontal, DS.edge).padding(.top, 6)
                 .background(GeometryReader { g in
@@ -270,14 +377,6 @@ struct PlanTripOverlay: View {
                     Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
                 })
         }
-        .task(id: laterKey) { await model.loadLater(here: near.position) }
-        .sheet(item: $sheet, onDismiss: {
-            if let a = after { after = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = a } }
-        }) { s in sheetView(s) }
-        .task(id: runKey) { await model.run(here: near.position) }
-        .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
-        // (0.47.0) By train is for home and school: somewhere else, the ways again
-        .onChange(of: trainOut) { _, o in if o == nil { model.trainDay = nil } }
     }
 
     /// (0.47.0) When › By train is offered: to School (true) or Home (false), with trains between them (`TrainTime`).
@@ -391,136 +490,17 @@ struct PlanTripOverlay: View {
     // MARK: the results and the action
 
     @ViewBuilder private var bottom: some View {
+        // (0.53.0) the results are the chart (`PlanResultsView`); here: where to, and By train
         VStack(spacing: 10) {
             if model.to == nil {
                 MoreWaysList { sheet = $0 }.padding(.horizontal, DS.edge)
             } else if let d = model.trainDay, let out = trainOut {
                 // (0.47.0) the day's trains: a tap on one is your trip, docked
                 ByTrainCard(out: out, day: d) { t in takeTrain(t, out: out, day: d) }.padding(.horizontal, DS.edge)
-            } else if model.loading && model.options.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Finding the ways there…").font(DS.headline).foregroundStyle(DS.text)
-                    DSSkeletonRow(); DSSkeletonRow()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .dsCard(radius: DS.cardRadiusSmall, padding: 14)
-                .padding(.horizontal, DS.edge)
-            } else if let e = model.error, model.options.isEmpty {
-                Text(e).font(DS.sub).foregroundStyle(DS.text).frame(maxWidth: .infinity, alignment: .leading)
-                    .dsCard(radius: DS.cardRadiusSmall, padding: 14).padding(.horizontal, DS.edge)
-            } else {
-                optionCards
-                pickBar.padding(.horizontal, DS.edge)
             }
             if let note { Text(note).font(DS.footnote).foregroundStyle(DS.secondary).padding(.horizontal, DS.edge) }
-            HStack(spacing: DS.s8) {
-                action
-                sendTrip
-            }
-            .padding(.horizontal, DS.edge)
         }
         .padding(.bottom, 8)
-        .animation(DS.quick, value: model.pickedId)
-    }
-
-    /// (0.43.5) Your pick, docked above Go: which one Go starts, its lines, leave → arrive, the change, and Other times
-    /// (the same way later: tap one to pick it).
-    @ViewBuilder private var pickBar: some View {
-        if let t = model.pickedTrip {
-            let times: [DoorTrip] = model.pickedWayTimes
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Your pick").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
-                    Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))").font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                PickLines(trip: t)
-                if let v = OptionCard.via(t) {
-                    Text(v).font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if let w = OptionCard.changeWarning(t) {
-                    Label(w, systemImage: "exclamationmark.triangle.fill").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let n = model.pickNote {
-                    Text(n).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if times.count > 1 || model.laterLoading {
-                    HStack(spacing: 6) {
-                        Text("Other times").font(DS.footnote).foregroundStyle(DS.secondary).fixedSize()
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(times) { x in timeChip(x, on: x.id == t.id) }
-                                if model.laterLoading { ProgressView().controlSize(.small).frame(width: DS.hit, height: DS.hit) }
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous).stroke(DS.accent, lineWidth: 2))
-            .dsFloat()
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Your pick: \(Fmt.hhmm(t.first.departure)) to \(Fmt.hhmm(t.end))")
-        }
-    }
-
-    private func timeChip(_ x: DoorTrip, on: Bool) -> some View {
-        Button {
-            withAnimation(DS.quick) { model.pick(x.id) }
-            UISelectionFeedbackGenerator().selectionChanged()
-        } label: {
-            Text(Fmt.hhmm(x.first.departure)).font(DS.subStrong).monospacedDigit()
-                .foregroundStyle(on ? DS.onAccent : DS.text)
-                .padding(.horizontal, 12).frame(minHeight: 34)
-                .background(on ? DS.accent : DS.surface3, in: Capsule())
-                .frame(minHeight: DS.hit).contentShape(Rectangle())
-        }
-        .buttonStyle(DSPressStyle())
-        .accessibilityLabel("Leave at \(Fmt.hhmm(x.first.departure))")
-        .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
-
-    private var optionCards: some View {
-        VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 10) {
-                    ForEach(model.options) { t in
-                        let on: Bool = t.id == model.pickedId
-                        OptionCard(trip: t, label: model.labels[t.id], selected: on,
-                                   mayNotRun: LiveStore.mayNotRun(t, among: model.options), busy: busyNote(t))
-                            .contentShape(Rectangle())
-                            // (0.43.5) a tap picks it (swiping only looks): it docks above Go, and the map shows it
-                            .onTapGesture {
-                                withAnimation(DS.quick) { model.pick(t.id) }
-                                UISelectionFeedbackGenerator().selectionChanged()
-                            }
-                            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityHint("Picks this one: Go starts it")
-                            // (0.43.5) about 1.1 cards: the next one peeks in, nothing cut mid-word
-                            .containerRelativeFrame(.horizontal) { w, _ in min(420, w - 2 * DS.edge - 22) }
-                            .id(t.id)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .contentMargins(.horizontal, DS.edge, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $model.focused)
-            if model.options.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(model.options) { t in
-                        let on = t.id == (model.focused ?? model.options.first?.id)
-                        Capsule().fill(on ? DS.text : DS.text.opacity(0.3)).frame(width: on ? 18 : 6, height: 6)
-                    }
-                }
-                .animation(DS.quick, value: model.focused)
-                .accessibilityHidden(true)
-            }
-        }
     }
 
     private var dayOffset: Int {
@@ -559,33 +539,6 @@ struct PlanTripOverlay: View {
         return nil
     }
 
-    @ViewBuilder private var action: some View {
-        if case .place(let dest, _)? = model.to, trip.phase == .idle, model.trainDay == nil {
-            if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
-                let t: DoorTrip? = model.pickedTrip
-                let stop = t.map { Fmt.place($0.last.toStop) } ?? dest.short
-                DSPrimaryButton(title: PlanPick.goTitle(time: t.map { Fmt.hhmm($0.first.departure) }, stop: stop),
-                                icon: t?.first.isTrain == true ? "tram.fill" : "bus.fill", lines: 2) { go(dest) }
-                    .accessibilityHint(PlanPick.goHint(stop: stop))
-            } else if let out = homeSchoolOut, PlanCompare.offersRemind(homeSchool: true, fromHere: false, when: model.when, day: dayOffset) {
-                DSPrimaryButton(title: "Remind me", icon: "bell") { remind(out: out) }
-            }
-        }
-    }
-
-    /// (0.27) The option you look at, to a friend or a group.
-    @ViewBuilder private var sendTrip: some View {
-        if let t = model.pickedTrip, case .place(let dest, _)? = model.to {
-            let from: Place? = model.place(model.from, here: near.position)
-            let by: Date? = { if case .arrive(let d) = model.when { return d }; return nil }()
-            // (0.43.5) beside Go, as a round button: the cards and your pick get the room
-            SendTripButton(make: { TripCards.card(t, to: dest, from: from, by: by) }, full: false, title: "Send")
-                .background(DS.surface, in: Capsule())
-                .dsFloat()
-                .fixedSize()
-        }
-    }
-
     private func go(_ dest: Place) {
         guard trip.phase == .idle else { return }
         if dest.key == Place.school.key, trip.direction != .toSchool { trip.pick(.toSchool) }
@@ -595,7 +548,7 @@ struct PlanTripOverlay: View {
         // (0.43.5) Your pick (a tapped card or time) is the trip; it docks at the bottom of the home, watched till you're on
         // board, and the ride takes over from there
         let chosen = ChosenRide.pinned(focused: model.pickedId, suggested: model.suggested).flatMap { id in model.trip(id) }
-        let seed = chosen == nil ? [] : model.options + model.later
+        let seed = chosen == nil ? [] : model.options + model.later + model.more
         withAnimation(.easeInOut(duration: 0.35)) {
             if case .arrive(let t) = model.when {
                 goStore.open(to: dest, from: near.position, deadline: t, label: "\(dest.short) by \(Fmt.hhmm(t))", seed: seed, chosen: chosen, docked: true)

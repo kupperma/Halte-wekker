@@ -1,0 +1,711 @@
+import SwiftUI
+
+/// (0.53.0) Plan's trip results, concept S3 "Pan the chart like a camera". The home map behind it shows the picked
+/// trip in its legs' colours (`PlanTripModel.routeLegs`); a see-through top with back, "To Home" and the window as a
+/// chip (it opens Leave at / Arrive by); a glass card with a two-hour chart of the trips you pan like a camera (drag
+/// left = later, it snaps to half hours); and the pick with "Take the 20:49" at the bottom. The rules are
+/// `ResultsChart` (pure, docs/results-chart-vectors.json). It replaces the cards, Your pick, Other times and Send; the
+/// planner, its pick (`SafePick`) and Take's dock are as before.
+enum ResultsInk {
+    static let glass = Color(hex: 0x1C1F23, alpha: 0.88)
+    static let glassBottom = Color(hex: 0x1C1F23, alpha: 0.90)
+    static let solid = Color(hex: 0x1C1F23)
+    static let hairline = Color(hex: 0xECEEF0, alpha: 0.10)
+    static let text = Color(hex: 0xECEEF0)
+    static let secondary = Color(hex: 0xA3ABB3)
+    static let off = Color(hex: 0x6B747E)
+    static let band = Color(hex: 0x163A2C)          // the selected row, behind its bars
+    static let best = Color(hex: 0x4CC792)          // the best trip's arrival and tag
+    static let bestBorder = Color(hex: 0x12A070)
+    static let warn = Color(hex: 0xFF8A5C)          // a tight change
+    static let go = Color(hex: 0x0E7A55)            // the one green button
+    static let bus = Color(hex: 0xE0632E)
+    static let onBus = Color(hex: 0x14171A)
+    static let train = Color(hex: 0x5A64D6)         // the IC, light enough for 3:1 on the glass
+    static let chip = Color(hex: 0x24282D, alpha: 0.8)
+    static let tickFull = Color(hex: 0x33383E)
+    static let tickHalf = Color(hex: 0x2C3137)
+    static let hatch = Color(hex: 0xECEEF0, alpha: 0.05)
+    static let glow = Color(hex: 0xECEEF0, alpha: 0.12)
+    static let skeleton = Color(hex: 0xECEEF0, alpha: 0.08)
+    static func ride(_ mode: String) -> Color { mode == "train" ? train : bus }
+    static func onRide(_ mode: String) -> Color { mode == "train" ? .white : onBus }
+}
+
+extension ResultsChart {
+    /// A planner way as the chart sees it (its lines as on its chips; tight and via in Plan's own words).
+    static func trip(_ t: DoorTrip) -> Trip {
+        let legs: [Leg] = t.rides.map { r in
+            Leg(kind: r.isTrain ? "train" : "bus", label: r.isTrain ? Transit.trainLabel(r.line) : r.line,
+                depart: r.departure.timeIntervalSince1970, arrive: r.arrival.timeIntervalSince1970)
+        }
+        var c = Trip(id: t.id, start: t.start.timeIntervalSince1970, depart: t.first.departure.timeIntervalSince1970,
+                     arrive: t.end.timeIntervalSince1970, legs: legs)
+        let w: String? = OptionCard.changeWarning(t)
+        c.tight = w != nil
+        c.tightWords = w
+        c.via = OptionCard.via(t)
+        c.cancelled = t.first.cancelled
+        return c
+    }
+
+    static func offset(_ t: Double) -> Int { TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: t)) }
+}
+
+/// The half-hour snap: the fling's projection (with Reduce Motion, where the finger let go), at most two hours from
+/// where the drag began, on the nearest half hour, within the limits.
+struct HalfHourSnap: ScrollTargetBehavior {
+    let origin: Double
+    let tickW: CGFloat
+    let start: Double
+    let lo: Double
+    let hi: Double
+    let reduceMotion: Bool
+    let off: Int
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let pps: Double = Double(tickW) / ResultsChart.tick
+        guard pps > 0 else { return }
+        let proposed: Double = Double(target.rect.minX)
+        // where the finger let go: UIKit's normal deceleration carries a fling v·r/(1−r)/1000 points (r = 0.998)
+        let current: Double = proposed - Double(context.velocity.dx) * 0.499
+        let t: Double = ResultsChart.settle(start: start, current: origin + current / pps, projected: origin + proposed / pps,
+                                            min: lo, max: hi, reduceMotion: reduceMotion, off: off)
+        target.rect.origin.x = CGFloat((t - origin) * pps)
+    }
+}
+
+private struct ChartOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+struct PlanResultsView: View {
+    @ObservedObject var model: PlanTripModel
+    let title: String
+    let destName: String
+    let home: Bool
+    let whenText: String
+    /// Take's words and what it does (nil: no Take here, e.g. not from where you are).
+    let takeTitle: (DoorTrip) -> String?
+    let take: (DoorTrip) -> Void
+    let menu: [(String, () -> Void)]
+    let onBack: () -> Void
+    let onWhen: () -> Void
+    /// A word under the chart (Remind me's "Planned…", a train taken).
+    var note: String?
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var startT: Double = 0
+    @State private var origin: Double = 0
+    @State private var tickId: Int?
+    @State private var liveX: CGFloat = 0
+    @State private var now = Date()
+    @State private var hourTicks = 0
+    @State private var nowTicks = 0
+    @State private var lastMid: Double?
+    @State private var opened = false
+    @State private var pulse = false
+
+    private var solid: Bool { reduceTransparency || contrast == .increased }
+    private var big: Bool { typeSize >= .accessibility1 }
+    private var nowT: Double { now.timeIntervalSince1970 }
+    private var off: Int { ResultsChart.offset(nowT) }
+    private var all: [ResultsChart.Trip] { model.chartTrips.map(ResultsChart.trip) }
+    private var lo: Double { max(origin, ResultsChart.minStart(now: nowT, off: off)) }
+    private var lastDep: Double? { all.map(\.depart).max() }
+    private var hi: Double { max(lo, ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
+    private var bestId: String? { ResultsChart.best(model.options.map(ResultsChart.trip), now: nowT, fastest: model.suggested) }
+    private var bestWord: String { ResultsChart.bestWord(dest: destName, home: home) }
+    private var anchor: (Double?, Bool) {
+        switch model.when {
+        case .now: return (nil, false)
+        case .leave(let d): return (d.timeIntervalSince1970, false)
+        case .arrive(let d): return (d.timeIntervalSince1970, true)
+        }
+    }
+
+    /// The pick: the one you tapped while it can be caught, else the best.
+    private var pickId: String? {
+        let rows: [ResultsChart.Trip] = all
+        if let p = model.pickedId, let t = rows.first(where: { $0.id == p }), ResultsChart.catchable(t, now: nowT) { return p }
+        return bestId
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            top
+                .background(GeometryReader { g in
+                    let y: CGFloat = g.frame(in: .global).maxY
+                    Color.clear.onAppear { model.chromeTop = y }.onChange(of: y) { _, n in model.chromeTop = n }
+                })
+            if big {
+                bigList.padding(.top, 8)
+                    .background(GeometryReader { g in
+                        let y: CGFloat = g.frame(in: .global).minY
+                        Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
+                    })
+            } else {
+                Spacer(minLength: 8)
+                chartCard
+                    .background(GeometryReader { g in
+                        let y: CGFloat = g.frame(in: .global).minY
+                        Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
+                    })
+                Spacer(minLength: 8)
+            }
+            if let n = note {
+                Text(n).font(DS.footnote).foregroundStyle(ResultsInk.text).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background { glass(ResultsInk.glassBottom, radius: 16) }
+                    .padding(.horizontal, DS.edge).padding(.bottom, 8)
+            }
+            bottom.padding(.horizontal, DS.edge).padding(.bottom, 8)
+        }
+        .environment(\.colorScheme, .dark)
+        .onAppear(perform: open)
+        .onChange(of: whenKey) { _, _ in opened = false; open() }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                now = Date()
+            }
+        }
+        .task(id: moreKey) {
+            guard let l = lastDep, ResultsChart.needsMore(start: startT, loadedUntil: l), !model.moreLoading else { return }
+            await model.loadMore(after: l, here: nil)
+        }
+        .onChange(of: startT) { old, new in
+            guard old != new else { return }
+            let n: Int = ResultsChart.rows(all, start: new, now: nowT).count
+            AccessibilityNotification.Announcement(ResultsChart.announcement(start: new, count: n, off: off)).post()
+        }
+        .sensoryFeedback(.selection, trigger: hourTicks)
+        .sensoryFeedback(.impact(flexibility: .rigid), trigger: nowTicks)
+    }
+
+    private var whenKey: String {
+        let a = anchor
+        return "\(a.0 ?? 0)|\(a.1)"
+    }
+    private var moreKey: String { "\(startT)|\(lastDep ?? 0)|\(model.moreLoading)" }
+
+    private func open() {
+        guard !opened else { return }
+        opened = true
+        let n: Double = Date().timeIntervalSince1970
+        let o: Int = ResultsChart.offset(n)
+        let a = anchor
+        origin = ResultsChart.minStart(now: n, off: o)
+        startT = ResultsChart.initialStart(now: n, anchor: a.0, arriveBy: a.1, off: o)
+        tickId = Int(((startT - origin) / ResultsChart.tick).rounded())
+    }
+
+    private func step(_ by: Int) {
+        let s: Double = ResultsChart.step(start: startT, by: by, min: lo, max: hi)
+        let id: Int = Int(((s - origin) / ResultsChart.tick).rounded())
+        if reduceMotion { tickId = id } else { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)) { tickId = id } }
+        startT = s
+    }
+
+    private func pick(_ id: String) {
+        withAnimation(DS.quick) { model.pick(id) }
+    }
+
+    // MARK: the top: see-through, no bar
+
+    private var top: some View {
+        HStack(spacing: 8) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(ResultsInk.text)
+                    .frame(width: 44, height: 44).background(solid ? ResultsInk.solid : ResultsInk.chip, in: Circle())
+            }
+            .buttonStyle(DSPressStyle())
+            .accessibilityLabel("Back to the map")
+            Menu {
+                ForEach(menu.indices, id: \.self) { i in Button(menu[i].0, action: menu[i].1) }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(title).font(.system(size: 22, weight: .bold)).foregroundStyle(ResultsInk.text).lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(ResultsInk.text)
+                }
+                .shadow(color: .black.opacity(0.7), radius: 8, y: 1)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(title)
+            .accessibilityHint("Change where to or from")
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button(action: onWhen) {
+                HStack(spacing: 6) {
+                    if model.loading { ProgressView().controlSize(.mini).tint(ResultsInk.secondary) }
+                    Text(ResultsChart.rangeText(start: liveStart, off: off)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(ResultsInk.text).lineLimit(1).fixedSize()
+                }
+                .padding(.horizontal, 14).frame(height: 40)
+                .background(solid ? ResultsInk.solid : ResultsInk.chip, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(DSPressStyle())
+            .accessibilityLabel("Times shown: \(ResultsChart.rangeText(start: startT, off: off)). \(whenText)")
+            .accessibilityHint("Leave at or arrive by")
+        }
+        .padding(.horizontal, DS.edge).padding(.top, 6).padding(.bottom, 10)
+        .background {
+            ZStack {
+                if solid {
+                    ResultsInk.solid
+                } else {
+                    Rectangle().fill(.ultraThinMaterial).opacity(0.55)
+                    LinearGradient(colors: [Color(hex: 0x111417, alpha: 0.45), Color(hex: 0x111417, alpha: 0.12)], startPoint: .top, endPoint: .bottom)
+                }
+            }
+            // no hard edge: the fade runs out into the map
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    // MARK: the chart
+
+    /// The view's start while it moves (the chip and the bubble), from the scroll offset.
+    private var liveStart: Double { chartW > 0 ? origin + Double(liveX) / (Double(chartW) / ResultsChart.window) : startT }
+    @State private var chartW: CGFloat = 0
+
+    private var chartCard: some View {
+        let rowsH: CGFloat = 26 + 44 * CGFloat(ResultsChart.maxRows)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                GeometryReader { g in
+                    chartArea(width: g.size.width, height: rowsH)
+                        .onAppear { chartW = g.size.width }
+                        .onChange(of: g.size.width) { _, w in chartW = w }
+                }
+                .frame(height: rowsH)
+                arrivals.frame(width: 48, height: rowsH)
+            }
+            HStack {
+                stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
+                Spacer(minLength: 4)
+                Text("\u{2190} drag left for later").font(.system(size: 12)).foregroundStyle(ResultsInk.secondary).lineLimit(1)
+                    .minimumScaleFactor(0.8).accessibilityHidden(true)
+                Spacer(minLength: 4)
+                stepButton("Later \u{203A}", on: startT < hi) { step(1) }
+            }
+            .padding(.top, 6)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background { glass(ResultsInk.glass, radius: 22) }
+        .padding(.horizontal, DS.edge)
+    }
+
+    @ViewBuilder private func glass(_ c: Color, radius: CGFloat, border: Color = ResultsInk.hairline) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            if solid {
+                shape.fill(ResultsInk.solid)
+            } else {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(c)
+            }
+            shape.strokeBorder(border, lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 16, y: 12)
+    }
+
+    private func stepButton(_ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(on ? ResultsInk.text : ResultsInk.off)
+                .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!on)
+    }
+
+    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT) }
+
+    @ViewBuilder private func chartArea(width w: CGFloat, height h: CGFloat) -> some View {
+        let tickW: CGFloat = w / 4
+        let nTicks: Int = max(4, Int(((hi + ResultsChart.window - origin) / ResultsChart.tick).rounded(.up)))
+        let rows: [ResultsChart.Trip] = rowsNow()
+        let pickIdx: Int? = rows.firstIndex { $0.id == pickId }
+        let viewT: Double = origin + Double(liveX) / (Double(w) / ResultsChart.window)
+        let moving: Bool = abs(viewT - startT) > 30
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                // the selected row's band, behind the bars (never over them, never a ring)
+                if let i = pickIdx {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ResultsInk.band)
+                        .frame(height: 44).offset(y: 26 + 44 * CGFloat(i))
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            ForEach(0..<nTicks, id: \.self) { i in Color.clear.frame(width: tickW, height: h).id(i) }
+                        }
+                        .scrollTargetLayout()
+                        content(rows: rows, width: w, height: h, tickW: tickW, n: nTicks)
+                    }
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: ChartOffsetKey.self, value: -g.frame(in: .named("chart")).minX)
+                    })
+                }
+                .coordinateSpace(.named("chart"))
+                .scrollPosition(id: $tickId, anchor: .leading)
+                .scrollTargetBehavior(HalfHourSnap(origin: origin, tickW: tickW, start: startT, lo: lo, hi: hi, reduceMotion: reduceMotion, off: off))
+                .onPreferenceChange(ChartOffsetKey.self) { x in moved(x, width: w) }
+                .onChange(of: tickId) { _, id in
+                    guard let id else { return }
+                    let s: Double = origin + Double(id) * ResultsChart.tick
+                    if s != startT { startT = min(max(s, lo), hi) }
+                }
+            }
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 14 / max(w, 28)),
+                                         .init(color: .black, location: 1 - 14 / max(w, 28)), .init(color: .clear, location: 1)],
+                                 startPoint: .leading, endPoint: .trailing))
+            axisLabels(view: viewT, width: w)
+            // the edge you drag towards glows; the bubble says where it lands
+            edgeGlows(moving: moving, later: viewT > startT, height: h)
+            if moving {
+                let landing: Double = min(max(ResultsChart.roundTick(viewT, off: off), lo), hi)
+                Text(ResultsChart.bubble(later: viewT > startT, start: landing, off: off))
+                    .font(.system(size: 14, weight: .heavy)).monospacedDigit().foregroundStyle(ResultsInk.onBus)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(ResultsInk.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: w).offset(y: 120)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+            accessibilityRows(rows: rows, width: w)
+        }
+        .frame(width: w, height: h)
+    }
+
+    private func moved(_ x: CGFloat, width w: CGFloat) {
+        liveX = x
+        guard w > 0 else { return }
+        let mid: Double = origin + Double(x) / (Double(w) / ResultsChart.window) + ResultsChart.window / 2
+        if let p = lastMid {
+            let c = ResultsChart.crossings(from: p, to: mid, now: nowT, off: off)
+            if c.now { nowTicks += 1 } else if c.hours > 0 { hourTicks += 1 }
+        }
+        lastMid = mid
+    }
+
+    private func edgeGlows(moving: Bool, later: Bool, height h: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            LinearGradient(colors: [ResultsInk.glow, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 64)
+                .opacity(moving && !later ? 1 : 0)
+            Spacer(minLength: 0)
+            LinearGradient(colors: [.clear, ResultsInk.glow], startPoint: .leading, endPoint: .trailing).frame(width: 64)
+                .opacity(moving && later ? 1 : 0)
+        }
+        .frame(height: h - 26).offset(y: 26)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: moving)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    /// The axis labels, fixed over the scrolling chart: none within 16 of its edges.
+    private func axisLabels(view: Double, width w: CGFloat) -> some View {
+        let ticks: [ResultsChart.Tick] = ResultsChart.ticks(view: view, width: Double(w), off: off)
+        return ZStack(alignment: .topLeading) {
+            ForEach(ticks, id: \.t) { k in
+                if k.visible {
+                    Text(k.text).font(.system(size: 12, weight: k.full ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(k.full ? ResultsInk.text : ResultsInk.secondary)
+                        .fixedSize()
+                        .position(x: CGFloat(k.x), y: 11)
+                }
+            }
+        }
+        .frame(width: w, height: 22, alignment: .topLeading)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    /// The scrolling layer: past time hatched, the half-hour lines, now, the bars, and a tap on a row picks it.
+    @ViewBuilder private func content(rows: [ResultsChart.Trip], width w: CGFloat, height h: CGFloat, tickW: CGFloat, n: Int) -> some View {
+        let total: CGFloat = tickW * CGFloat(n)
+        let o: Double = origin
+        let nowX: CGFloat = CGFloat((nowT - o) * Double(w) / ResultsChart.window)
+        let f: Int = off
+        let hiT: Double = hi
+        ZStack(alignment: .topLeading) {
+            Canvas { ctx, size in
+                drawGrid(ctx, size: size, origin: o, width: Double(w), nowX: nowX, hi: hiT, off: f)
+                for (i, t) in rows.enumerated() { drawRow(ctx, trip: t, row: i, origin: o, width: Double(w)) }
+            }
+            .frame(width: total, height: h)
+            skeletons(rows: rows.count, width: w)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 26)
+                ForEach(rows) { t in
+                    Color.clear.frame(width: total, height: 44).contentShape(Rectangle())
+                        .onTapGesture {
+                            guard ResultsChart.catchable(t, now: nowT) else { return }
+                            pick(t.id)
+                        }
+                }
+            }
+        }
+        .frame(width: total, height: h, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+
+    private func drawGrid(_ ctx: GraphicsContext, size: CGSize, origin o: Double, width w: Double, nowX: CGFloat, hi: Double, off: Int) {
+        let top: CGFloat = 26
+        let k: Double = w / ResultsChart.window
+        if nowX > 0 {
+            var c = ctx
+            c.clip(to: Path(CGRect(x: 0, y: top, width: nowX, height: size.height - top)))
+            var p = Path()
+            var x: CGFloat = -size.height
+            while x < nowX {
+                p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x + size.height, y: top))
+                x += 8
+            }
+            c.stroke(p, with: .color(ResultsInk.hatch), lineWidth: 2)
+        }
+        var t: Double = ResultsChart.floorTick(o, off: off)
+        while t <= hi + ResultsChart.window {
+            let full: Bool = Int((t + Double(off)).truncatingRemainder(dividingBy: 3600)) == 0
+            let x: CGFloat = CGFloat((t - o) * k)
+            let line = Path(CGRect(x: x, y: top, width: 1, height: size.height - top))
+            ctx.fill(line, with: .color(full ? ResultsInk.tickFull : ResultsInk.tickHalf))
+            t += ResultsChart.tick
+        }
+        ctx.fill(Path(CGRect(x: nowX - 1, y: 22, width: 2, height: size.height - 22)), with: .color(ResultsInk.text))
+    }
+
+    private func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, width w: Double) {
+        let y0: CGFloat = 26 + 44 * CGFloat(i)
+        var c = ctx
+        c.opacity = ResultsChart.catchable(t, now: nowT) ? 1 : 0.38
+        for g in ResultsChart.segments(t) {
+            let pl = ResultsChart.place(from: g.from, to: g.to, origin: o, width: w, minWidth: ResultsChart.minWidth(g.kind))
+            let x: CGFloat = CGFloat(pl.x)
+            let gw: CGFloat = CGFloat(pl.w)
+            switch g.kind {
+            case .ride:
+                let r = CGRect(x: x, y: y0 + 8, width: gw, height: 28)
+                c.fill(Path(roundedRect: r, cornerRadius: 6), with: .color(ResultsInk.ride(g.mode)))
+                let label = c.resolve(Text(g.label).font(.system(size: 12, weight: .heavy)).foregroundColor(ResultsInk.onRide(g.mode)))
+                let sz: CGSize = label.measure(in: CGSize(width: 200, height: 20))
+                if sz.width < gw - 4 { c.draw(label, at: CGPoint(x: r.midX, y: r.midY)) }
+            case .change:
+                let r = CGRect(x: x, y: y0 + 14, width: gw, height: 16)
+                c.fill(Path(roundedRect: r, cornerRadius: 6), with: .color(ResultsInk.warn))
+                c.draw(Text("\u{21C4}").font(.system(size: 11, weight: .heavy)).foregroundColor(ResultsInk.onBus), at: CGPoint(x: r.midX, y: r.midY))
+            case .walk:
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: y0 + 21.5)); p.addLine(to: CGPoint(x: x + gw, y: y0 + 21.5))
+                c.stroke(p, with: .color(ResultsInk.secondary), style: StrokeStyle(lineWidth: 3, dash: [3, 3]))
+            }
+        }
+    }
+
+    /// Loading more: grey bars where the next trips will be.
+    @ViewBuilder private func skeletons(rows n: Int, width w: CGFloat) -> some View {
+        let until: Double = lastDep ?? origin
+        let loading: Bool = model.moreLoading || (model.loading && model.options.isEmpty)
+        if loading && startT + ResultsChart.window > until && n < ResultsChart.maxRows {
+            let x0: CGFloat = CGFloat((max(startT, until) - origin) * Double(w) / ResultsChart.window)
+            ForEach(n..<ResultsChart.maxRows, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ResultsInk.skeleton)
+                    .frame(width: 64, height: 28)
+                    .offset(x: x0 + 8 + CGFloat(i % 2) * 24, y: 26 + 44 * CGFloat(i) + 8)
+                    .opacity(reduceMotion ? 1 : (pulse ? 1 : 0.5))
+            }
+            .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true } } }
+        }
+    }
+
+    /// The arrival times, fixed on the right: the best one green.
+    private var arrivals: some View {
+        let rows: [ResultsChart.Trip] = rowsNow()
+        return ZStack(alignment: .topTrailing) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, t in
+                Text(ResultsChart.hhmm(t.arrive, off: off)).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(t.id == bestId ? ResultsInk.best : (t.id == pickId ? ResultsInk.text : ResultsInk.secondary))
+                    .lineLimit(1).fixedSize()
+                    .frame(height: 44).offset(y: 26 + 44 * CGFloat(i))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .accessibilityHidden(true)
+    }
+
+    /// VoiceOver: the window as one adjustable element (swipe up for later), then one element per trip with its whole
+    /// story, selected trait, and Earlier, Later and Take. Touches go through to the chart.
+    private func accessibilityRows(rows: [ResultsChart.Trip], width w: CGFloat) -> some View {
+        let said: String = ResultsChart.announcement(start: startT, count: rows.count, off: off)
+        return VStack(spacing: 0) {
+            Color.clear.frame(width: w, height: 26)
+                .accessibilityElement()
+                .accessibilityLabel("Trips over time")
+                .accessibilityValue(said)
+                .accessibilityAdjustableAction { d in
+                    switch d {
+                    case .increment: step(1)
+                    case .decrement: step(-1)
+                    @unknown default: break
+                    }
+                }
+                .accessibilityActions { a11yActions }
+            ForEach(rows) { t in
+                let ok: Bool = ResultsChart.catchable(t, now: nowT)
+                Color.clear.frame(width: w, height: 44)
+                    .accessibilityElement()
+                    .accessibilityLabel(ResultsChart.label(t, now: nowT, best: t.id == bestId, bestWord: bestWord, off: off))
+                    .accessibilityAddTraits(t.id == pickId ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityHint(ok ? "Picks this one" : "")
+                    .accessibilityAction { if ok { pick(t.id) } }
+                    .accessibilityActions { a11yActions }
+            }
+            Spacer(minLength: 0)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var a11yActions: some View {
+        Button("Earlier") { step(-1) }
+        Button("Later") { step(1) }
+        if let t = model.trip(pickId), takeTitle(t) != nil { Button("Take") { take(t) } }
+    }
+
+    // MARK: the large-text list (AX1 and up): the same trips, each with a strip to scale
+
+    private var bigList: some View {
+        let rows: [ResultsChart.Trip] = rowsNow()
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
+                    Spacer(minLength: 0)
+                    stepButton("Later \u{203A}", on: startT < hi) { step(1) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Trips over time")
+                .accessibilityValue(ResultsChart.announcement(start: startT, count: rows.count, off: off))
+                .accessibilityAdjustableAction { d in
+                    switch d {
+                    case .increment: step(1)
+                    case .decrement: step(-1)
+                    @unknown default: break
+                    }
+                }
+                ForEach(rows) { t in bigRow(t) }
+                if rows.isEmpty {
+                    Text(ResultsChart.announcement(start: startT, count: 0, off: off)).font(DS.sub).foregroundStyle(ResultsInk.secondary)
+                }
+            }
+            .padding(12)
+        }
+        .background { glass(ResultsInk.glass, radius: 22) }
+        .padding(.horizontal, DS.edge)
+    }
+
+    private func bigRow(_ t: ResultsChart.Trip) -> some View {
+        let ok: Bool = ResultsChart.catchable(t, now: nowT)
+        let tag = ResultsChart.tag(t, best: t.id == bestId, bestWord: bestWord)
+        let times: String = ResultsChart.hhmm(t.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(t.arrive, off: off)
+        return Button { if ok { pick(t.id) } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(times).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(t.id == bestId ? ResultsInk.best : ResultsInk.text)
+                Text(tag.text).font(DS.sub).foregroundStyle(tone(tag.tone)).fixedSize(horizontal: false, vertical: true)
+                strip(t)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(t.id == pickId ? ResultsInk.band : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .opacity(ok ? 1 : 0.38)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ResultsChart.label(t, now: nowT, best: t.id == bestId, bestWord: bestWord, off: off))
+        .accessibilityAddTraits(t.id == pickId ? [.isButton, .isSelected] : .isButton)
+        .accessibilityActions { a11yActions }
+    }
+
+    private func strip(_ t: ResultsChart.Trip) -> some View {
+        let parts = ResultsChart.strip(t)
+        return GeometryReader { g in
+            HStack(spacing: 0) {
+                ForEach(parts.indices, id: \.self) { i in
+                    Rectangle().fill(stripInk(parts[i].kind)).frame(width: max(0, g.size.width * CGFloat(parts[i].f)))
+                }
+            }
+        }
+        .frame(height: 10)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+
+    private func stripInk(_ k: String) -> Color {
+        switch k {
+        case "walk": return ResultsInk.text.opacity(0.2)
+        case "change": return ResultsInk.warn
+        case "train": return ResultsInk.train
+        default: return ResultsInk.bus
+        }
+    }
+
+    private func tone(_ t: ResultsChart.Tone) -> Color {
+        switch t {
+        case .warning: return ResultsInk.warn
+        case .best: return ResultsInk.best
+        case .plain: return ResultsInk.secondary
+        }
+    }
+
+    // MARK: the bottom card
+
+    @ViewBuilder private var bottom: some View {
+        if let id = pickId, let t = model.trip(id) {
+            let c: ResultsChart.Trip = ResultsChart.trip(t)
+            let tag = ResultsChart.tag(c, best: id == bestId, bestWord: bestWord)
+            let border: Color = tag.tone == .warning ? ResultsInk.warn : (tag.tone == .best ? ResultsInk.bestBorder : ResultsInk.hairline)
+            let words = VStack(alignment: .leading, spacing: 2) {
+                Text(ResultsChart.hhmm(c.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(c.arrive, off: off))
+                    .font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(ResultsInk.text).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tag.text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone(tag.tone))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Group {
+                if big {
+                    VStack(alignment: .leading, spacing: 12) { words; takeButton(t, full: true) }
+                } else {
+                    HStack(spacing: 12) { words; takeButton(t, full: false) }
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background { glass(ResultsInk.glassBottom, radius: 24, border: border) }
+            .id(id)
+            .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: id)
+        } else if let e = model.error, model.options.isEmpty, !model.loading {
+            Text(e).font(DS.sub).foregroundStyle(ResultsInk.text).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16).background { glass(ResultsInk.glassBottom, radius: 24) }
+        }
+    }
+
+    @ViewBuilder private func takeButton(_ t: DoorTrip, full: Bool) -> some View {
+        if let title = takeTitle(t) {
+            Button { take(t) } label: {
+                Text(title).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                    .padding(.horizontal, 20).frame(minHeight: 52)
+                    .frame(maxWidth: full ? .infinity : nil)
+                    .background(ResultsInk.go, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DSPressStyle())
+            .accessibilityHint(PlanPick.goHint(stop: Fmt.place(t.last.toStop)))
+        }
+    }
+}

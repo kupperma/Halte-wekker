@@ -530,7 +530,9 @@ struct NewHome: View {
     private var map: some View {
         let drawn: (stops: [Transit.NearStop], names: Bool) = region.map { mapStops.drawn(in: $0) } ?? (stops: [], names: false)
         let showV = VehiclePick.shows(vehicleGate) && region != nil && !planOpen
-        let route = planOpen || (searchOpen && plan.to != nil) ? plan.route(plan.pickedId) : []
+        // (0.53.0) Plan: the picked way in its legs' colours, walks dotted; search: the way as one line, as before
+        let legs: [PlanTripModel.RouteLeg] = planOpen ? plan.routeLegs(plan.pickedId, here: near.position) : []
+        let route = !planOpen && searchOpen && plan.to != nil ? plan.route(plan.pickedId) : []
         let hits: [Transit.StopHit] = searchOpen && plan.to == nil ? searchHits : []
         let focus: (tripId: String, stop: CLLocationCoordinate2D?)? = waitingFor
         let fl: FriendsOnMap.Layer = friendsLayer
@@ -550,6 +552,9 @@ struct NewHome: View {
                 if route.count > 1 {
                     MapPolyline(coordinates: route)
                         .stroke(DS.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                }
+                ForEach(legs) { l in
+                    MapPolyline(coordinates: l.coords).stroke(Self.legInk(l.kind), style: Self.legStroke(l.kind))
                 }
                 ForEach(hits) { h in
                     Annotation(Fmt.place(h.name), coordinate: CLLocationCoordinate2D(latitude: h.lat, longitude: h.lon), anchor: .bottom) {
@@ -1389,6 +1394,18 @@ struct NewHome: View {
         if friends.showing { return friendsMap.layer() }
         guard friends.hasFriends, !planOpen, !searchOpen else { return FriendsOnMap.Layer() }
         return FriendsOnMap.faces()
+    }
+
+    /// (0.53.0) A leg's line on the map: the bus orange, the IC indigo, a walk dotted grey.
+    static func legInk(_ k: PlanTripModel.RouteLeg.Kind) -> Color {
+        switch k {
+        case .bus: return ResultsInk.bus
+        case .train: return ResultsInk.train
+        case .walk: return ResultsInk.secondary
+        }
+    }
+    static func legStroke(_ k: PlanTripModel.RouteLeg.Kind) -> StrokeStyle {
+        k == .walk ? StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0.5, 8]) : StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
     }
 
     /// Plan's panels moved by more than a little (the cards came in, the pick bar grew): fit the way again.
