@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// (0.53.0) Plan's trip results, concept S3 "Pan the chart like a camera". The home map behind it shows the picked
@@ -75,11 +76,6 @@ struct HalfHourSnap: ScrollTargetBehavior {
     }
 }
 
-private struct ChartOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct PlanResultsView: View {
     @ObservedObject var model: PlanTripModel
     let title: String
@@ -95,6 +91,7 @@ struct PlanResultsView: View {
     /// A word under the chart (Remind me's "Planned…", a train taken).
     var note: String?
 
+    @EnvironmentObject var near: NearMe
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -175,7 +172,7 @@ struct PlanResultsView: View {
         }
         .task(id: moreKey) {
             guard let l = lastDep, ResultsChart.needsMore(start: startT, loadedUntil: l), !model.moreLoading else { return }
-            await model.loadMore(after: l, here: nil)
+            await model.loadMore(after: l, here: near.position)
         }
         .onChange(of: startT) { old, new in
             guard old != new else { return }
@@ -350,13 +347,13 @@ struct PlanResultsView: View {
                         content(rows: rows, width: w, height: h, tickW: tickW, n: nTicks)
                     }
                     .background(GeometryReader { g in
-                        Color.clear.preference(key: ChartOffsetKey.self, value: -g.frame(in: .named("chart")).minX)
+                        let x: CGFloat = -g.frame(in: .named("chart")).minX
+                        Color.clear.onAppear { moved(x, width: w) }.onChange(of: x) { _, n in moved(n, width: w) }
                     })
                 }
                 .coordinateSpace(.named("chart"))
                 .scrollPosition(id: $tickId, anchor: .leading)
                 .scrollTargetBehavior(HalfHourSnap(origin: origin, tickW: tickW, start: startT, lo: lo, hi: hi, reduceMotion: reduceMotion, off: off))
-                .onPreferenceChange(ChartOffsetKey.self) { x in moved(x, width: w) }
                 .onChange(of: tickId) { _, id in
                     guard let id else { return }
                     let s: Double = origin + Double(id) * ResultsChart.tick
@@ -432,10 +429,11 @@ struct PlanResultsView: View {
         let nowX: CGFloat = CGFloat((nowT - o) * Double(w) / ResultsChart.window)
         let f: Int = off
         let hiT: Double = hi
+        let n0: Double = nowT
         ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                drawGrid(ctx, size: size, origin: o, width: Double(w), nowX: nowX, hi: hiT, off: f)
-                for (i, t) in rows.enumerated() { drawRow(ctx, trip: t, row: i, origin: o, width: Double(w)) }
+                Self.drawGrid(ctx, size: size, origin: o, width: Double(w), nowX: nowX, hi: hiT, off: f)
+                for (i, t) in rows.enumerated() { Self.drawRow(ctx, trip: t, row: i, origin: o, width: Double(w), now: n0) }
             }
             .frame(width: total, height: h)
             skeletons(rows: rows.count, width: w)
@@ -454,7 +452,7 @@ struct PlanResultsView: View {
         .accessibilityHidden(true)
     }
 
-    private func drawGrid(_ ctx: GraphicsContext, size: CGSize, origin o: Double, width w: Double, nowX: CGFloat, hi: Double, off: Int) {
+    nonisolated private static func drawGrid(_ ctx: GraphicsContext, size: CGSize, origin o: Double, width w: Double, nowX: CGFloat, hi: Double, off: Int) {
         let top: CGFloat = 26
         let k: Double = w / ResultsChart.window
         if nowX > 0 {
@@ -479,10 +477,10 @@ struct PlanResultsView: View {
         ctx.fill(Path(CGRect(x: nowX - 1, y: 22, width: 2, height: size.height - 22)), with: .color(ResultsInk.text))
     }
 
-    private func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, width w: Double) {
+    nonisolated private static func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, width w: Double, now: Double) {
         let y0: CGFloat = 26 + 44 * CGFloat(i)
         var c = ctx
-        c.opacity = ResultsChart.catchable(t, now: nowT) ? 1 : 0.38
+        c.opacity = ResultsChart.catchable(t, now: now) ? 1 : 0.38
         for g in ResultsChart.segments(t) {
             let pl = ResultsChart.place(from: g.from, to: g.to, origin: o, width: w, minWidth: ResultsChart.minWidth(g.kind))
             let x: CGFloat = CGFloat(pl.x)
