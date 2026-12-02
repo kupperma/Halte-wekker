@@ -467,6 +467,7 @@ struct NewHome: View {
         }
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
+        .onAppear { probeRun() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
         .onChange(of: wear.ask) { _, _ in wearAsked() }
@@ -1382,6 +1383,22 @@ struct NewHome: View {
 
     // MARK: actions
 
+    @MainActor private static var probeDone = false
+    /// PROBE ONLY (never merged)
+    private func probeRun() {
+        guard let k = UserDefaults.standard.string(forKey: "probeOpen"), !Self.probeDone else { return }
+        Self.probeDone = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if trip.direction != .toSchool { trip.pick(.toSchool) }
+            if k == "home" { return }
+            goStore.open(to: .school, from: near.position, docked: true)
+            if k == "goDockSearch" {
+                try? await Task.sleep(nanoseconds: 9_000_000_000)
+                searchOpen = true
+            }
+        }
+    }
     private func openDay() { withAnimation(DS.move) { dayOpen = true } }
 
     /// Search anywhere (0.40): a sheet over this map, the map staying as it is (the same camera; the stops found and the
