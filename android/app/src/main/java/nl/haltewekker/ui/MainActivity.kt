@@ -186,6 +186,12 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): a set-up user
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null && !profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+            school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.17.0, iOS 0.50.0) a friend's face tapped on the Trips map: their page, on the Friends tab
     val faceTapped by nl.haltewekker.ui.friends.FriendsOverMap.tapped.collectAsState()
