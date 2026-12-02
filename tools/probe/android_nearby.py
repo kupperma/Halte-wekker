@@ -39,7 +39,7 @@ time.sleep(15)
 sh("shell", "am", "force-stop", PKG)
 sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity", "-e", "probeOpen", "home"); time.sleep(20)
 shot("n0-home")
-if tap(lambda t, d: t == "Stops around you" or d == "Stops around you", "home stops"):
+if tap(lambda t, d: t == "Stops around you" or d == "Stops around you", "home stops", swipes=3):
     time.sleep(20); shot("n0b-home-stops"); sh("shell", "input", "keyevent", "4"); time.sleep(3)
 sh("shell", "am", "force-stop", PKG)
 sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity", "-e", "probeOpen", "plan"); time.sleep(25)
