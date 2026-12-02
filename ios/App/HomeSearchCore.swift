@@ -1,6 +1,6 @@
 import Foundation
 
-/// The home and its search, as the design council asked (iOS 0.53, Android 0.20 `HomeSearchCore.kt`): which place chips
+/// The home and its search, as the design council asked (iOS 0.53, Android 0.19.5 `HomeSearchCore.kt`): which place chips
 /// come first, their ETA and spoken labels, when the last way home shows and how loud, when a departure's minutes are
 /// green, and the order of what search finds. Plain values; tested in `HomeSearchCoreTests` against
 /// docs/home-search-vectors.json (Android checks the same file).
