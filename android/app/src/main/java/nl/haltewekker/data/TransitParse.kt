@@ -27,14 +27,13 @@ object TransitParse {
 
     fun isRailStop(modes: List<String>) = modes.any { it.contains("RAIL") || it == "LONG_DISTANCE" || it == "HIGHSPEED" }
 
-    /** "IC", "ICD", "SPR", else the first four letters (iOS `Transit.trainLabel`). */
-    fun trainLabel(n: String): String {
-        val l = n.lowercase()
-        if ("intercity direct" in l) return "ICD"
-        if ("intercity" in l) return "IC"
-        if ("sprinter" in l) return "SPR"
-        return n.take(4)
-    }
+    /** "IC", "ICD", "SPR", else the first four letters (iOS `Transit.trainLabel`); (0.19.3) `LineLabel.trainLabel`. */
+    fun trainLabel(n: String): String = LineLabel.trainLabel(n)
+
+    /** (0.19.3) A leg's or a departure's chip label, never "?" (`LineLabel.label`). */
+    private fun lineOf(o: JsonObject, mode: String, train: Boolean): String =
+        LineLabel.label(mode, train, o.s("routeShortName"), o.s("displayName"), o.s("routeLongName"), o["tripShortName"].text,
+            o.s("agencyName"), o.s("tripId"))
 
     // MARK: plan (/v5/plan)
 
@@ -55,7 +54,10 @@ object TransitParse {
             val to = l.o("to") ?: JsonObject(emptyMap())
             val dep = l.t("startTime") ?: continue
             val arr = l.t("endTime") ?: continue
-            val short = l.s("routeShortName") ?: l.s("displayName") ?: "?"
+            // (0.19.3) a walk, a transfer or a leg from a stop to itself is no ride: not a chip
+            if (!LineLabel.isRide(mode, dep, arr, from.s("stopId"), to.s("stopId"))) continue
+            val label = lineOf(l, mode, train)
+            val short = LineLabel.clean(l.s("routeShortName")) ?: LineLabel.clean(l.s("displayName")) ?: label
             var walk = 0
             var walkM: Double? = null
             if (i > 0 && legs[i - 1].s("mode") == "WALK") {
@@ -67,14 +69,14 @@ object TransitParse {
             rides.add(
                 Ride(
                     tripId = l.s("tripId") ?: UUID.randomUUID().toString(),
-                    line = if (train) trainLabel(short) else short, name = short, isTrain = train,
+                    line = label, name = short, isTrain = train,
                     departure = dep, scheduledDeparture = l.t("scheduledStartTime") ?: dep,
                     arrival = arr, scheduledArrival = l.t("scheduledEndTime") ?: arr,
                     fromStop = from.s("name") ?: "", fromId = from.s("stopId") ?: (from.s("name") ?: ""),
                     toStop = to.s("name") ?: "",
                     platform = from.s("track") ?: from.s("scheduledTrack"),
                     live = l.b("realTime") ?: false, cancelled = l.b("cancelled") ?: false, walkBefore = walk,
-                    num = l["tripShortName"].text, headsign = l.s("headsign") ?: "",
+                    num = LineLabel.clean(l["tripShortName"].text) ?: "", headsign = l.s("headsign") ?: "",
                     plannedPlatform = from.s("scheduledTrack") ?: from.s("track"),
                     fromLat = from.d("lat"), fromLon = from.d("lon"), toLat = to.d("lat"), toLon = to.d("lon"),
                     mode = mode, agency = l.s("agencyName"), walkMetres = walkM,
@@ -194,7 +196,7 @@ object TransitParse {
             val mode = st.s("mode") ?: "BUS"
             BoardDeparture(
                 tripId = st.s("tripId") ?: "", stopId = stopId, stopName = p.s("name") ?: "",
-                line = st.s("routeShortName") ?: "?", headsign = st.s("headsign") ?: "",
+                line = LineLabel.clean(st.s("routeShortName")) ?: lineOf(st, mode, isTrainMode(mode)), headsign = st.s("headsign") ?: "",
                 time = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 platform = p.s("track") ?: p.s("scheduledTrack"), train = isTrainMode(mode), mode = mode,
@@ -220,7 +222,7 @@ object TransitParse {
             val there = nl.haltewekker.ride.ChangeChoices.reach(calls, toIds, to) ?: return@mapNotNull null
             val mode = st.s("mode") ?: "BUS"
             nl.haltewekker.ride.ChangeChoices.Option(
-                tripId = st.s("tripId") ?: "", line = st.s("routeShortName") ?: "?", letter = p.s("track") ?: p.s("scheduledTrack") ?: "",
+                tripId = st.s("tripId") ?: "", line = LineLabel.clean(st.s("routeShortName")) ?: lineOf(st, mode, isTrainMode(mode)), letter = p.s("track") ?: p.s("scheduledTrack") ?: "",
                 stop = p.s("name") ?: "", departure = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 arrival = there, walk = 0.0, isTrain = isTrainMode(mode), stopId = p.s("stopId") ?: stopId,
@@ -247,7 +249,7 @@ object TransitParse {
             val train = isTrainMode(mode)
             (if (allTrips) trips else trips.take(1)).mapNotNull { t ->
                 val id = t.s("tripId") ?: return@mapNotNull null
-                val line = t.s("routeShortName") ?: "?"
+                val line = LineLabel.clean(t.s("routeShortName")) ?: lineOf(t, mode, train)
                 VehicleSegment(
                     tripId = id, line = if (train) trainLabel(line) else line, isTrain = train,
                     fromName = s.o("from")?.s("name") ?: "", toName = s.o("to")?.s("name") ?: "",
@@ -278,10 +280,10 @@ object TransitParse {
         }
         var tripCancelled = false
         for (l in legs) {
-            line = l.s("routeShortName") ?: line
+            line = LineLabel.clean(l.s("routeShortName")) ?: line.ifEmpty { lineOf(l, l.s("mode") ?: "", isTrainMode(l.s("mode") ?: "")) }
             head = l.s("headsign") ?: head
             mode = l.s("mode") ?: mode
-            if (num.isEmpty()) num = l["tripShortName"].text
+            if (num.isEmpty()) num = LineLabel.clean(l["tripShortName"].text) ?: ""
             live = live || (l.b("realTime") ?: false)
             if ((l.b("cancelled") ?: false) || (l.b("tripCancelled") ?: false)) tripCancelled = true
             if (stops.isEmpty()) stop(l.o("from"))?.let(stops::add)

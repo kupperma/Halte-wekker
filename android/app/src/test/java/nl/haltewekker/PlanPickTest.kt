@@ -70,8 +70,9 @@ class PlanPickTest {
             val name = str(c["name"])
             val pts = c["points"]!!.jsonArray.map { p -> p.jsonArray.let { GeoPoint(it[0].jsonPrimitive.double, it[1].jsonPrimitive.double) } }
             val w = c["width"]!!.jsonPrimitive.double; val h = c["height"]!!.jsonPrimitive.double
-            val top = c["top"]!!.jsonPrimitive.double; val bottom = c["bottom"]!!.jsonPrimitive.double; val side = c["side"]!!.jsonPrimitive.double
-            val r = PlanMapFit.fit(pts, w, h, top, bottom, side)
+            val top = c["top"]!!.jsonPrimitive.double; val given = c["bottom"]!!.jsonPrimitive.double; val side = c["side"]!!.jsonPrimitive.double
+            val bottom = minOf(given, h - top - h * PlanMapFit.MIN_WINDOW)
+            val r = PlanMapFit.fit(pts, w, h, top, given, side)
             assertNotNull(name, r)
             assertTrue(name, r!!.latDelta <= c["maxLatDelta"]!!.jsonPrimitive.double)
             for (p in pts) {
