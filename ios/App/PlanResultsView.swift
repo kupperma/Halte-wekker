@@ -503,7 +503,14 @@ struct PlanResultsView: View {
                 let sz: CGSize = label.measure(in: CGSize(width: 200, height: 20))
                 if sz.width < gw - 4 { c.draw(label, at: CGPoint(x: r.midX, y: r.midY)) }
             case .change:
-                let r = CGRect(x: x, y: y0 + 14, width: gw, height: 16)
+                // a long wait: a thin line, and the change block where you get on the next one
+                var bx: CGFloat = x
+                var bw: CGFloat = gw
+                if gw > 20 {
+                    c.fill(Path(CGRect(x: x, y: y0 + 21, width: gw - 14, height: 2)), with: .color(ResultsInk.secondary.opacity(0.6)))
+                    bx = x + gw - 14; bw = 14
+                }
+                let r = CGRect(x: bx, y: y0 + 14, width: bw, height: 16)
                 c.fill(Path(roundedRect: r, cornerRadius: 6), with: .color(ResultsInk.warn))
                 c.draw(Text("\u{21C4}").font(.system(size: 11, weight: .heavy)).foregroundColor(ResultsInk.onBus), at: CGPoint(x: r.midX, y: r.midY))
             case .walk:
@@ -680,7 +687,7 @@ struct PlanResultsView: View {
                 Text(ResultsChart.hhmm(c.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(c.arrive, off: off))
                     .font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(ResultsInk.text).lineLimit(1).minimumScaleFactor(0.8)
                 Text(tag.text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone(tag.tone))
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(big ? 4 : 2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

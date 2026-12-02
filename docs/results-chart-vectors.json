@@ -1022,7 +1022,49 @@
    }
   }
  ],
+ "tagTrips": [
+  {
+   "id": "i300",
+   "start": 1796255820,
+   "depart": 1796256000,
+   "arrive": 1796258700,
+   "tight": false,
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796256000,
+     "arrive": 1796257140
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796257260,
+     "arrive": 1796258520
+    }
+   ]
+  }
+ ],
  "tags": [
+  {
+   "id": "i300",
+   "best": true,
+   "bestWord": "Best way to BUas",
+   "want": {
+    "text": "Best way to BUas · 1 change",
+    "tone": "best"
+   }
+  },
+  {
+   "id": "i300",
+   "best": false,
+   "bestWord": "Best way to BUas",
+   "want": {
+    "text": "IC to Eindhoven, then bus 305",
+    "tone": "plain"
+   }
+  },
   {
    "id": "b49",
    "best": true,
