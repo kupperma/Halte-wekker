@@ -98,7 +98,7 @@ fun BusNowDialog(onDone: () -> Unit) {
     nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text("When's my bus?") },
         text = {
             val t = text
-            if (t == null) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Spacer(Modifier.width(12.dp)); Text("Looking…") }
+            if (t == null) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary); Spacer(Modifier.width(12.dp)); Text("Looking…") }
             else Text(t)
         },
         confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("OK") } })
@@ -116,7 +116,7 @@ fun StopSheet(stop: StopBoardCore.Stop, onDone: () -> Unit) {
         text = {
             val d = deps
             Column {
-                if (d == null) CircularProgressIndicator()
+                if (d == null) CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary)
                 else if (d.isEmpty()) Text("Nothing leaves soon.", color = DS.t.secondary)
                 else StopBoardCore.upcoming(d, Iso.now(), 8).forEach { x ->
                     Row(Modifier.fillMaxWidth()) {

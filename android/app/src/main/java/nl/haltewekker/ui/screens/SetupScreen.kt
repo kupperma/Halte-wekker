@@ -190,7 +190,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 }
                 Text("Pick up to three stops for the departures at home. Leaving one on a bus can start your trip by itself.", color = DS.t.secondary)
                 if (stops.isEmpty() && h != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.padding(8.dp)); Text("Looking for stops…", color = DS.t.secondary)
+                    CircularProgressIndicator(Modifier.padding(8.dp), color = nl.haltewekker.ui.theme.DS.t.secondary); Text("Looking for stops…", color = DS.t.secondary)
                 }
                 Card {
                     stops.forEach { s ->

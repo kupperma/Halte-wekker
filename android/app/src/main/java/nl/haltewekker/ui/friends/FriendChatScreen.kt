@@ -261,7 +261,7 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
         FriendsTop("Take this trip", back)
         Card { TripCardBody(card, ChatKey.isGroup(chat)) }
         when (val r = result) {
-            null -> CircularProgressIndicator()
+            null -> CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary)
             is TakeResult.Cant -> Note(r.why)
             is TakeResult.Ride -> Card {
                 Header("Your way", "to ${r.to}")

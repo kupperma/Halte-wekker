@@ -189,7 +189,7 @@ fun TrainSeatPicker(tripId: String, num: String?, station: String?, line: String
             Text(to, color = DS.t.accentText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
         if (!loaded) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
             Text("Getting the train from NS…", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
         TrainStrip(t, colour, open, marked) { tapCoach(it) }
