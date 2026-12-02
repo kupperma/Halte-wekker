@@ -234,7 +234,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) onDocked() else onStart(pick, dc.name) },
             dark = DS.t.isDark) {
             if (atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
-            nl.haltewekker.ui.LookRows(standing, lookingOff, watching, false) { t -> onStart(t, dc.name) }
+            // the bus standing with you, keep looking with the screen off: on the glass, in white
+            if (standing != null || lookingOff != null || watching) Column(Modifier.fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(ResultsInk.glassBottom).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                nl.haltewekker.ui.LookRows(standing, lookingOff, watching, false, fill = true) { t -> onStart(t, dc.name) }
+            }
         }
         if (whenOpen) WhenDialog(whenAt, arriveBy, trains = tf != null, onClose = { whenOpen = false }) { at, by, day ->
             whenOpen = false

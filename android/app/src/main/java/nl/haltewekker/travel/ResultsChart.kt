@@ -190,7 +190,8 @@ object ResultsChart {
         val ln = lines(t.legs)
         val direct = t.legs.size == 1
         if (t.tight) return Tag(t.tightWords ?: "Tight change", "warning")
-        if (best) return Tag(bestWord + " · " + (if (direct) "direct $ln" else (t.via ?: ln)), "best")
+        val n = t.legs.size - 1
+        if (best) return Tag(bestWord + " · " + (if (direct) "direct $ln" else if (n == 1) "1 change" else "$n changes"), "best")
         return Tag(if (direct) "Direct · $ln" else (t.via ?: ln), "plain")
     }
 

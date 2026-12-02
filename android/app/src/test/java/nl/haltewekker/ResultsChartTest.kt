@@ -134,8 +134,9 @@ class ResultsChartTest {
         for (c in list("announcement")) assertEquals(str(c["want"]), ResultsChart.announcement(num(c["start"]), c["count"]!!.jsonPrimitive.int, off))
         for (c in list("duration")) assertEquals(str(c["want"]), ResultsChart.duration(c["minutes"]!!.jsonPrimitive.int))
         for (c in list("bestWord")) assertEquals(str(c["want"]), ResultsChart.bestWord(str(c["dest"])!!, bool(c["home"])))
+        val extra = v["tagTrips"]!!.jsonArray.map { trip(it.jsonObject) }
         for (c in cases("tags")) {
-            val g = ResultsChart.tag(byId(str(c["id"])), bool(c["best"]), str(c["bestWord"])!!)
+            val g = ResultsChart.tag((trips + extra).first { it.id == str(c["id"]) }, bool(c["best"]), str(c["bestWord"])!!)
             val want = c["want"]!!.jsonObject
             assertEquals(str(want["text"]), g.text); assertEquals(str(want["tone"]), g.tone)
         }

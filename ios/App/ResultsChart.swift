@@ -229,7 +229,8 @@ enum ResultsChart {
         let ln: String = lines(t.legs)
         let direct: Bool = t.legs.count == 1
         if t.tight { return (t.tightWords ?? "Tight change", .warning) }
-        if best { return (bw + " \u{00B7} " + (direct ? "direct " + ln : (t.via ?? ln)), .best) }
+        let n: Int = t.legs.count - 1
+        if best { return (bw + " \u{00B7} " + (direct ? "direct " + ln : (n == 1 ? "1 change" : "\(n) changes")), .best) }
         return (direct ? "Direct \u{00B7} " + ln : (t.via ?? ln), .plain)
     }
 

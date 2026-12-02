@@ -159,8 +159,11 @@ final class ResultsChartTests: XCTestCase {
         for c in w["bestWord"] as? [[String: Any]] ?? [] {
             XCTAssertEqual(ResultsChart.bestWord(dest: c["dest"] as? String ?? "", home: c["home"] as? Bool ?? false), c["want"] as? String)
         }
+        let extra: [ResultsChart.Trip] = (v["tagTrips"] as? [[String: Any]] ?? []).map(Self.trip)
         for c in try cases("tags") {
-            let got = ResultsChart.tag(try byId(c["id"] as? String ?? ""), best: c["best"] as? Bool ?? false, bestWord: c["bestWord"] as? String ?? "")
+            let id: String = c["id"] as? String ?? ""
+            let tt: ResultsChart.Trip = try XCTUnwrap((trips + extra).first { $0.id == id })
+            let got = ResultsChart.tag(tt, best: c["best"] as? Bool ?? false, bestWord: c["bestWord"] as? String ?? "")
             let want: [String: Any] = c["want"] as? [String: Any] ?? [:]
             XCTAssertEqual(got.text, want["text"] as? String)
             XCTAssertEqual(got.tone.rawValue, want["tone"] as? String)

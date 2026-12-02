@@ -278,8 +278,9 @@ fun PlanResults(
 private fun Top(title: String, rangeOf: () -> String, loading: Boolean, onBack: () -> Unit, onWhen: () -> Unit, menu: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     val range = rangeOf()
-    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x73111417), Color(0x1F111417))))) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+    // no hard edge: the fade runs out into the map
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color(0x73111417), 0.75f to Color(0x1F111417), 1f to Color.Transparent))) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(ResultsInk.chip).clickable(onClick = onBack)
                 .semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
@@ -450,9 +451,15 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                                             if (lay.size.width < gw - 4.dp.toPx()) drawText(lay, topLeft = Offset(gx + (gw - lay.size.width) / 2, y0 + 22.dp.toPx() - lay.size.height / 2f), alpha = a)
                                         }
                                         "change" -> {
-                                            drawRoundRect(ResultsInk.warn, Offset(gx, y0 + 14.dp.toPx()), Size(gw, 16.dp.toPx()), CornerRadius(6.dp.toPx()), alpha = a)
+                                            // a long wait: a thin line, and the change block where you get on the next one
+                                            val b14 = 14.dp.toPx()
+                                            val long = gw > b14 + 6.dp.toPx()
+                                            if (long) drawLine(ResultsInk.secondary, Offset(gx, y0 + 22.dp.toPx()), Offset(gx + gw - b14, y0 + 22.dp.toPx()), 2.dp.toPx(), alpha = a * 0.6f)
+                                            val cx = if (long) gx + gw - b14 else gx
+                                            val cw = if (long) b14 else gw
+                                            drawRoundRect(ResultsInk.warn, Offset(cx, y0 + 14.dp.toPx()), Size(cw, 16.dp.toPx()), CornerRadius(6.dp.toPx()), alpha = a)
                                             val lay = measurer.measure("⇄", TextStyle(color = ResultsInk.onBus, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold))
-                                            drawText(lay, topLeft = Offset(gx + (gw - lay.size.width) / 2, y0 + 22.dp.toPx() - lay.size.height / 2f), alpha = a)
+                                            drawText(lay, topLeft = Offset(cx + (cw - lay.size.width) / 2, y0 + 22.dp.toPx() - lay.size.height / 2f), alpha = a)
                                         }
                                         else -> drawLine(ResultsInk.secondary, Offset(gx, y0 + 21.5f.dp.toPx()), Offset(gx + gw, y0 + 21.5f.dp.toPx()), 3.dp.toPx(),
                                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())), alpha = a)
@@ -563,7 +570,7 @@ private fun Bottom(t: DoorTrip, c: ResultsChart.Trip, best: Boolean, bw: String,
             Text("${ResultsChart.hhmm(c.depart, off)} → ${ResultsChart.hhmm(c.arrive, off)}", color = ResultsInk.text, fontSize = 24.sp,
                 fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"))
             Text(tag.text, color = when (tag.tone) { "warning" -> ResultsInk.warn; "best" -> ResultsInk.best; else -> ResultsInk.secondary },
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // (0.19.1) its train ends before your stop: the action to plan again
             nl.haltewekker.ui.TrainNoticeLines(t.rides, ink = ResultsInk.warn, onlyAction = true)
         }
