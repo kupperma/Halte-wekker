@@ -89,12 +89,16 @@ fun LiveMap(
     dark: Boolean = false,
     accent: Int = 0xFF0E7A55.toInt(),
     onTap: ((String) -> Unit)? = null,
+    /** (0.19.2, iOS 0.52.2) Follow `me`: the map keeps you in the middle; a pan or pinch by hand calls `onHandMove`. */
+    follow: Boolean = false,
+    onHandMove: () -> Unit = {},
     onBounds: (GeoPoint, GeoPoint, Double) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val tap by rememberUpdatedState(onTap)
     val bounds by rememberUpdatedState(onBounds)
+    val handMove by rememberUpdatedState(onHandMove)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var centred by remember { mutableStateOf(false) }
@@ -166,6 +170,9 @@ fun LiveMap(
                     ))
                     style = s
                 }
+                m.addOnCameraMoveStartedListener { r ->
+                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) handMove()
+                }
                 m.addOnCameraIdleListener {
                     val b = m.projection.visibleRegion.latLngBounds
                     bounds(GeoPoint(b.latitudeSouth, b.longitudeWest), GeoPoint(b.latitudeNorth, b.longitudeEast), m.cameraPosition.zoom)
@@ -198,6 +205,15 @@ fun LiveMap(
         val m = map ?: return@LaunchedEffect
         val c = centre ?: return@LaunchedEffect
         if (!centred) { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.lat, c.lon), 14.5)); centred = true }
+    }
+    // (0.19.2) following you: on each fix, the map eases to you (at the zoom you left it, or the home's first zoom)
+    LaunchedEffect(map, me, follow) {
+        val m = map ?: return@LaunchedEffect
+        val c = me ?: return@LaunchedEffect
+        if (!follow) return@LaunchedEffect
+        val z = if (centred) m.cameraPosition.zoom else 14.5
+        try { m.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.lat, c.lon), z), 600) } catch (_: Exception) {}
+        centred = true
     }
     // (iOS 0.40.0 / 0.40.2) framed on what a sheet shows, in the part it leaves free; back where it was when it closes
     val key = frame.joinToString(";") { "%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon) } + "|" + (cover * 100).toInt() + "|" + frameMode

@@ -1,0 +1,742 @@
+{
+ "about": "(iOS 0.52.2, Android 0.19.2) Trips home, Live around you. `follow`: does the home map follow you when it starts (a launch, back in front after `longGap` seconds away, or a ride or docked trip starting or under way when it starts; without location permission it stays as it was), and while following, is a camera move still the map's own first fly to you (`settling`: under `settle` s, or under `reachCap` s while the map has never been on you). `pick`: the stops' cards in the home's order (nearest first), the ones with a departure within `soonWindow` s first, at most `max`; `stale`: the nearest stop is further than any stop the 1.3 km box can hold (stops asked for somewhere else). `sheet` (iOS only: Android's home has no card over the map): the departures card's height, collapsed / medium / large; a tap on its grabber collapses it or brings back the height it had; a drag past `threshold` pt (by where it would end) moves one step, past `far` pt two. `dockSong`: the song in the ride dock (in place of its chevron): the player's reading while it plays, else Listening now's while it plays and is under `maxAge` s old (`age`); nothing else.",
+ "follow": {
+  "longGap": 600,
+  "settle": 1.5,
+  "reachCap": 10,
+  "start": [
+   {
+    "name": "a launch follows you",
+    "allowed": true,
+    "cold": true,
+    "awayFor": null,
+    "wasFollowing": false,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "a launch while following",
+    "allowed": true,
+    "cold": true,
+    "awayFor": null,
+    "wasFollowing": true,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "back after a long gap follows you",
+    "allowed": true,
+    "cold": false,
+    "awayFor": 3600,
+    "wasFollowing": false,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "back after exactly the gap",
+    "allowed": true,
+    "cold": false,
+    "awayFor": 600,
+    "wasFollowing": false,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "back after a minute: the map as you left it",
+    "allowed": true,
+    "cold": false,
+    "awayFor": 60,
+    "wasFollowing": false,
+    "want": false,
+    "riding": false
+   },
+   {
+    "name": "back after a minute, following",
+    "allowed": true,
+    "cold": false,
+    "awayFor": 60,
+    "wasFollowing": true,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "no permission: as it was (launch)",
+    "allowed": false,
+    "cold": true,
+    "awayFor": null,
+    "wasFollowing": false,
+    "want": false,
+    "riding": false
+   },
+   {
+    "name": "no permission: as it was (following)",
+    "allowed": false,
+    "cold": true,
+    "awayFor": null,
+    "wasFollowing": true,
+    "want": true,
+    "riding": false
+   },
+   {
+    "name": "no permission, long gap: as it was",
+    "allowed": false,
+    "cold": false,
+    "awayFor": 7200,
+    "wasFollowing": false,
+    "want": false,
+    "riding": false
+   },
+   {
+    "name": "not a launch, no gap known",
+    "allowed": true,
+    "cold": false,
+    "awayFor": null,
+    "wasFollowing": false,
+    "want": false,
+    "riding": false
+   },
+   {
+    "name": "a ride or a docked trip starts: follows you",
+    "allowed": true,
+    "cold": false,
+    "awayFor": null,
+    "wasFollowing": false,
+    "riding": true,
+    "want": true
+   },
+   {
+    "name": "riding, back after a minute: follows you",
+    "allowed": true,
+    "cold": false,
+    "awayFor": 60,
+    "wasFollowing": false,
+    "riding": true,
+    "want": true
+   },
+   {
+    "name": "riding, no permission: as it was",
+    "allowed": false,
+    "cold": false,
+    "awayFor": null,
+    "wasFollowing": false,
+    "riding": true,
+    "want": false
+   }
+  ],
+  "settling": [
+   {
+    "name": "just started",
+    "since": 0.5,
+    "reached": false,
+    "want": true
+   },
+   {
+    "name": "just started, on you",
+    "since": 0.5,
+    "reached": true,
+    "want": true
+   },
+   {
+    "name": "on you, after the settle",
+    "since": 2,
+    "reached": true,
+    "want": false
+   },
+   {
+    "name": "a slow first fix: still flying to you",
+    "since": 4,
+    "reached": false,
+    "want": true
+   },
+   {
+    "name": "never on you, past the cap",
+    "since": 10,
+    "reached": false,
+    "want": false
+   },
+   {
+    "name": "never on you, long past the cap",
+    "since": 60,
+    "reached": false,
+    "want": false
+   }
+  ]
+ },
+ "pick": {
+  "soonWindow": 5400,
+  "staleMetres": 2000,
+  "cases": [
+   {
+    "name": "all leave soon: nearest first",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": 120
+     },
+     {
+      "id": "b",
+      "metres": 300,
+      "first": 60
+     },
+     {
+      "id": "c",
+      "metres": 500,
+      "first": 900
+     }
+    ],
+    "want": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "name": "the nearest has nothing tonight: after the ones that leave",
+    "max": 3,
+    "stops": [
+     {
+      "id": "veen",
+      "metres": 400,
+      "first": 36060
+     },
+     {
+      "id": "b",
+      "metres": 700,
+      "first": 600
+     },
+     {
+      "id": "c",
+      "metres": 900,
+      "first": 1800
+     }
+    ],
+    "want": [
+     "b",
+     "c",
+     "veen"
+    ]
+   },
+   {
+    "name": "a stop with no departures at all goes last",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": null
+     },
+     {
+      "id": "b",
+      "metres": 300,
+      "first": 300
+     }
+    ],
+    "want": [
+     "b",
+     "a"
+    ]
+   },
+   {
+    "name": "nothing leaves soon anywhere: nearest first",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": 30000
+     },
+     {
+      "id": "b",
+      "metres": 300,
+      "first": 20000
+     }
+    ],
+    "want": [
+     "a",
+     "b"
+    ]
+   },
+   {
+    "name": "at most max: the soon ones win the places",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": 30000
+     },
+     {
+      "id": "b",
+      "metres": 200,
+      "first": 40000
+     },
+     {
+      "id": "c",
+      "metres": 300,
+      "first": 600
+     },
+     {
+      "id": "d",
+      "metres": 400,
+      "first": 1200
+     }
+    ],
+    "want": [
+     "c",
+     "d",
+     "a"
+    ]
+   },
+   {
+    "name": "just inside the window",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": 5401
+     },
+     {
+      "id": "b",
+      "metres": 300,
+      "first": 5400
+     }
+    ],
+    "want": [
+     "b",
+     "a"
+    ]
+   },
+   {
+    "name": "one that just left still counts",
+    "max": 3,
+    "stops": [
+     {
+      "id": "a",
+      "metres": 100,
+      "first": 9000
+     },
+     {
+      "id": "b",
+      "metres": 300,
+      "first": -30
+     }
+    ],
+    "want": [
+     "b",
+     "a"
+    ]
+   },
+   {
+    "name": "no stops",
+    "max": 3,
+    "stops": [],
+    "want": []
+   }
+  ],
+  "stale": [
+   {
+    "name": "a stop close by",
+    "nearest": 250,
+    "want": false
+   },
+   {
+    "name": "at the box's far corner",
+    "nearest": 1900,
+    "want": false
+   },
+   {
+    "name": "45 min walk: stops for somewhere else",
+    "nearest": 3600,
+    "want": true
+   },
+   {
+    "name": "no stops",
+    "nearest": null,
+    "want": false
+   }
+  ]
+ },
+ "sheet": {
+  "threshold": 50,
+  "far": 300,
+  "rows": {
+   "collapsed": 0,
+   "medium": 3,
+   "large": 6
+  },
+  "controls": {
+   "collapsed": true,
+   "medium": true,
+   "large": false
+  },
+  "cases": [
+   {
+    "name": "tap collapses",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "tap": true
+     }
+    ],
+    "want": {
+     "detent": "collapsed",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "tap again brings it back",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "tap": true
+     },
+     {
+      "tap": true
+     }
+    ],
+    "want": {
+     "detent": "medium",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "tap on large collapses, tap again is large",
+    "start": {
+     "detent": "large",
+     "restore": "large"
+    },
+    "do": [
+     {
+      "tap": true
+     },
+     {
+      "tap": true
+     }
+    ],
+    "want": {
+     "detent": "large",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "drag up a step",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": -80,
+      "predicted": -120
+     }
+    ],
+    "want": {
+     "detent": "large",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "drag down a step",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": 70,
+      "predicted": 90
+     }
+    ],
+    "want": {
+     "detent": "collapsed",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "a small drag stays",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": 20,
+      "predicted": 30
+     }
+    ],
+    "want": {
+     "detent": "medium",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "a flick counts by where it would end",
+    "start": {
+     "detent": "medium",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": -20,
+      "predicted": -140
+     }
+    ],
+    "want": {
+     "detent": "large",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "a far flick down from large collapses",
+    "start": {
+     "detent": "large",
+     "restore": "large"
+    },
+    "do": [
+     {
+      "drag": 200,
+      "predicted": 420
+     }
+    ],
+    "want": {
+     "detent": "collapsed",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "a far flick up from collapsed is large",
+    "start": {
+     "detent": "collapsed",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": -200,
+      "predicted": -400
+     }
+    ],
+    "want": {
+     "detent": "large",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "up from collapsed is medium",
+    "start": {
+     "detent": "collapsed",
+     "restore": "large"
+    },
+    "do": [
+     {
+      "drag": -90,
+      "predicted": -110
+     }
+    ],
+    "want": {
+     "detent": "medium",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "no higher than large",
+    "start": {
+     "detent": "large",
+     "restore": "large"
+    },
+    "do": [
+     {
+      "drag": -200,
+      "predicted": -500
+     }
+    ],
+    "want": {
+     "detent": "large",
+     "restore": "large"
+    }
+   },
+   {
+    "name": "no lower than collapsed",
+    "start": {
+     "detent": "collapsed",
+     "restore": "medium"
+    },
+    "do": [
+     {
+      "drag": 200,
+      "predicted": 500
+     }
+    ],
+    "want": {
+     "detent": "collapsed",
+     "restore": "medium"
+    }
+   },
+   {
+    "name": "dragged down to medium, then tapped twice: medium",
+    "start": {
+     "detent": "large",
+     "restore": "large"
+    },
+    "do": [
+     {
+      "drag": 80,
+      "predicted": 100
+     },
+     {
+      "tap": true
+     },
+     {
+      "tap": true
+     }
+    ],
+    "want": {
+     "detent": "medium",
+     "restore": "medium"
+    }
+   }
+  ]
+ },
+ "dockSong": {
+  "maxAge": 600,
+  "cases": [
+   {
+    "name": "the player's song",
+    "player": {
+     "title": "Blinding Lights",
+     "artist": "The Weeknd",
+     "playing": true,
+     "age": null
+    },
+    "shared": null,
+    "want": {
+     "title": "Blinding Lights",
+     "artist": "The Weeknd",
+     "from": "player",
+     "line": "Blinding Lights · The Weeknd"
+    }
+   },
+   {
+    "name": "the player first",
+    "player": {
+     "title": "A",
+     "artist": "B",
+     "playing": true,
+     "age": null
+    },
+    "shared": {
+     "title": "C",
+     "artist": "D",
+     "playing": true,
+     "age": 10
+    },
+    "want": {
+     "title": "A",
+     "artist": "B",
+     "from": "player",
+     "line": "A · B"
+    }
+   },
+   {
+    "name": "the player paused: Listening now's",
+    "player": {
+     "title": "A",
+     "artist": "B",
+     "playing": false,
+     "age": null
+    },
+    "shared": {
+     "title": "C",
+     "artist": "D",
+     "playing": true,
+     "age": 10
+    },
+    "want": {
+     "title": "C",
+     "artist": "D",
+     "from": "shared",
+     "line": "C · D"
+    }
+   },
+   {
+    "name": "Listening now only",
+    "player": null,
+    "shared": {
+     "title": "C",
+     "artist": "",
+     "playing": true,
+     "age": 120
+    },
+    "want": {
+     "title": "C",
+     "artist": "",
+     "from": "shared",
+     "line": "C"
+    }
+   },
+   {
+    "name": "Listening now too old",
+    "player": null,
+    "shared": {
+     "title": "C",
+     "artist": "D",
+     "playing": true,
+     "age": 600
+    },
+    "want": null
+   },
+   {
+    "name": "Listening now paused",
+    "player": null,
+    "shared": {
+     "title": "C",
+     "artist": "D",
+     "playing": false,
+     "age": 5
+    },
+    "want": null
+   },
+   {
+    "name": "nothing (no permission, nothing playing)",
+    "player": null,
+    "shared": null,
+    "want": null
+   },
+   {
+    "name": "an empty title",
+    "player": {
+     "title": "  ",
+     "artist": "B",
+     "playing": true,
+     "age": null
+    },
+    "shared": null,
+    "want": null
+   },
+   {
+    "name": "trimmed",
+    "player": {
+     "title": " A ",
+     "artist": " B ",
+     "playing": true,
+     "age": null
+    },
+    "shared": null,
+    "want": {
+     "title": "A",
+     "artist": "B",
+     "from": "player",
+     "line": "A · B"
+    }
+   }
+  ]
+ }
+}

@@ -20,6 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.outlined.LocationOn as LocationOnOutlined
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -66,6 +71,7 @@ import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.TripRow
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.core.HomeFollow
 import nl.haltewekker.ui.ds.Button
 import nl.haltewekker.auto.AutoStart
 import nl.haltewekker.auto.ResumeOffer
@@ -113,6 +119,24 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     val friendPictures by nl.haltewekker.friends.FriendStore.pictures.collectAsState()
     androidx.activity.compose.BackHandler(enabled = searchOpen && !friendsOpen) {
         if (search.place != null) { search.place = null; search.trips = emptyList() } else { searchOpen = false; search.q = "" }
+    }
+    // (0.19.2, iOS 0.52.2 `HomeFollow`) the map follows you: at a launch, back after a long gap, and while a ride or a
+    // docked trip is under way; a pan stops it, the locate button brings it back. Without location: as it was.
+    var following by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(
+        HomeFollow.atStart(Locator.granted(context), cold = true, awayFor = null, wasFollowing = false, riding = false)) }
+    val dockedNow by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
+    val ridingNow = ride != null || dockedNow != null
+    val ridingLatest by rememberUpdatedState(ridingNow)
+    LaunchedEffect(ridingNow) {
+        if (ridingNow) following = HomeFollow.atStart(Locator.granted(context), cold = false, awayFor = null, wasFollowing = following, riding = true)
+    }
+    var awaySince by remember { androidx.compose.runtime.mutableStateOf<Double?>(null) }
+    LifecycleResumeEffect(Unit) {
+        awaySince?.let { a ->
+            following = HomeFollow.atStart(Locator.granted(context), cold = false, awayFor = Iso.now() - a, wasFollowing = following, riding = ridingLatest)
+        }
+        awaySince = null
+        onPauseOrDispose { awaySince = Iso.now() }
     }
     LifecycleResumeEffect(Unit) {
         // auto-home reached school: the next trip goes home
@@ -173,7 +197,16 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         id.startsWith("face:") -> nl.haltewekker.ui.friends.FriendsOverMap.tapped.value = id.removePrefix("face:")
                         id.startsWith("hit:") -> search.hits.firstOrNull { "hit:${it.id}" == id }?.let { h -> search.pick(nl.haltewekker.profile.SavedPlace(h.name, h.lat, h.lon)) }
                     }
-                }) { sw, ne, z -> model.setBounds(sw, ne, z) }
+                }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
+            // (0.19.2) follow me: filled while the map follows you; tapped, it follows you again (or stops)
+            if (!sheet && Locator.granted(context)) {
+                IconButton(onClick = { following = !following }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp)
+                    .clip(CircleShape).background(DS.t.surface)
+                    .semantics { contentDescription = if (following) "Following your location. Tap to stop following" else "Follow my location" }) {
+                    Icon(if (following) Icons.Filled.LocationOn else Icons.Outlined.LocationOnOutlined, null,
+                        tint = if (following) DS.t.accentText else DS.t.secondary)
+                }
+            }
             if (!sheet) {
             // (0.13.0, iOS 0.46.0) with the tabs, Settings is the You tab and Friends its own tab: their buttons went
             if (!tabs) {
