@@ -475,6 +475,7 @@ struct NewHome: View {
             Task { await TravelNotes.shared.tick() }
         }
         .onAppear { takeAction() }
+        .onAppear { probeRun() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
         .onChange(of: wear.ask) { _, _ in wearAsked() }
@@ -1323,6 +1324,31 @@ struct NewHome: View {
 
     // MARK: actions
 
+    @MainActor private static var probeDone = false
+    /// PROBE ONLY (never merged): open one screen for a simulator shot (`-probeOpen <name>`).
+    private func probeRun() {
+        guard let k = UserDefaults.standard.string(forKey: "probeOpen"), !Self.probeDone else { return }
+        Self.probeDone = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            let here = CLLocationCoordinate2D(latitude: 51.6168, longitude: 5.5440)
+            switch k {
+            case "you": TabStore.shared.open(.you)
+            case "friends": TabStore.shared.open(.friends)
+            case "plan": planOpen = true
+            case "search": searchOpen = true
+            case "ride": trip.startDemo(from: near.position?.coordinate ?? here)
+            case "change": trip.probeChange(from: near.position?.coordinate ?? here)
+            case "setup": SetupStore.shared.setUpAgain()
+            case "dock":
+                goStore.startDemo(near: near.position ?? CLLocation(latitude: 51.6168, longitude: 5.5440))
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                goStore.dock()
+            case "stop": stopTap = Transit.NearStop(id: "probe:bk", name: "Veghel, Bolkenplein", lat: 51.6150, lon: 5.5402, rail: false, meters: 330)
+            default: if k.hasPrefix("you:") { TabStore.shared.openYou(String(k.dropFirst(4))) }
+            }
+        }
+    }
     private func openDay() { withAnimation(DS.move) { dayOpen = true } }
 
     /// Search anywhere (0.40): a sheet over this map, the map staying as it is (the same camera; the stops found and the
