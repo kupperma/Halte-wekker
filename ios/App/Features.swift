@@ -45,27 +45,10 @@ enum RideText {
 
 // MARK: how busy, how long, where 1st class is
 
-struct CrowdIcons: View {
-    let level: Int
-    var body: some View {
-        HStack(spacing: 1) {
-            ForEach(1...3, id: \.self) { i in
-                Image(systemName: "person.fill").font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(i <= level ? color : Paper.muted.opacity(0.3))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["", "Quiet", "Busy", "Very busy"][min(3, max(0, level))])
-    }
-    private var color: Color { level >= 3 ? HWPalette.stamp : level == 2 ? Paper.late : Paper.ok }
-}
-
 /// The train along the platform: each unit, its 1st class part (yellow), the platform letters and which way it leaves.
 struct ConsistView: View {
     let layout: TrainLayout
-    let pal: HWPalette
-    var newLook = false         // the new look (0.20): its text colours, in light and dark
-    private var mutedInk: Color { newLook ? DS.secondary : Paper.muted }
+    private var mutedInk: Color { DS.secondary }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             GeometryReader { g in
@@ -76,17 +59,17 @@ struct ConsistView: View {
                         unit(u, w).offset(x: x0 + u.x * w)
                     }
                     if let d = layout.dir {
-                        Text(d == "right" ? "▶" : "◀").font(.system(size: 9)).foregroundStyle(newLook ? DS.text : pal.deep)
+                        Text(d == "right" ? "▶" : "◀").font(.system(size: 9)).foregroundStyle(DS.text)
                             .offset(x: d == "right" ? x0 + w + 3 : 0, y: 3)
                     }
                     ForEach(layout.letters, id: \.self) { l in
-                        Text(l.letter).font(newLook ? .system(size: 9, weight: .bold) : HWFont.body(9, bold: true)).foregroundStyle(mutedInk)
+                        Text(l.letter).font(.system(size: 9, weight: .bold)).foregroundStyle(mutedInk)
                             .position(x: x0 + l.x * w, y: 27)
                     }
                 }
             }
             .frame(height: layout.letters.isEmpty ? 18 : 33)
-            if let t = layout.firstClassText { Text(t).font(newLook ? DS.footnote : HWFont.body(11)).foregroundStyle(newLook ? DS.secondary : Paper.ink.opacity(0.8)) }
+            if let t = layout.firstClassText { Text(t).font(DS.footnote).foregroundStyle(DS.secondary) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(layout.firstClassText ?? "Train layout")
@@ -108,7 +91,7 @@ struct ConsistView: View {
                     .offset(x: (z.a - u.x) / u.w * w)
                 }
                 if let g = gap(u), (g.1 - g.0) / u.w > 0.12 {
-                    Text("2").font(HWFont.body(10, bold: true)).foregroundStyle(Paper.ink.opacity(0.85))
+                    Text("2").font(HWFont.body(10, bold: true)).foregroundStyle(Color(hex: 0x1D1D1B).opacity(0.85))
                         .position(x: ((g.0 + g.1) / 2 - u.x) / u.w * w, y: 9)
                 }
             } else {
@@ -118,7 +101,7 @@ struct ConsistView: View {
         .frame(width: w, height: 18, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: 3))
         // (in the new look's dark the dark coaches need a lighter edge to show)
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(newLook ? DS.secondary : Paper.ink.opacity(0.7), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(DS.secondary, lineWidth: 1))
     }
 
     /// The longest 2nd class stretch, so the "2" isn't hidden behind the yellow.
@@ -131,63 +114,6 @@ struct ConsistView: View {
     }
 }
 
-struct TrainExtras: View {
-    let info: RailInfo?
-    let pal: HWPalette
-    var body: some View {
-        if let s = info?.size {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(s.text).font(HWFont.body(11, bold: s.warn)).foregroundStyle(s.warn ? Paper.late : Paper.ink.opacity(0.75))
-                if let l = s.layout { ConsistView(layout: l, pal: pal) }
-            }
-            .padding(.top, 2)
-        }
-    }
-}
-
-struct SmallTag: View {
-    let text: String
-    var icon: String? = nil
-    let pal: HWPalette
-    var body: some View {
-        HStack(spacing: 3) {
-            if let icon { Image(systemName: icon).font(.system(size: 8, weight: .bold)) }
-            Text(text).font(HWFont.body(9, bold: true)).tracking(1)
-        }
-        .foregroundStyle(Color(hex: 0x14121A)).padding(.horizontal, 5).padding(.vertical, 2).background(pal.band)
-    }
-}
-
-// MARK: platform change
-
-struct PlatformAlertView: View {
-    let alert: PlatformAlert
-    let pal: HWPalette
-    let ok: () -> Void
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: 0x2A1208), Color(hex: 0x0A0605)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
-                Spacer()
-                Text(alert.cancelled ? "TRAIN CANCELLED" : "PLATFORM CHANGE").font(HWFont.body(12, bold: true)).tracking(2).foregroundStyle(Paper.late)
-                if alert.cancelled {
-                    Text("Cancelled").font(HWFont.display(54)).foregroundStyle(Paper.ink)
-                } else {
-                    Text("Platform \(alert.now)").font(HWFont.display(54)).foregroundStyle(Paper.ink).minimumScaleFactor(0.6)
-                    Text("was platform \(alert.was)").font(HWFont.display(20)).foregroundStyle(Paper.muted).strikethrough()
-                }
-                Text(alert.cancelled ? "Your \(alert.label) from \(alert.from) has been cancelled. Check the train list for the next one."
-                                     : "Your \(alert.label) now leaves \(alert.from) from platform \(alert.now) instead of \(alert.was).")
-                    .font(HWFont.body(15)).foregroundStyle(Paper.ink.opacity(0.85))
-                Spacer()
-                BandButton(title: "OK, got it", pal: pal, action: ok)
-            }
-            .padding(24)
-        }
-        .accessibilityAddTraits(.isModal)
-    }
-}
-
 // MARK: plan by train time
 
 struct PlanSheet: View {
@@ -195,8 +121,6 @@ struct PlanSheet: View {
     @EnvironmentObject var trip: TripManager
     @Environment(\.dismiss) private var dismiss
     var byArrival = true                    // be there by a time (or else: your friend's train)
-    /// The new look (0.21): the system's grouped form in the phone's light or dark, the new tokens.
-    var newLook = false
     /// (0.43.5) Called once a plan is made (before the sheet goes): Plan opens the planned trip next, with its Go.
     var done: (() -> Void)? = nil
     @State private var mode = 0             // 0 be there by, 1 leave at, 2 your friend's train
@@ -212,7 +136,6 @@ struct PlanSheet: View {
     private var corridor: Bool { TrainTime.available }
     private var tw: TrainTimeWords { TrainTime.words }
     var body: some View {
-        let pal = HWPalette.of(home: !out)
         NavigationStack {
             Form {
                 Section {
@@ -235,20 +158,18 @@ struct PlanSheet: View {
                         Text(tw.footer(out: out))
                     }
                 }
-                if let error { Section { Text(error).foregroundStyle(newLook ? DS.warning : Paper.late) } }
+                if let error { Section { Text(error).foregroundStyle(DS.warning) } }
                 Section {
                     Button(arriveMode ? "Find the best trip" : "Find this trip") {
                         let e = arriveMode ? planner.setArrive(out: out, time: time, tomorrow: tomorrow, leave: leaveMode) : planner.set(out: out, time: time, tomorrow: tomorrow)
                         if let e { error = e } else { done?(); dismiss() }
                     }
-                    .foregroundStyle(newLook ? DS.accentText : pal.deep)
+                    .foregroundStyle(DS.accentText)
                     if arriveMode && planner.arrive != nil { Button("Remove this plan", role: .destructive) { planner.clearArrive(); dismiss() } }
                     if !arriveMode && planner.trip != nil { Button("Remove the trip", role: .destructive) { planner.clear(); dismiss() } }
                 }
             }
-            .scrollContentBackground(newLook ? .automatic : .hidden)
-            .background(PaperFill().ignoresSafeArea().opacity(newLook ? 0 : 1)).preferredColorScheme(newLook ? nil : .light)
-            .font(newLook ? DS.body : HWFont.body(15)).tint(newLook ? DS.accentText : pal.band)
+            .font(DS.body).tint(DS.accentText)
             .navigationTitle(leaveMode ? "Leave at" : arriveMode ? "Be there by" : tw.onCorridor ? "Plan by train time" : tw.title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
@@ -286,7 +207,7 @@ struct PlanSheet: View {
     }
 }
 
-/// One ride of a planned pass: the old look's boarding-pass section, or the new look's row (`PlannedPassNew`).
+/// One ride of a planned pass: its row in `PlannedPassNew`.
 struct PassLeg: Identifiable {
     let id = UUID()
     let time: String
@@ -299,103 +220,8 @@ struct PassLeg: Identifiable {
     var extra: AnyView? = nil
 }
 
-/// Your planned trip with your friend, as a boarding pass: bus, the train, bus.
-struct PlannedPass: View {
-    @EnvironmentObject var planner: Planner
-    @EnvironmentObject var trip: TripManager
-    @EnvironmentObject var ns: NSStore
-    @EnvironmentObject var watch: WatchStore
-    let edit: () -> Void
-    let wake: (RoutePlan) -> Void
-
-    var body: some View {
-        if let t = planner.trip {
-            let pal = HWPalette.of(home: !t.out)
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("BOARDING PASS").font(HWFont.display(13)).tracking(2).foregroundStyle(pal.deep)
-                        Spacer()
-                        Button("Change", action: edit).font(HWFont.body(12, bold: true)).foregroundStyle(pal.deep)
-                    }
-                    .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 7)
-                    Rectangle().fill(pal.line).frame(height: 1)
-                    if let op = planner.chosen {
-                        content(op, t, pal)
-                    } else {
-                        sub(t, right: "", pal)
-                        Text(planner.error ?? "Finding your train and buses…").font(HWFont.body(13)).foregroundStyle(Paper.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    }
-                }
-                .brass(pal, pad: 8)
-                if let op = planner.chosen, let r = RoutePlan.via(op.station) {
-                    BandButton(title: "Wake me on this trip", pal: pal) { wake(r) }
-                }
-                if let u = planner.updated {
-                    let watched = planner.chosen.map { watch.isWatched($0.train.first, from: $0.from) } ?? false
-                    Text("Updated at \(Fmt.hhmm(u)).\((t.when?.timeIntervalSinceNow ?? 0) > 4 * 3600 ? " Live delays show up a few hours before." : "")\(watched ? " You get an alarm if this train changes platform or is cancelled." : "")")
-                        .font(HWFont.body(11)).foregroundStyle(Paper.muted)
-                }
-            }
-        }
-    }
-
-    private func sub(_ t: PlannedTrip, right: String, _ pal: HWPalette) -> some View {
-        HStack {
-            Text("\(t.dayLabel) · \(t.out ? "arrive Breda" : "leave Breda") \(t.time)".uppercased())
-            Spacer()
-            Text(right.uppercased())
-        }
-        .font(HWFont.body(11)).tracking(0.8).foregroundStyle(Paper.ink.opacity(0.8)).padding(.horizontal, 12).padding(.top, 6)
-    }
-
-    @ViewBuilder
-    private func content(_ op: PlanOption, _ t: PlannedTrip, _ pal: HWPalette) -> some View {
-        let info = ns.rail(op.train.first)
-        let built = Self.build(op, out: t.out, info: info, extra: AnyView(TrainExtras(info: info, pal: pal)))
-        let legs = built.legs, stops = built.stops
-        sub(t, right: built.right, pal)
-        if planner.options.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(planner.options.enumerated()), id: \.offset) { i, x in
-                        Button { planner.pick = i } label: {
-                            Text("\(x.train.first.name.isEmpty ? "Train" : x.train.first.name) \(t.out ? "from \(x.from.short)" : "to \(x.to.short)")")
-                                .font(HWFont.body(12, bold: true))
-                                .foregroundStyle(i == planner.pick ? Color.white : Paper.ink)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(i == planner.pick ? Paper.ink : .clear)
-                                .overlay(Rectangle().stroke(pal.line, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 12)
-            }
-            .padding(.top, 8)
-        }
-        if planner.inexact {
-            Text("No train \(t.out ? "arrives in" : "leaves") Breda at exactly \(t.time). This is the closest one.")
-                .font(HWFont.body(12, bold: true)).foregroundStyle(Paper.late).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).padding(.top, 8)
-        }
-        RouteStrip(stops: stops, grades: legs.map(\.grade), pal: pal).padding(.top, 12)
-        ForEach(legs) { l in
-            PassSection(time: l.time, badge: l.badge, to: l.to, grade: l.grade, lines: l.lines.compactMap { $0 }, tag: l.tag, gone: l.gone, pal: pal, extra: l.extra)
-        }
-        let notes = [op.busInAlt.map { "Earlier bus: \($0.first.line) at \(Fmt.hhmm($0.first.departure))" },
-                     op.busOutAlt.map { "Next one: \($0.first.line) at \(Fmt.hhmm($0.first.departure))" }].compactMap { $0 }
-        HStack(alignment: .top) {
-            Text(notes.isEmpty ? "Valid for this trip only" : notes.joined(separator: " · "))
-            Spacer()
-            if watch.isWatched(op.train.first, from: op.from) { Label("Watching \(op.train.first.line)", systemImage: "bell.fill") }
-        }
-        .font(HWFont.body(11)).foregroundStyle(Paper.ink.opacity(0.85))
-        .padding(.horizontal, 12).padding(.vertical, 7)
-        .overlay(alignment: .top) { DottedLine(vertical: false).stroke(pal.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5) }
-    }
-
+/// Your planned trip with your friend, as its three rides: bus, the train, bus (drawn by `PlannedPassNew`).
+enum PlannedPass {
     /// The pass's three rides (bus, your friend's train, bus), the stops along it and the line on the right; `info`:
     /// NS's word on the train, `extra`: what goes under the train's section. `w`: the corridor's words, to the letter, or
     /// off it a train between the stations nearest Home and School (0.24).
@@ -446,72 +272,6 @@ struct PlannedPass: View {
     }
 }
 
-// MARK: score and leaderboard
-
-struct ScoreCard: View {
-    let result: ScoreResult
-    let pal: HWPalette
-    var body: some View {
-        let e = result.entry
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 18) {
-                VStack(spacing: 2) {
-                    Text("\(e.score)").font(HWFont.display(34)).monospacedDigit()
-                    Text("OF 500\nVALIDATED").font(HWFont.body(9, bold: true)).tracking(1.2).multilineTextAlignment(.center)
-                }
-                .foregroundStyle(HWPalette.stamp)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(HWPalette.stamp, lineWidth: 2))
-                .rotationEffect(.degrees(-6))
-                Coin(grade: e.grade, size: 54, pal: pal)
-            }
-            Text("\(Int(e.mins.rounded())) min\(e.est ? ". Your next trips on this route are compared with this one." : ". The fastest possible is about \(e.ref) min.")")
-                .font(HWFont.body(13)).foregroundStyle(Paper.ink.opacity(0.85))
-            if let f = result.flag { Text(f).font(HWFont.display(16)).foregroundStyle(pal.deep) }
-        }
-    }
-}
-
-struct LeaderboardView: View {
-    @EnvironmentObject var scores: ScoreBook
-    let pal: HWPalette
-    @State private var home = true
-    @State private var week = true
-    var body: some View {
-        let all = scores.trips.filter { $0.home == home }
-        let list = Array(scores.board(home: home, week: week).prefix(10))
-        let best = scores.bestThisWeek(home: home)
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Direction", selection: $home) { Text("Home").tag(true); Text("To Breda").tag(false) }.pickerStyle(.segmented)
-            Picker("When", selection: $week) { Text("This week").tag(true); Text("All time").tag(false) }.pickerStyle(.segmented)
-            if list.isEmpty {
-                Text(all.isEmpty ? "No trips yet. Start the alarm under “Wake me up” and ride to your last stop. Each trip gets a score out of 500 here." : "No trips this week yet.")
-                    .font(HWFont.body(12)).foregroundStyle(Paper.muted)
-            }
-            ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                HStack(spacing: 10) {
-                    Text("\(i + 1)").font(HWFont.display(16)).foregroundStyle(Paper.muted).frame(width: 22)
-                    Coin(grade: t.grade, size: 26, pal: pal)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(Int(t.mins.rounded())) min · \(t.score)/500").font(HWFont.display(15)).foregroundStyle(Paper.ink)
-                        Text("\(Fmt.when(t.at)) · \(t.route)").font(HWFont.body(11)).foregroundStyle(Paper.muted)
-                    }
-                    Spacer(minLength: 4)
-                    if t.id == best?.id { SmallTag(text: "BEST", pal: pal) }
-                    Button { withAnimation { scores.remove(t.id) } } label: {
-                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Paper.muted).frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Remove this trip")
-                }
-                .padding(.vertical, 4)
-                Rectangle().fill(Paper.rule).frame(height: 1)
-            }
-            Text("Time from starting the alarm until you reach your last stop, so waiting at the change counts. 500 means as fast as that route gets.")
-                .font(HWFont.body(11)).foregroundStyle(Paper.muted)
-        }
-    }
-}
-
 // MARK: starting a trip
 
 struct StartRequest: Identifiable {
@@ -522,8 +282,6 @@ struct StartRequest: Identifiable {
 
 struct StartSheet: View {
     let req: StartRequest
-    /// The new look (0.21): the system's grouped form in the phone's light or dark, the new tokens.
-    var newLook = false
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var goStore: GoStore
     @Environment(\.dismiss) private var dismiss
@@ -541,7 +299,6 @@ struct StartSheet: View {
     private var title: String { req.stop?.name ?? (trip.direction == .toSchool ? "To school" : "Home") }
 
     var body: some View {
-        let pal = HWPalette.of(home: trip.direction == .home)
         NavigationStack {
             Form {
                 if req.stop != nil {
@@ -560,7 +317,7 @@ struct StartSheet: View {
                         let k = kms[safe: i] ?? trip.km(for: l)
                         Stepper("Ring \(Fmt.km(k)) before the stop", value: km(i, l), in: 0.5...(l.mode == .bus ? 10 : 15), step: 0.5)
                         Text("That’s roughly \(RideText.roughly(km: k, mode: l.mode)) before you arrive.")
-                            .font(newLook ? DS.footnote : HWFont.body(12)).foregroundStyle(newLook ? DS.secondary : Paper.muted)
+                            .font(DS.footnote).foregroundStyle(DS.secondary)
                     }
                 }
                 Section {
@@ -568,22 +325,20 @@ struct StartSheet: View {
                         Button("Take this trip") { dock() }.font(DS.bodyStrong).foregroundStyle(DS.accentText)
                             .accessibilityHint("Docks it at the bottom. Once you’re on, the alarm starts by itself.")
                     } else {
-                        Button(newLook ? "Start the alarm now" : "Start sleeping") { go() }
-                            .font(newLook ? DS.bodyStrong : HWFont.display(17)).foregroundStyle(newLook ? DS.accentText : pal.deep)
+                        Button("Start the alarm now") { go() }
+                            .font(DS.bodyStrong).foregroundStyle(DS.accentText)
                     }
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
             }
-            .scrollContentBackground(newLook ? .automatic : .hidden)
-            .background(PaperFill().ignoresSafeArea().opacity(newLook ? 0 : 1)).preferredColorScheme(newLook ? nil : .light)
-            .font(newLook ? DS.body : HWFont.body(15)).tint(newLook ? DS.accentText : pal.band)
+            .font(DS.body).tint(DS.accentText)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear {
             if let p = req.stop { mode = StopsStore.shared.mode(for: p) }
             kms = legs.map(trip.km(for:))
-            docks = newLook && req.route != nil && trip.phase == .idle && !trip.movingLikeVehicle
+            docks = req.route != nil && trip.phase == .idle && !trip.movingLikeVehicle
         }
         .onChange(of: mode) { _, _ in kms = legs.map(trip.km(for:)) }
     }
@@ -614,134 +369,9 @@ struct StartSheet: View {
     }
 }
 
-// MARK: single stops
-
-struct StopsList: View {
-    @EnvironmentObject var stops: StopsStore
-    let pal: HWPalette
-    let start: (Place) -> Void
-    let edit: (SavedStop?) -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("For trips without a route.").font(HWFont.body(12)).foregroundStyle(Paper.muted)
-                Spacer()
-                Button("Add a stop") { edit(nil) }.font(HWFont.body(12, bold: true)).foregroundStyle(pal.deep)
-            }
-            .padding(.vertical, 8)
-            ForEach(Place.all, id: \.key) { p in
-                // (on the corridor your school stop is Breda station; off it, School itself)
-                let schoolStop: Place = RoleSnapshot.corridor != nil ? .breda : .school
-                row(p.name, sub: p == .home ? "Your home stop" : p == schoolStop ? "Your school stop" : nil, editable: nil) { start(p) }
-            }
-            ForEach(stops.saved) { s in row(s.name, sub: nil, editable: s) { start(s.place) } }
-        }
-    }
-    private func row(_ name: String, sub: String?, editable: SavedStop?, tap: @escaping () -> Void) -> some View {
-        HStack {
-            Button(action: tap) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(HWFont.display(16)).foregroundStyle(Paper.ink)
-                    if let sub { Text(sub).font(HWFont.body(11)).foregroundStyle(Paper.muted) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if let e = editable {
-                Button { edit(e) } label: { Image(systemName: "pencil").foregroundStyle(pal.deep).frame(width: 36, height: 36) }
-                    .buttonStyle(.plain).accessibilityLabel("Edit \(name)")
-            } else {
-                Image(systemName: "bell.and.waves.left.and.right").foregroundStyle(pal.deep)
-            }
-        }
-        .overlay(alignment: .top) { Rectangle().fill(Paper.rule).frame(height: 1) }
-    }
-}
-
-struct StopEditRequest: Identifiable {
-    let id = UUID()
-    let stop: SavedStop?
-}
-
-struct StopSheet: View {
-    let req: StopEditRequest
-    @EnvironmentObject var stops: StopsStore
-    @EnvironmentObject var near: NearMe
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var query = ""
-    @State private var hits: [Transit.StopHit] = []
-    @State private var coord: CLLocationCoordinate2D?
-    @State private var stopId: String?
-    @State private var searching = false
-    @State private var waitingForHere = false
-    @State private var note: String?
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Name") { TextField(RoleSnapshot.corridor != nil ? "Like Grandma’s or Breda Nassausingel" : "Like Grandma’s or the gym", text: $name) }
-                Section {
-                    HStack {
-                        TextField("Search a stop", text: $query).onSubmit { search() }.autocorrectionDisabled()
-                        Button(searching ? "…" : "Search") { search() }.disabled(query.count < 2 || searching)
-                    }
-                    ForEach(hits) { h in
-                        Button {
-                            if name.isEmpty || hits.contains(where: { $0.name == name }) { name = h.name }
-                            coord = .init(latitude: h.lat, longitude: h.lon); stopId = h.id; note = nil
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(h.name).foregroundStyle(Paper.ink)
-                                    if !h.town.isEmpty { Text(h.town).font(HWFont.body(11)).foregroundStyle(Paper.muted) }
-                                }
-                                Spacer()
-                                if stopId == h.id { Image(systemName: "checkmark").foregroundStyle(Paper.ok) }
-                            }
-                        }
-                    }
-                    Button("Use my current location") { waitingForHere = true; note = "Finding where you are…"; near.locate(force: true, ask: true) }
-                } header: { Text("Where") } footer: {
-                    Text(note ?? (coord.map { String(format: "Location set: %.5f, %.5f", $0.latitude, $0.longitude) } ?? "Search for the stop, or stand at it and use your location."))
-                }
-                Section {
-                    Button(req.stop == nil ? "Add stop" : "Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || coord == nil)
-                    if let s = req.stop { Button("Delete stop", role: .destructive) { stops.delete(s.id); dismiss() } }
-                }
-            }
-            .navigationTitle(req.stop == nil ? "Add a stop" : "Edit stop")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
-        .onAppear {
-            if let s = req.stop { name = s.name; coord = .init(latitude: s.lat, longitude: s.lon); stopId = s.stopId }
-        }
-        .onChange(of: near.position) { _, p in
-            guard waitingForHere, let p else { return }
-            waitingForHere = false; coord = p.coordinate; stopId = nil
-            note = "Location set to where you are (±\(Int(p.horizontalAccuracy)) m)."
-        }
-    }
-    private func search() {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { return }
-        searching = true
-        Task { hits = await Transit.findStops(q); searching = false; if hits.isEmpty { note = "No stops found for “\(q)”." } }
-    }
-    private func save() {
-        guard let c = coord else { return }
-        let n = name.trimmingCharacters(in: .whitespaces)
-        if var s = req.stop { s.name = n; s.lat = c.latitude; s.lon = c.longitude; s.stopId = stopId; stops.update(s) }
-        else { stops.add(name: n, at: c, stopId: stopId) }
-        dismiss()
-    }
-}
-
 // MARK: the live board's stops and lines
 
 struct LiveSettingsSheet: View {
-    /// The new look (0.21): its text styles and colours, in the phone's light or dark.
-    var newLook = false
     @EnvironmentObject var stops: StopsStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -767,8 +397,8 @@ struct LiveSettingsSheet: View {
                                 hits = []; query = ""
                             } label: {
                                 VStack(alignment: .leading) {
-                                    Text(h.name).foregroundStyle(newLook ? DS.text : Paper.ink)
-                                    if !h.town.isEmpty { Text(h.town).font(newLook ? DS.footnote : HWFont.body(11)).foregroundStyle(newLook ? DS.secondary : Paper.muted) }
+                                    Text(h.name).foregroundStyle(DS.text)
+                                    if !h.town.isEmpty { Text(h.town).font(DS.footnote).foregroundStyle(DS.secondary) }
                                 }
                             }
                         }
@@ -785,11 +415,11 @@ struct LiveSettingsSheet: View {
                     }
                 }
             }
-            .navigationTitle(newLook ? "Home bus stops and lines" : "Live bus times stops")
+            .navigationTitle("Home bus stops and lines")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .tint(newLook ? DS.accentText : nil)
+        .tint(DS.accentText)
         .onAppear { lines = stops.lines.joined(separator: ", ") }
         .onDisappear {
             stops.lines = lines.split(whereSeparator: { $0 == "," || $0 == " " }).map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -803,64 +433,10 @@ struct LiveSettingsSheet: View {
     }
 }
 
-// MARK: at a transfer: what leaves next from here
-
-struct TransferList: View {
-    @State private var earlier = false
-    let all: [PanelTrip]
-    let updated: Date?
-    let error: String?
-    let mode: Mode
-    let dest: String
-    let pal: HWPalette
-    var asOf: Date? = nil               // the leg's saved answer: as of then
-    @EnvironmentObject var ns: NSStore
-    @EnvironmentObject var watch: WatchStore
-    @EnvironmentObject var planner: Planner
-    var body: some View {
-        let what = mode == .train ? "trains" : "buses"
-        let mine = planner.chosen?.tripIds ?? []
-        let list = Array(all.filter { $0.trip.first.departure > Date().addingTimeInterval(earlier ? -30 * 60 : -60) }.prefix(earlier ? 10 : 6))
-        // (a saved answer whose rows have all left, after a round that brought nothing: it couldn't load them)
-        let emptyNote: String = error ?? (updated == nil ? "Looking up the next \(what)…"
-                                     : asOf != nil ? "Couldn’t load the next \(what) just now. It tries again in a minute." : "No \(what) to \(dest) coming up.")
-        VStack(alignment: .leading, spacing: 6) {
-            PlannerBar(title: "Next \(what) to \(dest)", sub: asOf.map { Snapshots.asOf($0) } ?? updated.map { "updated \(Fmt.hhmm($0))" })
-            if list.isEmpty {
-                Text(emptyNote)
-                    .font(BoardInk.sans(12, .regular)).foregroundStyle(Paper.ink.opacity(0.85)).padding(.vertical, 6)
-            } else {
-                PlannerColumns()
-            }
-            ForEach(list) { p in
-                let t = p.trip, f = t.first, rail = f.isTrain, info = ns.rail(f)
-                let plat = info?.track ?? f.platform
-                PlannerBusRow(line: f.line, to: rail ? (f.headsign.isEmpty ? p.to.short : Fmt.place(f.headsign)) : Fmt.place(t.last.toStop),
-                              time: f.departure, scheduled: f.scheduledDeparture, live: f.live, cancelled: f.cancelled || info?.cancelled == true,
-                              grade: rail ? nil : (t.rides.count == 1 ? f.grade : t.last.grade), train: rail,
-                              note: "\(t.rideLabel) · arrives \(Fmt.hhmm(t.last.arrival))\(plat.map { " · platform \($0)" } ?? "")",
-                              heading: Heading.of(f), watched: rail && watch.isWatched(f, from: p.from), picked: mine.contains(f.tripId), saved: asOf != nil) {
-                    if rail { _ = watch.toggle(t, from: p.from, to: p.to) }
-                }
-            }
-            Button(earlier ? "Hide earlier ones" : "Show earlier ones") { withAnimation { earlier.toggle() } }
-                .font(BoardInk.sans(12, .semibold)).foregroundStyle(Paper.ink).padding(.top, 4)
-            if mode == .train { Text("Tap a train to be told if its platform changes or it runs late.").font(BoardInk.sans(10, .regular)).foregroundStyle(Paper.ink.opacity(0.65)) }
-        }
-    }
-}
-
 // MARK: a departure on a stop's board
 
-struct BoardRow: View {
-    let d: BoardDeparture
-    var ride: BoardRide? = nil          // how long to the station, and the rating
-    var stopLabel: String? = nil        // when the board has several stops
-    var watched = false
-    let pal: HWPalette
-    var saved = false                   // from a saved answer: no countdown, and no "On time"
-    var onBell: (() -> Void)? = nil
-
+/// A departure on a stop's board, in words (the ride screen draws it).
+enum BoardRow {
     /// "On time, platform 3"; `saved`: from a saved answer, which doesn't say it's on time now ("Platform 3", or nothing).
     static func status(_ d: BoardDeparture, saved: Bool = false) -> String {
         var parts: [String] = []
@@ -878,241 +454,5 @@ struct BoardRow: View {
         if d.cancelled { return m < 0 ? "was due" : "" }
         if m <= -1 { return "left \(-m) min ago" }
         return m == 0 ? "now" : "in \(m) min"
-    }
-
-    var body: some View {
-        let gone = !d.cancelled && d.time < Date().addingTimeInterval(-60)
-        HStack(alignment: .top, spacing: 10) {
-            LineBullet(line: d.line, train: d.train, at: d.time, height: 24, minWidth: 44, font: 13)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(d.headsign).font(HWFont.display(16)).foregroundStyle(Paper.ink)
-                if watched { SmallTag(text: "WATCHING", icon: "bell.fill", pal: pal) }
-                Text([stopLabel, Self.status(d, saved: saved)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(HWFont.body(12, bold: d.live || d.cancelled))
-                    .foregroundStyle(d.delay != 0 || d.cancelled ? Paper.late : d.live && !saved ? Paper.ok : Paper.muted)
-                if let r = ride, !d.cancelled {
-                    Text("\(Fmt.rideText(r.minutes)) ride to \(r.station) station, arrives \(Fmt.hhmm(r.arrival))").font(HWFont.body(12)).foregroundStyle(Paper.ink.opacity(0.8))
-                }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Fmt.hhmm(d.cancelled ? d.scheduled : d.time)).font(HWFont.display(23)).foregroundStyle(d.cancelled ? Paper.late : pal.deep).strikethrough(d.cancelled)
-                if !saved { Text(Self.when(d)).font(HWFont.body(12)).foregroundStyle(Paper.muted) }
-                if let onBell {
-                    Button(action: onBell) {
-                        Image(systemName: watched ? "bell.fill" : "bell").font(.system(size: 15, weight: .semibold)).foregroundStyle(watched ? pal.deep : pal.deep)
-                            .frame(width: 36, height: 30)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(watched ? "Stop watching the \(d.line)" : "Watch the \(d.line): get told when it's late, early or cancelled")
-                }
-            }
-        }
-        .padding(.vertical, 10)
-        .opacity(gone ? 0.55 : 1)
-        .contentShape(Rectangle())
-    }
-}
-
-/// What you're watching right now: bus lines and trains, with how they're doing.
-struct WatchingCard: View {
-    @EnvironmentObject var lines: LineWatchStore
-    @EnvironmentObject var trains: WatchStore
-    let pal: HWPalette
-    var board = false                   // in the planner's style, on the boards on the wall
-    var body: some View {
-        let manual = trains.watches.filter { !$0.auto && $0.target > Date().addingTimeInterval(-20 * 60) }
-        if (!lines.watches.isEmpty || !manual.isEmpty) && board {
-            boardCard(manual)
-        } else if !lines.watches.isEmpty || !manual.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "bell.badge.fill").foregroundStyle(pal.deep)
-                    Text("Watching").font(HWFont.display(18)).foregroundStyle(Paper.ink)
-                    Spacer()
-                }
-                ForEach(lines.watches) { w in
-                    row(title: "\(w.line)\(w.headsign.isEmpty ? "" : " to \(w.headsign)") · \(Fmt.place(w.stopName))", sub: w.status,
-                        warn: w.status.contains("late") || w.status.contains("early") || w.status.contains("cancelled")) { lines.stop(w.id) }
-                }
-                ForEach(manual) { w in
-                    row(title: "\(w.label) · \(w.from)", sub: w.cancelled ? "Cancelled" : w.track.isEmpty ? "Platform not known yet" : "Platform \(w.track)",
-                        warn: w.cancelled) { trains.remove(w.key) }
-                }
-                Text("You get a notification when it runs late, leaves early, changes platform or is cancelled. Bus lines stop by themselves once you’re on board.")
-                    .font(HWFont.body(11)).foregroundStyle(Paper.muted)
-            }
-            .brass(pal, pad: 14)
-        }
-    }
-    /// On the planner: a white header bar, then each line with its box (trains yellow, buses light blue) and a Stop button.
-    private func boardCard(_ manual: [TrainWatch]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PlannerBar(title: "Watching", sub: "\(lines.watches.count + manual.count) for you")
-            ForEach(lines.watches) { w in
-                boardRow(line: w.line, train: false, title: w.headsign.isEmpty ? "Bus \(w.line)" : w.headsign,
-                         sub: "from \(Fmt.place(w.stopName)) · \(w.status)",
-                         warn: w.status.contains("late") || w.status.contains("early") || w.status.contains("cancelled")) { lines.stop(w.id) }
-            }
-            ForEach(manual) { w in
-                boardRow(line: trainBadge(w.label), train: true, title: w.label,
-                         sub: "from \(w.from) · " + (w.cancelled ? "Cancelled" : w.track.isEmpty ? "platform not known yet" : "platform \(w.track)"),
-                         warn: w.cancelled) { trains.remove(w.key) }
-            }
-            Text("You get a notification when it runs late, leaves early, changes platform or is cancelled. Bus lines stop by themselves once you’re on board.")
-                .font(BoardInk.sans(9.5, .regular)).foregroundStyle(Paper.ink.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-    private func boardRow(line: String, train: Bool, title: String, sub: String, warn: Bool, stop: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            LineBullet(line: line, train: train, height: 22, minWidth: 38, font: 12)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(BoardInk.sans(13)).foregroundStyle(Paper.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(sub).font(BoardInk.sans(10.5, warn ? .bold : .regular)).foregroundStyle(warn ? Paper.late : Paper.ok).lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            Button(action: stop) {
-                Text("Stop").font(BoardInk.sans(11)).foregroundStyle(Paper.ink)
-                    .padding(.horizontal, 10).padding(.vertical, 5).background(Paper.ink.opacity(0.16), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Stop watching \(title)")
-        }
-        .padding(.vertical, 4)
-        .overlay(alignment: .bottom) { Rectangle().fill(Paper.ink.opacity(0.12)).frame(height: 1) }
-    }
-    private func trainBadge(_ label: String) -> String {
-        let l = label.lowercased()
-        return l.contains("sprinter") ? "SPR" : l.contains("intercity") ? "IC" : "Train"
-    }
-
-    private func row(title: String, sub: String, warn: Bool, stop: @escaping () -> Void) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(HWFont.display(15)).foregroundStyle(Paper.ink)
-                Text(sub).font(HWFont.body(12, bold: warn)).foregroundStyle(warn ? Paper.late : Paper.ok)
-            }
-            Spacer()
-            Button("Stop", action: stop).font(HWFont.body(12, bold: true)).foregroundStyle(pal.deep)
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-// MARK: small things
-
-struct ToastView: View {
-    let text: String
-    let pal: HWPalette
-    var body: some View {
-        Text(text).font(HWFont.body(13, bold: true)).foregroundStyle(.white)
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.navy.opacity(0.97))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.ink.opacity(0.2), lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
-            .padding(.horizontal, 18)
-    }
-}
-
-struct TipsList: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach([
-                "Set location to Always and keep Live Activities on, so it can follow you with the phone locked.",
-                "Turn the volume up or wear earbuds. The alarm also rings in silent mode.",
-                "Keep some battery: GPS uses a bit on long rides. Low Power Mode is fine.",
-                "Run the test alarm once, in Settings.",
-            ], id: \.self) { t in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Paper.ok).padding(.top, 2)
-                    Text(t).font(HWFont.body(12)).foregroundStyle(Paper.ink.opacity(0.85))
-                }
-            }
-        }
-        .padding(.vertical, 8)
-    }
-}
-
-
-/// Be there by a time: when to leave, how much time you have to spare, the trip as a metro line, the other ways that
-/// also get you there in time (leaving earlier), and the alarm for it.
-struct ArrivePass: View {
-    @EnvironmentObject var planner: Planner
-    let edit: () -> Void
-    var go: () -> Void = {}
-    let wake: (DoorTrip) -> Void
-    var body: some View {
-        if let a = planner.arrive {
-            let w = RoleWords.current, dest = a.out ? w.school : w.homeName
-            VStack(alignment: .leading, spacing: 10) {
-                PaperBand(home: !a.out) {
-                    HStack(alignment: .bottom) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("\(a.leaving ? "LEAVE AT" : "BE THERE BY") · \(a.dayLabel.uppercased())").font(BoardInk.sans(10)).tracking(1.6).opacity(0.85)
-                            Text(a.leaving ? "\(a.out ? "To \(w.school)" : "Home") · leave \(a.time)" : "\(dest) by \(a.time)").font(HWFont.display(24)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        Spacer(minLength: 6)
-                        Button(action: edit) {
-                            Text("Change").font(BoardInk.sans(12)).foregroundStyle(.white).underline()
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, -14).padding(.top, -14)
-                if let t = planner.arriveChosen, let T = a.when {
-                    let spare = Fmt.mins(T.timeIntervalSince(t.end))
-                    HStack(alignment: .lastTextBaseline) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(a.leaving ? "LEAVE AT" : "LEAVE BY").font(BoardInk.sans(10)).tracking(1.4).foregroundStyle(Paper.muted)
-                            Text(Fmt.hhmm(t.start)).font(HWFont.display(32)).foregroundStyle(Paper.ink).monospacedDigit()
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text("THERE AT").font(BoardInk.sans(10)).tracking(1.4).foregroundStyle(Paper.muted)
-                            Text(Fmt.hhmm(t.end)).font(HWFont.display(24)).foregroundStyle(Paper.ink).monospacedDigit()
-                            if a.leaving {
-                                Text(Fmt.rideText(t.end.timeIntervalSince(t.start) / 60)).font(BoardInk.sans(11.5)).foregroundStyle(Paper.muted)
-                            } else {
-                                Text(spare == 0 ? "just in time" : "\(spare) min to spare").font(BoardInk.sans(11.5)).foregroundStyle(spare < 3 ? Paper.late : Paper.ok)
-                            }
-                        }
-                    }
-                    if planner.arriveOptions.count > 1 {
-                        // the best one first; the others leave earlier (more time to spare)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(Array(planner.arriveOptions.enumerated()), id: \.offset) { i, o in
-                                    Button { withAnimation(.easeInOut(duration: 0.2)) { planner.arrivePick = i } } label: {
-                                        VStack(spacing: 0) {
-                                            Text(Fmt.hhmm(o.first.departure)).font(BoardInk.sans(13))
-                                            Text(i == 0 ? "best" : a.leaving ? "there \(Fmt.hhmm(o.end))" : "\(Fmt.mins(T.timeIntervalSince(o.end))) spare").font(BoardInk.sans(9.5, .medium)).opacity(0.85)
-                                        }
-                                        .foregroundStyle(i == planner.arrivePick ? Color.white : Paper.ink)
-                                        .padding(.horizontal, 10).padding(.vertical, 5)
-                                        .background(i == planner.arrivePick ? Paper.navy : Paper.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    Rectangle().fill(Paper.rule).frame(height: 1)
-                    TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest)
-                    PlanButtons(go: go, wake: { wake(t) })
-                    Text(a.leaving ? "Gets you there the soonest when you head off at \(a.time), with changes you’ll make. A reminder comes ten minutes before you have to leave."
-                                   : "Leaves the latest and still gets you there in time. A reminder comes ten minutes before you have to leave.")
-                        .font(BoardInk.sans(10.5, .regular)).foregroundStyle(Paper.muted).fixedSize(horizontal: false, vertical: true)
-                } else if let e = planner.arriveError {
-                    Text(e).font(BoardInk.sans(12.5)).foregroundStyle(Paper.late).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    HStack(spacing: 8) { ProgressView(); Text("Finding the best trip…").font(BoardInk.sans(12.5, .regular)).foregroundStyle(Paper.muted) }
-                }
-            }
-            .padding(14)
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.edge, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
     }
 }

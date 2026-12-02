@@ -1,8 +1,7 @@
 import MapKit
 import SwiftUI
 
-// "Where to?" for Fastest trip in the new look (0.21). The same as
-// `DestinationSheet` (the old look keeps that one), in the phone’s light or dark.
+// "Where to?" for Fastest trip (0.21), in the phone’s light or dark.
 
 /// Fastest trip › Change: where to, by name, or one you went to before.
 struct DestinationSheetNew: View {

@@ -5,8 +5,7 @@ import UIKit
 // Settings in the new look (0.32.1): a main page with a search over every setting, a card for you, and two lists of
 // topics with what each is set to now; each topic its own page of grouped rows. The topics and the search are in
 // SettingsIndex.swift; every row here carries its entry's id (`settingsAnchor`), so a search result opens the right
-// page, scrolls to the row and lights it up for a moment. The old look (New look off, on the corridor) keeps its own
-// Settings (`SettingsView`).
+// page, scrolls to the row and lights it up for a moment. (0.52.0: the one look; the old `SettingsView` is gone.)
 
 /// A page of Settings: a topic, and the row to scroll to when a search result opened it.
 struct SettingsRoute: Hashable {
@@ -87,7 +86,6 @@ struct SettingsHub: View {
                 }
         }
         .tint(DS.accentText)
-        .environment(\.settingsNewLook, true)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onChange(of: tabs.toTop[.you] ?? 0) { _, _ in if asTab { path = []; query = "" } }
         .onChange(of: tabs.youAsk, initial: true) { _, n in
@@ -187,7 +185,7 @@ private struct SettingsMainList: View {
     @ObservedObject private var share = LogShareStore.shared
     @ObservedObject private var setup = SetupStore.shared
     @ObservedObject private var profile = ProfileStore.shared
-    @AppStorage(HomeStyle.key) private var homeStyle = HomeStyle.live.rawValue
+    @AppStorage(HomeMapStyle.key) private var styleRaw = HomeMapStyle.standard.rawValue
     @AppStorage(RealPositions.settingKey) private var realPositions = true
     @State private var battery = ""
 
@@ -284,7 +282,7 @@ private struct SettingsMainList: View {
     }
 
     private var mapLine: String {
-        "\(HomeStyle.of(homeStyle).title) · real positions \(realPositions ? "on" : "off")"
+        "\((HomeMapStyle(rawValue: styleRaw) ?? .standard).title) map · real positions \(realPositions ? "on" : "off")"
     }
 
     private var noticesLine: String {
@@ -698,7 +696,6 @@ private struct PlacesSettingsRows: View {
     @ObservedObject private var places = PlacesStore.shared
     @ObservedObject private var profile = ProfileStore.shared
     @ObservedObject private var school = SchoolAlarm.shared
-    @AppStorage(HomeStyle.key) private var homeStyle = HomeStyle.live.rawValue
     @State private var adding = false
     @State private var liveStops = false
 
@@ -742,16 +739,14 @@ private struct PlacesSettingsRows: View {
                         .tripDockInset()
                 }
         } header: { Text("Places") } footer: {
-            Text(HomeStyle.of(homeStyle) == .live
-                 ? "Your places are the chips under the search field, in this order: tap Edit to move them."
-                 : "Your places are in the card’s “To …” chip and show when you search. Tap Edit to move them.")
+            Text("Your places are the chips under the search field, in this order: tap Edit to move them.")
         }
         Section {
             Button("Home bus stops and lines") { liveStops = true }
                 .foregroundStyle(DS.text)
                 .settingsAnchor("places.stops")
                 .sheet(isPresented: $liveStops, onDismiss: { Task { await live.refresh(trip.direction, force: true) } }) {
-                    LiveSettingsSheet(newLook: true).tripDockInset()
+                    LiveSettingsSheet().tripDockInset()
                 }
         } footer: {
             Text("The ones the home shows near home and the school alarm plans from.")
@@ -784,19 +779,8 @@ private struct MapSettingsRows: View {
     @AppStorage(NewLook.vehiclesKey) private var vehicles = true
     @AppStorage(RealPositions.settingKey) private var realPositions = true
     @AppStorage("map.busPosition") private var busPosition = "real"         // (0.40.3) `RealDraw.modeKey`
-    @AppStorage(HomeStyle.key) private var homeStyle = HomeStyle.live.rawValue
 
     var body: some View {
-        Section {
-            Picker("Home style", selection: $homeStyle) {
-                ForEach(HomeStyle.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            .settingsAnchor("map.homeStyle")
-        } header: { Text("Home") } footer: {
-            Text(HomeStyle.of(homeStyle) == .live
-                 ? "The map with what leaves from the stops around you, and your day under it."
-                 : "Your next trip big, with when to leave and Start, on a dark map. Home, School, Plan and your week at the bottom.")
-        }
         Section {
             Picker("Map style", selection: $styleRaw) {
                 ForEach(HomeMapStyle.allCases) { Text($0.title).tag($0.rawValue) }
@@ -824,7 +808,6 @@ private struct MapSettingsRows: View {
                 .settingsAnchor("map.movingStation")
         }
         TripExtrasSettingsRows()                  // (0.37) rain advice, OV-fiets, the widget and Siri
-        NewLookSwitch()
     }
 }
 
@@ -859,11 +842,10 @@ private struct NoticesSettingsRows: View {
 struct LockScreenSection: View {
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var music: NowPlaying
-    @Environment(\.settingsNewLook) private var newLook
     @Environment(\.webAuthenticationSession) private var webAuth
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
-    /// A button in a row: the direction's colour in the old look, the accent in the new.
-    private var link: Color { newLook ? DS.accentText : HWPalette.of(home: trip.direction == .home).deep }
+    private var ink: SettingsInk { SettingsInk() }
+    /// A button in a row.
+    private var link: Color { DS.accentText }
 
     var body: some View {
         Section {

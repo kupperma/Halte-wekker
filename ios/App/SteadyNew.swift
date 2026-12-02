@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// "How steady are they now?" in the new look (0.21), from Settings and Fastest trip. The same as `SteadySheet` (the
-/// old look keeps it): how late each line is running, how often it's more than three minutes late around this time,
-/// how long to leave for a change after it, and its rank through the day; in the phone's light or dark.
+/// "How steady are they now?" (0.21), from Settings and Fastest trip: how late each line is running, how often it's
+/// more than three minutes late around this time, how long to leave for a change after it, and its rank through the
+/// day; in the phone's light or dark.
 struct SteadySheetNew: View {
     @EnvironmentObject private var live: LiveStore
     @ObservedObject private var delays = LiveDelays.shared
@@ -12,13 +12,14 @@ struct SteadySheetNew: View {
     @State private var loading = true
     @State private var updated: Date?
 
-    private typealias Line = SteadySheet.Line
+    struct Line: Hashable { let line: String; let train: Bool }
+    static func isTrain(_ l: String) -> Bool { ["IC", "SPR", "ICE", "EC", "IR", "ICD", "ES", "THA"].contains(l) }
 
-    /// Your commute's lines, then any seen running now or seen before (as `SteadySheet`).
+    /// Your commute's lines, then any seen running now or seen before.
     private var lines: [Line] {
         var out: [String: Bool] = ["306": false, "305": false, "158": false, "1": false, "IC": true, "SPR": true]
         for l in delays.lines { out[l.line] = l.train }
-        for l in DelayBook.shared.lines where out[l] == nil { out[l] = SteadySheet.isTrain(l) }
+        for l in DelayBook.shared.lines where out[l] == nil { out[l] = Self.isTrain(l) }
         return out.map { Line(line: $0.key, train: $0.value) }
     }
 

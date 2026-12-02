@@ -50,7 +50,6 @@ struct RideViewNew: View {
         .animation(DS.quick, value: trip.waitingToBoard)
         .onAppear {
             music.setFast(scene == .active)
-            Handoff.fromBoards = false              // (the old look's turn from the boards: nothing to turn here)
             if trip.pickAgain { trip.pickAgain = false; picking = true }
         }
         .onChange(of: trip.pickAgain) { _, p in if p { trip.pickAgain = false; picking = true } }
@@ -267,7 +266,7 @@ struct RideViewNew: View {
             HStack(alignment: .top, spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(same ? "\(c.count == 2 ? "Two" : "\(c.count)") \(c[0].title)s were close together: it’s sure which one once there’s some distance between them."
-                          : "On \(RideView.choosingText(c)): it’s sure once their roads part.")
+                          : "On \(RideViewNew.choosingText(c)): it’s sure once their roads part.")
                     .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -548,7 +547,7 @@ struct DSTripRow: View {
                 Text(extra ?? "\(trip.rideLabel) · arrives \(Fmt.hhmm(last.arrival))").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
                 if r.isTrain, let s = info?.size {
                     Text(s.text).font(DS.footnote).foregroundStyle(s.warn ? DS.warning : DS.secondary)
-                    if let l = s.layout { ConsistView(layout: l, pal: .toBreda, newLook: true) }
+                    if let l = s.layout { ConsistView(layout: l) }
                 }
             }
             Spacer(minLength: 4)
@@ -909,5 +908,20 @@ struct BuzzOnlyNote: View {
             .background(DS.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: DS.inner(DS.cardRadius, padding: DS.s8), style: .continuous))
             .transition(.opacity)
         }
+    }
+}
+
+extension RideViewNew {
+    /// "one of two Bus 306s or the Bus 60" (the same line twice is two of them close together, not two lines).
+    static func choosingText(_ c: [Vehicle]) -> String {
+        var order: [String] = [], count: [String: Int] = [:], title: [String: String] = [:]
+        for v in c {
+            if count[v.line] == nil { order.append(v.line); title[v.line] = v.title }
+            count[v.line, default: 0] += 1
+        }
+        return order.map { l in
+            let n = count[l] ?? 1
+            return n > 1 ? "one of \(n == 2 ? "two" : "\(n)") \(title[l] ?? l)s" : "the \(title[l] ?? l)"
+        }.joined(separator: " or ")
     }
 }

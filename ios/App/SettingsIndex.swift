@@ -112,13 +112,11 @@ enum SettingsIndex {
         SettingsEntry(id: "friends.test", title: "Test friend", topic: .friends, keywords: ["bot", "add a test friend", "remove test friend", "try friends"]),
         SettingsEntry(id: "friends.music", title: "Share what I’m listening to", topic: .friends, keywords: ["listening now", "music", "song", "spotify", "last.fm", "lastfm", "apple music", "now playing", "listen too"]),
         // Map & home
-        SettingsEntry(id: "map.homeStyle", title: "Home style", topic: .map, keywords: ["live around you", "next trip first", "home screen"]),
         SettingsEntry(id: "map.style", title: "Map style", topic: .map, keywords: ["standard", "muted", "satellite", "hybrid"]),
         SettingsEntry(id: "map.vehicles", title: "Live buses and trains", topic: .map, keywords: ["moving", "vehicles on the map"]),
         SettingsEntry(id: "map.real", title: "Real bus and train positions", topic: .map, keywords: ["gps", "ovapi", "ns", "where they are", "data"]),
         SettingsEntry(id: "map.busPosition", title: "Bus position", topic: .map, keywords: ["real gps", "estimated", "where the bus is", "train position", "expected"]),
         SettingsEntry(id: "map.movingStation", title: "Moving station", topic: .map, keywords: ["animation", "train behind", "still picture", "backdrop"]),
-        SettingsEntry(id: "map.newLook", title: "New look", topic: .map, keywords: ["old look", "station look", "0.18"], corridorOnly: true),
         SettingsEntry(id: "map.rainAdvice", title: "Rain advice for the walk", topic: .map, keywords: ["umbrella", "weather", "wet", "bus instead", "walking", "forecast", "open-meteo"]),
         SettingsEntry(id: "map.ovfiets", title: "OV-fiets at the station", topic: .map, keywords: ["rental bike", "bikes left", "fiets", "bike", "ns", "station"]),
         SettingsEntry(id: "map.widget", title: "Widget and Siri", topic: .map, keywords: ["home screen widget", "lock screen", "shortcuts", "hey siri", "when’s my bus", "departures", "voice"]),

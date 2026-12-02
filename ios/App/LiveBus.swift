@@ -106,7 +106,6 @@ struct LiveTrackTarget: Identifiable, Hashable {
 /// minutes after it should have left there; the times it prints are the answer's own (as on the board).
 struct LiveBusSheet: View {
     let target: LiveTrackTarget
-    var newLook = false         // the new look (0.20): its tokens, in the phone's light or dark
     /// A bus or train tapped on the home map that you could be on (0.20.1): "I'm on this one" starts your trip by hand.
     var onIt: (() -> Void)? = nil
     /// (0.40.3) You ride this one: your phone's fix, where it's drawn (nil: you don't).
@@ -132,8 +131,7 @@ struct LiveBusSheet: View {
             page.tint(DS.accentText)
         } else {
             NavigationStack { page }
-                .tint(newLook ? DS.accentText : nil)
-                .preferredColorScheme(newLook ? nil : .light)
+                .tint(DS.accentText)
         }
     }
 
@@ -141,16 +139,14 @@ struct LiveBusSheet: View {
             TimelineView(.periodic(from: .now, by: 1)) { tl in
                 VStack(spacing: 0) {
                     map(tl.date).frame(minHeight: 300)
-                    if newLook {
-                        // (scrolls at large text, under the map)
-                        ScrollView { infoNew(tl.date) }
-                            .scrollBounceBehavior(.basedOnSize)
-                            .frame(maxHeight: 380)
-                            .background(DS.surface)
-                    } else { info(tl.date) }
+                    // (scrolls at large text, under the map)
+                    ScrollView { infoNew(tl.date) }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: 380)
+                        .background(DS.surface)
                 }
             }
-            .background { if newLook { DS.page.ignoresSafeArea() } else { PaperFill().ignoresSafeArea() } }
+            .background { DS.page.ignoresSafeArea() }
             .navigationTitle("\(target.rail ? "" : "Bus ")\(target.line) live")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
@@ -158,8 +154,8 @@ struct LiveBusSheet: View {
             .task { await run() }
     }
 
-    /// Its colour on the map: its line's (the old look), or its mode's (the new look).
-    private var lineColor: Color { newLook ? DS.mode(train: target.rail, mode: trip?.mode ?? "", line: target.line) : Paper.line(target.line, train: target.rail) }
+    /// Its colour on the map: its mode's.
+    private var lineColor: Color { DS.mode(train: target.rail, mode: trip?.mode ?? "", line: target.line) }
 
     @MapContentBuilder private func content(_ now: Date) -> some MapContent {
         UserAnnotation()
@@ -168,9 +164,9 @@ struct LiveBusSheet: View {
             let shown: BusFuser.Shown = fused(trip, now)
             ForEach(Array(trip.stops.enumerated()), id: \.offset) { i, s in
                 Annotation(i == mine ? "Your stop" : "", coordinate: s.coordinate, anchor: .center) {
-                    Circle().fill(i == mine ? (newLook ? DS.accent : BoardInk.yellow) : Color.white)
+                    Circle().fill(i == mine ? DS.accent : Color.white)
                         .frame(width: i == mine ? 16 : 7, height: i == mine ? 16 : 7)
-                        .overlay(Circle().stroke(newLook ? (i == mine ? Color.white : lineColor) : BoardInk.navy, lineWidth: i == mine && newLook ? 3 : 1.5))
+                        .overlay(Circle().stroke((i == mine ? Color.white : lineColor), lineWidth: i == mine ? 3 : 1.5))
                 }
             }
             // (0.40.3) its estimate, faintly, when well ahead of where it really is
@@ -189,9 +185,9 @@ struct LiveBusSheet: View {
         VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: target.rail ? "tram.fill" : "bus.fill").font(.system(size: 12, weight: .bold))
-                Text(target.line).font(newLook ? DS.footnoteStrong : BoardInk.sans(13))
+                Text(target.line).font(DS.footnoteStrong)
                 if !shown.tag.isEmpty {
-                    Text("· \(shown.tag)").font(newLook ? DS.footnote : BoardInk.sans(11, .regular)).monospacedDigit()
+                    Text("· \(shown.tag)").font(DS.footnote).monospacedDigit()
                 }
             }
             .foregroundStyle(.white)
@@ -201,10 +197,10 @@ struct LiveBusSheet: View {
             .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
             .opacity(shown.dim ? 0.6 : 1)
             if let leaves = shown.waiting {
-                Text(BusFusion.waitingText(leaves: leaves, clock: Fmt.hhmm)).font(newLook ? DS.footnoteStrong : BoardInk.sans(11)).monospacedDigit()
-                    .foregroundStyle(newLook ? DS.text : Paper.ink)
+                Text(BusFusion.waitingText(leaves: leaves, clock: Fmt.hhmm)).font(DS.footnoteStrong).monospacedDigit()
+                    .foregroundStyle(DS.text)
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(newLook ? DS.surface : Color.white, in: Capsule())
+                    .background(DS.surface, in: Capsule())
             }
         }
     }
@@ -214,56 +210,6 @@ struct LiveBusSheet: View {
             .animation(.linear(duration: 1), value: now)        // (0.40.1) it slides from second to second
             .mapStyle(.standard(pointsOfInterest: .excludingAll))
             .mapControls { MapUserLocationButton(); MapCompass() }
-    }
-
-    @ViewBuilder private func info(_ now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                LineBullet(line: target.line, train: target.rail, height: 24, minWidth: 38, font: 14)
-                Text("to \(Fmt.place(target.headsign))").font(BoardInk.sans(17)).foregroundStyle(Paper.ink).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            if let trip {
-                let placed = placement(trip, now), w = whereNow(trip, now), printed = given ?? trip
-                Text(status(trip, w, now)).font(BoardInk.sans(15)).foregroundStyle(Paper.ink).fixedSize(horizontal: false, vertical: true)
-                if let m = mine, m < printed.stops.count, let a = atMine(printed.arrival(m)), shownMetres(trip, now) <= trip.metres(ofStop: m) + 20,
-                   !w.done || !LiveTimes.hasLeft(trip.stops[m].times, now: now) {
-                    let mins = Int((a.timeIntervalSince(now) / 60).rounded())
-                    let late = printed.stops[m].scheduled.map { Int((a.timeIntervalSince($0) / 60).rounded()) } ?? 0
-                    Text("At \(Fmt.place(trip.stops[m].name)) \(Fmt.hhmm(a))\(mins > 0 ? " · in \(mins) min" : "")\(late >= 1 ? " · \(late) min late" : late <= -1 ? " · \(-late) min early" : " · on time")")
-                        .font(BoardInk.sans(13)).foregroundStyle(late >= 1 ? Paper.late : Paper.ok)
-                }
-                if w.started, !w.done, !w.atStop {
-                    Text("Next stop: \(Fmt.place(trip.stops[w.next].name))\((w.next < printed.stops.count ? printed.arrival(w.next) : nil).map { " · \(Fmt.hhmm($0))" } ?? "")")
-                        .font(BoardInk.sans(12, .regular)).foregroundStyle(Paper.ink.opacity(0.85))
-                }
-                Text(footnote(trip, placed, now))
-                    .font(BoardInk.sans(10, .regular)).foregroundStyle(Paper.ink.opacity(0.65))
-                if refreshFailed {
-                    Text("Couldn’t update just now.").font(BoardInk.sans(10, .regular)).foregroundStyle(Paper.ink.opacity(0.85))
-                }
-                HStack(spacing: 8) {
-                    Button { follow.toggle(); if !follow { fit(trip, now) } } label: {
-                        Label(follow ? "Following it" : "Follow it", systemImage: follow ? "location.fill" : "location")
-                            .font(BoardInk.sans(13)).foregroundStyle(follow ? BoardInk.navy : Color.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 9)
-                            .background(follow ? Color.white : Paper.ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    Button { follow = false; fit(trip, now) } label: {
-                        Label("It and your stop", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(BoardInk.sans(13)).foregroundStyle(Paper.ink)
-                            .frame(maxWidth: .infinity).padding(.vertical, 9)
-                            .background(Paper.ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                }
-            } else if failed {
-                Text("Couldn’t find where this one is right now.").font(BoardInk.sans(13, .regular)).foregroundStyle(Paper.ink.opacity(0.85))
-            } else {
-                HStack(spacing: 8) { ProgressView(); Text("Finding it…").font(BoardInk.sans(13, .regular)).foregroundStyle(Paper.ink.opacity(0.85)) }
-            }
-        }
-        .padding(14)
     }
 
     /// The new look's part under the map: the same words, big where it matters (how far from your stop), with Follow

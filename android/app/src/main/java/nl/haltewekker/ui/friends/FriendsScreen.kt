@@ -248,20 +248,6 @@ fun shareLink(c: Context) {
 }
 
 @Composable
-fun TravelRow(s: FriendTravelSeen, name: String, picture: ByteArray?, now: Double, onClick: (() -> Unit)?) {
-    val lines = listOfNotNull(TravelWords.summary(s.state), TravelWords.ending(s.state), TravelWords.age(s, now), s.state.coach?.let { CoachMap.label(it) })
-    PersonRow(name, picture, lines.joinToString("\n"), onClick)
-}
-
-@Composable
-fun FriendsMap(list: List<FriendTravelSeen>) {
-    val dots = list.mapNotNull { s -> s.state.pos?.let { MapDot("f-${s.from}", GeoPoint(it.lat, it.lon), 0xFF0E7A55.toInt(), nl.haltewekker.friends.FriendNames.initials(FriendStore.name(s.from))) } }
-    if (dots.isEmpty()) return
-    val c = GeoPoint(dots.map { it.p.lat }.average(), dots.map { it.p.lon }.average())
-    Box(Modifier.fillMaxWidth().height(200.dp)) { LiveMap(Modifier.fillMaxSize(), centre = c, me = null, dots = dots) { _, _, _ -> } }
-}
-
-@Composable
 private fun NoAccount() {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }

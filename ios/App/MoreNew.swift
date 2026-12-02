@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Settings › More in the new look (0.21): trying it at home, the leaderboard and Before you nap. The same as
-// `DemoSheet`, `LeaderboardView` and `TipsList` (the old look keeps those), in the phone's light or dark.
+// Settings › More in the new look (0.21): trying it at home, the leaderboard and Before you nap, in the phone's
+// light or dark.
 
 /// "Try it at home": what the demo shows, and the buttons to start it.
 struct DemoSheetNew: View {

@@ -102,8 +102,6 @@ final class SetupStore: ObservableObject {
         SchoolAlarm.shared.apply(calendarIds: SetupLogic.calendarIds(dr), early: dr.earlyMinutes, wake: dr.wakeMinutes, on: dr.wakeOn)
         // (0.32) Help improve Haltewekker: as the step left it (both off unless turned on), and asked
         LogShareStore.shared.answer(logs: dr.shareLogs, fixes: dr.shareFixes)
-        // a new student (and the test of one) lands on Next trip first; Set up again keeps the home you picked
-        if m != .again { d.set(HomeStyle.nextTrip.rawValue, forKey: HomeStyle.key) }
         if m == .test {
             // what was learnt for your own Home and School isn't the test's (it comes back with your own)
             ProfileStore.shared.rolesSwitched(clearingLearnt: true)

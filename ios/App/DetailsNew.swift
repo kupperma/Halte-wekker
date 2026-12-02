@@ -98,7 +98,7 @@ struct DSTrainInfo: View {
                 DSHeader(title: "The train", sub: info?.size.map { "\($0.cars) coaches" })
                 if let s = info?.size {
                     Text(s.text).font(DS.sub).monospacedDigit().foregroundStyle(s.warn ? DS.warning : DS.secondary)
-                    if let l = s.layout { ConsistView(layout: l, pal: .toBreda, newLook: true) }
+                    if let l = s.layout { ConsistView(layout: l) }
                 } else {
                     Text(nsMissing ? "Train details need the NS key in your relay (see the GitHub page)." : "NS hasn’t said how this train is made up yet.")
                         .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)

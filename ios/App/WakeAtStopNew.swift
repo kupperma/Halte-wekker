@@ -10,8 +10,7 @@ struct WakeTarget: Identifiable, Hashable {
 
 /// Wake me at a stop, in the new look (0.20.1): search, your saved stops and the usual ones; then the stop with how far
 /// it is and what leaves there next, the bus or train you're riding, how far before it to ring, and one big button. It
-/// starts the same single-stop alarm as today's `StartSheet` (`TripManager.start(.stop(…))`). The old look keeps
-/// `StartSheet`, `StopSheet` and `StopsList`.
+/// starts the same single-stop alarm as today's `StartSheet` (`TripManager.start(.stop(…))`).
 struct WakeAtStopNew: View {
     @EnvironmentObject var stops: StopsStore
     @EnvironmentObject var near: NearMe

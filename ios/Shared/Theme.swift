@@ -55,25 +55,3 @@ enum RatingStyle {
         }
     }
 }
-
-/// A rating coin. The serif sits a little high in its line, so the letter is nudged down to the true centre.
-struct Coin: View {
-    let grade: String?
-    var size: CGFloat = 26
-    var pal: HWPalette = .toBreda
-    var body: some View {
-        ZStack {
-            if let g = grade {
-                Circle().fill(RatingStyle.fill(g))
-                    .overlay(Circle().stroke(Color.black.opacity(0.25), lineWidth: 1))
-                Text(g).font(HWFont.display(size * 0.52)).foregroundStyle(RatingStyle.ink(g))
-                    .offset(y: size * 0.045)
-            } else {
-                Circle().stroke(pal.line, lineWidth: 1.5)
-                Text("–").font(HWFont.display(size * 0.5)).foregroundStyle(pal.line)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityLabel(grade.map { "Speed rating \($0)" } ?? "No rating")
-    }
-}

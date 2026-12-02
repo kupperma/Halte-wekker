@@ -270,43 +270,6 @@ extension EnvironmentValues {
 
 // MARK: friends' cards
 
-/// A friend's card in the sheet's row: face, name, what they're on, when they arrive.
-struct FriendMiniCard: View {
-    let friend: Friend
-    let travel: FriendTravelSeen?
-    let campus: Bool
-    @ObservedObject private var store = FriendStore.shared
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 156
-
-    var body: some View {
-        let s: TravelState? = travel?.state
-        let line: String = s.map { TravelWords.cardLine($0) } ?? (campus ? "On campus" : "Not travelling now")
-        let time: String? = s.flatMap { TravelWords.cardTime($0) }
-        let ring: Color = s.map { DS.mode(train: $0.isTrain, mode: $0.mode, line: $0.line ?? "") } ?? (campus ? DS.accent : Color.clear)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: DS.s8) {
-                FriendAvatar(name: friend.name, id: friend.id, picture: store.pictures[friend.id], size: 30)
-                    .overlay(Circle().stroke(ring, lineWidth: 2).padding(-2))
-                Text(friend.name).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(1)
-                if TestFriendBot.shared.isBot(friend.id) { TestFriendTag() }
-            }
-            Text(line).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            if let time { Text(time).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.text) }
-            Spacer(minLength: 0)
-        }
-        .padding(DS.s12)
-        .frame(width: width, alignment: .leading)
-        .frame(minHeight: 96, alignment: .topLeading)
-        .background(DS.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .opacity(travel.map { TravelAge.freshness($0, now: Date()) == .stale } == true ? 0.7 : 1)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([friend.name, line, time].compactMap { $0 }.joined(separator: ". "))
-        .accessibilityHint("Shows \(friend.name)’s page")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 /// A tile of the sheet's buttons: an icon over its words ("Chats · 3", "Groups", "Compare").
 struct FriendsTile: View {
     let icon: String

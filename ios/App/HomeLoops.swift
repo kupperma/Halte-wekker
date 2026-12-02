@@ -21,7 +21,7 @@ struct HomeLoops: ViewModifier {
                 guard !goStore.isOpen else { return }            // (on its way out: Fastest trip has the screen)
                 Task { await live.refresh(trip.direction, at: near.position) }
             }
-            .onAppear { Handoff.fromBoards = false; followIfHome() }
+            .onAppear { followIfHome() }
             .onDisappear { near.follow(false); Motion.shared.live(false, for: "home") }
             .onChange(of: goStore.isOpen) { _, _ in followIfHome() }
             .onChange(of: trip.phase) { _, _ in followIfHome() }

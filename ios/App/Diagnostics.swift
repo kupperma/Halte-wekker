@@ -187,8 +187,7 @@ final class Watchdog: @unchecked Sendable {
 
 /// In Settings, only when it froze: when, how long, what it was doing and where it was stuck.
 struct FreezeSection: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @State private var list = Watchdog.freezes
     @State private var copied = false
     var body: some View {
@@ -199,7 +198,7 @@ struct FreezeSection: View {
                         Text("\(Fmt.when(f.at)) · stuck for \(f.seconds >= 90 ? "\(Int((f.seconds / 60).rounded())) min" : "\(Int(f.seconds)) s")")
                             .font(ink.strong(13))
                         Text("While \(f.label)").font(ink.note(12)).foregroundStyle(ink.muted)
-                        if let s = f.spot { Text("in \(s)").font(newLook ? Font.system(.caption, design: .monospaced) : Font.system(size: 11, design: .monospaced)).foregroundStyle(newLook ? DS.warning : Paper.oxblood).lineLimit(2) }
+                        if let s = f.spot { Text("in \(s)").font(Font.system(.caption, design: .monospaced)).foregroundStyle(DS.warning).lineLimit(2) }
                     }
                 }
                 Button(copied ? "Copied: paste it in the chat" : "Copy the details") {
@@ -232,8 +231,7 @@ struct FieldLogSection: View {
 }
 
 struct FieldLogScreen: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @State private var list = FieldLog.shared.entries
     @State private var copied = false
     private static let clock: DateFormatter = {
@@ -248,7 +246,7 @@ struct FieldLogScreen: View {
                 ForEach(Array(list.enumerated()), id: \.offset) { _, e in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(Self.clock.string(from: e.at)) · \(e.kind.rawValue)").font(ink.strong(12))
-                        Text(e.text).font(newLook ? Font.system(.caption, design: .monospaced) : Font.system(size: 11, design: .monospaced)).foregroundStyle(ink.muted)
+                        Text(e.text).font(Font.system(.caption, design: .monospaced)).foregroundStyle(ink.muted)
                     }
                 }
             }

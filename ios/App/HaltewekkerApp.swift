@@ -86,8 +86,8 @@ struct HaltewekkerApp: App {
                     LogShareStore.shared.attach(t)
                     Task { await NoticeLog.shared.collectDelivered() }
                     Morning.shared.checkAfterAlarm()
-                    // (Recomp is parked since 0.19: its data stays on the phone, untouched, and nothing in the app
-                    // opens it or posts its calorie notice)
+                    // (Recomp is parked on the claude/parked-recomp branch since 0.52: its data stays on the phone,
+                    // untouched)
                 }
         }
         .backgroundTask(.appRefresh(SchoolAlarm.backgroundId)) {

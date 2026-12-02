@@ -4,8 +4,7 @@ import SwiftUI
 /// rides", both off unless you turn them on; what they send, shown with a line of your own as it would go; and "Delete
 /// what I sent".
 struct LogShareSection: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var store = LogShareStore.shared
     @State private var confirmDelete = false
 
@@ -47,12 +46,11 @@ struct LogShareSection: View {
 
 /// What "Share ride logs" and "Share GPS points during rides" send, in full, with a line from your own log as it would go.
 struct LogShareDetails: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var store = LogShareStore.shared
     @State private var example = LogShareRules.sample
 
-    private var mono: Font { newLook ? Font.system(.caption, design: .monospaced) : Font.system(size: 11, design: .monospaced) }
+    private var mono: Font { Font.system(.caption, design: .monospaced) }
 
     var body: some View {
         List {

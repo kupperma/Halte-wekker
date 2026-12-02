@@ -1,22 +1,5 @@
 import SwiftUI
 
-/// The "New look" switch, in both looks' Settings: only on the Veghel ⇄ BUas corridor (the station look is drawn for
-/// it; off it the new look is all there is).
-struct NewLookSwitch: View {
-    @AppStorage(NewLook.key) private var newLook = true
-    @ObservedObject private var profile = ProfileStore.shared
-    var body: some View {
-        if profile.profile.corridor != nil {
-            Section {
-                Toggle("New look", isOn: $newLook)
-                    .settingsAnchor("map.newLook")
-            } footer: {
-                Text("The map-first home with your day and Plan a trip, and the trip screens with it: Fastest trip, the ride, the alarm and the change. Off brings back the station look of 0.18 for now.")
-            }
-        }
-    }
-}
-
 /// Settings › Your places › a place: rename it, change its stop, or remove it (Home and School stay).
 struct PlaceEditView: View {
     let id: String
@@ -59,34 +42,20 @@ struct PlaceEditView: View {
     }
 }
 
-// MARK: Settings' own rows in either look
+// MARK: Settings' own rows
 
-private struct SettingsNewLookKey: EnvironmentKey { static let defaultValue = false }
-
-extension EnvironmentValues {
-    /// Settings is open in the new look (0.21): the rows it shares with the old look (the school alarm, the morning
-    /// screen, the freeze and matching logs) take the new tokens, through `SettingsInk`.
-    var settingsNewLook: Bool {
-        get { self[SettingsNewLookKey.self] }
-        set { self[SettingsNewLookKey.self] = newValue }
-    }
-}
-
-/// The colours and text of Settings' rows: the paper's in the old look, the new tokens (light or dark) in the new.
+/// The colours and text of Settings' rows (the DS tokens, in the phone's light or dark).
 struct SettingsInk {
-    let newLook: Bool
-    var ink: Color { newLook ? DS.text : Paper.ink }
-    var muted: Color { newLook ? DS.secondary : Paper.muted }
+    var ink: Color { DS.text }
+    var muted: Color { DS.secondary }
     /// A button or link in a row.
-    var link: Color { newLook ? DS.accentText : Paper.navy }
-    var late: Color { newLook ? DS.warning : Paper.late }
-    var ok: Color { newLook ? DS.accentText : Paper.ok }
-    /// A row's small note (the old look's size in points).
-    func note(_ size: CGFloat = 12) -> Font { newLook ? DS.footnote : HWFont.body(size) }
+    var link: Color { DS.accentText }
+    var late: Color { DS.warning }
+    var ok: Color { DS.accentText }
+    /// A row's small note (the size is the old look's, unused).
+    func note(_ size: CGFloat = 12) -> Font { DS.footnote }
     /// A row's bold line.
-    func strong(_ size: CGFloat = 13) -> Font { newLook ? DS.subStrong : HWFont.body(size, bold: true) }
+    func strong(_ size: CGFloat = 13) -> Font { DS.subStrong }
     /// A small label, as on a tile.
-    func caption(_ size: CGFloat, bold: Bool = false) -> Font {
-        newLook ? (bold ? DS.footnoteStrong : DS.footnote) : HWFont.body(size, bold: bold)
-    }
+    func caption(_ size: CGFloat, bold: Bool = false) -> Font { bold ? DS.footnoteStrong : DS.footnote }
 }

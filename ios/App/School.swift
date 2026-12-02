@@ -673,8 +673,7 @@ enum WakeAlarm {
 
 /// Settings: turn it on, pick the school calendar, how early, how long before leaving it wakes you, and what's next.
 struct SchoolAlarmSection: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var school = SchoolAlarm.shared
     @ObservedObject private var profile = ProfileStore.shared
     var body: some View {
@@ -777,8 +776,7 @@ struct LeaveNowRows: View {
 
 /// Which calendars are your school timetable. The ones that look like it (TimeEdit, BUas) are picked for you.
 struct SchoolCalendarsView: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var school = SchoolAlarm.shared
     var body: some View {
         List {
@@ -804,135 +802,14 @@ struct SchoolCalendarsView: View {
                 Text("\(RoleWords.current.pickCalendar) The first class of each day in it sets the alarm; nothing else is read.")
             }
         }
-        .scrollContentBackground(newLook ? .automatic : .hidden)
-        .background(PaperFill().ignoresSafeArea().opacity(newLook ? 0 : 1))
         .navigationTitle("School calendar")
         .task { await school.findSchoolLike() }
     }
 }
 
-/// On the Planned tab: the next school day, the alarm, when to leave, and the trip as a metro line.
-struct SchoolAlarmCard: View {
-    @ObservedObject private var school = SchoolAlarm.shared
-    let setUp: () -> Void
-    var go: () -> Void = {}
-    var wake: (DoorTrip) -> Void = { _ in }
-    var body: some View {
-        if school.on, let n = school.next {
-            VStack(alignment: .leading, spacing: 10) {
-                PaperBand(home: false) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("SCHOOL ALARM · \(SchoolAlarm.dayWord(n.classStart).uppercased())").font(BoardInk.sans(10)).tracking(1.6).opacity(0.85)
-                        Text("\(Fmt.hhmm(n.classStart)) \(n.title)").font(HWFont.display(21)).lineLimit(1).minimumScaleFactor(0.6)
-                        if let r = n.room, !r.isEmpty { Text(r).font(BoardInk.sans(11, .medium)).opacity(0.85).lineLimit(1) }
-                    }
-                }
-                .padding(.horizontal, -14).padding(.top, -14)
-                if let a = n.alarm, let l = n.leave {
-                    HStack(alignment: .lastTextBaseline) {
-                        stat("ALARM", Fmt.hhmm(a), big: true)
-                        Spacer()
-                        stat("LEAVE", Fmt.hhmm(l), big: false)
-                        Spacer()
-                        stat("AT \(RoleWords.current.school.uppercased())", Fmt.hhmm(n.trip?.end ?? n.beThere), big: false)
-                    }
-                    // (0.42.6) the day's "Be there at …", to change for that day
-                    ArriveRow(day: n.day, paper: true)
-                    if a < Date() {
-                        Text("The alarm time has passed: leave by \(Fmt.hhmm(l)).").font(BoardInk.sans(12)).foregroundStyle(Paper.late)
-                    } else {
-                        Text(school.realAlarm ? "The alarm is set: it rings like the Clock app’s." : "It wakes you with loud notifications at \(Fmt.hhmm(a)).")
-                            .font(BoardInk.sans(11.5, .regular)).foregroundStyle(Paper.muted)
-                    }
-                    if let t = n.trip {
-                        Rectangle().fill(Paper.rule).frame(height: 1)
-                        TripLine(trip: t, others: [], dest: RoleWords.current.school)
-                        PlanButtons(go: go, wake: { wake(t) })
-                    }
-                } else {
-                    let off: String? = school.goingWords(n.day).map { "No alarm today: you’re \($0)." }
-                        ?? (school.isSkipped(n.day) ? "No alarm this day: you turned it off." : nil)
-                    Text(off ?? school.note ?? "Planning the trip…").font(BoardInk.sans(12.5)).foregroundStyle(Paper.muted)
-                    if off != nil { ArriveRow(day: n.day, paper: true) }
-                }
-                weekList
-                AlarmCheck(compact: true)
-                Button(action: setUp) {
-                    Text("School alarm settings").font(BoardInk.sans(12)).foregroundStyle(Paper.navy).underline()
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(14)
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.edge, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        } else {
-            Button(action: setUp) {
-                HStack(spacing: 12) {
-                    Image(systemName: "alarm.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Paper.ink)
-                        .frame(width: 32, height: 32).background(Paper.yellow, in: RoundedRectangle(cornerRadius: 6))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(school.on ? "School alarm" : "Wake me for school").font(HWFont.display(17)).foregroundStyle(Paper.ink)
-                        Text(school.on ? (school.note ?? "Looking at your timetable…") : "\(RoleWords.current.fromTimetable): the trip to your first class, and an alarm an hour before you have to leave.")
-                            .font(HWFont.body(12)).foregroundStyle(Paper.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Paper.ink.opacity(0.8))
-                }
-                .contentShape(Rectangle())
-                .padding(14)
-                .background(Paper.card, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.edge, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// Every school day of the week with its alarm: the ones that rang are done and stay as they were.
-    @ViewBuilder private var weekList: some View {
-        let days = school.week.filter { $0.classStart > Date().addingTimeInterval(-12 * 3600) }
-        if days.count > 1 {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("THIS WEEK").font(BoardInk.sans(10)).tracking(1.6).foregroundStyle(Paper.muted).padding(.bottom, 4)
-                ForEach(days) { p in
-                    HStack(spacing: 8) {
-                        Text(SchoolAlarm.shortDay(p.classStart)).font(BoardInk.sans(12.5)).foregroundStyle(Paper.ink).frame(width: 34, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("\(Fmt.hhmm(p.classStart)) \(p.title)").font(BoardInk.sans(12.5)).foregroundStyle(Paper.ink).lineLimit(1).minimumScaleFactor(0.7)
-                            Text([p.leave.map { "leave \(Fmt.hhmm($0))" }, p.lines].compactMap { $0 }.joined(separator: " · "))
-                                .font(BoardInk.sans(10.5, .regular)).foregroundStyle(Paper.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        if let a = p.alarm {
-                            HStack(spacing: 4) {
-                                Image(systemName: p.rang ? "checkmark" : p.alarmId == nil ? "alarm" : "alarm.fill").font(.system(size: 10, weight: .bold))
-                                Text(Fmt.hhmm(a)).font(BoardInk.sans(13)).monospacedDigit()
-                            }
-                            .foregroundStyle(p.rang ? Paper.muted : p.alarmId == nil ? Paper.late : Paper.navy)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    .opacity(p.rang ? 0.55 : 1)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
-                }
-                Text("Each day’s alarm moves with the buses until it has rung; then it’s left alone.")
-                    .font(BoardInk.sans(10, .regular)).foregroundStyle(Paper.muted).padding(.top, 5)
-            }
-        }
-    }
-
-    private func stat(_ k: String, _ v: String, big: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(k).font(BoardInk.sans(10)).tracking(1.4).foregroundStyle(Paper.muted)
-            Text(v).font(HWFont.display(big ? 32 : 22)).foregroundStyle(big ? Paper.navy : Paper.ink).monospacedDigit()
-        }
-    }
-}
-
 /// Is the alarm working? Whether iOS allows it, the alarms iOS really has set, and a test that rings in a minute.
 struct AlarmCheck: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     var compact = false
     @State private var testAt: Date?
     @State private var failed = false
@@ -960,8 +837,8 @@ struct AlarmCheck: View {
             } label: {
                 Label("Test the alarm: it rings in 1 minute", systemImage: "alarm.waves.left.and.right.fill")
                     .font(ink.strong(13)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: newLook ? DS.hit : nil).padding(.vertical, newLook ? 4 : 10)
-                    .background(newLook ? DS.accent : Paper.navy, in: RoundedRectangle(cornerRadius: newLook ? 22 : 6, style: .continuous))
+                    .frame(maxWidth: .infinity, minHeight: DS.hit).padding(.vertical, 4)
+                    .background(DS.accent, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
             .buttonStyle(.plain)
             if let t = testAt {
@@ -982,30 +859,6 @@ struct AlarmCheck: View {
         }.value
         perm = (r.0.0, r.0.1)
         onPhone = r.1
-    }
-}
-
-/// Under a planned trip: hands-free (it starts the ride by itself once you're on the bus), or start the alarm now.
-struct PlanButtons: View {
-    let go: () -> Void
-    let wake: () -> Void
-    var body: some View {
-        VStack(spacing: 6) {
-            Button(action: go) {
-                Label("GO HANDS-FREE", systemImage: "bolt.fill").font(HWFont.display(14)).tracking(0.8).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 12).background(Paper.green, in: RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain)
-            Button(action: wake) {
-                Text("Wake me on this trip now").font(BoardInk.sans(12.5)).foregroundStyle(Paper.navy)
-                    .frame(maxWidth: .infinity).padding(.vertical, 9)
-                    .background(Paper.navy.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.navy.opacity(0.3), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            Text("Hands-free shows the walk and the bus, tells you if it changes, and starts the ride by itself once you’re on. It also opens by itself when you open the app around the time to leave.")
-                .font(BoardInk.sans(10.5, .regular)).foregroundStyle(Paper.muted).fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 

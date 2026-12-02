@@ -1,13 +1,11 @@
 import SwiftUI
 
-// 0.42.6: "Be there at …" for one school day, on Your day / Your week and the school alarm's card. The rules are in
+// 0.42.6: "Be there at …" for one school day, on Your day / Your week. The rules are in
 // `SchoolArrive` (tested); the plan and the alarm follow at once (`SchoolAlarm.setArrival`).
 
 /// A day's "Be there at 10:50", to change for that day only; "Changed: be there 09:00 (class 11:00)" once you did.
 struct ArriveRow: View {
     let day: String
-    /// On the paper card (the classic look) instead of Your day's.
-    var paper = false
     @ObservedObject private var school = SchoolAlarm.shared
     @State private var open = false
 
@@ -18,12 +16,12 @@ struct ArriveRow: View {
             let at: Date = school.arrival(day) ?? school.timetableBeThere(p)
             let changed: String? = school.changedLine(day)
             let done: Bool = p.rang || p.classStart <= Date()
-            let ink: Color = paper ? Paper.ink : DS.text
-            let soft: Color = paper ? Paper.muted : DS.secondary
-            let mark: Color = paper ? Paper.navy : DS.accentText
+            let ink: Color = DS.text
+            let soft: Color = DS.secondary
+            let mark: Color = DS.accentText
             let note: Color = changed != nil ? mark : soft
-            let big: Font = paper ? BoardInk.sans(13) : DS.subStrong
-            let small: Font = paper ? BoardInk.sans(11, .regular) : DS.footnote
+            let big: Font = DS.subStrong
+            let small: Font = DS.footnote
             Button { open = true } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "clock.arrow.circlepath").font(.subheadline.weight(.semibold))

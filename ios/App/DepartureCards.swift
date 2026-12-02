@@ -319,7 +319,7 @@ struct DepartureDetailSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(DS.accentText)
-        .sheet(item: $liveTrack) { LiveBusSheet(target: $0, newLook: true).presentationDetents([.large]) }
+        .sheet(item: $liveTrack) { LiveBusSheet(target: $0).presentationDetents([.large]) }
         .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }      // (0.42.4) Walk there: the arrows at once
     }
 

@@ -218,139 +218,10 @@ struct OpenMorningIntent: LiveActivityIntent {
     }
 }
 
-/// The morning screen itself.
-struct MorningView: View {
-    @EnvironmentObject private var trip: TripManager
-    @ObservedObject private var morning = Morning.shared
-    @ObservedObject private var school = SchoolAlarm.shared
-    let go: (SchoolAlarm.Planned) -> Void
-    @State private var picking: [PhotosPickerItem] = []
-    @State private var showOutfit = false
-
-    /// Today's (or the next) school day.
-    private var day: SchoolAlarm.Planned? {
-        school.week.filter { $0.classStart > Date().addingTimeInterval(-3 * 3600) }.min { $0.classStart < $1.classStart }
-    }
-
-    var body: some View {
-        let look = morning.look()
-        let light = look.light
-        let text: Color = light ? Paper.ink : .white
-        let shade: Color = light ? .clear : .black.opacity(0.45)
-        ZStack {
-            backdrop(look)
-            // a little darker behind the time and under the card, so they read on any picture
-            Group {
-                if light {
-                    LinearGradient(colors: [Paper.paper.opacity(0.45), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3))
-                } else if case .photo = look {
-                    LinearGradient(colors: [.black.opacity(0.5), .clear, .clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-                } else {
-                    LinearGradient(colors: [.black.opacity(0.3), .clear, .clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            VStack(spacing: 0) {
-                TimelineView(.everyMinute) { tl in
-                    Text(Fmt.hhmm(tl.date)).font(.system(size: 88, weight: .heavy)).monospacedDigit().foregroundStyle(text)
-                        .shadow(color: shade, radius: 10, y: 4)
-                }
-                .padding(.top, 30)
-                Text("Good morning").font(HWFont.display(24)).foregroundStyle(text).shadow(color: shade, radius: 6, y: 2)
-                Spacer()
-                card
-            }
-            .padding(.horizontal, 14).padding(.bottom, 10)
-        }
-        .onChange(of: picking) { _, items in
-            guard !items.isEmpty else { return }
-            Task { await morning.add(items); picking = [] }
-        }
-        .sheet(isPresented: $showOutfit) { OutfitSheet().presentationDetents([.large]) }
-        .task { await OutfitStore.shared.refresh() }
-    }
-
-    /// The picture fills the screen and is cut to it (a wide photo mustn't push the time and the card off the sides).
-    @ViewBuilder private func backdrop(_ look: MorningLook) -> some View {
-        if case .station = look {
-            StationBackdrop(home: false, moving: trip.movingStation, dim: 0.1)
-        } else if let img = morning.image(look) {
-            GeometryReader { g in
-                Image(uiImage: img).resizable().scaledToFill()
-                    .frame(width: g.size.width, height: g.size.height).clipped()
-            }
-            .ignoresSafeArea()
-        } else {
-            StationBackdrop(home: false, moving: false, dim: 0.1)
-        }
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let p = day {
-                PaperBand {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(SchoolAlarm.dayWord(p.classStart).uppercased()) · FIRST CLASS \(Fmt.hhmm(p.classStart))").font(BoardInk.sans(10)).tracking(1.6).opacity(0.85)
-                        Text(p.title).font(HWFont.display(21)).lineLimit(1).minimumScaleFactor(0.6)
-                        if let r = p.room, !r.isEmpty { Text(r).font(BoardInk.sans(11, .medium)).opacity(0.85).lineLimit(1) }
-                    }
-                }
-                HStack(alignment: .lastTextBaseline) {
-                    if let l = p.leave {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("LEAVE").font(BoardInk.sans(10)).tracking(1.4).foregroundStyle(Paper.muted)
-                            Text(Fmt.hhmm(l)).font(HWFont.display(34)).foregroundStyle(Paper.navy).monospacedDigit()
-                            TimelineView(.everyMinute) { _ in
-                                let m = Fmt.mins(l.timeIntervalSinceNow)
-                                Text(l < Date() ? "now" : m >= 60 ? "in \(m / 60) h \(String(format: "%02d", m % 60))" : "in \(m) min")
-                                    .font(BoardInk.sans(12)).foregroundStyle(m < 10 ? Paper.late : Paper.ok)
-                            }
-                        }
-                    }
-                    Spacer()
-                    if let a = p.arrive {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text("AT BUAS").font(BoardInk.sans(10)).tracking(1.4).foregroundStyle(Paper.muted)
-                            Text(Fmt.hhmm(a)).font(HWFont.display(24)).foregroundStyle(Paper.ink).monospacedDigit()
-                            if let lines = p.lines { Text(lines).font(BoardInk.sans(11.5)).foregroundStyle(Paper.muted) }
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                Button { showOutfit = true } label: { OutfitLine() }.buttonStyle(.plain).padding(.horizontal, 14)
-                Button { go(p) } label: {
-                    Label("GO HANDS-FREE", systemImage: "bolt.fill").font(HWFont.display(14)).tracking(0.8).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 12).background(Paper.green, in: RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain).padding(.horizontal, 14)
-            } else {
-                Text("No class planned today.").font(BoardInk.sans(15)).foregroundStyle(Paper.ink).padding(14)
-            }
-            HStack {
-                Button { withAnimation(.easeInOut(duration: 0.35)) { morning.showing = false } } label: {
-                    Text("I’m up").font(BoardInk.sans(14)).foregroundStyle(Paper.navy)
-                        .padding(.horizontal, 18).padding(.vertical, 9)
-                        .background(Paper.navy.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Paper.navy.opacity(0.3), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                PhotosPicker(selection: $picking, maxSelectionCount: 10, matching: .images) {
-                    Label(morning.photos.isEmpty ? "Add your photos" : "Add photos", systemImage: "photo.on.rectangle").font(BoardInk.sans(12)).foregroundStyle(Paper.navy)
-                }
-            }
-            .padding(.horizontal, 14).padding(.bottom, 14)
-        }
-        .paperSheet()
-    }
-}
-
 /// Settings: the morning screen, and what it shows. Tap to pick (as many as you like: they take turns, one each
 /// morning), hold one to try it now.
 struct MorningSection: View {
-    @Environment(\.settingsNewLook) private var newLook
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
+    private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var morning = Morning.shared
     @State private var picking: [PhotosPickerItem] = []
     let preview: (MorningLook?) -> Void
@@ -420,20 +291,20 @@ struct MorningSection: View {
         return VStack(spacing: 3) {
             ZStack(alignment: .topTrailing) {
                 Group {
-                    if let t = morning.thumbnail(l) { Image(uiImage: t).resizable().scaledToFill() } else { newLook ? DS.surface3 : Paper.card }
+                    if let t = morning.thumbnail(l) { Image(uiImage: t).resizable().scaledToFill() } else { DS.surface3 }
                 }
                 .frame(maxWidth: .infinity).aspectRatio(0.462, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? ink.link : ink.ink.opacity(0.15), lineWidth: on ? 3 : 1))
                 .overlay(alignment: .bottomLeading) {
                     if case .station = l {
-                        Text("LIVE").font(newLook ? Font.caption2.weight(.bold) : BoardInk.sans(8.5)).tracking(1).foregroundStyle(.white)
-                            .padding(.horizontal, 4).padding(.vertical, 1.5).background(newLook ? DS.accent : Paper.oxblood, in: RoundedRectangle(cornerRadius: 3)).padding(5)
+                        Text("LIVE").font(Font.caption2.weight(.bold)).tracking(1).foregroundStyle(.white)
+                            .padding(.horizontal, 4).padding(.vertical, 1.5).background(DS.accent, in: RoundedRectangle(cornerRadius: 3)).padding(5)
                     }
                 }
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(on ? Color.white : Color.white.opacity(0.9), on ? (newLook ? DS.accent : Paper.navy) : Color.black.opacity(0.35))
+                    .foregroundStyle(on ? Color.white : Color.white.opacity(0.9), on ? (DS.accent) : Color.black.opacity(0.35))
                     .padding(4)
             }
             Text(name(l)).font(ink.note(10.5)).foregroundStyle(on ? ink.link : ink.muted).lineLimit(1).minimumScaleFactor(0.8)

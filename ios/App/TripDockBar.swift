@@ -1,23 +1,6 @@
 import CoreLocation
 import SwiftUI
 
-/// (0.43.5) A bar the root hands the home to draw at its bottom, above its own tab bar (Friends, Your week,
-/// Settings) in the Next trip first look: the trip dock, or the ride made smaller. Nil: the root insets it itself.
-struct HomeDock {
-    let view: AnyView
-}
-
-private struct HomeDockKey: EnvironmentKey {
-    static let defaultValue: HomeDock? = nil
-}
-
-extension EnvironmentValues {
-    var homeDock: HomeDock? {
-        get { self[HomeDockKey.self] }
-        set { self[HomeDockKey.self] = newValue }
-    }
-}
-
 /// (0.45.0) Where the one dock is and what it holds: the trip you picked (idle, docked), the ride made smaller, or the
 /// change while you look around. The root sets it (`RootView`); every sheet that keeps the dock in its bottom inset
 /// (`tripDockInset`) reads it, so the dock stays in sight over Settings, What to wear, a stop and Friends. Nil: no dock.

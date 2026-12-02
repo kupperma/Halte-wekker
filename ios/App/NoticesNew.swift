@@ -1,8 +1,7 @@
 import SwiftUI
 
 // The notifications in the new look (0.21): the banner that pops up inside the app while it's open, and the sheet with
-// what's watched and every notification you had. The same `Notices` and `NoticeLog` as `NoticeBanner` and
-// `NotificationsSheet` (the old look keeps those), in the phone's light or dark.
+// what's watched and every notification you had (`Notices`, `NoticeLog`), in the phone's light or dark.
 
 /// The banner at the top: a card with an icon in its kind's colour, the headline and its line. Tap or swipe up to close.
 struct NoticeBannerNew: View {

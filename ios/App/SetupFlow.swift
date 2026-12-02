@@ -1122,106 +1122,16 @@ struct TestSetupBanner: View {
     }
 }
 
-/// Settings › Your school and home: in either look.
-struct SetupSettingsSection: View {
-    let dismissSettings: () -> Void
-    @Environment(\.settingsNewLook) private var newLook
-    @ObservedObject private var setup = SetupStore.shared
-    var body: some View {
-        Section {
-            NavigationLink { SetupSettingsView(dismissSettings: dismissSettings) } label: {
-                HStack {
-                    Text("Your school and home")
-                    Spacer()
-                    if setup.testLive { Text("Test setup").foregroundStyle(SettingsInk(newLook: newLook).late) }
-                }
-            }
-        } footer: { Text("Set up again, or try the first-run setup as a new student would.") }
-    }
-}
-
-struct SetupSettingsView: View {
-    let dismissSettings: () -> Void
-    @EnvironmentObject var trip: TripManager
-    @Environment(\.settingsNewLook) private var newLook
-    @ObservedObject private var setup = SetupStore.shared
-    @ObservedObject private var places = PlacesStore.shared
-    @ObservedObject private var profile = ProfileStore.shared
-    @ObservedObject private var school = SchoolAlarm.shared
-    @State private var confirmBack = false
-    private var ink: SettingsInk { SettingsInk(newLook: newLook) }
-    private var idle: Bool { trip.phase == .idle }
-
-    private var timetable: String {
-        switch profile.profile.schedule {
-        case .calendars: return school.calendarIds.isEmpty ? "A calendar on this iPhone (none picked)" : "A calendar on this iPhone (\(school.calendarIds.count) picked)"
-        case .manual(let w): return "Same times every week: \(SetupLogic.weekWords(w))"
-        case .none: return "Not set up"
-        }
-    }
-
-    var body: some View {
-        Form {
-            Section("Now") {
-                row("School", [places.school?.name, profile.profile.campus].compactMap { $0 }.joined(separator: " · "))
-                row("Home", places.home.map { $0.stopIds.isEmpty ? "Its spot on the map" : "\($0.stopIds.count == 1 ? "1 stop" : "\($0.stopIds.count) stops")" } ?? "Not set")
-                row("Timetable", timetable)
-            }
-            if setup.testLive {
-                Section {
-                    Button("Back to my own") { confirmBack = true }.foregroundStyle(ink.link).disabled(!idle)
-                } footer: {
-                    Text(idle ? "You’re using the test setup. This puts your own school, home, stops, timetable and school alarm back, exactly as they were before the test."
-                              : "Not while a trip is running: end the trip first.")
-                }
-            }
-            Section {
-                Button("Set up again") { dismissSettings(); setup.setUpAgain() }.foregroundStyle(ink.link).disabled(!idle)
-            } footer: {
-                Text("The setup with what you have now filled in. Nothing changes until you tap Done at the end.")
-            }
-            if !setup.testLive {
-                Section {
-                    Button("Test the setup as a new user") { dismissSettings(); setup.startTest(tripIdle: idle) }
-                        .foregroundStyle(ink.link).disabled(!idle)
-                } footer: {
-                    Text(idle ? "Runs the first-run setup as a new student sees it, with empty fields. Your own setup is saved first; after Done you can really try trips and the school alarm with the test one, and “Back to my own” (on the home, and here) puts yours back exactly."
-                              : "Not while a trip is running: end the trip first.")
-                }
-            }
-        }
-        .scrollContentBackground(newLook ? .automatic : .hidden)
-        .background(PaperFill().ignoresSafeArea().opacity(newLook ? 0 : 1))
-        .navigationTitle("Your school and home")
-        .confirmationDialog("Back to your own setup?", isPresented: $confirmBack, titleVisibility: .visible) {
-            Button("Back to my own") { setup.backToMine(tripIdle: idle) }
-            Button("Keep testing", role: .cancel) {}
-        } message: { Text("The test setup goes; your own comes back exactly as it was.") }
-    }
-
-    private func row(_ k: String, _ v: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(k)
-            Spacer(minLength: 8)
-            Text(v.isEmpty ? "Not set" : v).foregroundStyle(ink.muted).multilineTextAlignment(.trailing)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Settings › School & mornings › Your week (a profile with the same times every week).
 struct ManualWeekScreen: View {
     @ObservedObject private var profile = ProfileStore.shared
     @State private var week = ManualWeek.workdays
-    @Environment(\.settingsNewLook) private var newLook
     var body: some View {
         Form {
             Section {
                 ManualWeekEditor(week: $week)
             } footer: { Text("Your first class each day: the school alarm plans the trip there and sets the alarm from it. When the day ends and what it is are only for comparing timetables with friends (and riding home together); you choose who sees them in Friends.") }
         }
-        .scrollContentBackground(newLook ? .automatic : .hidden)
-        .background(PaperFill().ignoresSafeArea().opacity(newLook ? 0 : 1))
         .navigationTitle("Your week")
         .onAppear { if case .manual(let w) = profile.profile.schedule { week = w } }
         .onChange(of: week) { _, w in profile.setSchedule(w.isEmpty ? ScheduleSource.none : .manual(w)) }

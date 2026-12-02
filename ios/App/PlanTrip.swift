@@ -237,7 +237,6 @@ enum PlanSheetKind: Identifiable, Equatable {
 struct PlanTripOverlay: View {
     @ObservedObject var model: PlanTripModel
     var pickOnOpen = false                              // opened from Search: straight to Where to?
-    var legBars = false                                 // Next trip first: each option with its leg bar (B2)
     let close: () -> Void
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var near: NearMe
@@ -481,7 +480,7 @@ struct PlanTripOverlay: View {
                 LazyHStack(spacing: 10) {
                     ForEach(model.options) { t in
                         let on: Bool = t.id == model.pickedId
-                        OptionCard(trip: t, label: model.labels[t.id], selected: on, legBar: legBars,
+                        OptionCard(trip: t, label: model.labels[t.id], selected: on,
                                    mayNotRun: LiveStore.mayNotRun(t, among: model.options), busy: busyNote(t))
                             .contentShape(Rectangle())
                             // (0.43.5) a tap picks it (swiping only looks): it docks above Go, and the map shows it
@@ -513,7 +512,6 @@ struct PlanTripOverlay: View {
             }
         }
     }
-
 
     private var dayOffset: Int {
         let c = Calendar.current
@@ -663,12 +661,12 @@ struct PlanTripOverlay: View {
         case .wakeAtStop:
             WakeAtStopNew()
         case .route(let id):
-            if let r = RoutePlan.all.first(where: { $0.id == id }) { StartSheet(req: StartRequest(route: r), newLook: true).presentationDetents([.medium, .large]) }
+            if let r = RoutePlan.all.first(where: { $0.id == id }) { StartSheet(req: StartRequest(route: r)).presentationDetents([.medium, .large]) }
         case .planned:
             PlannedTripsSheetNew()
         case .newPlan(let byArrival):
             // (0.43.5) planned: straight on to the planned trip, whose Go docks it (no extra tap through More ways)
-            PlanSheet(byArrival: byArrival, newLook: true, done: { after = .planned })
+            PlanSheet(byArrival: byArrival, done: { after = .planned })
         }
     }
 }
@@ -1006,76 +1004,5 @@ struct PlanWhenSheet: View {
             }
         }
         .tint(DS.accentText)
-    }
-}
-
-// MARK: today's other ways, in sheets
-
-/// Wake me at a single stop: today's list of stops (yours and the usual ones), to start the alarm by hand.
-struct WakeAtStopSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var startReq: StartRequest?
-    @State private var stopEdit: StopEditRequest?
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                StopsList(pal: .toBreda, start: { startReq = StartRequest(stop: $0) }, edit: { stopEdit = StopEditRequest(stop: $0) })
-                    .padding(16)
-            }
-            .background(PaperFill().ignoresSafeArea())
-            .navigationTitle("Wake me at a stop")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .preferredColorScheme(.light)
-        .sheet(item: $startReq) { StartSheet(req: $0).presentationDetents([.medium, .large]) }
-        .sheet(item: $stopEdit) { StopSheet(req: $0) }
-    }
-}
-
-/// Your Be there by plan and your friend's train, as today's passes: view, change, remove, start.
-struct PlannedTripsSheet: View {
-    @EnvironmentObject var planner: Planner
-    @EnvironmentObject var trip: TripManager
-    @EnvironmentObject var goStore: GoStore
-    @EnvironmentObject var near: NearMe
-    @Environment(\.dismiss) private var dismiss
-    @State private var editing: Bool?            // true: Be there by, false: friend's train
-    @State private var startReq: StartRequest?
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if planner.arrive != nil {
-                        ArrivePass(edit: { editing = true }, go: {
-                            dismiss()
-                            HomeActions.openPlanGo(school: false, trip: trip, planner: planner, goStore: goStore, near: near)
-                        }, wake: { t in
-                            if let a = planner.arrive { trip.pick(a.out ? .toSchool : .home) }
-                            if let via = t.via, let r = RoutePlan.all.first(where: { $0.station.short == via }) { startReq = StartRequest(route: r) }
-                            else if let r = RoutePlan.from(t) { trip.start(r); dismiss() }
-                        })
-                    } else {
-                        Button("Be there by, or leave at…") { editing = true }.font(HWFont.body(15, bold: true)).foregroundStyle(Paper.ink)
-                    }
-                    if planner.trip != nil {
-                        PlannedPass(edit: { editing = false }, wake: { r in
-                            if let t = planner.trip { trip.pick(t.out ? .toSchool : .home) }
-                            startReq = StartRequest(route: r)
-                        })
-                    } else {
-                        Button("Plan by your friend’s train") { editing = false }.font(HWFont.body(15, bold: true)).foregroundStyle(Paper.ink)
-                    }
-                }
-                .padding(16)
-            }
-            .background(PaperFill().ignoresSafeArea())
-            .navigationTitle("Planned trips")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .preferredColorScheme(.light)
-        .sheet(item: $startReq) { StartSheet(req: $0).presentationDetents([.medium, .large]) }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true) }
     }
 }

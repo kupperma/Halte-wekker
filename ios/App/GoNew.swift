@@ -86,7 +86,7 @@ struct GoViewNew: View {
             .toolbar(.hidden, for: .navigationBar)
         case "route":
             if let r = route {
-                LiveBusSheet(target: r, newLook: true, embedded: true)
+                LiveBusSheet(target: r, embedded: true)
             }
         case "steady":
             SteadySheetNew(embedded: true)
@@ -104,7 +104,7 @@ struct GoViewNew: View {
             let window = max(200, (g.size.height - bar) * 0.40)     // the map you see above the cards
             ZStack(alignment: .top) {
                 GoMap(ride: go.arrived ? nil : go.best?.first, here: go.here,
-                      top: g.safeAreaInsets.top + bar, bottom: g.safeAreaInsets.top + bar + window, saved: go.asOf != nil, newLook: true,
+                      top: g.safeAreaInsets.top + bar, bottom: g.safeAreaInsets.top + bar + window, saved: go.asOf != nil,
                       focus: mapFocus, onWalk: { walkMetres = $0 }, onLater: { id, at in gpsLater = at.map { (trip: id, at: $0) } })
                     .ignoresSafeArea()
                 // (the map takes your hand in its window (0.20.1): the cards scroll below it, not over it)
@@ -345,7 +345,7 @@ struct GoViewNew: View {
             if let h = Risk.history(t) { DSNote(icon: "clock.arrow.circlepath", tint: DS.accentText, text: h) }
             Rectangle().fill(DS.divider).frame(height: 1)
             DSHeader(title: "Your trip")
-            TripLine(trip: t, others: go.others, dest: destWord, newLook: true, rails: rails(t)) { r in
+            TripLine(trip: t, others: go.others, dest: destWord, rails: rails(t)) { r in
                 openRoute(LiveTrackTarget(tripId: r.tripId, line: r.line, headsign: r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign,
                                             stopName: r.fromStop, time: r.departure, rail: r.isTrain))
             }

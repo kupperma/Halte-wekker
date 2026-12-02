@@ -149,17 +149,3 @@ enum FriendDates {
         return f.string(from: d)
     }
 }
-
-/// A small count on the Friends button (requests waiting).
-struct FriendsBadge: View {
-    let count: Int
-    var body: some View {
-        Text(count > 9 ? "9+" : "\(count)")
-            .font(.caption2.weight(.bold)).monospacedDigit()
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
-            .background(DS.warning, in: Capsule())
-            .accessibilityHidden(true)
-    }
-}

@@ -67,12 +67,12 @@ final class SettingsIndexTests: XCTestCase {
 
     func test_corridorAndTestSetupOnlyRows() {
         let off = SettingsIndex.entries(corridor: false, testSetup: false).map(\.id)
-        XCTAssertFalse(off.contains("map.newLook"))
         XCTAssertFalse(off.contains("adv.backToMine"))
         let on = SettingsIndex.entries(corridor: true, testSetup: true).map(\.id)
-        XCTAssertTrue(on.contains("map.newLook"))
         XCTAssertTrue(on.contains("adv.backToMine"))
-        XCTAssertTrue(SettingsIndex.search("new look", in: SettingsIndex.entries(corridor: false, testSetup: false)).isEmpty)
+        // (0.52.0) one look: no New look switch and no Home style, on or off the corridor
+        XCTAssertFalse(on.contains("map.newLook"))
+        XCTAssertFalse(on.contains("map.homeStyle"))
     }
 
     /// 0.33: waking by time, and Motion & Fitness, on Trips & alarm.

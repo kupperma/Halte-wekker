@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Plan › More ways › Be there by and Friend's train, when one is planned (0.21): the planned trips in the new look. The
-// same as `PlannedTripsSheet`, `ArrivePass` and `PlannedPass` (the old look keeps those, as boarding passes), over the
-// same `Planner`, in the phone's light or dark. Changing a plan opens `PlanSheet` in the new look. (0.47.0) Opened
+// Plan › More ways › Be there by and Friend's train, when one is planned (0.21): the planned trips, over
+// `Planner`, in the phone's light or dark. Changing a plan opens `PlanSheet`. (0.47.0) Opened
 // from the planned trip's dock; Take this trip docks it, nothing here starts the ride at home.
 
 /// Your Be there by plan and your friend's train: view, change, remove, start. (0.43) Who to ride with comes first:
@@ -55,7 +54,7 @@ struct PlannedTripsSheetNew: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onAppear { pickFriendsTrain() }
         .onChange(of: planner.options.map(\.id)) { _, _ in pickFriendsTrain() }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true, newLook: true) }
+        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { PlanSheet(byArrival: editing ?? true) }
     }
 
     /// (0.47.0) A trip for later: in the dock again (if it was taken off it), and back where you were.
@@ -175,7 +174,7 @@ struct ArrivePassNew: View {
                         }
                     }
                     Divider().overlay(DS.divider)
-                    TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest, newLook: true)
+                    TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest)
                     VStack(spacing: DS.s8) {
                         DSPrimaryButton(title: "Take this trip", icon: "bolt.fill", action: go)
                         // (0.27) to a friend or a group: "Thursday: be at BUas by 09:00, this way"
@@ -459,7 +458,7 @@ struct PlannedPassNew: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(s.text).font(DS.footnote).monospacedDigit().foregroundStyle(s.warn ? DS.warning : DS.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let l = s.layout { ConsistView(layout: l, pal: .toBreda, newLook: true) }
+                    if let l = s.layout { ConsistView(layout: l) }
                 }
                 .padding(.top, 2)
             }

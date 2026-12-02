@@ -29,30 +29,18 @@ enum HomeMapStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings › Home style: the map with what leaves around you (concept C, the default), or your next trip first
-/// (concept B, 0.19.1). Both are the same home over the same stores and refreshes; only the layout differs.
-enum HomeStyle: String, CaseIterable, Identifiable {
-    case live, nextTrip
-    static let key = "ui.homeStyle"
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .live: return "Live around you"
-        case .nextTrip: return "Next trip first"
-        }
-    }
-    static func of(_ raw: String) -> HomeStyle { HomeStyle(rawValue: raw) ?? .live }
-}
-
 /// Settings keys of the new look.
 enum NewLook {
-    static let key = "ui.newLook"            // on by default (0.19)
+    /// (0.52.0) The old look's switch and Home style are gone: their stored values are left as they are, read by
+    /// nothing; Reset everything still clears them.
+    static let key = "ui.newLook"
+    static let homeStyleKey = "ui.homeStyle"
     static let vehiclesKey = "map.liveVehicles"
 
     /// Settings › Reset everything: the new look's settings too (your places, the map, the switch, days turned off).
     @MainActor static func resetAll() {
         let d = UserDefaults.standard
-        for k in [key, vehiclesKey, HomeMapStyle.key, HomeStyle.key, PlanTripModel.recentsKey, PlacesLogic.storageKey] { d.removeObject(forKey: k) }
+        for k in [key, vehiclesKey, HomeMapStyle.key, homeStyleKey, PlanTripModel.recentsKey, PlacesLogic.storageKey] { d.removeObject(forKey: k) }
         PlacesStore.shared.reset()
         SchoolAlarm.shared.clearSkipped()
         TravelNotes.shared.reset()                    // (0.36) the travel help's settings and what it learned
@@ -226,7 +214,6 @@ struct NewHome: View {
     @StateObject private var vehicles = LiveVehiclesModel()
     @AppStorage(NewLook.vehiclesKey) private var showVehicles = true
     @AppStorage(HomeMapStyle.key) private var styleRaw = HomeMapStyle.standard.rawValue
-    @AppStorage(HomeStyle.key) private var homeStyleRaw = HomeStyle.live.rawValue
 
     @State private var camera: MapCameraPosition
     @State private var region: MKCoordinateRegion?
@@ -299,8 +286,6 @@ struct NewHome: View {
         shown && !dayOpen && !planOpen && !weekOpen && sheet == nil && tapped == nil && stopTap == nil && vehicleTap == nil && wakeAt == nil
             && scene == .active && !goStore.fullScreen && !friends.showing
     }
-    /// Settings › Home style: Next trip first (concept B) instead of Live around you (concept C).
-    private var nextFirst: Bool { HomeStyle.of(homeStyleRaw) == .nextTrip }
     private var mapStyle: HomeMapStyle { HomeMapStyle(rawValue: styleRaw) ?? .standard }
 
     /// The map and what's over it (the body is split in parts, so the type checker gets each in reasonable time).
@@ -317,13 +302,8 @@ struct NewHome: View {
                 // come back when it closes)
                 Color.clear.allowsHitTesting(false)
             } else if planOpen {
-                PlanTripOverlay(model: plan, pickOnOpen: planFromSearch, legBars: nextFirst, close: closePlan)
+                PlanTripOverlay(model: plan, pickOnOpen: planFromSearch, close: closePlan)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    .transition(.opacity)
-            } else if nextFirst {
-                // (capped where its big card and the bar still fit on the screen together)
-                nextTripLayout
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .transition(.opacity)
             } else {
                 VStack(spacing: 0) {
@@ -376,9 +356,8 @@ struct NewHome: View {
         .onAppear { live.panelsNeed = panelsShown }
         .onChange(of: panelsShown) { _, n in live.panelsNeed = n }
         // the departures near you, when neither the live store nor your home board has them
-        // (Next trip first shows no departure cards: nothing is asked for them)
-        .task(id: ownDepartures && visible && !nextFirst) {
-            guard ownDepartures && !nextFirst else { return }
+        .task(id: ownDepartures && visible) {
+            guard ownDepartures else { return }
             while !Task.isCancelled && visible {
                 await nearDeps.refresh(at: near.position)
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
@@ -422,7 +401,6 @@ struct NewHome: View {
             if let by = r.arriveBy, by > Date().addingTimeInterval(10 * 60) { when = .arrive(by) }
             openPlan(to: .place(r.to, name: r.name), when: when)
         }
-        .onChange(of: homeStyleRaw) { _, _ in weekOpen = false; dayOpen = false }
     }
 
     var body: some View {
@@ -435,7 +413,7 @@ struct NewHome: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $vehicleTap) { v in
-            LiveBusSheet(target: v.target, newLook: true, onIt: onIt(v), me: riding(v.target.tripId))
+            LiveBusSheet(target: v.target, onIt: onIt(v), me: riding(v.target.tripId))
                 .tripDockInset()
                 .presentationDetents([.large])
         }
@@ -479,7 +457,7 @@ struct NewHome: View {
         .sheet(item: $sheet) { s in
             switch s {
             case .settings:
-                // (0.32.1: topics with a search; the old look keeps `SettingsView`)
+                // (0.32.1: topics with a search)
                 SettingsHub(tryDemo: {
                     Task { @MainActor in try? await Task.sleep(nanoseconds: 500_000_000); sheet = .demo }
                 }).tripDockInset().presentationDetents([.large])
@@ -788,21 +766,6 @@ struct NewHome: View {
         }
     }
 
-    /// Friends (0.25): the list, requests and adding someone; a badge with the requests waiting.
-    private var friendsButton: some View {
-        Button { openFriends() } label: {
-            Image(systemName: friends.badge > 0 ? "person.2.fill" : "person.2")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(friends.badge > 0 ? DS.accentText : DS.secondary)
-                .frame(width: DS.hit, height: DS.hit)
-                .background(DS.surface, in: Circle())
-                .overlay(alignment: .topTrailing) { if friends.badge > 0 { FriendsBadge(count: friends.badge).offset(x: 4, y: -4) } }
-                .dsFloat()
-        }
-        .buttonStyle(DSPressStyle())
-        .accessibilityLabel(friends.badge > 0 ? "Friends, \(friends.badge) new" : "Friends")
-    }
-
     /// `inline`: inside the search field (Next trip first), without its own shadow.
     private func weatherChip(inline: Bool = false) -> some View {
         Button { sheet = .weather } label: {
@@ -848,21 +811,6 @@ struct NewHome: View {
         .accessibilityLabel(on ? "Following your location" : "Follow my location")
         .accessibilityHint(on ? "Tap to stop following, so you can move the map" : "Tap to keep the map on you")
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// Your week (the school calendar), as Next trip first's bar opens it.
-    private var weekButton: some View {
-        Button { withAnimation(DS.quick) { weekOpen = true } } label: {
-            Image(systemName: "calendar")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(DS.secondary)
-                .frame(width: DS.hit, height: DS.hit)
-                .background(DS.surface, in: Circle())
-                .dsFloat()
-        }
-        .buttonStyle(DSPressStyle())
-        .accessibilityLabel("Your week")
-        .accessibilityHint("Your classes, alarms and school dates for the next seven days")
     }
 
     // MARK: follow me, a free map, and taps
@@ -1032,7 +980,7 @@ struct NewHome: View {
     private var ownDepartures: Bool { cardSource == .own }
     /// The lists per leg this screen shows (0.20.7): your home board in the cards, else none of them.
     private var panelsShown: LiveStore.PanelNeed {
-        cardSource == .homeBoard && !planOpen && !nextFirst && !weekOpen ? .board : .none
+        cardSource == .homeBoard && !planOpen && !weekOpen ? .board : .none
     }
 
     private func metres(_ lat: Double, _ lon: Double, fallback: Double?) -> Double? {
@@ -1144,56 +1092,6 @@ struct NewHome: View {
         if HomeActions.onBoardTrip(live: live) != nil || resumeOffer(now) != nil { return true }
         if let d = HomeActions.due(trip: trip, planner: planner, now: now) { return leaveHidden(d.trip) }
         return false
-    }
-
-    // MARK: Next trip first (concept B)
-
-    /// The map on top with search and follow-me, the big card with your next trip, and the bar with Home, School,
-    /// Plan and Your week (a sheet since 0.40.2).
-    private var nextTripLayout: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 10) {
-                nextSearchRow
-                yearBanner
-                Spacer(minLength: 0)
-                HStack { Spacer(); followButton }
-                if trip.phase == .idle && dockSlot == nil {
-                    // the trip picked again with the countdown's clock, so a trip that has gone makes way
-                    // ((0.46.0) not with a trip in the dock: the dock is that trip)
-                    TimelineView(.periodic(from: .now, by: 15)) { tl in
-                        NextTripCard(content: heroContent(now: tl.date), now: tl.date, chip: AnyView(destinationChip), start: startHero, otherTimes: heroOtherTimes,
-                                     plan: { openPlan(to: nil, when: .now) }, notNow: { trip.forgetResumable() }, fromStop: fromStopPick,
-                             wear: { sheet = .weather }, lookOff: lookOffAction)
-                    }
-                }
-            }
-            .padding(.horizontal, DS.edge).padding(.top, 6).padding(.bottom, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // (0.46.0) its bar (Friends, Your week, Settings) went: the app's tabs are below, the dock above them
-        }
-    }
-
-    /// The search field, with the weather and Settings inside it.
-    private var nextSearchRow: some View {
-        HStack(spacing: 4) {
-            Button { openSearch() } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    Text("Search a stop or place").font(DS.body).foregroundStyle(DS.secondary).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 18)
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search a stop or place")
-            .accessibilityHint("Plan a trip")
-            weatherChip(inline: true)
-        }
-        .padding(.trailing, 6)
-        .background(DS.surface, in: Capsule())
-        .dsFloat()
     }
 
     /// What your places call a place (Home and School as you named them).
@@ -1491,52 +1389,6 @@ struct NewHome: View {
         if friends.showing { return friendsMap.layer() }
         guard friends.hasFriends, !planOpen, !searchOpen else { return FriendsOnMap.Layer() }
         return FriendsOnMap.faces()
-    }
-
-    private var friendsFrameKey: String { friends.showing ? friendsLayer.key : "" }
-
-    /// The Friends button: its sheet over this map (the search's sheet closed first: one sheet at a time).
-    private func openFriends() {
-        guard searchOpen else { friends.showing = true; return }
-        searchOpen = false
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            friends.showing = true
-        }
-    }
-
-    /// Friends opened: the map remembered (to go back to), then framed on the faces, when there are any.
-    private func friendsOpened() {
-        friendsReturn = PlanReturn(following: following, camera: lastCamera)
-        friendsMoved = false
-        fitFriends()
-    }
-
-    /// The faces (or one friend's trip) in the half of the map the sheet leaves free.
-    private func fitFriends() {
-        let pts: [GeoPoint] = friendsLayer.frame
-        guard !pts.isEmpty, mapSize.width > 1, mapSize.height > 1 else { return }
-        let aspect: Double = Double(mapSize.height / mapSize.width)
-        guard let r = MapFrame.fit(pts, aspect: aspect, cover: 0.5) else { return }
-        setFollowing(false)
-        friendsMoved = true
-        let centre = CLLocationCoordinate2D(latitude: r.lat, longitude: r.lon)
-        let span = MKCoordinateSpan(latitudeDelta: r.latDelta, longitudeDelta: r.lonDelta)
-        withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: centre, span: span)) }
-    }
-
-    /// Friends closed: the map back as it was (following you only if it was), when Friends moved it.
-    private func friendsClosed() {
-        guard let back = friendsReturn else { return }
-        friendsReturn = nil
-        guard friendsMoved else { return }                       // (never moved: nothing to put back)
-        friendsMoved = false
-        if back.following {
-            setFollowing(true)
-            withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
-        } else if let c = back.camera {
-            withAnimation(DS.move) { camera = .camera(c) }
-        }
     }
 
     /// Plan's panels moved by more than a little (the cards came in, the pick bar grew): fit the way again.
