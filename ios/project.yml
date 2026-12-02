@@ -73,7 +73,25 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: nl.haltewekker.tests
         GENERATE_INFOPLIST_FILE: YES
+  HaltewekkerProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ProbeUITests]
+    dependencies:
+      - target: Haltewekker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.haltewekker.probeui
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Haltewekker
 schemes:
+  HaltewekkerProbe:
+    build:
+      targets:
+        Haltewekker: all
+        HaltewekkerProbeUITests: [test]
+    test:
+      targets: [HaltewekkerProbeUITests]
   Haltewekker:
     build:
       targets:

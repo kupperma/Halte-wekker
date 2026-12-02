@@ -172,6 +172,27 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): a set-up user with a friends account and the test friend, travelling
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen != null) {
+            if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+                school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+            kotlinx.coroutines.delay(1500)
+            val st = nl.haltewekker.friends.FriendStore
+            if (!st.hasAccount) try { st.create("Sam") } catch (_: Exception) {}
+            if (nl.haltewekker.friends.TestFriendBot.account.value == null) nl.haltewekker.friends.TestFriendBot.add()
+            for (i in 0 until 12) {
+                kotlinx.coroutines.delay(1500)
+                try { st.syncAndWait(nl.haltewekker.friends.FriendStore.Why.SCREEN) } catch (_: Exception) {}
+                st.book.value?.incoming?.firstOrNull()?.let { st.accept(it.id) }
+                if (st.hasFriends) break
+            }
+            st.answerTravel(true)
+            nl.haltewekker.friends.FriendTimetables.answer(true)
+            if (nl.haltewekker.friends.TestFriendBot.trip.value == null) nl.haltewekker.friends.TestFriendBot.pretendTravel()
+        }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.17.0, iOS 0.50.0) a friend's face tapped on the Trips map: their page, on the Friends tab
     val faceTapped by nl.haltewekker.ui.friends.FriendsOverMap.tapped.collectAsState()
