@@ -90,6 +90,8 @@ struct SearchStartView: View {
     let take: () -> Void
     /// Options, Leave now, swap: the whole Plan.
     let morePlan: () -> Void
+    /// A place picked (`model.to` set): the results take over (Plan's).
+    let results: () -> Void
     let close: () -> Void
 
     @EnvironmentObject var near: NearMe
@@ -521,7 +523,7 @@ struct SearchStartView: View {
         pick(id: "next", name: nextName, end: .place(nextPlace, name: nextName))
     }
 
-    /// The chips go left, the place moves into To, then the results.
+    /// The chips go left, the place moves into To, then the results (Plan's).
     private func pick(id: String, name: String, end: PlanTripModel.End) {
         guard picking == nil else { return }
         typing = false
@@ -536,6 +538,7 @@ struct SearchStartView: View {
             model.when = .now
             model.to = end
             query = ""
+            results()
         }
     }
 

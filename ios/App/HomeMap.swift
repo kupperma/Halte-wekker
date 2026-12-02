@@ -310,7 +310,7 @@ struct NewHome: View {
             } else if searchOpen {
                 // (0.53.0) search over this map: the map dimmed, the From/To card, the next trip, your places
                 SearchStartView(model: plan, hits: $searchHits, next: searchNext, nextPlace: live.destination(trip.direction),
-                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() },
+                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() }, results: { searchToResults() },
                                 close: { searchOpen = false })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .transition(.opacity)
@@ -402,16 +402,6 @@ struct NewHome: View {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
             fitRoute()
-        }
-        // (0.40) search over this map: its sheet leaves the map as it is, half of it in view
-        // (0.53.0) the ways there, once a place is picked: the search's From/To card stays above them
-        .sheet(isPresented: searchResults) {
-            HomeSearchSheet(model: plan, hits: $searchHits, morePlan: { searchToPlan() }, close: { searchOpen = false })
-                .tripDockInset()
-                .presentationDetents([.fraction(0.5), .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
-                .presentationDragIndicator(.visible)
-                .presentationBackground(DS.page)
         }
         .onChange(of: searchOpen) { _, open in if !open { searchClosed() } }
         .onChange(of: goStore.isOpen) { _, open in if open { planOpen = false; dayOpen = false; weekOpen = false } }
@@ -1335,11 +1325,15 @@ struct NewHome: View {
         withAnimation(DS.quick) { searchOpen = true }
     }
 
-    /// (0.53.0) The ways there are up: a place picked in the search. Swiped down, back to the search.
-    private var searchResults: Binding<Bool> {
-        Binding(get: { searchOpen && plan.to != nil }, set: { up in
-            if !up && searchOpen { plan.clear(); plan.to = nil }
-        })
+    /// (0.53.0) A place picked in the search: the results, Plan's own (with it as To, from your location, leaving now).
+    private func searchToResults() {
+        rememberForPlan()
+        searchMoved = false
+        planFromSearch = false
+        withAnimation(DS.quick) {
+            planOpen = true
+            searchOpen = false
+        }
     }
 
     /// (0.53.0) The search's predicted next trip: where the home's trips go, while no trip runs.
@@ -1362,12 +1356,13 @@ struct NewHome: View {
     /// Whether the search moved the map to show a way (it goes back when the search closes).
     @State private var searchMoved = false
 
-    /// A stop the search found, tapped on the map: the ways there (in the sheet).
+    /// A stop the search found, tapped on the map: the ways there (Plan's results).
     private func pickHit(_ h: Transit.StopHit) {
         let d = Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon)
         PlanTripModel.remember(d)
         plan.from = .here; plan.when = .now
         plan.to = .place(d.place)
+        searchToResults()
     }
 
     /// The way you look at in the search, on this map: moved there only when it isn't in view already.
