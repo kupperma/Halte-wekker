@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -182,11 +184,11 @@ fun FriendsListHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolea
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // (0.13.0) the Friends tab's top: no back arrow (system back goes to Trips)
             if (!full) androidx.compose.material3.IconButton(onClick = back) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text)
+                DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back")
             }
             Box(Modifier.weight(1f)) {}
             Box {
-                androidx.compose.material3.IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Your friends account", tint = DS.t.text) }
+                androidx.compose.material3.IconButton(onClick = { menu = true }) { DS.Symbol("ellipsis.circle", size = 22.dp, tint = DS.t.text, label = "Your friends account") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Name and picture") }, { menu = false; push(FriendsRoute.Account) })
                     DropdownMenuItem({ Text("Backup code") }, { menu = false; push(FriendsRoute.Account) })
@@ -221,7 +223,7 @@ private fun HubSheet(b: FriendBook?, now: Double, push: (FriendsRoute) -> Unit) 
         if (syncing) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 4.dp), strokeWidth = 2.dp)
         Row(Modifier.heightIn(min = DS.hit).clip(CircleShape).clickable { push(FriendsRoute.Page("add")) }.padding(horizontal = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Add a friend" }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Add, null, tint = DS.t.accentText, modifier = Modifier.size(20.dp))
+            DS.Symbol("plus", size = 20.dp, tint = DS.t.accentText)
             Text("Add", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -333,7 +335,7 @@ private fun FriendsOneList(friends: List<Friend>, now: Double, push: (FriendsRou
         Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable { push(FriendsRoute.NewGroup) }.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(DS.t.surface3), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Face, null, tint = DS.t.accentText, modifier = Modifier.size(20.dp))
+                DS.Symbol("person.crop.circle", size = 20.dp, tint = DS.t.accentText)
             }
             Text("New group", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
@@ -387,7 +389,7 @@ private fun MoreCard(b: FriendBook, friends: List<Friend>, push: (FriendsRoute) 
 @Composable
 private fun Chevron() {
     @Suppress("DEPRECATION")
-    Icon(Icons.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+    DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
 }
 
 @Composable
@@ -580,7 +582,7 @@ private fun FriendHeader(f: Friend, s: TravelState?, isBot: Boolean, push: (Frie
         Box {
             Box(Modifier.size(52.dp, DS.hit).clip(RoundedCornerShape(14.dp)).background(DS.t.accent).clickable { push(FriendsRoute.Chat(f.id)) }
                 .semantics { contentDescription = if (unread > 0) "Message ${f.name}, $unread new" else "Message ${f.name}" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Email, null, tint = androidx.compose.ui.graphics.Color.White)
+                DS.Symbol("bubble.left.fill", size = 22.dp, tint = androidx.compose.ui.graphics.Color.White)
             }
             if (unread > 0) Text("$unread", Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).clip(CircleShape).background(DS.t.warning)
                 .padding(horizontal = 6.dp), color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)

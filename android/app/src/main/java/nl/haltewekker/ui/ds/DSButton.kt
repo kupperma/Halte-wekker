@@ -66,7 +66,7 @@ fun Modifier.dsPress(source: MutableInteractionSource): Modifier {
 @Composable
 fun DS.Button(
     title: String, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.PRIMARY, size: ButtonSize = ButtonSize.REGULAR,
-    icon: ImageVector? = null, state: ButtonState = ButtonState.ENABLED, hold: Float? = null, full: Boolean? = null, lines: Int = 1,
+    icon: String? = null, state: ButtonState = ButtonState.ENABLED, hold: Float? = null, full: Boolean? = null, lines: Int = 1,
     tint: Color? = null, fill: Color? = null, onClick: () -> Unit,
 ) {
     if (hold != null && kind != ButtonKind.ROUND) {
@@ -96,7 +96,7 @@ fun DS.Button(
         Box(modifier.size(hit).dsPress(source).shadow(HWTokens.elevation_e1.dp.dp, CircleShape).clip(CircleShape).background(bg)
             .clickable(source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = title }, contentAlignment = Alignment.Center) {
-            if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(iconM))
+            if (icon != null) Symbol(icon, size = iconM, tint = fg)
         }
         return
     }
@@ -113,7 +113,7 @@ fun DS.Button(
         horizontalArrangement = Arrangement.spacedBy(s8, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (state == ButtonState.LOADING) CircularProgressIndicator(Modifier.size(16.dp), color = fg, strokeWidth = 2.5.dp)
-        else if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(if (small) 18.dp else iconM))
+        else if (icon != null) Symbol(icon, size = if (small) 18.dp else iconM, tint = fg)
         Text(title, color = fg, style = if (small) DSType.subStrong else DSType.bodyStrong, textAlign = TextAlign.Center,
             maxLines = lines, overflow = TextOverflow.Ellipsis)
     }

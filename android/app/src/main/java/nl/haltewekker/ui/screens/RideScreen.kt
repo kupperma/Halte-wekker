@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // made smaller (iOS 0.26.1): the ride goes on in the bar over the home
-            IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "Make smaller", tint = DS.t.text) }
+            IconButton(onClick = onBack) { DS.Symbol("chevron.down", size = 22.dp, tint = DS.t.text, label = "Make smaller") }
             Text("To ${s.destination}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f))
         }
         if (s.auto) Text("Started by itself when you left the stop.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)

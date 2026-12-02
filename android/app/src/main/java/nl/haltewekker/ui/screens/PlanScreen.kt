@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import nl.haltewekker.travel.GhostDepartures
 
 import androidx.activity.compose.BackHandler
@@ -197,14 +199,14 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             if (inSheet) {
                 // (0.15.0) the open dock: its chevron puts the trip back in the dock (DS round button)
                 DS.Button("Close. It keeps watching, in the dock.", kind = nl.haltewekker.ui.ds.ButtonKind.ROUND,
-                    icon = Icons.Filled.KeyboardArrowDown, onClick = back)
-            } else IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+                    icon = "chevron.down", onClick = back)
+            } else IconButton(onClick = back) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
             val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
                 else "Plan"
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f)
                 .semantics { heading() })
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { again++ }) { Icon(Icons.Filled.Refresh, "Plan again", tint = DS.t.text) }
+            else IconButton(onClick = { again++ }) { DS.Symbol("arrow.clockwise", size = 22.dp, tint = DS.t.text, label = "Plan again") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             profile.school?.let { s -> nl.haltewekker.ui.ds.DSChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }

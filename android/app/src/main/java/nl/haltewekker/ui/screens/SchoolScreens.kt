@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.Manifest
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
@@ -108,7 +110,7 @@ fun SwitchRow(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) 
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+        IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
     }
 }

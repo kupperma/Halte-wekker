@@ -42,7 +42,7 @@ import nl.haltewekker.ui.theme.DSType
 import nl.haltewekker.ui.theme.HWTokens
 
 /** A button inside a part: its words, an icon, what it does. */
-data class DSAction(val title: String, val icon: ImageVector? = null, val run: () -> Unit)
+data class DSAction(val title: String, val icon: String? = null, val run: () -> Unit)
 
 enum class TagKind { FASTEST, SUREST, FULL, TIGHT, CANCELLED }
 enum class TripRole { HERO, OPTION }
@@ -140,7 +140,7 @@ fun DS.TripRow(
                 note?.let { Text(it, color = if (warn) c.warning else c.secondary, style = DSType.footnote, modifier = Modifier.align(Alignment.CenterVertically)) }
             }
         }
-        if (selected) Icon(Icons.Rounded.Check, null, tint = c.accentText, modifier = Modifier.size(iconM))
+        if (selected) Symbol("checkmark", size = iconM, tint = c.accentText)
     }
 }
 
@@ -155,7 +155,7 @@ fun DS.StopRow(
         .clearAndSetSemantics { contentDescription = DSWords.stop(name, walk, lines.map { it.line }, leave, tag?.first); role = Role.Button }
         .padding(horizontal = s16, vertical = s8), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s12)) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(c.surface3), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.LocationOn, null, tint = c.secondary, modifier = Modifier.size(18.dp))
+            Symbol("mappin", size = 18.dp, tint = c.secondary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s8)) {
@@ -168,7 +168,7 @@ fun DS.StopRow(
                     modifier = Modifier.align(Alignment.CenterVertically))
             }
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.secondary, modifier = Modifier.size(iconM))
+        Symbol("chevron.right", size = 16.dp, tint = c.legQuiet)
     }
 }
 

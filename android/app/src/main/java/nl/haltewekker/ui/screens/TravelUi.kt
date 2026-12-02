@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -218,7 +220,7 @@ fun YearScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+            IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
             Text(cards.firstOrNull()?.title ?: "Your year in travel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
         }
         if (cards.isEmpty()) Text("Nothing yet: your rides from now on count here (kept on this phone only).", color = DS.t.secondary)

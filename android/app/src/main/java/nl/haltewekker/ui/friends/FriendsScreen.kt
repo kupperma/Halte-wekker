@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -122,7 +124,7 @@ sealed class FriendsRoute {
 @Composable
 fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+        IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f), maxLines = 1)
         end()
     }

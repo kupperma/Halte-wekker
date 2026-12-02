@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,7 +130,7 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
             modifier = Modifier.weight(1f), maxLines = 1)
         if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         IconButton(onClick = { if (s.place != null) { s.place = null; s.trips = emptyList() } else onClose() }) {
-            Icon(Icons.Filled.Close, if (s.place != null) "Back to search" else "Close search", tint = DS.t.text)
+            DS.Symbol("xmark", size = 22.dp, tint = DS.t.text, label = if (s.place != null) "Back to search" else "Close search")
         }
     }
     val d = s.place

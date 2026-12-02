@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,7 +88,7 @@ fun SettingsScreen(onOpen: (String) -> Unit, toTop: Int = 0) {
                 modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         }
         nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = DS.t.secondary) })
+            leadingIcon = { DS.Symbol("magnifyingglass", size = 22.dp, tint = DS.t.secondary) })
         if (q.isNotBlank()) {
             val hits = SettingsIndex.search(q, SettingsIndex.entries(testLive))
             Card(padding = 4) {
@@ -153,7 +155,7 @@ private fun YouRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
             Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
             Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 
@@ -168,7 +170,7 @@ private fun ResultRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
             Text(title, color = DS.t.text)
             Text(where, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 
@@ -178,7 +180,7 @@ fun YouPage(title: String, onBack: () -> Unit, content: @Composable androidx.com
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
+            IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
                 modifier = Modifier.semantics { heading() })
         }
@@ -201,7 +203,7 @@ fun TipsPage(onBack: () -> Unit) {
             TIPS.forEachIndexed { i, t ->
                 if (i > 0) HorizontalDivider(color = DS.t.divider)
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Outlined.CheckCircle, null, tint = DS.t.accentText, modifier = Modifier.size(24.dp))
+                    DS.Symbol("checkmark.circle.fill", size = 24.dp, tint = DS.t.accentText)
                     Text(t, color = DS.t.text, modifier = Modifier.weight(1f))
                 }
             }
@@ -226,7 +228,7 @@ private fun TopicRow(t: SettingsTopic, title: String, sub: String?, onClick: () 
             Text(title, color = DS.t.text)
             if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 

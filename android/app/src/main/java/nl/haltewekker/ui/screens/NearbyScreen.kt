@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -365,7 +367,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
         // (0.16.0, iOS 0.49.0) ‹ All stops: back to the list (Android back too)
         Row(Modifier.heightIn(min = 44.dp).clickable(onClickLabel = "Back to every stop around you", onClick = onClose),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = DS.t.accentText)
+            DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText)
             Text("All stops", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +387,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Arrive ${Fmt.time(t.end)}: " + Nearby.sureWords(sure), color = DS.t.text,
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.Info, contentDescription = if (why) "Hide where this comes from" else "Where this comes from", tint = DS.t.accent)
+                DS.Symbol("info.circle", size = 22.dp, tint = DS.t.accent, label = if (why) "Hide where this comes from" else "Where this comes from")
             }
             if (why) Text(listOfNotNull(whyFastest, NearbyStore.explain(t, sure)).joinToString("\n\n"), color = DS.t.text, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth().background(DS.t.secondary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(12.dp))
