@@ -51,8 +51,6 @@ struct GoViewNew: View {
 
     private func push(_ p: String) { withAnimation(DS.move) { pages = SheetPages.push(pages, p) } }
 
-    private func back() { withAnimation(DS.move) { pages = SheetPages.back(pages).pages } }
-
     private func openRoute(_ t: LiveTrackTarget) {
         route = t
         push("route")
@@ -79,7 +77,8 @@ struct GoViewNew: View {
     @ViewBuilder private func page(_ p: String) -> some View {
         switch p {
         case "stops":
-            NearbyOverview(picked: stopBinding, onClose: { back() }, onTaken: {
+            // (‹ Your trip: back to the trip, the stop open in it too)
+            NearbyOverview(picked: stopBinding, onClose: { withAnimation(DS.move) { pages = SheetPages.drop(pages, "stops") } }, onTaken: {
                 // (0.49.0) the one you took is your trip: back in the dock, the sheet closed (where you were)
                 pages = []
                 withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
