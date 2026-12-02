@@ -368,7 +368,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                     var prev: Double? = null
                     snapshotFlow { scroll.value }.collect { v ->
                         val viewT = origin + v / pps
-                        live(viewT)
+                        live(Math.round(viewT / 60) * 60.0)      // whole minutes (a pixel is a few seconds)
                         val mid = viewT + ResultsChart.WINDOW / 2
                         prev?.let { p ->
                             val c = ResultsChart.crossings(p, mid, now, off)

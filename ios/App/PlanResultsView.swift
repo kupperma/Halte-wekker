@@ -273,7 +273,11 @@ struct PlanResultsView: View {
     // MARK: the chart
 
     /// The view's start while it moves (the chip and the bubble), from the scroll offset.
-    private var liveStart: Double { chartW > 0 ? origin + Double(liveX) / (Double(chartW) / ResultsChart.window) : startT }
+    private var liveStart: Double {
+        guard chartW > 0 else { return startT }
+        let t: Double = origin + Double(liveX) / (Double(chartW) / ResultsChart.window)
+        return (t / 60).rounded() * 60          // whole minutes (a point is a few seconds)
+    }
     @State private var chartW: CGFloat = 0
 
     private var chartCard: some View {
