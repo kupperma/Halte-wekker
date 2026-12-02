@@ -30,7 +30,8 @@ import kotlin.math.roundToInt
 /**
  * (0.10.24, iOS 0.43.3 `WearWidget.swift`, design Wear2Widgets small) "What to wear" on the home screen: the leave
  * time of your next ride, the temperature when you leave, its feels, and up to four things to take (the same list as
- * the app's sentence). From your Home and School and the planner, with its own Open-Meteo answer at both ends; after
+ * the app's sentence). (0.19.x) Now first: the ride, the docked trip or a planned one leaving within 2 h, as What to
+ * wear finds it; else from your Home and School and the planner, with its own Open-Meteo answer at both ends; after
  * 19:00 tomorrow morning's ride. Asked again every 30 minutes by an inexact AlarmManager broadcast to itself (no
  * WorkManager, no Play services, nothing while no widget is placed). Tap: What to wear. (Android has no lock-screen
  * widgets: the round and wide ones are iOS only.)
@@ -54,7 +55,11 @@ class WearWidget : AppWidgetProvider() {
         context.getSystemService(AlarmManager::class.java)?.cancel(WearWidgetStore.tick(context))
     }
 
-    companion object { const val ACTION_TICK = "nl.haltewekker.widget.WEAR_TICK" }
+    companion object {
+        const val ACTION_TICK = "nl.haltewekker.widget.WEAR_TICK"
+        /** (0.19.x) A ride or a docked trip came or went: Now (or not) on the widget at once. */
+        fun updateAll(context: Context) { NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } catch (_: Exception) {} } }
+    }
 }
 
 object WearWidgetStore {
@@ -87,24 +92,40 @@ object WearWidgetStore {
         }
         val z = Instant.ofEpochMilli((now * 1000).toLong()).atZone(Timetable.amsterdam)
         val minute = z.hour * 60 + z.minute
-        val tomorrow = minute >= WearDay.EVENING
-        val out = tomorrow || LeaveCore.toSchool(minute, LeaveCore.SWITCH_HOUR * 60)
-        val from = if (out) home else school
-        val to = if (out) school else home
-        val at = if (tomorrow) z.toLocalDate().plusDays(1).atTime(7, 0).atZone(Timetable.amsterdam).toEpochSecond().toDouble() else now
-        val b = LeaveNow.buffer(c)
-        val trips = try { Transit.plan(from.planId, to.planId, at, count = 4, maxTransfers = 4, detailed = false) } catch (_: Exception) { emptyList() }
-        val opts = trips.map { t ->
-            val f = t.first
-            LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, t.end, f.live, f.cancelled,
-                max(0, ((f.departure - t.start) / 60).roundToInt()), f.tripId, f.fromId)
-        }.sortedBy { it.departure }
-        val pick = LeaveCore.pick(opts, at, b, null)
-        val leave = pick?.let { LeaveCore.leaveAt(it, b) }
-        val a = WearForecast.series(c, from.point).hours
-        val d = WearForecast.series(c, to.point).hours
-        val line = WearForecast.line(a, d, leave ?: at, pick?.arrival ?: ((leave ?: at) + 3600))
+        // (0.19.x) Now first: the ride, the docked trip or a planned one leaving within 2 h (`WearStore.current`, as the
+        // What to wear screen); else the commute leg of now, after 19:00 tomorrow morning's ride (as before)
+        val cur = try { nl.haltewekker.weather.WearStore.current(c, now) } catch (_: Exception) { null }
+        val tomorrow = cur == null && minute >= WearDay.EVENING
+        val out = cur?.let { !it.toHome } ?: (tomorrow || LeaveCore.toSchool(minute, LeaveCore.SWITCH_HOUR * 60))
+        val fromPoint = cur?.trip?.first?.from ?: (if (out) home else school).point
+        val toPoint = cur?.trip?.last?.to ?: (if (out) school else home).point
+        var leave: Double? = null
+        var arrive: Double? = null
+        val at: Double
+        if (cur != null) {
+            at = max(now, cur.trip.start)
+            leave = cur.trip.start; arrive = cur.trip.end
+        } else {
+            val from = if (out) home else school
+            val to = if (out) school else home
+            at = if (tomorrow) z.toLocalDate().plusDays(1).atTime(7, 0).atZone(Timetable.amsterdam).toEpochSecond().toDouble() else now
+            val b = LeaveNow.buffer(c)
+            val trips = try { Transit.plan(from.planId, to.planId, at, count = 4, maxTransfers = 4, detailed = false) } catch (_: Exception) { emptyList() }
+            val opts = trips.map { t ->
+                val f = t.first
+                LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, t.end, f.live, f.cancelled,
+                    max(0, ((f.departure - t.start) / 60).roundToInt()), f.tripId, f.fromId)
+            }.sortedBy { it.departure }
+            val pick = LeaveCore.pick(opts, at, b, null)
+            leave = pick?.let { LeaveCore.leaveAt(it, b) }
+            arrive = pick?.arrival
+        }
+        val a = WearForecast.series(c, fromPoint).hours
+        val d = WearForecast.series(c, toPoint).hours
+        val line = WearForecast.line(a, d, if (cur != null) at else (leave ?: at), arrive ?: ((leave ?: at) + 3600))
         val lead = when {
+            cur != null && cur.trip.start >= now -> "Now · ${hm.format(Date((cur.trip.start * 1000).toLong()))}"
+            cur != null -> "Now"
             leave == null -> if (tomorrow) "Tomorrow" else "Now"
             tomorrow -> "${dayName.format(Date((leave * 1000).toLong()))} ${hm.format(Date((leave * 1000).toLong()))}"
             else -> "Leave ${hm.format(Date((leave * 1000).toLong()))}"
@@ -131,7 +152,8 @@ object WearWidgetStore {
         ids.forEach { m.updateAppWidget(it, v) }
         // ask again in half an hour, or just after the leave time
         var next = now + 30 * 60
-        if (leave != null && leave > now && leave + 60 < next) next = leave + 60
+        val l0 = leave
+        if (l0 != null && l0 > now && l0 + 60 < next) next = l0 + 60
         val am = c.getSystemService(AlarmManager::class.java) ?: return
         try { am.setWindow(AlarmManager.RTC, (next * 1000).toLong(), 60_000L, tick(c)) } catch (_: Exception) {}
     }

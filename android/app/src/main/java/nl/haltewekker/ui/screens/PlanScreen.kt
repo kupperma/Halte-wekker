@@ -158,7 +158,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     val before = trips.firstOrNull { it.id == selected }?.let { PlanPick.way(it, Fmt.time(it.first.departure)) }
                     trips = listOfNotNull(kept) + got
                     if (before != null) {
-                        val k = PlanPick.afterReplan(before, trips.map { PlanPick.way(it, Fmt.time(it.first.departure)) }, trips.firstOrNull()?.id)
+                        val k = PlanPick.afterReplan(before, trips.map { PlanPick.way(it, Fmt.time(it.first.departure)) }, nl.haltewekker.travel.WayWords.suggested(trips) ?: trips.firstOrNull()?.id)
                         selected = k.id; pickNote = k.note
                     }
                 }
@@ -257,9 +257,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 // (A8, iOS 0.40 `GhostDepartures.order`) a first ride with no live data close to leaving on a live line: after the others
                 val ordered = GhostDepartures.order(trips.map { GhostDepartures.Option(it.id, it.first.line, it.first.departure, it.first.scheduledDeparture, it.first.live, it.first.cancelled) }, now)
                     .mapNotNull { id -> trips.firstOrNull { it.id == id } }
-                val big = ordered.firstOrNull { it.id == selected } ?: ordered.firstOrNull()
+                // (0.19.3, iOS 0.52.3) no pick yet: the fastest, unless its change is tight and a safe one is there within 10 min
+                val suggested = nl.haltewekker.travel.WayWords.suggested(ordered)
+                val tags = nl.haltewekker.travel.WayWords.tags(ordered)
+                val big = ordered.firstOrNull { it.id == selected } ?: ordered.firstOrNull { it.id == suggested } ?: ordered.firstOrNull()
                 ordered.forEach { t ->
-                    TripRow(t, now, selected = big?.id == t.id, busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
+                    TripRow(t, now, selected = big?.id == t.id, tag = tags[t.id], busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
                         selected = t.id; pickNote = null          // (0.10.26) a tap picks it: Go below starts it
                     }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
@@ -292,7 +295,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     }
     // (0.10.26, iOS 0.43.5) your pick, docked at the bottom above Go: which one Go starts, its lines, the change, Other times
     val d2 = dest
-    val pick = trips.firstOrNull { it.id == selected } ?: trips.firstOrNull()
+    val pick = trips.firstOrNull { it.id == selected } ?: nl.haltewekker.travel.WayWords.suggested(trips)?.let { s -> trips.firstOrNull { it.id == s } } ?: trips.firstOrNull()
     if (d2 != null && !searching && !(showNearby && canStart) && pick != null && canStart && trainDay == null) {
         PickPanel(pick, trips, pickNote, onPick = { selected = it; pickNote = null }) {
             if (nl.haltewekker.ui.TripDockStore.dock(context, pick, d2.name, trips, d2)) onDocked() else onStart(pick, d2.name)
@@ -321,7 +324,8 @@ private fun PickPanel(t: DoorTrip, trips: List<DoorTrip>, note: String?, onPick:
                 Text("· ${Fmt.minutes(t.totalMinutes)}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.align(Alignment.CenterVertically))
             }
-            nl.haltewekker.travel.HabitStore.tightWords(t)?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
+            nl.haltewekker.travel.WayWords.via(t)?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+            nl.haltewekker.travel.WayWords.tightWords(t)?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
             note?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
             if (times.size > 1) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Other times", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)

@@ -26,6 +26,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -91,12 +96,13 @@ class SearchState {
 private val recentJson = Json { ignoreUnknownKeys = true }
 private const val RECENT = "search.recent"
 
-private fun recent(app: App): List<SavedPlace> = try {
+/** (0.19.5) the places you searched, newest first (search's Recent). */
+internal fun searchRecents(app: App): List<SavedPlace> = try {
     app.store.prefs.getString(RECENT, null)?.let { recentJson.decodeFromString(ListSerializer(SavedPlace.serializer()), it) } ?: emptyList()
 } catch (_: Exception) { emptyList() }
 
 private fun noteRecent(app: App, p: SavedPlace) {
-    val list = (listOf(p) + recent(app).filter { it.name != p.name }).take(6)
+    val list = (listOf(p) + searchRecents(app).filter { it.name != p.name }).take(6)
     app.store.prefs.edit().putString(RECENT, recentJson.encodeToString(ListSerializer(SavedPlace.serializer()), list)).apply()
 }
 
@@ -105,11 +111,6 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile = app.store.profile.value
-    LaunchedEffect(s.q) {
-        if (s.q.trim().length < 3) { s.hits = emptyList(); return@LaunchedEffect }
-        delay(400)
-        s.hits = Transit.findPlaces(s.q.trim(), Locator.last(context))
-    }
     LaunchedEffect(s.place) {
         val d = s.place ?: return@LaunchedEffect
         noteRecent(app, d)
@@ -124,44 +125,31 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
             delay(40_000)
         }
     }
+    // (0.19.5) the search itself is `SearchStart` over the dimmed map: this sheet has the ways to the place picked there
+    val d = s.place ?: return
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val d = s.place
-        Text(if (d == null) "Where to?" else "To ${d.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
-            modifier = Modifier.weight(1f), maxLines = 1)
-        if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
-        IconButton(onClick = { if (s.place != null) { s.place = null; s.trips = emptyList() } else onClose() }) {
-            DS.Symbol("xmark", size = 22.dp, tint = DS.t.text, label = if (s.place != null) "Back to search" else "Close search")
+        Column(Modifier.weight(1f)) {
+            Text("To ${d.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, maxLines = 1)
+            // (0.19.5) "3 trips found", said once they're in
+            val n = s.trips.size
+            Text(if (n == 0) "From your location · leave now" else "$n trip${if (n == 1) "" else "s"} · from your location · leave now",
+                color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (n > 0) contentDescription = "$n trip${if (n == 1) "" else "s"} found" })
+        }
+        if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DS.t.secondary)
+        IconButton(onClick = onClose) { DS.Symbol("xmark", size = 22.dp, tint = DS.t.text, label = "Close search") }
+    }
+    if (s.trips.isEmpty() && s.asked && !s.loading) Note(Transit.lastTrouble ?: "No trips found. Try again in a minute.")
+    val shown = s.shown()
+    s.trips.forEach { t ->
+        TripRow(t, s.now, selected = shown?.id == t.id) { s.selected = t.id }
+        if (shown?.id == t.id) {
+            // (0.10.26, iOS 0.43.5) Go docks it at the bottom: watched till you're on board, then the ride
+            if (canStart) BigButton(nl.haltewekker.travel.PlanPick.goTitle(nl.haltewekker.ui.Fmt.time(t.first.departure), t.last.toStop)) {
+                if (nl.haltewekker.ui.TripDockStore.dock(context, t, d.name, s.trips, d)) onClose() else onStart(t, d.name)
+            }
+            else Text("A ride is running: end it first.", color = DS.t.secondary)
         }
     }
-    val d = s.place
-    if (d == null) {
-        nl.haltewekker.ui.ds.DSTextField(s.q, { s.q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
-        if (s.q.trim().length < 3) {
-            Text("Your places", color = DS.t.secondary, fontWeight = FontWeight.SemiBold)
-            profile.school?.let { p -> Choice("School", p.name) { s.pick(p) } }
-            profile.home?.let { p -> Choice("Home", p.name) { s.pick(p) } }
-            val rec = recent(app).filter { it.name != profile.school?.name && it.name != profile.home?.name }
-            if (rec.isNotEmpty()) Text("Recent", color = DS.t.secondary, fontWeight = FontWeight.SemiBold)
-            rec.forEach { p -> Choice(p.name, "") { s.pick(p) } }
-        } else {
-            s.hits.forEach { h ->
-                Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) { s.pick(SavedPlace(h.name, h.lat, h.lon)) }
-            }
-            if (s.hits.isEmpty()) Text("Searching…", color = DS.t.secondary)
-        }
-    } else {
-        if (s.trips.isEmpty() && s.asked && !s.loading) Note(Transit.lastTrouble ?: "No trips found. Try again in a minute.")
-        val shown = s.shown()
-        s.trips.forEach { t ->
-            TripRow(t, s.now, selected = shown?.id == t.id) { s.selected = t.id }
-            if (shown?.id == t.id) {
-                // (0.10.26, iOS 0.43.5) Go docks it at the bottom: watched till you're on board, then the ride
-                if (canStart) BigButton(nl.haltewekker.travel.PlanPick.goTitle(nl.haltewekker.ui.Fmt.time(t.first.departure), t.last.toStop)) {
-                    if (nl.haltewekker.ui.TripDockStore.dock(context, t, d.name, s.trips, d)) onClose() else onStart(t, d.name)
-                }
-                else Text("A ride is running: end it first.", color = DS.t.secondary)
-            }
-        }
-        QuietButton("Another time or more options") { onMore(d) }
-    }
+    QuietButton("Another time or more options") { onMore(d) }
 }

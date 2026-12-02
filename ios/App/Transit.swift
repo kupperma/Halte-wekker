@@ -383,12 +383,13 @@ enum Transit {
         return SetupLogic.stopChoices(raw)
     }
 
-    static func trainLabel(_ n: String) -> String {
-        let l = n.lowercased()
-        if l.contains("intercity direct") { return "ICD" }
-        if l.contains("intercity") { return "IC" }
-        if l.contains("sprinter") { return "SPR" }
-        return String(n.prefix(4))
+    /// (0.52.3) `LineLabel.trainLabel`: "IC", "ICD", "SPR", a whole label as it is, else the first four letters.
+    static func trainLabel(_ n: String) -> String { LineLabel.trainLabel(n) }
+
+    /// (0.52.3) A board's departure's line: its short name, else `LineLabel.label` (never "?").
+    static func boardLine(_ st: [String: Any]) -> String {
+        let m: String = (st["mode"] as? String) ?? "BUS"
+        return LineLabel.clean(st["routeShortName"] as? String) ?? LineLabel.label(st, mode: m, train: !(m.contains("BUS") || m.contains("COACH")))
     }
 
     static func parseItinerary(_ it: [String: Any]) -> DoorTrip? {
@@ -399,21 +400,25 @@ enum Transit {
             let train = !(mode.contains("BUS") || mode.contains("COACH"))
             let from = l["from"] as? [String: Any] ?? [:], to = l["to"] as? [String: Any] ?? [:]
             guard let dep = date(l["startTime"]), let arr = date(l["endTime"]) else { continue }
-            let short = (l["routeShortName"] as? String) ?? (l["displayName"] as? String) ?? "?"
+            // (0.52.3) a walk, a transfer or a leg from a stop to itself is no ride: not a chip
+            guard LineLabel.isRide(mode: mode, start: dep.timeIntervalSince1970, end: arr.timeIntervalSince1970,
+                                   fromId: from["stopId"] as? String, toId: to["stopId"] as? String) else { continue }
+            let label: String = LineLabel.label(l, mode: mode, train: train)
+            let short: String = LineLabel.clean(l["routeShortName"] as? String) ?? LineLabel.clean(l["displayName"] as? String) ?? label
             var walk = 0
             var walkM: Double? = nil
             if i > 0, (legs[i - 1]["mode"] as? String) == "WALK", let a = date(legs[i - 1]["startTime"]), let b = date(legs[i - 1]["endTime"]) {
                 walk = Fmt.mins(b.timeIntervalSince(a))
                 walkM = (legs[i - 1]["distance"] as? NSNumber)?.doubleValue
             }
-            rides.append(Ride(tripId: (l["tripId"] as? String) ?? UUID().uuidString, line: train ? trainLabel(short) : short, name: short, isTrain: train,
+            rides.append(Ride(tripId: (l["tripId"] as? String) ?? UUID().uuidString, line: label, name: short, isTrain: train,
                               departure: dep, scheduledDeparture: date(l["scheduledStartTime"]) ?? dep,
                               arrival: arr, scheduledArrival: date(l["scheduledEndTime"]) ?? arr,
                               fromStop: (from["name"] as? String) ?? "", fromId: (from["stopId"] as? String) ?? ((from["name"] as? String) ?? ""),
                               toStop: (to["name"] as? String) ?? "",
                               platform: (from["track"] as? String) ?? (from["scheduledTrack"] as? String),
                               live: (l["realTime"] as? Bool) ?? false, cancelled: (l["cancelled"] as? Bool) ?? false, walkBefore: walk,
-                              num: Self.text(l["tripShortName"]), headsign: (l["headsign"] as? String) ?? "",
+                              num: LineLabel.clean(Self.text(l["tripShortName"])) ?? "", headsign: (l["headsign"] as? String) ?? "",
                               plannedPlatform: (from["scheduledTrack"] as? String) ?? (from["track"] as? String),
                               fromLat: from["lat"] as? Double, fromLon: from["lon"] as? Double, toLat: to["lat"] as? Double, toLon: to["lon"] as? Double,
                               agency: l["agencyName"] as? String, walkMetres: walkM))
@@ -745,15 +750,16 @@ enum Transit {
             }), let arr = date(at["arrival"]) ?? date(at["departure"]), arr <= inTime else { continue }
             let mode = (st["mode"] as? String) ?? ""
             let train = !(mode.contains("BUS") || mode.contains("COACH"))
-            let short = (st["routeShortName"] as? String) ?? (st["displayName"] as? String) ?? "?"
-            let ride = Ride(tripId: id, line: train ? trainLabel(short) : short, name: short, isTrain: train,
+            let label: String = LineLabel.label(st, mode: mode, train: train)
+            let short: String = LineLabel.clean(st["routeShortName"] as? String) ?? LineLabel.clean(st["displayName"] as? String) ?? label
+            let ride = Ride(tripId: id, line: label, name: short, isTrain: train,
                             departure: dep, scheduledDeparture: date(p["scheduledDeparture"]) ?? dep,
                             arrival: arr, scheduledArrival: date(at["scheduledArrival"]) ?? arr,
                             fromStop: (p["name"] as? String) ?? r.fromStop, fromId: (p["stopId"] as? String) ?? r.fromId,
                             toStop: (at["name"] as? String) ?? r.toStop,
                             platform: (p["track"] as? String) ?? (p["scheduledTrack"] as? String),
                             live: (st["realTime"] as? Bool) ?? false, cancelled: false, walkBefore: r.walkBefore,
-                            num: text(st["tripShortName"]), headsign: (st["headsign"] as? String) ?? "",
+                            num: LineLabel.clean(text(st["tripShortName"])) ?? "", headsign: (st["headsign"] as? String) ?? "",
                             plannedPlatform: (p["scheduledTrack"] as? String) ?? (p["track"] as? String),
                             fromLat: (p["lat"] as? Double) ?? r.fromLat, fromLon: (p["lon"] as? Double) ?? r.fromLon,
                             toLat: (at["lat"] as? Double) ?? ta, toLon: (at["lon"] as? Double) ?? to)
@@ -894,7 +900,7 @@ enum Transit {
                         let p = st["place"] as? [String: Any] ?? [:]
                         guard let t = date(p["departure"]) ?? date(p["arrival"]) else { return nil }
                         return BoardDeparture(tripId: (st["tripId"] as? String) ?? "", stopId: id, stopName: (p["name"] as? String) ?? "",
-                                              line: (st["routeShortName"] as? String) ?? "?", headsign: (st["headsign"] as? String) ?? "",
+                                              line: boardLine(st), headsign: (st["headsign"] as? String) ?? "",
                                               time: t, scheduled: date(p["scheduledDeparture"]) ?? t, live: (st["realTime"] as? Bool) ?? false,
                                               cancelled: ((st["cancelled"] as? Bool) ?? false) || ((st["tripCancelled"] as? Bool) ?? false) || ((p["cancelled"] as? Bool) ?? false),
                                               platform: (p["track"] as? String) ?? (p["scheduledTrack"] as? String),
@@ -943,7 +949,7 @@ enum Transit {
         let sched: Date = date(p["scheduledDeparture"]) ?? t
         let here: String = (p["stopId"] as? String) ?? ""
         let first: String = ((st["tripFrom"] as? [String: Any])?["stopId"] as? String) ?? ""
-        return ChangeChoices.Option(tripId: (st["tripId"] as? String) ?? "", line: (st["routeShortName"] as? String) ?? "?",
+        return ChangeChoices.Option(tripId: (st["tripId"] as? String) ?? "", line: boardLine(st),
                                     letter: letter, stop: (p["name"] as? String) ?? "", departure: t.timeIntervalSince1970,
                                     scheduled: sched.timeIntervalSince1970, live: (st["realTime"] as? Bool) ?? false,
                                     cancelled: c1 || c2 || c3, arrival: there, walk: 0,
@@ -1025,7 +1031,8 @@ enum Transit {
             // the first trip only (a piece whose first trip has no id is left out, as before), or every trip on it
             return (allTrips ? trips : Array(trips.prefix(1))).compactMap { t -> VehicleSegment? in
                 guard let id = t["tripId"] as? String else { return nil }
-                return VehicleSegment(tripId: id, line: (t["routeShortName"] as? String) ?? "?", isTrain: !(mode.contains("BUS") || mode.contains("COACH")),
+                let train: Bool = !(mode.contains("BUS") || mode.contains("COACH"))
+                return VehicleSegment(tripId: id, line: LineLabel.clean(t["routeShortName"] as? String) ?? LineLabel.label(t, mode: mode, train: train), isTrain: train,
                                       fromName: (from?["name"] as? String) ?? "", toName: (to?["name"] as? String) ?? "",
                                       departure: dep, arrival: arr, path: path,
                                       realTime: live, toLat: to?["lat"] as? Double, toLon: to?["lon"] as? Double,
@@ -1047,7 +1054,7 @@ enum Transit {
             guard mode != "AIRPLANE", let trips = s["trips"] as? [[String: Any]], let t = trips.first, let id = t["tripId"] as? String,
                   let dep = date(s["departure"]), let arr = date(s["arrival"]), let poly = s["polyline"] as? String else { return nil }
             let train = !(mode.contains("BUS") || mode.contains("COACH"))
-            let line = (t["routeShortName"] as? String) ?? "?"
+            let line: String = LineLabel.clean(t["routeShortName"] as? String) ?? LineLabel.label(t, mode: mode, train: train)
             return VehicleSegment(tripId: id, line: train ? trainLabel(line) : line, isTrain: train,
                                   fromName: ((s["from"] as? [String: Any])?["name"] as? String) ?? "", toName: ((s["to"] as? [String: Any])?["name"] as? String) ?? "",
                                   departure: dep, arrival: arr, path: decodePolyline(poly), realTime: (s["realTime"] as? Bool) ?? false,
@@ -1154,10 +1161,11 @@ enum Transit {
                                  track: (o["track"] as? String) ?? (o["scheduledTrack"] as? String))
         }
         for l in legs {
-            line = (l["routeShortName"] as? String) ?? line
+            if let s = LineLabel.clean(l["routeShortName"] as? String) { line = s }
+            else if line.isEmpty { let m: String = (l["mode"] as? String) ?? ""; line = LineLabel.label(l, mode: m, train: !(m.contains("BUS") || m.contains("COACH"))) }
             head = (l["headsign"] as? String) ?? head
             mode = (l["mode"] as? String) ?? mode
-            if num.isEmpty { num = text(l["tripShortName"]) }
+            if num.isEmpty { num = LineLabel.clean(text(l["tripShortName"])) ?? "" }
             live = live || ((l["realTime"] as? Bool) ?? false)
             if stops.isEmpty, let x = stop(l["from"] as? [String: Any]) { stops.append(x) }
             for o in (l["intermediateStops"] as? [[String: Any]]) ?? [] { if let x = stop(o) { stops.append(x) } }

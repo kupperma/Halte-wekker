@@ -1,0 +1,32 @@
+{
+  "about": "Plan's default pick (iOS 0.52.3 / Android 0.19.3 SafePick): the fastest way, unless its change is tight and a way without a tight change gets you there at most 10 minutes later; then that one is the pick, labelled Surest, and the fastest stays in the list as 'Fastest · tight change'. Arrivals in seconds since 1970 (door to door). Checked by ios/Tests/SafePickTests.swift and android SafePickTest.kt.",
+  "suggested": [
+    {"name": "the field case: IC with 2 min to the 305 at Eindhoven, the direct 306 5 min later",
+     "ways": [{"id": "ic-305", "arrive": 1796242140, "tight": true}, {"id": "306", "arrive": 1796242440, "tight": false}],
+     "fastest": "ic-305", "want": "306", "fastestTight": true},
+    {"name": "the safe one is 11 min later: the fastest stays the pick",
+     "ways": [{"id": "a", "arrive": 1796242140, "tight": true}, {"id": "b", "arrive": 1796242800, "tight": false}],
+     "fastest": "a", "want": "a", "fastestTight": true},
+    {"name": "exactly 10 min later: the safe one",
+     "ways": [{"id": "a", "arrive": 1796242140, "tight": true}, {"id": "b", "arrive": 1796242740, "tight": false}],
+     "fastest": "a", "want": "b", "fastestTight": true},
+    {"name": "the fastest isn't tight: the fastest",
+     "ways": [{"id": "a", "arrive": 1796242140, "tight": false}, {"id": "b", "arrive": 1796242440, "tight": false}],
+     "fastest": "a", "want": "a", "fastestTight": false},
+    {"name": "all tight: the fastest",
+     "ways": [{"id": "a", "arrive": 1796242140, "tight": true}, {"id": "b", "arrive": 1796242440, "tight": true}],
+     "fastest": "a", "want": "a", "fastestTight": true},
+    {"name": "two safe ones in reach: the sooner there",
+     "ways": [{"id": "a", "arrive": 1796242140, "tight": true}, {"id": "c", "arrive": 1796242600, "tight": false}, {"id": "b", "arrive": 1796242440, "tight": false}],
+     "fastest": "a", "want": "b", "fastestTight": true},
+    {"name": "no fastest given: the soonest there counts as the fastest",
+     "ways": [{"id": "b", "arrive": 1796242440, "tight": false}, {"id": "a", "arrive": 1796242140, "tight": true}],
+     "fastest": null, "want": "b", "fastestTight": true},
+    {"name": "no ways", "ways": [], "fastest": null, "want": null, "fastestTight": false}
+  ],
+  "words": [
+    {"tight": false, "want": "Fastest"},
+    {"tight": true, "want": "Fastest · tight change"}
+  ],
+  "surest": "Surest"
+}
