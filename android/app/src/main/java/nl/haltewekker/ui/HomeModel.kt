@@ -187,6 +187,8 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
     private fun place(buses: Map<String, nl.haltewekker.live.GPSFix>, trains: Map<Int, nl.haltewekker.live.GPSFix>, sw: GeoPoint, ne: GeoPoint) {
         val now = Iso.now()
         val out = ArrayList<MapDot>()
+        // (0.19.3) what the dock's "On the 306 now?" and its short list read (`NearVehicles`): each one, where, its next stop
+        val near = ArrayList<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>()
         // (A8.1) the one you wait for or ride is drawn on its own (`focus`), once
         val own = _focus.value?.ride
         val ownTrain = own?.takeIf { it.isTrain }?.let { RealPositions.trainNumber(it.num) }
@@ -198,6 +200,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val p = fix?.point ?: s.position(now) ?: continue
             if (p.lat < sw.lat || p.lat > ne.lat || p.lon < sw.lon || p.lon > ne.lon) continue
             out.add(MapDot(s.tripId, p, Tokens.light.kind(s.kind).toArgb(), s.line))
+            near.add(Triple(nl.haltewekker.travel.BoardAsk.Vehicle(s.tripId, s.line, s.isTrain), p, s.toName))
         }
         val distinct = out.distinctBy { it.id }.toMutableList()
         if (trains.isNotEmpty()) {
@@ -206,16 +209,31 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
                 if (f.lat < sw.lat || f.lat > ne.lat || f.lon < sw.lon || f.lon > ne.lon) continue
                 val kind = VehicleKind.of("RAIL", f.type ?: "", true)
                 distinct.add(MapDot("ns$n", f.point, Tokens.light.kind(kind).toArgb(), f.type?.take(3) ?: "NS"))
+                near.add(Triple(nl.haltewekker.travel.BoardAsk.Vehicle("ns$n", f.type?.take(3) ?: "", true), f.point, ""))
             }
         } else {
             // no NS positions: trains by their times
             for (s in segments) if (s.isTrain && RealPositions.isRail(s.mode) && s.tripId != own?.tripId) {
                 val p = s.position(now) ?: continue
                 if (p.lat < sw.lat || p.lat > ne.lat || p.lon < sw.lon || p.lon > ne.lon) continue
-                if (distinct.none { it.id == s.tripId }) distinct.add(MapDot(s.tripId, p, Tokens.light.kind(s.kind).toArgb(), TransitParse.trainLabel(s.line)))
+                if (distinct.none { it.id == s.tripId }) {
+                    distinct.add(MapDot(s.tripId, p, Tokens.light.kind(s.kind).toArgb(), TransitParse.trainLabel(s.line)))
+                    near.add(Triple(nl.haltewekker.travel.BoardAsk.Vehicle(s.tripId, s.line, true), p, s.toName))
+                }
             }
         }
         _dots.value = stopDots() + distinct.take(300)
+        publishNear(near, now)
+    }
+
+    /** (0.19.3) The vehicles around you with how far each is (the one you wait for where it's drawn), for the dock. */
+    private fun publishNear(near: List<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>, now: Double) {
+        val me = here.value ?: return
+        val f = _focus.value
+        val all = near + listOfNotNull(f?.placed?.point?.let { Triple(nl.haltewekker.travel.BoardAsk.Vehicle(f.ride.tripId, f.ride.line, f.ride.isTrain, f.ride.headsign), it, "") })
+        val list = all.map { (v, p, _) -> v.copy(metres = Geo.metres(me, p)) }
+        val stops = all.filter { it.third.isNotEmpty() }.associate { it.first.tripId to it.third }
+        NearVehicles.set(NearVehicles.Seen(list, stops, moving(now), now))
     }
 
     // MARK: (A8.1, iOS 0.40.3 `RealFirst`) the bus or train you wait for or ride, where it really is

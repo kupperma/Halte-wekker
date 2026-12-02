@@ -179,7 +179,15 @@ fun LiveMap(
                 }
                 m.addOnMapClickListener { ll ->
                     val f = tap ?: return@addOnMapClickListener false
-                    val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(ll), "faces-icons", "pins-icons", "focus-circles", "dots-circles").firstOrNull()
+                    // (0.19.3) a 44 dp square round the finger, not its single point: the dots are small (Fitts's law)
+                    val pt = m.projection.toScreenLocation(ll)
+                    val r = 22f * density
+                    val hit = m.queryRenderedFeatures(pt, "faces-icons", "pins-icons", "focus-circles").firstOrNull()
+                        ?: m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), "focus-circles", "dots-circles")
+                            .filter { it.getStringProperty("id")?.startsWith("stop:") != true }
+                            .minByOrNull { f -> (f.geometry() as? Point)?.let { g ->
+                                val q = m.projection.toScreenLocation(LatLng(g.latitude(), g.longitude())); (q.x - pt.x) * (q.x - pt.x) + (q.y - pt.y) * (q.y - pt.y) } ?: Float.MAX_VALUE }
+                        ?: m.queryRenderedFeatures(pt, "dots-circles").firstOrNull()
                     val id = hit?.getStringProperty("id") ?: return@addOnMapClickListener false
                     f(id)
                     true

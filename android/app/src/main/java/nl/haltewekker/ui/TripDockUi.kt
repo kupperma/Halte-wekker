@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -189,13 +190,26 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val s = if (d.planned) TripDock.State.PICKED else TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now,
         seen = seen, riding = riding, ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
-    val fill = TripDock.filled(s)
+    // (0.19.3, iOS 0.52.3) "On the 306 now? · Yes, I'm on it", or the short list (`BoardAsk`)
+    val standing by WaitStore.standing.collectAsState()
+    val nearSeen by NearVehicles.seen.collectAsState()
+    var picking by remember(t.id) { mutableStateOf(false) }
+    val asking = !d.planned && request != null && s in listOf(TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)
+    val askIn = remember(nearSeen, now, asking, standing, seen, away, riding) {
+        boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away), away, seen)
+    }
+    val ask = when {
+        !asking || riding || standing != null -> nl.haltewekker.travel.BoardAsk.Prompt.NONE
+        picking -> nl.haltewekker.travel.BoardAsk.Prompt.PICK
+        else -> nl.haltewekker.travel.BoardAsk.prompt(askIn)
+    }
+    // asking: the dock stays plain, so the green is only on "Yes, I'm on it"
+    val fill = TripDock.filled(s) && ask == nl.haltewekker.travel.BoardAsk.Prompt.NONE
     val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
     val status = if (d.planned) nl.haltewekker.travel.ByTrain.status(t.start, now, Fmt.time(t.start), dayWord(t.start, now))
         else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },
         walk = walk, stop = f.fromStop, due = TripDock.dueWords(f.departure, now, Fmt.time(f.departure)))
     val ink = if (fill) Color.White else DS.t.secondary
-    val standing by WaitStore.standing.collectAsState()
     val lookingOff by WaitStore.lookingOff.collectAsState()
     val watching by WaitStore.watching.collectAsState()
     // (0.11.0) drawn in the DS dock's shape (DS.Dock: radius 22, the handle, ×); what it says and does is unchanged
@@ -225,7 +239,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         }
         },
         control = {
-        when (s) {
+        if (ask == nl.haltewekker.travel.BoardAsk.Prompt.NONE) when (s) {
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
             TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP ->
@@ -234,6 +248,11 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         }
         },
         extra = {
+    if (ask != nl.haltewekker.travel.BoardAsk.Prompt.NONE) {
+        BoardAskBlock(ask, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { onStart(t) },
+            onRow = { r -> picking = false; startOnRow(context, t, r, onStart) }, onAnother = { picking = true },
+            back = if (picking) ({ picking = false }) else null)
+    } else {
     if (!riding) TrainNoticeLines(t.rides, ink = if (fill) Color.White else null, onAnother = onAnother, onlyAction = true)
     // (0.15.0, iOS 0.48.0) Walk there is in the dock: the arrows to the stop, while it's time to go
     val fromAt = f.from
@@ -247,6 +266,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     }
     LookRows(standing, lookingOff, watching && (s == TripDock.State.WATCHING || s == TripDock.State.BOARDING || s == TripDock.State.LEAVE_SOON
         || s == TripDock.State.AT_STOP), riding, fill = fill, onStart = onStart)
+    }
         },
     )
 }

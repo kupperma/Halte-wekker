@@ -107,6 +107,10 @@ data class RideState(
      *  the next stop, earliest there first; and one clearly sooner than the planned one, offered quietly. */
     val changeChoices: List<ChangeChoices.Option> = emptyList(),
     val changeFaster: FasterCard? = null,
+    /** (0.19.3, iOS 0.52.3 `RideStops`) "Bolkenplein isn't on the 158 · nearest: Veghel, Noord"; and the stop you had
+     *  before you tapped another one (its name, for "Your stop: … · Undo"). */
+    val exitNote: String? = null,
+    val stopUndo: String? = null,
 ) {
     /** (0.10.25, iOS 0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate. */
     fun buzzOnly(headphonesOnly: Boolean, outLoudLater: Boolean): Boolean =

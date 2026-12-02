@@ -1,0 +1,892 @@
+{
+ "ownNearBus": 200,
+ "ownNearTrain": 400,
+ "around": 600,
+ "stopNear": 1500,
+ "dueBefore": 180,
+ "dueAfter": 300,
+ "maxRows": 3,
+ "cardNear": 1500,
+ "prompt": [
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 10000,
+   "riding": true,
+   "atStop": true,
+   "name": "a ride runs: the ride screen asks",
+   "want": "none"
+  },
+  {
+   "docked": false,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 10000,
+   "atStop": true,
+   "name": "nothing docked",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 10000,
+   "standing": true,
+   "atStop": true,
+   "name": "the standing question is up",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "atStop": true,
+   "stopMetres": 40,
+   "name": "2 Dec 20:23: at the stop, the 306 in 26 min, not on the map",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 9880,
+   "atStop": true,
+   "stopMetres": 40,
+   "name": "at the stop, the 306 in 2 min",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 10240,
+   "atStop": true,
+   "name": "at the stop, the 306 left 4 min ago (late look)",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 10360,
+   "atStop": true,
+   "name": "at the stop, 6 min after it left",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 9940,
+   "stopMetres": 400,
+   "name": "not at the stop, due",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 150
+    }
+   ],
+   "name": "its bus 150 m from you",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 350
+    }
+   ],
+   "name": "its bus 350 m from you",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "IC-1",
+    "line": "IC",
+    "isTrain": true,
+    "headsign": "Zwolle"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "IC-1",
+     "line": "IC",
+     "isTrain": true,
+     "headsign": "",
+     "metres": 350
+    }
+   ],
+   "name": "its train 350 m from you",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "moving": true,
+   "vehicles": [
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 20
+    },
+    {
+     "tripId": "305-1",
+     "line": "305",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 60
+    }
+   ],
+   "name": "moving, its bus with you",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "moving": true,
+   "stopMetres": 200,
+   "vehicles": [
+    {
+     "tripId": "305-1",
+     "line": "305",
+     "isTrain": false,
+     "headsign": "Uden",
+     "metres": 80
+    },
+    {
+     "tripId": "156-1",
+     "line": "156",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    },
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 900
+    }
+   ],
+   "name": "moving, its bus not near, the 305 and 156 around",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "305-1",
+     "yours": false
+    },
+    {
+     "tripId": "156-1",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "moving": true,
+   "stopMetres": 19430,
+   "name": "2 Dec 20:27: on the train 19 km from its stop, nothing on the map",
+   "want": "none"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "moving": true,
+   "stopMetres": 300,
+   "name": "moving near its stop, nothing else around",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "seen": true,
+   "name": "seen at a bus's speed, where you are not known",
+   "want": "confirm"
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "seen": true,
+   "vehicles": [
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 500
+    }
+   ],
+   "name": "seen, only its bus, 500 m away",
+   "want": "confirm"
+  }
+ ],
+ "rows": [
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "a",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    },
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 100
+    },
+    {
+     "tripId": "b",
+     "line": "2",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 50
+    },
+    {
+     "tripId": "c",
+     "line": "9",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 400
+    }
+   ],
+   "name": "its bus among the nearest",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "b",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    },
+    {
+     "tripId": "a",
+     "yours": false
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "a",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    },
+    {
+     "tripId": "306-2049",
+     "line": "306",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 800
+    },
+    {
+     "tripId": "b",
+     "line": "2",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 50
+    },
+    {
+     "tripId": "c",
+     "line": "9",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 400
+    }
+   ],
+   "name": "its bus far: two nearest, then yours with its distance",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "b",
+     "yours": false
+    },
+    {
+     "tripId": "a",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true,
+     "metres": 800
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "a",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    },
+    {
+     "tripId": "b",
+     "line": "2",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 50
+    },
+    {
+     "tripId": "c",
+     "line": "9",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 400
+    }
+   ],
+   "name": "its bus not on the map: two nearest, then yours not known",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "b",
+     "yours": false
+    },
+    {
+     "tripId": "a",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "z",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 100
+    },
+    {
+     "tripId": "y",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 100
+    },
+    {
+     "tripId": "z",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 10
+    },
+    {
+     "tripId": "far",
+     "line": "8",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 650
+    },
+    {
+     "tripId": "nan",
+     "line": "9",
+     "isTrain": false,
+     "headsign": ""
+    }
+   ],
+   "name": "each once, none beyond 600 m, ties by id",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "y",
+     "yours": false
+    },
+    {
+     "tripId": "z",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "sameKind": true,
+   "vehicles": [
+    {
+     "tripId": "t1",
+     "line": "SPR",
+     "isTrain": true,
+     "headsign": "",
+     "metres": 30
+    },
+    {
+     "tripId": "a",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    }
+   ],
+   "name": "its own kind only (Android): trains left out",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "a",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [
+    {
+     "tripId": "t1",
+     "line": "SPR",
+     "isTrain": true,
+     "headsign": "",
+     "metres": 30
+    },
+    {
+     "tripId": "a",
+     "line": "5",
+     "isTrain": false,
+     "headsign": "",
+     "metres": 300
+    }
+   ],
+   "name": "both kinds (iOS)",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "t1",
+     "yours": false
+    },
+    {
+     "tripId": "a",
+     "yours": false
+    },
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  },
+  {
+   "docked": true,
+   "own": {
+    "tripId": "306-2049",
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Veghel"
+   },
+   "departure": 10000,
+   "now": 8440,
+   "vehicles": [],
+   "name": "nothing around: yours alone",
+   "want": "pick",
+   "rows": [
+    {
+     "tripId": "306-2049",
+     "yours": true
+    }
+   ]
+  }
+ ],
+ "words": {
+  "question": [
+   {
+    "line": "306",
+    "isTrain": false,
+    "want": "On the 306 now?"
+   },
+   {
+    "line": "IC",
+    "isTrain": true,
+    "want": "On the Intercity now?"
+   },
+   {
+    "line": "SPR",
+    "isTrain": true,
+    "want": "On the Sprinter now?"
+   },
+   {
+    "line": "",
+    "isTrain": false,
+    "want": "On the bus now?"
+   }
+  ],
+  "another": [
+   {
+    "isTrain": false,
+    "want": "I’m on another bus"
+   },
+   {
+    "isTrain": true,
+    "want": "I’m on another train"
+   }
+  ],
+  "yes": "Yes, I’m on it",
+  "pickTitle": "Which one are you on?",
+  "onThisOne": "I’m on this one",
+  "back": "Back",
+  "rowTitle": [
+   {
+    "line": "306",
+    "isTrain": false,
+    "headsign": "Uden",
+    "want": "306 to Uden"
+   },
+   {
+    "line": "306",
+    "isTrain": false,
+    "headsign": " ",
+    "want": "Bus 306"
+   },
+   {
+    "line": "IC",
+    "isTrain": true,
+    "headsign": "Zwolle",
+    "want": "Intercity to Zwolle"
+   },
+   {
+    "line": "",
+    "isTrain": true,
+    "headsign": "",
+    "want": "Train"
+   }
+  ],
+  "rowDetail": [
+   {
+    "metres": 12,
+    "yours": false,
+    "want": "Here"
+   },
+   {
+    "metres": 124,
+    "yours": false,
+    "want": "120 m away"
+   },
+   {
+    "metres": 125,
+    "yours": true,
+    "want": "130 m away · your trip"
+   },
+   {
+    "metres": 1240,
+    "yours": false,
+    "want": "1.2 km away"
+   },
+   {
+    "yours": true,
+    "want": "Your trip"
+   },
+   {
+    "yours": false,
+    "want": ""
+   }
+  ],
+  "cardDetail": [
+   {
+    "metres": 124,
+    "nextStop": "Uden",
+    "want": "120 m away · next stop Uden"
+   },
+   {
+    "nextStop": "Uden",
+    "want": "Next stop Uden"
+   },
+   {
+    "metres": 12,
+    "nextStop": "",
+    "want": "Here"
+   }
+  ]
+ },
+ "card": [
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": false,
+   "metres": 100,
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": true,
+   "name": "a ride runs",
+   "want": "none"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 1600,
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": true,
+   "name": "far across town",
+   "want": "none"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": true,
+   "name": "where it is not known",
+   "want": "none"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 100,
+   "dockedTrip": "x",
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": true,
+   "name": "the docked trip's bus",
+   "want": "docked"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 100,
+   "dockedTrain": false,
+   "next": [
+    "a",
+    "x"
+   ],
+   "canPlanOnBoard": true,
+   "name": "the first ride of a next trip",
+   "want": "next:1"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 100,
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": true,
+   "name": "another bus, iOS plans on from it",
+   "want": "onBoard"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 100,
+   "dockedTrip": "d",
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": false,
+   "name": "another bus, Android with a bus trip docked",
+   "want": "dockedPick"
+  },
+  {
+   "tripId": "x",
+   "isTrain": true,
+   "idle": true,
+   "metres": 100,
+   "dockedTrip": "d",
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": false,
+   "name": "a train, Android with a bus trip docked",
+   "want": "none"
+  },
+  {
+   "tripId": "x",
+   "isTrain": false,
+   "idle": true,
+   "metres": 100,
+   "dockedTrain": false,
+   "next": [],
+   "canPlanOnBoard": false,
+   "name": "another bus, Android, nothing docked",
+   "want": "none"
+  }
+ ]
+}

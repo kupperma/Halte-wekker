@@ -1,0 +1,147 @@
+package nl.haltewekker.travel
+
+/**
+ * (0.19.3, iOS 0.52.3 `BoardAsk`) "I'm on this bus", made one tap (field, 2 December, 's-Hertogenbosch CS, the 306 to
+ * Veghel docked): the dock asks "On the 306 now?" with one "Yes, I'm on it" once its bus is near you, or once you move
+ * and nothing else around you could be it; when it can't tell (you move and other buses or trains are around you), a
+ * short list of the nearest ones, each one tap. The same list opens from "I'm on another bus". Plain values, tested
+ * against docs/board-ask-vectors.json (iOS checks the same). Times in seconds, distances in metres. Only what the dock
+ * and the map's card show; the looks that find you on board (BoardStart, MovingWith, VehicleMatch, PickRules) are theirs.
+ */
+object BoardAsk {
+    const val OWN_NEAR_BUS = 200.0
+    const val OWN_NEAR_TRAIN = 400.0
+    const val AROUND = 600.0
+    const val STOP_NEAR = 1500.0
+    const val DUE_BEFORE = 3 * 60.0
+    const val DUE_AFTER = 5 * 60.0
+    const val MAX_ROWS = 3
+    const val CARD_NEAR = 1500.0
+
+    data class Vehicle(val tripId: String, val line: String, val isTrain: Boolean, val headsign: String = "", val metres: Double? = null)
+
+    data class Row(val vehicle: Vehicle, val yours: Boolean) { val id: String get() = vehicle.tripId }
+
+    data class Input(
+        val riding: Boolean = false,
+        val docked: Boolean = false,
+        val standing: Boolean = false,
+        val own: Vehicle,
+        val departure: Double,
+        val now: Double,
+        val stopMetres: Double? = null,
+        val atStop: Boolean = false,
+        val seen: Boolean = false,
+        val moving: Boolean = false,
+        val vehicles: List<Vehicle> = emptyList(),
+        val sameKind: Boolean = false,
+    )
+
+    enum class Prompt(val key: String) { NONE("none"), CONFIRM("confirm"), PICK("pick") }
+
+    fun ownNear(i: Input): Boolean {
+        val m = i.vehicles.firstOrNull { it.tripId == i.own.tripId }?.metres ?: return false
+        if (!m.isFinite() || m < 0) return false
+        return m <= if (i.own.isTrain) OWN_NEAR_TRAIN else OWN_NEAR_BUS
+    }
+
+    /** What the dock shows: nothing new (its "I'm on it"), the question, or the list. */
+    fun prompt(i: Input): Prompt {
+        if (i.riding || !i.docked || i.standing || i.own.tripId.isEmpty()) return Prompt.NONE
+        val near = ownNear(i)
+        if (i.seen || i.moving) {
+            if (near) return Prompt.CONFIRM
+            if (rows(i).any { !it.yours }) return Prompt.PICK
+            val far = i.stopMetres?.let { it.isFinite() && it > STOP_NEAR } ?: false
+            return if (far) Prompt.NONE else Prompt.CONFIRM
+        }
+        if (near) return Prompt.CONFIRM
+        val due = i.now >= i.departure - DUE_BEFORE && i.now <= i.departure + DUE_AFTER
+        return if (i.atStop && due) Prompt.CONFIRM else Prompt.NONE
+    }
+
+    /** The nearest within `AROUND` (nearest first, each once), at most `MAX_ROWS`, your trip's own always among them. */
+    fun rows(i: Input): List<Row> {
+        val seen = HashSet<String>()
+        val near = ArrayList<Vehicle>()
+        for (v in i.vehicles) {
+            if (v.tripId.isEmpty() || !seen.add(v.tripId)) continue
+            val m = v.metres ?: continue
+            if (!m.isFinite() || m < 0 || m > AROUND) continue
+            if (i.sameKind && v.isTrain != i.own.isTrain && v.tripId != i.own.tripId) continue
+            near.add(v)
+        }
+        near.sortWith(Comparator { a, b ->
+            val ma = a.metres ?: Double.POSITIVE_INFINITY; val mb = b.metres ?: Double.POSITIVE_INFINITY
+            if (ma != mb) ma.compareTo(mb) else a.tripId.compareTo(b.tripId)
+        })
+        val own = i.own.tripId
+        if (own.isEmpty()) return near.take(MAX_ROWS).map { Row(it, false) }
+        val top = near.take(MAX_ROWS)
+        if (top.any { it.tripId == own }) return top.map { Row(it, it.tripId == own) }
+        val mine = i.vehicles.firstOrNull { it.tripId == own }?.let { i.own.copy(metres = it.metres) } ?: i.own
+        return near.filter { it.tripId != own }.take(MAX_ROWS - 1).map { Row(it, false) } + Row(mine, true)
+    }
+
+    fun name(line: String, isTrain: Boolean): String =
+        if (isTrain) when (line) { "IC" -> "Intercity"; "SPR" -> "Sprinter"; "" -> "train"; else -> line }
+        else line.ifEmpty { "bus" }
+
+    fun question(line: String, isTrain: Boolean) = "On the ${name(line, isTrain)} now?"
+
+    const val YES = "Yes, I’m on it"
+    const val PICK_TITLE = "Which one are you on?"
+    const val ON_THIS_ONE = "I’m on this one"
+    const val BACK = "Back"
+
+    fun another(isTrain: Boolean) = "I’m on another ${if (isTrain) "train" else "bus"}"
+
+    fun rowTitle(line: String, isTrain: Boolean, headsign: String): String {
+        val h = headsign.trim()
+        val n = name(line, isTrain)
+        if (h.isEmpty()) return if (isTrain) n.replaceFirstChar { it.uppercase() } else "Bus $n"
+        return "$n to $h"
+    }
+
+    fun rowDetail(metres: Double?, yours: Boolean): String {
+        val far = metres?.takeIf { it.isFinite() && it >= 0 }?.let { m ->
+            when {
+                m < 30 -> "Here"
+                m < 1000 -> "${Math.round(m / 10) * 10} m away"
+                else -> String.format(java.util.Locale.US, "%.1f km away", m / 1000)
+            }
+        }
+        return when {
+            far != null && yours -> "$far · your trip"
+            far != null -> far
+            yours -> "Your trip"
+            else -> ""
+        }
+    }
+
+    sealed class CardStart {
+        object Docked : CardStart()
+        data class Next(val index: Int) : CardStart()
+        object OnBoard : CardStart()
+        object DockedPick : CardStart()
+        object None : CardStart()
+    }
+
+    fun cardStart(tripId: String, isTrain: Boolean, idle: Boolean, metres: Double?, dockedTrip: String?, dockedTrain: Boolean,
+                  next: List<String>, canPlanOnBoard: Boolean): CardStart {
+        if (!idle || tripId.isEmpty() || metres == null || !metres.isFinite() || metres < 0 || metres > CARD_NEAR) return CardStart.None
+        if (dockedTrip != null && dockedTrip == tripId) return CardStart.Docked
+        val k = next.indexOf(tripId)
+        if (k >= 0) return CardStart.Next(k)
+        if (canPlanOnBoard) return CardStart.OnBoard
+        if (dockedTrip != null && dockedTrain == isTrain) return CardStart.DockedPick
+        return CardStart.None
+    }
+
+    fun cardDetail(metres: Double?, nextStop: String): String {
+        val d = rowDetail(metres, false)
+        val n = nextStop.trim()
+        if (n.isEmpty()) return d
+        return if (d.isEmpty()) "Next stop $n" else "$d · next stop $n"
+    }
+}

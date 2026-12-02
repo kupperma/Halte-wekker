@@ -25,6 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +60,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { now = Iso.now(); delay(5_000) } }
     val leg = s.leg
+    // (0.19.3, iOS 0.52.3) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
+    val vehicleStops = rememberVehicleStops(s.vehicleTripId)
+    val legStops = remember(vehicleStops, s.index, leg?.toStop) { legStops(s, vehicleStops) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) RidePickSheet(s) { picking = false }
 
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -130,7 +138,10 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             Text(if (d != null) "${Fmt.metres(d)} to go" else "Waiting for GPS…", style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, color = DS.t.text)
             val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
-            LinearProgressIndicator(progress = { ((now - leg.departure) / total).coerceIn(0.0, 1.0).toFloat() }, Modifier.fillMaxWidth())
+            val start = legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
+            val end = s.legArrival ?: legStops.lastOrNull()?.arrival ?: leg.arrival
+            val p = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
+            StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null)
             Text(when (s.phase) {
                 Phase.SLEEPING -> "Rings ${Fmt.metres(s.wakeMetres)} before your stop. Sleep well."
                 Phase.AWAKE -> "It tells you when you're there."
@@ -157,11 +168,18 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             if (s.choosing.size > 1) Text("Checking: ${s.choosing.joinToString(" or ")}…", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             if (s.vehicleSource == VehicleSource.NONE) QuietButton("I'm on it") { RideService.send(context, RideService.ACTION_ON_IT) }
+            // (0.19.3, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
+            val asking = s.vehicleTripId == null || s.choosing.size > 1
+            Text(if (asking) "Which one are you on?" else "Not this one?",
+                Modifier.heightIn(min = DS.hit).clickable(role = androidx.compose.ui.semantics.Role.Button) { picking = true }.padding(vertical = 12.dp),
+                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
             // (A7) student OV, rain on the walk and OV-fiets where the last train gets in, for what's left of the trip
             TripNotes(nl.haltewekker.data.DoorTrip(s.trip.rides.drop(s.index), leg.departure, s.trip.end), emptyList(), now)
             // (0.19.1, iOS 0.52.1) NS: a train still to come ends early, is shorter, … (the current one too, before you're on)
             nl.haltewekker.ui.TrainNoticeLines(s.trip.rides.drop(if (s.vehicleTripId != null) s.index + 1 else s.index))
         }
+        // (0.19.3, iOS 0.52.3) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
+        if (leg != null && s.phase != Phase.FINISHED && (legStops.size >= 2 || s.exitNote != null)) StopsAheadCard(s, legStops, now)
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Card {
             Header("Your change")
