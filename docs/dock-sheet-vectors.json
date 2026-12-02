@@ -1,5 +1,5 @@
 {
- "about": "(iOS 0.52.3, Android 0.19.3) The trip dock opened in place over the same home map: dock / medium (the stop card) / large (the whole trip). Each case starts at `start`, applies `do` in order (`open`: the dock tapped or swiped up; `tap`: the grabber; `drag`/`predicted`: the grabber let go, down positive; `reset`: the trip left the dock) and wants `want`. `map`: what the home map draws of the trip at each height and whether it frames them. `fraction`: the part of the screen it takes (null: the dock's own height). `noPosition`: the stop's pin says so while the vehicle isn't drawn.",
+ "about": "(iOS 0.52.3, Android 0.19.5) The trip dock opened in place over the same home map: dock / medium (the stop card) / large (the whole trip). Each case starts at `start`, applies `do` in order (`open`: the dock tapped or swiped up; `tap`: the grabber; `drag`/`predicted`: the grabber let go, down positive; `reset`: the trip left the dock) and wants `want`. `map`: what the home map draws of the trip at each height and whether it frames them. `fraction`: the part of the screen it takes (null: the dock's own height). `noPosition`: the stop's pin says so while the vehicle isn't drawn.",
  "fraction": {
   "dock": null,
   "medium": 0.382,

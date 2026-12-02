@@ -78,6 +78,8 @@ enum PlanPick {
 /// cards at the bottom leave free, with a little room. 0.43.4 framed them on the whole screen with half as much again
 /// around them, so with the panels over most of it you saw the country around a trip.
 enum PlanMapFit {
+    /// (0.52.3) The least share of the map's height the way is fitted into.
+    static let minWindow: Double = 0.25
     /// `size`: the map's width and height (points); `top`, `bottom`: what covers it there; `side`: room left and right.
     static func fit(_ points: [GeoPoint], width: Double, height: Double, top: Double, bottom: Double, side: Double = 24,
                     pad: Double = 1.25, minMetres: Double = 900) -> MapFrame.Region? {
@@ -94,9 +96,13 @@ enum PlanMapFit {
         let minDeg: Double = minMetres / 111_320
         let spanLat: Double = max(minDeg, (maxLat - minLat) * pad)
         let spanLon: Double = max(minDeg / k, (maxLon - minLon) * pad)
-        // the free window, as shares of the map (never less than a sixth: a tall panel can't push it off the map)
-        let t: Double = max(0, top), b: Double = max(0, bottom)
-        let freeH: Double = max(1.0 / 6.0, (height - t - b) / height)
+        // the free window, as shares of the map. (0.52.3) Never less than a quarter, from the top panel down: under two
+        // cards, Your pick and Take the window was 66 of 852 points, and a trip across Brabant fitted into that sliver
+        // showed the whole of the Netherlands and Belgium (a sixth was the floor). The points may then sit a little
+        // under the bottom panel's top edge.
+        let t: Double = max(0, top)
+        let b: Double = min(max(0, bottom), max(0, height - t - height * minWindow))
+        let freeH: Double = max(minWindow, (height - t - b) / height)
         let freeW: Double = max(0.5, (width - 2 * max(0, side)) / width)
         let aspect: Double = height / width
         let byHeight: Double = spanLat / freeH

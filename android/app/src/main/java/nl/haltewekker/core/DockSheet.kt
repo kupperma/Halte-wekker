@@ -3,7 +3,7 @@ package nl.haltewekker.core
 import kotlin.math.abs
 
 /*
- * (0.19.3, iOS 0.52.3 `DockSheet.swift`) The trip dock opened in place over the same home (no map of its own): the
+ * (0.19.5, iOS 0.52.3 `DockSheet.swift`) The trip dock opened in place over the same home (no map of its own): the
  * dock, medium (the stop and its wait), large (the whole trip); what the home map draws of the trip at each height.
  * Plain values, tested in `DockSheetTest` against docs/dock-sheet-vectors.json. On Android the sheet's own drag moves
  * it (half up first, then all the way); these are the same rules, kept in step.

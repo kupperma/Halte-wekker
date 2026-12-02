@@ -205,7 +205,7 @@ final class LiveStore: ObservableObject {
             guard let next = stops.first(where: { ($0.arrival ?? .distantPast).addingTimeInterval(late) > now.addingTimeInterval(20) }) else { return nil }
             let at = (next.arrival ?? now).addingTimeInterval(late)
             let its = await planOn(next: next, at: at, to: dest)
-            return assemble(from: f, tripId: tripId, line: line ?? "?", isTrain: isTrain ?? false, toName: stops.last?.name ?? "",
+            return assemble(from: f, tripId: tripId, line: LineLabel.clean(line) ?? ((isTrain ?? false) ? "Train" : "Bus"), isTrain: isTrain ?? false, toName: stops.last?.name ?? "",
                             stops: stops, next: next, at: at, its: its)
         }
         let still = f.speed < 3 && !wasMoving       // standing or walking now (or no speed): then it has to be right with you

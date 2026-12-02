@@ -1,0 +1,69 @@
+{
+  "about": "What to wear's Now (iOS WearNow, Android WearNow): the current trip (a ride, then the dock, then a planned trip leaving within 2 h), the options in the order Now | Out | Back (one that is the Now trip drops out), the picker only with two or more, the header, and the part of a trip still ahead. Times are minutes after midnight.",
+  "current": [
+    { "name": "a ride comes first", "now": 1225, "trips": [
+      { "id": "p", "source": "planned", "leave": 1240, "end": 1300, "toHome": true },
+      { "id": "d", "source": "dock", "leave": 1249, "end": 1300, "toHome": true },
+      { "id": "r", "source": "ride", "leave": 1200, "end": 1290, "toHome": true } ], "want": "r" },
+    { "name": "the docked 306 at 20:49", "now": 1225, "trips": [
+      { "id": "d", "source": "dock", "leave": 1249, "end": 1290, "toHome": true } ], "want": "d" },
+    { "name": "the dock before a planned trip", "now": 1225, "trips": [
+      { "id": "p", "source": "planned", "leave": 1230, "end": 1300, "toHome": true },
+      { "id": "d", "source": "dock", "leave": 1249, "end": 1300, "toHome": true } ], "want": "d" },
+    { "name": "a docked trip three hours away still counts", "now": 600, "trips": [
+      { "id": "d", "source": "dock", "leave": 780, "end": 840, "toHome": false } ], "want": "d" },
+    { "name": "a planned trip in 2 h", "now": 1000, "trips": [
+      { "id": "p", "source": "planned", "leave": 1120, "end": 1200, "toHome": true } ], "want": "p" },
+    { "name": "a planned trip in 2 h 01 is later, not now", "now": 1000, "trips": [
+      { "id": "p", "source": "planned", "leave": 1121, "end": 1200, "toHome": true } ], "want": null },
+    { "name": "a planned trip that left 5 min ago", "now": 1000, "trips": [
+      { "id": "p", "source": "planned", "leave": 995, "end": 1060, "toHome": true } ], "want": "p" },
+    { "name": "a planned trip that left 6 min ago is gone", "now": 1000, "trips": [
+      { "id": "p", "source": "planned", "leave": 994, "end": 1060, "toHome": true } ], "want": null },
+    { "name": "the sooner of two planned trips", "now": 420, "trips": [
+      { "id": "late", "source": "planned", "leave": 500, "end": 560, "toHome": false },
+      { "id": "soon", "source": "planned", "leave": 431, "end": 520, "toHome": false } ], "want": "soon" },
+    { "name": "a ride that has ended", "now": 1225, "trips": [
+      { "id": "r", "source": "ride", "leave": 1100, "end": 1200, "toHome": true } ], "want": null },
+    { "name": "a docked trip that has ended", "now": 1225, "trips": [
+      { "id": "d", "source": "dock", "leave": 1100, "end": 1200, "toHome": true } ], "want": null },
+    { "name": "nothing", "now": 1225, "trips": [], "want": null }
+  ],
+  "options": [
+    { "name": "at 20:25 on the way home: Now and tomorrow's Out", "now": { "id": "d", "toHome": true, "leave": 1249 },
+      "out": { "id": "o", "toHome": false, "leave": 411 }, "back": null, "want": ["Now", "Out"] },
+    { "name": "Now is today's way back: Back drops out", "now": { "id": "b", "toHome": true, "leave": 1049 },
+      "out": { "id": "o", "toHome": false, "leave": 431 }, "back": { "id": "b", "toHome": true, "leave": 1049 }, "want": ["Now", "Out"] },
+    { "name": "the same ride home, planned again (another id, a minute apart)", "now": { "id": "x", "toHome": true, "leave": 1049 },
+      "out": null, "back": { "id": "b", "toHome": true, "leave": 1050 }, "want": ["Now"] },
+    { "name": "Now to school, Back later", "now": { "id": "o", "toHome": false, "leave": 431 },
+      "out": { "id": "o", "toHome": false, "leave": 431 }, "back": { "id": "b", "toHome": true, "leave": 1049 }, "want": ["Now", "Back"] },
+    { "name": "a ride home and a planned Back an hour later stay apart", "now": { "id": "r", "toHome": true, "leave": 990 },
+      "out": null, "back": { "id": "b", "toHome": true, "leave": 1049 }, "want": ["Now", "Back"] },
+    { "name": "Out only", "now": null, "out": { "id": "o", "toHome": false, "leave": 411 }, "back": null, "want": ["Out"] },
+    { "name": "Out and Back", "now": null, "out": { "id": "o", "toHome": false, "leave": 431 },
+      "back": { "id": "b", "toHome": true, "leave": 1049 }, "want": ["Out", "Back"] },
+    { "name": "no rides at all", "now": null, "out": null, "back": null, "want": [] }
+  ],
+  "picker": [
+    { "count": 0, "want": false },
+    { "count": 1, "want": false },
+    { "count": 2, "want": true },
+    { "count": 3, "want": true }
+  ],
+  "lead": [
+    { "toHome": true, "dest": "Home", "leave": 1249, "arrive": 1290, "now": 1225, "want": "Now · on your way home · leave 20:49" },
+    { "toHome": false, "dest": "BUas", "leave": 431, "arrive": 520, "now": 420, "want": "Now · on your way to BUas · leave 07:11" },
+    { "toHome": true, "dest": "Home", "leave": 1225, "arrive": 1290, "now": 1225, "want": "Now · on your way home · leave 20:25" },
+    { "toHome": true, "dest": "Home", "leave": 1200, "arrive": 1300, "now": 1225, "want": "Now · on your way home · arrive 21:40" },
+    { "toHome": false, "dest": "", "leave": 431, "arrive": 520, "now": 420, "want": "Now · on your way · leave 07:11" }
+  ],
+  "trim": [
+    { "name": "not left yet", "legs": [[1249, 1280]], "start": 1240, "now": 1225, "want": { "from": 0, "start": 1240, "walk": true } },
+    { "name": "walking to the stop", "legs": [[1249, 1280]], "start": 1240, "now": 1245, "want": { "from": 0, "start": 1240, "walk": true } },
+    { "name": "on the bus", "legs": [[1249, 1280]], "start": 1240, "now": 1255, "want": { "from": 0, "start": 1249, "walk": false } },
+    { "name": "waiting at the change", "legs": [[1100, 1180], [1189, 1220]], "start": 1090, "now": 1185, "want": { "from": 0, "start": 1100, "walk": false } },
+    { "name": "on the second ride", "legs": [[1100, 1180], [1189, 1220]], "start": 1090, "now": 1200, "want": { "from": 1, "start": 1189, "walk": false } },
+    { "name": "walking home after the last ride", "legs": [[1100, 1180], [1189, 1220]], "start": 1090, "now": 1225, "want": { "from": 2, "start": 1225, "walk": false } }
+  ]
+}

@@ -1,0 +1,472 @@
+{
+ "about": "What a ride's line chip says (iOS 0.52.3 / Android 0.19.3 LineLabel). Never '?': routeShortName, else a train category from displayName, routeLongName or tripShortName, else the category in an NS trip id (':IFF:IC:'), else the operator, else the mode word. Transitous sends '?' in every name field for a train NS added in its live feed (the field case: the IC 's-Hertogenbosch 20:24 to Venlo). Walks, transfers and same-stop legs are not rides. 'via' is the line under a way's chips that says where you change: rides as [label, kind, where it takes you], kind bus, train, tram, metro or ferry. Checked by ios/Tests/LineLabelTests.swift and android LineLabelTest.kt. 'chipText' is the DS chip's own last word (DSWords.chipText): an empty or '?' line shows its mode.",
+ "label": [
+  {
+   "name": "the field case: an NS train added live, every name '?'",
+   "mode": "OTHER",
+   "train": true,
+   "short": "?",
+   "display": "?",
+   "long": "?",
+   "tripShort": "?",
+   "agency": "",
+   "tripId": "20261202_19:24_nl-OpenOV_2026-12-02:IFF:IC:303571",
+   "want": "IC"
+  },
+  {
+   "name": "a bus line",
+   "mode": "BUS",
+   "train": false,
+   "short": "305",
+   "display": "305",
+   "long": "Oss via Uden - Eindhoven",
+   "tripShort": "",
+   "agency": "Bravo (Arriva)",
+   "tripId": "t",
+   "want": "305"
+  },
+  {
+   "name": "a train's short name is its category",
+   "mode": "REGIONAL_RAIL",
+   "train": true,
+   "short": "Intercity",
+   "display": "Intercity",
+   "long": "",
+   "tripShort": "3571",
+   "agency": "NS",
+   "tripId": "t",
+   "want": "IC"
+  },
+  {
+   "name": "a sprinter",
+   "mode": "RAIL",
+   "train": true,
+   "short": "Sprinter",
+   "display": null,
+   "long": null,
+   "tripShort": "7960",
+   "agency": "NS",
+   "tripId": "t",
+   "want": "SPR"
+  },
+  {
+   "name": "no short name: the category in the display name",
+   "mode": "HIGHSPEED_RAIL",
+   "train": true,
+   "short": "",
+   "display": "ICE 123",
+   "long": null,
+   "tripShort": "123",
+   "agency": "DB Fernverkehr AG",
+   "tripId": "t",
+   "want": "ICE"
+  },
+  {
+   "name": "no short name: Intercity direct from the long name",
+   "mode": "HIGHSPEED_RAIL",
+   "train": true,
+   "short": null,
+   "display": null,
+   "long": "Intercity direct Amsterdam - Breda",
+   "tripShort": "1100",
+   "agency": "NS",
+   "tripId": "t",
+   "want": "ICD"
+  },
+  {
+   "name": "IC direct written short",
+   "mode": "LONG_DISTANCE",
+   "train": true,
+   "short": null,
+   "display": "IC direct",
+   "long": null,
+   "tripShort": null,
+   "agency": "NS",
+   "tripId": "t",
+   "want": "ICD"
+  },
+  {
+   "name": "a stoptrein",
+   "mode": "REGIONAL_RAIL",
+   "train": true,
+   "short": "?",
+   "display": "Stoptrein",
+   "long": null,
+   "tripShort": "?",
+   "agency": "Arriva",
+   "tripId": "t",
+   "want": "ST"
+  },
+  {
+   "name": "ST as the trip's short name",
+   "mode": "REGIONAL_RAIL",
+   "train": true,
+   "short": null,
+   "display": null,
+   "long": null,
+   "tripShort": "ST",
+   "agency": "Arriva",
+   "tripId": "t",
+   "want": "ST"
+  },
+  {
+   "name": "a rail-replacement bus",
+   "mode": "BUS",
+   "train": false,
+   "short": "",
+   "display": "Treinvervangende bus",
+   "long": null,
+   "tripShort": null,
+   "agency": "NS",
+   "tripId": "t",
+   "want": "NS bus"
+  },
+  {
+   "name": "NS bus by name",
+   "mode": "BUS",
+   "train": false,
+   "short": null,
+   "display": null,
+   "long": "NS Bus Den Bosch - Eindhoven",
+   "tripShort": null,
+   "agency": "NS",
+   "tripId": "t",
+   "want": "NS bus"
+  },
+  {
+   "name": "no category: the operator",
+   "mode": "REGIONAL_RAIL",
+   "train": true,
+   "short": "?",
+   "display": "?",
+   "long": "",
+   "tripShort": "?",
+   "agency": "Arriva",
+   "tripId": "t",
+   "want": "Arriva"
+  },
+  {
+   "name": "NS by its full name",
+   "mode": "RAIL",
+   "train": true,
+   "short": null,
+   "display": null,
+   "long": null,
+   "tripShort": null,
+   "agency": "Nederlandse Spoorwegen",
+   "tripId": "t",
+   "want": "NS"
+  },
+  {
+   "name": "nothing at all on a train: Train",
+   "mode": "OTHER",
+   "train": true,
+   "short": "?",
+   "display": "?",
+   "long": "?",
+   "tripShort": "?",
+   "agency": "",
+   "tripId": "nl-OpenOV_?",
+   "want": "Train"
+  },
+  {
+   "name": "nothing at all on a bus: Bus",
+   "mode": "BUS",
+   "train": false,
+   "short": "",
+   "display": "",
+   "long": null,
+   "tripShort": null,
+   "agency": null,
+   "tripId": "",
+   "want": "Bus"
+  },
+  {
+   "name": "nothing at all on a tram: Tram",
+   "mode": "TRAM",
+   "train": false,
+   "short": "?",
+   "display": null,
+   "long": null,
+   "tripShort": null,
+   "agency": "  ",
+   "tripId": "",
+   "want": "Tram"
+  },
+  {
+   "name": "a bus with only a display name",
+   "mode": "BUS",
+   "train": false,
+   "short": null,
+   "display": "204",
+   "long": null,
+   "tripShort": null,
+   "agency": "Arriva",
+   "tripId": "",
+   "want": "204"
+  },
+  {
+   "name": "spaces round a short name",
+   "mode": "BUS",
+   "train": false,
+   "short": " 306 ",
+   "display": null,
+   "long": null,
+   "tripShort": null,
+   "agency": null,
+   "tripId": "",
+   "want": "306"
+  }
+ ],
+ "trainLabel": [
+  {
+   "in": "Intercity",
+   "want": "IC"
+  },
+  {
+   "in": "Intercity direct",
+   "want": "ICD"
+  },
+  {
+   "in": "Sprinter",
+   "want": "SPR"
+  },
+  {
+   "in": "IC",
+   "want": "IC"
+  },
+  {
+   "in": "Train",
+   "want": "Train"
+  },
+  {
+   "in": "NS bus",
+   "want": "NS bus"
+  },
+  {
+   "in": "Arriva",
+   "want": "Arriva"
+  },
+  {
+   "in": "Eurostar",
+   "want": "Euro"
+  },
+  {
+   "in": "?",
+   "want": "Train"
+  },
+  {
+   "in": "",
+   "want": "Train"
+  }
+ ],
+ "isRide": [
+  {
+   "name": "a bus",
+   "mode": "BUS",
+   "start": 1000,
+   "end": 1600,
+   "fromId": "a",
+   "toId": "b",
+   "want": true
+  },
+  {
+   "name": "a walk",
+   "mode": "WALK",
+   "start": 1000,
+   "end": 1120,
+   "fromId": "a",
+   "toId": "b",
+   "want": false
+  },
+  {
+   "name": "a bike",
+   "mode": "BIKE",
+   "start": 1000,
+   "end": 1600,
+   "fromId": "a",
+   "toId": "b",
+   "want": false
+  },
+  {
+   "name": "a transfer",
+   "mode": "TRANSFER",
+   "start": 1000,
+   "end": 1060,
+   "fromId": "a",
+   "toId": "b",
+   "want": false
+  },
+  {
+   "name": "the same stop",
+   "mode": "BUS",
+   "start": 1000,
+   "end": 1000,
+   "fromId": "a",
+   "toId": "a",
+   "want": false
+  },
+  {
+   "name": "ends before it starts",
+   "mode": "RAIL",
+   "start": 1000,
+   "end": 940,
+   "fromId": "a",
+   "toId": "b",
+   "want": false
+  },
+  {
+   "name": "a 0-minute hop between two stops is still a ride",
+   "mode": "BUS",
+   "start": 1000,
+   "end": 1000,
+   "fromId": "a",
+   "toId": "b",
+   "want": true
+  },
+  {
+   "name": "the field case's train",
+   "mode": "OTHER",
+   "start": 1000,
+   "end": 2260,
+   "fromId": "nl-OpenOV_4001942",
+   "toId": "nl-OpenOV_4001912",
+   "want": true
+  }
+ ],
+ "via": [
+  {
+   "name": "the field case",
+   "rides": [
+    [
+     "IC",
+     "train",
+     "Eindhoven"
+    ],
+    [
+     "305",
+     "bus",
+     "Veghel"
+    ]
+   ],
+   "want": "IC to Eindhoven, then bus 305"
+  },
+  {
+   "name": "direct: nothing",
+   "rides": [
+    [
+     "306",
+     "bus",
+     "Veghel"
+    ]
+   ],
+   "want": null
+  },
+  {
+   "name": "three rides",
+   "rides": [
+    [
+     "306",
+     "bus",
+     "Den Bosch"
+    ],
+    [
+     "IC",
+     "train",
+     "Breda"
+    ],
+    [
+     "1",
+     "tram",
+     "Nassausingel"
+    ]
+   ],
+   "want": "Bus 306 to Den Bosch, IC to Breda, then tram 1"
+  },
+  {
+   "name": "a train with no category",
+   "rides": [
+    [
+     "Train",
+     "train",
+     "Eindhoven"
+    ],
+    [
+     "Bus",
+     "bus",
+     "Veghel"
+    ]
+   ],
+   "want": "Train to Eindhoven, then bus"
+  },
+  {
+   "name": "a tram, then a sprinter",
+   "rides": [
+    [
+     "Tram",
+     "tram",
+     "Centraal"
+    ],
+    [
+     "SPR",
+     "train",
+     "Utrecht"
+    ]
+   ],
+   "want": "Tram to Centraal, then SPR"
+  },
+  {
+   "name": "no stop name",
+   "rides": [
+    [
+     "IC",
+     "train",
+     ""
+    ],
+    [
+     "305",
+     "bus",
+     "Veghel"
+    ]
+   ],
+   "want": "IC, then bus 305"
+  }
+ ],
+ "chipText": [
+  {
+   "line": "305",
+   "mode": "bus",
+   "want": "305"
+  },
+  {
+   "line": "",
+   "mode": "intercity",
+   "want": "Train"
+  },
+  {
+   "line": "?",
+   "mode": "sprinter",
+   "want": "Train"
+  },
+  {
+   "line": " ? ",
+   "mode": "bus",
+   "want": "Bus"
+  },
+  {
+   "line": "",
+   "mode": "tram",
+   "want": "Tram"
+  },
+  {
+   "line": "",
+   "mode": "ferry",
+   "want": "Ferry"
+  },
+  {
+   "line": " IC ",
+   "mode": "intercity",
+   "want": "IC"
+  }
+ ]
+}

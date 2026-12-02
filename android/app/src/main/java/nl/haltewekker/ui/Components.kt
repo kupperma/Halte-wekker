@@ -156,9 +156,12 @@ fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
 
 /** One trip as a row: leave and arrival times, the lines, the changes. */
 @Composable
-fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, busy: Pair<Boolean, String?>? = null, onClick: () -> Unit) {
+fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, busy: Pair<Boolean, String?>? = null, tag: String? = null, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (selected) DS.t.accentSoft else DS.t.surface2)
         .clickable(onClick = onClick).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // (0.19.3, iOS 0.52.3) "Surest" on the safe pick, "Fastest · tight change" on the risky one
+        tag?.let { Text(it, color = if (it == nl.haltewekker.data.SafePick.SUREST) DS.t.accentText else DS.t.warning,
+            fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", fontWeight = FontWeight.Bold, color = DS.t.text,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -169,13 +172,15 @@ fun TripRow(t: DoorTrip, now: Double, selected: Boolean = false, busy: Pair<Bool
             Text(Fmt.minutes(t.totalMinutes) + if (t.rides.size > 1) " · ${t.rides.size - 1} change${if (t.rides.size > 2) "s" else ""}" else "",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically))
         }
+        // (0.19.3, iOS 0.52.3) where you change: "IC to Eindhoven Centraal, then bus 305"
+        nl.haltewekker.travel.WayWords.via(t)?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
         val f = t.first
         Text("from ${f.fromStop}${f.platform?.let { " · platform $it" } ?: ""}${if (f.delay > 0) " · +${f.delay} min" else ""}${if (f.cancelled) " · cancelled" else ""}",
             color = if (f.cancelled || f.delay > 2) DS.t.warning else DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         // (0.19.1, iOS 0.52.1) NS: a train of it ends early ("Ends at Tilburg … — you need another train to Breda"), is shorter, …
         TrainNoticeLines(t.rides, limit = 2)
         // (0.10.25, iOS 0.43.4) a bus-to-train change under 5 min: say so (it's kept only when nothing better is near)
-        nl.haltewekker.travel.HabitStore.tightWords(t)?.let {
+        nl.haltewekker.travel.WayWords.tightWords(t)?.let {
             Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
         }
         // (0.10.14, iOS 0.42.18) "Often full" (your own answers), and a less busy one still in time

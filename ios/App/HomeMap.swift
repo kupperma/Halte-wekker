@@ -1607,7 +1607,12 @@ struct NewHome: View {
     private func fitRoute() {
         let c = plan.route(plan.pickedId)
         guard c.count > 1 else { return }
-        let pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        var pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        // (0.52.3) you too, when you're near where it starts (from your location: the walk to the first stop)
+        if let me = near.position, let s = c.first,
+           me.distance(from: CLLocation(latitude: s.latitude, longitude: s.longitude)) < 5000 {
+            pts.append(GeoPoint(lat: me.coordinate.latitude, lon: me.coordinate.longitude))
+        }
         let w: Double = Double(mapSize.width > 1 ? mapSize.width : 390)
         let h: Double = Double(mapSize.height > 1 ? mapSize.height : 844)
         let top: Double = plan.chromeTop > 1 ? Double(plan.chromeTop) : h * 0.2

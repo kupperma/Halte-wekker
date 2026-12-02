@@ -1,88 +1,525 @@
 {
-  "about": "Plan's pick (iOS 0.43.5 PlanPick / PlanMapFit, Android 0.10.26 PlanPick): a tap picks a way (swiping the cards doesn't), Go starts the pick, a new answer keeps the same departure or falls back to the fastest with a note, Other times are later departures of the same lines, and the map fits the picked way into the window the panels leave free. Checked by ios/Tests/PlanPickTests.swift and android PlanPickTest.kt. Times in seconds since 1970.",
-  "ways": [
-    {"id": "a", "firstTrip": "t306-1", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"},
-    {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-    {"id": "c", "firstTrip": "t305-2", "lines": ["305", "IC", "1"], "depart": 1796110140, "time": "07:49"}
-  ],
-  "goId": [
-    {"name": "a tapped pick is what Go starts", "pick": "b", "fastest": "a", "want": "b"},
-    {"name": "no pick: the fastest", "pick": null, "fastest": "a", "want": "a"},
-    {"name": "a pick that isn't among the ways: the fastest", "pick": "x", "fastest": "a", "want": "a"},
-    {"name": "no fastest among them either: the first", "pick": null, "fastest": "zz", "want": "a"}
-  ],
-  "afterReplan": [
-    {"name": "same first trip under a new id: kept",
-     "previous": {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "ways": [
-       {"id": "a2", "firstTrip": "t306-1", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"},
-       {"id": "b2", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109300, "time": "07:35"}
+ "about": "Plan's pick (iOS 0.43.5 PlanPick / PlanMapFit, Android 0.10.26 PlanPick): a tap picks a way (swiping the cards doesn't), Go starts the pick, a new answer keeps the same departure or falls back to the fastest with a note, Other times are later departures of the same lines, and the map fits the picked way into the window the panels leave free. Checked by ios/Tests/PlanPickTests.swift and android PlanPickTest.kt. Times in seconds since 1970. (0.52.3 / 0.19.3) The window is never less than a quarter of the map: a smaller one is taken from the top panel down (the points may then sit under the bottom panel's top), so the test's bottom is min(bottom, height - top - height/4).",
+ "ways": [
+  {
+   "id": "a",
+   "firstTrip": "t306-1",
+   "lines": [
+    "306",
+    "IC",
+    "1"
+   ],
+   "depart": 1796108580,
+   "time": "07:23"
+  },
+  {
+   "id": "b",
+   "firstTrip": "t305-1",
+   "lines": [
+    "305",
+    "IC",
+    "1"
+   ],
+   "depart": 1796109240,
+   "time": "07:34"
+  },
+  {
+   "id": "c",
+   "firstTrip": "t305-2",
+   "lines": [
+    "305",
+    "IC",
+    "1"
+   ],
+   "depart": 1796110140,
+   "time": "07:49"
+  }
+ ],
+ "goId": [
+  {
+   "name": "a tapped pick is what Go starts",
+   "pick": "b",
+   "fastest": "a",
+   "want": "b"
+  },
+  {
+   "name": "no pick: the fastest",
+   "pick": null,
+   "fastest": "a",
+   "want": "a"
+  },
+  {
+   "name": "a pick that isn't among the ways: the fastest",
+   "pick": "x",
+   "fastest": "a",
+   "want": "a"
+  },
+  {
+   "name": "no fastest among them either: the first",
+   "pick": null,
+   "fastest": "zz",
+   "want": "a"
+  }
+ ],
+ "afterReplan": [
+  {
+   "name": "same first trip under a new id: kept",
+   "previous": {
+    "id": "b",
+    "firstTrip": "t305-1",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "ways": [
+    {
+     "id": "a2",
+     "firstTrip": "t306-1",
+     "lines": [
+      "306",
+      "IC",
+      "1"
      ],
-     "fastest": "a2", "want": {"id": "b2", "note": null}},
-    {"name": "no trip id, same lines within a minute: kept",
-     "previous": {"id": "b", "firstTrip": "", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "ways": [
-       {"id": "a2", "firstTrip": "", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"},
-       {"id": "b3", "firstTrip": "", "lines": ["305", "IC", "1"], "depart": 1796109270, "time": "07:34"}
+     "depart": 1796108580,
+     "time": "07:23"
+    },
+    {
+     "id": "b2",
+     "firstTrip": "t305-1",
+     "lines": [
+      "305",
+      "IC",
+      "1"
      ],
-     "fastest": "a2", "want": {"id": "b3", "note": null}},
-    {"name": "the picked departure is gone: the fastest, with a note",
-     "previous": {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "ways": [
-       {"id": "a2", "firstTrip": "t306-1", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"},
-       {"id": "c2", "firstTrip": "t305-2", "lines": ["305", "IC", "1"], "depart": 1796110140, "time": "07:49"}
+     "depart": 1796109300,
+     "time": "07:35"
+    }
+   ],
+   "fastest": "a2",
+   "want": {
+    "id": "b2",
+    "note": null
+   }
+  },
+  {
+   "name": "no trip id, same lines within a minute: kept",
+   "previous": {
+    "id": "b",
+    "firstTrip": "",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "ways": [
+    {
+     "id": "a2",
+     "firstTrip": "",
+     "lines": [
+      "306",
+      "IC",
+      "1"
      ],
-     "fastest": "a2", "want": {"id": "a2", "note": "Your 07:34 isn’t in the new answer: Go takes the fastest now."}},
-    {"name": "nothing in the new answer",
-     "previous": {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "ways": [], "fastest": null, "want": {"id": null, "note": "Your 07:34 isn’t in the new answer."}},
-    {"name": "no pick before: the fastest, no note",
-     "previous": null,
-     "ways": [
-       {"id": "a2", "firstTrip": "t306-1", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"}
+     "depart": 1796108580,
+     "time": "07:23"
+    },
+    {
+     "id": "b3",
+     "firstTrip": "",
+     "lines": [
+      "305",
+      "IC",
+      "1"
      ],
-     "fastest": "a2", "want": {"id": "a2", "note": null}}
-  ],
-  "otherTimes": [
-    {"name": "the next three of the 305 > IC > 1, one per minute",
-     "picked": {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "candidates": [
-       {"id": "a", "firstTrip": "t306-1", "lines": ["306", "IC", "1"], "depart": 1796108580, "time": "07:23"},
-       {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-       {"id": "f", "firstTrip": "t305-4", "lines": ["305", "IC", "1"], "depart": 1796111940, "time": "08:19"},
-       {"id": "c", "firstTrip": "t305-2", "lines": ["305", "IC", "1"], "depart": 1796110140, "time": "07:49"},
-       {"id": "d", "firstTrip": "t305-3", "lines": ["305", "IC", "1"], "depart": 1796111040, "time": "08:04"},
-       {"id": "e", "firstTrip": "t305-3b", "lines": ["305", "IC", "1"], "depart": 1796111070, "time": "08:04"},
-       {"id": "g", "firstTrip": "t305-5", "lines": ["305", "IC", "1"], "depart": 1796112840, "time": "08:34"},
-       {"id": "h", "firstTrip": "t305-6", "lines": ["305", "IC"], "depart": 1796110440, "time": "07:54"}
+     "depart": 1796109270,
+     "time": "07:34"
+    }
+   ],
+   "fastest": "a2",
+   "want": {
+    "id": "b3",
+    "note": null
+   }
+  },
+  {
+   "name": "the picked departure is gone: the fastest, with a note",
+   "previous": {
+    "id": "b",
+    "firstTrip": "t305-1",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "ways": [
+    {
+     "id": "a2",
+     "firstTrip": "t306-1",
+     "lines": [
+      "306",
+      "IC",
+      "1"
      ],
-     "shown": [], "max": 3, "want": ["c", "d", "f"]},
-    {"name": "one already on a card is left out",
-     "picked": {"id": "b", "firstTrip": "t305-1", "lines": ["305", "IC", "1"], "depart": 1796109240, "time": "07:34"},
-     "candidates": [
-       {"id": "c", "firstTrip": "t305-2", "lines": ["305", "IC", "1"], "depart": 1796110140, "time": "07:49"},
-       {"id": "d", "firstTrip": "t305-3", "lines": ["305", "IC", "1"], "depart": 1796111040, "time": "08:04"},
-       {"id": "f", "firstTrip": "t305-4", "lines": ["305", "IC", "1"], "depart": 1796111940, "time": "08:19"},
-       {"id": "g", "firstTrip": "t305-5", "lines": ["305", "IC", "1"], "depart": 1796112840, "time": "08:34"}
+     "depart": 1796108580,
+     "time": "07:23"
+    },
+    {
+     "id": "c2",
+     "firstTrip": "t305-2",
+     "lines": [
+      "305",
+      "IC",
+      "1"
      ],
-     "shown": [{"id": "c", "firstTrip": "t305-2", "lines": ["305", "IC", "1"], "depart": 1796110140, "time": "07:49"}],
-     "max": 3, "want": ["d", "f", "g"]}
-  ],
-  "goTitle": [
-    {"time": "07:34", "stop": "Nassausingel", "want": "Take the 07:34"},
-    {"time": null, "stop": "Nassausingel", "want": "Take this trip"}
-  ],
-  "goHint": [
-    {"stop": "Nassausingel", "want": "Docks it at the bottom. Once you’re on, it wakes you before Nassausingel."}
-  ],
-  "mapFit": [
-    {"name": "the screenshot: Veghel, Den Bosch, Breda, Nassausingel on a 393 x 852 map, panel 170 at the top, cards 430 at the bottom",
-     "points": [[51.6160, 5.5440], [51.6900, 5.2930], [51.5950, 4.7800], [51.5860, 4.7930]],
-     "width": 393, "height": 852, "top": 170, "bottom": 430, "side": 24,
-     "maxLatDelta": 1.5},
-    {"name": "a short city trip stays a city",
-     "points": [[51.5890, 4.7770], [51.5860, 4.7930]],
-     "width": 393, "height": 852, "top": 170, "bottom": 430, "side": 24,
-     "maxLatDelta": 0.12}
-  ]
+     "depart": 1796110140,
+     "time": "07:49"
+    }
+   ],
+   "fastest": "a2",
+   "want": {
+    "id": "a2",
+    "note": "Your 07:34 isn’t in the new answer: Go takes the fastest now."
+   }
+  },
+  {
+   "name": "nothing in the new answer",
+   "previous": {
+    "id": "b",
+    "firstTrip": "t305-1",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "ways": [],
+   "fastest": null,
+   "want": {
+    "id": null,
+    "note": "Your 07:34 isn’t in the new answer."
+   }
+  },
+  {
+   "name": "no pick before: the fastest, no note",
+   "previous": null,
+   "ways": [
+    {
+     "id": "a2",
+     "firstTrip": "t306-1",
+     "lines": [
+      "306",
+      "IC",
+      "1"
+     ],
+     "depart": 1796108580,
+     "time": "07:23"
+    }
+   ],
+   "fastest": "a2",
+   "want": {
+    "id": "a2",
+    "note": null
+   }
+  }
+ ],
+ "otherTimes": [
+  {
+   "name": "the next three of the 305 > IC > 1, one per minute",
+   "picked": {
+    "id": "b",
+    "firstTrip": "t305-1",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "candidates": [
+    {
+     "id": "a",
+     "firstTrip": "t306-1",
+     "lines": [
+      "306",
+      "IC",
+      "1"
+     ],
+     "depart": 1796108580,
+     "time": "07:23"
+    },
+    {
+     "id": "b",
+     "firstTrip": "t305-1",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796109240,
+     "time": "07:34"
+    },
+    {
+     "id": "f",
+     "firstTrip": "t305-4",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796111940,
+     "time": "08:19"
+    },
+    {
+     "id": "c",
+     "firstTrip": "t305-2",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796110140,
+     "time": "07:49"
+    },
+    {
+     "id": "d",
+     "firstTrip": "t305-3",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796111040,
+     "time": "08:04"
+    },
+    {
+     "id": "e",
+     "firstTrip": "t305-3b",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796111070,
+     "time": "08:04"
+    },
+    {
+     "id": "g",
+     "firstTrip": "t305-5",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796112840,
+     "time": "08:34"
+    },
+    {
+     "id": "h",
+     "firstTrip": "t305-6",
+     "lines": [
+      "305",
+      "IC"
+     ],
+     "depart": 1796110440,
+     "time": "07:54"
+    }
+   ],
+   "shown": [],
+   "max": 3,
+   "want": [
+    "c",
+    "d",
+    "f"
+   ]
+  },
+  {
+   "name": "one already on a card is left out",
+   "picked": {
+    "id": "b",
+    "firstTrip": "t305-1",
+    "lines": [
+     "305",
+     "IC",
+     "1"
+    ],
+    "depart": 1796109240,
+    "time": "07:34"
+   },
+   "candidates": [
+    {
+     "id": "c",
+     "firstTrip": "t305-2",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796110140,
+     "time": "07:49"
+    },
+    {
+     "id": "d",
+     "firstTrip": "t305-3",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796111040,
+     "time": "08:04"
+    },
+    {
+     "id": "f",
+     "firstTrip": "t305-4",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796111940,
+     "time": "08:19"
+    },
+    {
+     "id": "g",
+     "firstTrip": "t305-5",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796112840,
+     "time": "08:34"
+    }
+   ],
+   "shown": [
+    {
+     "id": "c",
+     "firstTrip": "t305-2",
+     "lines": [
+      "305",
+      "IC",
+      "1"
+     ],
+     "depart": 1796110140,
+     "time": "07:49"
+    }
+   ],
+   "max": 3,
+   "want": [
+    "d",
+    "f",
+    "g"
+   ]
+  }
+ ],
+ "goTitle": [
+  {
+   "time": "07:34",
+   "stop": "Nassausingel",
+   "want": "Take the 07:34"
+  },
+  {
+   "time": null,
+   "stop": "Nassausingel",
+   "want": "Take this trip"
+  }
+ ],
+ "goHint": [
+  {
+   "stop": "Nassausingel",
+   "want": "Docks it at the bottom. Once you’re on, it wakes you before Nassausingel."
+  }
+ ],
+ "mapFit": [
+  {
+   "name": "the screenshot: Veghel, Den Bosch, Breda, Nassausingel on a 393 x 852 map, panel 170 at the top, cards 430 at the bottom",
+   "points": [
+    [
+     51.616,
+     5.544
+    ],
+    [
+     51.69,
+     5.293
+    ],
+    [
+     51.595,
+     4.78
+    ],
+    [
+     51.586,
+     4.793
+    ]
+   ],
+   "width": 393,
+   "height": 852,
+   "top": 170,
+   "bottom": 430,
+   "side": 24,
+   "maxLatDelta": 1.5
+  },
+  {
+   "name": "a short city trip stays a city",
+   "points": [
+    [
+     51.589,
+     4.777
+    ],
+    [
+     51.586,
+     4.793
+    ]
+   ],
+   "width": 393,
+   "height": 852,
+   "top": 170,
+   "bottom": 430,
+   "side": 24,
+   "maxLatDelta": 0.12
+  },
+  {
+   "name": "(0.52.3) the field case: Den Bosch, Eindhoven, Veghel under two cards, Your pick and Take: a window of 66 of 852; fitted to a quarter of the map from the panel down, not shrunk into the sliver (that showed NL and Belgium)",
+   "points": [
+    [
+     51.6903,
+     5.2935
+    ],
+    [
+     51.690464,
+     5.2936306
+    ],
+    [
+     51.44307,
+     5.4801292
+    ],
+    [
+     51.443,
+     5.479
+    ],
+    [
+     51.613472,
+     5.547849
+    ]
+   ],
+   "width": 393,
+   "height": 852,
+   "top": 208,
+   "bottom": 578,
+   "side": 24,
+   "maxLatDelta": 1.3
+  }
+ ]
 }
