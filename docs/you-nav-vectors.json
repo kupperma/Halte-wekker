@@ -1,0 +1,300 @@
+{
+ "about": "(iOS 0.51.0, Android 0.18.0, overhaul 3.5) YouNav: the You tab. `sections` is its top page in order (with `headers`); `rows` the words of the rows that aren't topics; `ownPage` the settings the search finds that moved to a You page of their own. `hits`: the page a search hit opens. `cases` start at `start` (the pages over the tab's top), apply `do` in order (`open`: a row of the top page or a search hit; `push`: from inside a page; `back`) and want `want`; `handled` is the last action's (false: back at the top is the tab's own, to Trips). At most `maxDepth` pages.",
+ "maxDepth": 2,
+ "sections": [
+  [
+   "wear",
+   "day",
+   "week"
+  ],
+  [
+   "year",
+   "leaderboard",
+   "tips"
+  ],
+  [
+   "topic:trips",
+   "topic:places",
+   "topic:school",
+   "topic:friends",
+   "topic:map",
+   "topic:notifications"
+  ],
+  [
+   "topic:battery",
+   "topic:share",
+   "topic:advanced"
+  ]
+ ],
+ "headers": [
+  null,
+  "Your rides",
+  "Settings",
+  null
+ ],
+ "rows": {
+  "wear": [
+   "What to wear",
+   "The weather on your rides today"
+  ],
+  "day": [
+   "Your day",
+   "Today’s trips, alarms and classes"
+  ],
+  "week": [
+   "Your week",
+   "Your classes, alarms and school dates for seven days"
+  ],
+  "year": [
+   "Your year in travel",
+   "Your rides, minutes and places this year"
+  ],
+  "leaderboard": [
+   "Leaderboard",
+   "Your fastest trips between home and school"
+  ],
+  "tips": [
+   "Before you nap",
+   "What makes the alarm sure to wake you"
+  ]
+ },
+ "ownPage": {
+  "more.tips": "tips",
+  "more.leaderboard": "leaderboard",
+  "adv.year": "year"
+ },
+ "hits": [
+  {
+   "id": "more.tips",
+   "topic": "trips",
+   "want": "tips",
+   "moved": true
+  },
+  {
+   "id": "more.leaderboard",
+   "topic": "trips",
+   "want": "leaderboard",
+   "moved": true
+  },
+  {
+   "id": "adv.year",
+   "topic": "advanced",
+   "want": "year",
+   "moved": true
+  },
+  {
+   "id": "alarm.backup",
+   "topic": "trips",
+   "want": "topic:trips",
+   "moved": false
+  },
+  {
+   "id": "more.steady",
+   "topic": "trips",
+   "want": "topic:trips",
+   "moved": false
+  },
+  {
+   "id": "adv.reset",
+   "topic": "advanced",
+   "want": "topic:advanced",
+   "moved": false
+  },
+  {
+   "id": "school.timetable",
+   "topic": "school",
+   "want": "topic:school",
+   "moved": false
+  }
+ ],
+ "cases": [
+  {
+   "name": "opens on the top",
+   "start": [],
+   "do": [],
+   "want": [],
+   "handled": true
+  },
+  {
+   "name": "a row: its page",
+   "start": [],
+   "do": [
+    {
+     "open": "wear"
+    }
+   ],
+   "want": [
+    "wear"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a topic",
+   "start": [],
+   "do": [
+    {
+     "open": "topic:trips"
+    }
+   ],
+   "want": [
+    "topic:trips"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a topic's sub page",
+   "start": [],
+   "do": [
+    {
+     "open": "topic:school"
+    },
+    {
+     "push": "calendars"
+    }
+   ],
+   "want": [
+    "topic:school",
+    "calendars"
+   ],
+   "handled": true
+  },
+  {
+   "name": "your week from School",
+   "start": [],
+   "do": [
+    {
+     "open": "topic:school"
+    },
+    {
+     "push": "week"
+    }
+   ],
+   "want": [
+    "topic:school",
+    "week"
+   ],
+   "handled": true
+  },
+  {
+   "name": "never deeper than two",
+   "start": [
+    "topic:school",
+    "calendars"
+   ],
+   "do": [
+    {
+     "push": "week"
+    }
+   ],
+   "want": [
+    "topic:school",
+    "week"
+   ],
+   "handled": true
+  },
+  {
+   "name": "open already: back to it",
+   "start": [
+    "topic:places",
+    "place:1"
+   ],
+   "do": [
+    {
+     "push": "topic:places"
+    }
+   ],
+   "want": [
+    "topic:places"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a search hit replaces what was open",
+   "start": [
+    "topic:school",
+    "calendars"
+   ],
+   "do": [
+    {
+     "open": "leaderboard"
+    }
+   ],
+   "want": [
+    "leaderboard"
+   ],
+   "handled": true
+  },
+  {
+   "name": "back from a sub page: its topic",
+   "start": [
+    "topic:school",
+    "calendars"
+   ],
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": [
+    "topic:school"
+   ],
+   "handled": true
+  },
+  {
+   "name": "back from a page: the top",
+   "start": [
+    "year"
+   ],
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": [],
+   "handled": true
+  },
+  {
+   "name": "back at the top is the tab's",
+   "start": [],
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": [],
+   "handled": false
+  },
+  {
+   "name": "back twice",
+   "start": [
+    "topic:battery",
+    "battery.use"
+   ],
+   "do": [
+    {
+     "back": true
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": [],
+   "handled": true
+  },
+  {
+   "name": "the same page again: nothing new",
+   "start": [
+    "tips"
+   ],
+   "do": [
+    {
+     "push": "tips"
+    }
+   ],
+   "want": [
+    "tips"
+   ],
+   "handled": true
+  }
+ ]
+}
