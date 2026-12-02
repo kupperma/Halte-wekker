@@ -98,6 +98,7 @@ struct PlanResultsView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var startT: Double = 0
     @State private var origin: Double = 0
+    @State private var start0: Double = 0
     @State private var tickId: Int?
     @State private var liveX: CGFloat = 0
     @State private var now = Date()
@@ -114,7 +115,8 @@ struct PlanResultsView: View {
     private var all: [ResultsChart.Trip] { model.chartTrips.map(ResultsChart.trip) }
     private var lo: Double { max(origin, ResultsChart.minStart(now: nowT, off: off)) }
     private var lastDep: Double? { all.map(\.depart).max() }
-    private var hi: Double { max(lo, ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
+    /// (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
+    private var hi: Double { max(max(lo, start0), ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
     private var bestId: String? { ResultsChart.best(model.options.map(ResultsChart.trip), now: nowT, fastest: model.suggested) }
     private var bestWord: String { ResultsChart.bestWord(dest: destName, home: home) }
     private var anchor: (Double?, Bool) {
@@ -197,6 +199,7 @@ struct PlanResultsView: View {
         let a = anchor
         origin = ResultsChart.minStart(now: n, off: o)
         startT = ResultsChart.initialStart(now: n, anchor: a.0, arriveBy: a.1, off: o)
+        start0 = startT
         tickId = Int(((startT - origin) / ResultsChart.tick).rounded())
     }
 
@@ -338,6 +341,7 @@ struct PlanResultsView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ResultsInk.band)
                         .frame(height: 44).offset(y: 26 + 44 * CGFloat(i))
                 }
+                ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
@@ -358,6 +362,12 @@ struct PlanResultsView: View {
                     guard let id else { return }
                     let s: Double = origin + Double(id) * ResultsChart.tick
                     if s != startT { startT = min(max(s, lo), hi) }
+                }
+                // more trips came in (the chart grew): back on the window it should show
+                .onChange(of: nTicks) { _, _ in
+                    let id: Int = Int(((startT - origin) / ResultsChart.tick).rounded())
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .leading) }
+                }
                 }
             }
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 14 / max(w, 28)),
