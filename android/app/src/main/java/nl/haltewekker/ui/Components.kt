@@ -82,10 +82,14 @@ object Fmt {
 /** A card: the surface, the radius and one soft shadow (iOS `.card()`). */
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
+    // (0.20.0) on a page (You, Friends, a topic) a card is iOS's grouped list: flat, the group radius; over the map
+    // it keeps its card shadow
+    val flat = nl.haltewekker.ui.ds.LocalOnPage.current
+    val r = if (flat) DS.groupRadius else DS.cardRadius
     Column(
-        modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(DS.cardRadius))
-            .clip(RoundedCornerShape(DS.cardRadius)).background(DS.t.surface).padding(padding.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+        modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(r)))
+            .clip(RoundedCornerShape(r)).background(DS.t.surface).padding(padding.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
     )
 }
 

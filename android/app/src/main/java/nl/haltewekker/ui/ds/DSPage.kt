@@ -50,6 +50,9 @@ import nl.haltewekker.ui.theme.tracking
 // both phones: a 44 dp bar with "‹ Back" in the accent and the title in its middle once the large title has scrolled
 // away, the large title (34, bold) at the top of what scrolls, then the page's groups on the page colour.
 
+/** (0.20.0) Inside a page (`NavPage`): cards draw flat, as iOS's grouped lists. */
+val LocalOnPage = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** iOS's navigation large title (34 bold), a little larger than the DS large title (28) used inside cards. */
 val navLargeTitle = DSType.largeTitle.copy(fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = tracking(34f))
 
@@ -93,7 +96,7 @@ fun DS.NavPage(
         Column((if (scroll) body.verticalScroll(scrollState) else body).padding(horizontal = edge),
             verticalArrangement = Arrangement.spacedBy(s16)) {
             if (large) Text(title, Modifier.padding(top = 2.dp, start = 4.dp).semantics { heading() }, color = c.text, style = navLargeTitle)
-            content()
+            androidx.compose.runtime.CompositionLocalProvider(LocalOnPage provides true) { content() }
             if (scroll) Spacer(Modifier.height(bottom))
         }
     }

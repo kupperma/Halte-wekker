@@ -152,7 +152,7 @@ fun FriendsPage(embedded: Boolean = false, content: @Composable () -> Unit) {
         .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (embedded) Spacer(Modifier.height(4.dp))
-        content()
+        androidx.compose.runtime.CompositionLocalProvider(nl.haltewekker.ui.ds.LocalOnPage provides true) { content() }
         Spacer(Modifier.height(24.dp))
     }
 }
