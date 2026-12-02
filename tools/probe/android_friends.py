@@ -26,7 +26,12 @@ def shot(name):
     print("shot", p, flush=True)
 def tap(pred, what, swipes=0):
     for i in range(swipes + 1):
-        for t, d, x, y in nodes():
+        ns = []
+        for _ in range(4):
+            ns = nodes()
+            if any(pred(t, d) for t, d, _, _ in ns): break
+            time.sleep(3)
+        for t, d, x, y in ns:
             if pred(t, d):
                 sh("shell", "input", "tap", str(x), str(y)); print("tap", what, t or d, flush=True); return True
         if i < swipes: sh("shell", "input", "swipe", "500", "1700", "500", "900"); time.sleep(2)
@@ -35,7 +40,7 @@ time.sleep(10)
 sh("shell", "am", "force-stop", PKG)
 sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity", "-e", "probeOpen", "friends"); time.sleep(45)
 shot("f0-trips")
-tap(lambda t, d: t == "Friends" or d == "Friends", "friends tab"); time.sleep(6)
+tap(lambda t, d: t == "Friends" or d.startswith("Friends"), "friends tab"); time.sleep(6)
 shot("f1-friends")
 sh("shell", "input", "swipe", "500", "1700", "500", "900"); time.sleep(2); shot("f1b-friends")
 sh("shell", "input", "swipe", "500", "900", "500", "1700"); time.sleep(1); sh("shell", "input", "swipe", "500", "900", "500", "1700"); time.sleep(1)
