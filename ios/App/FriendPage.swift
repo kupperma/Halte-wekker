@@ -10,6 +10,51 @@ import SwiftUI
 // pushed in the Friends sheet, the back swipe as any page. Over the home map their trip is drawn there
 // (`FriendsOnMap.focus`); opened from Settings, a small map of it heads the page.
 
+/// (0.50.0, overhaul 3.4) A person's page, the first level of the Friends tab: a friend's (Chat · Trips · Timetable)
+/// or a group's (Chat · Timetable), its parts on top (`FriendsNav`). Message, Compare, a chat link and a face on the
+/// Trips map pick a part here instead of opening a page over it. Under it one detail at most: a day of the timetable,
+/// the group's info, the leaderboard.
+struct FriendPersonPage: View {
+    let key: String
+    @Binding var part: String
+    @ObservedObject private var store = FriendStore.shared
+    @ObservedObject private var chats = FriendChats.shared
+
+    private var parts: [String] { FriendsNav.parts(key) }
+
+    private var index: Binding<Int> {
+        Binding(get: { parts.firstIndex(of: part) ?? 0 }, set: { i in if parts.indices.contains(i) { part = parts[i] } })
+    }
+
+    private func word(_ p: String) -> String {
+        switch p {
+        case "chat":
+            let n: Int = chats.unread(key)
+            return n > 0 ? "Chat · \(n)" : "Chat"
+        case "trips": return "Trips"
+        default: return "Timetable"
+        }
+    }
+
+    var body: some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                DS.Segmented(options: parts.map(word), selected: index)
+                    .padding(.horizontal, DS.s16).padding(.vertical, DS.s8)
+                    .background(DS.page)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch part {
+        case "chat": FriendChatView(key: key, inPage: true)
+        case "timetable": CompareView(key: key, inPage: true)
+        default:
+            if FriendsNav.isGroup(key) { FriendChatView(key: key, inPage: true) } else { FriendDetailView(id: key) }
+        }
+    }
+}
+
 struct FriendDetailView: View {
     let id: String
     @ObservedObject private var store = FriendStore.shared
@@ -209,12 +254,8 @@ struct FriendDetailView: View {
             return TripCard.Spot(name: st.from.name, lat: lat, lon: lon)
         }
         return VStack(alignment: .leading, spacing: DS.s8) {
+            // (0.50.0) Compare is the page's Timetable part now
             HStack(spacing: DS.s8) {
-                NavigationLink(value: FriendsRoute.compare(ChatKey.friend(f.id))) {
-                    FriendsTile(icon: "calendar", title: "Compare")
-                }
-                .buttonStyle(DSPressStyle())
-                .accessibilityHint("Classes side by side this week and next, rides together and meet halfway")
                 if let card { RideAlongTile(card: card, name: f.name) }
                 if let waitStop { WaitForMeTile(chat: ChatKey.friend(f.id), stop: waitStop) }
             }

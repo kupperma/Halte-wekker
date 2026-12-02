@@ -236,6 +236,7 @@ struct NewHome: View {
     @ObservedObject private var school = SchoolAlarm.shared
     @ObservedObject private var friends = FriendStore.shared
     /// (0.40.2) Friends is a sheet over this map (as search): the faces drawn here, a face tapped opens their page.
+    /// (0.50.0) Friends is a tab: the faces stay here, a face tapped opens their page there.
     @ObservedObject private var friendsMap = FriendsOnMap.shared
     @ObservedObject private var friendRoutes = FriendRoutes.shared
     @State private var friendsReturn: PlanReturn?          // where the map was before Friends framed the faces
@@ -1481,9 +1482,14 @@ struct NewHome: View {
 
     // MARK: Friends over the map (0.40.2)
 
-    /// What Friends draws on this map while its sheet is up (nothing otherwise).
+    /// What Friends draws on this map while its sheet is up. (0.50.0, overhaul 3.4) Friends is a tab of its own: with
+    /// friends, their faces stay on this map (travelling ones where they are, the ones on campus at school), without
+    /// routes and without moving the map; a face tapped opens their page on the Friends tab. Not while planning or
+    /// searching (that map is the way you pick).
     private var friendsLayer: FriendsOnMap.Layer {
-        friends.showing ? friendsMap.layer() : FriendsOnMap.Layer()
+        if friends.showing { return friendsMap.layer() }
+        guard friends.hasFriends, !planOpen, !searchOpen else { return FriendsOnMap.Layer() }
+        return FriendsOnMap.faces()
     }
 
     private var friendsFrameKey: String { friends.showing ? friendsLayer.key : "" }

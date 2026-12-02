@@ -38,6 +38,7 @@ final class TabStore: ObservableObject {
 struct MainTabs: View {
     @ObservedObject private var tabs = TabStore.shared
     @ObservedObject private var friends = FriendStore.shared
+    @ObservedObject private var faces = FriendsOnMap.shared
     @State private var demo = false
 
     private var selection: Binding<NavCore.Tab> {
@@ -73,6 +74,8 @@ struct MainTabs: View {
             tabs.open(.friends)
             friends.showing = false
         }
+        // (0.50.0, overhaul 3.4) a friend's face tapped on the Trips map: their page, on the Friends tab
+        .onChange(of: faces.tapped) { _, id in if id != nil { tabs.open(.friends) } }
         .sheet(isPresented: $demo) { DemoSheetNew().presentationDetents([.large]) }
     }
 }

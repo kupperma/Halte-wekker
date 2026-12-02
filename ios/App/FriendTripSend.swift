@@ -225,18 +225,40 @@ struct SendTripButton: View {
     }
 }
 
-struct IdentifiedCard: Identifiable {
+struct IdentifiedCard: Identifiable, Hashable {
     let card: TripCard
     var id: String { card.rides.map(\.trip).joined(separator: "+") + "\(card.by?.timeIntervalSince1970 ?? 0)" }
+
+    // (0.50.0: a page pushed by its card, Meet halfway's Send; the same id is the same card)
+    static func == (a: IdentifiedCard, b: IdentifiedCard) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
 }
 
-/// Pick who gets the trip (friends and groups), add a line if you like, send.
+/// Pick who gets the trip (friends and groups), add a line if you like, send. A sheet of its own.
 struct SendTripSheet: View {
     let card: TripCard
     /// (0.28) Who's picked to begin with (a chat key: from a friend's or a group's compare screen).
     var preselect: Set<String> = []
-    @ObservedObject private var store = FriendStore.shared
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SendTripPage(card: card, preselect: preselect, done: { dismiss() })
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .tint(DS.accentText)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .followsSystemScheme()
+    }
+}
+
+/// (0.50.0, overhaul 3.4) Send this trip as a page: in its own sheet (`SendTripSheet`), or pushed inside Meet halfway's
+/// sheet (a sheet never opens a sheet). `done` runs once it's sent.
+struct SendTripPage: View {
+    let card: TripCard
+    var preselect: Set<String> = []
+    let done: () -> Void
+    @ObservedObject private var store = FriendStore.shared
     @State private var picked: Set<String> = []
     @State private var note = ""
     @State private var sent: Int?
@@ -246,28 +268,22 @@ struct SendTripSheet: View {
     private var isGroupOnly: Bool { !picked.isEmpty && picked.allSatisfy(ChatKey.isGroup) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.s16) {
-                    TripCardBody(card: card, group: isGroupOnly, compact: true)
-                        .dsPanel()
-                    noteField
-                    if !groups.isEmpty { groupList }
-                    friendList
-                    Text("It arrives when they open Haltewekker (there are no notifications), or on their next trip.")
-                        .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s24)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.s16) {
+                TripCardBody(card: card, group: isGroupOnly, compact: true)
+                    .dsPanel()
+                noteField
+                if !groups.isEmpty { groupList }
+                friendList
+                Text("It arrives when they open Haltewekker (there are no notifications), or on their next trip.")
+                    .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .background(DS.page.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) { sendBar }
-            .navigationTitle("Send this trip")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s24)
         }
-        .tint(DS.accentText)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .followsSystemScheme()
+        .background(DS.page.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) { sendBar }
+        .navigationTitle("Send this trip")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { if picked.isEmpty, !preselect.isEmpty { picked = preselect } }
     }
 
@@ -344,7 +360,7 @@ struct SendTripSheet: View {
         if n > 0 {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
-                dismiss()
+                done()
             }
         }
     }

@@ -4,9 +4,13 @@ import SwiftUI
 // "Can't"), how far your lines got. Looks at the relay every 8 s while it's open and the app is in front (nothing else
 // runs for it); a line arrives on the other phone when it checks in (no push).
 
+/// Where a link in Friends goes. (0.50.0, overhaul 3.4) The stack holds `FriendsNav`'s pages: a person's page
+/// (`person`: Chat · Trips · Timetable) at the first level, one detail under it. `friend`, `chat` and `compare` are asks
+/// that land on the person's page with its part (`FriendsNav` turns them into it), never a page over a page.
 enum FriendsRoute: Hashable {
     case friend(String)
     case chat(String)
+    /// A group's info (who's in it, its name and picture): under the group's page.
     case group(String)
     /// (0.28) Compare timetables: a friend's account, or `g.<group id>`.
     case compare(String)
@@ -14,16 +18,50 @@ enum FriendsRoute: Hashable {
     case compareDay(String, String)
     /// (0.30) The leaderboard with friends.
     case leaderboard
-    /// (0.31) The Friends sheet's tiles: all chats, the groups, whom to compare with.
-    case chats
-    case groups
-    case compareWith
     /// (0.31) A page of More (or "+ Add").
     case page(FriendsPage)
+    /// (0.50.0) A friend's page or a group's (a chat key), its parts on top.
+    case person(String)
+
+    /// `FriendsNav`'s code for it.
+    var code: String {
+        switch self {
+        case .friend(let id): return "friend:" + id
+        case .chat(let k): return "chat:" + k
+        case .group(let id): return "info:" + id
+        case .compare(let k): return "compare:" + k
+        case .compareDay(let k, let d): return "day:" + k + "|" + d
+        case .leaderboard: return "leaderboard"
+        case .page(let p): return p.code
+        case .person(let k): return FriendsNav.person(k)
+        }
+    }
+
+    init?(code: String) {
+        let (kind, rest) = FriendsNav.split(code)
+        let r: String = rest ?? ""
+        switch kind {
+        case "person" where !r.isEmpty: self = .person(r)
+        case "friend" where !r.isEmpty: self = .friend(r)
+        case "chat" where !r.isEmpty: self = .chat(r)
+        case "compare" where !r.isEmpty: self = .compare(r)
+        case "info" where !r.isEmpty: self = .group(r)
+        case "day" where !r.isEmpty:
+            let parts = r.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return nil }
+            self = .compareDay(parts[0], parts[1])
+        case "leaderboard": self = .leaderboard
+        default:
+            guard let p = FriendsPage.allCases.first(where: { $0.code == code }) else { return nil }
+            self = .page(p)
+        }
+    }
 }
 
 struct FriendChatView: View {
     let key: String
+    /// (0.50.0) The Chat part of the person's page: no face linking to that same page.
+    var inPage = false
     @ObservedObject private var store = FriendStore.shared
     @ObservedObject private var chats = FriendChats.shared
     @ObservedObject private var extras = FriendExtrasStore.shared
@@ -96,7 +134,7 @@ struct FriendChatView: View {
                     FriendAvatar(name: g.name, id: "g-\(g.id)", picture: store.groupPictures[g.id], size: 32)
                 }
                 .accessibilityLabel("About \(g.name)")
-            } else if store.book?.isFriend(key) == true {
+            } else if !inPage, store.book?.isFriend(key) == true {
                 NavigationLink(value: FriendsRoute.friend(key)) {
                     FriendAvatar(name: title, id: key, picture: store.pictures[key], size: 32)
                 }

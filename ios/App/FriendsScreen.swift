@@ -15,13 +15,20 @@ import SwiftUI
 // same sheet, full height.
 
 /// (0.31) A page of the Friends screen's More list (or its "+ Add").
-enum FriendsPage: String, Hashable {
+enum FriendsPage: String, Hashable, CaseIterable {
     case add, trips, timetable, extras, waiting
+
+    /// (0.50.0) `FriendsNav`'s code for it.
+    var code: String {
+        switch self {
+        case .trips: return "mytrips"
+        case .timetable: return "mytimetable"
+        default: return rawValue
+        }
+    }
 }
 
 struct FriendsScreen: View {
-    /// Over the home map (its faces drawn there): half-height first, the map usable above it. Else full height.
-    let overMap: Bool
     @ObservedObject private var store = FriendStore.shared
     @ObservedObject private var chats = FriendChats.shared
     @ObservedObject private var extras = FriendExtrasStore.shared
@@ -31,33 +38,21 @@ struct FriendsScreen: View {
     @State private var sheet: Sheet?
     @State private var confirmDelete = false
     @State private var pasteWrong = false
-    @State private var path: [FriendsRoute] = []
-    @State private var detent: PresentationDetent = .large
+    /// (0.50.0, overhaul 3.4) Where you are (`FriendsNav`): the list, a person's page and its part, one detail.
+    @State private var nav = FriendsNav.State()
     /// The one-time questions (trips, timetable) are asked once per opening: "Not now" or a swipe leaves them for next time.
     @State private var askedTrips = false
     @State private var askedTimetable = false
     @ObservedObject private var onMap = FriendsOnMap.shared
 
-    /// Half the screen over the home map, as search (0.40).
-    private static let half: PresentationDetent = .fraction(0.5)
-
-    private var detents: Set<PresentationDetent> {
-        overMap ? [Self.half, PresentationDetent.large] : [PresentationDetent.large]
-    }
-
-    /// Over the home map, half up: the map stays usable above the sheet (a face tapped opens their page).
-    private var backgroundInteraction: PresentationBackgroundInteraction {
-        overMap ? PresentationBackgroundInteraction.enabled(upThrough: Self.half) : PresentationBackgroundInteraction.disabled
-    }
-
     /// (0.46.0) The Friends tab: a page of its own, not a sheet (no Done; the tab tapped again goes back to its top).
     let asTab: Bool
     @ObservedObject private var tabs = TabStore.shared
 
+    /// (0.50.0) `overMap` went with the Friends sheet over the home map: Friends is its own tab, its faces on the Trips
+    /// map (`FriendsOnMap`), and away from the tabs (over a ride) a sheet at full height.
     init(overMap: Bool = false, asTab: Bool = false) {
-        self.overMap = overMap
         self.asTab = asTab
-        _detent = State(initialValue: overMap ? Self.half : .large)
     }
 
     enum Sheet: String, Identifiable {
@@ -65,28 +60,40 @@ struct FriendsScreen: View {
         var id: String { rawValue }
     }
 
+    /// The navigation stack's path, from `nav` (a link tapped or a swipe back goes through `FriendsNav`).
+    private var path: Binding<[FriendsRoute]> {
+        Binding(get: { nav.pages.compactMap(FriendsRoute.init(code:)) },
+                set: { r in nav = FriendsNav.reduce(nav, .path(r.map(\.code))).state })
+    }
+
+    private func go(_ a: FriendsNav.Action) { nav = FriendsNav.reduce(nav, a).state }
+
+    /// From the list (or a link): `code`'s page with nothing over it.
+    private func open(_ code: String) {
+        nav = FriendsNav.reduce(FriendsNav.State(), .push(code)).state
+    }
+
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: path) {
             root
                 .navigationDestination(for: FriendsRoute.self) { r in destination(r) }
         }
-        .environment(\.friendsOverMap, overMap)
-        // (0.40.2) a sheet with detents over the home map, as search: swipe down to close, Done at the top
-        .presentationDetents(detents, selection: $detent)
-        .presentationBackgroundInteraction(backgroundInteraction)
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(DS.page)
-        // a chat or a page of the list wants the room; a friend's page stays half, their trip on the map above it
-        .onChange(of: path) { _, p in if let last = p.last, !Self.staysHalf(last) { detent = .large } }
-        // a face tapped on the home map: their page
-        .onChange(of: onMap.tapped) { _, id in
+        // a face tapped on the Trips map: their page (the tab switches to Friends)
+        .onChange(of: onMap.tapped, initial: true) { _, id in
             guard let id else { return }
             onMap.tapped = nil
-            path = [.friend(id)]
+            if asTab { tabs.open(.friends) }
+            open("friend:" + id)
         }
-        .onDisappear { onMap.focus = nil; onMap.tapped = nil }
-        .onChange(of: tabs.toTop[.friends] ?? 0) { _, _ in if asTab { path = [] } }
-        // the shapes of friends' rides, for the home map
+        .onChange(of: tabs.toTop[.friends] ?? 0) { _, _ in if asTab { go(.top) } }
+        // a friend removed (or a group left): their pages go
+        .onChange(of: store.book?.friends.map(\.id) ?? []) { _, ids in
+            if let k = FriendsNav.personKey(nav), !FriendsNav.isGroup(k), !ids.contains(k) { go(.gone(k)) }
+        }
+        // the shapes of friends' rides, for the Trips map and their pages
         .task(id: tripIds.joined(separator: ",")) { await routes.load(tripIds) }
         // (0.27) a chat to open (a notification tapped, a friend's "Message")
         .onChange(of: chats.toOpen, initial: true) { _, k in openChat(k) }
@@ -137,7 +144,7 @@ struct FriendsScreen: View {
             if store.hasAccount {
                 ToolbarItem(placement: .topBarLeading) { accountMenu }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { path.append(.page(.add)) } label: { Image(systemName: "person.badge.plus") }
+                    Button { go(.push(FriendsPage.add.code)) } label: { Image(systemName: "person.badge.plus") }
                         .accessibilityLabel("Add a friend")
                 }
             }
@@ -145,12 +152,6 @@ struct FriendsScreen: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-    }
-
-    /// A friend's page keeps the sheet half up (their trip on the home map); anything else goes full height.
-    private static func staysHalf(_ r: FriendsRoute) -> Bool {
-        if case .friend = r { return true }
-        return false
     }
 
     @ViewBuilder private func sheetView(_ s: Sheet) -> some View {
@@ -167,17 +168,20 @@ struct FriendsScreen: View {
         }
     }
 
+    /// The part of the person's page in front (Chat · Trips · Timetable).
+    private func part(_ key: String) -> Binding<String> {
+        Binding(get: { FriendsNav.personKey(nav) == key ? (nav.part ?? FriendsNav.firstPart(key)) : FriendsNav.firstPart(key) },
+                set: { p in withAnimation(DS.quick) { go(.part(p)) } })
+    }
+
     @ViewBuilder private func destination(_ r: FriendsRoute) -> some View {
         switch r {
-        case .friend(let id): FriendDetailView(id: id)
-        case .chat(let key): FriendChatView(key: key)
+        case .person(let k): FriendPersonPage(key: k, part: part(k))
+        case .friend(let id): FriendPersonPage(key: id, part: part(id))
+        case .chat(let k), .compare(let k): FriendPersonPage(key: k, part: part(k))
         case .group(let id): GroupInfoView(id: id)
-        case .compare(let key): CompareView(key: key)
         case .compareDay(let key, let day): CompareDayView(key: key, dayKey: day)
         case .leaderboard: FriendsLeaderboardScreen()
-        case .chats: FriendsSectionPage(title: "Chats") { FriendChatsCard(newGroup: { sheet = .newGroup }) }
-        case .groups: FriendsSectionPage(title: "Groups") { groupsCard }
-        case .compareWith: FriendsSectionPage(title: "Compare") { compareCard }
         case .page(let p): page(p)
         }
     }
@@ -195,13 +199,13 @@ struct FriendsScreen: View {
     private func openChat(_ k: String?) {
         guard let k else { return }
         chats.toOpen = nil
-        path = [.chat(k)]
+        open("chat:" + k)
     }
 
     private func openLaterChat(_ k: String) {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
-            path = [.chat(k)]
+            open("chat:" + k)
         }
     }
 
@@ -260,8 +264,8 @@ struct FriendsScreen: View {
         VStack(alignment: .leading, spacing: DS.s12) {
             if store.movedAway { movedNote }
             if let b, !b.incoming.isEmpty { requestsCard(b.incoming) }
-            if friends.isEmpty { emptyCard } else { cardsRow(friends) }
-            if !friends.isEmpty { tiles }
+            // (0.50.0, overhaul 3.4) one list: who's on the way, then friends and groups, their chats as rows
+            if friends.isEmpty { emptyCard } else { FriendsOneList(newGroup: { sheet = .newGroup }) }
             // (0.29) waits for you, your own wait, who's on campus, delays on rides you share
             WaitsForYouPanel()
             MyWaitCard(panel: true)
@@ -279,55 +283,15 @@ struct FriendsScreen: View {
         }
     }
 
-    private func cardsRow(_ friends: [Friend]) -> some View {
-        let now = Date()
-        let moving: [String: FriendTravelSeen] = Dictionary(store.travelling(now: now).map { ($0.from, $0) }, uniquingKeysWith: { a, _ in a })
-        let campus: Set<String> = Set(extras.onCampus(now: now).map(\.id))
-        // travelling first (newest first), then on campus, then the rest as the list has them
-        let going: [Friend] = friends.filter { moving[$0.id] != nil }
-            .sorted { (a: Friend, b: Friend) -> Bool in (moving[a.id]?.sent ?? .distantPast) > (moving[b.id]?.sent ?? .distantPast) }
-        let there: [Friend] = friends.filter { moving[$0.id] == nil && campus.contains($0.id) }
-        let others: [Friend] = friends.filter { moving[$0.id] == nil && !campus.contains($0.id) }
-        let order: [Friend] = going + there + others
-        return ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: DS.s8) {
-                ForEach(order) { f in
-                    NavigationLink(value: FriendsRoute.friend(f.id)) {
-                        FriendMiniCard(friend: f, travel: moving[f.id], campus: campus.contains(f.id))
-                    }
-                    .buttonStyle(DSPressStyle())
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-    }
-
     private var emptyCard: some View {
         VStack(alignment: .leading, spacing: DS.s8) {
             Text("No friends yet. Show a friend your code, or send them your link.")
                 .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            DSQuietButton(title: "Add a friend", icon: "person.badge.plus", full: true) { path.append(.page(.add)) }
+            DSQuietButton(title: "Add a friend", icon: "person.badge.plus", full: true) { go(.push(FriendsPage.add.code)) }
             // (0.30.1) a bot to try it all with
             TestFriendAddCard()
         }
         .dsPanel()
-    }
-
-    private var tiles: some View {
-        let n: Int = store.unread
-        return HStack(spacing: DS.s8) {
-            NavigationLink(value: FriendsRoute.chats) {
-                FriendsTile(icon: "bubble.left.and.bubble.right.fill", title: n > 0 ? "Chats · \(n)" : "Chats")
-            }
-            .buttonStyle(DSPressStyle())
-            .accessibilityLabel(n > 0 ? "Chats, \(n) new" : "Chats")
-            NavigationLink(value: FriendsRoute.groups) { FriendsTile(icon: "person.3.fill", title: "Groups") }
-                .buttonStyle(DSPressStyle())
-            NavigationLink(value: FriendsRoute.compareWith) { FriendsTile(icon: "calendar", title: "Compare") }
-                .buttonStyle(DSPressStyle())
-                .accessibilityHint("Compare timetables with a friend or a group, and meet halfway")
-        }
     }
 
     /// More: your name and picture, your trips, your timetable, extras, requests you sent.
@@ -391,66 +355,6 @@ struct FriendsScreen: View {
         VStack(alignment: .leading, spacing: DS.s8) {
             DSHeader(title: "Want to be friends", sub: "\(list.count)")
             ForEach(list) { r in FriendRequestRow(request: r, picture: store.pictures[r.id]) }
-        }
-        .dsPanel()
-    }
-
-    /// Groups: each one's chat, and making one.
-    private var groupsCard: some View {
-        let list: [FriendGroup] = store.groups.shown
-        return VStack(alignment: .leading, spacing: DS.s8) {
-            DSHeader(title: "Your groups", sub: list.isEmpty ? nil : "\(list.count)")
-            if list.isEmpty {
-                Text("No groups yet. Make one to chat, compare timetables and meet halfway with a few friends at once.")
-                    .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(list) { g in
-                NavigationLink(value: FriendsRoute.chat(ChatKey.group(g.id))) {
-                    FriendRowLabel(name: g.name, id: "g-\(g.id)", picture: store.groupPictures[g.id],
-                                   detail: g.out == .removed ? "You’re no longer in it" : "\(g.roster.members.count) people") {
-                        let n: Int = chats.unread(ChatKey.group(g.id))
-                        if n > 0 {
-                            Text("\(n)").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.onAccent)
-                                .padding(.horizontal, 8).padding(.vertical, 2).background(DS.accent, in: Capsule())
-                                .accessibilityLabel("\(n) new")
-                        } else {
-                            chevron
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if g.id != list.last?.id { Divider().overlay(DS.divider) }
-            }
-            DSQuietButton(title: "New group", icon: "person.3", full: true) { sheet = .newGroup }
-        }
-        .dsPanel()
-    }
-
-    /// Compare: with whom (a friend or a group), and the leaderboard.
-    private var compareCard: some View {
-        let friends: [Friend] = store.book?.sortedFriends ?? []
-        let groups: [FriendGroup] = store.groups.shown.filter { $0.out != .removed }
-        return VStack(alignment: .leading, spacing: DS.s8) {
-            DSHeader(title: "Compare timetables")
-            Text("Classes side by side this week and next, rides together, free time and meet halfway.")
-                .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            ForEach(groups) { g in
-                NavigationLink(value: FriendsRoute.compare(ChatKey.group(g.id))) {
-                    FriendRowLabel(name: g.name, id: "g-\(g.id)", picture: store.groupPictures[g.id], detail: "Group · \(g.roster.members.count) people") { chevron }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Divider().overlay(DS.divider)
-            }
-            ForEach(friends) { f in
-                NavigationLink(value: FriendsRoute.compare(ChatKey.friend(f.id))) {
-                    FriendRowLabel(name: f.name, id: f.id, picture: store.pictures[f.id], detail: "Compare with \(f.name)") { chevron }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if f.id != friends.last?.id { Divider().overlay(DS.divider) }
-            }
         }
         .dsPanel()
     }
@@ -783,57 +687,133 @@ struct FriendsSettingsSection: View {
     }
 }
 
-/// (0.27) Chats: each friend's and group's, newest first, with what's new; and making a group.
-struct FriendChatsCard: View {
+/// (0.50.0, overhaul 3.4) The Friends tab's one list (`FriendsList`): who's on the way now (travelling, then on
+/// campus), then friends and groups together, the latest chat first; each row says where they are or the last line,
+/// with what's new. A row opens the person's page (a friend's on Trips, a group's on its chat). It replaces the row of
+/// cards and the Chats, Groups and Compare tiles (and their pages): a chat is a part of the person's page.
+struct FriendsOneList: View {
     let newGroup: () -> Void
     @ObservedObject private var store = FriendStore.shared
     @ObservedObject private var chats = FriendChats.shared
-
-    /// Groups without a line yet show too (under the chats).
-    private var rows: [String] {
-        let recent: [String] = chats.recent.map(\.key)
-        let quietGroups: [String] = store.groups.shown.map { ChatKey.group($0.id) }.filter { !recent.contains($0) }
-        return recent + quietGroups
-    }
+    @ObservedObject private var extras = FriendExtrasStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.s8) {
-            DSHeader(title: "Chats", sub: store.unread > 0 ? "\(store.unread) new" : nil)
-            if rows.isEmpty {
-                Text("Write to a friend from their page, or make a group. You can also send a trip from Fastest trip, Plan or a planned trip.")
-                    .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(rows, id: \.self) { k in
-                NavigationLink(value: FriendsRoute.chat(k)) { row(k) }
-                    .buttonStyle(.plain)
-                if k != rows.last { Divider().overlay(DS.divider) }
-            }
-            DSQuietButton(title: "New group", icon: "person.3", full: true, action: newGroup)
+        TimelineView(.periodic(from: .now, by: 30)) { tl in
+            list(now: tl.date)
         }
-        .dsPanel()
     }
 
-    private func row(_ k: String) -> some View {
+    private func list(now: Date) -> some View {
+        let friends: [Friend] = store.book?.sortedFriends ?? []
+        let groups: [FriendGroup] = store.groups.shown
+        let moving: [String: FriendTravelSeen] = Dictionary(store.travelling(now: now).map { ($0.from, $0) }, uniquingKeysWith: { a, _ in a })
+        let campus: [String: CampusState] = Dictionary(extras.onCampus(now: now).map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a })
+        var rows: [FriendsList.Row] = friends.map { f -> FriendsList.Row in
+            FriendsList.Row(key: f.id, moving: moving[f.id]?.sent.timeIntervalSince1970, campus: campus[f.id] != nil,
+                            last: chats.book.chat(f.id)?.last?.at.timeIntervalSince1970)
+        }
+        rows += groups.map { g -> FriendsList.Row in
+            FriendsList.Row(key: ChatKey.group(g.id), last: chats.book.chat(ChatKey.group(g.id))?.last?.at.timeIntervalSince1970)
+        }
+        let sections: FriendsList.Sections = FriendsList.sections(rows)
+        return VStack(alignment: .leading, spacing: DS.s8) {
+            if !sections.now.isEmpty {
+                header("On the way now")
+                DS.RowGroup { rowsView(sections.now, moving: moving, campus: campus, now: now) }
+            }
+            header(sections.now.isEmpty ? "Friends and groups" : "Everyone")
+            DS.RowGroup {
+                rowsView(sections.rest, moving: moving, campus: campus, now: now)
+                if !sections.rest.isEmpty { DS.Divider() }
+                Button(action: newGroup) {
+                    HStack(spacing: DS.s12) {
+                        Image(systemName: "person.3").font(DS.icon(DS.iconM)).foregroundStyle(DS.accentText)
+                            .frame(width: 40, height: 40).background(DS.surface3, in: Circle())
+                            .accessibilityHidden(true)
+                        Text("New group").font(DS.bodyStrong).foregroundStyle(DS.accentText)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, DS.s16).padding(.vertical, DS.s8)
+                    .frame(maxWidth: .infinity, minHeight: DS.hit, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(DSPressStyle())
+                .accessibilityHint("To chat, compare timetables and meet halfway with a few friends at once")
+            }
+        }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t).font(DS.footnoteStrong).foregroundStyle(DS.secondary).textCase(.uppercase)
+            .padding(.horizontal, DS.s4).padding(.top, DS.s4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func rowsView(_ keys: [String], moving: [String: FriendTravelSeen], campus: [String: CampusState], now: Date) -> some View {
+        ForEach(keys, id: \.self) { k in
+            NavigationLink(value: FriendsRoute.person(k)) {
+                row(k, travel: moving[k], campus: campus[k], now: now)
+                    .padding(.horizontal, DS.s16)
+                    .background(DS.surface)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DSPressStyle())
+            if k != keys.last { DS.Divider() }
+        }
+    }
+
+    private func row(_ k: String, travel: FriendTravelSeen?, campus: CampusState?, now: Date) -> some View {
         let n: Int = chats.unread(k)
-        let me: String = store.myAccount ?? ""
         let gid: String? = ChatKey.groupId(k)
         let g: FriendGroup? = gid.flatMap { store.group($0) }
         let name: String = g?.name ?? store.name(k)
         let pic: Data? = gid.map { store.groupPictures[$0] } ?? store.pictures[k]
         let avatarId: String = gid.map { "g-\($0)" } ?? k
-        let last: ChatMessage? = chats.book.chat(k)?.last
-        var detail: String = last.map { ChatWords.preview($0, me: me, name: { store.name($0) }, group: g != nil) } ?? "\(g?.roster.members.count ?? 0) people"
-        if let l = last { detail = Fmt.hhmm(l.at) + " · " + detail }
-        if g?.out == .removed { detail = "You’re no longer in it · " + detail }
-        return FriendRowLabel(name: name, id: avatarId, picture: pic, detail: detail) {
+        let ring: Color = travel.map { DS.mode(train: $0.state.isTrain, mode: $0.state.mode, line: $0.state.line ?? "") }
+            ?? (campus != nil ? DS.accent : Color.clear)
+        let stale: Bool = travel.map { TravelAge.freshness($0, now: now) == .stale } ?? false
+        return HStack(spacing: DS.s12) {
+            FriendAvatar(name: name, id: avatarId, picture: pic)
+                .overlay(Circle().stroke(ring, lineWidth: 2.5).padding(-2.5))
+                .opacity(stale ? 0.7 : 1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(name).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2)
+                    if TestFriendBot.shared.isBot(k) { TestFriendTag() }
+                }
+                Text(detail(k, group: g, travel: travel, campus: campus)).font(DS.footnote).monospacedDigit()
+                    .foregroundStyle(DS.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: DS.s8)
             if n > 0 {
                 Text("\(n)").font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.onAccent)
                     .padding(.horizontal, 8).padding(.vertical, 2).background(DS.accent, in: Capsule())
                     .accessibilityLabel("\(n) new")
             } else {
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(DS.secondary)
+                Image(systemName: "chevron.right").font(DS.icon(DS.iconS)).foregroundStyle(DS.secondary)
+                    .accessibilityHidden(true)
             }
         }
-        .contentShape(Rectangle())
+        .padding(.vertical, DS.s8)
+        .frame(minHeight: 60)
+    }
+
+    /// Where they are (on the way, on campus), else the chat's last line, else who it is.
+    private func detail(_ k: String, group g: FriendGroup?, travel: FriendTravelSeen?, campus: CampusState?) -> String {
+        if let t = travel {
+            let line: String = TravelWords.cardLine(t.state)
+            return TravelWords.cardTime(t.state).map { line + " · " + $0 } ?? line
+        }
+        if let c = campus { return CampusWords.since(c) }
+        let me: String = store.myAccount ?? ""
+        if let last = chats.book.chat(k)?.last {
+            let said: String = ChatWords.preview(last, me: me, name: { store.name($0) }, group: g != nil)
+            let d: String = Fmt.hhmm(last.at) + " · " + said
+            return g?.out == .removed ? "You’re no longer in it · " + d : d
+        }
+        if let g { return g.out == .removed ? "You’re no longer in it" : "\(g.roster.members.count) people" }
+        if let f = store.book?.friend(k) { return "Friends since \(FriendDates.day(f.since))" }
+        return ""
     }
 }

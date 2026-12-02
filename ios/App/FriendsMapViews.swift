@@ -210,6 +210,14 @@ final class FriendsOnMap: ObservableObject {
         return out
     }
 
+    /// (0.50.0, overhaul 3.4) The faces alone, for the Trips map: no routes, nothing framed (that map stays yours).
+    static func faces(now: Date = Date()) -> Layer {
+        let a: Layer = all(now: now)
+        var out = Layer()
+        out.pins = a.pins.map { p in FriendMapPin(id: p.id, name: p.name, point: p.point, ring: p.ring, label: p.label, stale: p.stale, route: []) }
+        return out
+    }
+
     /// Travelling friends where they are, and friends on campus at your school (when it's theirs).
     static func all(now: Date) -> Layer {
         let store = FriendStore.shared

@@ -6,13 +6,16 @@ import SwiftUI
 
 struct CompareView: View {
     let key: String
+    /// (0.50.0) The Timetable part of the person's page: titled with their name, as the page's other parts.
+    var inPage = false
     @StateObject private var model: CompareModel
     @ObservedObject private var store = FriendStore.shared
     @ObservedObject private var tt = FriendTimetables.shared
     @State private var meeting: String?
 
-    init(key: String) {
+    init(key: String, inPage: Bool = false) {
         self.key = key
+        self.inPage = inPage
         _model = StateObject(wrappedValue: CompareModel(key: key))
     }
 
@@ -50,7 +53,7 @@ struct CompareView: View {
             .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s24)
         }
         .background(DS.page.ignoresSafeArea())
-        .navigationTitle("Compare · \(title)")
+        .navigationTitle(inPage ? title : "Compare · \(title)")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.reload() }
         .task {
@@ -373,6 +376,10 @@ struct MeetSheet: View {
             .navigationTitle("Meet halfway")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            // (0.50.0, overhaul 3.4) Send pushes inside this sheet (a sheet never opens a sheet); sent, back here
+            .navigationDestination(item: Binding(get: { card.map(IdentifiedCard.init) }, set: { card = $0?.card })) { c in
+                SendTripPage(card: c.card, preselect: [chatKey], done: { card = nil })
+            }
         }
         .tint(DS.accentText)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -380,9 +387,6 @@ struct MeetSheet: View {
         .onAppear {
             if dayKey.isEmpty { dayKey = startDay }
             time = defaultTime()
-        }
-        .sheet(item: Binding(get: { card.map(IdentifiedCard.init) }, set: { card = $0?.card })) { c in
-            SendTripSheet(card: c.card, preselect: [chatKey])
         }
     }
 
