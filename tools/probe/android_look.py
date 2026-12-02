@@ -81,7 +81,7 @@ if tap(lambda t, d: t.startswith("Test friend") or d.startswith("Test friend"), 
     time.sleep(6); shot("friend"); up(); shot("friend-up")
     for tb in ["Chat", "Trips", "Timetable"]:
         sh("shell", "input", "swipe", "540", "800", "540", "1800", "300"); time.sleep(1)
-        if tap(lambda t, d: t == tb or d.startswith(tb + ","), tb): time.sleep(6); shot("friend-" + tb.lower())
+        if tap(lambda t, d: t == tb or t.startswith(tb + " ·") or d.startswith(tb + ","), tb): time.sleep(6); shot("friend-" + tb.lower())
     back(); back()
     if tap(lambda t, d: t.startswith("Meet") or d.startswith("Meet"), "meet", swipes=2): time.sleep(5); shot("meet")
 sh("shell", "pm", "clear", PKG); grant()
