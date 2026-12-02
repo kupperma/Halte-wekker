@@ -81,10 +81,14 @@ import nl.haltewekker.ui.ds.Button
  * (0.15.0, iOS 0.48.0, overhaul 3.2) `inSheet`: the dock, open (`OpenDockSheet`): the docked trip over the tabs, titled
  * by it ("The one you chose · to BUas"), closed with its chevron, a swipe down or back (the sheet's own), still watched.
  * The page from the home is Plan (it was titled "Fastest trip").
+ * (0.16.0, iOS 0.49.0, overhaul 3.3) `nearby`: opened on the stops around you (the home's "Stops around you"); Plan
+ * itself opens on its ways. The stops and a stop in them are pages inside it (`SheetPages`): back closes the stop, then
+ * the stops (back to the trip), and only then the sheet or Plan.
  */
 @Composable
 fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null,
-               docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false, inSheet: Boolean = false) {
+               docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false, inSheet: Boolean = false,
+               nearby: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
@@ -113,7 +117,17 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var again by remember { mutableIntStateOf(0) }
     var fromLabel by remember { mutableStateOf("") }
     var goTrip by remember { mutableStateOf(docked) }
-    var showNearby by rememberSaveable { mutableStateOf(docked == null && !byTrain && nearbyFirst(canStart, planned = false)) }
+    var showNearby by rememberSaveable { mutableStateOf(nearby && docked == null && !byTrain && nearbyFirst(canStart, planned = false)) }
+    // (0.16.0) the stop open in the stops around you (`SheetPages` "stop")
+    var stopPicked by rememberSaveable { mutableStateOf<String?>(null) }
+    val pages = listOfNotNull(if (showNearby && canStart) "stops" else null, if (showNearby && canStart && stopPicked != null) "stop" else null)
+    // back inside first: the stop, then the stops (to the trip); opened on the stops from the home, back from them
+    // leaves Plan (where you came from)
+    BackHandler(enabled = pages.isNotEmpty() && (inSheet || stopPicked != null || !nearby)) {
+        val n = nl.haltewekker.core.SheetPages.back(pages).first
+        if ("stop" !in n) stopPicked = null
+        if ("stops" !in n) showNearby = false
+    }
     // (0.14.0, iOS 0.47.0, overhaul 3.1) When: now (the ways from here), or By train today or tomorrow (the day's trains,
     // to School or Home: tap one and it's your trip, docked)
     var trainDay by rememberSaveable { mutableStateOf(if (byTrain) (if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 19) 1 else 0) else null) }
@@ -169,7 +183,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     val crowdSeen by nl.haltewekker.travel.TrainCrowd.changed.collectAsState()
     LaunchedEffect(trips) { if (trips.any { t -> t.rides.any { it.isTrain } }) try { nl.haltewekker.travel.TrainCrowd.load(context, trips) } catch (_: Exception) {} }
     // at bus speed the stops around you make no sense: the cards (iOS: the overview closes)
-    LaunchedEffect(atVehicleSpeed) { if (atVehicleSpeed) showNearby = false }
+    LaunchedEffect(atVehicleSpeed) { if (atVehicleSpeed) { showNearby = false; stopPicked = null } }
     LaunchedEffect(q) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)
@@ -223,8 +237,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         } else if (d != null && !searching) {
             // (0.10.0, iOS 0.42.0/0.42.2) Fastest trip opens on the stops around you (not on board); "Your trip and other
             // times" shows the trip cards as before, "All stops around you" goes back
-            if (showNearby && canStart) NearbyView(d.planId, d.name, trips, isHome = d == profile.home, onTrip = { showNearby = false },
-                onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false })
+            if (showNearby && canStart) NearbyView(d.planId, d.name, trips, isHome = d == profile.home, onTrip = { showNearby = false; stopPicked = null },
+                onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false; stopPicked = null },
+                picked = stopPicked, onPick = { stopPicked = it })
             else {
                 if (canStart) androidx.compose.material3.TextButton(onClick = { showNearby = true }) { Text("All stops around you") }
                 Text("$fromLabel to ${d.name}", color = DS.t.secondary)

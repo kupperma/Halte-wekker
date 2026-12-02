@@ -82,6 +82,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                onDay: () -> Unit, onResume: (ResumeOffer) -> Unit, onFriends: () -> Unit = {}, onYear: () -> Unit = {},
                friendsOpen: Boolean = false, friendsFull: Boolean = false, onFriendsClose: () -> Unit = {},
                onPlanTo: (nl.haltewekker.profile.SavedPlace?) -> Unit = { onPlan(null) }, onWear: () -> Unit = {},
+               onStops: () -> Unit = {},
                tabs: Boolean = false, toTop: Int = 0) {
     val context = LocalContext.current
     val app = context.applicationContext as App
@@ -256,6 +257,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             HomeTravelCards(here, onYear)
             nl.haltewekker.ui.friends.ShareAskCard()
             BigButton("Plan a trip") { onPlan(null) }      // (0.15.0) Plan (it was "Fastest trip": that is the dock, open)
+            // (0.16.0, iOS 0.49.0) every stop you could walk to, with when you'd be there (not on a bus or train)
+            if (ride == null) QuietButton("Stops around you") { onStops() }
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
             Card {
                 Header("Departures near you", if (deps.isEmpty()) null else "live where shown")

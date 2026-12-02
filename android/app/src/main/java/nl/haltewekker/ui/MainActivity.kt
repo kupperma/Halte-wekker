@@ -166,6 +166,8 @@ private fun Root() {
     fun page(p: String) { if (p == Page.PLAN && nav.tab != NavCore.Tab.TRIPS) act(NavCore.Action.Open(NavCore.Tab.TRIPS, p)) else act(NavCore.Action.Push(p)) }
     fun tab(t: NavCore.Tab) { act(NavCore.Action.Open(t, null)) }
     var planDir by rememberSaveable { mutableStateOf<Direction?>(null) }
+    // (0.16.0, iOS 0.49.0) Plan opened on the stops around you (the home's "Stops around you")
+    var planNearby by rememberSaveable { mutableStateOf(false) }
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
@@ -237,23 +239,24 @@ private fun Root() {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
         .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
     when (nav.page) {
-        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planByTrain = false; back() },
-            onStart = { t, to -> start(t, to) }, onDocked = { planByTrain = false; back() },
-            byTrain = planByTrain)
+        Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planByTrain = false; planNearby = false; back() },
+            onStart = { t, to -> start(t, to) }, onDocked = { planByTrain = false; planNearby = false; back() },
+            byTrain = planByTrain, nearby = planNearby)
         Page.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { back() })
         Page.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { back() },
-            onPlan = { planDir = null; planPlace = null; page(Page.PLAN) })
+            onPlan = { planDir = null; planPlace = null; planNearby = false; page(Page.PLAN) })
         Page.DAY -> DayScreen(onBack = { back() }, onSettings = { tab(NavCore.Tab.YOU) }, canStart = r == null,
             onStart = { t, to -> start(t, to) })
         Page.CALENDARS -> CalendarsScreen(onBack = { back() })
         Page.WEEK -> WeekScreen(onBack = { back() })
         else -> when (nav.tab) {
             // (A8.1, iOS 0.40.2) Friends is a sheet over the home map (its faces on that map); (0.13.0) the Friends tab
-            NavCore.Tab.TRIPS, NavCore.Tab.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; page(Page.PLAN) },
+            NavCore.Tab.TRIPS, NavCore.Tab.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; planNearby = false; page(Page.PLAN) },
+                onStops = { planDir = null; planPlace = null; planNearby = true; page(Page.PLAN) },
                 onRide = { full = Full.RIDE }, onStart = { t, to -> start(t, to) }, onSettings = { tab(NavCore.Tab.YOU) },
                 onDay = { page(Page.DAY) }, onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) },
                 onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { page(Page.YEAR) }, friendsOpen = nav.tab == NavCore.Tab.FRIENDS,
-                friendsFull = true, onFriendsClose = { back() }, onPlanTo = { p -> planDir = null; planPlace = p; page(Page.PLAN) },
+                friendsFull = true, onFriendsClose = { back() }, onPlanTo = { p -> planDir = null; planPlace = p; planNearby = false; page(Page.PLAN) },
                 onWear = { page(Page.WEAR) }, tabs = true, toTop = toTop)
             NavCore.Tab.YOU -> SettingsScreen(onBack = { back() }, onSetup = { full = Full.SETUP },
                 onTestSetup = { if (TestSetup.start(context)) full = Full.TEST_SETUP }, onDay = { page(Page.DAY) },
@@ -270,7 +273,7 @@ private fun Root() {
             if (showDock && dk != null) TripDockBar(dk, riding = r != null,
                 onOpen = {
                     // a trip for later opens Plan on its trains; one to catch now, the dock open (a sheet)
-                    if (dk.planned) { planDir = null; planPlace = dk.place; planByTrain = true; page(Page.PLAN) } else openDock = true
+                    if (dk.planned) { planDir = null; planPlace = dk.place; planByTrain = true; planNearby = false; page(Page.PLAN) } else openDock = true
                 },
                 onStart = { t -> start(t, dk.to) })
             // (0.15.0, iOS 0.48.0) after ×: "07:12 trip cleared · Undo"
@@ -320,7 +323,7 @@ private fun Root() {
                     is nl.haltewekker.widget.IntentActions.Outcome.Refuse -> { toast = o.why; if (RideStore.state.value != null) full = Full.RIDE }
                     else -> {
                         planDir = when (k) { nl.haltewekker.ui.Shortcuts.HOME -> Direction.HOME; nl.haltewekker.ui.Shortcuts.SCHOOL -> Direction.TO_SCHOOL; else -> null }
-                        page(Page.PLAN)
+                        planNearby = false; page(Page.PLAN)
                     }
                 }
             }
@@ -334,7 +337,7 @@ private fun Root() {
                 when (s) {
                     nl.haltewekker.widget.IntentActions.Start.ALREADY_RUNNING -> if (RideStore.state.value != null) full = Full.RIDE
                     nl.haltewekker.widget.IntentActions.Start.START_NOW -> if (next != null && dest != null) start(next, if (dir == Direction.HOME) "Home" else dest.name)
-                    else -> { planDir = dir; page(Page.PLAN) }
+                    else -> { planDir = dir; planNearby = false; page(Page.PLAN) }
                 }
             }
         }
