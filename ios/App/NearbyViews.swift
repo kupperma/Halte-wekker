@@ -10,8 +10,10 @@ struct NearbyPick: Identifiable, Hashable { let id: String }
 /// useful ones; grey dots for stops to tap and check); 0.42.15: each stop with a way a mini card by its dot (its line,
 /// leave and walk, arrive, how sure, FASTEST and SUREST), never on top of another, of you or of a dot
 /// (`NearbyCards.layout`), the walk line from you solid gold or green to a tagged one. Leave now / in 10 / in 20 min.
-/// Under it the stops, tagged Fastest and Surest. Tap one: its times, the whole trip, what's on the line now, and Go.
-/// "Your trip and other times" (or the top right) shows Fastest trip's own cards as before.
+/// Under it the stops, tagged Fastest and Surest. Tap one: its times with each one's whole trip, what's on the line now,
+/// and Take. "Your trip and other times" (or ‹ at the top) shows Fastest trip's own cards as before.
+/// (0.49.0, overhaul 3.3) A page inside the open trip's sheet (`SheetPages`), built from DS parts; a stop opens in this
+/// page, under the same map, in place of the list (‹ All stops), never as a sheet over the sheet.
 struct NearbyOverview: View {
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
@@ -20,7 +22,8 @@ struct NearbyOverview: View {
     @StateObject private var line = NearbyLineModel()
     @ObservedObject private var busy = BusyStore.shared         // (0.42.18) "Often full", from your own answers
     @State private var camera: MapCameraPosition = .automatic
-    @State private var picked: NearbyPick?
+    /// The stop open in this page (the open trip's `SheetPages`: "stop" over "stops").
+    @Binding var picked: NearbyPick?
     /// (0.42.24) What the map shows now (its centre and spans, from MapKit as it moves): the dots' cards and walk lines
     /// are put on the screen by it (`NearbyMapFit.screen`), never by asking MapKit while the view is drawn.
     @State private var seen: Nearby.Frame?
@@ -33,6 +36,8 @@ struct NearbyOverview: View {
     @State private var mapSize: CGSize = .zero
     /// Show Fastest trip's own cards.
     let onClose: () -> Void
+    /// A stop's departure was made your trip (it docks, the sheet closes).
+    var onTaken: () -> Void = {}
 
     private var here: CLLocation? { go.here ?? trip.lastFix }
 
@@ -63,20 +68,14 @@ struct NearbyOverview: View {
                     .frame(height: mapH + 24)               // (the last 24 under the list's round corners)
                     .onAppear { mapSize = CGSize(width: g.size.width, height: mapH) }
                     .onChange(of: g.size) { _, s in mapSize = CGSize(width: s.width, height: max(240, s.height * 0.46)) }
-                panel
+                panelBox
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, -24)
             }
             .overlay(alignment: .top) { topBar.padding(.top, DS.s12) }      // (0.48.0) under the sheet's handle
-            .sheet(item: $picked, onDismiss: { line.stopFollowing(); refit(.force) }) { p in
-                let d: PresentationDetent = .height(Self.sheetHeight(g, mapH: mapH))
-                NearbyDetailSheet(store: store, line: line, stopId: p.id, destWord: destWord, destPhrase: destPhrase) { onClose() }
-                    .environmentObject(go)
-                    .presentationDetents([d, .large])
-                    .presentationBackgroundInteraction(.enabled(upThrough: d))
-                    .presentationDragIndicator(.visible)
-            }
         }
+        // (0.49.0) a stop closed (‹ All stops, back): the map on every stop again
+        .onChange(of: picked) { _, p in if p == nil { line.stopFollowing(); refit(.force) } }
         .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .task(id: startKey) { start() }
@@ -93,14 +92,6 @@ struct NearbyOverview: View {
             }
         }
         .onDisappear { store.stop(); line.stopFollowing() }
-    }
-
-    /// (0.43.1) A stop's sheet comes up to where the list's top is (no higher at first): the map's logo and Legal,
-    /// just above it, stay in sight (0.42.24's half-height sheet covered them).
-    static func sheetHeight(_ g: GeometryProxy, mapH: CGFloat) -> CGFloat {
-        // (a height detent leaves out the home indicator's safe area: measured to the safe area's bottom)
-        let f: CGRect = g.frame(in: .global)
-        return max(260, f.maxY - (f.minY + mapH))
     }
 
     /// "home", "at BUas": what "sooner" is about.
@@ -499,42 +490,61 @@ struct NearbyOverview: View {
 
     // MARK: the top
 
+    /// (0.49.0) ‹ back to your trip (this is a page in the open trip's sheet; a swipe down still docks it).
     private var topBar: some View {
         HStack(spacing: DS.s8) {
-            // (0.45.0) back docks the trip, watching on (× in the dock stops it)
-            DSRoundButton(icon: go.arrived ? "xmark" : "chevron.down",
-                          label: go.arrived ? "Close" : "Close. It keeps watching, in the dock.") {
-                withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
-            }
-            Spacer(minLength: 4)
             Button(action: onClose) {
                 HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(DS.icon(DS.iconS).weight(.bold))
                     Text("Your trip").font(DS.subStrong)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold))
                 }
                 .foregroundStyle(DS.text)
-                .padding(.horizontal, 16).frame(minHeight: DS.hit)
+                .padding(.horizontal, 14).frame(minHeight: DS.hit)
                 .background(DS.surface, in: Capsule())
                 .dsFloat()
             }
             .buttonStyle(DSPressStyle())
-            .accessibilityHint("Fastest trip's own cards, and its other times")
+            .accessibilityLabel("Your trip")
+            .accessibilityHint("Back to Fastest trip's own cards, and its other times")
+            Spacer(minLength: 4)
         }
         .padding(.horizontal, DS.edge)
     }
 
     // MARK: the list
 
+    /// The list under the map, or (0.49.0) the stop you tapped in its place: the map stays, showing that stop and what's
+    /// on its line now.
+    private var panelBox: some View {
+        ZStack(alignment: .top) {
+            if let p = picked {
+                NearbyDetailSheet(store: store, line: line, stopId: p.id, destWord: destWord, destPhrase: destPhrase,
+                                  onBack: { withAnimation(DS.move) { picked = nil } }, onChosen: onTaken)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                panel.transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .animation(DS.move, value: picked)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous))
+        .background(DS.surface, in: UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
     private var panel: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: DS.s12) {
+                DS.Section(title: "Stops around you")
                 goalSwitch
                 leaveSwitch
                 status
-                ForEach(Nearby.ordered(store.options)) { o in
-                    if let w = store.way(o.id) {
-                        Button { picked = NearbyPick(id: o.id) } label: { row(o, w) }
-                            .buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    ForEach(Nearby.ordered(store.options)) { o in
+                        if let w = store.way(o.id) {
+                            Button { picked = NearbyPick(id: o.id) } label: { row(o, w) }
+                                .buttonStyle(DSPressStyle())
+                        }
                     }
                 }
                 DSQuietButton(title: "Your trip and other times", icon: "list.bullet", full: true, action: onClose)
@@ -542,9 +552,6 @@ struct NearbyOverview: View {
             }
             .padding(.horizontal, DS.s16).padding(.top, DS.s16).padding(.bottom, 32)
         }
-        .background(DS.surface, in: UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
-        .ignoresSafeArea(edges: .bottom)
     }
 
     /// (0.43.1) Where it's going, plain to see and one tap to switch: Home ⇄ school (and the other place, when it's
@@ -593,23 +600,13 @@ struct NearbyOverview: View {
         go.retarget(p)
     }
 
+    /// (0.49.0) Leave now / in 10 / in 20 min: the DS segmented control.
     private var leaveSwitch: some View {
-        HStack(spacing: 0) {
-            ForEach(Nearby.Leave.allCases) { l in
-                let on: Bool = store.leave == l
-                Button { store.choose(l) } label: {
-                    Text(l.title).font(DS.subStrong)
-                        .foregroundStyle(on ? DS.onAccent : DS.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(on ? AnyShapeStyle(DS.accent) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(DS.surface3, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        let all: [Nearby.Leave] = Nearby.Leave.allCases
+        let picked: Binding<Int> = Binding(get: { all.firstIndex(of: store.leave) ?? 0 }, set: { i in
+            if all.indices.contains(i) { store.choose(all[i]) }
+        })
+        return DS.Segmented(options: all.map(\.title), selected: picked)
     }
 
     private var rangeWord: String {

@@ -8,13 +8,22 @@ import SwiftUI
 struct DestinationSheetNew: View {
     @EnvironmentObject var live: LiveStore
     @Environment(\.dismiss) private var dismiss
+    /// (0.49.0, overhaul 3.3) A page inside the open trip's navigation stack: no stack of its own, no Cancel (‹ goes back;
+    /// a pick goes back too).
+    var embedded = false
     let picked: (Destination) -> Void
     @State private var q = ""
     @State private var hits: [Transit.StopHit] = []
     @State private var searching = false
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { page } else { NavigationStack { page } }
+        }
+        .tint(DS.accentText)
+    }
+
+    private var page: some View {
             List {
                 if q.trimmingCharacters(in: .whitespaces).count >= 2 {
                     if !hits.isEmpty {
@@ -43,7 +52,7 @@ struct DestinationSheetNew: View {
             .textInputAutocapitalization(.words).autocorrectionDisabled()
             .navigationTitle("Where to?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } } }
             .task(id: q) {
                 let t = q.trimmingCharacters(in: .whitespaces)
                 guard t.count >= 2 else { hits = []; searching = false; return }
@@ -54,8 +63,6 @@ struct DestinationSheetNew: View {
                 guard !Task.isCancelled else { return }
                 hits = r; searching = false
             }
-        }
-        .tint(DS.accentText)
     }
 
     private func pick(_ d: Destination) { picked(d); dismiss() }

@@ -32,7 +32,9 @@ enum OpenTrip {
     /// you're there, with nothing left to watch, it closes.
     enum Close: String, Equatable, Sendable { case dock, close }
 
-    static func onClose(arrived: Bool) -> Close { arrived ? .close : .dock }
+    /// (0.49.0, overhaul 3.3) `browsing`: it was opened from the Trips tab's "Stops around you" just to look, and nothing
+    /// was taken: it closes, no trip you didn't pick is left in the dock.
+    static func onClose(arrived: Bool, browsing: Bool = false) -> Close { arrived || browsing ? .close : .dock }
 
     /// A sheet the root puts up (the open trip, the planned trip) and the sheets already up that keep the dock in sight:
     /// those close first, then it shows (a sheet never over a sheet).

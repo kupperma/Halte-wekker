@@ -695,6 +695,8 @@ struct NewHome: View {
                     .accessibilityLabel(mins.map { "\(p.name), \($0) minutes from here" } ?? p.name)
                     .accessibilityHint("Plan a trip there")
                 }
+                // (0.49.0, overhaul 3.3) every stop you could walk to, with when you'd be there: the open trip on its stops
+                if trip.phase == .idle && !live.onTheMove { stopsChip }
                 Button { sheet = .addPlace } label: {
                     Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(DS.secondary)
                         .frame(width: 44, height: 44)
@@ -710,6 +712,35 @@ struct NewHome: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, -2)
         .padding(.vertical, -6)
+    }
+
+    /// (0.49.0) "Stops around you": the trip to where you're going, open on its stops (the one you have, when there is
+    /// one). Only looked at until you take one: swiped down, nothing is left in the dock.
+    private var stopsChip: some View {
+        Button { openStops() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "mappin.and.ellipse").font(.subheadline.weight(.semibold)).foregroundStyle(DS.accentText)
+                Text("Stops around you").font(DS.subStrong).foregroundStyle(DS.text).lineLimit(1)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 40)
+            .background(DS.surface, in: Capsule())
+            .dsFloat()
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .accessibilityLabel("Stops around you")
+        .accessibilityHint("Every stop you could walk to, with when you’d be there from each")
+    }
+
+    private func openStops() {
+        guard trip.phase == .idle else { return }
+        OpenTripAsk.shared.askStops()
+        if goStore.isOpen {
+            withAnimation(.easeInOut(duration: 0.35)) { goStore.expand() }
+        } else {
+            HomeActions.openStops(live: live, trip: trip, goStore: goStore, near: near)
+        }
     }
 
     /// The travel time now, for the place you're going to (today's trips there; nothing is asked for the chips).

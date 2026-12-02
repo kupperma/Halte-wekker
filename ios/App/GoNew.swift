@@ -11,18 +11,94 @@ struct GoViewNew: View {
     @EnvironmentObject var live: LiveStore
     @EnvironmentObject var ns: NSStore
     @State private var walkTo: WalkTarget?
-    @State private var liveTrack: LiveTrackTarget?
-    @State private var showSteady = false
-    @State private var choosing = false
+    /// (0.49.0, overhaul 3.3) The pages inside this sheet (`SheetPages`): the stops around you and a stop in them, a ride's
+    /// route, How steady, Somewhere else. A sheet never opens a sheet: they push inside it, ‹ back to the trip.
+    @State private var pages: [String] = []
+    @State private var route: LiveTrackTarget?
+    @State private var stopPick: NearbyPick?
+    @ObservedObject private var ask = OpenTripAsk.shared
     @State private var mapFocus = 0                 // the Go to card's On the map: the map shows the stop and the walk
     @State private var walkMetres: Double?          // the walk to the stop on foot, from the map
     @State private var gpsLater: (trip: String, at: Date)?      // the later time its GPS allows at your stop, from the map (0.24.5)
-    /// (0.42) the stops around you (`NearbyOverview`); (0.48.0) the open trip opens on your trip (you picked it already),
-    /// the stops around you one tap away
-    @State private var overview = false
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
 
     var body: some View {
+        NavigationStack(path: screens) {
+            tripPage
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: String.self) { page($0) }
+        }
+        .tint(DS.accentText)
+        // (0.42.4: not while you ride: it planned the stops around you again every 250 m, and its requests queued in
+        // front of the look at what you got on)
+        .onChange(of: go.atVehicleSpeed) { _, fast in if fast { pages = SheetPages.drop(pages, "stops") } }
+        .onChange(of: NearbyOverview.canOpen(go)) { _, can in if !can { pages = SheetPages.drop(pages, "stops") } }
+        // (0.49.0) the Trips tab's "Stops around you": this sheet on that page
+        .onAppear { takeAsk() }
+        .onChange(of: ask.stops) { _, _ in takeAsk() }
+        .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }      // (0.42.4) Walk there: the arrows at once
+    }
+
+    /// The navigation stack's path: the pages with a screen of their own. Its own back (‹, a swipe from the edge) pops them
+    /// here too (a stop inside the stops goes with them).
+    private var screens: Binding<[String]> {
+        Binding(get: { SheetPages.screens(pages) }, set: { n in
+            var p: [String] = pages
+            while SheetPages.screens(p).count > n.count { p = SheetPages.back(p).pages }
+            pages = p
+        })
+    }
+
+    private func push(_ p: String) { withAnimation(DS.move) { pages = SheetPages.push(pages, p) } }
+
+    private func back() { withAnimation(DS.move) { pages = SheetPages.back(pages).pages } }
+
+    private func openRoute(_ t: LiveTrackTarget) {
+        route = t
+        push("route")
+    }
+
+    private func takeAsk() {
+        guard ask.stops > ask.taken else { return }
+        ask.taken = ask.stops
+        if NearbyOverview.canOpen(go) && !go.atVehicleSpeed && !go.movingUnknown { pages = SheetPages.push([], "stops") }
+    }
+
+    /// A stop in the stops around you (drawn in their page, under their map).
+    private var stopBinding: Binding<NearbyPick?> {
+        Binding(get: { pages.contains("stop") ? stopPick : nil }, set: { v in
+            if let v {
+                stopPick = v
+                withAnimation(DS.move) { pages = SheetPages.push(pages, "stop") }
+            } else {
+                withAnimation(DS.move) { pages = SheetPages.drop(pages, "stop") }
+            }
+        })
+    }
+
+    @ViewBuilder private func page(_ p: String) -> some View {
+        switch p {
+        case "stops":
+            NearbyOverview(picked: stopBinding, onClose: { back() }, onTaken: {
+                // (0.49.0) the one you took is your trip: back in the dock, the sheet closed (where you were)
+                pages = []
+                withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
+            })
+            .toolbar(.hidden, for: .navigationBar)
+        case "route":
+            if let r = route {
+                LiveBusSheet(target: r, newLook: true, embedded: true)
+            }
+        case "steady":
+            SteadySheetNew(embedded: true)
+        case "elsewhere":
+            DestinationSheetNew(embedded: true) { d in live.go(to: d); go.retarget(d.place) }
+        default:
+            EmptyView()
+        }
+    }
+
+    private var tripPage: some View {
         GeometryReader { g in
             let bar: CGFloat = 64                                   // the buttons along the top (under the sheet's handle)
             let foot: CGFloat = 136                                 // the buttons along the bottom (0.43.5: two rows)
@@ -54,24 +130,10 @@ struct GoViewNew: View {
                     Spacer(minLength: 0)
                     bottom
                 }
-                // (0.42) Fastest trip, zoomed out: every stop around you first; "Your trip" shows the cards below
-                // (0.42.4: not while you ride: it planned the stops around you again every 250 m, and its requests
-                // queued in front of the look at what you got on)
-                if overview && NearbyOverview.canOpen(go) && !go.atVehicleSpeed && !go.movingUnknown {
-                    NearbyOverview { withAnimation(.easeInOut(duration: 0.3)) { overview = false } }
-                        .transition(.opacity)
-                }
             }
         }
-        .onChange(of: go.atVehicleSpeed) { _, fast in if fast { overview = false } }
         .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }      // (0.42.4) Walk there: the arrows at once
-        .sheet(item: $liveTrack) { LiveBusSheet(target: $0, newLook: true).presentationDetents([.large]) }
-        .sheet(isPresented: $showSteady) { SteadySheetNew().presentationDetents([.large]) }
-        .sheet(isPresented: $choosing) {
-            DestinationSheetNew { d in live.go(to: d); go.retarget(d.place) }
-        }
     }
 
     private var destWord: String { go.dest.short }
@@ -105,7 +167,7 @@ struct GoViewNew: View {
                         }
                     }
                 }
-                Button { choosing = true } label: { Label("Somewhere else…", systemImage: "magnifyingglass") }
+                Button { push("elsewhere") } label: { Label("Somewhere else…", systemImage: "magnifyingglass") }
             } label: {
                 HStack(spacing: 6) {
                     Text(goingHome ? "Home" : "To \(destWord)").font(DS.subStrong).lineLimit(1).minimumScaleFactor(0.7)
@@ -144,7 +206,7 @@ struct GoViewNew: View {
         } else if let t = go.best {
             if t.first.fromId != "onboard" { goToCard(t) }
             heroCard(t)
-            if NearbyOverview.canOpen(go) { NearbyOpenButton { withAnimation(.easeInOut(duration: 0.3)) { overview = true } } }
+            if NearbyOverview.canOpen(go) && !go.atVehicleSpeed && !go.movingUnknown { NearbyOpenButton { push("stops") } }
             if t.first.fromId != "onboard" && !t.first.fromId.isEmpty { fromStopCard(t) }
             watchingCard(t)
             if !go.others.isEmpty { compareCard(t) }
@@ -261,8 +323,8 @@ struct GoViewNew: View {
                     }
                     Spacer(minLength: 4)
                     DSQuietButton(title: "Its route", icon: "point.topleft.down.to.point.bottomright.curvepath") {
-                        liveTrack = LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
-                                                    stopName: f.fromStop, time: f.departure, rail: f.isTrain)
+                        openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
+                                                    stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                     }
                     .accessibilityLabel("Its whole route, live")
                 }
@@ -285,8 +347,8 @@ struct GoViewNew: View {
             Rectangle().fill(DS.divider).frame(height: 1)
             DSHeader(title: "Your trip")
             TripLine(trip: t, others: go.others, dest: destWord, newLook: true, rails: rails(t)) { r in
-                liveTrack = LiveTrackTarget(tripId: r.tripId, line: r.line, headsign: r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign,
-                                            stopName: r.fromStop, time: r.departure, rail: r.isTrain)
+                openRoute(LiveTrackTarget(tripId: r.tripId, line: r.line, headsign: r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign,
+                                            stopName: r.fromStop, time: r.departure, rail: r.isTrain))
             }
             // (0.27) this trip to a friend or a group, as a card they can take
             SendTripButton(make: { TripCards.card(t, to: go.dest, by: go.deadline) })
@@ -356,8 +418,8 @@ struct GoViewNew: View {
                         walk: walk,
                         onMap: { mapFocus += 1 },
                         route: {
-                            liveTrack = LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
-                                                        stopName: f.fromStop, time: f.departure, rail: f.isTrain)
+                            openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
+                                                        stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                         })
     }
 
@@ -432,7 +494,7 @@ struct GoViewNew: View {
                     Text(go.asOf.map { Snapshots.asOf($0) } ?? "Tap one to take it instead").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
                 }
                 Spacer(minLength: 4)
-                DSQuietButton(title: "How steady", icon: "gauge.with.dots.needle.33percent") { showSteady = true }
+                DSQuietButton(title: "How steady", icon: "gauge.with.dots.needle.33percent") { push("steady") }
                     .accessibilityLabel("How steady the lines are now")
             }
             .padding(.horizontal, 4)
@@ -471,6 +533,7 @@ struct GoViewNew: View {
         let dep: Date = o.first.departure
         let stop: String = o.first.fromId
         Task { @MainActor in
+            if mine { go.keep() }       // (0.49.0) taken as it is: no longer only looked at
             let ok: Bool = mine ? true : await go.chooseDeparture(tripId: tripId, departure: dep, stopId: stop)
             if ok { withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) } }
         }

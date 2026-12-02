@@ -96,3 +96,14 @@ extension EnvironmentValues {
         set { self[InTabsKey.self] = newValue }
     }
 }
+
+/// (0.49.0, overhaul 3.3) What the Trips tab asks of the open trip: open on the stops around you ("Stops around you").
+@MainActor
+final class OpenTripAsk: ObservableObject {
+    static let shared = OpenTripAsk()
+    /// Bumped for each ask; the open trip takes the ones newer than `taken`.
+    @Published private(set) var stops = 0
+    var taken = 0
+
+    func askStops() { stops += 1 }
+}

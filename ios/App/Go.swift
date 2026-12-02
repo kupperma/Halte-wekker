@@ -33,6 +33,9 @@ final class GoStore: ObservableObject {
     private var dockedTrip: String?
     /// The whole Fastest trip screen is in front (open and not docked).
     var fullScreen: Bool { isOpen && !docked }
+    /// (0.49.0, overhaul 3.3) Opened from the Trips tab's "Stops around you" only to look: nothing taken yet. Closing it
+    /// then closes it (`OpenTrip.onClose`): no trip you didn't pick is left in the dock. Taking one ends the looking.
+    @Published private(set) var browsing = false
     @Published private(set) var others: [DoorTrip] = []
     /// The ride you chose in Plan (0.20.2): shown and watched as your trip instead of the fastest, found again in each
     /// answer by its rides' trip ids; something faster is only a note. Nil: it picks the fastest, as before (also once
@@ -97,6 +100,7 @@ final class GoStore: ObservableObject {
     /// whole regardless (`RootView.goFull`).
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
               chosen c: DoorTrip? = nil, docked dk: Bool = true) {
+        browsing = false
         docked = dk
         dockedDeparture = c?.first.departure; dockedTrip = c?.first.tripId
         fallback = loc
@@ -106,6 +110,13 @@ final class GoStore: ObservableObject {
         deadline = dl; deadlineLabel = label; self.planKey = planKey
         isOpen = true
         begin(d)
+    }
+
+    /// (0.49.0) The stops around you from the Trips tab: the trip there opened over the tabs (watched, as any open trip),
+    /// marked as only looked at until you take one.
+    func openToLook(to d: Place, from loc: CLLocation?, seed: [DoorTrip] = []) {
+        open(to: d, from: loc, seed: seed, docked: false)
+        browsing = true
     }
 
     /// A trip you planned (a class, a Be there by time): be there by this, leaving as late as possible.
@@ -177,6 +188,7 @@ final class GoStore: ObservableObject {
         if let k = planKey { UserDefaults.standard.set(k, forKey: "go.closedPlan") }
         planKey = nil; deadline = nil; deadlineLabel = nil; chosen = nil; chosenByHand = false
         isOpen = false
+        browsing = false
         docked = false; dockedDeparture = nil; dockedTrip = nil
         clearPosted()
         demoTask?.cancel(); demoTask = nil
@@ -196,11 +208,14 @@ final class GoStore: ObservableObject {
     /// The whole screen again.
     func expand() { docked = false }
 
+    /// (0.49.0) The one you have, taken as it is (from Other ways): no longer only looked at, it docks.
+    func keep() { browsing = false }
+
     /// (0.45.0) Back on the whole screen: it never stops the watching, it docks the trip (× in the dock does stop it);
     /// there already, nothing is left to watch and it closes. (0.48.0) The open trip's sheet swiped down, too
     /// (`OpenTrip.onClose`).
     static func back(_ go: GoStore) {
-        switch OpenTrip.onClose(arrived: go.arrived) {
+        switch OpenTrip.onClose(arrived: go.arrived, browsing: go.browsing) {
         case .close: go.close()
         case .dock: go.dock()
         }
@@ -1060,6 +1075,7 @@ final class GoStore: ObservableObject {
     /// This one is your trip now (you picked it): watched, nothing told about the switch.
     private func choose(_ t: DoorTrip) {
         chosen = t; chosenMisses = 0; chosenByHand = true; toldBeats = []
+        browsing = false
         var rest: [DoorTrip] = others
         if let p = best, p.id != t.id { rest.insert(p, at: 0) }
         others = Self.nextOnes(rest.filter { $0.first.tripId != t.first.tripId })

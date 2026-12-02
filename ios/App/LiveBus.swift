@@ -111,6 +111,9 @@ struct LiveBusSheet: View {
     var onIt: (() -> Void)? = nil
     /// (0.40.3) You ride this one: your phone's fix, where it's drawn (nil: you don't).
     var me: (@MainActor () -> CLLocation?)? = nil
+    /// (0.49.0, overhaul 3.3) A page inside another sheet's navigation stack (the open trip's "Its route"): no stack of its
+    /// own, no Done (its ‹ goes back).
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var trip: LiveTrip?          // drawn by: without catching up
     @State private var given: LiveTrip?         // as the answer gives it: the times it prints
@@ -125,7 +128,16 @@ struct LiveBusSheet: View {
     @State private var fuser = BusFuser()           // (0.40.1) its GPS and its live times together, gliding
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            page.tint(DS.accentText)
+        } else {
+            NavigationStack { page }
+                .tint(newLook ? DS.accentText : nil)
+                .preferredColorScheme(newLook ? nil : .light)
+        }
+    }
+
+    private var page: some View {
             TimelineView(.periodic(from: .now, by: 1)) { tl in
                 VStack(spacing: 0) {
                     map(tl.date).frame(minHeight: 300)
@@ -141,12 +153,9 @@ struct LiveBusSheet: View {
             .background { if newLook { DS.page.ignoresSafeArea() } else { PaperFill().ignoresSafeArea() } }
             .navigationTitle("\(target.rail ? "" : "Bus ")\(target.line) live")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
             .realPositions(RealPositions.key(target.tripId) != nil || target.rail, trains: target.rail)
             .task { await run() }
-        }
-        .tint(newLook ? DS.accentText : nil)
-        .preferredColorScheme(newLook ? nil : .light)
     }
 
     /// Its colour on the map: its line's (the old look), or its mode's (the new look).

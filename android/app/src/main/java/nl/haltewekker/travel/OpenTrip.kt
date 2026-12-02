@@ -20,7 +20,8 @@ object OpenTrip {
 
     enum class Close(val key: String) { DOCK("dock"), CLOSE("close") }
 
-    fun onClose(arrived: Boolean): Close = if (arrived) Close.CLOSE else Close.DOCK
+    /** (0.16.0, iOS 0.49.0) `browsing`: opened from the home's "Stops around you" to look, nothing taken: it closes. */
+    fun onClose(arrived: Boolean, browsing: Boolean = false): Close = if (arrived || browsing) Close.CLOSE else Close.DOCK
 
     /** A sheet the root puts up and the sheets already up that keep the dock: those close first (never a sheet over a sheet). */
     enum class Step(val key: String) { NONE("none"), CLOSE_OTHERS("closeOthers"), SHOW("show"), HIDE("hide") }

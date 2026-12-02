@@ -5,6 +5,9 @@ import SwiftUI
 /// (line, time, live / +delay / timetable, when you're there) or the whole trip of each on one time axis (walk, wait,
 /// rides, changes: from concept N4); the vehicles on the line now with their GPS; and Go, which makes the chosen one
 /// your trip (`GoStore.chooseDeparture`, as From <stop> does).
+/// (0.49.0, overhaul 3.3) Not a sheet any more: the stop opens in the stops' own page, under their map (‹ All stops).
+/// Each departure's row is its whole trip (every leg to the end, no Times / Whole trip switch): its line chips, the
+/// bus's time with how it's running, when you're there, and the trip across the row.
 struct NearbyDetailSheet: View {
     @EnvironmentObject var go: GoStore
     @ObservedObject var store: NearbyStore
@@ -13,10 +16,10 @@ struct NearbyDetailSheet: View {
     let destWord: String
     /// (0.43.1) "home", "at BUas": what "sooner" is about.
     var destPhrase: String = "there"
-    /// The departure was made your trip: show Fastest trip's own cards.
+    /// ‹ All stops.
+    let onBack: () -> Void
+    /// The departure was made your trip (it docks, the sheet closes).
     let onChosen: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var wholeTrip = false
     @State private var pick: String?            // the chosen departure's trip id (nil: the one there first)
     @State private var going = false
     @State private var failed = false
@@ -61,23 +64,17 @@ struct NearbyDetailSheet: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: DS.s12) {
+                backRow
                 header
                 sureLine
-                Picker("Show", selection: $wholeTrip) {
-                    Text("Times").tag(false)
-                    Text("Whole trip").tag(true)
-                }
-                .pickerStyle(.segmented)
                 if deps.isEmpty {
                     emptyLine
-                } else if wholeTrip {
-                    timelines
                 } else {
-                    times
+                    timelines
                 }
                 onTheLine
             }
-            .padding(.horizontal, DS.s16).padding(.top, DS.s20).padding(.bottom, DS.s16)
+            .padding(.horizontal, DS.s16).padding(.top, DS.s12).padding(.bottom, DS.s16)
         }
         .safeAreaInset(edge: .bottom) { goButton }
         .background(DS.surface.ignoresSafeArea())
@@ -93,6 +90,21 @@ struct NearbyDetailSheet: View {
     }
 
     // MARK: the top
+
+    /// ‹ All stops: back to the list (the map shows them all again).
+    private var backRow: some View {
+        Button(action: onBack) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left").font(DS.icon(DS.iconS).weight(.bold))
+                Text("All stops").font(DS.subStrong)
+            }
+            .foregroundStyle(DS.accentText)
+            .frame(minHeight: DS.hit).contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .accessibilityLabel("All stops")
+        .accessibilityHint("Back to every stop around you")
+    }
 
     private var header: some View {
         let w: NearbyStore.Way? = store.way(stopId)
@@ -158,44 +170,28 @@ struct NearbyDetailSheet: View {
     }
 
     /// No departure from here (yet): it's being checked, it couldn't be (try again), or there's none in this time.
+    /// (0.49.0) The DS loading, error and empty states.
     @ViewBuilder private var emptyLine: some View {
         let check: NearbyStore.Check = store.way(stopId)?.check ?? .unasked
-        HStack(spacing: DS.s8) {
-            switch check {
-            case .asking, .unasked:
-                ProgressView().controlSize(.small)
-                Text("Checking this stop…").font(DS.footnote).foregroundStyle(DS.secondary)
-            case .failed:
-                Text("Couldn’t check this stop just now (the planner is busy or didn’t answer).")
-                    .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Button("Try again") { Task { await store.more(stopId) } }
-                    .font(DS.footnoteStrong)
-            case .done:
-                Text("Nothing from here in this time.").font(DS.footnote).foregroundStyle(DS.secondary)
+        switch check {
+        case .asking, .unasked:
+            DS.LoadingState(rows: 3, title: "Checking this stop…")
+        case .failed:
+            DS.ErrorState(text: "Couldn’t check this stop just now. The planner is busy or didn’t answer.", icon: "exclamationmark.triangle") {
+                Task { await store.more(stopId) }
             }
+        case .done:
+            DS.EmptyState(icon: "clock", title: "Nothing from here in this time", text: "Try Leave in 10 or 20 min, or another stop.")
         }
     }
 
     // MARK: its times
 
-    private var times: some View {
-        let m = marks
-        let late: [DoorTrip] = later
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(soon) { t in
-                Button { pick = t.first.tripId } label: { timeRow(t, fastest: m.fastest == t.first.tripId, surest: m.surest == t.first.tripId) }
-                    .buttonStyle(.plain)
-            }
-            if let first = late.first {
-                groupTitle(first)
-                ForEach(late) { t in
-                    Button { pick = t.first.tripId } label: { timeRow(t, fastest: false, surest: false) }
-                        .buttonStyle(.plain)
-                }
-            }
-            let more: [BoardDeparture] = boardRows
-            if !more.isEmpty {
+    /// The stop's other departures of the same lines (after the ones listed): their time and how they run.
+    @ViewBuilder private var alsoFromHere: some View {
+        let more: [BoardDeparture] = boardRows
+        if !more.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
                 Text("ALSO FROM HERE").font(DS.caption).tracking(0.8).foregroundStyle(DS.secondary)
                     .padding(.top, DS.s12).padding(.bottom, 4).padding(.horizontal, 8)
                     .accessibilityAddTraits(.isHeader)
@@ -248,40 +244,6 @@ struct NearbyDetailSheet: View {
         }
     }
 
-    private func timeRow(_ t: DoorTrip, fastest: Bool, surest: Bool) -> some View {
-        let f: Ride = t.first
-        let st = status(f)
-        let on: Bool = chosen?.id == t.id
-        let changes: Int = t.rides.count - 1
-        return HStack(spacing: DS.s8) {
-            DSLinePill(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, train: f.isTrain)
-            timeText(st.shown)
-            Text(st.text).font(DS.footnoteStrong).foregroundStyle(st.color).lineLimit(1).fixedSize()
-            if changes > 0 {
-                Text("· \(changes) change\(changes > 1 ? "s" : "")").font(DS.footnote).foregroundStyle(DS.secondary)
-                    .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
-            }
-            Spacer(minLength: 4)
-            if fastest { NearbyTagChip(tag: .fastest) }
-            if surest { NearbyTagChip(tag: .surest) }
-            if !fastest && !surest {               // (0.43.1: never "ar…" beside the tags)
-                Text("arrive").font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).fixedSize()
-            }
-            if let d = Nearby.dayWord(t.end, now: Date(), calendar: Calendar.current) {
-                Text(d).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1)
-            }
-            Text(Fmt.hhmm(t.end)).font(DS.bodyStrong).monospacedDigit().foregroundStyle(t.last.live && t.last.delay > 0 ? DS.warning : DS.text)
-                .lineLimit(1).fixedSize()
-        }
-        .padding(.vertical, 9).padding(.horizontal, 8)
-        .background(on ? AnyShapeStyle(DS.surface2) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .top) { Rectangle().fill(DS.divider).frame(height: 1).padding(.horizontal, 8) }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(GoStore.what(f)) at \(Fmt.hhmm(st.shown.time))\(st.shown.planned.map { ", planned \(Fmt.hhmm($0))" } ?? ""), \(st.text), there \(Fmt.hhmm(t.end))\(fastest ? ", fastest" : "")\(surest ? ", surest" : "")")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-
     // MARK: the whole trip (concept N4's timelines)
 
     private struct Line: Identifiable {
@@ -319,7 +281,8 @@ struct NearbyDetailSheet: View {
                 groupTitle(first)
                 timelineGroup(lines(late), marks: (nil, nil))
             }
-            Text("Leave → arrive \(destWord), every ride and change with its minutes. ● get on · ≈ a long walk or wait, drawn short. Bright = live, faint = timetable. Gold = fastest, green = surest.")
+            alsoFromHere
+            Text("Each row is the whole trip: leave → arrive \(destWord), every ride and change with its minutes. ● get on · ≈ a long walk or wait, drawn short. Bright = live, faint = timetable. Gold = fastest, green = surest.")
                 .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -333,9 +296,12 @@ struct NearbyDetailSheet: View {
                     Button { pick = id } label: {
                         NearbyTimelineRow(legs: l.legs, parts: l.parts,
                                           leave: l.leave, arrive: l.trip.end, changeNeeds: need,
-                                          fastest: m.fastest == id, surest: m.surest == id, selected: chosen?.id == l.trip.id)
+                                          fastest: m.fastest == id, surest: m.surest == id, selected: chosen?.id == l.trip.id,
+                                          departs: status(l.trip.first).shown,
+                                          arriveLate: l.trip.last.live && l.trip.last.delay > 0,
+                                          day: Nearby.dayWord(l.trip.end, now: Date(), calendar: Calendar.current))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(DSPressStyle())
                 }
             }
         }
@@ -412,7 +378,6 @@ struct NearbyDetailSheet: View {
             let ok: Bool = await go.chooseDeparture(tripId: f.tripId, departure: f.departure, stopId: f.fromId, walk: walk)
             going = false
             if ok {
-                dismiss()
                 onChosen()
             } else {
                 failed = true
@@ -455,6 +420,12 @@ struct NearbyTimelineRow: View {
     let fastest: Bool
     let surest: Bool
     let selected: Bool
+    /// (0.49.0) The first ride's time from the stop, as it runs ("07:12 +3", the timetable's struck through), for a row
+    /// that is a departure's whole trip; nil: only leave and arrive.
+    var departs: NearbyLive.Shown? = nil
+    var arriveLate = false
+    /// "Tomorrow", "Sat": a way overnight or much later.
+    var day: String? = nil
     @State private var barWidth: CGFloat = 300
 
     static let tight = Color(hex: 0xE8A33D)
@@ -471,16 +442,22 @@ struct NearbyTimelineRow: View {
         let lanes: Int = TripTimeline.lanes(gaps)
         let edge: Color = surest ? NearbyTagChip.green : fastest ? NearbyTagChip.gold : selected ? DS.legQuiet : Color.clear
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                ForEach(Array(legs.enumerated()), id: \.offset) { _, l in DSLinePill(line: l.line, train: l.train) }
+            HStack(alignment: .top, spacing: 4) {
+                // (wraps at large text: every leg's chip, then the bus's time)
+                DSFlow(spacing: 4, lineSpacing: 4) {
+                    ForEach(Array(legs.enumerated()), id: \.offset) { _, l in DSLinePill(line: l.line, train: l.train) }
+                    if let d = departs { departText(d) }
+                }
                 Spacer(minLength: 4)
                 if fastest { NearbyTagChip(tag: .fastest) }
                 if surest { NearbyTagChip(tag: .surest) }
             }
             HStack {
-                Text(Fmt.hhmm(leave)).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.text)
+                Text("leave \(Fmt.hhmm(leave))").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+                    .lineLimit(1).fixedSize()
                 Spacer(minLength: 4)
-                Text(Fmt.hhmm(arrive)).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.text)
+                Text("there " + (day.map { $0 + " " } ?? "") + Fmt.hhmm(arrive)).font(DS.footnoteStrong).monospacedDigit()
+                    .foregroundStyle(arriveLate ? DS.warning : DS.text).lineLimit(1).fixedSize()
             }
             ZStack(alignment: .topLeading) {
                 ForEach(Array(placed.enumerated()), id: \.offset) { _, p in piece(p, width: barWidth) }
@@ -514,7 +491,23 @@ struct NearbyTimelineRow: View {
         let rides: String = legs.map { "\($0.train ? "train" : "bus") \($0.line) at \(Fmt.hhmm($0.departure))" }.joined(separator: ", then ")
         let tag: String = (fastest ? ", fastest" : "") + (surest ? ", surest" : "")
         let walk: String = legs.first.map { ", \($0.walkBefore) minutes walk first" } ?? ""
-        return "Leave \(Fmt.hhmm(leave))\(walk), \(rides), there \(Fmt.hhmm(arrive))\(tag)"
+        let run: String = departs.map { d in ", " + d.word + (d.planned.map { ", planned \(Fmt.hhmm($0))" } ?? "") } ?? ""
+        return "Leave \(Fmt.hhmm(leave))\(walk), \(rides)\(run), there \(day.map { $0 + " " } ?? "")\(Fmt.hhmm(arrive))\(tag)"
+    }
+
+    /// The first ride's time from the stop: live (the timetable's struck through before it when they differ) and its word.
+    private func departText(_ d: NearbyLive.Shown) -> some View {
+        HStack(spacing: 4) {
+            if let p = d.planned {
+                Text(Fmt.hhmm(p)).font(DS.footnote).monospacedDigit().strikethrough().foregroundStyle(DS.secondary)
+                    .lineLimit(1).fixedSize()
+            }
+            Text(Fmt.hhmm(d.time)).font(DS.bodyStrong).monospacedDigit().foregroundStyle(d.late ? DS.warning : DS.text)
+                .lineLimit(1).fixedSize()
+            Text(d.word).font(DS.footnoteStrong).foregroundStyle(d.late ? DS.warning : d.word == "live" ? DS.accentText : DS.secondary)
+                .lineLimit(1).fixedSize()
+        }
+        .padding(.leading, 2)
     }
 
     private func tone(_ t: TripTimeline.Tone) -> Color {

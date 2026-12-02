@@ -1,0 +1,340 @@
+{
+ "about": "(iOS 0.49.0, Android 0.16.0, overhaul 3.3) SheetPages: the pages inside one sheet (a sheet never opens a sheet; it pushes inside itself, two deep at most). Each case starts at `start` (the pages over the sheet's own top, [] = the open trip itself), applies `do` in order and wants `want`; `screens` are the pages with a screen of their own (a stop is drawn inside the stops' page, under their map); `handled` is the last action's (false: back at the sheet's top is the sheet's own, it closes).",
+ "maxDepth": 2,
+ "parents": {
+  "stop": "stops"
+ },
+ "cases": [
+  {
+   "name": "opens on the trip",
+   "start": [],
+   "do": [],
+   "want": [],
+   "screens": [],
+   "handled": true
+  },
+  {
+   "name": "the stops around you",
+   "start": [],
+   "do": [
+    {
+     "push": "stops"
+    }
+   ],
+   "want": [
+    "stops"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a stop: in the stops' page",
+   "start": [],
+   "do": [
+    {
+     "push": "stops"
+    },
+    {
+     "push": "stop"
+    }
+   ],
+   "want": [
+    "stops",
+    "stop"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a stop on its own opens on the stops",
+   "start": [],
+   "do": [
+    {
+     "push": "stop"
+    }
+   ],
+   "want": [
+    "stops",
+    "stop"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "back from a stop: the stops",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": [
+    "stops"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "back twice: the trip",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "back": true
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": [],
+   "screens": [],
+   "handled": true
+  },
+  {
+   "name": "back at the trip: the sheet's own (it closes)",
+   "start": [],
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": [],
+   "screens": [],
+   "handled": false
+  },
+  {
+   "name": "its route",
+   "start": [],
+   "do": [
+    {
+     "push": "route"
+    }
+   ],
+   "want": [
+    "route"
+   ],
+   "screens": [
+    "route"
+   ],
+   "handled": true
+  },
+  {
+   "name": "how steady",
+   "start": [],
+   "do": [
+    {
+     "push": "steady"
+    }
+   ],
+   "want": [
+    "steady"
+   ],
+   "screens": [
+    "steady"
+   ],
+   "handled": true
+  },
+  {
+   "name": "somewhere else",
+   "start": [],
+   "do": [
+    {
+     "push": "elsewhere"
+    }
+   ],
+   "want": [
+    "elsewhere"
+   ],
+   "screens": [
+    "elsewhere"
+   ],
+   "handled": true
+  },
+  {
+   "name": "open already: back to it",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "push": "stops"
+    }
+   ],
+   "want": [
+    "stops"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "two deep at most: the top makes way",
+   "start": [
+    "route",
+    "steady"
+   ],
+   "do": [
+    {
+     "push": "elsewhere"
+    }
+   ],
+   "want": [
+    "route",
+    "elsewhere"
+   ],
+   "screens": [
+    "route",
+    "elsewhere"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a stop from its route: the stops take the route's place",
+   "start": [
+    "route"
+   ],
+   "do": [
+    {
+     "push": "stop"
+    }
+   ],
+   "want": [
+    "stops",
+    "stop"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "a stop over the steady page and a route",
+   "start": [
+    "steady",
+    "route"
+   ],
+   "do": [
+    {
+     "push": "stop"
+    }
+   ],
+   "want": [
+    "stops",
+    "stop"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "another stop: the same page",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "push": "stop"
+    }
+   ],
+   "want": [
+    "stops",
+    "stop"
+   ],
+   "screens": [
+    "stops"
+   ],
+   "handled": true
+  },
+  {
+   "name": "at bus speed the stops go, with the stop",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "drop": "stops"
+    }
+   ],
+   "want": [],
+   "screens": [],
+   "handled": true
+  },
+  {
+   "name": "at bus speed: its route stays",
+   "start": [
+    "route"
+   ],
+   "do": [
+    {
+     "drop": "stops"
+    }
+   ],
+   "want": [
+    "route"
+   ],
+   "screens": [
+    "route"
+   ],
+   "handled": true
+  },
+  {
+   "name": "the route from the stops",
+   "start": [
+    "stops"
+   ],
+   "do": [
+    {
+     "push": "route"
+    }
+   ],
+   "want": [
+    "stops",
+    "route"
+   ],
+   "screens": [
+    "stops",
+    "route"
+   ],
+   "handled": true
+  },
+  {
+   "name": "the route from a stop",
+   "start": [
+    "stops",
+    "stop"
+   ],
+   "do": [
+    {
+     "push": "route"
+    }
+   ],
+   "want": [
+    "stops",
+    "route"
+   ],
+   "screens": [
+    "stops",
+    "route"
+   ],
+   "handled": true
+  }
+ ]
+}

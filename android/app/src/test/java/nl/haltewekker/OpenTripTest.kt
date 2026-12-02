@@ -36,7 +36,7 @@ class OpenTripTest {
     }
 
     @Test fun close() {
-        for (c in list("close")) assertEquals(str(c, "name"), str(c, "want"), OpenTrip.onClose(bool(c, "arrived")).key)
+        for (c in list("close")) assertEquals(str(c, "name"), str(c, "want"), OpenTrip.onClose(bool(c, "arrived"), c["browsing"]?.let { bool(c, "browsing") } ?: false).key)
     }
 
     @Test fun step() {

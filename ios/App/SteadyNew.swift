@@ -6,6 +6,8 @@ import SwiftUI
 struct SteadySheetNew: View {
     @EnvironmentObject private var live: LiveStore
     @ObservedObject private var delays = LiveDelays.shared
+    /// (0.49.0, overhaul 3.3) A page inside the open trip's navigation stack: no stack of its own, no Done (‹ goes back).
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var loading = true
     @State private var updated: Date?
@@ -21,7 +23,15 @@ struct SteadySheetNew: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { page } else { NavigationStack { page } }
+        }
+        .tint(DS.accentText)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .task { await load() }
+    }
+
+    private var page: some View {
             TimelineView(.everyMinute) { tl in
                 let now = tl.date
                 ScrollView {
@@ -40,8 +50,8 @@ struct SteadySheetNew: View {
             .navigationTitle("How steady, now")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .topBarLeading) {
+                if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                ToolbarItem(placement: embedded ? .topBarTrailing : .topBarLeading) {
                     if loading { ProgressView().controlSize(.small) }
                     else {
                         Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
@@ -49,10 +59,6 @@ struct SteadySheetNew: View {
                     }
                 }
             }
-        }
-        .tint(DS.accentText)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .task { await load() }
     }
 
     /// The live times at your places and around you, so "right now" is right now.

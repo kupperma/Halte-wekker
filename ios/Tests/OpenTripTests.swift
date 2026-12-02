@@ -26,7 +26,7 @@ final class OpenTripTests: XCTestCase {
 
     func test_close() throws {
         for c in try list("close") {
-            XCTAssertEqual(OpenTrip.onClose(arrived: c["arrived"] as? Bool ?? false).rawValue, c["want"] as? String, c["name"] as? String ?? "")
+            XCTAssertEqual(OpenTrip.onClose(arrived: c["arrived"] as? Bool ?? false, browsing: c["browsing"] as? Bool ?? false).rawValue, c["want"] as? String, c["name"] as? String ?? "")
         }
     }
 
