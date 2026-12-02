@@ -65,9 +65,9 @@ struct DepartureCardsView: View {
     @Binding var focused: String?
     let tap: (DepartureTap) -> Void
     let openDay: () -> Void
-    /// (0.52.2) The card's height (`HomeSheet`), and its grabber: a tap collapses it or brings it back, a drag moves
+    /// (0.52.2) The card's height (`AroundSheet`), and its grabber: a tap collapses it or brings it back, a drag moves
     /// it between the heights (`grabDrag` while the finger is down, `grabEnd` with where it would end).
-    var detent: HomeSheet.Detent = .medium
+    var detent: AroundSheet.Detent = .medium
     var grabTap: () -> Void = {}
     var grabDrag: (CGFloat) -> Void = { _ in }
     var grabEnd: (CGFloat, CGFloat) -> Void = { _, _ in }
@@ -130,8 +130,8 @@ struct DepartureCardsView: View {
             .accessibilityAction { grabTap() }
             .accessibilityAdjustableAction { dir in
                 switch dir {
-                case .increment: grabEnd(CGFloat(-HomeSheet.threshold - 1), CGFloat(-HomeSheet.threshold - 1))
-                case .decrement: grabEnd(CGFloat(HomeSheet.threshold + 1), CGFloat(HomeSheet.threshold + 1))
+                case .increment: grabEnd(CGFloat(-AroundSheet.threshold - 1), CGFloat(-AroundSheet.threshold - 1))
+                case .decrement: grabEnd(CGFloat(AroundSheet.threshold + 1), CGFloat(AroundSheet.threshold + 1))
                 @unknown default: break
                 }
             }

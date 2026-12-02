@@ -252,7 +252,7 @@ struct NewHome: View {
     @State private var followReached = false              // (0.52.2) the map has been on you since following began
     @State private var lastCamera: MapCamera?
     // (0.52.2) the departures card's height (collapsed, medium, large) and the grabber's drag while the finger is down
-    @State private var sheetState = HomeSheet.State()
+    @State private var sheetState = AroundSheet.State()
     @State private var sheetDrag: CGFloat = 0
     @State private var planReturn: PlanReturn?             // where the map was before Plan fitted a route
     // tapping the map (0.20.1)
@@ -323,7 +323,7 @@ struct NewHome: View {
                     Spacer(minLength: 0)
                     // (0.52.2) the weather and follow-me ride on the card's top edge, so the card never covers them
                     VStack(spacing: 8) {
-                        let controls = dockSlot != nil || HomeSheet.showsControls(sheetState.detent)
+                        let controls = dockSlot != nil || AroundSheet.showsControls(sheetState.detent)
                         HStack { Spacer(); rightColumn }
                             .padding(.horizontal, DS.edge)
                             .opacity(controls ? 1 : 0)
@@ -331,7 +331,7 @@ struct NewHome: View {
                             .accessibilityHidden(!controls)
                         if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
                     }
-                    .offset(y: dockSlot == nil ? HomeSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
+                    .offset(y: dockSlot == nil ? AroundSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
                 }
                 .animation(DS.move, value: dockSlot == nil)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -1035,7 +1035,7 @@ struct NewHome: View {
     /// (0.52.2) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
     /// (`NearCardPick`), three at most; as many departures each as the card's height shows.
     private func pickCards(stops: [DepartureGroups.Stop], departures: [DepartureGroups.Departure], now: Date) -> [DepartureGroups.Card] {
-        let per: Int = max(3, HomeSheet.rows(sheetState.detent))
+        let per: Int = max(3, AroundSheet.rows(sheetState.detent))
         let all: [DepartureGroups.Card] = DepartureGroups.cards(stops: stops, departures: departures, now: now, perCard: per, maxCards: 12)
         let keys: [NearCardPick.Stop] = all.map { c in
             NearCardPick.Stop(id: c.id, first: c.departures.first.map { $0.leaves.timeIntervalSince(now) })
@@ -1102,15 +1102,15 @@ struct NewHome: View {
             .padding(.bottom, 8)
     }
 
-    /// (0.52.2) The grabber tapped: the card out of the way, or back (`HomeSheet.tap`).
+    /// (0.52.2) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
     private func grabTap() {
-        withAnimation(DS.move) { sheetState = HomeSheet.tap(sheetState); sheetDrag = 0 }
+        withAnimation(DS.move) { sheetState = AroundSheet.tap(sheetState); sheetDrag = 0 }
     }
 
-    /// (0.52.2) The grabber let go: the height it was dragged to (`HomeSheet.drag`), with a spring.
+    /// (0.52.2) The grabber let go: the height it was dragged to (`AroundSheet.drag`), with a spring.
     private func grabEnd(_ t: CGFloat, _ predicted: CGFloat) {
         withAnimation(DS.move) {
-            sheetState = HomeSheet.drag(sheetState, translation: Double(t), predicted: Double(predicted))
+            sheetState = AroundSheet.drag(sheetState, translation: Double(t), predicted: Double(predicted))
             sheetDrag = 0
         }
     }

@@ -66,7 +66,7 @@ enum NearCardPick {
 }
 
 /// The departures card over the map: collapsed (its grabber only), medium (three departures a stop) or large (six).
-enum HomeSheet {
+enum AroundSheet {
     enum Detent: String, CaseIterable, Equatable { case collapsed, medium, large }
 
     /// The height now, and the one a tap on the grabber brings back.

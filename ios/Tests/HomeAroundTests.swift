@@ -51,21 +51,21 @@ final class HomeAroundTests: XCTestCase {
         }
     }
 
-    private func state(_ o: Any?) throws -> HomeSheet.State {
+    private func state(_ o: Any?) throws -> AroundSheet.State {
         let d = try XCTUnwrap(o as? [String: String])
-        return HomeSheet.State(detent: try XCTUnwrap(HomeSheet.Detent(rawValue: d["detent"] ?? "")),
-                               restore: try XCTUnwrap(HomeSheet.Detent(rawValue: d["restore"] ?? "")))
+        return AroundSheet.State(detent: try XCTUnwrap(AroundSheet.Detent(rawValue: d["detent"] ?? "")),
+                               restore: try XCTUnwrap(AroundSheet.Detent(rawValue: d["restore"] ?? "")))
     }
 
     func test_sheet() throws {
         let s = try XCTUnwrap(v["sheet"] as? [String: Any])
-        XCTAssertEqual(num(s["threshold"]), HomeSheet.threshold)
-        XCTAssertEqual(num(s["far"]), HomeSheet.far)
+        XCTAssertEqual(num(s["threshold"]), AroundSheet.threshold)
+        XCTAssertEqual(num(s["far"]), AroundSheet.far)
         let rows = try XCTUnwrap(s["rows"] as? [String: Int])
         let controls = try XCTUnwrap(s["controls"] as? [String: Bool])
-        for d in HomeSheet.Detent.allCases {
-            XCTAssertEqual(rows[d.rawValue], HomeSheet.rows(d), d.rawValue)
-            XCTAssertEqual(controls[d.rawValue], HomeSheet.showsControls(d), d.rawValue)
+        for d in AroundSheet.Detent.allCases {
+            XCTAssertEqual(rows[d.rawValue], AroundSheet.rows(d), d.rawValue)
+            XCTAssertEqual(controls[d.rawValue], AroundSheet.showsControls(d), d.rawValue)
         }
         let cases = try XCTUnwrap(s["cases"] as? [[String: Any]])
         XCTAssertGreaterThan(cases.count, 10)
@@ -73,8 +73,8 @@ final class HomeAroundTests: XCTestCase {
             let n = c["name"] as? String ?? ""
             var st = try state(c["start"])
             for a in c["do"] as? [[String: Any]] ?? [] {
-                if a["tap"] != nil { st = HomeSheet.tap(st) }
-                else if let t = num(a["drag"]) { st = HomeSheet.drag(st, translation: t, predicted: num(a["predicted"]) ?? t) }
+                if a["tap"] != nil { st = AroundSheet.tap(st) }
+                else if let t = num(a["drag"]) { st = AroundSheet.drag(st, translation: t, predicted: num(a["predicted"]) ?? t) }
                 else { XCTFail("unknown action in \(n)") }
             }
             XCTAssertEqual(st, try state(c["want"]), n)
@@ -82,10 +82,10 @@ final class HomeAroundTests: XCTestCase {
     }
 
     func test_rubber() {
-        XCTAssertEqual(HomeSheet.rubber(100, detent: .medium), 100)
-        XCTAssertLessThan(HomeSheet.rubber(100, detent: .collapsed), 100)
-        XCTAssertGreaterThan(HomeSheet.rubber(-100, detent: .large), -100)
-        XCTAssertLessThan(HomeSheet.rubber(-100, detent: .medium), 0)
+        XCTAssertEqual(AroundSheet.rubber(100, detent: .medium), 100)
+        XCTAssertLessThan(AroundSheet.rubber(100, detent: .collapsed), 100)
+        XCTAssertGreaterThan(AroundSheet.rubber(-100, detent: .large), -100)
+        XCTAssertLessThan(AroundSheet.rubber(-100, detent: .medium), 0)
     }
 }
 
