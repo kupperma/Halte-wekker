@@ -133,7 +133,7 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
     }
     val d = s.place
     if (d == null) {
-        OutlinedTextField(s.q, { s.q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(s.q, { s.q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
         if (s.q.trim().length < 3) {
             Text("Your places", color = DS.t.secondary, fontWeight = FontWeight.SemiBold)
             profile.school?.let { p -> Choice("School", p.name) { s.pick(p) } }

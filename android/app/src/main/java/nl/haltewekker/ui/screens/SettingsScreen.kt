@@ -85,7 +85,7 @@ fun SettingsScreen(onOpen: (String) -> Unit, toTop: Int = 0) {
             Text("You", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
                 modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         }
-        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
+        nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = DS.t.secondary) })
         if (q.isNotBlank()) {
             val hits = SettingsIndex.search(q, SettingsIndex.entries(testLive))
@@ -301,8 +301,8 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
                     Text("Bus position", color = DS.t.text, fontWeight = FontWeight.SemiBold)
                     Text("The bus or train you wait for or ride. Real GPS: where its own GPS put it (a little behind, never guessed ahead), the expected place as a faint dot. Estimated: its GPS and its times together.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(s.busPosition != "estimated", { set { it.copy(busPosition = "real") } }, label = { Text("Real GPS") })
-                        FilterChip(s.busPosition == "estimated", { set { it.copy(busPosition = "estimated") } }, label = { Text("Estimated") })
+                        nl.haltewekker.ui.ds.DSChip(s.busPosition != "estimated", { set { it.copy(busPosition = "real") } }, label = { Text("Real GPS") })
+                        nl.haltewekker.ui.ds.DSChip(s.busPosition == "estimated", { set { it.copy(busPosition = "estimated") } }, label = { Text("Estimated") })
                     }
                     Toggle("Rain advice for the walk", "From 3 hours before a trip: rain on the walk to the first stop or from the last one (Open-Meteo), with a bus instead of a long walk to the train when there is one.", s.rainAdvice) { v -> set { it.copy(rainAdvice = v) } }
                     Toggle("OV-fiets at the station", "How many NS rental bikes are left where your last train gets in, when a bus or a walk follows it.", s.ovFiets) { v -> set { it.copy(ovFiets = v) } }
@@ -354,6 +354,6 @@ internal fun Toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> U
             Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
             Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, set)
     }
 }

@@ -178,7 +178,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                         Row(Modifier.fillMaxWidth().clickable {
                             if (s.id in picked) picked.remove(s.id) else if (picked.size < 3) picked.add(s.id)
                         }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(s.id in picked, onCheckedChange = null)
+                            nl.haltewekker.ui.ds.DSCheckbox(s.id in picked, onCheckedChange = null)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
                                 Text("${Fmt.metres(s.meters)}${if (s.rail) " · station" else ""}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
@@ -264,7 +264,7 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
             var link by rememberSaveable { mutableStateOf("") }
             var noApp by remember { mutableStateOf(false) }
             val url = SetupLogic.webcalUrl(link)
-            OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("https://… or webcal://…") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("https://… or webcal://…") }, singleLine = true)
             if (link.isNotBlank() && url == null) Text("That doesn't look like a web link.", color = DS.t.warning)
             if (url != null) BigButton("Subscribe in your calendar app") {
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); noApp = false }
@@ -300,7 +300,7 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
         QuietButton("Another school") { chosen = null }
         return
     }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("School, university or city") }, singleLine = true)
+    nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("School, university or city") }, singleLine = true)
     if (q.isBlank()) Text("${list.size} schools and universities in the Netherlands. Type a name (\"BUas\", \"Fontys Venlo\", \"TU/e\").", color = DS.t.secondary)
     hits.forEach { h ->
         Choice(h.school.name, h.campuses.joinToString(", ") { it.label }) {
@@ -335,7 +335,7 @@ private fun HomeStep(onPick: (SavedPlace) -> Unit) {
         else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     trouble?.let { Note(it) }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Or search: street and number, or a stop") }, singleLine = true)
+    nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Or search: street and number, or a stop") }, singleLine = true)
     LaunchedEffect(q) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)

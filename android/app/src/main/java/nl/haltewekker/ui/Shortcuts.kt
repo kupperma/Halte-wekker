@@ -95,13 +95,13 @@ fun BusNowDialog(onDone: () -> Unit) {
             else "No connection to Transitous just now."
     }
     LaunchedEffect(text, tts) { val t = text; val s = tts; if (t != null && s != null) s.speak(t, TextToSpeech.QUEUE_FLUSH, null, "bus") }
-    AlertDialog(onDismissRequest = onDone, title = { Text("When's my bus?") },
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text("When's my bus?") },
         text = {
             val t = text
             if (t == null) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Spacer(Modifier.width(12.dp)); Text("Looking…") }
             else Text(t)
         },
-        confirmButton = { TextButton(onClick = onDone) { Text("OK") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("OK") } })
 }
 
 /** The widget's tap: the stop's next departures. */
@@ -112,7 +112,7 @@ fun StopSheet(stop: StopBoardCore.Stop, onDone: () -> Unit) {
         val a = Net.get(StopBoardCore.stoptimesUrl(stop.id, Iso.now() - 60, 12))
         deps = if (a.ok) StopBoardCore.parseStoptimes(a.text) else emptyList()
     }
-    AlertDialog(onDismissRequest = onDone, title = { Text(stop.name) },
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text(stop.name) },
         text = {
             val d = deps
             Column {
@@ -127,5 +127,5 @@ fun StopSheet(stop: StopBoardCore.Stop, onDone: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("Done") } })
 }

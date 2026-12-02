@@ -196,10 +196,10 @@ fun FriendsListHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolea
         }
         HubSheet(book, now, push)
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
+    if (confirmDelete) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
         text = { Text("Your friends are told, the relay forgets your account, and your backup code stops working.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() } }) { Text("Delete my friends account") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() } }) { Text("Delete my friends account") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -427,7 +427,7 @@ fun MorePage(kind: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
                     QuietButton("Show my code", Modifier.fillMaxWidth()) { push(FriendsRoute.Code) }
                     QuietButton("Scan a code", Modifier.fillMaxWidth()) { push(FriendsRoute.Scan) }
                     QuietButton("Send my link", Modifier.fillMaxWidth()) { shareLink(context) }
-                    OutlinedTextField(paste, { paste = it; wrongLink = false }, Modifier.fillMaxWidth(), label = { Text("Or paste a friend’s link") }, singleLine = true)
+                    nl.haltewekker.ui.ds.DSTextField(paste, { paste = it; wrongLink = false }, Modifier.fillMaxWidth(), label = { Text("Or paste a friend’s link") }, singleLine = true)
                     if (paste.isNotBlank()) QuietButton("Open the link") {
                         val c = FriendLink.parse(paste)
                         if (c == null) wrongLink = true else { FriendStore.opened.value = OpenedCode(c.first, c.second); paste = "" }
@@ -466,7 +466,7 @@ fun MorePage(kind: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
                     if (out.isEmpty()) Text("Nothing waiting.", color = DS.t.secondary)
                     out.forEach { r ->
                         PersonRow(r.name, pictures[r.id], "Asked ${TimetableDays.short(TimetableDays.key(r.at))} · arrives when ${r.name} opens Haltewekker") {
-                            TextButton(onClick = { FriendStore.launch { FriendStore.cancel(r.id) } }) { Text("Cancel") }
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.cancel(r.id) } }) { Text("Cancel") }
                         }
                     }
                 }
@@ -495,7 +495,7 @@ fun PersonPage(key: String, part: String, onPart: (String) -> Unit, push: (Frien
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
         Box(Modifier.padding(horizontal = 4.dp)) {
             FriendsTop(title, back) {
-                if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
+                if (gid != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
             }
         }
         DS.Segmented(words, parts.indexOf(part).coerceAtLeast(0), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { onPart(parts[it]) }
@@ -659,10 +659,10 @@ private fun FriendSeesCard(f: Friend) {
 private fun RemoveFriendButton(f: Friend, back: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     QuietButton("Remove ${f.name}", Modifier.fillMaxWidth()) { confirm = true }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${f.name}?") },
+    if (confirm) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirm = false }, title = { Text("Remove ${f.name}?") },
         text = { Text("Their keys go from this phone and the boxes between you from the relay. ${f.name}’s app forgets you too.") },
-        confirmButton = { TextButton(onClick = { confirm = false; FriendStore.launch { FriendStore.remove(f.id) }; back() }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false; FriendStore.launch { FriendStore.remove(f.id) }; back() }) { Text("Remove") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
 

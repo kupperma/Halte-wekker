@@ -92,8 +92,8 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
     // (0.17.0, iOS 0.50.0) embedded: the Chat part of the person's page (its top, its name and the parts are the page's)
     Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 12.dp)) {
         if (!embedded) FriendsTop(title, back) {
-            if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
-            else TextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }
+            if (gid != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
+            else nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
@@ -110,7 +110,7 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
                 QuickReplies.list(line).forEach { q -> QuietButton(q) { FriendChats.send(q, key) } }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
+                nl.haltewekker.ui.ds.DSTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
                 QuietButton("Send") { if (text.isNotBlank()) { FriendChats.send(text, key); text = "" } }
             }
         } else Note(if (gid != null) "You’re no longer in this group: its chat stays to read." else "You’re not friends any more.")
@@ -183,7 +183,7 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
         }
         if (!g.isIn) Note("You’re no longer in this group.")
         if (admin) Card {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
             QuietButton("Rename") { FriendStore.launch { FriendStore.renameGroup(id, name) } }
         }
         Card {
@@ -191,7 +191,7 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
             g.roster.members.forEach { m ->
                 PersonRow(if (m.id == me) "You" else FriendStore.name(m.id), if (m.id == me) FriendStore.myPicture.value else pictures[m.id],
                     if (m.id == g.roster.admin) "Runs the group" else null) {
-                    if (admin && m.id != me) TextButton(onClick = { FriendStore.launch { FriendStore.removeFromGroup(id, m.id) } }) { Text("Remove") }
+                    if (admin && m.id != me) nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.removeFromGroup(id, m.id) } }) { Text("Remove") }
                 }
             }
             if (admin) QuietButton("Add friends") { adding = true }
@@ -207,11 +207,11 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     if (adding) {
         val candidates = (book?.sortedFriends ?: emptyList()).filter { !g.roster.has(it.id) }
         var picked by remember { mutableStateOf(setOf<String>()) }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add friends") }, text = {
-            Column { candidates.forEach { f -> Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id }); Text(f.name) } }
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { adding = false }, title = { Text("Add friends") }, text = {
+            Column { candidates.forEach { f -> Row(verticalAlignment = Alignment.CenterVertically) { nl.haltewekker.ui.ds.DSCheckbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id }); Text(f.name) } }
                 if (candidates.isEmpty()) Text("All your friends are in it.") }
-        }, confirmButton = { TextButton(onClick = { adding = false; FriendStore.launch { FriendStore.addToGroup(id, picked.toList()) } }) { Text("Add") } },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+        }, confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { adding = false; FriendStore.launch { FriendStore.addToGroup(id, picked.toList()) } }) { Text("Add") } },
+            dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { adding = false }) { Text("Cancel") } })
     }
 }
 
@@ -225,12 +225,12 @@ fun NewGroupScreen(done: (String) -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     FriendsPage {
         FriendsTop("New group", back)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
         Card {
             Header("Who’s in it", "${picked.size} picked")
             (book?.sortedFriends ?: emptyList()).forEach { f ->
                 PersonRow(f.name, pictures[f.id], null, { picked = if (f.id in picked) picked - f.id else picked + f.id }) {
-                    Checkbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id })
+                    nl.haltewekker.ui.ds.DSCheckbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id })
                 }
             }
         }

@@ -17,6 +17,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.haltewekker.data.VehicleKind
+import nl.haltewekker.R
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 
 /** A token colour (0xRRGGBB, from design/tokens.json via `HWTokens`), opaque. */
 fun tokenColor(v: Long): Color = Color(0xFF000000L or v)
@@ -104,11 +107,25 @@ object DS {
     val t: Tokens @Composable get() = LocalTokens.current
 }
 
+/**
+ * (0.20.0) The app's face: Inter (SIL OFL, bundled, tools/fonts), the closest free face to iOS's SF Pro, so the type
+ * reads the same on both phones; Roboto's wider letters and Material's loose tracking made Android look like another app.
+ */
+val HWFont = FontFamily(
+    Font(R.font.inter_400, FontWeight.Normal), Font(R.font.inter_500, FontWeight.Medium),
+    Font(R.font.inter_600, FontWeight.SemiBold), Font(R.font.inter_700, FontWeight.Bold),
+)
+
+/** (0.20.0) Inter's own tracking by size (its "dynamic metrics"), the way SF tightens with size: -0.2 sp at 17, -0.6 at 28. */
+fun tracking(size: Float): androidx.compose.ui.unit.TextUnit =
+    ((-0.0223f + 0.185f * kotlin.math.exp(-0.1745f * size)) * size).sp
+
 /** (0.11.0) A type token as a text style (sp, so it follows the font size setting; tabular numbers on). */
 fun typeStyle(s: HWTokens.TypeStyle): TextStyle = TextStyle(
-    fontSize = s.size.sp, lineHeight = s.line.sp,
+    fontFamily = HWFont, fontSize = s.size.sp, lineHeight = s.line.sp, letterSpacing = tracking(s.size),
     fontWeight = when (s.weight) { "bold" -> FontWeight.Bold; "semibold" -> FontWeight.SemiBold; else -> FontWeight.Normal },
     fontFeatureSettings = "tnum",
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
 )
 
 /** The type scale (design/tokens.json): the same names as iOS `DS`. */
@@ -134,18 +151,39 @@ fun HaltewekkerTheme(content: @Composable () -> Unit) {
         primary = t.accentText, onPrimary = Color(0xFF00281A), primaryContainer = t.accentSoft, onPrimaryContainer = t.accentSoftText,
         secondary = t.secondary, background = t.page, onBackground = t.text, surface = t.surface, onSurface = t.text,
         surfaceVariant = t.surface2, onSurfaceVariant = t.secondary, surfaceContainer = t.surface2, surfaceContainerHigh = t.surface3,
-        outline = t.divider, outlineVariant = t.divider, error = t.danger,
+        outline = t.divider, outlineVariant = t.divider, error = t.danger, onError = Color.White, errorContainer = t.dangerSoft, onErrorContainer = t.danger,
+        // (0.20.0) the roles Material's own parts read, all from the tokens (no Material lilac on a chip, no tonal tint
+        // over a dialog): a picked chip is the accent's soft fill, dialogs and menus the surface
+        secondaryContainer = t.accentSoft, onSecondaryContainer = t.accentSoftText, tertiary = t.accentText, onTertiary = Color.White,
+        tertiaryContainer = t.accentSoft, onTertiaryContainer = t.accentSoftText, onSecondary = Color.White,
+        surfaceContainerLowest = t.surface, surfaceContainerLow = t.surface, surfaceContainerHighest = t.surface3,
+        surfaceBright = t.surface, surfaceDim = t.page, surfaceTint = Color.Transparent,
+        inverseSurface = t.toast, inverseOnSurface = t.onToast, inversePrimary = t.toastAction, scrim = Color.Black,
     ) else lightColorScheme(
         primary = t.accent, onPrimary = Color.White, primaryContainer = t.accentSoft, onPrimaryContainer = t.accentSoftText,
         secondary = t.secondary, background = t.page, onBackground = t.text, surface = t.surface, onSurface = t.text,
         surfaceVariant = t.surface2, onSurfaceVariant = t.secondary, surfaceContainer = t.surface2, surfaceContainerHigh = t.surface3,
-        outline = t.divider, outlineVariant = t.divider, error = t.danger,
+        outline = t.divider, outlineVariant = t.divider, error = t.danger, onError = Color.White, errorContainer = t.dangerSoft, onErrorContainer = t.danger,
+        // (0.20.0) the roles Material's own parts read, all from the tokens (no Material lilac on a chip, no tonal tint
+        // over a dialog): a picked chip is the accent's soft fill, dialogs and menus the surface
+        secondaryContainer = t.accentSoft, onSecondaryContainer = t.accentSoftText, tertiary = t.accentText, onTertiary = Color.White,
+        tertiaryContainer = t.accentSoft, onTertiaryContainer = t.accentSoftText, onSecondary = Color.White,
+        surfaceContainerLowest = t.surface, surfaceContainerLow = t.surface, surfaceContainerHighest = t.surface3,
+        surfaceBright = t.surface, surfaceDim = t.page, surfaceTint = Color.Transparent,
+        inverseSurface = t.toast, inverseOnSurface = t.onToast, inversePrimary = t.toastAction, scrim = Color.Black,
     )
-    // (0.11.0) the footnote token: Material's bodySmall 12 sp → 13 sp (iOS footnote), the rest as Material has them
-    val base = Typography()
-    val typography = base.copy(bodySmall = base.bodySmall.copy(fontSize = HWTokens.type_footnote.size.sp, lineHeight = HWTokens.type_footnote.line.sp))
+    // (0.20.0) every Material type role is an iOS text style (the same sizes and weights, Inter): a plain Text is body
+    // 17, bodySmall the footnote 13, titleLarge the title 22, and so on (0.11.0 only moved bodySmall to 13)
+    val typography = Typography(
+        displayLarge = DSType.number, displayMedium = DSType.number, displaySmall = DSType.number,
+        headlineLarge = DSType.largeTitle, headlineMedium = DSType.largeTitle, headlineSmall = DSType.title,
+        titleLarge = DSType.title, titleMedium = DSType.headline, titleSmall = DSType.subStrong,
+        bodyLarge = DSType.body, bodyMedium = DSType.sub, bodySmall = DSType.footnote,
+        labelLarge = DSType.subStrong, labelMedium = DSType.footnoteStrong, labelSmall = DSType.caption,
+    )
     val shapes = Shapes(
-        small = RoundedCornerShape(DS.fieldRadius), medium = RoundedCornerShape(DS.chipRadius), large = RoundedCornerShape(DS.cardRadius),
+        extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(DS.fieldRadius), medium = RoundedCornerShape(DS.chipRadius),
+        large = RoundedCornerShape(DS.cardRadius), extraLarge = RoundedCornerShape(DS.sheetRadius),
     )
     CompositionLocalProvider(LocalTokens provides t) {
         MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes, content = content)

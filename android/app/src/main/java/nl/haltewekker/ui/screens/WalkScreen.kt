@@ -247,15 +247,15 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) { TextButton(onClick = onClose) { Text("✕ Close", color = DS.t.text) } }
+                    Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) { nl.haltewekker.ui.ds.DSTextButton(onClick = onClose) { Text("✕ Close", color = DS.t.text) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) {
-                            TextButton(onClick = { voice = !voice; prefs.edit().putBoolean("walk.voice", voice).apply() }) {
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { voice = !voice; prefs.edit().putBoolean("walk.voice", voice).apply() }) {
                                 Text(if (voice) "🔊 Voice" else "🔇 Voice", color = DS.t.text)
                             }
                         }
                         Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) {
-                            TextButton(onClick = { headingUp = !headingUp; prefs.edit().putBoolean("walk.headingUp", headingUp).apply() }) {
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { headingUp = !headingUp; prefs.edit().putBoolean("walk.headingUp", headingUp).apply() }) {
                                 Text(if (headingUp) "Heading up" else "North up", color = DS.t.text)
                             }
                         }

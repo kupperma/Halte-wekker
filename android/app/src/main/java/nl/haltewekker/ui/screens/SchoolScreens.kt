@@ -101,7 +101,7 @@ fun SwitchRow(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) 
             Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, set)
     }
 }
 
@@ -158,7 +158,7 @@ fun CalendarPicker(picked: Set<Long>, schoolNames: List<String>, onChange: (Set<
             l.forEach { cal ->
                 Row(Modifier.fillMaxWidth().clickable { onChange(if (cal.id in picked) picked - cal.id else picked + cal.id) },
                     verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(cal.id in picked, onCheckedChange = null)
+                    nl.haltewekker.ui.ds.DSCheckbox(cal.id in picked, onCheckedChange = null)
                     Box(Modifier.padding(horizontal = 6.dp).size(12.dp).clip(CircleShape).background(Color(cal.color or 0xFF000000.toInt())))
                     Column(Modifier.weight(1f)) {
                         Text(cal.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
@@ -180,7 +180,7 @@ fun WeekEditor(week: ManualWeek, onChange: (ManualWeek) -> Unit) {
         for (wd in listOf(2, 3, 4, 5, 6, 7, 1)) {
             val start = week.minutes(wd)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Checkbox(start != null, { on -> onChange(week.set(wd, if (on) 8 * 60 + 30 else null)) })
+                nl.haltewekker.ui.ds.DSCheckbox(start != null, { on -> onChange(week.set(wd, if (on) 8 * 60 + 30 else null)) })
                 Text(ManualWeek.dayName(wd), color = DS.t.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp))
                 if (start != null) {
                     QuietButton(ManualWeek.clock(start)) { pick(start) { onChange(week.set(wd, it)) } }
@@ -190,7 +190,7 @@ fun WeekEditor(week: ManualWeek, onChange: (ManualWeek) -> Unit) {
                     if (end != null) Text("×", color = DS.t.secondary, modifier = Modifier.clickable { onChange(week.setEnd(wd, null)) }.padding(6.dp))
                 } else Text("no school", color = DS.t.secondary)
             }
-            if (start != null) OutlinedTextField(week.title(wd) ?: "", { onChange(week.setTitle(wd, it)) }, Modifier.fillMaxWidth().padding(start = 48.dp),
+            if (start != null) nl.haltewekker.ui.ds.DSTextField(week.title(wd) ?: "", { onChange(week.setTitle(wd, it)) }, Modifier.fillMaxWidth().padding(start = 48.dp),
                 placeholder = { Text("What it is (optional)") }, singleLine = true)
         }
     }
@@ -423,7 +423,7 @@ private fun WeekRow(p: Planned, off: Boolean, now: Double, set: (Boolean) -> Uni
         }
         Text(when { off -> "off"; rang -> "rang"; else -> p.alarm?.let(Fmt::time) ?: "–" },
             color = when { off -> DS.t.secondary; rang -> DS.t.secondary; p.alarmSet -> DS.t.accentText; else -> DS.t.warning }, fontWeight = FontWeight.SemiBold)
-        if (!rang) Switch(!off, set)
+        if (!rang) nl.haltewekker.ui.ds.DSSwitch(!off, set)
     }
 }
 

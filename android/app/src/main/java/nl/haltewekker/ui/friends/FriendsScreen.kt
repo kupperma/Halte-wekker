@@ -203,11 +203,11 @@ private fun OpenedCodeDialog(code: OpenedCode, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf<String?>(null) }
     val has = FriendStore.hasAccount
-    AlertDialog(onDismissRequest = onDone, title = { Text(if (code.name.isEmpty()) "Add this friend?" else "Add ${code.name}?") }, text = {
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text(if (code.name.isEmpty()) "Add this friend?" else "Add ${code.name}?") }, text = {
         Text(result ?: if (has) "They get a friend request the next time their app checks in. Nothing else is shared until they say yes."
             else "Make your Friends account first (a name is enough), then open the link again.")
     }, confirmButton = {
-        if (has && result == null) TextButton(onClick = {
+        if (has && result == null) nl.haltewekker.ui.ds.DSTextButton(onClick = {
             scope.launch {
                 result = when (FriendStore.add(code)) {
                     FriendBook.Added.SENT, FriendBook.Added.ALREADY_ASKED -> "Request sent. It arrives when ${code.name.ifEmpty { "they" }} open Haltewekker."
@@ -217,8 +217,8 @@ private fun OpenedCodeDialog(code: OpenedCode, onDone: () -> Unit) {
                     null -> "Couldn’t add them."
                 }
             }
-        }) { Text("Send friend request") } else TextButton(onClick = onDone) { Text("OK") }
-    }, dismissButton = { if (has && result == null) TextButton(onClick = onDone) { Text("Cancel") } })
+        }) { Text("Send friend request") } else nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("OK") }
+    }, dismissButton = { if (has && result == null) nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("Cancel") } })
 }
 
 /** Friends' first page: with an account (A5) the map and its sheet; without one, making it (or restoring it). */
@@ -261,7 +261,7 @@ private fun NoAccount() {
         Header("Travel with friends")
         Text("Add friends with a code or a link, see when they’re on their way, chat (in groups too), send each other trips, compare timetables and meet halfway. " +
             "Everything is locked end to end: the relay that carries it can’t read any of it.", color = DS.t.text)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name (friends see it)") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name (friends see it)") }, singleLine = true)
         if (!restoring) {
             BigButton(if (busy) "Making your account…" else "Make my account", enabled = name.isNotBlank() && !busy) {
                 busy = true; trouble = null
@@ -272,7 +272,7 @@ private fun NoAccount() {
             }
             QuietButton("I have a backup code") { restoring = true }
         } else {
-            OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Your 12 words, in order") }, minLines = 3)
+            nl.haltewekker.ui.ds.DSTextField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Your 12 words, in order") }, minLines = 3)
             Text("The first four letters of each are enough.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             BigButton(if (busy) "Restoring…" else "Restore", enabled = !busy) {
                 busy = true; trouble = null
@@ -338,10 +338,10 @@ private fun AccountScreen(back: () -> Unit) {
                 Avatar(name, pic, 64.dp)
                 Column(Modifier.weight(1f)) {
                     QuietButton("Pick a picture") { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    if (pic != null) TextButton(onClick = { FriendStore.launch { FriendStore.setPicture(null) } }) { Text("Take it away") }
+                    if (pic != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.setPicture(null) } }) { Text("Take it away") }
                 }
             }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
             QuietButton("Save the name") { FriendStore.launch { FriendStore.rename(name) } }
             Text("Your friends get the new name and picture the next time their app checks in.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
@@ -356,8 +356,8 @@ private fun AccountScreen(back: () -> Unit) {
             QuietButton("Delete…") { confirmDelete = true }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
+    if (confirmDelete) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
         text = { Text("This can’t be undone.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() }; back() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() }; back() }) { Text("Delete") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 }

@@ -207,12 +207,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             else IconButton(onClick = { again++ }) { Icon(Icons.Filled.Refresh, "Plan again", tint = DS.t.text) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            profile.school?.let { s -> FilterChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }
-            profile.home?.let { h -> FilterChip(dest == h && !searching, { dest = h; searching = false; trips = emptyList(); selected = null }, label = { Text("Home") }) }
-            FilterChip(searching, { searching = true }, label = { Text("Somewhere else") })
+            profile.school?.let { s -> nl.haltewekker.ui.ds.DSChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }
+            profile.home?.let { h -> nl.haltewekker.ui.ds.DSChip(dest == h && !searching, { dest = h; searching = false; trips = emptyList(); selected = null }, label = { Text("Home") }) }
+            nl.haltewekker.ui.ds.DSChip(searching, { searching = true }, label = { Text("Somewhere else") })
         }
         if (searching) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
             hits.forEach { h ->
                 Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) {
                     dest = SavedPlace(h.name, h.lat, h.lon); searching = false; trips = emptyList(); selected = null
@@ -224,9 +224,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val trainFrom = when (d) { null -> null; profile.school -> profile.home; profile.home -> profile.school; else -> null }
         if (d != null && !searching && trainFrom != null && !inSheet) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
-                FilterChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })
-                FilterChip(trainDay == 1, { trainDay = 1; showNearby = false }, label = { Text("By train · tomorrow") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == 1, { trainDay = 1; showNearby = false }, label = { Text("By train · tomorrow") })
             }
         }
         val day = trainDay
@@ -241,7 +241,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false; stopPicked = null },
                 picked = stopPicked, onPick = { stopPicked = it })
             else {
-                if (canStart) androidx.compose.material3.TextButton(onClick = { showNearby = true }) { Text("All stops around you") }
+                if (canStart) nl.haltewekker.ui.ds.DSTextButton(onClick = { showNearby = true }) { Text("All stops around you") }
                 Text("$fromLabel to ${d.name}", color = DS.t.secondary)
                 if (canStart && atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
                 else if (canStart && watching) Text("Watching: the trip starts by itself once you’re on board, wherever you get on.",
@@ -389,7 +389,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
         }
         if (rows.isNotEmpty()) {
             if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            else androidx.compose.material3.TextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
+            else nl.haltewekker.ui.ds.DSTextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
         }
         Text("Pick the train you want to be on. It waits at the bottom till it’s time to go, and is watched from 20 minutes before you leave.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)

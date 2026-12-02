@@ -63,7 +63,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // (0.20.0) edge to edge with both system bars clear: the map shows behind the status bar, and the tab bar's own
+        // surface runs under the gesture pill or the three buttons (no grey scrim over it), as iOS's runs under the home
+        // indicator; the icons follow light and dark
+        val clear = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.auto(clear, clear),
+            navigationBarStyle = androidx.activity.SystemBarStyle.auto(clear, clear))
+        if (android.os.Build.VERSION.SDK_INT >= 29) { window.isNavigationBarContrastEnforced = false; window.isStatusBarContrastEnforced = false }
         handle(intent)
         nl.haltewekker.ui.Shortcuts.install(this)
         setContent { HaltewekkerTheme { Root() } }
@@ -375,16 +381,16 @@ private fun Root() {
     val busyAsk by nl.haltewekker.travel.BusyStore.prompt.collectAsState()
     busyAsk?.let { p ->
         val (title, body) = nl.haltewekker.travel.BusyBus.ask(p.line)
-        androidx.compose.material3.AlertDialog(onDismissRequest = { nl.haltewekker.travel.BusyStore.answer(context, null) },
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { nl.haltewekker.travel.BusyStore.answer(context, null) },
             title = { androidx.compose.material3.Text(title) }, text = { androidx.compose.material3.Text(body) },
             confirmButton = {
                 androidx.compose.foundation.layout.Row {
                     for (lv in nl.haltewekker.travel.BusyBus.Level.values().reversed()) {
-                        androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, lv) }) { androidx.compose.material3.Text(lv.word) }
+                        nl.haltewekker.ui.ds.DSTextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, lv) }) { androidx.compose.material3.Text(lv.word) }
                     }
                 }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, null) }) { androidx.compose.material3.Text("Not now") } })
+            dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, null) }) { androidx.compose.material3.Text("Not now") } })
     }
     widgetStop?.let { s -> nl.haltewekker.ui.StopSheet(s) { MainActivity.stop.value = null } }
     toast?.let { t -> LaunchedEffect(t) { android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_LONG).show(); toast = null } }
