@@ -66,6 +66,7 @@ import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.TripRow
 import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Button
 import nl.haltewekker.auto.AutoStart
 import nl.haltewekker.auto.ResumeOffer
 import nl.haltewekker.auto.ResumeStore
@@ -193,6 +194,16 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
         }
         if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // (0.18.0) Plan and the stops around you first, side by side, in sight without scrolling (they were under
+            // the trip card, the school card, the travel cards and the share ask: below the fold). (0.15.0) Plan was
+            // "Fastest trip" (that is the dock, open); (0.16.0, iOS 0.49.0) the stops: every stop you could walk to,
+            // with when you'd be there (not on a bus or train)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DS.Button("Plan a trip", Modifier.weight(1f), kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY,
+                    size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = true, lines = 2, tint = DS.t.accentText) { onPlan(null) }
+                if (ride == null) DS.Button("Stops around you", Modifier.weight(1f), kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY,
+                    size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = true, lines = 2, tint = DS.t.accentText) { onStops() }
+            }
             if (testLive) Card {
                 Text("Test setup", fontWeight = FontWeight.Bold, color = DS.t.text)
                 Text("You're trying the setup as a new user.", color = DS.t.secondary)
@@ -260,9 +271,6 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // (A6) works on your route, the last way home, your year in travel; "Help improve Haltewekker?" once
             HomeTravelCards(here, onYear)
             nl.haltewekker.ui.friends.ShareAskCard()
-            BigButton("Plan a trip") { onPlan(null) }      // (0.15.0) Plan (it was "Fastest trip": that is the dock, open)
-            // (0.16.0, iOS 0.49.0) every stop you could walk to, with when you'd be there (not on a bus or train)
-            if (ride == null) QuietButton("Stops around you") { onStops() }
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
             Card {
                 Header("Departures near you", if (deps.isEmpty()) null else "live where shown")

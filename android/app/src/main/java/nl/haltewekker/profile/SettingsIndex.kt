@@ -55,6 +55,9 @@ object SettingsIndex {
         e("trips.checkOut", "Check-out reminder", SettingsTopic.TRIPS, "check out", "uitchecken", "ov-chipkaart", "card", "pole", "forgot", "reminder"),
         e("trips.delayClaim", "Money back for a late train", SettingsTopic.TRIPS, "delay compensation", "geld terug bij vertraging", "refund", "claim", "late", "ns", "30 min"),
         e("trips.learned", "Learned from your rides", SettingsTopic.TRIPS, "habits", "walking speed", "walk", "change time", "transfer", "preferred stop", "reset", "learn", "worked on"),
+        // (0.18.0, iOS 0.51.0) on a You page of their own now (`YouNav.OWN_PAGE`); found by the search as before
+        e("more.tips", "Before you nap", SettingsTopic.TRIPS, "tips", "sleep", "wake up", "sure"),
+        e("more.leaderboard", "Leaderboard", SettingsTopic.TRIPS, "score", "scores", "fastest", "this month", "all time", "with friends"),
         // Your places
         e("places.now", "Your school and home", SettingsTopic.PLACES, "profile", "campus", "town", "home stops", "stops near home"),
         e("adv.setupAgain", "Set up again", SettingsTopic.PLACES, "setup", "first run", "school and home", "onboarding", "move", "change home"),

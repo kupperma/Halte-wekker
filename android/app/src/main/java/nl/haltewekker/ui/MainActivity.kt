@@ -27,6 +27,7 @@ import nl.haltewekker.ui.ds.Toast
 import nl.haltewekker.App
 import nl.haltewekker.auto.ResumeStore
 import nl.haltewekker.core.NavCore
+import nl.haltewekker.core.YouNav
 import nl.haltewekker.profile.TestSetup
 import nl.haltewekker.ride.Notifications
 import nl.haltewekker.ride.Phase
@@ -136,6 +137,10 @@ private object Page {
     const val CALENDARS = "calendars"
     const val YEAR = "year"
     const val WEAR = "wear"
+    // (0.18.0, iOS 0.51.0, overhaul 3.5) the You tab's own: Leaderboard and Before you nap (out of the topics), and a
+    // topic's page ("topic:school", `YouNav`)
+    const val LEADERBOARD = "leaderboard"
+    const val TIPS = "tips"
 }
 
 /** The tabs and their pages kept across a rotation (as one list of strings). */
@@ -164,7 +169,16 @@ private fun Root() {
     var toTop by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     fun back() { act(NavCore.Action.Back) }
     /** A page in the tab in front (Plan always opens on Trips). */
-    fun page(p: String) { if (p == Page.PLAN && nav.tab != NavCore.Tab.TRIPS) act(NavCore.Action.Open(NavCore.Tab.TRIPS, p)) else act(NavCore.Action.Push(p)) }
+    fun page(p: String) {
+        when {
+            p == Page.PLAN && nav.tab != NavCore.Tab.TRIPS -> act(NavCore.Action.Open(NavCore.Tab.TRIPS, p))
+            // (0.18.0) the You tab's pages by its own rule: open already, back to it (`YouNav`)
+            nav.tab == NavCore.Tab.YOU -> nav = nav.copy(sheet = null, stacks = nav.stacks + (NavCore.Tab.YOU to YouNav.push(nav.stack(NavCore.Tab.YOU), p)))
+            else -> act(NavCore.Action.Push(p))
+        }
+    }
+    /** (0.18.0) A row of the You tab's top, or a search hit: that page alone over its top. */
+    fun youOpen(p: String) { nav = nav.copy(sheet = null, tab = NavCore.Tab.YOU, stacks = nav.stacks + (NavCore.Tab.YOU to YouNav.open(p))) }
     fun tab(t: NavCore.Tab) { act(NavCore.Action.Open(t, null)) }
     var planDir by rememberSaveable { mutableStateOf<Direction?>(null) }
     // (0.16.0, iOS 0.49.0) Plan opened on the stops around you (the home's "Stops around you")
@@ -253,7 +267,10 @@ private fun Root() {
             onStart = { t, to -> start(t, to) })
         Page.CALENDARS -> CalendarsScreen(onBack = { back() })
         Page.WEEK -> WeekScreen(onBack = { back() })
-        else -> when (nav.tab) {
+        Page.LEADERBOARD -> nl.haltewekker.ui.screens.LeaderboardPage(onBack = { back() })
+        Page.TIPS -> nl.haltewekker.ui.screens.TipsPage(onBack = { back() })
+        else -> when (val topic = nav.page?.let { nl.haltewekker.ui.screens.topicOf(it) }) {
+            null -> when (nav.tab) {
             // (0.17.0, iOS 0.50.0, overhaul 3.4) Friends is a page of its own (no longer the home map with a Friends
             // sheet over it); its faces stay on the Trips map, a face tapped there opens their page here
             NavCore.Tab.FRIENDS -> nl.haltewekker.ui.friends.FriendsScreen(onBack = { back() }, canStart = r == null,
@@ -262,12 +279,15 @@ private fun Root() {
                 onStops = { planDir = null; planPlace = null; planNearby = true; page(Page.PLAN) },
                 onRide = { full = Full.RIDE }, onStart = { t, to -> start(t, to) }, onSettings = { tab(NavCore.Tab.YOU) },
                 onDay = { page(Page.DAY) }, onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) },
-                onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { page(Page.YEAR) }, onPlanTo = { p -> planDir = null; planPlace = p; planNearby = false; page(Page.PLAN) },
+                onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { youOpen(Page.YEAR) }, onPlanTo = { p -> planDir = null; planPlace = p; planNearby = false; page(Page.PLAN) },
                 onWear = { page(Page.WEAR) }, tabs = true, toTop = toTop)
-            NavCore.Tab.YOU -> SettingsScreen(onBack = { back() }, onSetup = { full = Full.SETUP },
+            // (0.18.0, iOS 0.51.0, overhaul 3.5) the You tab's top: each row a page of the tab (`YouNav`)
+            NavCore.Tab.YOU -> SettingsScreen(onOpen = { youOpen(it) }, toTop = toTop)
+            }
+            // a settings topic, a page of the You tab: what it opens (Calendars, Your week) is the second level
+            else -> nl.haltewekker.ui.screens.SettingsTopicScreen(topic, onBack = { back() }, onSetup = { full = Full.SETUP },
                 onTestSetup = { if (TestSetup.start(context)) full = Full.TEST_SETUP }, onDay = { page(Page.DAY) },
-                onCalendars = { page(Page.CALENDARS) }, onWeek = { page(Page.WEEK) }, onFriends = { tab(NavCore.Tab.FRIENDS) },
-                onYear = { page(Page.YEAR) }, onWear = { page(Page.WEAR) }, asTab = true, toTop = toTop)
+                onCalendars = { page(Page.CALENDARS) }, onWeek = { page(Page.WEEK) }, onFriends = { tab(NavCore.Tab.FRIENDS) })
         }
     }
     }
