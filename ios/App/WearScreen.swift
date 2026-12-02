@@ -42,6 +42,8 @@ struct WearScreen: View {
             .animation(.easeOut(duration: 0.18), value: pick)
             .refreshable { await store.refresh(force: true) }
         }
+        // (0.51.0) the whole width as a page too (a sheet gave it that; pushed, it shrank to its rows)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onAppear { fixedPick = startAt }
