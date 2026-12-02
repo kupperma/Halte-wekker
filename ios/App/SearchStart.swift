@@ -266,6 +266,11 @@ struct SearchStartView: View {
 
     // MARK: the predicted next trip
 
+    private var nextSymbol: String {
+        if nextPlace.key == Place.school.key { return "graduationcap.fill" }
+        return nextPlace.key == Place.home.key ? "house.fill" : "mappin"
+    }
+
     private func nextCard(_ t: DoorTrip) -> some View {
         let now = Date()
         let leave: Int = max(0, Int((t.start.timeIntervalSince(now) / 60).rounded()))
@@ -278,7 +283,7 @@ struct SearchStartView: View {
             Button { pickNext() } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Label("Next to \(nextName)", systemImage: "house.fill")
+                        Label("Next to \(nextName)", systemImage: nextSymbol)
                             .font(DS.subStrong).foregroundStyle(DS.text)
                             .labelStyle(NextLabel())
                         Spacer(minLength: 8)

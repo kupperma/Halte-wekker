@@ -259,7 +259,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
                     }
                 } else {
                     if (next != null && nextPlace != null) Box(Modifier.leaving(out, 0, reduce)) {
-                        NextCard(next, nextName, onOpen = { pick("next", nextName, nextPlace) }, onTake = { onTake(next) })
+                        NextCard(next, nextName, if (nextPlace == profile.school) SearchIcons.school else if (nextPlace == profile.home) SearchIcons.home else SearchIcons.pin, onOpen = { pick("next", nextName, nextPlace) }, onTake = { onTake(next) })
                     }
                     val others = ChipOrder.ordered(profile.home, profile.school, here).filter { next == null || it.second != nextPlace }
                     if (others.isNotEmpty()) {
@@ -395,7 +395,7 @@ private fun PlaceChip(id: String, name: String, minutes: Int?, full: Boolean, mo
 
 /** The predicted next trip: neutral (no green card for a guess); only its button is filled. */
 @Composable
-private fun NextCard(t: DoorTrip, name: String, onOpen: () -> Unit, onTake: () -> Unit) {
+private fun NextCard(t: DoorTrip, name: String, icon: ImageVector, onOpen: () -> Unit, onTake: () -> Unit) {
     val now = Iso.now()
     val leave = maxOf(0, Math.round((t.start - now) / 60.0).toInt())
     val dur = HomeSearchCore.eta(Math.round((t.end - t.start) / 60.0).toInt()) ?: ""
@@ -409,7 +409,7 @@ private fun NextCard(t: DoorTrip, name: String, onOpen: () -> Unit, onTake: () -
             .clearAndSetSemantics { contentDescription = "Next to $name. ${Fmt.time(t.start)} to ${Fmt.time(t.end)}, $dur. $leaveText."; role = Role.Button },
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(SearchIcons.home, null, tint = DS.t.accentText, modifier = Modifier.size(18.dp))
+                Icon(icon, null, tint = DS.t.accentText, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Next to $name", style = DSType.subStrong, color = DS.t.text, modifier = Modifier.weight(1f), maxLines = 1)
                 Text(leaveText, style = DSType.subStrong, color = if (soon) DS.t.accentText else DS.t.text)
