@@ -1,6 +1,10 @@
 package nl.haltewekker.ui.screens
 
 import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.ds.NavPage
+import nl.haltewekker.ui.ds.ListRow
+import nl.haltewekker.ui.ds.RowDivider
+import nl.haltewekker.ui.ds.DSGroup
 
 import android.Manifest
 import android.os.Build
@@ -11,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,18 +181,8 @@ private fun ResultRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 
 /** (0.18.0, iOS 0.51.0) A page of the You tab: its title under a back arrow, then what's on it. */
 @Composable
-fun YouPage(title: String, onBack: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-            IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
-                modifier = Modifier.semantics { heading() })
-        }
-        content()
-        Spacer(Modifier.height(24.dp))
-    }
-}
+fun YouPage(title: String, onBack: () -> Unit, backTitle: String = "You", content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    DS.NavPage(title, onBack = onBack, backTitle = backTitle, content = content)
 
 /** (0.18.0, iOS 0.51.0 `LeaderboardScreenNew`) You › Leaderboard: your trips and your friends' who share theirs. */
 @Composable
@@ -351,11 +346,11 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
 
 @Composable
 internal fun Toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.body)
+            Text(sub, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(top = 2.dp))
         }
-        nl.haltewekker.ui.ds.DSSwitch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, null)
     }
 }

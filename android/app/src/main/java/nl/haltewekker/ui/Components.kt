@@ -55,6 +55,7 @@ import nl.haltewekker.ui.ds.ButtonSize
 import nl.haltewekker.ui.ds.ButtonState
 import nl.haltewekker.ui.ds.LineChip
 import nl.haltewekker.ui.ds.modeOf
+import nl.haltewekker.ui.ds.Symbol
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,10 +110,11 @@ fun Header(title: String, sub: String? = null) {
 
 /** A note in a soft wash of its colour. */
 @Composable
-fun Note(text: String, tint: Color = DS.t.warning, icon: ImageVector? = null) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.12f)).padding(12.dp),
+fun Note(text: String, tint: Color = DS.t.warning, icon: String? = null) {
+    // (0.20.0, iOS `DSNote`) an SF icon in its colour, the words in the sub size, the group radius
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.s16)).background(tint.copy(alpha = 0.12f)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (icon != null) Icon(icon, null, tint = tint)
+        DS.Symbol(icon ?: if (tint == DS.t.warning) "exclamationmark.triangle.fill" else "info.circle.fill", size = 18.dp, tint = tint)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = DS.t.text)
     }
 }

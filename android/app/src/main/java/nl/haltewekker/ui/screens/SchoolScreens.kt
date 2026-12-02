@@ -1,6 +1,7 @@
 package nl.haltewekker.ui.screens
 
 import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.ds.NavPage
 
 import android.Manifest
 import android.app.TimePickerDialog
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,33 +101,18 @@ fun StepRow(title: String, sub: String?, value: Int, range: IntRange, step: Int,
 
 @Composable
 fun SwitchRow(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-            if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.body)
+            if (sub != null) Text(sub, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(top = 2.dp))
         }
-        nl.haltewekker.ui.ds.DSSwitch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, null)
     }
 }
 
 @Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
-    }
-}
-
-@Composable
-fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TopBar(title, onBack)
-        content()
-        Spacer(Modifier.height(24.dp))
-    }
-}
+fun SubPage(title: String, onBack: () -> Unit, backTitle: String = "Back", content: @Composable ColumnScope.() -> Unit) =
+    DS.NavPage(title, onBack = onBack, backTitle = backTitle, content = content)
 
 // MARK: the timetable
 
@@ -354,7 +342,7 @@ fun DayScreen(onBack: () -> Unit, onSettings: () -> Unit, canStart: Boolean, onS
     LaunchedEffect(Unit) { app.launch { SchoolAlarm.refresh(c) }; while (true) { now = Iso.now(); delay(20_000) } }
     val n = week.filter { it.classStart > now }.minByOrNull { it.classStart }
     val schoolName = app.store.profile.value.school?.name ?: "School"
-    SubPage("Your day", onBack) {
+    SubPage("Your day", onBack, backTitle = "You") {
         if (!cfg.on) {
             Card {
                 Header("Wake me for school")
