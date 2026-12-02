@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import nl.haltewekker.ui.ds.Symbol
@@ -207,16 +209,6 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         id.startsWith("hit:") -> search.hits.firstOrNull { "hit:${it.id}" == id }?.let { h -> search.pick(nl.haltewekker.profile.SavedPlace(h.name, h.lat, h.lon)) }
                     }
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
-            // (0.19.2) follow me: filled while the map follows you; tapped, it follows you again (or stops)
-            if (!sheet && Locator.granted(context)) {
-                IconButton(onClick = { following = !following }, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (sheet) 0.dp else sheetH).padding(12.dp).size(48.dp)
-                    .shadow(4.dp, CircleShape)
-                    .clip(CircleShape).background(DS.t.surface)
-                    .semantics { contentDescription = if (following) "Following your location. Tap to stop following" else "Follow my location" }) {
-                    Icon(if (following) Icons.Filled.LocationOn else Icons.Outlined.LocationOnOutlined, null,
-                        tint = if (following) DS.t.accentText else DS.t.secondary)
-                }
-            }
             if (!sheet) {
             // (0.13.0, iOS 0.46.0) with the tabs, Settings is the You tab and Friends its own tab: their buttons went
             if (!tabs) {
@@ -227,10 +219,31 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // A3: Friends, with requests and new lines as a badge
             nl.haltewekker.ui.friends.FriendsHomeButton(Modifier.statusBarsPadding().padding(top = 8.dp, end = 60.dp).align(Alignment.TopEnd), onFriends)
             }
-            // (A8.1, iOS 0.40.0) search over this map
-            IconButton(onClick = { searchOpen = true; searchUp = false }, modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = if (tabs) 8.dp else 112.dp).align(Alignment.TopEnd)
-                .clip(CircleShape).background(DS.t.surface)) {
-                DS.Symbol("magnifyingglass", size = 22.dp, tint = DS.t.text, label = "Search a place")
+            // (0.20.0, iOS's home) over the map's top: "Search anywhere", the place chips (the way to each, the one you go
+            // to now filled), then the round map buttons on the right: what to wear and follow me
+            Column(Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 48.dp).shadow(4.dp, CircleShape).clip(CircleShape)
+                    .background(DS.t.surface).clickable(role = androidx.compose.ui.semantics.Role.Button) { searchOpen = true; searchUp = false }
+                    .semantics(mergeDescendants = true) { contentDescription = "Search anywhere" }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DS.Symbol("magnifyingglass", size = 20.dp, tint = DS.t.secondary)
+                    Text("Search anywhere", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.body)
+                }
+                val way = next.firstOrNull()?.let { Fmt.minutes(it.totalMinutes) }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (profile.home != null) PlaceChip("house.fill", "Home" + if (dir == Direction.HOME && way != null) " · $way" else "", dir == Direction.HOME) {
+                        model.pick(Direction.HOME); onPlan(Direction.HOME) }
+                    profile.school?.let { sc -> PlaceChip("graduationcap.fill", sc.name.substringBefore(" ") + if (dir == Direction.TO_SCHOOL && way != null) " · $way" else "",
+                        dir == Direction.TO_SCHOOL) { model.pick(Direction.TO_SCHOOL); onPlan(Direction.TO_SCHOOL) } }
+                    if (ride == null) PlaceChip("figure.walk", "Stops around you", false) { onStops() }
+                }
+                Column(Modifier.align(Alignment.End).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RoundMapButton("cloud.sun", "What to wear", false, onWear)
+                    // (0.19.2) follow me: filled while the map follows you; tapped, it follows you again (or stops)
+                    if (Locator.granted(context)) RoundMapButton("location.fill", if (following) "Following your location. Tap to stop following" else "Follow my location",
+                        following) { following = !following }
+                }
             }
             // (0.12.0, iOS 0.45.0) the ride made smaller is the dock at the bottom now (`TripDockRide`), not a bar up here
             }
@@ -256,11 +269,11 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // the trip card, the school card, the travel cards and the share ask: below the fold). (0.15.0) Plan was
             // "Fastest trip" (that is the dock, open); (0.16.0, iOS 0.49.0) the stops: every stop you could walk to,
             // with when you'd be there (not on a bus or train)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DS.Button("Plan a trip", Modifier.weight(1f), kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY,
-                    size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = true, lines = 2, tint = DS.t.accentText) { onPlan(null) }
-                if (ride == null) DS.Button("Stops around you", Modifier.weight(1f), kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY,
-                    size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = true, lines = 2, tint = DS.t.accentText) { onStops() }
+            // (0.20.0, iOS) around you first: what leaves near you now (Plan and the stops are the chips over the map)
+            Card {
+                Header("Around you", if (deps.isEmpty()) null else "live where shown")
+                if (deps.isEmpty()) Text(if (here == null) "Finding where you are…" else "Nothing yet.", color = DS.t.secondary)
+                DepartureRows(deps, unsure, model)
             }
             if (testLive) Card {
                 Text("Test setup", fontWeight = FontWeight.Bold, color = DS.t.text)
@@ -330,25 +343,6 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             HomeTravelCards(here, onYear)
             nl.haltewekker.ui.friends.ShareAskCard()
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
-            Card {
-                Header("Departures near you", if (deps.isEmpty()) null else "live where shown")
-                if (deps.isEmpty()) Text("Nothing yet.", color = DS.t.secondary)
-                deps.forEach { d ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LinePill(d.line, d.kind); Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(d.headsign.ifEmpty { d.line }, color = DS.t.text, maxLines = 1)
-                            Text(d.stopName + (d.platform?.let { " · platform $it" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            nl.haltewekker.ui.TrainBoardNotice(d)          // (0.19.1) NS: it ends early, it's shorter, …
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(if (d.cancelled) "cancelled" else Fmt.time(d.time), color = if (d.cancelled || d.delay > 2) DS.t.warning else DS.t.text, fontWeight = FontWeight.SemiBold)
-                            if (model.ghostId(d) in unsure) Text(nl.haltewekker.travel.GhostDepartures.UNSURE_SHORT, color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
-                            if (d.delay != 0 && !d.cancelled) Text("${if (d.delay > 0) "+" else ""}${d.delay} min", color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
             Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap, © OpenStreetMap contributors.",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
@@ -405,4 +399,47 @@ class HomeSheet {
         dragged = null
     }
     fun tap() { detent = if (detent == Detent.PEEK) Detent.HALF else Detent.PEEK }
+}
+
+
+/** (0.20.0) The departures near you as rows (iOS's "Around you"): the line, where it goes and from where, its time. */
+@Composable
+private fun DepartureRows(deps: List<nl.haltewekker.data.BoardDeparture>, unsure: Set<String>, model: nl.haltewekker.ui.HomeModel) {
+    deps.forEach { d ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LinePill(d.line, d.kind); Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.headsign.ifEmpty { d.line }, color = DS.t.text, maxLines = 1)
+                            Text(d.stopName + (d.platform?.let { " · platform $it" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            nl.haltewekker.ui.TrainBoardNotice(d)          // (0.19.1) NS: it ends early, it's shorter, …
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(if (d.cancelled) "cancelled" else Fmt.time(d.time), color = if (d.cancelled || d.delay > 2) DS.t.warning else DS.t.text, fontWeight = FontWeight.SemiBold)
+                            if (model.ghostId(d) in unsure) Text(nl.haltewekker.travel.GhostDepartures.UNSURE_SHORT, color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
+                            if (d.delay != 0 && !d.cancelled) Text("${if (d.delay > 0) "+" else ""}${d.delay} min", color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+}
+
+/** (0.20.0, iOS's home) A place chip over the map: its SF icon and words, filled in the accent when it's the way now. */
+@Composable
+private fun PlaceChip(icon: String, title: String, on: Boolean, onClick: () -> Unit) {
+    val fg = if (on) androidx.compose.ui.graphics.Color.White else DS.t.text
+    Row(Modifier.heightIn(min = 40.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) DS.t.accent else DS.t.surface)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DS.Symbol(icon, size = 18.dp, tint = if (on) fg else DS.t.accentText)
+        Text(title, color = fg, style = nl.haltewekker.ui.theme.DSType.subStrong, maxLines = 1)
+    }
+}
+
+/** (0.20.0, iOS's home) A round button over the map (44 dp, the surface, a float shadow); `on` tints it. */
+@Composable
+private fun RoundMapButton(icon: String, label: String, on: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(DS.hit).shadow(4.dp, CircleShape).clip(CircleShape).background(DS.t.surface)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center) {
+        DS.Symbol(icon, size = 20.dp, tint = if (on) DS.t.accentText else DS.t.secondary, fill = on)
+    }
 }
