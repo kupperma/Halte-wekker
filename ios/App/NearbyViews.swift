@@ -527,9 +527,13 @@ struct NearbyOverview: View {
         }
         .animation(DS.move, value: picked)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous))
-        .background(DS.surface, in: UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
-        .ignoresSafeArea(edges: .bottom)
+        // (the surface down to the screen's edge; the stop's Take button stays above the home indicator)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: DS.cardRadius, topTrailingRadius: DS.cardRadius, style: .continuous)
+                .fill(DS.surface)
+                .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var panel: some View {
