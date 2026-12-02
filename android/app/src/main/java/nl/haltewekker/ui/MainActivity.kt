@@ -374,13 +374,18 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
+    // (0.16.0) back is ours, not the sheet's own: the pages inside it (a stop, the stops around you) close first
+    // (`SheetPages`), then the sheet (its own back handling sits before ours in the window, so it is off)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
-        containerColor = nl.haltewekker.ui.theme.DS.t.page) {
-        // (0.16.0) the sheet is its own window: back goes to its dispatcher, so the pages inside it (a stop, the stops
-        // around you) close first (`SheetPages`), then the sheet
+        containerColor = nl.haltewekker.ui.theme.DS.t.page,
+        properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
+        // the sheet's window has its own back dispatcher (a ComponentDialog): the handlers inside go to it
         val view = androidx.compose.ui.platform.LocalView.current
         val owner = remember(view) { view.findViewTreeOnBackPressedDispatcherOwner() }
         val plan: @Composable () -> Unit = {
+            // at the trip itself: back closes the sheet (the trip goes back to the dock); PlanScreen's pages come after
+            // this one, so they go first while open
+            androidx.activity.compose.BackHandler { close() }
             nl.haltewekker.ui.screens.PlanScreen(null, canStart = true, place = d.place, onBack = close, onStart = onStart,
                 docked = d.trip, onDocked = close, inSheet = true)
         }
