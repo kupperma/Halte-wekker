@@ -189,7 +189,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val s = if (d.planned) TripDock.State.PICKED else TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now,
         seen = seen, riding = riding, ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
-    val fill = TripDock.filled(s)
+    val fill = false        // (0.19.3, iOS 0.52.3, the colour rule) no green dock: filled green only for the one primary action (its pill)
     val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
     val status = if (d.planned) nl.haltewekker.travel.ByTrain.status(t.start, now, Fmt.time(t.start), dayWord(t.start, now))
         else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },

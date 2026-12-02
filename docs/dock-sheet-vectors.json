@@ -1,0 +1,261 @@
+{
+ "about": "(iOS 0.52.3, Android 0.19.3) The trip dock opened in place over the same home map: dock / medium (the stop card) / large (the whole trip). Each case starts at `start`, applies `do` in order (`open`: the dock tapped or swiped up; `tap`: the grabber; `drag`/`predicted`: the grabber let go, down positive; `reset`: the trip left the dock) and wants `want`. `map`: what the home map draws of the trip at each height and whether it frames them. `fraction`: the part of the screen it takes (null: the dock's own height). `noPosition`: the stop's pin says so while the vehicle isn't drawn.",
+ "fraction": {
+  "dock": null,
+  "medium": 0.5,
+  "large": 0.88
+ },
+ "map": {
+  "dock": {
+   "stop": true,
+   "walk": false,
+   "vehicle": true,
+   "frame": false
+  },
+  "medium": {
+   "stop": true,
+   "walk": true,
+   "vehicle": true,
+   "frame": true
+  },
+  "large": {
+   "stop": true,
+   "walk": true,
+   "vehicle": true,
+   "frame": false
+  }
+ },
+ "noPosition": [
+  {
+   "vehicleDrawn": false,
+   "tripKnown": true,
+   "want": true
+  },
+  {
+   "vehicleDrawn": true,
+   "tripKnown": true,
+   "want": false
+  },
+  {
+   "vehicleDrawn": false,
+   "tripKnown": false,
+   "want": false
+  }
+ ],
+ "cases": [
+  {
+   "name": "starts as the dock",
+   "start": {
+    "detent": "dock",
+    "restore": "medium"
+   },
+   "do": [],
+   "want": {
+    "detent": "dock",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "swiped up: medium, in place",
+   "start": {
+    "detent": "dock",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "open": true
+    }
+   ],
+   "want": {
+    "detent": "medium",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "open while open: as it is",
+   "start": {
+    "detent": "large",
+    "restore": "large"
+   },
+   "do": [
+    {
+     "open": true
+    }
+   ],
+   "want": {
+    "detent": "large",
+    "restore": "large"
+   }
+  },
+  {
+   "name": "swiped down from medium: the dock",
+   "start": {
+    "detent": "medium",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "drag": 80,
+     "predicted": 120
+    }
+   ],
+   "want": {
+    "detent": "dock",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "up from medium: large",
+   "start": {
+    "detent": "medium",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "drag": -90,
+     "predicted": -140
+    }
+   ],
+   "want": {
+    "detent": "large",
+    "restore": "large"
+   }
+  },
+  {
+   "name": "a far flick down from large: the dock",
+   "start": {
+    "detent": "large",
+    "restore": "large"
+   },
+   "do": [
+    {
+     "drag": 200,
+     "predicted": 420
+    }
+   ],
+   "want": {
+    "detent": "dock",
+    "restore": "large"
+   }
+  },
+  {
+   "name": "down from large: medium",
+   "start": {
+    "detent": "large",
+    "restore": "large"
+   },
+   "do": [
+    {
+     "drag": 70,
+     "predicted": 100
+    }
+   ],
+   "want": {
+    "detent": "medium",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "grabber tapped: the dock, tapped again: back",
+   "start": {
+    "detent": "large",
+    "restore": "large"
+   },
+   "do": [
+    {
+     "tap": true
+    },
+    {
+     "tap": true
+    }
+   ],
+   "want": {
+    "detent": "large",
+    "restore": "large"
+   }
+  },
+  {
+   "name": "grabber on the dock: open",
+   "start": {
+    "detent": "dock",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "tap": true
+    }
+   ],
+   "want": {
+    "detent": "medium",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "a small drag stays",
+   "start": {
+    "detent": "medium",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "drag": 20,
+     "predicted": 30
+    }
+   ],
+   "want": {
+    "detent": "medium",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "swiped up from the dock with a flick: large",
+   "start": {
+    "detent": "dock",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "drag": -200,
+     "predicted": -400
+    }
+   ],
+   "want": {
+    "detent": "large",
+    "restore": "large"
+   }
+  },
+  {
+   "name": "the trip left: the dock, medium next",
+   "start": {
+    "detent": "large",
+    "restore": "large"
+   },
+   "do": [
+    {
+     "reset": true
+    }
+   ],
+   "want": {
+    "detent": "dock",
+    "restore": "medium"
+   }
+  },
+  {
+   "name": "down from the dock: still the dock",
+   "start": {
+    "detent": "dock",
+    "restore": "medium"
+   },
+   "do": [
+    {
+     "drag": 200,
+     "predicted": 500
+    }
+   ],
+   "want": {
+    "detent": "dock",
+    "restore": "medium"
+   }
+  }
+ ]
+}

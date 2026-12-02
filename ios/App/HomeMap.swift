@@ -121,6 +121,50 @@ final class MapStopsModel: ObservableObject {
     }
 }
 
+/// (0.52.3) The walk to the dock trip's stop, on foot (MapKit's), for the home map under the dock opened in place.
+@MainActor
+final class DockWalkModel: ObservableObject {
+    @Published private(set) var route: MKRoute?
+
+    func update(from: CLLocation?, to: CLLocationCoordinate2D?) async {
+        guard let f = from, let t = to else { route = nil; return }
+        guard f.distance(from: CLLocation(latitude: t.latitude, longitude: t.longitude)) > 40 else { route = nil; return }
+        let req = MKDirections.Request()
+        req.source = MKMapItem(placemark: MKPlacemark(coordinate: f.coordinate))
+        req.destination = MKMapItem(placemark: MKPlacemark(coordinate: t))
+        req.transportType = .walking
+        let r: MKRoute? = try? await MKDirections(request: req).calculate().routes.first
+        if !Task.isCancelled { route = r }
+    }
+}
+
+/// (0.52.3) The dock trip's stop on the home map: a person waiting, its line and time, "No live position" while its
+/// vehicle isn't drawn (as the open trip's map drew it).
+struct DockStopPin: View {
+    let ride: Ride
+    let noPosition: Bool
+    var body: some View {
+        let ink: Color = DS.mode(train: ride.isTrain, line: ride.line)
+        VStack(spacing: 0) {
+            VStack(spacing: 1) {
+                HStack(spacing: 5) {
+                    Image(systemName: "figure.stand").font(.system(size: 11, weight: .bold))
+                    Text("\(ride.line) · \(Fmt.hhmm(ride.departure))").font(DS.footnoteStrong).monospacedDigit()
+                }
+                if noPosition { Text("No live position").font(DS.footnote) }
+            }
+            .foregroundStyle(ink).padding(.horizontal, 8).padding(.vertical, 5)
+            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.pillRadius))
+            .overlay(RoundedRectangle(cornerRadius: DS.pillRadius).stroke(ink, lineWidth: 2))
+            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(ink).rotationEffect(.degrees(180)).offset(y: -2)
+            Circle().fill(Color.white).frame(width: 14, height: 14).overlay(Circle().stroke(ink, lineWidth: 3.5))
+        }
+        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your stop: \(ride.line) at \(Fmt.hhmm(ride.departure))\(noPosition ? ", no live position" : "")")
+    }
+}
+
 /// A station (a rounded square with a train) or a bus stop (a small dot), with its name when zoomed in. A 44 pt button:
 /// tap for its departures; VoiceOver also offers waking you there and planning to it.
 struct MapStopMark: View {
@@ -254,6 +298,10 @@ struct NewHome: View {
     // (0.52.2) the departures card's height (collapsed, medium, large) and the grabber's drag while the finger is down
     @State private var sheetState = AroundSheet.State()
     @State private var sheetDrag: CGFloat = 0
+    // (0.52.3) the trip dock opened in place over this map: its height, the walk to its stop, the map before it framed
+    @ObservedObject private var dockSheet = DockSheetStore.shared
+    @StateObject private var dockWalk = DockWalkModel()
+    @State private var dockReturn: PlanReturn?
     @State private var planReturn: PlanReturn?             // where the map was before Plan fitted a route
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
@@ -323,7 +371,7 @@ struct NewHome: View {
                     Spacer(minLength: 0)
                     // (0.52.2) the weather and follow-me ride on the card's top edge, so the card never covers them
                     VStack(spacing: 8) {
-                        let controls = dockSlot != nil || AroundSheet.showsControls(sheetState.detent)
+                        let controls = dockSlot != nil ? dockSheet.detent != .large : AroundSheet.showsControls(sheetState.detent)
                         HStack { Spacer(); rightColumn }
                             .padding(.horizontal, DS.edge)
                             .opacity(controls ? 1 : 0)
@@ -598,6 +646,17 @@ struct NewHome: View {
                     }
                     .annotationTitles(.hidden)
                 }
+                // (0.52.3) the trip in the dock: the walk to its stop, and its stop ("No live position" while its
+                // vehicle isn't drawn); its vehicle is the one above (`waitingFor`)
+                if let w = dockWalk.route, dockShows.walk {
+                    MapPolyline(w.polyline).stroke(DS.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [0.5, 10]))
+                }
+                if let r = dockRide, let st = dockStop, dockShows.stop {
+                    Annotation("", coordinate: st, anchor: .bottom) {
+                        DockStopPin(ride: r, noPosition: DockSheet.noPosition(vehicleDrawn: moving.contains { $0.id == r.tripId }, tripKnown: true))
+                    }
+                    .annotationTitles(.hidden)
+                }
                 // (0.40.2) Friends open over this map: their routes, where one friend got on and gets off, their faces
                 ForEach(fl.pins) { p in
                     if p.route.count >= 2 {
@@ -624,15 +683,74 @@ struct NewHome: View {
         .realPositions(showV, trains: showV && trainDrawn)
         // (0.40.3) the one you wait for, by its whole trip
         .task(id: showV ? focus?.tripId : nil) { await vehicles.follow(showV ? focus?.tripId : nil) }
+        // (0.52.3) the walk to the dock trip's stop, while the sheet shows it
+        .task(id: dockWalkKey) { await dockWalk.update(from: dockShows.walk ? near.position : nil, to: dockShows.walk ? dockStop : nil) }
+        .onChange(of: dockSheet.detent) { _, d in dockMoved(d) }
+    }
+
+    private var dockShows: DockSheet.Shows { DockSheet.map(dockSlot == nil ? .dock : dockSheet.detent) }
+
+    /// When the walk is asked again: the stop, the height, and every 50 m or so you move.
+    private var dockWalkKey: String {
+        guard dockShows.walk, let s = dockStop, let p = near.position else { return "" }
+        return "\(s.latitude),\(s.longitude)|\(Int(p.coordinate.latitude * 2000)),\(Int(p.coordinate.longitude * 2000))"
+    }
+
+    /// (0.52.3) The dock opened in place: the map frames you, the stop and its vehicle in the part left free above it
+    /// (`DockSheet.map`); back to the dock, the map as it was before (following you if it was).
+    private func dockMoved(_ d: DockSheet.Detent) {
+        if DockSheet.map(d).frame {
+            if dockReturn == nil { dockReturn = PlanReturn(following: following, camera: lastCamera) }
+            frameDock()
+        } else if d == .dock, let back = dockReturn {
+            dockReturn = nil
+            if back.following { resumeFollowing() } else if let c = back.camera { withAnimation(DS.move) { camera = .camera(c) } }
+        }
+    }
+
+    private func frameDock() {
+        var pts: [CLLocationCoordinate2D] = []
+        if let p = near.position { pts.append(p.coordinate) }
+        if let s = dockStop { pts.append(s) }
+        if let id = dockRide?.tripId, let r = region, let v = vehicles.moving(at: Date(), in: r, focus: waitingFor).first(where: { $0.id == id }) {
+            pts.append(v.coordinate)
+        }
+        guard !pts.isEmpty else { return }
+        let la = pts.map(\.latitude), lo = pts.map(\.longitude)
+        let span = max(0.004, (la.max()! - la.min()!) * 1.5)
+        let spanLon = max(0.004, (lo.max()! - lo.min()!) * 1.5)
+        // the sheet covers the lower half: the points in the upper half (twice the span, the middle a quarter lower)
+        let total = span * 2.2
+        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2 - total / 4, longitude: (lo.max()! + lo.min()!) / 2)
+        setFollowing(false)
+        withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: mid, span: MKCoordinateSpan(latitudeDelta: total, longitudeDelta: spanLon * 1.2))) }
     }
 
     /// The bus you're waiting for (0.40.1): your next trip's first ride while no trip runs, and its stop (when known),
     /// drawn where its GPS and its live times together put it (`GPSPlacer.fused`).
     private var waitingFor: (tripId: String, stop: CLLocationCoordinate2D?)? {
+        // (0.52.3) the trip in the dock first: the one it watches is the one drawn
+        if let d = dockRide {
+            var at: CLLocationCoordinate2D? = nil
+            if let a = d.fromLat, let o = d.fromLon { at = CLLocationCoordinate2D(latitude: a, longitude: o) }
+            return (tripId: d.tripId, stop: at)
+        }
         guard trip.phase == .idle, let r = live.next.first?.first else { return nil }
         var stop: CLLocationCoordinate2D? = nil
         if let a = r.fromLat, let o = r.fromLon { stop = CLLocationCoordinate2D(latitude: a, longitude: o) }
         return (tripId: r.tripId, stop: stop)
+    }
+
+    /// (0.52.3) The first ride of the trip in the dock (watched, not yet on it), while no ride runs.
+    private var dockRide: Ride? {
+        guard trip.phase == .idle, goStore.isOpen, goStore.docked, !goStore.arrived, let r = goStore.best?.first, r.fromId != "onboard" else { return nil }
+        return r
+    }
+
+    /// (0.52.3) Its stop, when known.
+    private var dockStop: CLLocationCoordinate2D? {
+        guard let r = dockRide, let a = r.fromLat, let o = r.fromLon else { return nil }
+        return CLLocationCoordinate2D(latitude: a, longitude: o)
     }
 
     /// (0.40.3) The one you wait for, or the one you ride, is a train: NS's positions are fetched for it.
