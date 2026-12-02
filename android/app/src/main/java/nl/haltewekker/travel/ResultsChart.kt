@@ -1,0 +1,208 @@
+package nl.haltewekker.travel
+
+import nl.haltewekker.data.SafePick
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * (0.20.0, iOS 0.53.0 `ResultsChart`) Plan's trip results as a chart you pan like a camera (concept S3): a two-hour
+ * window over a time axis, one row per trip, drag left for later. The window and snap math, which trips get a row,
+ * whether a trip can still be caught, the best trip (`SafePick` over the ones you can catch) and every word the screen
+ * and TalkBack say. Plain values (tested; docs/results-chart-vectors.json, the same vectors iOS checks).
+ *
+ * Times are seconds since 1970; `off` is the local time's offset from UTC in seconds (the ticks are local half hours).
+ */
+object ResultsChart {
+    const val WINDOW = 7200.0
+    const val TICK = 1800.0
+    const val MAX_ROWS = 5
+    const val BACK = 1800.0
+    const val LABEL_EDGE = 16.0
+    const val ROW_HEIGHT = 44.0
+    const val MIN_WALK = 6.0
+    const val MIN_CHANGE = 14.0
+
+    // the window
+
+    fun floorTick(t: Double, off: Int): Double = floor((t + off) / TICK) * TICK - off
+    fun ceilTick(t: Double, off: Int): Double = ceil((t + off) / TICK) * TICK - off
+    fun roundTick(t: Double, off: Int): Double = floor((t + off) / TICK + 0.5) * TICK - off
+
+    /** The earliest window: from the half hour at or before half an hour ago. */
+    fun minStart(now: Double, off: Int): Double = floorTick(now - BACK, off)
+
+    /** The latest window: the last service an hour into it (never before the earliest). */
+    fun maxStart(lastDepart: Double?, now: Double, off: Int): Double {
+        val lo = minStart(now, off)
+        return if (lastDepart == null) lo else max(lo, floorTick(lastDepart, off) - 3600)
+    }
+
+    /** Where the window opens: now, a leave-at time, or the two hours up to the half hour after an arrive-by time. */
+    fun initialStart(now: Double, anchor: Double?, arriveBy: Boolean, off: Int): Double {
+        val s = when {
+            anchor == null -> floorTick(now, off)
+            arriveBy -> ceilTick(anchor, off) - WINDOW
+            else -> floorTick(anchor, off)
+        }
+        return max(s, minStart(now, off))
+    }
+
+    private fun clamp(x: Double, lo: Double, hi: Double) = min(max(x, lo), max(lo, hi))
+
+    /** Where a drag comes to rest: no momentum with Reduce Motion, a fling at most two hours, on the nearest half hour. */
+    fun settle(start: Double, current: Double, projected: Double, lo: Double, hi: Double, reduceMotion: Boolean, off: Int): Double {
+        val t = clamp(if (reduceMotion) current else projected, start - WINDOW, start + WINDOW)
+        return clamp(roundTick(t, off), lo, hi)
+    }
+
+    /** Earlier (−1) or Later (+1) by one half hour: the buttons and TalkBack's scroll actions. */
+    fun step(start: Double, by: Int, lo: Double, hi: Double): Double = clamp(start + by * TICK, lo, hi)
+
+    /** Ask for more trips: the window ends within half an hour of the last one loaded (or none are). */
+    fun needsMore(start: Double, loadedUntil: Double?): Boolean = loadedUntil == null || start + WINDOW + TICK >= loadedUntil
+
+    data class Tick(val t: Double, val x: Double, val full: Boolean, val text: String, val visible: Boolean)
+
+    /** The axis: a mark each half hour, "21:00" on the hour, ":30" between; no label within 16 of either edge. */
+    fun ticks(view: Double, width: Double, off: Int): List<Tick> {
+        val out = mutableListOf<Tick>()
+        var t = floorTick(view, off)
+        while (t <= view + WINDOW) {
+            val x = (t - view) / 60 * width / 120
+            val full = ((t + off) % 3600.0) == 0.0
+            out.add(Tick(t, x, full, if (full) hhmm(t, off) else ":30", x > LABEL_EDGE && x < width - LABEL_EDGE))
+            t += TICK
+        }
+        return out
+    }
+
+    data class Crossing(val hours: Int, val now: Boolean)
+
+    /** Hour marks and now passed between two positions (the window's middle): a tick each hour, a stronger one for now. */
+    fun crossings(a: Double, b: Double, now: Double, off: Int): Crossing =
+        Crossing(abs(floor((b + off) / 3600) - floor((a + off) / 3600)).toInt(), (a < now) != (b < now))
+
+    // trips
+
+    data class Leg(val kind: String, val label: String, val depart: Double, val arrive: Double)
+
+    data class Trip(val id: String, val start: Double, val depart: Double, val arrive: Double, val legs: List<Leg>,
+                    val tight: Boolean = false, val tightWords: String? = null, val via: String? = null, val cancelled: Boolean = false)
+
+    enum class State(val key: String) { OPEN("open"), DEPARTED("departed"), TOO_LATE("tooLate"), CANCELLED("cancelled") }
+
+    /** Gone (left more than 30 s ago), too late (set off more than 90 s ago, as `LiveKeep`), cancelled, or to catch. */
+    fun state(t: Trip, now: Double): State = when {
+        t.cancelled -> State.CANCELLED
+        t.depart < now - 30 -> State.DEPARTED
+        t.start < now - 90 -> State.TOO_LATE
+        else -> State.OPEN
+    }
+
+    fun catchable(t: Trip, now: Double) = state(t, now) == State.OPEN
+
+    /** The trips with a row: under way in the window, by when they leave; past `max`, the gone ones at the front go. */
+    fun rows(trips: List<Trip>, start: Double, now: Double, max: Int = MAX_ROWS): List<Trip> {
+        val inWin = trips.filter { it.start < start + WINDOW && it.arrive > start }
+            .sortedWith(compareBy<Trip>({ it.depart }, { it.arrive })).toMutableList()
+        while (inWin.size > max && !catchable(inWin.first(), now)) inWin.removeAt(0)
+        return inWin.take(max)
+    }
+
+    /** The best trip: the hotfix's pick (`SafePick`) among the ones you can still catch. */
+    fun best(trips: List<Trip>, now: Double, fastest: String?): String? {
+        val open = trips.filter { catchable(it, now) }
+        val f = if (open.any { it.id == fastest }) fastest else null
+        return SafePick.suggested(open.map { SafePick.Way(it.id, it.arrive, it.tight) }, f)
+    }
+
+    data class Segment(val kind: String, val from: Double, val to: Double, val label: String = "", val mode: String = "")
+
+    /** A trip's bars: the walk to the first ride, each ride, a change between rides, the walk at the end. */
+    fun segments(t: Trip): List<Segment> {
+        val out = mutableListOf<Segment>()
+        val first = t.legs.firstOrNull() ?: return out
+        val last = t.legs.last()
+        if (first.depart > t.start) out.add(Segment("walk", t.start, first.depart))
+        t.legs.forEachIndexed { i, l ->
+            if (i > 0) out.add(Segment("change", t.legs[i - 1].arrive, l.depart))
+            out.add(Segment("ride", l.depart, l.arrive, l.label, l.kind))
+        }
+        if (t.arrive > last.arrive) out.add(Segment("walk", last.arrive, t.arrive))
+        return out
+    }
+
+    fun minWidth(kind: String) = if (kind == "change") MIN_CHANGE else MIN_WALK
+
+    data class Place(val x: Double, val w: Double)
+
+    /** A bar's place on a chart `width` wide whose left edge is `origin`: never thinner than `minWidth`, centred. */
+    fun place(from: Double, to: Double, origin: Double, width: Double, minWidth: Double): Place {
+        val ppm = width / WINDOW
+        val raw = (to - from) * ppm
+        val w = max(minWidth, raw)
+        return Place((from - origin) * ppm - (w - raw) / 2, w)
+    }
+
+    data class Part(val kind: String, val f: Double)
+
+    /** The large-text list's strip: each part's share of the trip, door to door. */
+    fun strip(t: Trip): List<Part> {
+        val tot = t.arrive - t.start
+        return segments(t).map { Part(if (it.kind == "ride") it.mode else it.kind, if (tot > 0) (it.to - it.from) / tot else 0.0) }
+    }
+
+    // words
+
+    fun hhmm(t: Double, off: Int): String {
+        val m = ((floor((t + off) / 60).toLong() % 1440 + 1440) % 1440).toInt()
+        return "%02d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60)
+    }
+
+    fun rangeText(start: Double, off: Int) = hhmm(start, off) + "–" + hhmm(start + WINDOW, off)
+
+    fun bubble(later: Boolean, start: Double, off: Int) =
+        (if (later) "Later" else "Earlier") + " · " + hhmm(start, off) + " – " + hhmm(start + WINDOW, off)
+
+    fun announcement(start: Double, count: Int, off: Int): String {
+        val c = when (count) { 0 -> "no trips"; 1 -> "1 trip"; else -> "$count trips" }
+        return "Showing ${hhmm(start, off)} to ${hhmm(start + WINDOW, off)}, $c"
+    }
+
+    fun duration(minutes: Int): String {
+        val m = max(0, minutes)
+        return if (m < 60) "$m min" else "%d h %02d min".format(java.util.Locale.ROOT, m / 60, m % 60)
+    }
+
+    fun bestWord(dest: String, home: Boolean) = if (home) "Best way home" else "Best way to $dest"
+
+    fun word(l: Leg) = if (l.kind == "train") l.label else "${l.kind} ${l.label}"
+    fun lines(legs: List<Leg>) = legs.joinToString(", then ") { word(it) }
+
+    data class Tag(val text: String, val tone: String)
+
+    /** The line under the times: a tight change (warning), the best one ("Best way home · direct bus 306"), else how. */
+    fun tag(t: Trip, best: Boolean, bestWord: String): Tag {
+        val ln = lines(t.legs)
+        val direct = t.legs.size == 1
+        if (t.tight) return Tag(t.tightWords ?: "Tight change", "warning")
+        if (best) return Tag(bestWord + " · " + (if (direct) "direct $ln" else (t.via ?: ln)), "best")
+        return Tag(if (direct) "Direct · $ln" else (t.via ?: ln), "plain")
+    }
+
+    /** One trip for TalkBack: "Leave 20:49, arrive 21:14, 25 min, bus 306. Best way home." */
+    fun label(t: Trip, now: Double, best: Boolean, bestWord: String, off: Int): String {
+        val p = when (state(t, now)) {
+            State.OPEN -> "Leave"; State.DEPARTED -> "Departed"; State.TOO_LATE -> "Too late for"; State.CANCELLED -> "Cancelled"
+        }
+        val mins = ((t.arrive - t.depart) / 60).roundToInt()
+        var s = "$p ${hhmm(t.depart, off)}, arrive ${hhmm(t.arrive, off)}, ${duration(mins)}, ${lines(t.legs)}."
+        if (t.tight) s += " " + (t.tightWords ?: "Tight change") + "."
+        if (best) s += " $bestWord."
+        return s
+    }
+}

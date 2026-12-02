@@ -1,0 +1,251 @@
+import Foundation
+
+/// (0.53.0) Plan's trip results as a chart you pan like a camera (concept S3): a two-hour window over a time axis, one
+/// row per trip, drag left for later. The window and snap math, which trips get a row, whether a trip can still be
+/// caught, the best trip (`SafePick` over the ones you can catch) and every word the screen and VoiceOver say. Plain
+/// values, Foundation only (tested; the same rules on Android, docs/results-chart-vectors.json).
+///
+/// Times are seconds since 1970; `off` is the local time's offset from UTC in seconds (the ticks are local half hours).
+enum ResultsChart {
+    static let window: Double = 7200            // the window: two hours
+    static let tick: Double = 1800              // it snaps to half hours
+    static let maxRows = 5
+    static let back: Double = 1800              // the earliest window starts half an hour before now
+    static let labelEdge: Double = 16           // no axis label within this of the chart's edges
+    static let rowHeight: Double = 44
+    static let minWalk: Double = 6
+    static let minChange: Double = 14
+
+    // MARK: the window
+
+    static func floorTick(_ t: Double, off: Int) -> Double { ((t + Double(off)) / tick).rounded(.down) * tick - Double(off) }
+    static func ceilTick(_ t: Double, off: Int) -> Double { ((t + Double(off)) / tick).rounded(.up) * tick - Double(off) }
+    static func roundTick(_ t: Double, off: Int) -> Double { ((t + Double(off)) / tick + 0.5).rounded(.down) * tick - Double(off) }
+
+    /// The earliest window: from the half hour at or before half an hour ago.
+    static func minStart(now: Double, off: Int) -> Double { floorTick(now - back, off: off) }
+
+    /// The latest window: the last service an hour into it (never before the earliest).
+    static func maxStart(lastDepart: Double?, now: Double, off: Int) -> Double {
+        let lo: Double = minStart(now: now, off: off)
+        guard let l = lastDepart else { return lo }
+        return max(lo, floorTick(l, off: off) - 3600)
+    }
+
+    /// Where the window opens: leaving now, the half hour before now; leaving at a time, the half hour before it;
+    /// to be there by a time, the two hours up to the half hour after it.
+    static func initialStart(now: Double, anchor: Double?, arriveBy: Bool, off: Int) -> Double {
+        let s: Double
+        if let a = anchor {
+            s = arriveBy ? ceilTick(a, off: off) - window : floorTick(a, off: off)
+        } else {
+            s = floorTick(now, off: off)
+        }
+        return max(s, minStart(now: now, off: off))
+    }
+
+    private static func clamp(_ x: Double, _ lo: Double, _ hi: Double) -> Double { min(max(x, lo), max(lo, hi)) }
+
+    /// Where a drag comes to rest. `current`: where the finger let go; `projected`: where its fling would carry it.
+    /// Reduce Motion: no momentum. A fling goes at most two hours from where the drag began; it snaps to the nearest
+    /// half hour, within the limits.
+    static func settle(start: Double, current: Double, projected: Double, min lo: Double, max hi: Double, reduceMotion: Bool, off: Int) -> Double {
+        let t: Double = clamp(reduceMotion ? current : projected, start - window, start + window)
+        return clamp(roundTick(t, off: off), lo, hi)
+    }
+
+    /// Earlier (−1) or Later (+1) by one half hour: the buttons and VoiceOver's swipe up or down.
+    static func step(start: Double, by: Int, min lo: Double, max hi: Double) -> Double {
+        clamp(start + Double(by) * tick, lo, hi)
+    }
+
+    /// Ask for more trips: the window ends within half an hour of the last one loaded (or none are).
+    static func needsMore(start: Double, loadedUntil: Double?) -> Bool {
+        guard let u = loadedUntil else { return true }
+        return start + window + tick >= u
+    }
+
+    struct Tick: Equatable {
+        let t: Double
+        let x: Double
+        let full: Bool
+        let text: String
+        let visible: Bool
+    }
+
+    /// The axis for a view starting at `view` on a chart `width` points wide: a mark each half hour, "21:00" on the
+    /// hour, ":30" between; no label within `labelEdge` of either edge.
+    static func ticks(view: Double, width: Double, off: Int) -> [Tick] {
+        var out: [Tick] = []
+        var t: Double = floorTick(view, off: off)
+        while t <= view + window {
+            let x: Double = (t - view) / 60 * width / 120
+            let full: Bool = Int((t + Double(off)).truncatingRemainder(dividingBy: 3600)) == 0
+            let vis: Bool = x > labelEdge && x < width - labelEdge
+            out.append(Tick(t: t, x: x, full: full, text: full ? hhmm(t, off: off) : ":30", visible: vis))
+            t += tick
+        }
+        return out
+    }
+
+    /// Hour marks and now passed between two positions (the window's middle): a selection tick for each hour, a rigid
+    /// one for now.
+    static func crossings(from a: Double, to b: Double, now: Double, off: Int) -> (hours: Int, now: Bool) {
+        let ha: Double = ((a + Double(off)) / 3600).rounded(.down)
+        let hb: Double = ((b + Double(off)) / 3600).rounded(.down)
+        return (Int(abs(hb - ha)), (a < now) != (b < now))
+    }
+
+    // MARK: trips
+
+    struct Leg: Equatable {
+        let kind: String        // "bus", "train", "tram", "metro", "ferry"
+        let label: String       // "306", "IC"
+        let depart: Double
+        let arrive: Double
+    }
+
+    struct Trip: Equatable, Identifiable {
+        let id: String
+        let start: Double       // leave your door (or where you are)
+        let depart: Double      // the first ride leaves
+        let arrive: Double      // there, door to door
+        let legs: [Leg]
+        var tight = false
+        /// "2 min to change at Eindhoven" (the way's own words, `OptionCard.changeWarning`).
+        var tightWords: String?
+        /// "IC to Eindhoven, then bus 305" (`OptionCard.via`).
+        var via: String?
+        var cancelled = false
+    }
+
+    enum State: String, Equatable { case open, departed, tooLate, cancelled }
+
+    /// Gone (left more than 30 s ago), too late (you'd have had to set off more than a minute and a half ago: as
+    /// `LiveKeep.keep`), cancelled, or still to catch.
+    static func state(_ t: Trip, now: Double) -> State {
+        if t.cancelled { return .cancelled }
+        if t.depart < now - 30 { return .departed }
+        if t.start < now - 90 { return .tooLate }
+        return .open
+    }
+
+    static func catchable(_ t: Trip, now: Double) -> Bool { state(t, now: now) == .open }
+
+    /// The trips with a row in the window starting at `start`: the ones under way in it, by when they leave; when
+    /// there are more than `max`, the gone ones at the front go first.
+    static func rows(_ trips: [Trip], start: Double, now: Double, max mx: Int = maxRows) -> [Trip] {
+        var inWin: [Trip] = trips.filter { $0.start < start + window && $0.arrive > start }
+            .sorted { ($0.depart, $0.arrive) < ($1.depart, $1.arrive) }
+        while inWin.count > mx, let f = inWin.first, !catchable(f, now: now) { inWin.removeFirst() }
+        return Array(inWin.prefix(mx))
+    }
+
+    /// The best trip: the hotfix's pick (`SafePick`: the soonest there, unless its change is tight and a safe one is
+    /// there at most 10 min later) among the ones you can still catch.
+    static func best(_ trips: [Trip], now: Double, fastest: String?) -> String? {
+        let open: [Trip] = trips.filter { catchable($0, now: now) }
+        let ways: [SafePick.Way] = open.map { SafePick.Way(id: $0.id, arrive: $0.arrive, tight: $0.tight) }
+        let f: String? = open.contains(where: { $0.id == fastest }) ? fastest : nil
+        return SafePick.suggested(ways, fastest: f)
+    }
+
+    struct Segment: Equatable {
+        enum Kind: String { case walk, ride, change }
+        let kind: Kind
+        let from: Double
+        let to: Double
+        var label = ""
+        var mode = ""
+    }
+
+    /// A trip's bars: the walk to the first ride, each ride, a change between rides, the walk at the end.
+    static func segments(_ t: Trip) -> [Segment] {
+        var out: [Segment] = []
+        guard let first = t.legs.first, let last = t.legs.last else { return out }
+        if first.depart > t.start { out.append(Segment(kind: .walk, from: t.start, to: first.depart)) }
+        for (i, l) in t.legs.enumerated() {
+            if i > 0 { out.append(Segment(kind: .change, from: t.legs[i - 1].arrive, to: l.depart)) }
+            out.append(Segment(kind: .ride, from: l.depart, to: l.arrive, label: l.label, mode: l.kind))
+        }
+        if t.arrive > last.arrive { out.append(Segment(kind: .walk, from: last.arrive, to: t.arrive)) }
+        return out
+    }
+
+    static func minWidth(_ k: Segment.Kind) -> Double { k == .change ? minChange : minWalk }
+
+    /// A bar's place on a chart `width` points wide whose left edge is `origin`: never thinner than `minWidth`, a
+    /// widened one centred on its time.
+    static func place(from a: Double, to b: Double, origin: Double, width: Double, minWidth mw: Double) -> (x: Double, w: Double) {
+        let ppm: Double = width / window
+        let raw: Double = (b - a) * ppm
+        let w: Double = max(mw, raw)
+        return ((a - origin) * ppm - (w - raw) / 2, w)
+    }
+
+    /// The large-text list's strip: each part's share of the trip, door to door ("bus", "train", "walk", "change").
+    static func strip(_ t: Trip) -> [(kind: String, f: Double)] {
+        let tot: Double = t.arrive - t.start
+        return segments(t).map { g in (g.kind == .ride ? g.mode : g.kind.rawValue, tot > 0 ? (g.to - g.from) / tot : 0) }
+    }
+
+    // MARK: words
+
+    static func hhmm(_ t: Double, off: Int) -> String {
+        let m: Int = ((Int(((t + Double(off)) / 60).rounded(.down)) % 1440) + 1440) % 1440
+        return String(format: "%02d:%02d", m / 60, m % 60)
+    }
+
+    /// The range chip: "20:00–22:00".
+    static func rangeText(start: Double, off: Int) -> String { hhmm(start, off: off) + "\u{2013}" + hhmm(start + window, off: off) }
+
+    /// The bubble while dragging: "Later · 21:00 – 23:00".
+    static func bubble(later: Bool, start: Double, off: Int) -> String {
+        (later ? "Later" : "Earlier") + " \u{00B7} " + hhmm(start, off: off) + " \u{2013} " + hhmm(start + window, off: off)
+    }
+
+    /// Said after every window change: "Showing 20:30 to 22:30, 4 trips".
+    static func announcement(start: Double, count: Int, off: Int) -> String {
+        let c: String = count == 0 ? "no trips" : (count == 1 ? "1 trip" : "\(count) trips")
+        return "Showing \(hhmm(start, off: off)) to \(hhmm(start + window, off: off)), \(c)"
+    }
+
+    static func duration(_ minutes: Int) -> String {
+        let m: Int = max(0, minutes)
+        if m < 60 { return "\(m) min" }
+        return String(format: "%d h %02d min", m / 60, m % 60)
+    }
+
+    static func bestWord(dest: String, home: Bool) -> String { home ? "Best way home" : "Best way to \(dest)" }
+
+    static func word(_ l: Leg) -> String { l.kind == "train" ? l.label : "\(l.kind) \(l.label)" }
+    static func lines(_ legs: [Leg]) -> String { legs.map(word).joined(separator: ", then ") }
+
+    enum Tone: String { case best, warning, plain }
+
+    /// The line under the times: a tight change in its own words (orange), the best one ("Best way home · direct
+    /// bus 306"), else how it goes.
+    static func tag(_ t: Trip, best: Bool, bestWord bw: String) -> (text: String, tone: Tone) {
+        let ln: String = lines(t.legs)
+        let direct: Bool = t.legs.count == 1
+        if t.tight { return (t.tightWords ?? "Tight change", .warning) }
+        if best { return (bw + " \u{00B7} " + (direct ? "direct " + ln : (t.via ?? ln)), .best) }
+        return (direct ? "Direct \u{00B7} " + ln : (t.via ?? ln), .plain)
+    }
+
+    /// One trip for VoiceOver and TalkBack: "Leave 20:49, arrive 21:14, 25 min, bus 306. Best way home."
+    static func label(_ t: Trip, now: Double, best: Bool, bestWord bw: String, off: Int) -> String {
+        let p: String
+        switch state(t, now: now) {
+        case .open: p = "Leave"
+        case .departed: p = "Departed"
+        case .tooLate: p = "Too late for"
+        case .cancelled: p = "Cancelled"
+        }
+        let mins: Int = Int(((t.arrive - t.depart) / 60).rounded())
+        var s: String = "\(p) \(hhmm(t.depart, off: off)), arrive \(hhmm(t.arrive, off: off)), \(duration(mins)), \(lines(t.legs))."
+        if t.tight { s += " " + (t.tightWords ?? "Tight change") + "." }
+        if best { s += " " + bw + "." }
+        return s
+    }
+}
