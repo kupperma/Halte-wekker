@@ -3,6 +3,11 @@ package nl.haltewekker.ui.screens
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
+import nl.haltewekker.ui.theme.DSType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -187,15 +192,22 @@ fun HomeTravelCards(here: nl.haltewekker.core.GeoPoint?, onYear: () -> Unit) {
     val works by TravelNotes.works.collectAsState()
     val last by TravelNotes.lastHome.collectAsState()
     var year by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(here == null) { TravelNotes.refresh(c, here); year = TravelLogStore.seasonal(c) }
-    val now = Iso.now()
+    // (0.20.0) asked again from where you are now (the map's and the stops' position), not only the first fix
+    val cell = here?.let { "${Math.round(it.lat * 100)},${Math.round(it.lon * 100)}" }
+    LaunchedEffect(cell) { TravelNotes.refresh(c, here); year = TravelLogStore.seasonal(c) }
+    var now by remember { mutableStateOf(Iso.now()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = Iso.now() } }
     val soon = works.filter { RailWorks.dayWord(it.dayStart, now).let { w -> w == "Today" || w == "Tomorrow" } }
     if (soon.isNotEmpty()) Card {
         Header("Works on your route")
         val earlier by TravelNotes.earlier.collectAsState()
         soon.take(2).forEach { Text(RailWorks.headline(it, now, earlier[it.key]), color = DS.t.text) }
     }
-    last?.let { o -> Card { Header("Last way home"); Text(nl.haltewekker.travel.LastTrip.cardText(o) { hhmm(it) }, color = DS.t.text) } }
+    // (0.20.0, iOS 0.53.0) hidden until 2 h before it leaves; quiet and solid until 30 min, then urgent (`HomeSearchCore.lastHome`)
+    last?.let { o ->
+        val state = nl.haltewekker.core.HomeSearchCore.lastHome(now, o.leave)
+        if (state != nl.haltewekker.core.HomeSearchCore.LastHome.HIDDEN) LastWayCard(o, state == nl.haltewekker.core.HomeSearchCore.LastHome.URGENT)
+    }
     year?.let { y ->
         Card {
             Header("Your year in travel", "$y")
@@ -237,5 +249,22 @@ fun YearScreen(onBack: () -> Unit) {
         Text("CO₂ saved against driving alone: car 0.19 kg/km, bus 0.05, train 0.02 (co2emissiefactoren.nl, EEA). Kilometres are the straight line × 1.3 by bus, × 1.15 by train.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** (0.20.0) The last way home: solid and quiet (the time in the text colour), or urgent in the warning colour. */
+@Composable
+private fun LastWayCard(o: nl.haltewekker.travel.LastTrip.Option, urgent: Boolean) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(DS.chipRadius)
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (urgent) DS.t.warningSoft else DS.t.surface)
+        .border(1.dp, if (urgent) DS.t.warning else DS.t.divider, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (urgent) Icons.Filled.Warning else Icons.Outlined.Info, null, tint = if (urgent) DS.t.warning else DS.t.secondary)
+        Spacer(Modifier.padding(start = 12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(nl.haltewekker.travel.LastTrip.cardText(o) { hhmm(it) }, color = if (urgent) DS.t.warning else DS.t.text,
+                style = DSType.subStrong)
+            Text("Home ${hhmm(o.arrive)} · first ride ${hhmm(o.firstDeparture)}", color = DS.t.secondary, style = DSType.footnote, maxLines = 1)
+        }
     }
 }

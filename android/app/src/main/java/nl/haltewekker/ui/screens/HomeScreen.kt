@@ -72,6 +72,7 @@ import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.TripRow
 import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.core.HomeFollow
+import nl.haltewekker.core.HomeSearchCore
 import nl.haltewekker.ui.ds.Button
 import nl.haltewekker.auto.AutoStart
 import nl.haltewekker.auto.ResumeOffer
@@ -119,6 +120,20 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     val friendPictures by nl.haltewekker.friends.FriendStore.pictures.collectAsState()
     androidx.activity.compose.BackHandler(enabled = searchOpen && !friendsOpen) {
         if (search.place != null) { search.place = null; search.trips = emptyList() } else { searchOpen = false; search.q = "" }
+    }
+    // (0.20.0) the ETA on every place chip: the next trip's for where it goes, the planner's for the other place
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val p = app.store.profile.value
+                val d = model.direction.value
+                val going = if (d == Direction.TO_SCHOOL) "school" else "home"
+                if (model.next.value.isNotEmpty()) ChipEtas.note(going, model.next.value.first().end)
+                val other = listOfNotNull(p.home?.let { "home" to it }, p.school?.let { "school" to it }).filter { it.first != going }
+                ChipEtas.refresh(other, model.here.value)
+                delay(if (model.here.value == null) 10_000 else 60_000)
+            }
+        }
     }
     // (0.19.2, iOS 0.52.2 `HomeFollow`) the map follows you: at a launch, back after a long gap, and while a ride or a
     // docked trip is under way; a pan stops it, the locate button brings it back. Without location: as it was.
@@ -217,12 +232,21 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // A3: Friends, with requests and new lines as a badge
             nl.haltewekker.ui.friends.FriendsHomeButton(Modifier.statusBarsPadding().padding(top = 8.dp, end = 60.dp).align(Alignment.TopEnd), onFriends)
             }
-            // (A8.1, iOS 0.40.0) search over this map
-            IconButton(onClick = { searchOpen = true; searchUp = false }, modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = if (tabs) 8.dp else 112.dp).align(Alignment.TopEnd)
-                .clip(CircleShape).background(DS.t.surface)) {
-                Icon(Icons.Filled.Search, "Search a place", tint = DS.t.text)
-            }
+            // (A8.1, iOS 0.40.0) search over this map; (0.20.0) a neutral search bar and your places, each with its ETA
+            HomeTop(Modifier.statusBarsPadding().padding(top = 8.dp, start = DS.edge, end = if (tabs) DS.edge else 112.dp).align(Alignment.TopStart),
+                here = here, onSearch = { search.q = ""; search.place = null; searchOpen = true; searchUp = false }, onPlace = { onPlanTo(it) })
             // (0.12.0, iOS 0.45.0) the ride made smaller is the dock at the bottom now (`TripDockRide`), not a bar up here
+            }
+            // (0.20.0, iOS 0.53.0) search: the map dimmed, the From/To card, the next trip, your places
+            if (searchOpen) {
+                val target = model.target(dir)
+                val docked0 by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
+                val predicted = next.firstOrNull()?.takeIf { ride == null && docked0 == null && target != null && it.start > Iso.now() - 60 }
+                SearchStart(search, predicted, target, target?.name ?: "", onTake = { t ->
+                    val tg = target ?: return@SearchStart
+                    searchOpen = false; search.q = ""
+                    if (!nl.haltewekker.ui.TripDockStore.dock(context, t, tg.name, next, tg)) onStart(t, tg.name)
+                }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
             }
         }
         if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
@@ -266,10 +290,18 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             val docked by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
             if (!tabs || (docked == null && ride == null)) Card {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(dir == Direction.TO_SCHOOL, { model.pick(Direction.TO_SCHOOL); scope.launch { model.refreshNext(true) } },
-                        label = { Text("To school") }, enabled = profile.school != null)
-                    FilterChip(dir == Direction.HOME, { model.pick(Direction.HOME); scope.launch { model.refreshNext(true) } },
-                        label = { Text("Home") }, enabled = profile.home != null)
+                    // (0.20.0) only the one you picked is filled (the accent, white text): the time's own guess is not
+                    val picked = model.picked()
+                    val chipColors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = DS.t.accent,
+                        selectedLabelColor = androidx.compose.ui.graphics.Color.White, containerColor = DS.t.surface, labelColor = DS.t.text)
+                    FilterChip(picked && dir == Direction.TO_SCHOOL, { model.pick(Direction.TO_SCHOOL); scope.launch { model.refreshNext(true) } },
+                        label = { Text("To school") }, enabled = profile.school != null, colors = chipColors,
+                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(true, picked && dir == Direction.TO_SCHOOL,
+                            borderColor = if (dir == Direction.TO_SCHOOL) DS.t.text else DS.t.divider))
+                    FilterChip(picked && dir == Direction.HOME, { model.pick(Direction.HOME); scope.launch { model.refreshNext(true) } },
+                        label = { Text("Home") }, enabled = profile.home != null, colors = chipColors,
+                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(true, picked && dir == Direction.HOME,
+                            borderColor = if (dir == Direction.HOME) DS.t.text else DS.t.divider))
                     Spacer(Modifier.weight(1f))
                     if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
@@ -317,7 +349,11 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                             nl.haltewekker.ui.TrainBoardNotice(d)          // (0.19.1) NS: it ends early, it's shorter, …
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(if (d.cancelled) "cancelled" else Fmt.time(d.time), color = if (d.cancelled || d.delay > 2) DS.t.warning else DS.t.text, fontWeight = FontWeight.SemiBold)
+                            // (0.20.0) green only for what leaves within 10 minutes (`HomeSearchCore.minutesTone`)
+                            val mins = Math.floor((d.time - now) / 60.0).toInt()
+                            val live = HomeSearchCore.minutesTone(mins) == HomeSearchCore.Tone.LIVE
+                            Text(if (d.cancelled) "cancelled" else if (live) "${maxOf(0, mins)} min" else Fmt.time(d.time),
+                                color = if (d.cancelled || d.delay > 2) DS.t.warning else if (live) DS.t.accentText else DS.t.text, fontWeight = FontWeight.SemiBold)
                             if (model.ghostId(d) in unsure) Text(nl.haltewekker.travel.GhostDepartures.UNSURE_SHORT, color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
                             if (d.delay != 0 && !d.cancelled) Text("${if (d.delay > 0) "+" else ""}${d.delay} min", color = DS.t.warning, style = MaterialTheme.typography.bodySmall)
                         }
@@ -329,7 +365,9 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             Spacer(Modifier.height(24.dp))
         }
     }
-    if (searchOpen) nl.haltewekker.ui.friends.MapSheet(searchUp, { searchUp = it }, 380.dp, onClose = { searchOpen = false; search.q = "" }) {
+    // (0.20.0) the ways there, once a place is picked: the search's From/To card stays above them
+    if (searchOpen && search.place != null) nl.haltewekker.ui.friends.MapSheet(searchUp, { searchUp = it }, 380.dp,
+        onClose = { search.place = null; search.trips = emptyList() }) {
         SearchSheet(search, canStart = ride == null, onStart = { t, to -> searchOpen = false; onStart(t, to) },
             onMore = { p -> searchOpen = false; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
     }
