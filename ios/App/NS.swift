@@ -78,6 +78,9 @@ struct NSDeparture {
     /// (0.42.17) iRail: the platform changed (it gives no planned one); how busy it is (1…3, 0 not known).
     var changed = false
     var crowd = 0
+    /// (0.52.1) What NS says about it ("Rijdt niet verder dan Tilburg door een defecte trein"), for `TrainNotice`.
+    var messages: [TrainNotice.Message] = []
+    var direction = ""
     /// Minutes late (negative: early).
     var delay: Int { guard let a = actual, let p = planned else { return 0 }; return Int((a.timeIntervalSince(p) / 60).rounded()) }
 }
@@ -174,6 +177,16 @@ final class NSStore: ObservableObject {
         return nsTime.date(from: s) ?? Transit.date(s)
     }
     private static func num(_ a: Any?) -> Double { (a as? NSNumber)?.doubleValue ?? 0 }
+    /// (0.52.1) A departure's `messages` ([{message, style}]); a plain string list is read too.
+    private static func messages(_ a: Any?) -> [TrainNotice.Message] {
+        guard let list = a as? [Any] else { return [] }
+        return list.compactMap { m -> TrainNotice.Message? in
+            if let t = m as? String { return TrainNotice.Message(text: t, style: "WARNING") }
+            guard let o = m as? [String: Any] else { return nil }
+            let t: String = (o["message"] as? String) ?? (o["text"] as? String) ?? ""
+            return t.isEmpty ? nil : TrainNotice.Message(text: t, style: (o["style"] as? String) ?? "WARNING")
+        }
+    }
 
     /// The departure board of a station (kept 45 s).
     @discardableResult
@@ -191,9 +204,11 @@ final class NSStore: ObservableObject {
             NSDeparture(num: Transit.text((x["product"] as? [String: Any])?["number"]), planned: Self.time(x["plannedDateTime"]),
                         plannedTrack: Transit.text(x["plannedTrack"]),
                         actualTrack: Transit.text(x["actualTrack"]).isEmpty ? Transit.text(x["plannedTrack"]) : Transit.text(x["actualTrack"]),
-                        cancelled: (x["cancelled"] as? Bool) ?? false, actual: Self.time(x["actualDateTime"]))
+                        cancelled: (x["cancelled"] as? Bool) ?? false, actual: Self.time(x["actualDateTime"]),
+                        messages: Self.messages(x["messages"]), direction: Transit.text(x["direction"]))
         }
         boards[code] = (Date(), list)
+        keepNotes(code, list)
         if Date() >= offUntil { available = true }
         return list
     }
@@ -331,6 +346,114 @@ final class NSStore: ObservableObject {
         }
         let rr = d["rijrichting"] as? String
         return TrainLayout(units: units, letters: letters, dir: rr == "LINKS" ? "left" : rr == "RECHTS" ? "right" : nil)
+    }
+
+    // MARK: (0.52.1) what NS says about a train: it ends early, it's shorter, a warning
+
+    /// One board row that NS says something about.
+    struct NoteRow: Equatable {
+        let num: String
+        let planned: Date?
+        let notices: [TrainNotice.Notice]
+        var direction = ""
+    }
+    /// One line on screen for a train (`TrainNoticeLines`).
+    struct NoticeLine: Identifiable, Equatable {
+        var id: String { "\(num)|\(kind.rawValue)|\(text)" }
+        let num: String
+        let kind: TrainNotice.Kind
+        let text: String
+        let warn: Bool
+        let cut: TrainNotice.Cut
+        let notice: TrainNotice.Notice
+    }
+    /// By station code: the rows of its board that carry a notice.
+    @Published private(set) var notes: [String: [NoteRow]] = [:]
+    /// By trip id: its stops' names in order (for whether an early end cuts your ride).
+    @Published private(set) var stopNames: [String: [String]] = [:]
+    private var stopsAsked: Set<String> = []
+    private var boardsAsked: [String: Date] = [:]
+
+    private func keepNotes(_ code: String, _ list: [NSDeparture]) {
+        let rows: [NoteRow] = list.compactMap { d in
+            let n = TrainNotice.notices(d.messages, cancelled: false)
+            return n.isEmpty ? nil : NoteRow(num: d.num, planned: d.planned, notices: n, direction: d.direction)
+        }
+        if notes[code] != rows { notes[code] = rows }
+    }
+
+    /// The notices of a train leaving `code` (by its number, else its planned time).
+    func notices(code: String, num: String, planned: Date) -> [TrainNotice.Notice] {
+        guard let rows = notes[code] else { return [] }
+        let row: NoteRow? = !num.isEmpty ? rows.first { $0.num == num }
+            : rows.first { r in r.planned.map { abs($0.timeIntervalSince(planned)) < 60 } ?? false }
+        return row?.notices ?? []
+    }
+
+    /// The lines to show for a train ride. `exit`: where you get off it (nil: not your ride, a board's row). Asks for
+    /// the station's board when it hasn't been looked at lately, and for the train's stops when it ends early.
+    func noticeLines(_ r: Ride, exit: String?) -> [NoticeLine] {
+        guard r.isTrain, let code = Self.railCode(stopId: r.fromId, name: r.fromStop, lat: r.fromLat, lon: r.fromLon) else { return [] }
+        if boards[code] == nil, Date().timeIntervalSince(boardsAsked[code] ?? .distantPast) > 120 {
+            boardsAsked[code] = Date()
+            Task { @MainActor in _ = await self.board(code) }
+        }
+        let list = notices(code: code, num: r.num, planned: r.scheduledDeparture).filter { $0.kind != .cancelled }
+        guard !list.isEmpty else { return [] }
+        let dutch = TrainNotice.dutch(Locale.preferredLanguages)
+        return list.map { n in
+            var cut: TrainNotice.Cut = .no
+            if n.kind == .endsEarly, let st = n.station {
+                if let e = exit, !e.isEmpty {
+                    let stops = stopNames[r.tripId]
+                    if stops == nil { wantStops(r.tripId) }
+                    cut = TrainNotice.cut(endsAt: st, exit: e, stops: stops, from: r.fromStop)
+                } else {
+                    cut = .may
+                }
+            }
+            return NoticeLine(num: r.num, kind: n.kind, text: TrainNotice.line(n, exit: exit, cut: cut, dutch: dutch),
+                              warn: TrainNotice.warns(n, cut: cut), cut: cut, notice: n)
+        }
+    }
+
+    /// A board's row (no train number, no exit): by its planned time and where it goes.
+    func boardLines(code: String, planned: Date, headsign: String) -> [NoticeLine] {
+        if boards[code] == nil, Date().timeIntervalSince(boardsAsked[code] ?? .distantPast) > 120 {
+            boardsAsked[code] = Date()
+            Task { @MainActor in _ = await self.board(code) }
+        }
+        guard let rows = notes[code] else { return [] }
+        let row: NoteRow? = rows.first { r in
+            guard let p = r.planned, abs(p.timeIntervalSince(planned)) < 60 else { return false }
+            return headsign.isEmpty || r.direction.isEmpty || TrainNotice.same(r.direction, headsign)
+        }
+        guard let row else { return [] }
+        let dutch = TrainNotice.dutch(Locale.preferredLanguages)
+        return row.notices.filter { $0.kind != .cancelled }.map { n in
+            let cut: TrainNotice.Cut = n.kind == .endsEarly ? .may : .no
+            return NoticeLine(num: row.num, kind: n.kind, text: TrainNotice.line(n, exit: nil, cut: cut, dutch: dutch),
+                              warn: TrainNotice.warns(n, cut: cut), cut: cut, notice: n)
+        }
+    }
+
+    /// The train's stops, once per trip (for `TrainNotice.cut`).
+    func wantStops(_ tripId: String) {
+        guard !tripId.isEmpty, stopNames[tripId] == nil, stopsAsked.insert(tripId).inserted else { return }
+        Task { @MainActor in
+            let s: [TripStop] = await Transit.tripStops(tripId)
+            if !s.isEmpty { self.stopNames[tripId] = s.map(\.name) } else { self.stopsAsked.remove(tripId) }
+        }
+    }
+
+    /// The stops of a train trip, asked for and awaited (the cut-short notification).
+    func stopsNow(_ tripId: String) async -> [String]? {
+        if let s = stopNames[tripId] { return s }
+        guard !tripId.isEmpty else { return nil }
+        let s: [TripStop] = await Transit.tripStops(tripId)
+        guard !s.isEmpty else { return nil }
+        stopNames[tripId] = s.map(\.name)
+        return stopNames[tripId]
     }
 
     // MARK: filling in the trains on screen

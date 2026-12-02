@@ -544,6 +544,7 @@ struct DSTripRow: View {
                 if !st.text.isEmpty {
                     Text(st.text).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(st.warn ? DS.warning : st.ok ? DS.accentText : DS.secondary)
                 }
+                TrainNoticeLines(rides: trip.rides, action: false, limit: 2)          // (0.52.1)
                 Text(extra ?? "\(trip.rideLabel) · arrives \(Fmt.hhmm(last.arrival))").font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
                 if r.isTrain, let s = info?.size {
                     Text(s.text).font(DS.footnote).foregroundStyle(s.warn ? DS.warning : DS.secondary)

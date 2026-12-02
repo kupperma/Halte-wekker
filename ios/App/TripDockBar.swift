@@ -184,6 +184,8 @@ struct TripDockBar: View {
                         Text(statusText(s, t, now: now)).font(DS.footnoteStrong).monospacedDigit()
                             .foregroundStyle(statusInk(s))
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        // (0.52.1) NS: a train of it ends early, is shorter, … ("Find another way" is under the bar)
+                        TrainNoticeLines(rides: t.rides, ink: fill ? DS.onAccent : nil, action: false, limit: 2)
                         if s == .picked, t.first.walkBefore > 0 {
                             Text(walkWords(t)).font(DS.footnote).monospacedDigit()
                                 .foregroundStyle(DS.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -231,6 +233,7 @@ struct TripDockBar: View {
         let ink: Color = fill ? DS.onAccent : DS.accentText
         let text: Color = fill ? DS.onAccent : DS.text
         let walk: WalkTarget? = (s == .watching || s == .leaveSoon) && go.standing == nil ? go.best.flatMap { walkTarget($0) } : nil
+        if let t = go.best { TrainNoticeLines(rides: t.rides, ink: fill ? ink : nil, onlyAction: true) }
         if let w = walk, let t = go.best {
                 // (0.48.0) Walk there is in the dock: the arrows to the stop, one tap
                 Button { walkTo = w } label: {
@@ -430,6 +433,7 @@ struct DockChange: View {
                             Text(sub).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.accentText)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
+                        if let r { TrainNoticeLines(rides: [r], action: false, limit: 1) }          // (0.52.1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

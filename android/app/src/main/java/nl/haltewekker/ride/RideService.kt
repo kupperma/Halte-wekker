@@ -781,6 +781,8 @@ class RideService : Service() {
     /** (0.10.1) `PlatformWatch`: quiet while you sleep on the ride, with sound when you're awake; the trip gets the new platform. */
     private suspend fun platformLook(now: Double) {
         val s = RideStore.state.value ?: return
+        // (0.19.1) NS says a train still to come ends before your stop: told once (`TrainNoticeStore`), beside the ride
+        scope.launch { try { TrainNoticeStore.look(this@RideService, s.trip.rides.drop(s.index)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {} }
         val codes = nl.haltewekker.friends.NSCodes.get(this)
         PlatformWatch.tick(s, now, { r -> codes.railCode(r.fromId, r.fromStop, r.fromLat, r.fromLon) }, { Notifications.time(it) }) { a ->
             val sleeping = RideStore.state.value?.phase == Phase.SLEEPING
@@ -2019,6 +2021,8 @@ class RideService : Service() {
         val now = Iso.now()
         val r = WaitStore.request.value ?: run { stopWatch("closed"); return 0.0 }
         if (r.destId != watchDest) { startWatch(); return WaitWatch.EVERY }   // another destination: watching again
+        // (0.19.1) the docked trip's trains: one that NS says ends before your stop is told once (`TrainNoticeStore`)
+        r.watched?.let { w -> scope.launch { try { TrainNoticeStore.look(this@RideService, w.rides) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {} } }
         WaitStart.lookRuns(watch.watching, RideStore.state.value == null, demo = false)?.let { stopWatch(if (it == "a trip runs") "the trip started" else it); return 0.0 }
         val mine = fixes.toList()
         val last = mine.lastOrNull()

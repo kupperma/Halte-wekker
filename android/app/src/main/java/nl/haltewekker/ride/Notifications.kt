@@ -29,6 +29,8 @@ object Notifications {
     const val TRAINS = "trains"
     /** (0.10.1) A message from someone with your live link. */
     const val LIVE_MSG = "live_messages"
+    /** (0.19.1) A train of your trip ends early (`TrainNoticeStore`): normal priority. */
+    const val NOTICES = "train_notices"
     const val RIDE_ID = 1
     const val ALARM_ID = 2
     const val ARRIVAL_ID = 3
@@ -66,6 +68,9 @@ object Notifications {
         })
         nm.createNotificationChannel(NotificationChannel(TRAINS, "Platform changes", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Your train's platform changed, or it's cancelled (every train of the trip that runs)."
+        })
+        nm.createNotificationChannel(NotificationChannel(NOTICES, "Train notices", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "NS says a train of your trip ends before your stop (once per train per day)."
         })
         nm.createNotificationChannel(NotificationChannel(LIVE_MSG, "Live link messages", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "A message from someone you sent your live link to."
@@ -234,6 +239,20 @@ object Notifications {
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
         post(context, NEWS_ID + 3, n, tag)
+    }
+
+    /** (0.19.1) A train of your trip ends before your stop: once, at normal priority (`TrainNoticeStore`). */
+    fun trainNotice(context: Context, tag: String, title: String, text: String) {
+        val n = NotificationCompat.Builder(context, NOTICES)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+        post(context, NEWS_ID + 6, n, tag)
     }
 
     /** (0.10.1) "💬 Kim: On my way" from someone with your live link (`livemsg-<seq>`); tapping opens Friends. */

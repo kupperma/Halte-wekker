@@ -29,7 +29,9 @@ object PlatformWatch {
     data class Watch(val key: String, val code: String, val num: String, val planned: Double, val label: String, val from: String,
                      val track: String, val cancelled: Boolean = false, val leg: Int)
 
-    data class Dep(val num: String, val planned: Double?, val plannedTrack: String, val actualTrack: String, val cancelled: Boolean)
+    data class Dep(val num: String, val planned: Double?, val plannedTrack: String, val actualTrack: String, val cancelled: Boolean,
+                   /** (0.19.1) What NS says about it, for `TrainNotice`; where it goes. */
+                   val messages: List<TrainNotice.Message> = emptyList(), val direction: String = "")
 
     data class Alert(val key: String, val cancelled: Boolean, val title: String, val body: String, val leg: Int, val track: String?)
 
@@ -103,8 +105,15 @@ object PlatformWatch {
         fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.content ?: ""
         return deps.mapNotNull { e ->
             val x = e as? JsonObject ?: return@mapNotNull null
+            val msgs = (x["messages"] as? JsonArray)?.mapNotNull { m ->
+                when (m) {
+                    is JsonPrimitive -> m.content.takeIf { it.isNotEmpty() }?.let { TrainNotice.Message(it, "WARNING") }
+                    is JsonObject -> m.s("message").ifEmpty { m.s("text") }.takeIf { it.isNotEmpty() }?.let { TrainNotice.Message(it, m.s("style").ifEmpty { "WARNING" }) }
+                    else -> null
+                }
+            } ?: emptyList()
             Dep((x["product"] as? JsonObject)?.s("number") ?: "", time(x.s("plannedDateTime").ifEmpty { null }), x.s("plannedTrack"), x.s("actualTrack"),
-                x.s("cancelled") == "true")
+                x.s("cancelled") == "true", msgs, x.s("direction"))
         }
     }
 

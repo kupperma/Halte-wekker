@@ -415,6 +415,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
                         nl.haltewekker.ui.LinePill(d.line, d.kind)
                         Text("${Fmt.time(d.time)} · ${d.headsign}" + (d.platform?.let { " · platform $it" } ?: ""), color = DS.t.text, style = MaterialTheme.typography.bodySmall)
                     }
+                    nl.haltewekker.ui.TrainBoardNotice(d)                  // (0.19.1)
                 }
             }
             val go = (selected?.let { id -> trips.firstOrNull { it.id == id } }) ?: s.best?.let { trips.getOrNull(it.index) }

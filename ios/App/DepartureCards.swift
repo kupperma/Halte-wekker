@@ -193,6 +193,7 @@ struct DepartureRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tl in
             Button { tap(DepartureTap(dep: d, stop: stop)) } label: {
+              VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     DSLinePill(line: d.line, train: d.train).frame(width: 46, alignment: .leading)
                     Text(Fmt.place(d.headsign)).font(DS.calloutStrong).foregroundStyle(DS.text).lineLimit(2)
@@ -223,6 +224,8 @@ struct DepartureRow: View {
                         .frame(minWidth: 58, alignment: .trailing)
                     }
                 }
+                if d.train && !d.cancelled { TrainBoardNotice(d: d).padding(.leading, 54).padding(.bottom, 4) }      // (0.52.1)
+              }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
                 .overlay(alignment: .top) { Rectangle().fill(DS.divider).frame(height: 1) }
@@ -348,6 +351,8 @@ struct DepartureDetailSheet: View {
                 DSRankInfo(rank: RankInfo.of(k), cancelled: d.cancelled)
             }
             if d.train {
+                if let k = known { TrainNoticeLines(rides: [k]) }                                  // (0.52.1)
+                else { TrainBoardNotice(d: d) }
                 DSTrainInfo(info: known.flatMap { ns.rail($0) }, nsMissing: ns.available == false)
             } else {
                 VStack(alignment: .leading, spacing: DS.s8) {

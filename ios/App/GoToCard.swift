@@ -67,6 +67,7 @@ struct GoToCard: View {
         let atStop = isHere
         VStack(alignment: .leading, spacing: DS.s12) {
             summary(here: atStop)
+            TrainNoticeLines(rides: [ride])              // (0.52.1) NS: it ends early, it's shorter, …
             buttons(here: atStop)
             if let route {
                 Button(action: route) {

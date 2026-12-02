@@ -100,6 +100,7 @@ final class GoStore: ObservableObject {
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
               chosen c: DoorTrip? = nil, docked dk: Bool = true) {
         browsing = false
+        avoidTrains = []
         docked = dk
         dockedDeparture = c?.first.departure; dockedTrip = c?.first.tripId
         fallback = loc
@@ -196,6 +197,23 @@ final class GoStore: ObservableObject {
 
     /// Watch again (after it stopped by itself).
     func again() { begin(dest) }
+
+    /// (0.52.1) The trains NS says end before your stop that "Find another way" asked to leave out (by number, for this
+    /// open trip only; the planner itself is asked as always).
+    private var avoidTrains: Set<String> = []
+    /// Is there an open trip to find another way for.
+    var canFindAnother: Bool { isOpen && (trip?.phase ?? .idle) == .idle }
+
+    /// (0.52.1) "Find another way": the trip's train ends early. Planned again from here and now to the same place, without
+    /// that train (unless there is no other way), and whatever you had chosen is let go.
+    func anotherWay(avoid num: String) {
+        guard canFindAnother else { return }
+        if !num.isEmpty { avoidTrains.insert(num) }
+        FieldLog.shared.add(.ride, "notice · find another way without train \(num.isEmpty ? "?" : num)")
+        chosen = nil; chosenByHand = false
+        dockedTrip = nil; dockedDeparture = nil
+        begin(dest)
+    }
 
     /// (0.43.5) Make it small: docked at the bottom, watching on.
     func dock() {
@@ -751,7 +769,10 @@ final class GoStore: ObservableObject {
             }
         }
         // The ones you can still make: not cancelled, and you'd have had to set off at most a minute and a half ago.
-        let ok = list.filter { !$0.first.cancelled && $0.start >= now.addingTimeInterval(-90) }
+        let ok0 = list.filter { !$0.first.cancelled && $0.start >= now.addingTimeInterval(-90) }
+        // (0.52.1) "Find another way": not on the train NS says ends early, while there is another way
+        let ok1 = avoidTrains.isEmpty ? ok0 : ok0.filter { t in !t.rides.contains { $0.isTrain && avoidTrains.contains($0.num) } }
+        let ok = ok1.isEmpty ? ok0 : ok1
         // The one you're waiting for at its stop, just past its time, is still the one: buses run late without the live
         // data knowing. Keep it for a few minutes instead of quietly swapping in another bus (or another line).
         if let cur = best, !cur.first.cancelled, !ok.contains(where: { $0.first.tripId == cur.first.tripId }),

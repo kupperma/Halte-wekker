@@ -328,6 +328,9 @@ struct GoViewNew: View {
                     .accessibilityLabel("Its whole route, live")
                 }
             }
+            // (0.52.1) NS: a train of it ends early ("Ends at Tilburg … — you need another train to Breda"), is shorter, …
+            // (the first ride's are on its Go to card, except on board)
+            TrainNoticeLines(rides: f.fromId == "onboard" ? t.rides : Array(t.rides.dropFirst()))
             if let h = go.hurry {
                 DSNote(icon: "figure.run", text: "Hurry: \(h.meters) m to the stop and it leaves in \(h.minutes) min. A brisk walk makes it."
                        + (go.others.first.map { " If not: \(GoStore.what($0.first)) at \(Fmt.hhmm($0.first.departure)), \(destWord) \(Fmt.hhmm($0.end))." } ?? ""))

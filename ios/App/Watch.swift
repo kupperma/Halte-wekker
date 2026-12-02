@@ -18,6 +18,9 @@ struct TrainWatch: Codable, Identifiable, Equatable {
     var told: Int? = nil        // the delay you were last told about
     /// (0.42.4) One of the trains of the trip you're on or watching for (`WatchStore.setRideWatches`), not the plan's.
     var ride: Bool? = nil
+    /// (0.52.1) Where you get off it and its trip, for whether NS's early end cuts your ride (`TrainNotice`).
+    var exit: String? = nil
+    var tripId: String? = nil
 }
 
 struct PlatformAlert: Identifiable, Equatable {
@@ -100,7 +103,8 @@ final class WatchStore: ObservableObject {
         let track: String = PlatformWatch.seed(planned: r.plannedPlatform ?? r.platform, live: info?.track)
         watches.append(TrainWatch(key: Self.key(code: c, ride: r), code: c, num: r.num, target: r.scheduledDeparture,
                                   label: "\(Fmt.hhmm(r.scheduledDeparture)) \(r.name.isEmpty ? "train" : r.name) to \(dest)", from: from,
-                                  track: track, cancelled: info?.cancelled ?? r.cancelled, auto: auto, ride: ride))
+                                  track: track, cancelled: info?.cancelled ?? r.cancelled, auto: auto, ride: ride,
+                                  exit: Fmt.place(r.toStop), tripId: r.tripId))
     }
 
     /// (0.42.4) One train of the trip you're on (or that Fastest trip watches for you).
@@ -111,6 +115,8 @@ final class WatchStore: ObservableObject {
         let label: String           // "08:02 Intercity to Breda"
         let from: String            // "Eindhoven"
         let platform: String?       // the plan's platform
+        var exit: String? = nil     // (0.52.1) where you get off it
+        var tripId: String? = nil
         var key: String { "\(code)|\(num)|\(Int(planned.timeIntervalSince1970))" }
     }
 
@@ -122,7 +128,7 @@ final class WatchStore: ObservableObject {
         for r in list where !w.contains(where: { $0.key == r.key }) {
             let track: String = PlatformWatch.seed(planned: r.platform, live: nil)
             w.append(TrainWatch(key: r.key, code: r.code, num: r.num, target: r.planned, label: r.label, from: r.from,
-                                track: track, cancelled: false, auto: true, ride: true))
+                                track: track, cancelled: false, auto: true, ride: true, exit: r.exit, tripId: r.tripId))
         }
         guard w != watches else { return }
         watches = w
@@ -142,7 +148,7 @@ final class WatchStore: ObservableObject {
             let to: String = r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign
             let label: String = "\(Fmt.hhmm(r.scheduledDeparture)) \(r.name.isEmpty ? "train" : r.name) to \(to)"
             return RideWatch(code: c, num: r.num, planned: r.scheduledDeparture, label: label, from: Fmt.place(r.fromStop),
-                             platform: r.plannedPlatform ?? r.platform)
+                             platform: r.plannedPlatform ?? r.platform, exit: Fmt.place(r.toStop), tripId: r.tripId)
         }
     }
 
@@ -178,10 +184,13 @@ final class WatchStore: ObservableObject {
         guard !soon.isEmpty else { return }
         for c in Set(soon.map { watches[$0].code }) { await NSStore.shared.board(c) }
         var changed = false
+        var cuts: [(w: TrainWatch, n: TrainNotice.Notice)] = []
         for i in soon where i < watches.count {
             let w = watches[i]
             guard let m = NSStore.shared.match(w.code, num: w.num, planned: w.target) else { continue }
             if let p = m.planned, now > p.addingTimeInterval(20 * 60), !m.cancelled { continue }
+            // (0.52.1) NS says it ends early: told below when that's before your stop (once per train per day)
+            if !m.cancelled, let e = TrainNotice.early(TrainNotice.notices(m.messages, cancelled: false)), !(w.exit ?? "").isEmpty { cuts.append((w: w, n: e)) }
             if m.cancelled && !w.cancelled {
                 watches[i].cancelled = true; changed = true; told = true
                 queue.append(PlatformAlert(cancelled: true, label: w.label, from: w.from, was: "", now: ""))
@@ -209,6 +218,7 @@ final class WatchStore: ObservableObject {
             }
         }
         if changed { persist() }
+        for c in cuts { await tellCut(c.w, c.n) }
         // asleep on the ride: the notification now, quietly; the card and the chime once you're awake
         if PlatformWatch.delivery(asleep: holdAlerts()) == .quietNowChimeLater {
             for k in queue.indices where !queue[k].posted {
@@ -218,6 +228,28 @@ final class WatchStore: ObservableObject {
         }
         if told { onChange() }
         showNext()
+    }
+
+    /// (0.52.1) A watched train (of the docked trip, or the one you're on your way to) ends before your stop: one
+    /// notification, at normal priority, once per train per day. "May": its stops aren't known, and it ends elsewhere.
+    private func tellCut(_ w: TrainWatch, _ n: TrainNotice.Notice) async {
+        guard let exit = w.exit, let st = n.station else { return }
+        let day: String = Fmt.ymd.string(from: w.target)
+        let key: String = TrainNotice.toldKey(num: w.num.isEmpty ? w.key : w.num, day: day)
+        var told: [String] = UserDefaults.standard.stringArray(forKey: "trainCutTold") ?? []
+        guard !told.contains(key) else { return }
+        let stops: [String]? = await NSStore.shared.stopsNow(w.tripId ?? "")
+        let cut: TrainNotice.Cut = TrainNotice.cut(endsAt: st, exit: exit, stops: stops, from: w.from)
+        guard cut != .no else { return }
+        told = Array((told + [key]).suffix(40))
+        UserDefaults.standard.set(told, forKey: "trainCutTold")
+        let a = TrainNotice.alert(n, train: w.label, exit: exit, cut: cut, dutch: TrainNotice.dutch(Locale.preferredLanguages))
+        let c = UNMutableNotificationContent()
+        c.title = a.title
+        c.body = a.body
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "cut-\(key)", content: c, trigger: nil)) { _ in }
+        FieldLog.shared.add(.ride, "notice · \(w.label) ends at \(st), \(cut.rawValue) before \(exit): told")
     }
 
     /// Shows the next alert, unless you're asleep on a trip (then it waits until you're awake).
