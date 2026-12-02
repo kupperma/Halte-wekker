@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData

@@ -127,7 +127,7 @@ sealed class FriendsRoute {
 }
 
 @Composable
-fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}, backTitle: String = "Friends") {
+fun FriendsTop(title: String, onBack: () -> Unit, backTitle: String = "Friends", end: @Composable () -> Unit = {}) {
     // (0.20.0, iOS's navigation bar) "‹ Friends" in the accent, what the page offers on the right, then its title
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = DS.hit), verticalAlignment = Alignment.CenterVertically) {

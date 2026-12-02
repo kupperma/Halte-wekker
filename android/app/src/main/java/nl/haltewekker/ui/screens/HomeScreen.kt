@@ -1,6 +1,7 @@
 package nl.haltewekker.ui.screens
 
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import nl.haltewekker.ui.ds.Symbol
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -241,7 +242,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // the grabber: drag the card up or down; a tap folds it (iOS 0.52.2)
             Box(Modifier.fillMaxWidth().height(22.dp)
                 .pointerInput(full) {
-                    androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragEnd = { sheetState.settle(full) }) { _, dy ->
+                    detectVerticalDragGestures(onDragEnd = { sheetState.settle(full) }) { _, dy ->
                         sheetState.drag(-dy / density, full)
                     }
                 }
