@@ -87,7 +87,7 @@ import nl.haltewekker.ui.theme.DSType
 import java.util.Calendar
 
 /*
- * (0.20.0, iOS 0.53.0 `SearchStart.swift`) Search, concept 6 as the design council adjusted it: the map dims under a
+ * (0.19.5, iOS 0.53.0 `SearchStart.swift`) Search, concept 6 as the design council adjusted it: the map dims under a
  * scrim and everything over it is solid, in three levels (L0 the map and the scrim, L1 content on surface with a
  * hairline, L2 the From/To card raised on surface2 with a shadow). Only the action is green. The keyboard waits for a
  * tap on To; typed results replace the chips and recents in place. A pick slides the chips out, the place crossfades
@@ -433,7 +433,7 @@ private fun NextCard(t: DoorTrip, name: String, icon: ImageVector, onOpen: () ->
 // MARK: the home's top
 
 /**
- * (0.20.0) The home's top over the map: the search bar, neutral and never green, the most solid raised thing there
+ * (0.19.5) The home's top over the map: the search bar, neutral and never green, the most solid raised thing there
  * (surface2 in the dark, white in the light, a hairline and a soft shadow); under it your places as neutral chips, the
  * place you're at left out, each with its ETA in the accent text colour.
  */

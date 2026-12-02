@@ -192,7 +192,7 @@ fun HomeTravelCards(here: nl.haltewekker.core.GeoPoint?, onYear: () -> Unit) {
     val works by TravelNotes.works.collectAsState()
     val last by TravelNotes.lastHome.collectAsState()
     var year by remember { mutableStateOf<Int?>(null) }
-    // (0.20.0) asked again from where you are now (the map's and the stops' position), not only the first fix
+    // (0.19.5) asked again from where you are now (the map's and the stops' position), not only the first fix
     val cell = here?.let { "${Math.round(it.lat * 100)},${Math.round(it.lon * 100)}" }
     LaunchedEffect(cell) { TravelNotes.refresh(c, here); year = TravelLogStore.seasonal(c) }
     var now by remember { mutableStateOf(Iso.now()) }
@@ -203,7 +203,7 @@ fun HomeTravelCards(here: nl.haltewekker.core.GeoPoint?, onYear: () -> Unit) {
         val earlier by TravelNotes.earlier.collectAsState()
         soon.take(2).forEach { Text(RailWorks.headline(it, now, earlier[it.key]), color = DS.t.text) }
     }
-    // (0.20.0, iOS 0.53.0) hidden until 2 h before it leaves; quiet and solid until 30 min, then urgent (`HomeSearchCore.lastHome`)
+    // (0.19.5, iOS 0.53.0) hidden until 2 h before it leaves; quiet and solid until 30 min, then urgent (`HomeSearchCore.lastHome`)
     last?.let { o ->
         val state = nl.haltewekker.core.HomeSearchCore.lastHome(now, o.leave)
         if (state != nl.haltewekker.core.HomeSearchCore.LastHome.HIDDEN) LastWayCard(o, state == nl.haltewekker.core.HomeSearchCore.LastHome.URGENT)
@@ -252,7 +252,7 @@ fun YearScreen(onBack: () -> Unit) {
     }
 }
 
-/** (0.20.0) The last way home: solid and quiet (the time in the text colour), or urgent in the warning colour. */
+/** (0.19.5) The last way home: solid and quiet (the time in the text colour), or urgent in the warning colour. */
 @Composable
 private fun LastWayCard(o: nl.haltewekker.travel.LastTrip.Option, urgent: Boolean) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(DS.chipRadius)

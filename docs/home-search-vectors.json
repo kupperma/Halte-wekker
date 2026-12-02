@@ -1,5 +1,5 @@
 {
- "about": "Home and search (iOS 0.53 / Android 0.20, the council's redesign): the place chips' order, their ETA label and spoken label, when the last way home shows and how loud, the departure minutes' colour, and the order of what search finds. iOS HomeSearchCoreTests and Android HomeSearchCoreTest read this file.",
+ "about": "Home and search (iOS 0.53 / Android 0.19.5, the council's redesign): the place chips' order, their ETA label and spoken label, when the last way home shows and how loud, the departure minutes' colour, and the order of what search finds. iOS HomeSearchCoreTests and Android HomeSearchCoreTest read this file.",
  "chips": {
   "calendarWindow": 180,
   "habit": "weekday 05:00-12:00 school, else home; weekend home",

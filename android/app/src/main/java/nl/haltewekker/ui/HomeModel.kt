@@ -80,9 +80,9 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
     private fun autoDirection(): Direction = if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 12) Direction.TO_SCHOOL else Direction.HOME
 
     fun pick(d: Direction) { direction.value = d; pickedAt = Iso.now(); userPickedAt = pickedAt; nextTime = 0.0 }
-    /** (0.20.0) When you last picked the way yourself (not the time of day's guess, not the flip at a place). */
+    /** (0.19.5) When you last picked the way yourself (not the time of day's guess, not the flip at a place). */
     private var userPickedAt = 0.0
-    /** (0.20.0) The way shown is one you picked in the last 3 hours: its chip is filled; a guess's is not. */
+    /** (0.19.5) The way shown is one you picked in the last 3 hours: its chip is filled; a guess's is not. */
     fun picked(): Boolean = userPickedAt > 0 && Iso.now() - userPickedAt <= 3 * 3600
 
     fun target(d: Direction): SavedPlace? = store.profile.value.let { if (d == Direction.TO_SCHOOL) it.school else it.home }

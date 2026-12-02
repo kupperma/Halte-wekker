@@ -94,7 +94,7 @@ class SearchState {
 private val recentJson = Json { ignoreUnknownKeys = true }
 private const val RECENT = "search.recent"
 
-/** (0.20.0) the places you searched, newest first (search's Recent). */
+/** (0.19.5) the places you searched, newest first (search's Recent). */
 internal fun searchRecents(app: App): List<SavedPlace> = try {
     app.store.prefs.getString(RECENT, null)?.let { recentJson.decodeFromString(ListSerializer(SavedPlace.serializer()), it) } ?: emptyList()
 } catch (_: Exception) { emptyList() }
@@ -123,12 +123,12 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
             delay(40_000)
         }
     }
-    // (0.20.0) the search itself is `SearchStart` over the dimmed map: this sheet has the ways to the place picked there
+    // (0.19.5) the search itself is `SearchStart` over the dimmed map: this sheet has the ways to the place picked there
     val d = s.place ?: return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("To ${d.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, maxLines = 1)
-            // (0.20.0) "3 trips found", said once they're in
+            // (0.19.5) "3 trips found", said once they're in
             val n = s.trips.size
             Text(if (n == 0) "From your location · leave now" else "$n trip${if (n == 1) "" else "s"} · from your location · leave now",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,

@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.20.0) iOS `HomeSearchCoreTests` (0.53.0): the chips, the last way home, the minutes' colour, search's order. */
+/** (0.19.5) iOS `HomeSearchCoreTests` (0.53.0): the chips, the last way home, the minutes' colour, search's order. */
 class HomeSearchCoreTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/home-search-vectors.json", "../docs/home-search-vectors.json", "docs/home-search-vectors.json").map(::File).first { it.exists() }

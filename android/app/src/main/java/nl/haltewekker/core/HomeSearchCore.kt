@@ -3,7 +3,7 @@ package nl.haltewekker.core
 import java.text.Normalizer
 
 /*
- * (0.20.0, iOS 0.53.0 `HomeSearchCore.swift`) The home and its search, as the design council asked: which place chips
+ * (0.19.5, iOS 0.53.0 `HomeSearchCore.swift`) The home and its search, as the design council asked: which place chips
  * come first, their ETA and spoken labels, when the last way home shows and how loud, when a departure's minutes are
  * green, and the order of what search finds. Plain values; tested in `HomeSearchCoreTest` against
  * docs/home-search-vectors.json (iOS checks the same file).
