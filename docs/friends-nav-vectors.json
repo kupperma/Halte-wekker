@@ -1,0 +1,1011 @@
+{
+ "about": "(iOS 0.50.0, Android 0.17.0, overhaul 3.4) FriendsNav: the Friends tab's pages. Its top is one list; a person's page (`person:<chat key>`, a friend's account or `g.<group id>`) is always the first level and has parts (a friend: chat, trips, timetable; a group: chat, timetable); one detail at most under it. Each case starts at `start`, applies `do` in order and wants `want`; `handled` is the last action's (false: back at the list is the tab's own; a part a page doesn't have). `list`: FriendsList's order of the one list (`now`: travelling, newest first, then on campus; `rest`: the latest chat line first, then the rest as given).",
+ "maxDepth": 2,
+ "friendParts": [
+  "chat",
+  "trips",
+  "timetable"
+ ],
+ "groupParts": [
+  "chat",
+  "timetable"
+ ],
+ "cases": [
+  {
+   "name": "opens on the list",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a friend from the list: their page, on Trips",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "friend:ann"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "handled": true
+  },
+  {
+   "name": "a group from the list: its page, on Chat",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "person:g.g1"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "a friend's page by its code: on Trips",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "person:ann"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "handled": true
+  },
+  {
+   "name": "Message on a friend's page: the same page, on Chat (no chat over the page)",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "do": [
+    {
+     "push": "chat:ann"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "Compare on a friend's page: the same page, on Timetable",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "do": [
+    {
+     "push": "compare:ann"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "the chat's face: the same page, on Trips",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "push": "friend:ann"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "handled": true
+  },
+  {
+   "name": "a part picked",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "do": [
+    {
+     "part": "timetable"
+    },
+    {
+     "part": "chat"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "a group has no Trips",
+   "start": {
+    "pages": [
+     "person:g.g1"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "part": "trips"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1"
+    ],
+    "part": "chat"
+   },
+   "handled": false
+  },
+  {
+   "name": "no part without a person's page",
+   "start": {
+    "pages": [
+     "add"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "part": "chat"
+    }
+   ],
+   "want": {
+    "pages": [
+     "add"
+    ],
+    "part": null
+   },
+   "handled": false
+  },
+  {
+   "name": "a day of the timetable: one level under the page",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "do": [
+    {
+     "push": "day:ann|2026-12-07"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "another day replaces the day (two levels at most)",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "push": "day:ann|2026-12-08"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-08"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "a day of someone else's: on their page",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "push": "day:g.g1|2026-12-07"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1",
+     "day:g.g1|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "a group's info: under its page, the part kept",
+   "start": {
+    "pages": [
+     "person:g.g1"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "push": "info:g1"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1",
+     "info:g1"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "a group's info from elsewhere: on its page, on Chat",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "info:g1"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1",
+     "info:g1"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "a member on a group's info: their own page, at the first level",
+   "start": {
+    "pages": [
+     "person:g.g1",
+     "info:g1"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "push": "friend:bob"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:bob"
+    ],
+    "part": "trips"
+   },
+   "handled": true
+  },
+  {
+   "name": "a chat from a link while deep: that person's page, on Chat",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "push": "chat:g.g1"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:g.g1"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "picking a part closes the detail",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "part": "chat"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "Take this trip from a chat: one level under the page",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "push": "take"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann",
+     "take"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "a list page",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "extras"
+    }
+   ],
+   "want": {
+    "pages": [
+     "extras"
+    ],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a page from a list page",
+   "start": {
+    "pages": [
+     "add"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "code"
+    }
+   ],
+   "want": {
+    "pages": [
+     "add",
+     "code"
+    ],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "deeper makes way: the detail is replaced",
+   "start": {
+    "pages": [
+     "add",
+     "code"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "scan"
+    }
+   ],
+   "want": {
+    "pages": [
+     "add",
+     "scan"
+    ],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "open already: back to it",
+   "start": {
+    "pages": [
+     "add",
+     "code"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "add"
+    }
+   ],
+   "want": {
+    "pages": [
+     "add"
+    ],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "the leaderboard from a friend's page replaces its detail",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "push": "leaderboard"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann",
+     "leaderboard"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "back from a detail: the page, its part kept",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "back from the page: the list",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "back at the list: the tab's own (to Trips)",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": false
+  },
+  {
+   "name": "back from a list page's page",
+   "start": {
+    "pages": [
+     "add",
+     "code"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "back": true
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "the tab tapped again: the list",
+   "start": {
+    "pages": [
+     "person:ann",
+     "take"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "top": true
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a friend removed: their pages go",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "gone": "ann"
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a group left: its info goes, then its page",
+   "start": {
+    "pages": [
+     "person:g.g1",
+     "info:g1"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "gone": "g.g1"
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "someone else removed: nothing moves",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "gone": "bob"
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "swipe back one (the stack's own path)",
+   "start": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "do": [
+    {
+     "path": [
+      "person:ann"
+     ]
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "swipe back to the list",
+   "start": {
+    "pages": [
+     "person:ann",
+     "info:x"
+    ],
+    "part": "chat"
+   },
+   "do": [
+    {
+     "path": []
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  },
+  {
+   "name": "a link pushed on the stack: the ask's rules",
+   "start": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "trips"
+   },
+   "do": [
+    {
+     "path": [
+      "person:ann",
+      "chat:ann"
+     ]
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann"
+    ],
+    "part": "chat"
+   },
+   "handled": true
+  },
+  {
+   "name": "a whole new path: pushed one by one",
+   "start": {
+    "pages": [
+     "extras"
+    ],
+    "part": null
+   },
+   "do": [
+    {
+     "path": [
+      "friend:ann",
+      "day:ann|2026-12-07"
+     ]
+    }
+   ],
+   "want": {
+    "pages": [
+     "person:ann",
+     "day:ann|2026-12-07"
+    ],
+    "part": "timetable"
+   },
+   "handled": true
+  },
+  {
+   "name": "Friends from a face on the Trips map, then Message, then back",
+   "start": {
+    "pages": [],
+    "part": null
+   },
+   "do": [
+    {
+     "push": "friend:ann"
+    },
+    {
+     "push": "chat:ann"
+    },
+    {
+     "back": true
+    }
+   ],
+   "want": {
+    "pages": [],
+    "part": null
+   },
+   "handled": true
+  }
+ ],
+ "list": [
+  {
+   "name": "nobody",
+   "rows": [],
+   "now": [],
+   "rest": []
+  },
+  {
+   "name": "the friend list's order without news",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": null,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "bob",
+     "moving": null,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "g.g1",
+     "moving": null,
+     "campus": false,
+     "last": null
+    }
+   ],
+   "now": [],
+   "rest": [
+    "ann",
+    "bob",
+    "g.g1"
+   ]
+  },
+  {
+   "name": "travelling first, the newest word first",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": 100,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "bob",
+     "moving": null,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "cas",
+     "moving": 300,
+     "campus": false,
+     "last": null
+    }
+   ],
+   "now": [
+    "cas",
+    "ann"
+   ],
+   "rest": [
+    "bob"
+   ]
+  },
+  {
+   "name": "then on campus, as listed",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": null,
+     "campus": true,
+     "last": null
+    },
+    {
+     "key": "bob",
+     "moving": 50,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "cas",
+     "moving": null,
+     "campus": true,
+     "last": null
+    }
+   ],
+   "now": [
+    "bob",
+    "ann",
+    "cas"
+   ],
+   "rest": []
+  },
+  {
+   "name": "travelling beats campus",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": 10,
+     "campus": true,
+     "last": null
+    }
+   ],
+   "now": [
+    "ann"
+   ],
+   "rest": []
+  },
+  {
+   "name": "then the latest chat line, friends and groups together",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": null,
+     "campus": false,
+     "last": 100
+    },
+    {
+     "key": "bob",
+     "moving": null,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "g.g1",
+     "moving": null,
+     "campus": false,
+     "last": 500
+    },
+    {
+     "key": "g.g2",
+     "moving": null,
+     "campus": false,
+     "last": null
+    }
+   ],
+   "now": [],
+   "rest": [
+    "g.g1",
+    "ann",
+    "bob",
+    "g.g2"
+   ]
+  },
+  {
+   "name": "the same time: as listed",
+   "rows": [
+    {
+     "key": "bob",
+     "moving": null,
+     "campus": false,
+     "last": 100
+    },
+    {
+     "key": "ann",
+     "moving": null,
+     "campus": false,
+     "last": 100
+    }
+   ],
+   "now": [],
+   "rest": [
+    "bob",
+    "ann"
+   ]
+  },
+  {
+   "name": "all of it",
+   "rows": [
+    {
+     "key": "ann",
+     "moving": null,
+     "campus": false,
+     "last": 900
+    },
+    {
+     "key": "bob",
+     "moving": 200,
+     "campus": false,
+     "last": 1000
+    },
+    {
+     "key": "cas",
+     "moving": null,
+     "campus": true,
+     "last": null
+    },
+    {
+     "key": "dee",
+     "moving": null,
+     "campus": false,
+     "last": null
+    },
+    {
+     "key": "g.g1",
+     "moving": null,
+     "campus": false,
+     "last": 950
+    }
+   ],
+   "now": [
+    "bob",
+    "cas"
+   ],
+   "rest": [
+    "g.g1",
+    "ann",
+    "dee"
+   ]
+  }
+ ]
+}
