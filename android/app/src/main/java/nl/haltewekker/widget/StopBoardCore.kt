@@ -31,13 +31,7 @@ object StopBoardCore {
         val delay: Int get() = if (live) Math.round((time - scheduled) / 60).toInt() else 0
     }
 
-    fun trainLabel(n: String): String {
-        val l = n.lowercase()
-        if (l.contains("intercity direct")) return "ICD"
-        if (l.contains("intercity")) return "IC"
-        if (l.contains("sprinter")) return "SPR"
-        return n.take(4)
-    }
+    fun trainLabel(n: String): String = nl.haltewekker.data.LineLabel.trainLabel(n)
 
     fun date(a: JsonElement?): Double? {
         val s = (a as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
@@ -59,10 +53,11 @@ object StopBoardCore {
             val mode = str(st["mode"]) ?: "BUS"
             val train = !(mode.contains("BUS") || mode.contains("COACH") || mode.contains("TRAM") || mode.contains("SUBWAY") ||
                 mode.contains("METRO") || mode.contains("FERRY"))
-            val short = str(st["routeShortName"]) ?: ""
-            val name = short.ifEmpty { str(st["displayName"]) ?: str(st["routeLongName"]) ?: "?" }
+            // (0.19.3) never "?": `LineLabel.label`
+            val label = nl.haltewekker.data.LineLabel.label(mode, train, str(st["routeShortName"]), str(st["displayName"]),
+                str(st["routeLongName"]), str(st["tripShortName"]), str(st["agencyName"]), str(st["tripId"]))
             val cancelled = bool(st["cancelled"]) || bool(st["tripCancelled"]) || bool(p["cancelled"])
-            Departure(if (train) trainLabel(name) else name, str(st["headsign"]) ?: "", t, date(p["scheduledDeparture"]) ?: t,
+            Departure(label, str(st["headsign"]) ?: "", t, date(p["scheduledDeparture"]) ?: t,
                 bool(st["realTime"]), cancelled, train, str(p["track"]) ?: str(p["scheduledTrack"]))
         }.sortedBy { it.time }
     }

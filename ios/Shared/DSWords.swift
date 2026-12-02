@@ -10,6 +10,13 @@ enum DSWords {
         var isTrain: Bool { self == .intercity || self == .sprinter }
     }
 
+    /// (0.52.3) What a chip shows: its line, or (empty, "?") its mode: "Train", "Bus", "Tram", "Ferry". Never "?".
+    static func chipText(_ line: String, mode: Mode) -> String {
+        let t: String = line.trimmingCharacters(in: .whitespaces)
+        if !t.isEmpty, t.contains(where: { $0 != "?" }) { return t }
+        return mode.isTrain ? "Train" : mode.name
+    }
+
     /// One part of a trip: a walk, or a ride on a line.
     struct Leg: Equatable {
         let line: String

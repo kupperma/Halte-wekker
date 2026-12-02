@@ -78,9 +78,10 @@ final class PlanPickTests: XCTestCase {
             let w: Double = (c["width"] as? NSNumber)?.doubleValue ?? 0
             let h: Double = (c["height"] as? NSNumber)?.doubleValue ?? 0
             let top: Double = (c["top"] as? NSNumber)?.doubleValue ?? 0
-            let bottom: Double = (c["bottom"] as? NSNumber)?.doubleValue ?? 0
+            let given: Double = (c["bottom"] as? NSNumber)?.doubleValue ?? 0
+            let bottom: Double = min(given, h - top - h * PlanMapFit.minWindow)
             let side: Double = (c["side"] as? NSNumber)?.doubleValue ?? 0
-            let r: MapFrame.Region = try XCTUnwrap(PlanMapFit.fit(pts, width: w, height: h, top: top, bottom: bottom, side: side), name)
+            let r: MapFrame.Region = try XCTUnwrap(PlanMapFit.fit(pts, width: w, height: h, top: top, bottom: given, side: side), name)
             XCTAssertLessThanOrEqual(r.latDelta, (c["maxLatDelta"] as? NSNumber)?.doubleValue ?? 0, name)
             for p in pts {
                 let y: Double = (0.5 - (p.lat - r.lat) / r.latDelta) * h

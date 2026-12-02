@@ -62,6 +62,7 @@ object PlanPick {
 
 /** (iOS 0.43.5 `PlanMapFit`) The picked way's stops in the window the panels leave free (for a map under Plan). */
 object PlanMapFit {
+    const val MIN_WINDOW = 0.25
     fun fit(points: List<GeoPoint>, width: Double, height: Double, top: Double, bottom: Double, side: Double = 24.0,
             pad: Double = 1.25, minMetres: Double = 900.0): MapFrame.Region? {
         val pts = points.filter { MapFrame.valid(it) }
@@ -74,8 +75,9 @@ object PlanMapFit {
         val minDeg = minMetres / 111_320
         val spanLat = max(minDeg, (maxLat - minLat) * pad)
         val spanLon = max(minDeg / k, (maxLon - minLon) * pad)
-        val t = max(0.0, top); val b = max(0.0, bottom)
-        val freeH = max(1.0 / 6.0, (height - t - b) / height)
+        // (0.19.3, iOS 0.52.3) never less than a quarter of the map, from the top panel down (a sixth showed the country)
+        val t = max(0.0, top); val b = min(max(0.0, bottom), max(0.0, height - t - height * MIN_WINDOW))
+        val freeH = max(MIN_WINDOW, (height - t - b) / height)
         val freeW = max(0.5, (width - 2 * max(0.0, side)) / width)
         val aspect = height / width
         val latDelta = min(170.0, max(spanLat / freeH, spanLon * k * aspect / freeW))

@@ -46,7 +46,7 @@ extension DS {
             let m = metrics
             let shape = RoundedRectangle(cornerRadius: DS.pillRadius, style: .continuous)
             let fill: Color = DS.modeFill(t)
-            let text = Text(line.isEmpty ? "?" : line)
+            let text = Text(DSWords.chipText(line, mode: mode))
                 .font(.system(size: m.font * scale, weight: .bold)).monospacedDigit()
                 .strikethrough(state == .cancelled)
                 .lineLimit(1).fixedSize()
