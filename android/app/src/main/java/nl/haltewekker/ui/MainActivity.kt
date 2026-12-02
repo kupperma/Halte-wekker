@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -385,7 +386,16 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
         containerColor = nl.haltewekker.ui.theme.DS.t.page) {
-        nl.haltewekker.ui.screens.PlanScreen(null, canStart = true, place = d.place, onBack = close, onStart = onStart,
-            docked = d.trip, onDocked = close, inSheet = true)
+        // (0.16.0) the sheet is its own window: back goes to its dispatcher, so the pages inside it (a stop, the stops
+        // around you) close first (`SheetPages`), then the sheet
+        val view = androidx.compose.ui.platform.LocalView.current
+        val owner = remember(view) { view.findViewTreeOnBackPressedDispatcherOwner() }
+        val plan: @Composable () -> Unit = {
+            nl.haltewekker.ui.screens.PlanScreen(null, canStart = true, place = d.place, onBack = close, onStart = onStart,
+                docked = d.trip, onDocked = close, inSheet = true)
+        }
+        if (owner != null) androidx.compose.runtime.CompositionLocalProvider(
+            androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides owner) { plan() }
+        else plan()
     }
 }
