@@ -35,7 +35,7 @@ object DockSheet {
 
     fun reset(): State = State()
 
-    fun fraction(d: Detent): Double? = when (d) { Detent.DOCK -> null; Detent.MEDIUM -> 0.5; Detent.LARGE -> 0.88 }
+    fun fraction(d: Detent): Double? = when (d) { Detent.DOCK -> null; Detent.MEDIUM -> 0.382; Detent.LARGE -> 0.88 }
 
     data class Shows(val stop: Boolean, val walk: Boolean, val vehicle: Boolean, val frame: Boolean)
 

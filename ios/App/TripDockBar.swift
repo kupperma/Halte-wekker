@@ -181,7 +181,7 @@ struct TripDockBar: View {
     /// same home map. Its grabber: a tap back to the dock (and again open), a drag between the heights; down from medium,
     /// the dock.
     private var inPlace: some View {
-        let h: CGFloat = CGFloat(DockSheet.fraction(sheet.detent) ?? 0.5) * UIScreen.main.bounds.height
+        let h: CGFloat = CGFloat(DockSheet.fraction(sheet.detent) ?? 0.382) * UIScreen.main.bounds.height
         return VStack(spacing: 0) {
             Capsule().fill(DS.secondary.opacity(0.6)).frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity, minHeight: DS.hit)

@@ -38,7 +38,7 @@ enum DockSheet {
     static func fraction(_ d: Detent) -> Double? {
         switch d {
         case .dock: return nil
-        case .medium: return 0.5
+        case .medium: return 0.382         // (the golden ratio: the map above it 1.618 to its 1)
         case .large: return 0.88
         }
     }

@@ -719,9 +719,9 @@ struct NewHome: View {
         let la = pts.map(\.latitude), lo = pts.map(\.longitude)
         let span = max(0.004, (la.max()! - la.min()!) * 1.5)
         let spanLon = max(0.004, (lo.max()! - lo.min()!) * 1.5)
-        // the sheet covers the lower half: the points in the upper half (twice the span, the middle a quarter lower)
+        // the sheet covers the lower 38 % (and the tab bar): the points in the part above it (the middle a fifth lower)
         let total = span * 2.2
-        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2 - total / 4, longitude: (lo.max()! + lo.min()!) / 2)
+        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2 - total * 0.2, longitude: (lo.max()! + lo.min()!) / 2)
         setFollowing(false)
         withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: mid, span: MKCoordinateSpan(latitudeDelta: total, longitudeDelta: spanLon * 1.2))) }
     }
