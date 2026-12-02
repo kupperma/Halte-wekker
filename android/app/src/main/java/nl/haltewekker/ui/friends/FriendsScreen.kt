@@ -38,7 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import nl.haltewekker.core.FriendsNav
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.friends.ChatKey
@@ -83,11 +83,16 @@ import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.theme.DS
 
-/** Where Friends is. */
+/**
+ * What a link in Friends asks for. (0.17.0, iOS 0.50.0, overhaul 3.4) Where you are is `FriendsNav`'s: a person's page
+ * (Chat · Trips · Timetable) at the first level, one detail under it; `Friend`, `Chat` and `Compare` land on the
+ * person's page with its part, never a page over a page (`code`).
+ */
 sealed class FriendsRoute {
     data object Hub : FriendsRoute()
     data class Friend(val id: String) : FriendsRoute()
     data class Chat(val key: String) : FriendsRoute()
+    /** A group's info (who's in it, its name and picture): under the group's page. */
     data class Group(val id: String) : FriendsRoute()
     data class Compare(val key: String) : FriendsRoute()
     data object NewGroup : FriendsRoute()
@@ -95,11 +100,23 @@ sealed class FriendsRoute {
     data object Scan : FriendsRoute()
     data object Account : FriendsRoute()
     data class Take(val card: TripCard, val chat: String) : FriendsRoute()
-    /** (A5) The Friends sheet's tiles: all chats, the groups, whom to compare with; a page of More (or "+ Add"). */
-    data object Chats : FriendsRoute()
-    data object Groups : FriendsRoute()
-    data object CompareWith : FriendsRoute()
+    /** (A5) A page of More (or "+ Add"): add, trips, timetable, extras, waiting. */
     data class Page(val kind: String) : FriendsRoute()
+
+    /** `FriendsNav`'s code for it. */
+    val code: String get() = when (this) {
+        Hub -> ""
+        is Friend -> "friend:$id"
+        is Chat -> "chat:$key"
+        is Group -> "info:$id"
+        is Compare -> "compare:$key"
+        NewGroup -> "newgroup"
+        Code -> "code"
+        Scan -> "scan"
+        Account -> "account"
+        is Take -> "take"
+        is Page -> when (kind) { "trips" -> "mytrips"; "timetable" -> "mytimetable"; else -> kind }
+    }
 }
 
 @Composable
@@ -111,49 +128,74 @@ fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = 
     }
 }
 
+/** A Friends page: the page's colour, scrolling. `embedded`: a part of a person's page (its top and insets are the page's). */
 @Composable
-fun FriendsPage(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+fun FriendsPage(embedded: Boolean = false, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding())
+        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (embedded) Spacer(Modifier.height(4.dp))
         content()
         Spacer(Modifier.height(24.dp))
     }
 }
 
-/** Friends: the whole of it, with its own back stack. `onStart` starts a ride (Take this trip). */
+/**
+ * Friends: the whole of it, with its own pages (`FriendsNav`: the list, a person's page and its part, one detail).
+ * `onStart` starts a ride (a trip too far off to dock). (0.17.0, iOS 0.50.0) Its own tab: no longer a sheet over the
+ * home map; the faces are on the Trips map, and a face tapped there opens their page here.
+ */
 @Composable
 fun FriendsScreen(onBack: () -> Unit, canStart: Boolean, onStart: (DoorTrip, String) -> Unit, full: Boolean = false, toTop: Int = 0) {
-    // (0.13.0) the Friends tab tapped again: back to its first page
-    val stack = remember(toTop) { mutableStateListOf<FriendsRoute>(FriendsRoute.Hub) }
+    // (0.13.0) the Friends tab tapped again: back to its first page; (0.17.0) it keeps its place while another tab is in
+    // front (each tab keeps its own)
+    var nav by FriendsPlace.nav
+    if (FriendsPlace.top != toTop) { FriendsPlace.top = toTop; FriendsPlace.nav.value = FriendsNav.State() }
+    var take by remember { mutableStateOf<FriendsRoute.Take?>(null) }
     val toOpen by FriendChats.toOpen.collectAsState()
     val opened by FriendStore.opened.collectAsState()
-    LaunchedEffect(toOpen) { toOpen?.let { stack.add(FriendsRoute.Chat(it)); FriendChats.toOpen.value = null } }
-    fun push(r: FriendsRoute) { stack.add(r) }
-    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onBack() }
-    BackHandler { pop() }
-    // (A8.1) a face tapped on the home map opens their page in the sheet
+    val book by FriendStore.book.collectAsState()
+    fun go(a: FriendsNav.Action) { nav = FriendsNav.reduce(nav, a).first }
+    fun push(r: FriendsRoute) {
+        if (r is FriendsRoute.Take) take = r
+        if (r == FriendsRoute.Hub) go(FriendsNav.Action.Top) else go(FriendsNav.Action.Push(r.code))
+    }
+    /** From the list (or a link): its page with nothing over it. */
+    fun open(code: String) { nav = FriendsNav.reduce(FriendsNav.State(), FriendsNav.Action.Push(code)).first }
+    fun pop() { if (nav.pages.isNotEmpty()) go(FriendsNav.Action.Back) else onBack() }
+    LaunchedEffect(toOpen) { toOpen?.let { open("chat:$it"); FriendChats.toOpen.value = null } }
+    BackHandler(enabled = nav.pages.isNotEmpty() || !full) { pop() }
+    // a face tapped on the Trips map opens their page
     val tapped by FriendsOverMap.tapped.collectAsState()
-    LaunchedEffect(tapped) { tapped?.let { id -> FriendsOverMap.tapped.value = null; if ((stack.last() as? FriendsRoute.Friend)?.id != id) push(FriendsRoute.Friend(id)) } }
+    LaunchedEffect(tapped) { tapped?.let { id -> FriendsOverMap.tapped.value = null; open("friend:$id") } }
+    // a friend removed: their pages go
+    LaunchedEffect(book?.friends?.map { it.id }) {
+        val k = FriendsNav.personKey(nav)
+        if (k != null && !FriendsNav.isGroup(k) && book?.friend(k) == null) go(FriendsNav.Action.Gone(k))
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // every 30 s while Friends is open (a chat: every 8 s, its own loop)
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { FriendStore.sync(FriendStore.Why.SCREEN); delay(30_000) } } }
-    when (val r = stack.last()) {
-        FriendsRoute.Hub -> FriendsHub(::push, ::pop, full)
-        is FriendsRoute.Friend -> FriendMapPage(r.id, ::push, ::pop)
-        is FriendsRoute.Chat -> ChatScreen(r.key, ::push, ::pop)
-        is FriendsRoute.Group -> GroupPage(r.id, ::push, ::pop)
-        is FriendsRoute.Compare -> CompareScreen(r.key, ::pop)
-        FriendsRoute.NewGroup -> NewGroupScreen({ id -> stack.removeAt(stack.lastIndex); push(FriendsRoute.Chat(ChatKey.group(id))) }, ::pop)
-        FriendsRoute.Code -> MyCodeScreen(::pop)
-        FriendsRoute.Scan -> ScanScreen(onFound = { FriendStore.opened.value = it; pop() }, onCancel = ::pop)
-        FriendsRoute.Account -> AccountScreen(::pop)
-        is FriendsRoute.Take -> TakeScreen(r.card, r.chat, canStart, onStart, ::pop)
-        FriendsRoute.Chats -> ChatsPage(::push, ::pop)
-        FriendsRoute.Groups -> GroupsPage(::push, ::pop)
-        FriendsRoute.CompareWith -> CompareWithPage(::push, ::pop)
-        is FriendsRoute.Page -> MorePage(r.kind, ::push, ::pop)
+    val page = nav.pages.lastOrNull()
+    val (kind, rest) = page?.let { FriendsNav.split(it) } ?: ("" to null)
+    when {
+        page == null -> FriendsHub(::push, ::pop, full)
+        kind == "person" && rest != null -> PersonPage(rest, nav.part ?: FriendsNav.firstPart(rest), { go(FriendsNav.Action.Part(it)) }, ::push, ::pop)
+        kind == "info" && rest != null -> GroupPage(rest, ::push, ::pop)
+        kind == "newgroup" -> NewGroupScreen({ id -> open("chat:" + ChatKey.group(id)) }, ::pop)
+        kind == "code" -> MyCodeScreen(::pop)
+        kind == "scan" -> ScanScreen(onFound = { FriendStore.opened.value = it; pop() }, onCancel = ::pop)
+        kind == "account" -> AccountScreen(::pop)
+        kind == "take" -> take?.let { TakeScreen(it.card, it.chat, canStart, onStart, ::pop) } ?: LaunchedEffect(Unit) { pop() }
+        else -> MorePage(when (kind) { "mytrips" -> "trips"; "mytimetable" -> "timetable"; else -> kind }, ::push, ::pop)
     }
     opened?.let { code -> OpenedCodeDialog(code) { FriendStore.opened.value = null } }
+}
+
+/** (0.17.0) The Friends tab's place while another tab is in front (each tab keeps its own, as on iOS). */
+private object FriendsPlace {
+    val nav = mutableStateOf(FriendsNav.State())
+    var top = 0
 }
 
 @Composable
@@ -184,7 +226,7 @@ private fun OpenedCodeDialog(code: OpenedCode, onDone: () -> Unit) {
 private fun FriendsHub(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolean = false) {
     val book by FriendStore.book.collectAsState()
     val moved by FriendStore.movedAway.collectAsState()
-    if (book != null) { FriendsMapHome(push, back, full); return }
+    if (book != null) { FriendsListHome(push, back, full); return }
     FriendsPage {
         // (0.13.0) the Friends tab's top: no back arrow (system back goes to Trips)
         if (full) Text("Friends", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,

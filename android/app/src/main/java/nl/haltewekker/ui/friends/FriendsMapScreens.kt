@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -66,7 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import nl.haltewekker.App
+import nl.haltewekker.core.FriendsList
+import nl.haltewekker.core.FriendsNav
 import nl.haltewekker.core.GeoPoint
+import nl.haltewekker.ui.ds.Divider
+import nl.haltewekker.ui.ds.RowGroup
+import nl.haltewekker.ui.ds.Segmented
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.friends.CampusWords
 import nl.haltewekker.friends.ChatKey
@@ -94,6 +101,7 @@ import nl.haltewekker.friends.TravelWords
 import nl.haltewekker.friends.TripCard
 import nl.haltewekker.friends.TripTake
 import nl.haltewekker.map.FriendMapPin
+import nl.haltewekker.map.LiveMap
 import nl.haltewekker.map.MapStop
 import nl.haltewekker.ui.Card
 import nl.haltewekker.ui.Header
@@ -125,63 +133,68 @@ private fun places(): Pair<GeoPoint?, GeoPoint?> {
     return p.home?.point to p.school?.point
 }
 
-// MARK: the Friends map
+// MARK: the Friends tab's top
 
+/**
+ * The faces for the Trips map (0.17.0, iOS 0.50.0, overhaul 3.4): travelling friends where they are, friends on campus
+ * at your school, without routes (that map stays yours: nothing framed). Empty without friends.
+ */
 @Composable
-fun FriendsMapHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolean = false) {
+fun friendFaces(): List<FriendMapPin> {
     val book by FriendStore.book.collectAsState()
-    val pictures by FriendStore.pictures.collectAsState()
     FriendStore.travel.collectAsState().value
     FriendExtrasStore.campus.collectAsState().value
-    val paths by FriendRoutes.paths.collectAsState()
-    val (home, school) = places()
+    val (_, school) = places()
     val now = ticking()
-    var up by rememberSaveable { mutableStateOf(full) }
-    var menu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val travelling = FriendStore.travelling(now)
-    val campusList = FriendExtrasStore.onCampus(now)
-    val mySchool = FriendExtrasStore.schoolShort()
-    // travelling friends where they are; friends on campus at your school
+    if (book?.friends.isNullOrEmpty()) return emptyList()
     val pins = mutableListOf<FriendMapPin>()
     val seen = HashSet<String>()
-    for (t in travelling) {
+    for (t in FriendStore.travelling(now)) {
         val s = t.state
         val p = s.pos?.let { MapFrame.point(it.lat, it.lon) } ?: continue
         val name = FriendStore.name(t.from)
         pins.add(FriendMapPin(t.from, name, p, ringColour(s).toArgb(), "$name, ${TravelWords.summary(s)}",
-            TravelAge.freshness(t, now) == TravelFreshness.STALE, FriendRoutes.route(s, paths)))
+            TravelAge.freshness(t, now) == TravelFreshness.STALE, emptyList()))
         seen.add(t.from)
     }
     if (school != null && MapFrame.valid(school)) {
         val accent = DS.t.accent.toArgb()
-        campusList.filter { it.id !in seen && (it.state.school == null || it.state.school == mySchool) }.forEachIndexed { i, c ->
+        val mySchool = FriendExtrasStore.schoolShort()
+        FriendExtrasStore.onCampus(now).filter { it.id !in seen && (it.state.school == null || it.state.school == mySchool) }.forEachIndexed { i, c ->
             // side by side, a little apart, so each face can be tapped
             val name = FriendStore.name(c.id)
             pins.add(FriendMapPin(c.id, name, GeoPoint(school.lat, school.lon + i * 0.0012), accent, "$name, ${CampusWords.since(c.state)}", false, emptyList()))
         }
     }
-    val frame = pins.map { it.point } + travelling.flatMap { MapFrame.points(it.state) }
-    val tripIds = travelling.mapNotNull { it.state.trip }
+    return pins
+}
+
+/** (0.17.0, iOS 0.50.0) The Friends tab's top, with an account: a page of its own (no map, no sheet over the home). */
+@Composable
+fun FriendsListHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolean = false) {
+    val book by FriendStore.book.collectAsState()
+    val now = ticking()
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val tripIds = FriendStore.travelling(now).mapNotNull { it.state.trip }
     LaunchedEffect(tripIds.joinToString(",")) { FriendRoutes.load(tripIds) }
-    // (A8.1, iOS 0.40.2) drawn on the home map (not a second map): the faces, their routes, framed above the sheet
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = 360.dp
-        val cover = if (maxHeight.value > 0) minOf(0.8, (peek / maxHeight).toDouble()) else 0.45
-        FriendsOverMap.Publish(FriendsOverMap.Layer(pins, emptyList(), frame.ifEmpty { listOfNotNull(home, school) }, if (up) 0.92 else cover))
-        MapSheet(up, { up = it }, peek, onClose = back) { HubSheet(book, now, push) }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    FriendsPage {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (0.13.0) the Friends tab's top: no back arrow (system back goes to Trips)
+            if (!full) androidx.compose.material3.IconButton(onClick = back) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text)
+            }
+            Box(Modifier.weight(1f)) {}
             Box {
-                MapRoundButton(Icons.Filled.MoreVert, "Your friends account") { menu = true }
+                androidx.compose.material3.IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Your friends account", tint = DS.t.text) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Name and picture") }, { menu = false; push(FriendsRoute.Account) })
                     DropdownMenuItem({ Text("Backup code") }, { menu = false; push(FriendsRoute.Account) })
                     DropdownMenuItem({ Text("Delete my friends account", color = DS.t.warning) }, { menu = false; confirmDelete = true })
                 }
             }
-            Spacer(Modifier.weight(1f))
-            MapRoundButton(Icons.Filled.Close, "Done", back)
         }
+        HubSheet(book, now, push)
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
         text = { Text("Your friends are told, the relay forgets your account, and your backup code stops working.") },
@@ -234,14 +247,8 @@ private fun HubSheet(b: FriendBook?, now: Double, push: (FriendsRoute) -> Unit) 
         // (iOS 0.30.1) a bot to try it all with
         TestFriendAddCard()
     } else {
-        FriendCardsRow(friends, now, pictures) { push(FriendsRoute.Friend(it)) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FriendsTile(Icons.Filled.Email, if (unread > 0) "Chats · $unread" else "Chats", Modifier.weight(1f),
-                spoken = if (unread > 0) "Chats, $unread new" else "Chats") { push(FriendsRoute.Chats) }
-            FriendsTile(Icons.Filled.Face, "Groups", Modifier.weight(1f)) { push(FriendsRoute.Groups) }
-            FriendsTile(Icons.Filled.DateRange, "Compare", Modifier.weight(1f),
-                spoken = "Compare: timetables with a friend or a group, and meet halfway") { push(FriendsRoute.CompareWith) }
-        }
+        // (0.17.0, iOS 0.50.0, overhaul 3.4) one list: who's on the way, then friends and groups, their chats as rows
+        FriendsOneList(friends, now, push)
     }
     // (A4) waits for you, your wait, on campus, delays, free together today, the live link while a trip runs
     ExtrasNowCards()
@@ -257,16 +264,79 @@ private fun HubSheet(b: FriendBook?, now: Double, push: (FriendsRoute) -> Unit) 
         if (offline) " No connection to the relay right now." else "", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
 }
 
-/** The friends in a row: travelling first (newest first), then on campus, then the rest as the list has them. */
+/**
+ * (0.17.0, iOS 0.50.0 `FriendsOneList`) The Friends tab's one list (`FriendsList`): who's on the way now (travelling,
+ * then on campus), then friends and groups together, the latest chat first; each row says where they are or the last
+ * line, with what's new. A row opens the person's page (a friend's on Trips, a group's on its chat). It replaces the
+ * row of cards and the Chats, Groups and Compare tiles (and their pages): a chat is a part of the person's page.
+ */
 @Composable
-private fun FriendCardsRow(friends: List<Friend>, now: Double, pictures: Map<String, ByteArray>, open: (String) -> Unit) {
+private fun FriendsOneList(friends: List<Friend>, now: Double, push: (FriendsRoute) -> Unit) {
+    val pictures by FriendStore.pictures.collectAsState()
+    val groupPictures by FriendStore.groupPictures.collectAsState()
+    val groups by FriendStore.groups.collectAsState()
+    val chatBook by FriendChats.book.collectAsState()
+    val bot by TestFriendBot.account.collectAsState()
+    val me = FriendStore.myAccount ?: ""
     val moving = FriendStore.travelling(now).associateBy { it.from }
-    val campus = FriendExtrasStore.onCampus(now).map { it.id }.toSet()
-    val going = friends.filter { moving[it.id] != null }.sortedByDescending { moving[it.id]?.sent ?: 0.0 }
-    val there = friends.filter { moving[it.id] == null && it.id in campus }
-    val others = friends.filter { moving[it.id] == null && it.id !in campus }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (going + there + others).forEach { f -> FriendMiniCard(f, moving[f.id], f.id in campus, pictures[f.id], now) { open(f.id) } }
+    val campus = FriendExtrasStore.onCampus(now).associateBy { it.id }
+    val shown = groups.shown
+    val rows = friends.map { f -> FriendsList.Row(f.id, moving[f.id]?.sent, campus[f.id] != null, chatBook.chat(f.id)?.messages?.lastOrNull()?.at) } +
+        shown.map { g -> FriendsList.Row(ChatKey.group(g.id), last = chatBook.chat(ChatKey.group(g.id))?.messages?.lastOrNull()?.at) }
+    val sections = FriendsList.sections(rows)
+    @Composable
+    fun row(k: String) {
+        val gid = ChatKey.groupId(k)
+        val g = gid?.let { id -> shown.firstOrNull { it.id == id } }
+        val name = g?.name ?: FriendStore.name(k)
+        val t = moving[k]
+        val c = campus[k]
+        val last = chatBook.chat(k)?.messages?.lastOrNull()
+        val detail = when {
+            t != null -> TravelWords.cardLine(t.state) + (TravelWords.cardTime(t.state)?.let { " · $it" } ?: "")
+            c != null -> CampusWords.since(c.state)
+            last != null -> (if (g != null && !g.isIn) "You’re no longer in it · " else "") +
+                TravelWords.clock(last.at) + " · " + ChatWords.preview(last, me, FriendStore::name, g != null)
+            g != null -> if (!g.isIn) "You’re no longer in it" else "${g.roster.members.size} people"
+            else -> friends.firstOrNull { it.id == k }?.let { "Friends since ${TimetableDays.short(TimetableDays.key(it.since))}" } ?: ""
+        }
+        val ring = t?.let { ringColour(it.state) } ?: if (c != null) DS.t.accent else androidx.compose.ui.graphics.Color.Transparent
+        val stale = t?.let { TravelAge.freshness(it, now) == TravelFreshness.STALE } == true
+        val unread = chatBook.unread(k, me)
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClickLabel = "Shows ${name}’s page") { push(if (g != null) FriendsRoute.Chat(k) else FriendsRoute.Friend(k)) }
+            .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(name, detail, if (unread > 0) "$unread new" else null).joinToString(". ") }
+            .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(46.dp).alpha(if (stale) 0.7f else 1f).border(2.5.dp, ring, CircleShape).padding(3.dp)) {
+                Avatar(name, if (gid != null) groupPictures[gid] else pictures[k], 40.dp)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(name, color = DS.t.text, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+                    if (bot == k) TestFriendTag()
+                }
+                if (detail.isNotEmpty()) Text(detail, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, maxLines = 3)
+            }
+            if (unread > 0) Badge(unread) else Chevron()
+        }
+    }
+    @Composable
+    fun header(t: String) = Text(t.uppercase(), color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.caption,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() })
+    if (sections.now.isNotEmpty()) {
+        header("On the way now")
+        DS.RowGroup { sections.now.forEachIndexed { i, k -> if (i > 0) DS.Divider(); row(k) } }
+    }
+    header(if (sections.now.isEmpty()) "Friends and groups" else "Everyone")
+    DS.RowGroup {
+        sections.rest.forEachIndexed { i, k -> if (i > 0) DS.Divider(); row(k) }
+        if (sections.rest.isNotEmpty()) DS.Divider()
+        Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable { push(FriendsRoute.NewGroup) }.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(DS.t.surface3), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Face, null, tint = DS.t.accentText, modifier = Modifier.size(20.dp))
+            }
+            Text("New group", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -333,81 +403,7 @@ private fun MoreRow(title: String, detail: String, onClick: () -> Unit) {
     }
 }
 
-// MARK: the sheet's pages (its tiles, More, "+ Add")
-
-@Composable
-fun ChatsPage(push: (FriendsRoute) -> Unit, back: () -> Unit) {
-    val book by FriendStore.book.collectAsState()
-    val pictures by FriendStore.pictures.collectAsState()
-    val chatBook by FriendChats.book.collectAsState()
-    val groups by FriendStore.groups.collectAsState()
-    val unread by FriendStore.unread.collectAsState()
-    val b = book ?: return
-    FriendsPage {
-        FriendsTop("Chats", back)
-        Card {
-            Header("Chats", if (unread > 0) "$unread new" else null)
-            val recent = FriendChats.recent
-            if (recent.isEmpty()) Text("Write to a friend from their page, or make a group. You can also send a trip from Fastest trip.", color = DS.t.secondary)
-            recent.forEach { c ->
-                val gid = ChatKey.groupId(c.key)
-                val title = gid?.let { FriendStore.group(it)?.name } ?: b.friend(c.key)?.name ?: "Chat"
-                PersonRow(title, if (gid != null) FriendStore.groupPictures.value[gid] else pictures[c.key],
-                    c.last?.let { ChatWords.preview(it, FriendStore.myAccount ?: "", FriendStore::name, gid != null) }, { push(FriendsRoute.Chat(c.key)) },
-                    id = if (gid == null) c.key else null) {
-                    Badge(chatBook.unread(c.key, FriendStore.myAccount ?: ""))
-                }
-            }
-            groups.current.filter { g -> recent.none { it.key == ChatKey.group(g.id) } }.forEach { g ->
-                PersonRow(g.name, FriendStore.groupPictures.value[g.id], "${g.roster.members.size} people", { push(FriendsRoute.Chat(ChatKey.group(g.id))) })
-            }
-            b.sortedFriends.filter { f -> recent.none { it.key == f.id } }.forEach { f ->
-                PersonRow(f.name, pictures[f.id], "Write to ${f.name}", { push(FriendsRoute.Chat(f.id)) }, id = f.id)
-            }
-            if (b.friends.isNotEmpty()) QuietButton("New group") { push(FriendsRoute.NewGroup) }
-        }
-    }
-}
-
-@Composable
-fun GroupsPage(push: (FriendsRoute) -> Unit, back: () -> Unit) {
-    val groups by FriendStore.groups.collectAsState()
-    val chatBook by FriendChats.book.collectAsState()
-    val book by FriendStore.book.collectAsState()
-    val list = groups.shown
-    FriendsPage {
-        FriendsTop("Groups", back)
-        Card {
-            Header("Your groups", if (list.isEmpty()) null else "${list.size}")
-            if (list.isEmpty()) Text("No groups yet. Make one to chat, compare timetables and meet halfway with a few friends at once.", color = DS.t.secondary)
-            list.forEach { g ->
-                PersonRow(g.name, FriendStore.groupPictures.value[g.id], if (!g.isIn) "You’re no longer in it" else "${g.roster.members.size} people",
-                    { push(FriendsRoute.Chat(ChatKey.group(g.id))) }) { Badge(chatBook.unread(ChatKey.group(g.id), FriendStore.myAccount ?: "")) }
-            }
-            if (book?.friends?.isNotEmpty() == true) QuietButton("New group") { push(FriendsRoute.NewGroup) }
-        }
-    }
-}
-
-@Composable
-fun CompareWithPage(push: (FriendsRoute) -> Unit, back: () -> Unit) {
-    val book by FriendStore.book.collectAsState()
-    val groups by FriendStore.groups.collectAsState()
-    val pictures by FriendStore.pictures.collectAsState()
-    FriendsPage {
-        FriendsTop("Compare", back)
-        Card {
-            Header("Compare timetables")
-            Text("Classes side by side this week and next, rides together, free time and meet halfway.", color = DS.t.secondary)
-            groups.current.forEach { g ->
-                PersonRow(g.name, FriendStore.groupPictures.value[g.id], "Group · ${g.roster.members.size} people", { push(FriendsRoute.Compare(ChatKey.group(g.id))) })
-            }
-            (book?.sortedFriends ?: emptyList()).forEach { f ->
-                PersonRow(f.name, pictures[f.id], "Compare with ${f.name}", { push(FriendsRoute.Compare(ChatKey.friend(f.id))) }, id = f.id)
-            }
-        }
-    }
-}
+// MARK: More's pages (and "+ Add")
 
 /** A page of More (or "+ Add"): add, trips, timetable, extras, waiting. */
 @Composable
@@ -479,10 +475,43 @@ fun MorePage(kind: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     }
 }
 
-// MARK: a friend's page
+// MARK: a person's page
 
+/**
+ * (0.17.0, iOS 0.50.0 `FriendPersonPage`, overhaul 3.4) A person's page, the first level of the Friends tab: a
+ * friend's (Chat · Trips · Timetable) or a group's (Chat · Timetable), its parts on top (`FriendsNav`). Message,
+ * Compare, a chat link and a face on the Trips map pick a part here instead of opening a page over it.
+ */
 @Composable
-fun FriendMapPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
+fun PersonPage(key: String, part: String, onPart: (String) -> Unit, push: (FriendsRoute) -> Unit, back: () -> Unit) {
+    val book by FriendStore.book.collectAsState()
+    val groups by FriendStore.groups.collectAsState()
+    val chatBook by FriendChats.book.collectAsState()
+    val gid = ChatKey.groupId(key)
+    val title = gid?.let { groups.group(it)?.name } ?: book?.friend(key)?.name ?: "Chat"
+    val parts = FriendsNav.parts(key)
+    val unread = chatBook.unread(key, FriendStore.myAccount ?: "")
+    val words = parts.map { when (it) { "chat" -> if (unread > 0) "Chat · $unread" else "Chat"; "trips" -> "Trips"; else -> "Timetable" } }
+    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+        Box(Modifier.padding(horizontal = 4.dp)) {
+            FriendsTop(title, back) {
+                if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
+            }
+        }
+        DS.Segmented(words, parts.indexOf(part).coerceAtLeast(0), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { onPart(parts[it]) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                part == "timetable" -> CompareScreen(key, back, embedded = true)
+                part == "trips" && gid == null -> FriendTripsPart(key, push, back)
+                else -> ChatScreen(key, push, back, embedded = true)
+            }
+        }
+    }
+}
+
+/** A friend's Trips part: their trip on a small map while they travel, then their page (Ride along, Wait for me, …). */
+@Composable
+private fun FriendTripsPart(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     val book by FriendStore.book.collectAsState()
     val travel by FriendStore.travel.collectAsState()
     val pictures by FriendStore.pictures.collectAsState()
@@ -491,28 +520,23 @@ fun FriendMapPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     val f = book?.friend(id)
     if (f == null) { LaunchedEffect(Unit) { back() }; return }
     val t = travel[id]?.takeIf { TravelAge.freshness(it, now) != TravelFreshness.GONE }
-    var up by rememberSaveable { mutableStateOf(false) }
-    if (t == null || MapFrame.points(t.state).isEmpty()) {
-        FriendsPage {
-            FriendsTop(f.name, back)
-            FriendPageContent(f, t, now, push, back)
+    val s = t?.state
+    LaunchedEffect(s?.trip) { s?.trip?.let { FriendRoutes.load(listOf(it)) } }
+    FriendsPage(embedded = true) {
+        if (t != null && s != null && MapFrame.points(s).isNotEmpty()) {
+            val stale = TravelAge.freshness(t, now) == TravelFreshness.STALE
+            val pins = listOfNotNull(s.pos?.let { MapFrame.point(it.lat, it.lon) }?.let { p ->
+                FriendMapPin(f.id, f.name, p, ringColour(s).toArgb(), "${f.name}, ${TravelWords.summary(s)}", stale, FriendRoutes.route(s, paths))
+            })
+            val stops = listOfNotNull(MapFrame.point(s.from.lat, s.from.lon)?.let { MapStop("from", s.from.name, it) },
+                MapFrame.point(s.to.lat, s.to.lon)?.let { MapStop("to", s.to.name, it) })
+            val frame = MapFrame.points(s)
+            Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(nl.haltewekker.ui.theme.DS.groupRadius))) {
+                LiveMap(Modifier.fillMaxSize(), centre = frame.first(), me = null, dots = emptyList(), faces = pins, pictures = pictures, stops = stops,
+                    frame = frame, dark = isSystemInDarkTheme(), accent = DS.t.accent.toArgb()) { _, _, _ -> }
+            }
         }
-        return
-    }
-    val s = t.state
-    LaunchedEffect(s.trip) { s.trip?.let { FriendRoutes.load(listOf(it)) } }
-    val stale = TravelAge.freshness(t, now) == TravelFreshness.STALE
-    val pins = listOfNotNull(s.pos?.let { MapFrame.point(it.lat, it.lon) }?.let { p ->
-        FriendMapPin(f.id, f.name, p, ringColour(s).toArgb(), "${f.name}, ${TravelWords.summary(s)}", stale, FriendRoutes.route(s, paths))
-    })
-    val stops = listOfNotNull(MapFrame.point(s.from.lat, s.from.lon)?.let { MapStop("from", s.from.name, it) },
-        MapFrame.point(s.to.lat, s.to.lon)?.let { MapStop("to", s.to.name, it) })
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = 400.dp
-        val cover = if (maxHeight.value > 0) minOf(0.8, (peek / maxHeight).toDouble()) else 0.45
-        FriendsOverMap.Publish(FriendsOverMap.Layer(pins, stops, MapFrame.points(s), if (up) 0.92 else cover))
-        MapSheet(up, { up = it }, peek, onClose = back) { FriendPageContent(f, t, now, push, back) }
-        Box(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) { MapBackPill("Friends", back) }
+        FriendPageContent(f, t, now, push, back)
     }
 }
 
@@ -601,9 +625,9 @@ private fun FriendActions(f: Friend, s: TravelState?, push: (FriendsRoute) -> Un
         val lon = st.from.lon ?: return@let null
         TripCard.Spot(st.from.name, null, lat, lon)
     }
+    if (card == null && waitStop == null) return
+    // (0.17.0) Compare is the page's Timetable part now
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FriendsTile(Icons.Filled.DateRange, "Compare", Modifier.weight(1f),
-            spoken = "Compare: classes side by side this week and next, rides together and meet halfway") { push(FriendsRoute.Compare(ChatKey.friend(f.id))) }
         if (card != null) FriendsTile(Icons.AutoMirrored.Filled.ArrowForward, "Ride along", Modifier.weight(1f),
             spoken = "Ride along: plans your way onto ${f.name}’s bus or train") { push(FriendsRoute.Take(card, f.id)) }
         if (waitStop != null) {

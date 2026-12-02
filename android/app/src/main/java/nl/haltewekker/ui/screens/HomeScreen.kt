@@ -154,12 +154,16 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             sub = if (f.placed.shown.source == nl.haltewekker.live.RealFirst.Source.NONE) "No live position" else ""))
     }
     val fl = friendsLayer.takeIf { friendsOpen }
+    // (0.17.0, iOS 0.50.0, overhaul 3.4) Friends is a tab of its own: with friends, their faces stay on this map
+    // (travelling ones where they are, the ones on campus at school), without routes and without moving the map; a
+    // face tapped opens their page on the Friends tab. Not while searching (that map is the way you pick).
+    val homeFaces = nl.haltewekker.ui.friends.friendFaces()
     Box(Modifier.fillMaxSize().background(DS.t.page)) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().weight(if (sheet) 1f else 0.42f)) {
             LiveMap(Modifier.fillMaxSize(), centre = here ?: profile.home?.point, me = here, dots = if (friendsOpen) emptyList() else dots,
                 focus = focusDots, pins = pins, lines = if (searchOpen) search.lines() else emptyList(),
-                faces = fl?.pins ?: emptyList(), pictures = friendPictures, stops = fl?.stops ?: emptyList(),
+                faces = fl?.pins ?: if (searchOpen) emptyList() else homeFaces, pictures = friendPictures, stops = fl?.stops ?: emptyList(),
                 frame = when { fl != null -> fl.frame; searchOpen -> search.frame(); else -> emptyList() },
                 frameMode = if (searchOpen) nl.haltewekker.map.FrameMode.IF_OUTSIDE else nl.haltewekker.map.FrameMode.FIT,
                 cover = fl?.cover ?: if (searchOpen) (if (searchUp) 0.92 else 0.5) else 0.0, dark = dark, accent = DS.t.accent.toArgb(),

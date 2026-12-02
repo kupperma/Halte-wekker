@@ -70,7 +70,7 @@ import nl.haltewekker.ui.theme.DS
 
 /** A chat: its lines, quick replies, trip cards with "Take this trip" / "I'm in" / "Can't", how far your last line got. */
 @Composable
-fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
+fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embedded: Boolean = false) {
     val book by FriendChats.book.collectAsState()
     val groups by FriendStore.groups.collectAsState()
     val pictures by FriendStore.pictures.collectAsState()
@@ -89,8 +89,9 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     val canWrite = FriendStore.recipients(key).isNotEmpty()
     val list = rememberLazyListState()
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().imePadding().padding(horizontal = 12.dp)) {
-        FriendsTop(title, back) {
+    // (0.17.0, iOS 0.50.0) embedded: the Chat part of the person's page (its top, its name and the parts are the page's)
+    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 12.dp)) {
+        if (!embedded) FriendsTop(title, back) {
             if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
             else TextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }
         }

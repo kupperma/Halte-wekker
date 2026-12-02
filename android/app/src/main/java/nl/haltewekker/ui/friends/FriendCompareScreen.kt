@@ -212,7 +212,7 @@ object CompareAsk {
 
 /** Compare timetables: you and a friend, or a whole group; this week and next; rides together, free time, meet halfway. */
 @Composable
-fun CompareScreen(key: String, back: () -> Unit) {
+fun CompareScreen(key: String, back: () -> Unit, embedded: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val me = FriendStore.myAccount ?: ""
@@ -241,8 +241,9 @@ fun CompareScreen(key: String, back: () -> Unit) {
         days = Compare.days(list, System.currentTimeMillis() / 1000.0)
         Compare.nextShared(days, System.currentTimeMillis() / 1000.0)?.let { open = it; load(it) }
     }
-    FriendsPage {
-        FriendsTop("Compare timetables", back)
+    // (0.17.0, iOS 0.50.0) embedded: the Timetable part of the person's page
+    FriendsPage(embedded) {
+        if (!embedded) FriendsTop("Compare timetables", back)
         if (people.isEmpty()) { CircularProgressIndicator(); return@FriendsPage }
         val shared = people.filter { it.timetable != null }
         Text("Shared: " + CompareWords.names(shared.map { name(it.id) }.ifEmpty { listOf("nobody yet") }) +

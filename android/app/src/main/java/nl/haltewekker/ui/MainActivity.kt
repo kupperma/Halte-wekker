@@ -173,6 +173,9 @@ private fun Root() {
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
+    // (0.17.0, iOS 0.50.0) a friend's face tapped on the Trips map: their page, on the Friends tab
+    val faceTapped by nl.haltewekker.ui.friends.FriendsOverMap.tapped.collectAsState()
+    LaunchedEffect(faceTapped) { if (faceTapped != null && nav.tab != NavCore.Tab.FRIENDS) tab(NavCore.Tab.FRIENDS) }
     // (0.10.26, iOS 0.43.5) the trip you picked, docked at the bottom until you're on board
     val dock by TripDockStore.docked.collectAsState()
     // (0.14.0, iOS 0.47.0) a trip planned for later (Plan › When › By train) is still in the dock in the morning, and is
@@ -251,13 +254,15 @@ private fun Root() {
         Page.CALENDARS -> CalendarsScreen(onBack = { back() })
         Page.WEEK -> WeekScreen(onBack = { back() })
         else -> when (nav.tab) {
-            // (A8.1, iOS 0.40.2) Friends is a sheet over the home map (its faces on that map); (0.13.0) the Friends tab
-            NavCore.Tab.TRIPS, NavCore.Tab.FRIENDS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; planNearby = false; page(Page.PLAN) },
+            // (0.17.0, iOS 0.50.0, overhaul 3.4) Friends is a page of its own (no longer the home map with a Friends
+            // sheet over it); its faces stay on the Trips map, a face tapped there opens their page here
+            NavCore.Tab.FRIENDS -> nl.haltewekker.ui.friends.FriendsScreen(onBack = { back() }, canStart = r == null,
+                onStart = { t, to -> start(t, to) }, full = true, toTop = toTop)
+            NavCore.Tab.TRIPS -> HomeScreen(r, onPlan = { planDir = it; planPlace = null; planNearby = false; page(Page.PLAN) },
                 onStops = { planDir = null; planPlace = null; planNearby = true; page(Page.PLAN) },
                 onRide = { full = Full.RIDE }, onStart = { t, to -> start(t, to) }, onSettings = { tab(NavCore.Tab.YOU) },
                 onDay = { page(Page.DAY) }, onResume = { o -> ResumeStore.set(context, null); start(o.trip, o.destination, o.leg, o) },
-                onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { page(Page.YEAR) }, friendsOpen = nav.tab == NavCore.Tab.FRIENDS,
-                friendsFull = true, onFriendsClose = { back() }, onPlanTo = { p -> planDir = null; planPlace = p; planNearby = false; page(Page.PLAN) },
+                onFriends = { tab(NavCore.Tab.FRIENDS) }, onYear = { page(Page.YEAR) }, onPlanTo = { p -> planDir = null; planPlace = p; planNearby = false; page(Page.PLAN) },
                 onWear = { page(Page.WEAR) }, tabs = true, toTop = toTop)
             NavCore.Tab.YOU -> SettingsScreen(onBack = { back() }, onSetup = { full = Full.SETUP },
                 onTestSetup = { if (TestSetup.start(context)) full = Full.TEST_SETUP }, onDay = { page(Page.DAY) },
