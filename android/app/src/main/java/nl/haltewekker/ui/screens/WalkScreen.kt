@@ -321,6 +321,7 @@ private fun WalkMap(modifier: Modifier, route: WalkGuide.Route?, along: Double?,
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    val darkMap = nl.haltewekker.ui.theme.DS.t.isDark
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
@@ -330,7 +331,7 @@ private fun WalkMap(modifier: Modifier, route: WalkGuide.Route?, along: Double?,
                 m.uiSettings.isCompassEnabled = true
                 m.uiSettings.isAttributionEnabled = true
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(to.lat, to.lon)).zoom(16.5).build()
-                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapLook.url(darkMap))) { s ->
                     for (id in listOf("walked", "togo", "ends")) s.addSource(GeoJsonSource(id))
                     s.addLayer(LineLayer("walked-line", "walked").withProperties(PropertyFactory.lineColor("#8A929A"), PropertyFactory.lineOpacity(0.55f),
                         PropertyFactory.lineWidth(6f), PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))

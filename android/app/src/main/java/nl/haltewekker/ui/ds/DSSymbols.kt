@@ -146,5 +146,9 @@ internal object DSSymbols {
         "circle" to 0xe836, // radio_button_unchecked
         "battery.75" to 0xf0a0, // battery_5_bar
         "square.stack" to 0xe53b, // layers
+        "chart.bar" to 0xe26b, // bar_chart
+        "moon.zzz" to 0xf159, // bedtime
+        "battery.50percent" to 0xf09f, // battery_4_bar
+        "wrench.and.screwdriver" to 0xf8cd, // build
     )
 }

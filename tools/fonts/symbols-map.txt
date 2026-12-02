@@ -140,3 +140,7 @@ cloud cloud
 circle radio_button_unchecked
 battery.75 battery_5_bar
 square.stack layers
+chart.bar bar_chart
+moon.zzz bedtime
+battery.50percent battery_4_bar
+wrench.and.screwdriver build

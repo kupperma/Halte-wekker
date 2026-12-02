@@ -568,6 +568,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     var heals by remember { mutableIntStateOf(0) }
     var idle by remember { mutableIntStateOf(0) }
     val density = context.resources.displayMetrics.density
+    val darkMap = nl.haltewekker.ui.theme.DS.t.isDark
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
@@ -582,7 +583,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                 m.uiSettings.attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
                 m.uiSettings.setAttributionMargins(0, 0, (ATTRIBUTION_MARGIN * density).toInt(), (ATTRIBUTION_MARGIN * density).toInt())
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(me?.lat ?: 52.09, me?.lon ?: 5.12)).zoom(14.0).build()
-                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapLook.url(darkMap))) { s ->
                     for (id in listOf("greys", "dots", "me", "vehicles")) s.addSource(GeoJsonSource(id))
                     s.addLayer(CircleLayer("greys-dots", "greys").withProperties(PropertyFactory.circleColor("#9AA1A8"), PropertyFactory.circleRadius(5f),
                         PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(1.5f)))

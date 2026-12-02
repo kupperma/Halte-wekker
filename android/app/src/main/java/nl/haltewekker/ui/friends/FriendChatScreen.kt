@@ -90,7 +90,7 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
     val list = rememberLazyListState()
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
     // (0.17.0, iOS 0.50.0) embedded: the Chat part of the person's page (its top, its name and the parts are the page's)
-    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 16.dp)) {
         if (!embedded) FriendsTop(title, back) {
             if (gid != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
             else nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }

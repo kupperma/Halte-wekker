@@ -193,21 +193,24 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     }
 
     Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (inSheet) {
                 // (0.15.0) the open dock: its chevron puts the trip back in the dock (DS round button)
                 DS.Button("Close. It keeps watching, in the dock.", kind = nl.haltewekker.ui.ds.ButtonKind.ROUND,
                     icon = "chevron.down", onClick = back)
-            } else IconButton(onClick = back) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
-            val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
-                else "Plan"
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f)
-                .semantics { heading() })
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { again++ }) { DS.Symbol("arrow.clockwise", size = 22.dp, tint = DS.t.text, label = "Plan again") }
+            } else nl.haltewekker.ui.ds.DSTextButton(onClick = back, modifier = Modifier.semantics { contentDescription = "Back to Trips" }) {
+                DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText); Text("Trips")
+            }
+            Spacer(Modifier.weight(1f))
+            if (loading) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = DS.t.secondary, strokeWidth = 2.dp)
+            else IconButton(onClick = { again++ }) { DS.Symbol("arrow.clockwise", size = 22.dp, tint = DS.t.accentText, label = "Plan again") }
         }
+        // (0.20.0) the title as iOS draws it: large, under the bar
+        val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
+            else "Plan"
+        Text(title, style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             profile.school?.let { s -> nl.haltewekker.ui.ds.DSChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }
             profile.home?.let { h -> nl.haltewekker.ui.ds.DSChip(dest == h && !searching, { dest = h; searching = false; trips = emptyList(); selected = null }, label = { Text("Home") }) }
