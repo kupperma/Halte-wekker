@@ -23,13 +23,7 @@ enum StopBoardCore {
     }
 
     /// A train's line as the app shows it: "IC", "ICD", "SPR", else its first four letters.
-    static func trainLabel(_ n: String) -> String {
-        let l = n.lowercased()
-        if l.contains("intercity direct") { return "ICD" }
-        if l.contains("intercity") { return "IC" }
-        if l.contains("sprinter") { return "SPR" }
-        return String(n.prefix(4))
-    }
+    static func trainLabel(_ n: String) -> String { LineLabel.trainLabel(n) }
 
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f
@@ -58,11 +52,11 @@ enum StopBoardCore {
             let mode = (st["mode"] as? String) ?? "BUS"
             let train = !(mode.contains("BUS") || mode.contains("COACH") || mode.contains("TRAM") || mode.contains("SUBWAY")
                           || mode.contains("METRO") || mode.contains("FERRY"))
-            let short = (st["routeShortName"] as? String) ?? ""
-            let name = short.isEmpty ? ((st["displayName"] as? String) ?? (st["routeLongName"] as? String) ?? "?") : short
+            // (0.52.3) never "?": `LineLabel.label`
+            let label: String = LineLabel.label(st, mode: mode, train: train)
             let cancelled = ((st["cancelled"] as? Bool) ?? false) || ((st["tripCancelled"] as? Bool) ?? false)
                 || ((p["cancelled"] as? Bool) ?? false)
-            return Departure(line: train ? trainLabel(name) : name, headsign: (st["headsign"] as? String) ?? "",
+            return Departure(line: label, headsign: (st["headsign"] as? String) ?? "",
                              time: t, scheduled: date(p["scheduledDeparture"]) ?? t, live: (st["realTime"] as? Bool) ?? false,
                              cancelled: cancelled, train: train,
                              platform: (p["track"] as? String) ?? (p["scheduledTrack"] as? String))

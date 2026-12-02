@@ -59,7 +59,12 @@ object WearStore {
     val entry: StateFlow<Pair<String, WearForecast.Line>?> = _entry
 
     private data class Card(val trip: DoorTrip, val toHome: Boolean, val dest: String)
-    private data class RidePlan(val trip: DoorTrip, val dest: String, val toHome: Boolean, val usual: Boolean, val day: Int)
+    /** `id`: the trip it was found as (a Now trip is cut to the part still ahead, which has another id). */
+    private data class RidePlan(val trip: DoorTrip, val dest: String, val toHome: Boolean, val usual: Boolean, val day: Int,
+                                val id: String = trip.id, val now: Boolean = false)
+
+    /** (0.19.x) The current trip for Now, cut to the part still ahead: (trip, to home, where to, its id). */
+    data class Current(val trip: DoorTrip, val toHome: Boolean, val dest: String, val id: String, val started: Boolean)
 
     private var card: Card? = null
     private var last: Pair<String, Double>? = null
@@ -123,18 +128,67 @@ object WearStore {
         return t.rides[i].from ?: if (i == 0) (if (toHome) school else home) else (if (toHome) home else school)
     }
 
+    private fun near(a: GeoPoint?, b: GeoPoint?): Boolean = a != null && b != null && nl.haltewekker.core.Geo.metres(a, b) < 400
+
+    /**
+     * (0.19.x) The trip you're on or about to take, found the way the dock finds it (`WearNow.current`): the ride that's
+     * running, else the docked trip (watched; one Picked for later counts as planned), else a planned trip today (the
+     * Home card's, today's school trip) leaving within about 2 h. Cut to the part still ahead (`WearNow.trim`).
+     */
+    fun current(c: Context, now: Double = now()): Current? {
+        val prof = (c.applicationContext as App).store.profile.value
+        val homeName = prof.home?.name ?: "Home"
+        val m0 = midnight(now)
+        fun m(x: Double) = minutes(x, m0)
+        nl.haltewekker.ride.RideStore.load(c)
+        val found = HashMap<String, Triple<DoorTrip, Boolean, String>>()
+        val cands = mutableListOf<WearNow.Candidate>()
+        fun add(src: WearNow.Source, t: DoorTrip, toHome: Boolean, dest: String) {
+            if (t.rides.isEmpty()) return
+            val key = src.name + ":" + t.id
+            found[key] = Triple(t, toHome, if (toHome) "Home" else dest)
+            cands += WearNow.Candidate(key, src, m(t.start), m(t.end), toHome)
+        }
+        nl.haltewekker.ride.RideStore.state.value?.takeIf { !it.finished }?.let { r ->
+            val toHome = r.destination.equals("Home", true) || r.destination == homeName || near(r.trip.last.to, prof.home?.point)
+            add(WearNow.Source.RIDE, r.trip, toHome, r.destination)
+        }
+        nl.haltewekker.ui.TripDockStore.docked.value?.let { d ->
+            val toHome = d.place == prof.home || d.to.equals("Home", true) || d.to == homeName || near(d.place.point, prof.home?.point)
+            add(if (d.planned) WearNow.Source.PLANNED else WearNow.Source.DOCK, d.trip, toHome, d.to)
+        }
+        val (out, back, pick) = rides(c, now)
+        if (pick.first == 0) listOfNotNull(out, back).filter { !it.usual }.forEach { add(WearNow.Source.PLANNED, it.trip, it.toHome, it.dest) }
+        val pickd = WearNow.current(cands, m(now)) ?: return null
+        val (t, toHome, dest) = found[pickd.id] ?: return null
+        val cut = WearNow.trim(t.rides.map { m(it.departure) to m(it.arrival) }, m(t.start), m(now))
+        if (cut.from >= t.rides.size) return null
+        val ahead = t.rides.drop(cut.from).mapIndexed { i, r -> if (i == 0 && !cut.walk) r.copy(walkBefore = 0) else r }
+        val start = if (cut.walk) t.start else ahead.first().departure
+        return Current(DoorTrip(ahead, start, t.end), toHome, dest, t.id, t.start < now)
+    }
+
     suspend fun refresh(c: Context, force: Boolean) = lock.withLock {
         val now = now()
         val (out, back, pick) = rides(c, now)
-        val key = listOf(out?.trip?.id ?: "-", back?.trip?.id ?: "-", pick.first.toString()).joinToString("|")
+        val cur = current(c, now)
+        val m0 = midnight(now)
+        fun ref(p: RidePlan?) = p?.let { WearNow.Ref(it.id, it.toHome, minutes(it.trip.start, m0)) }
+        val curRef = cur?.let { WearNow.Ref(it.id, it.toHome, minutes(it.trip.start, m0)) }
+        // the options there are: Now | Out | Back (one that is the Now trip drops out)
+        val opts = WearNow.options(curRef, ref(out), ref(back))
+        val nowPlan = cur?.let { RidePlan(it.trip, it.dest, it.toHome, false, 0, id = it.id, now = true) }
+        val plans = opts.mapNotNull { when (it) { WearNow.Option.NOW -> nowPlan; WearNow.Option.OUT -> out; WearNow.Option.BACK -> back } }
+        val key = (listOf(cur?.id ?: "-", cur?.trip?.id ?: "-") + plans.map { it.id } + pick.first.toString()).joinToString("|")
+        val opening = if (nowPlan != null) 0 else if (pick.second) plans.indexOfFirst { it === back }.coerceAtLeast(0) else 0
         val l = last
         if (!force && l != null && l.first == key && now - l.second < 20 * 60 && _shown.value.isNotEmpty()) return@withLock
-        val plans = listOfNotNull(out, back)
         val prof = (c.applicationContext as App).store.profile.value
         val home = prof.home?.point; val school = prof.school?.point
+        fun other(i: Int): RidePlan? = plans.getOrNull(i)?.takeIf { !it.now }?.let { p -> plans.firstOrNull { !it.now && it !== p } }
         if (_shown.value.isEmpty() || l?.first != key) {
             _shown.value = plans.map { build(it, null, emptyMap(), now, waiting = true, offline = null, noForecast = false, home = home, school = school) }
-            selected.value = if (pick.second && plans.size > 1) 1 else 0
+            selected.value = opening
         }
         _loading.value = true
         try {
@@ -147,13 +201,13 @@ object WearStore {
             val none = weather.values.all { it.hours.isEmpty() }
             val kept = weather.values.mapNotNull { it.kept }.minOrNull()
             val built = plans.mapIndexed { i, p ->
-                build(p, if (plans.size > 1) plans[1 - i] else null, weather, now, waiting = none, offline = kept, noForecast = none, home = home, school = school)
+                build(p, other(i), weather, now, waiting = none, offline = kept, noForecast = none, home = home, school = school)
             }
             _shown.value = built
-            if (l?.first != key) selected.value = if (pick.second && built.size > 1) 1 else 0
+            if (l?.first != key) selected.value = opening
             last = key to now
             card?.let { k ->
-                val i = plans.indexOfFirst { it.trip.id == k.trip.id }
+                val i = plans.indexOfFirst { it.id == k.trip.id }
                 val s = built.getOrNull(i)
                 if (s != null && !s.waiting) {
                     val g0 = place(k.trip, 0, k.toHome, home, school); val g1 = place(k.trip, k.trip.rides.size, k.toHome, home, school)
@@ -173,12 +227,14 @@ object WearStore {
         val legs = t.rides.map { WearTrip.Leg(it.line, it.isTrain, it.fromStop, it.toStop, m(it.departure), m(it.arrival), it.walkBefore) }
         val steps = WearTrip.steps(m(t.start), m(t.end), legs, p.dest)
         val leave = m(t.start)
-        val lead = WearTrip.lead(p.day, leave, p.toHome, if (p.toHome) (other?.dest ?: "") else "", p.usual)
+        val lead = if (p.now) WearNow.lead(p.toHome, p.dest, leave, m(t.end), minutes(now, m0))
+            else WearTrip.lead(p.day, leave, p.toHome, if (p.toHome) (other?.dest ?: "") else "", p.usual)
         val span0 = max(0, m(t.end) - leave)
         val tripTime = if (span0 >= 60) "${span0 / 60} h ${String.format(Locale.ROOT, "%02d", span0 % 60)} min" else "$span0 min"
         val tripTitle = if (p.usual) "Usual trip to ${p.dest}" else if (p.toHome) "Your trip home" else "Your trip to ${p.dest}"
         val rows0 = steps.map { WearShown.Row(WearTrip.clock(it.at), it.kind, it.title, it.detail, line = it.line, train = it.train) }
-        var s = WearShown(if (p.toHome) "Back" else "Out", WearTrip.clock(leave), lead, WearTrip.soon(p.day, leave, minutes(now, m0)),
+        val segment = if (p.now) WearNow.Option.NOW.word else if (p.toHome) WearNow.Option.BACK.word else WearNow.Option.OUT.word
+        var s = WearShown(segment, WearTrip.clock(leave), lead, WearTrip.soon(p.day, leave, minutes(now, m0)),
             banner = if (p.usual) WearShown.Banner.NoRide("Showing your usual school day.") else null, tripTitle = tripTitle, tripTime = tripTime, rows = rows0)
         fun series(g: GeoPoint?) = g?.let { weather[WearForecast.key(it)] }
         fun wxAt(ser: WearForecast.Series, at: Double): WearTrip.Wx? {
