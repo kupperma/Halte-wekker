@@ -281,6 +281,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         Column(Modifier.weight(1f)) {
                             Text(d.headsign.ifEmpty { d.line }, color = DS.t.text, maxLines = 1)
                             Text(d.stopName + (d.platform?.let { " · platform $it" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            nl.haltewekker.ui.TrainBoardNotice(d)          // (0.19.1) NS: it ends early, it's shorter, …
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(if (d.cancelled) "cancelled" else Fmt.time(d.time), color = if (d.cancelled || d.delay > 2) DS.t.warning else DS.t.text, fontWeight = FontWeight.SemiBold)

@@ -301,7 +301,9 @@ private fun Root() {
                     // a trip for later opens Plan on its trains; one to catch now, the dock open (a sheet)
                     if (dk.planned) { planDir = null; planPlace = dk.place; planByTrain = true; planNearby = false; page(Page.PLAN) } else openDock = true
                 },
-                onStart = { t -> start(t, dk.to) })
+                onStart = { t -> start(t, dk.to) },
+                // (0.19.1) its train ends before your stop: Plan from here, now, to the same place (the planner as always)
+                onAnother = { _ -> planDir = null; planPlace = dk.place; planByTrain = false; planNearby = false; page(Page.PLAN) })
             // (0.15.0, iOS 0.48.0) after ×: "07:12 trip cleared · Undo"
             val undo by TripDockStore.undo.collectAsState()
             undo?.let { u ->

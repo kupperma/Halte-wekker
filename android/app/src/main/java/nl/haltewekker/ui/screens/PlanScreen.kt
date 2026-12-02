@@ -263,6 +263,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     }
                     if (big?.id == t.id && selected == t.id) Card {
                         t.rides.forEach { LegRow(it) }
+                        // (0.19.1) its train ends before your stop: planned again from now, and the first way without it picked
+                        nl.haltewekker.ui.TrainNoticeLines(t.rides, onlyAction = true, onAnother = { num ->
+                            val other = ordered.firstOrNull { o -> o.id != t.id && o.first.departure >= Iso.now() && o.rides.none { it.isTrain && it.num == num } }
+                            if (other != null) { selected = other.id; pickNote = null }
+                            again++
+                        })
                         // (0.10.0, iOS 0.41) "Walk there": to the first stop with arrows, or in the maps app
                         t.first.from?.let { at -> WalkThere(WalkTarget(at, t.first.fromStop, t.first.platform, t.first.departure, walkWhat(t.first))) }
                         TripNotes(t, trips, now)

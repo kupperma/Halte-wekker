@@ -159,6 +159,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             if (s.vehicleSource == VehicleSource.NONE) QuietButton("I'm on it") { RideService.send(context, RideService.ACTION_ON_IT) }
             // (A7) student OV, rain on the walk and OV-fiets where the last train gets in, for what's left of the trip
             TripNotes(nl.haltewekker.data.DoorTrip(s.trip.rides.drop(s.index), leg.departure, s.trip.end), emptyList(), now)
+            // (0.19.1, iOS 0.52.1) NS: a train still to come ends early, is shorter, … (the current one too, before you're on)
+            nl.haltewekker.ui.TrainNoticeLines(s.trip.rides.drop(if (s.vehicleTripId != null) s.index + 1 else s.index))
         }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Card {

@@ -172,7 +172,7 @@ object TripDockStore {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, onStart: (DoorTrip) -> Unit) {
+fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, onStart: (DoorTrip) -> Unit, onAnother: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val seen by WaitStore.atVehicleSpeed.collectAsState()
     val request by WaitStore.request.collectAsState()
@@ -220,6 +220,8 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                 }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
             if (s == TripDock.State.PICKED && f.walkBefore > 0)
                 Text("${f.walkBefore} min walk to ${f.fromStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            // (0.19.1, iOS 0.52.1) NS: a train of it ends early, is shorter, … ("Find another way" is under the bar)
+            TrainNoticeLines(t.rides, ink = if (fill) Color.White else null, limit = 2)
         }
         },
         control = {
@@ -232,6 +234,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         }
         },
         extra = {
+    if (!riding) TrainNoticeLines(t.rides, ink = if (fill) Color.White else null, onAnother = onAnother, onlyAction = true)
     // (0.15.0, iOS 0.48.0) Walk there is in the dock: the arrows to the stop, while it's time to go
     val fromAt = f.from
     if (!d.planned && fromAt != null && f.walkBefore > 0 && standing == null && (s == TripDock.State.WATCHING || s == TripDock.State.LEAVE_SOON)) {
