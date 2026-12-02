@@ -223,10 +223,12 @@ fun PlanResults(
 
     // the window: where it opens (now, Leave at, Arrive by); the content starts at the earliest it can be
     val origin = remember(anchor, arriveBy) { ResultsChart.minStart(now, off) }
-    var start by remember(anchor, arriveBy) { mutableDoubleStateOf(ResultsChart.initialStart(now, anchor, arriveBy, off)) }
+    val start0 = remember(anchor, arriveBy) { ResultsChart.initialStart(now, anchor, arriveBy, off) }
+    var start by remember(anchor, arriveBy) { mutableDoubleStateOf(start0) }
     val lo = max(origin, ResultsChart.minStart(now, off))
     val lastDep = chart.maxOfOrNull { it.depart }
-    val hi = max(lo, ResultsChart.maxStart(lastDep, now, off))
+    // (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
+    val hi = max(max(lo, start0), ResultsChart.maxStart(lastDep, now, off))
     LaunchedEffect(lo) { if (start < lo) start = lo }
     // more trips as the window nears the last one loaded
     val more by rememberUpdatedState(onMore)
@@ -354,7 +356,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                         done = { onStart(it) })
                 }
                 // the buttons, VoiceOver-style steps and a new start move the view (instantly with Reduce Motion)
-                LaunchedEffect(start, pps) {
+                LaunchedEffect(start, pps, hi) {
                     val target = toPx(start).roundToInt()
                     if (abs(scroll.value - target) > 1 && !scroll.isScrollInProgress) {
                         if (reduce) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(320, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
