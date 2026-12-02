@@ -14,6 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,11 +142,25 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
         onDone()
     }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+    // (0.20.0, iOS `SetupFlow`) the bar: "‹ Back" to the step before, Cancel when there's a setup to go back to
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (step > 0) nl.haltewekker.ui.ds.DSTextButton(onClick = { step -= 1 }) {
+            DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText); Text("Back")
+        }
+        Spacer(Modifier.weight(1f))
+        if (test) Text("Test setup", color = DS.t.accentText, style = nl.haltewekker.ui.theme.DSType.footnoteStrong)
+        Spacer(Modifier.weight(1f))
+        if (onCancel != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { onCancel() }) { Text(if (test) "End test" else "Cancel") }
+    }
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (test) Note("Testing the setup as a new user: your own setup is kept, and comes back with \"Back to my own\" in Settings.", tint = DS.t.accent)
-        if (step > 0) Text("Step $step of ${titles.size - 1}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-        Text(titles[step], style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (step > 0) Text("Step $step of ${titles.size - 1}", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnoteStrong)
+            Text(if (step == 0) "Welcome to Haltewekker" else titles[step], style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text,
+                modifier = Modifier.semantics { heading() })
+        }
         when (step) {
             0 -> {
                 Text("Haltewekker plans your trip door to door, shows the buses and trains around you live, and wakes you up before your stop, so you can sleep on the way.",
@@ -232,11 +249,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 if (school == null || home == null) Text("Your school and home are needed.", color = DS.t.warning)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (step in 1..8) QuietButton("Back") { step -= 1 }
-            if (onCancel != null) QuietButton("Cancel") { onCancel() }
-        }
-        Spacer(Modifier.height(24.dp))
+    }
     }
 }
 

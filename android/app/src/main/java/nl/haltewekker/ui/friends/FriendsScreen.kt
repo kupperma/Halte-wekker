@@ -1,5 +1,10 @@
 package nl.haltewekker.ui.friends
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import nl.haltewekker.ui.ds.Symbol
 
 import android.content.ClipData
@@ -122,11 +127,21 @@ sealed class FriendsRoute {
 }
 
 @Composable
-fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back") }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f), maxLines = 1)
-        end()
+fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}, backTitle: String = "Friends") {
+    // (0.20.0, iOS's navigation bar) "‹ Friends" in the accent, what the page offers on the right, then its title
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = DS.hit), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = DS.hit).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onBack)
+                .semantics(mergeDescendants = true) { contentDescription = "Back to $backTitle" }.padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                DS.Symbol("chevron.left", size = 24.dp, tint = DS.t.accentText)
+                Text(backTitle, color = DS.t.accentText, style = nl.haltewekker.ui.theme.DSType.body, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            end()
+        }
+        Text(title, style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text, maxLines = 2,
+            modifier = Modifier.padding(start = 4.dp).semantics { heading() })
     }
 }
 
