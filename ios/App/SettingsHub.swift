@@ -14,6 +14,23 @@ struct SettingsRoute: Hashable {
     var focus: String? = nil
 }
 
+/// (0.51.0, overhaul 3.5) A page of the You tab (`YouNav`): a topic (with the row a search hit asked for), or one of
+/// the You rows (What to wear, your day, week and year, Leaderboard, Before you nap).
+struct YouRoute: Hashable {
+    let page: String
+    var focus: String? = nil
+
+    static func topic(_ t: SettingsTopic, focus: String? = nil) -> YouRoute { YouRoute(page: YouNav.topic(t.rawValue), focus: focus) }
+
+    /// A search hit: its topic's page at its row, or the You page it moved to.
+    static func hit(_ e: SettingsEntry) -> YouRoute {
+        let p: String = YouNav.hit(e.id, topic: e.topic.rawValue)
+        return YouRoute(page: p, focus: YouNav.topicName(p) == nil ? nil : e.id)
+    }
+
+    var topic: SettingsTopic? { YouNav.topicName(page).flatMap { SettingsTopic(rawValue: $0) } }
+}
+
 private struct SettingsFocusKey: EnvironmentKey { static let defaultValue: String? = nil }
 
 extension EnvironmentValues {
@@ -51,20 +68,18 @@ struct SettingsHub: View {
     var asTab = false
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var tabs = TabStore.shared
-    @State private var path: [SettingsRoute] = []
+    @State private var path: [YouRoute] = []
     @State private var query = ""
-    @State private var youSheet: YouSheet?
+    @State private var youTaken = 0
 
     var body: some View {
         NavigationStack(path: $path) {
-            SettingsMainList(query: query, you: asTab ? { youSheet = $0 } : nil)
+            SettingsMainList(query: query)
                 .navigationTitle(asTab ? "You" : "Settings")
                 .navigationBarTitleDisplayMode(.large)
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
                 .autocorrectionDisabled()
-                .navigationDestination(for: SettingsRoute.self) { r in
-                    SettingsTopicPage(route: r, tryDemo: tryDemo, dismissSettings: { close() })
-                }
+                .navigationDestination(for: YouRoute.self) { r in page(r) }
                 .toolbar {
                     if !asTab {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -74,110 +89,94 @@ struct SettingsHub: View {
         .tint(DS.accentText)
         .environment(\.settingsNewLook, true)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .onChange(of: tabs.toTop[.you] ?? 0) { _, _ in if asTab { youSheet = nil; path = []; query = "" } }
-        .sheet(item: $youSheet) { s in youSheetView(s) }
+        .onChange(of: tabs.toTop[.you] ?? 0) { _, _ in if asTab { path = []; query = "" } }
+        .onChange(of: tabs.youAsk, initial: true) { _, n in
+            // a link to a You page (the home's Your year card): it alone, whatever was open (also when this tab is
+            // drawn for the first time by that ask)
+            guard asTab, n > youTaken, let p = tabs.youPage else { return }
+            youTaken = n
+            query = ""
+            path = YouNav.open(p).map { YouRoute(page: $0) }
+        }
     }
 
     /// Settings closes (a sheet), or goes back to its top (the You tab).
     private func close() {
-        if asTab { youSheet = nil; path = []; query = "" } else { dismiss() }
+        if asTab { path = []; query = "" } else { dismiss() }
     }
 
-    @ViewBuilder private func youSheetView(_ s: YouSheet) -> some View {
-        switch s {
-        case .wear:
-            WearScreen(planRide: {
-                youSheet = nil
-                Task { @MainActor in try? await Task.sleep(nanoseconds: 450_000_000); tabs.askPlan() }
-            })
-            .tripDockInset().presentationDetents([.large])
-        case .day:
-            DaySheet(close: { youSheet = nil })
-                .tripDockInset()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        case .week:
-            DaySheet(close: { youSheet = nil }, week: true)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .tripDockInset()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(DS.page)
-        case .year:
-            NavigationStack { TravelYearScreen(done: { youSheet = nil }) }.tripDockInset().presentationDetents([.large])
+    /// (0.51.0, overhaul 3.5) A page of the tab: pushed, so the dock and the tab bar stay in sight (they were sheets
+    /// over it). Each one is the first level; what it opens is the second (`YouNav`).
+    @ViewBuilder private func page(_ r: YouRoute) -> some View {
+        if let t = r.topic {
+            SettingsTopicPage(route: SettingsRoute(topic: t, focus: r.focus), tryDemo: tryDemo, dismissSettings: { close() })
+        } else {
+            switch r.page {
+            case "wear":
+                WearScreen(planRide: { tabs.askPlan() }, inPage: true)
+                    .navigationTitle(YouNav.rows["wear"]?.title ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+            case "day":
+                DaySheet(close: { pop() }, inPage: true)
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
+            case "week":
+                DaySheet(close: { pop() }, week: true, inPage: true)
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
+            case "year": TravelYearScreen()
+            case "leaderboard": LeaderboardScreenNew()
+            case "tips": TipsScreenNew()
+            default: EmptyView()
+            }
         }
     }
+
+    private func pop() { if !path.isEmpty { path.removeLast() } }
 }
 
-/// (0.46.0) What the You tab opens over itself, one at a time.
-enum YouSheet: String, Identifiable, CaseIterable {
-    case wear, day, week, year
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .wear: return "What to wear"
-        case .day: return "Your day"
-        case .week: return "Your week"
-        case .year: return "Your year in travel"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .wear: return "cloud.sun"
-        case .day: return "sun.max"
-        case .week: return "calendar"
-        case .year: return "chart.bar"
-        }
-    }
-
-    var sub: String {
-        switch self {
-        case .wear: return "The weather on your rides today"
-        case .day: return "Today's trips, alarms and classes"
-        case .week: return "Your classes, alarms and school dates for seven days"
-        case .year: return "Your rides, minutes and places this year"
-        }
-    }
-}
-
-/// (0.46.0) A row of the You tab's first group: opens its sheet.
+/// (0.46.0; 0.51.0 a page, no longer a sheet) A You row that isn't a topic: its outline icon, title and line, the same
+/// shape as a topic's row (`YouNav.rows`).
 private struct YouRow: View {
-    let sheet: YouSheet
-    let open: (YouSheet) -> Void
+    let page: String
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
 
+    static func symbol(_ p: String) -> String {
+        switch p {
+        case "wear": return "cloud.sun"
+        case "day": return "sun.max"
+        case "week": return "calendar"
+        case "year": return "chart.bar"
+        case "leaderboard": return "trophy"
+        case "tips": return "moon.zzz"
+        default: return "circle"
+        }
+    }
+
     var body: some View {
-        Button { open(sheet) } label: {
+        NavigationLink(value: YouRoute(page: page)) {
             HStack(spacing: DS.s12) {
-                Image(systemName: sheet.symbol)
+                Image(systemName: Self.symbol(page))
                     .font(.body)
                     .foregroundStyle(DS.secondary)
                     .frame(width: iconWidth)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(sheet.title).font(DS.bodyStrong).foregroundStyle(DS.text)
-                    Text(sheet.sub).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(2)
+                    Text(YouNav.rows[page]?.title ?? page).font(DS.bodyStrong).foregroundStyle(DS.text)
+                    Text(YouNav.rows[page]?.sub ?? "").font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(2)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DS.secondary)
-                    .accessibilityHidden(true)
             }
             .padding(.vertical, 2)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 }
 
 /// The main page's list: the search's results while something is typed; else you, and the topics.
 private struct SettingsMainList: View {
+    /// (0.51.0) Not empty: the search's results. Empty: you, your days and rides, then the topics under "Settings"
+    /// (`YouNav.sections`).
     let query: String
-    /// (0.46.0) The You tab: its first group (What to wear, your day, week and year) opens these.
-    var you: ((YouSheet) -> Void)? = nil
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var music: NowPlaying
     @ObservedObject private var lineWatch = LineWatchStore.shared
@@ -197,17 +196,14 @@ private struct SettingsMainList: View {
     var body: some View {
         List {
             if typed.isEmpty {
-                if let you {
-                    Section {
-                        ForEach(YouSheet.allCases) { y in YouRow(sheet: y, open: you) }
-                    }
-                }
+                // (0.51.0, overhaul 3.5) you, then your days, your rides and the settings, in YouNav's order
                 Section { SettingsYouCard() }
-                Section {
-                    ForEach(SettingsTopic.inGroup(1)) { t in topicLink(t) }
-                }
-                Section {
-                    ForEach(SettingsTopic.inGroup(2)) { t in topicLink(t) }
+                ForEach(Array(YouNav.sections.enumerated()), id: \.offset) { i, rows in
+                    Section {
+                        ForEach(rows, id: \.self) { p in youRow(p) }
+                    } header: {
+                        if let h = YouNav.headers[i] { Text(h) }
+                    }
                 }
             } else {
                 results
@@ -231,7 +227,7 @@ private struct SettingsMainList: View {
         } else {
             Section {
                 ForEach(hits) { e in
-                    NavigationLink(value: SettingsRoute(topic: e.topic, focus: e.id)) { SettingsResultRow(entry: e) }
+                    NavigationLink(value: YouRoute.hit(e)) { SettingsResultRow(entry: e) }
                 }
             } header: { Text(hits.count == 1 ? "1 setting" : "\(hits.count) settings") }
         }
@@ -239,8 +235,12 @@ private struct SettingsMainList: View {
 
     // MARK: topics
 
+    @ViewBuilder private func youRow(_ p: String) -> some View {
+        if let t = YouNav.topicName(p).flatMap({ SettingsTopic(rawValue: $0) }) { topicLink(t) } else { YouRow(page: p) }
+    }
+
     private func topicLink(_ t: SettingsTopic) -> some View {
-        NavigationLink(value: SettingsRoute(topic: t)) {
+        NavigationLink(value: YouRoute.topic(t)) {
             SettingsTopicRow(topic: t, sub: subtitle(t))
         }
     }
@@ -343,23 +343,26 @@ private struct SettingsTopicRow: View {
 /// A search result: the setting, and the topic it's on.
 private struct SettingsResultRow: View {
     let entry: SettingsEntry
+    /// (0.51.0) Moved out of its topic to a You page of its own.
+    private var moved: Bool { YouNav.movedToYou(entry.id) }
+    private var place: String { moved ? "You" : entry.topic.title }
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
 
     var body: some View {
         HStack(spacing: DS.s12) {
-            Image(systemName: entry.topic.symbol)
+            Image(systemName: moved ? YouRow.symbol(YouNav.hit(entry.id, topic: entry.topic.rawValue)) : entry.topic.symbol)
                 .font(.body)
                 .foregroundStyle(DS.secondary)
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title).font(DS.body).foregroundStyle(DS.text)
-                Text(entry.topic.title).font(DS.footnote).foregroundStyle(DS.secondary)
+                Text(place).font(DS.footnote).foregroundStyle(DS.secondary)
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.title), in \(entry.topic.title)")
+        .accessibilityLabel("\(entry.title), in \(place)")
     }
 }
 
@@ -388,7 +391,7 @@ private struct SettingsYouCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: SettingsRoute(topic: .places)) {
+        NavigationLink(value: YouRoute.topic(.places)) {
             HStack(spacing: DS.s12) {
                 avatar
                 VStack(alignment: .leading, spacing: 2) {
@@ -678,11 +681,7 @@ private struct TripsSettingsRows: View {
 
     @ViewBuilder private var more: some View {
         Section {
-            NavigationLink("Before you nap") { TipsScreenNew() }
-                .settingsAnchor("more.tips")
-            // (on the corridor it scores its two routes; off it your door-to-door trips between Home and School, 0.24)
-            NavigationLink("Leaderboard") { LeaderboardScreenNew() }
-                .settingsAnchor("more.leaderboard")
+            // (0.51.0, overhaul 3.5) Before you nap and the Leaderboard are rows of the You tab now (`YouNav`)
             Button("How steady are they now?") { showSteady = true }
                 .foregroundStyle(DS.text)
                 .settingsAnchor("more.steady")
@@ -975,13 +974,7 @@ private struct AdvancedSettingsRows: View {
                 .settingsAnchor("adv.demo")
             } footer: { Text("Fastest trip with the map and notifications, being recognised on the bus, the ride ring, the alarm and arriving, all pretend.") }
         }
-        // (0.35) Your year in travel
-        Section {
-            NavigationLink { TravelYearScreen() } label: {
-                Label("Your year in travel", systemImage: "sparkles")
-            }
-            .settingsAnchor("adv.year")
-        } footer: { Text("Hours on buses and trains, kilometres, CO₂ saved against driving, favourites and more, worked out on this phone from your rides.") }
+        // (0.35) Your year in travel: (0.51.0) a row of the You tab now
         FieldLogSection()
         if froze {
             FreezeSection()

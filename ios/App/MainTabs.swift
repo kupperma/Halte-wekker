@@ -24,6 +24,17 @@ final class TabStore: ObservableObject {
         nav = NavCore.reduce(nav, .open(t, nil)).state
     }
 
+    /// (0.51.0) Bumped to open `youPage` on the You tab (it alone over the tab's top).
+    @Published private(set) var youAsk = 0
+    private(set) var youPage: String?
+
+    /// A You page (`YouNav`: "year", "wear", a topic) from another tab: the You tab, on that page.
+    func openYou(_ page: String) {
+        youPage = page
+        open(.you)
+        youAsk += 1
+    }
+
     /// Plan on the Trips tab.
     func askPlan() {
         open(.trips)

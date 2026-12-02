@@ -11,6 +11,8 @@ struct WearScreen: View {
     var planRide: (() -> Void)? = nil
     /// With `fixed`: the ride it opens on.
     var startAt = 0
+    /// (0.51.0) A page of the You tab: the navigation bar has the back button, so not this screen's own.
+    var inPage = false
     @Environment(\.dismiss) private var dismiss
     @State private var fixedPick = 0
 
@@ -56,12 +58,14 @@ struct WearScreen: View {
     /// Back, and Out | Back (each with its leave time).
     private var top: some View {
         HStack(spacing: 6) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(DS.accentText)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            if !inPage {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(DS.accentText)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
             HStack(spacing: 2) {
                 ForEach(Array(all.enumerated()), id: \.offset) { i, s in
                     Button { select(i) } label: {

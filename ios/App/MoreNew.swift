@@ -71,7 +71,7 @@ struct DemoSheetNew: View {
     }
 }
 
-/// Settings › Leaderboard: your trips by score, home or to Breda, this week or all time. (Off the corridor, 0.24: your
+/// You › Leaderboard (0.51.0; it was in Settings › Trips & alarm): your trips by score, home or to Breda, this week or all time. (Off the corridor, 0.24: your
 /// door-to-door trips between Home and School.)
 struct LeaderboardScreenNew: View {
     @EnvironmentObject var scores: ScoreBook
@@ -152,13 +152,13 @@ struct LeaderboardScreenNew: View {
     }
 }
 
-/// Settings › Before you nap: the few things that make the alarm sure to wake you.
+/// You › Before you nap (0.51.0; it was in Settings › Trips & alarm): the few things that make the alarm sure to wake you.
 struct TipsScreenNew: View {
     static let tips = [
         "Set location to Always and keep Live Activities on, so it can follow you with the phone locked.",
         "Turn the volume up or wear earbuds. The alarm also rings in silent mode.",
         "Keep some battery: GPS uses a bit on long rides. Low Power Mode is fine.",
-        "Run the test alarm once, in Settings.",
+        "Run the test alarm once, in Trips & alarm.",
     ]
     var body: some View {
         List {

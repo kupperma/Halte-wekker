@@ -45,6 +45,8 @@ final class DayModel: ObservableObject {
 struct DaySheet: View {
     let close: () -> Void
     var week = false
+    /// (0.51.0) A page of the You tab: the navigation bar's back, not this sheet's own close.
+    var inPage = false
     @ObservedObject private var school = SchoolAlarm.shared
     @ObservedObject private var log = NoticeLog.shared
     @EnvironmentObject var lines: LineWatchStore
@@ -111,12 +113,14 @@ struct DaySheet: View {
 
     private var header: some View {
         HStack {
-            Button(action: close) {
-                Image(systemName: "chevron.down").font(.body.weight(.bold)).foregroundStyle(DS.text)
-                    .frame(width: 44, height: 44).background(DS.surface3, in: Circle())
+            if !inPage {
+                Button(action: close) {
+                    Image(systemName: "chevron.down").font(.body.weight(.bold)).foregroundStyle(DS.text)
+                        .frame(width: 44, height: 44).background(DS.surface3, in: Circle())
+                }
+                .buttonStyle(DSPressStyle())
+                .accessibilityLabel("Back to the map")
             }
-            .buttonStyle(DSPressStyle())
-            .accessibilityLabel("Back to the map")
             Spacer()
             HStack(spacing: 4) {
                 Button { step(-1) } label: {
@@ -141,13 +145,15 @@ struct DaySheet: View {
         HStack {
             Text("Your week").font(DS.largeTitle).foregroundStyle(DS.text).accessibilityAddTraits(.isHeader)
             Spacer()
-            // (0.40.2) a sheet now: this, or a swipe down, closes it
-            Button(action: close) {
-                Image(systemName: "xmark").font(.body.weight(.bold)).foregroundStyle(DS.text)
-                    .frame(width: 44, height: 44).background(DS.surface3, in: Circle())
+            // (0.40.2) a sheet now: this, or a swipe down, closes it; (0.51.0) on the You tab, the bar's back
+            if !inPage {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.body.weight(.bold)).foregroundStyle(DS.text)
+                        .frame(width: 44, height: 44).background(DS.surface3, in: Circle())
+                }
+                .buttonStyle(DSPressStyle())
+                .accessibilityLabel("Close Your week")
             }
-            .buttonStyle(DSPressStyle())
-            .accessibilityLabel("Close Your week")
         }
         .padding(.top, 8)
     }

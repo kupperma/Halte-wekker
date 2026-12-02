@@ -541,7 +541,8 @@ struct NewHome: View {
                 .transition(.opacity)
         }
         if trip.phase == .idle, let y = travelLog.seasonalYear {
-            TravelYearBanner(year: y) { sheet = .year }
+            // (0.51.0, overhaul 3.5) Your year is a page of the You tab: the card opens it there
+            TravelYearBanner(year: y) { TabStore.shared.openYou("year") }
                 .transition(.opacity)
         }
     }

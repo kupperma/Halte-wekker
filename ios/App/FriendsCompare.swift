@@ -12,6 +12,8 @@ struct CompareView: View {
     @ObservedObject private var store = FriendStore.shared
     @ObservedObject private var tt = FriendTimetables.shared
     @State private var meeting: String?
+    /// (0.51.0) On the Friends tab (not in Friends opened as a sheet over the ride).
+    @Environment(\.inTabs) private var inTabs
 
     init(key: String, inPage: Bool = false) {
         self.key = key
@@ -61,8 +63,13 @@ struct CompareView: View {
             await model.autoLoad()
         }
         .onChange(of: tt.seen.count) { _, _ in Task { await model.reload() } }
-        .sheet(item: Binding(get: { meeting.map(MeetDay.init) }, set: { meeting = $0?.key })) { d in
+        // (0.51.0) on the Friends tab, Meet halfway is a sheet; in Friends opened as a sheet (over the ride) it pushes
+        // inside that sheet instead: a sheet never opens a sheet
+        .sheet(item: Binding(get: { inTabs ? meeting.map(MeetDay.init) : nil }, set: { meeting = $0?.key })) { d in
             MeetSheet(model: model, startDay: d.key, chatKey: key)
+        }
+        .navigationDestination(item: Binding(get: { inTabs ? nil : meeting.map(MeetDay.init) }, set: { meeting = $0?.key })) { d in
+            MeetSheet(model: model, startDay: d.key, chatKey: key, pushed: true)
         }
     }
 
@@ -82,7 +89,7 @@ struct CompareView: View {
     }
 }
 
-private struct MeetDay: Identifiable {
+private struct MeetDay: Identifiable, Hashable {
     let key: String
     var id: String { key }
 }
@@ -350,6 +357,9 @@ struct MeetSheet: View {
     @ObservedObject var model: CompareModel
     let startDay: String
     let chatKey: String
+    /// (0.51.0) Pushed inside the stack it is in (Friends as a sheet over the ride: a sheet never opens a sheet), with
+    /// that stack's back instead of Done.
+    var pushed = false
     @StateObject private var meet = MeetModel()
     @Environment(\.dismiss) private var dismiss
     @State private var dayKey = ""
@@ -360,7 +370,17 @@ struct MeetSheet: View {
     private var day: CompareDay? { model.days.first { $0.key == dayKey } }
 
     var body: some View {
-        NavigationStack {
+        if pushed {
+            page
+        } else {
+            NavigationStack { page }
+                .tint(DS.accentText)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .followsSystemScheme()
+        }
+    }
+
+    private var page: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.s16) {
                     Text("A bus or train all of you can be on to school: each of you gets on at your own stop, or you meet at a station first. Looked up now on this phone (a few questions to Transitous).")
@@ -375,19 +395,15 @@ struct MeetSheet: View {
             .background(DS.page.ignoresSafeArea())
             .navigationTitle("Meet halfway")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { if !pushed { Button("Done") { dismiss() } } } }
             // (0.50.0, overhaul 3.4) Send pushes inside this sheet (a sheet never opens a sheet); sent, back here
             .navigationDestination(item: Binding(get: { card.map(IdentifiedCard.init) }, set: { card = $0?.card })) { c in
                 SendTripPage(card: c.card, preselect: [chatKey], done: { card = nil })
             }
-        }
-        .tint(DS.accentText)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .followsSystemScheme()
-        .onAppear {
-            if dayKey.isEmpty { dayKey = startDay }
-            time = defaultTime()
-        }
+            .onAppear {
+                if dayKey.isEmpty { dayKey = startDay }
+                time = defaultTime()
+            }
     }
 
     private var choices: some View {
