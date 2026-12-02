@@ -128,7 +128,7 @@ fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -
         val d = s.place
         Text(if (d == null) "Where to?" else "To ${d.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
             modifier = Modifier.weight(1f), maxLines = 1)
-        if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
         IconButton(onClick = { if (s.place != null) { s.place = null; s.trips = emptyList() } else onClose() }) {
             DS.Symbol("xmark", size = 22.dp, tint = DS.t.text, label = if (s.place != null) "Back to search" else "Close search")
         }

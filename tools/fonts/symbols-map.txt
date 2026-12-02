@@ -144,3 +144,4 @@ chart.bar bar_chart
 moon.zzz bedtime
 battery.50percent battery_4_bar
 wrench.and.screwdriver build
+arrow.up.circle arrow_circle_up

@@ -244,7 +244,7 @@ fun CompareScreen(key: String, back: () -> Unit, embedded: Boolean = false) {
     // (0.17.0, iOS 0.50.0) embedded: the Timetable part of the person's page
     FriendsPage(embedded) {
         if (!embedded) FriendsTop("Compare timetables", back)
-        if (people.isEmpty()) { CircularProgressIndicator(); return@FriendsPage }
+        if (people.isEmpty()) { CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary); return@FriendsPage }
         val shared = people.filter { it.timetable != null }
         Text("Shared: " + CompareWords.names(shared.map { name(it.id) }.ifEmpty { listOf("nobody yet") }) +
             if (people.any { it.timetable == null }) " · not yet: " + CompareWords.names(people.filter { it.timetable == null }.map { name(it.id) }) else "",
@@ -259,7 +259,7 @@ fun CompareScreen(key: String, back: () -> Unit, embedded: Boolean = false) {
                 d.people.forEach { p -> Text("${name(p.id).replaceFirstChar { it.uppercase() }}: ${CompareWords.day(p)}", color = DS.t.text, style = MaterialTheme.typography.bodySmall) }
                 Compare.freeTogether(d).forEach { Text(CompareWords.free(it, ::name), color = DS.t.accentText, style = MaterialTheme.typography.bodySmall) }
                 if (open == d.key) {
-                    if (loading[d.key] == true) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (loading[d.key] == true) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
                     rides[d.key]?.let { r ->
                         RideBlock("To school", r.school, d, SharedRides.Direction.TO_SCHOOL, people, ::name)
                         RideBlock("Home", r.home, d, SharedRides.Direction.HOME, people, ::name)

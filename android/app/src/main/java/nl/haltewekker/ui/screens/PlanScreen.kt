@@ -375,7 +375,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
         val far = rows.firstOrNull()?.let { t -> train(t)?.let { if (out) it.toStop else it.fromStop } } ?: to.name
         Text(nl.haltewekker.travel.ByTrain.title(out, far, if (day == 0) "today" else "tomorrow"), color = DS.t.text, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleMedium)
-        if (rows.isEmpty() && loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        if (rows.isEmpty() && loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
         else if (rows.isEmpty() && asked) Note(Transit.lastTrouble ?: "No trains found for that day. Try again in a moment.")
         rows.forEach { t ->
             val r = train(t)!!
@@ -393,7 +393,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
             }
         }
         if (rows.isNotEmpty()) {
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
             else nl.haltewekker.ui.ds.DSTextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
         }
         Text("Pick the train you want to be on. It waits at the bottom till it’s time to go, and is watched from 20 minutes before you leave.",

@@ -1,5 +1,6 @@
 package nl.haltewekker.ui.screens
 
+import androidx.compose.ui.draw.clip
 import nl.haltewekker.ui.ds.Symbol
 
 import androidx.compose.foundation.BorderStroke
@@ -370,13 +371,19 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
             DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText)
             Text("All stops", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        // (0.20.0, iOS's stop sheet) the stop's tile in its mode's colour, its name (title), "Bus stop" or "Station" and the walk
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (s.group.rail) nl.haltewekker.ui.theme.Tokens.intercity else nl.haltewekker.ui.theme.Tokens.bus),
+                contentAlignment = Alignment.Center) {
+                DS.Symbol(if (s.group.rail) "tram.fill" else "bus.fill", size = 24.dp, tint = androidx.compose.ui.graphics.Color.White)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.group.name, fontWeight = FontWeight.Bold, color = DS.t.text, style = MaterialTheme.typography.titleMedium)
+                    Text(s.group.name, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.title, modifier = Modifier.weight(1f, fill = false))
                     tags.forEach { TagChip(it) }
                 }
-                Text(NearbyCards.walkWords(walk), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                Text((if (s.group.rail) "Station" else "Bus stop") + " · " + NearbyCards.walkWords(walk), color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.sub)
             }
         }
         s.best?.let { b -> trips.getOrNull(b.index) }?.let { t ->

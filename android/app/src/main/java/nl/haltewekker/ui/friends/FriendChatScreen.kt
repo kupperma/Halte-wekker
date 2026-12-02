@@ -1,5 +1,11 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,7 +117,11 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 nl.haltewekker.ui.ds.DSTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
-                QuietButton("Send") { if (text.isNotBlank()) { FriendChats.send(text, key); text = "" } }
+                // (0.20.0, iOS) the round send arrow in the accent, grey while there's nothing to send
+                Box(Modifier.size(DS.hit).clickable(enabled = text.isNotBlank(), role = androidx.compose.ui.semantics.Role.Button) {
+                    FriendChats.send(text, key); text = "" }.semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                    DS.Symbol("arrow.up.circle.fill", size = 34.dp, tint = if (text.isNotBlank()) DS.t.accentText else DS.t.legQuiet)
+                }
             }
         } else Note(if (gid != null) "You’re no longer in this group: its chat stays to read." else "You’re not friends any more.")
     }
@@ -124,11 +134,17 @@ private fun Line(m: ChatMessage, key: String, me: String, group: Boolean, lastMi
         return
     }
     val mine = m.from == me
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        if (group && !mine) Text(FriendStore.name(m.from), color = DS.t.secondary, style = MaterialTheme.typography.labelSmall)
-        Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) DS.t.accentSoft else DS.t.surface).padding(12.dp),
+    // (0.20.0, iOS `ChatBubble`) yours on the right in the accent with white words, theirs on the left on the surface,
+    // 48 dp clear on the other side
+    val textOnly = m.trip == null
+    Column(Modifier.fillMaxWidth().padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (group && !mine) Text(FriendStore.name(m.from), color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnoteStrong,
+            modifier = Modifier.padding(horizontal = 4.dp))
+        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(if (mine && textOnly) DS.t.accent else DS.t.surface)
+            .padding(horizontal = 14.dp, vertical = if (textOnly) 9.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            m.text?.let { Text(it.text, color = if (mine) DS.t.accentSoftText else DS.t.text) }
+            m.text?.let { Text(it.text, color = if (mine && textOnly) androidx.compose.ui.graphics.Color.White else DS.t.text, style = nl.haltewekker.ui.theme.DSType.body) }
             m.trip?.let { c ->
                 TripCardBody(c, group)
                 val answers = FriendChats.book.value.answers(m.n, key)
@@ -151,7 +167,7 @@ private fun Line(m: ChatMessage, key: String, me: String, group: Boolean, lastMi
                 ChatDelivery.Sent -> "Sent · arrives when they open Haltewekker"
                 is ChatDelivery.Delivered -> if (d.of > 1) "Delivered to ${d.n} of ${d.of}" else "Delivered"
                 is ChatDelivery.Read -> if (d.of > 1) "Read by ${d.n} of ${d.of}" else "Read"
-            }, color = DS.t.secondary, style = MaterialTheme.typography.labelSmall)
+            }, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -261,7 +277,7 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
         FriendsTop("Take this trip", back)
         Card { TripCardBody(card, ChatKey.isGroup(chat)) }
         when (val r = result) {
-            null -> CircularProgressIndicator()
+            null -> CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary)
             is TakeResult.Cant -> Note(r.why)
             is TakeResult.Ride -> Card {
                 Header("Your way", "to ${r.to}")

@@ -220,7 +220,7 @@ private fun HubSheet(b: FriendBook?, now: Double, push: (FriendsRoute) -> Unit) 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Friends", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.text,
             modifier = Modifier.weight(1f).semantics { heading() })
-        if (syncing) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+        if (syncing) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
         Row(Modifier.heightIn(min = DS.hit).clip(CircleShape).clickable { push(FriendsRoute.Page("add")) }.padding(horizontal = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Add a friend" }, verticalAlignment = Alignment.CenterVertically) {
             DS.Symbol("plus", size = 20.dp, tint = DS.t.accentText)

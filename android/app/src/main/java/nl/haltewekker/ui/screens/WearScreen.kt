@@ -156,7 +156,7 @@ fun WearScreen(onBack: () -> Unit, onPlan: (() -> Unit)? = null) {
         if (s == null) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp))
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary); Spacer(Modifier.width(10.dp))
                     Text("Finding your ride…", color = DS.t.text)
                 } else {
                     Text("No ride planned", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)

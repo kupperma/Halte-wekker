@@ -150,5 +150,6 @@ internal object DSSymbols {
         "moon.zzz" to 0xf159, // bedtime
         "battery.50percent" to 0xf09f, // battery_4_bar
         "wrench.and.screwdriver" to 0xf8cd, // build
+        "arrow.up.circle" to 0xf182, // arrow_circle_up
     )
 }
