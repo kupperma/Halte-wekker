@@ -167,7 +167,14 @@ enum LeaveCore {
 
     private static func option(_ it: [String: Any], walk: Int?, toDoor: Bool) -> Option? {
         let legs: [[String: Any]] = (it["legs"] as? [[String: Any]]) ?? []
-        let rides: [[String: Any]] = legs.filter { ($0["mode"] as? String) != "WALK" }
+        let rides: [[String: Any]] = legs.filter { l in
+            let m: String = (l["mode"] as? String) ?? ""
+            let a: Double = StopBoardCore.date(l["startTime"])?.timeIntervalSince1970 ?? 0
+            let b: Double = StopBoardCore.date(l["endTime"])?.timeIntervalSince1970 ?? a
+            let f: String? = (l["from"] as? [String: Any])?["stopId"] as? String
+            let t: String? = (l["to"] as? [String: Any])?["stopId"] as? String
+            return LineLabel.isRide(mode: m, start: a, end: b, fromId: f, toId: t)
+        }
         guard let l = rides.first, let last = rides.last else { return nil }
         guard let dep = StopBoardCore.date(l["startTime"]) else { return nil }
         let rideEnd: Date? = StopBoardCore.date(last["endTime"])
@@ -176,10 +183,11 @@ enum LeaveCore {
         let w: Int = walk ?? walkMinutes(start: StopBoardCore.date(it["startTime"]), departure: dep)
         let mode: String = (l["mode"] as? String) ?? "BUS"
         let bus: Bool = mode.contains("BUS") || mode.contains("COACH") || mode.contains("TRAM") || mode.contains("SUBWAY") || mode.contains("METRO")
-        let short: String = (l["routeShortName"] as? String) ?? (l["displayName"] as? String) ?? "?"
+        // (0.52.3) never "?": `LineLabel.label`
+        let label: String = LineLabel.label(l, mode: mode, train: !bus)
         let from: [String: Any] = (l["from"] as? [String: Any]) ?? [:]
         let cancelled: Bool = ((l["cancelled"] as? Bool) ?? false) || ((it["cancelled"] as? Bool) ?? false)
-        return Option(line: bus ? short : StopBoardCore.trainLabel(short), train: !bus, from: (from["name"] as? String) ?? "",
+        return Option(line: label, train: !bus, from: (from["name"] as? String) ?? "",
                       departure: dep, scheduled: StopBoardCore.date(l["scheduledStartTime"]) ?? dep, arrival: arr,
                       live: (l["realTime"] as? Bool) ?? false, cancelled: cancelled, walk: w,
                       tripId: (l["tripId"] as? String) ?? "")
