@@ -1,0 +1,1225 @@
+{
+ "about": "Home and search (iOS 0.53 / Android 0.20, the council's redesign): the place chips' order, their ETA label and spoken label, when the last way home shows and how loud, the departure minutes' colour, and the order of what search finds. iOS HomeSearchCoreTests and Android HomeSearchCoreTest read this file.",
+ "chips": {
+  "calendarWindow": 180,
+  "habit": "weekday 05:00-12:00 school, else home; weekend home",
+  "cases": [
+   {
+    "name": "weekday morning: school by habit first, then home by saved order",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "weekday evening: home by habit first",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "night after midnight is home",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 60,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "05:00 is the morning",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 300,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "11:59 still morning, 12:00 afternoon",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 719,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "12:00 is the afternoon",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 720,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "weekend: home",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": true,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "a calendar event in 45 min beats the habit",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "school": 45
+    },
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "calendar further than 3 h is ignored",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "school": 181
+    },
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "calendar exactly 3 h counts",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "school": 180
+    },
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "a past calendar event is ignored",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "school": -5
+    },
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "two calendar events: the sooner first",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "gym": 90,
+     "nan": 30
+    },
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "nan",
+     "gym",
+     "school",
+     "home"
+    ]
+   },
+   {
+    "name": "frequency: a recent place before an unseen one",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {},
+    "recents": [
+     "nan",
+     "gym"
+    ],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "nan",
+     "gym",
+     "school"
+    ]
+   },
+   {
+    "name": "the place you're at is hidden",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": "home",
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "at school in the morning: home and then the recents",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": "school",
+    "calendar": {},
+    "recents": [
+     "gym"
+    ],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "gym",
+     "home",
+     "nan"
+    ]
+   },
+   {
+    "name": "at a place not saved: nothing hidden",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": "elsewhere",
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": null,
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "stable: the session's order is kept",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "school": 30
+    },
+    "recents": [],
+    "minuteOfDay": 1150,
+    "weekend": false,
+    "previous": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ],
+    "want": [
+     "home",
+     "school",
+     "gym",
+     "nan"
+    ]
+   },
+   {
+    "name": "stable: a hidden place drops out, the rest keep their order",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     }
+    ],
+    "at": "school",
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": [
+     "school",
+     "nan",
+     "home",
+     "gym"
+    ],
+    "want": [
+     "nan",
+     "home",
+     "gym"
+    ]
+   },
+   {
+    "name": "stable: a new place goes after the kept ones",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     },
+     {
+      "id": "school",
+      "kind": "school"
+     },
+     {
+      "id": "gym",
+      "kind": "custom"
+     },
+     {
+      "id": "nan",
+      "kind": "custom"
+     },
+     {
+      "id": "work",
+      "kind": "custom"
+     }
+    ],
+    "at": null,
+    "calendar": {
+     "work": 10
+    },
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": [
+     "school",
+     "home",
+     "gym",
+     "nan"
+    ],
+    "want": [
+     "school",
+     "home",
+     "gym",
+     "nan",
+     "work"
+    ]
+   },
+   {
+    "name": "empty",
+    "places": [],
+    "at": null,
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": null,
+    "want": []
+   },
+   {
+    "name": "only home, at home",
+    "places": [
+     {
+      "id": "home",
+      "kind": "home"
+     }
+    ],
+    "at": "home",
+    "calendar": {},
+    "recents": [],
+    "minuteOfDay": 600,
+    "weekend": false,
+    "previous": null,
+    "want": []
+   }
+  ]
+ },
+ "eta": [
+  {
+   "name": "Home",
+   "minutes": 88,
+   "label": "Home · 1 h 28",
+   "spokenSuggested": "Home, 1 hour 28 minutes, suggested",
+   "spokenSelected": "Home, 1 hour 28 minutes"
+  },
+  {
+   "name": "BUas",
+   "minutes": 22,
+   "label": "BUas · 22 min",
+   "spokenSuggested": "BUas, 22 minutes, suggested",
+   "spokenSelected": "BUas, 22 minutes"
+  },
+  {
+   "name": "Gym",
+   "minutes": 60,
+   "label": "Gym · 1 h 00",
+   "spokenSuggested": "Gym, 1 hour, suggested",
+   "spokenSelected": "Gym, 1 hour"
+  },
+  {
+   "name": "Gym",
+   "minutes": 65,
+   "label": "Gym · 1 h 05",
+   "spokenSuggested": "Gym, 1 hour 5 minutes, suggested",
+   "spokenSelected": "Gym, 1 hour 5 minutes"
+  },
+  {
+   "name": "Nan",
+   "minutes": 0,
+   "label": "Nan · 0 min",
+   "spokenSuggested": "Nan, less than a minute, suggested",
+   "spokenSelected": "Nan, less than a minute"
+  },
+  {
+   "name": "Nan",
+   "minutes": 1,
+   "label": "Nan · 1 min",
+   "spokenSuggested": "Nan, 1 minute, suggested",
+   "spokenSelected": "Nan, 1 minute"
+  },
+  {
+   "name": "Work",
+   "minutes": null,
+   "label": "Work",
+   "spokenSuggested": "Work, suggested",
+   "spokenSelected": "Work"
+  },
+  {
+   "name": "Work",
+   "minutes": -3,
+   "label": "Work",
+   "spokenSuggested": "Work, suggested",
+   "spokenSelected": "Work"
+  },
+  {
+   "name": "Far",
+   "minutes": 125,
+   "label": "Far · 2 h 05",
+   "spokenSuggested": "Far, 2 hours 5 minutes, suggested",
+   "spokenSelected": "Far, 2 hours 5 minutes"
+  }
+ ],
+ "lastHome": {
+  "showFrom": 7200,
+  "urgentFrom": 1800,
+  "cases": [
+   {
+    "name": "no last way",
+    "now": 0,
+    "leave": null,
+    "want": "hidden"
+   },
+   {
+    "name": "3 h ahead: hidden",
+    "now": 0,
+    "leave": 10800,
+    "want": "hidden"
+   },
+   {
+    "name": "just over 2 h: hidden",
+    "now": 0,
+    "leave": 7201,
+    "want": "hidden"
+   },
+   {
+    "name": "exactly 2 h: quiet",
+    "now": 0,
+    "leave": 7200,
+    "want": "quiet"
+   },
+   {
+    "name": "1 h: quiet",
+    "now": 0,
+    "leave": 3600,
+    "want": "quiet"
+   },
+   {
+    "name": "31 min: quiet",
+    "now": 0,
+    "leave": 1860,
+    "want": "quiet"
+   },
+   {
+    "name": "exactly 30 min: urgent",
+    "now": 0,
+    "leave": 1800,
+    "want": "urgent"
+   },
+   {
+    "name": "5 min: urgent",
+    "now": 0,
+    "leave": 300,
+    "want": "urgent"
+   },
+   {
+    "name": "leaving now: urgent",
+    "now": 1000,
+    "leave": 1000,
+    "want": "urgent"
+   },
+   {
+    "name": "left a minute ago: hidden",
+    "now": 1060,
+    "leave": 1000,
+    "want": "hidden"
+   }
+  ]
+ },
+ "minutes": {
+  "liveMax": 10,
+  "cases": [
+   {
+    "minutes": null,
+    "want": "plain"
+   },
+   {
+    "minutes": -1,
+    "want": "plain"
+   },
+   {
+    "minutes": 0,
+    "want": "live"
+   },
+   {
+    "minutes": 1,
+    "want": "live"
+   },
+   {
+    "minutes": 9,
+    "want": "live"
+   },
+   {
+    "minutes": 10,
+    "want": "live"
+   },
+   {
+    "minutes": 11,
+    "want": "plain"
+   },
+   {
+    "minutes": 30,
+    "want": "plain"
+   },
+   {
+    "minutes": 120,
+    "want": "plain"
+   }
+  ]
+ },
+ "search": {
+  "minQuery": 2,
+  "cases": [
+   {
+    "name": "one letter: nothing yet",
+    "query": "e",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [
+     {
+      "id": "s1",
+      "name": "Eindhoven, Floralaan",
+      "kind": "stop"
+     },
+     {
+      "id": "a1",
+      "name": "Eindhovenseweg 12",
+      "kind": "address"
+     },
+     {
+      "id": "s2",
+      "name": "Eindhoven Centraal",
+      "kind": "stop"
+     },
+     {
+      "id": "p1",
+      "name": "Eindhoven Airport",
+      "kind": "place"
+     },
+     {
+      "id": "s3",
+      "name": "Eindhoven Strijp-S",
+      "kind": "stop"
+     },
+     {
+      "id": "s4",
+      "name": "Station Eindhoven Strijp-S",
+      "kind": "stop"
+     }
+    ],
+    "want": []
+   },
+   {
+    "name": "saved place first, then stations, stops, the rest",
+    "query": "eindh",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [
+     {
+      "id": "s1",
+      "name": "Eindhoven, Floralaan",
+      "kind": "stop"
+     },
+     {
+      "id": "a1",
+      "name": "Eindhovenseweg 12",
+      "kind": "address"
+     },
+     {
+      "id": "s2",
+      "name": "Eindhoven Centraal",
+      "kind": "stop"
+     },
+     {
+      "id": "p1",
+      "name": "Eindhoven Airport",
+      "kind": "place"
+     },
+     {
+      "id": "s3",
+      "name": "Eindhoven Strijp-S",
+      "kind": "stop"
+     },
+     {
+      "id": "s4",
+      "name": "Station Eindhoven Strijp-S",
+      "kind": "stop"
+     }
+    ],
+    "want": [
+     "saved:gym",
+     "hit:s2",
+     "hit:s4",
+     "hit:s1",
+     "hit:s3",
+     "hit:a1",
+     "hit:p1"
+    ]
+   },
+   {
+    "name": "diacritics and case don't matter",
+    "query": "ÉINDH",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [
+     {
+      "id": "s1",
+      "name": "Eindhoven, Floralaan",
+      "kind": "stop"
+     },
+     {
+      "id": "a1",
+      "name": "Eindhovenseweg 12",
+      "kind": "address"
+     },
+     {
+      "id": "s2",
+      "name": "Eindhoven Centraal",
+      "kind": "stop"
+     },
+     {
+      "id": "p1",
+      "name": "Eindhoven Airport",
+      "kind": "place"
+     },
+     {
+      "id": "s3",
+      "name": "Eindhoven Strijp-S",
+      "kind": "stop"
+     },
+     {
+      "id": "s4",
+      "name": "Station Eindhoven Strijp-S",
+      "kind": "stop"
+     }
+    ],
+    "want": [
+     "saved:gym",
+     "hit:s2",
+     "hit:s4",
+     "hit:s1",
+     "hit:s3",
+     "hit:a1",
+     "hit:p1"
+    ]
+   },
+   {
+    "name": "a saved place matched by a later word",
+    "query": "veghel",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [
+     {
+      "id": "s9",
+      "name": "Veghel, Bolkenplein",
+      "kind": "stop"
+     },
+     {
+      "id": "s8",
+      "name": "Veghel Centraal",
+      "kind": "stop"
+     }
+    ],
+    "want": [
+     "saved:nan",
+     "hit:s8",
+     "hit:s9"
+    ]
+   },
+   {
+    "name": "word prefix before inside a word",
+    "query": "fit",
+    "saved": [
+     {
+      "id": "x",
+      "name": "Outfitters"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     }
+    ],
+    "hits": [],
+    "want": [
+     "saved:gym",
+     "saved:x"
+    ]
+   },
+   {
+    "name": "a hit with a saved place's name is not twice",
+    "query": "buas",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [
+     {
+      "id": "p2",
+      "name": "BUas",
+      "kind": "place"
+     },
+     {
+      "id": "s5",
+      "name": "Breda, BUas",
+      "kind": "stop"
+     }
+    ],
+    "want": [
+     "saved:school",
+     "hit:s5"
+    ]
+   },
+   {
+    "name": "Breda CS is a station",
+    "query": "breda",
+    "saved": [],
+    "hits": [
+     {
+      "id": "s6",
+      "name": "Breda, Haagweg",
+      "kind": "stop"
+     },
+     {
+      "id": "s7",
+      "name": "Breda CS",
+      "kind": "stop"
+     }
+    ],
+    "want": [
+     "hit:s7",
+     "hit:s6"
+    ]
+   },
+   {
+    "name": "nothing found",
+    "query": "zzzz",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [],
+    "want": []
+   },
+   {
+    "name": "spaces around are trimmed",
+    "query": "  home ",
+    "saved": [
+     {
+      "id": "home",
+      "name": "Home"
+     },
+     {
+      "id": "school",
+      "name": "BUas"
+     },
+     {
+      "id": "gym",
+      "name": "Basic-Fit Eindhoven"
+     },
+     {
+      "id": "nan",
+      "name": "Oma Veghel"
+     }
+    ],
+    "hits": [],
+    "want": [
+     "saved:home"
+    ]
+   }
+  ]
+ }
+}
