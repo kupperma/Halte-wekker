@@ -1761,6 +1761,23 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     // MARK: the demo
 
+    /// PROBE ONLY (never merged): a pretend two-leg trip, at its change.
+    func probeChange(from c: CLLocationCoordinate2D?) {
+        guard phase == .idle else { return }
+        let a = c ?? Place.home.coordinate
+        let mid = CLLocationCoordinate2D(latitude: 51.4433, longitude: 5.4814)
+        let end = CLLocationCoordinate2D(latitude: 51.5953, longitude: 4.7800)
+        let from = Place(key: "demo-from", name: "Veghel, Bolkenplein", short: "Bolkenplein", ids: ["\(a.latitude),\(a.longitude)"], coordinate: a, spoken: "Bolkenplein")
+        let via = Place(key: "demo-via", name: "Eindhoven Centraal", short: "Eindhoven", ids: ["\(mid.latitude),\(mid.longitude)"], coordinate: mid, spoken: "Eindhoven")
+        let to = Place(key: "demo-to", name: "Breda", short: "Breda", ids: ["\(end.latitude),\(end.longitude)"], coordinate: end, spoken: "Breda")
+        demo = true
+        start(RoutePlan(id: "demo", name: "Demo ride", station: to, custom: [Leg(mode: .bus, from: from, to: via), Leg(mode: .train, from: via, to: to)]),
+              vehicle: Vehicle(tripId: "demo-306", line: "306", isTrain: false), backup: 0, stops: [], how: "demo")
+        location.stopUpdatingLocation()
+        phase = .transfer
+    }
+
+
     /// A pretend bus ride from `c`, two and a half minutes long, to try everything at home: the ring with the bus going round,
     /// the stops, the speed, your song, the alarm at the wake distance and again at the stop, and arriving.
     func startDemo(from c: CLLocationCoordinate2D?, line: String = "300") {
