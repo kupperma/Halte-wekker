@@ -128,11 +128,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if ("stop" !in n) stopPicked = null
         if ("stops" !in n) showNearby = false
     }
-    // (0.20.0) Somewhere else, from the chart's title: back goes back to the chart
+    // (0.19.6) Somewhere else, from the chart's title: back goes back to the chart
     BackHandler(enabled = searching && !inSheet) { searching = false }
     // (0.14.0, iOS 0.47.0, overhaul 3.1) When: now (the ways from here), or By train today or tomorrow (the day's trains,
     // to School or Home: tap one and it's your trip, docked)
-    // (0.20.0, iOS 0.53.0) the results chart: Leave at / Arrive by (null: now), and the later trips loaded as you pan
+    // (0.19.6, iOS 0.53.0) the results chart: Leave at / Arrive by (null: now), and the later trips loaded as you pan
     var whenAt by rememberSaveable { mutableStateOf<Double?>(null) }
     var arriveBy by rememberSaveable { mutableStateOf(false) }
     var more by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
@@ -202,7 +202,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
     }
 
-    // (0.20.0, iOS 0.53.0) later trips for the chart, asked once per last trip loaded
+    // (0.19.6, iOS 0.53.0) later trips for the chart, asked once per last trip loaded
     LaunchedEffect(moreAsked) {
         val u = moreAsked ?: return@LaunchedEffect
         val d = dest ?: return@LaunchedEffect
@@ -214,7 +214,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         more = (more + got).distinctBy { it.id }
         moreLoading = false
     }
-    // (0.20.0, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
+    // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
     // around you and the open dock stay as they were
     val dc = dest
     if (!inSheet && dc != null && !searching && trainDay == null && !(showNearby && canStart) && canStart) {
@@ -461,7 +461,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
 private fun Modifier.rowLabel(label: String): Modifier =
     this.then(Modifier.semantics(mergeDescendants = true) { contentDescription = label })
 
-/** (0.20.0, iOS 0.53.0) The range chip's choices: Leave now, Leave at, Arrive by (a 24-hour clock), By train. */
+/** (0.19.6, iOS 0.53.0) The range chip's choices: Leave now, Leave at, Arrive by (a 24-hour clock), By train. */
 @Composable
 private fun WhenDialog(at: Double?, arriveBy: Boolean, trains: Boolean, onClose: () -> Unit, onPick: (Double?, Boolean, Int?) -> Unit) {
     val context = LocalContext.current

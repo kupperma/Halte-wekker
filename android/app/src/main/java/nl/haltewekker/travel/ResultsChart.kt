@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * (0.20.0, iOS 0.53.0 `ResultsChart`) Plan's trip results as a chart you pan like a camera (concept S3): a two-hour
+ * (0.19.6, iOS 0.53.0 `ResultsChart`) Plan's trip results as a chart you pan like a camera (concept S3): a two-hour
  * window over a time axis, one row per trip, drag left for later. The window and snap math, which trips get a row,
  * whether a trip can still be caught, the best trip (`SafePick` over the ones you can catch) and every word the screen
  * and TalkBack say. Plain values (tested; docs/results-chart-vectors.json, the same vectors iOS checks).
