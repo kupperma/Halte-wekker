@@ -208,6 +208,8 @@ struct NewHome: View {
     @ObservedObject private var tabs = TabStore.shared
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
+    @ObservedObject private var etas = ChipETAs.shared                 // (0.53.0) the ETA on every place chip
+    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var outfit = OutfitStore.shared
     @ObservedObject private var wear = WearStore.shared
     @ObservedObject private var mapStops = MapStopsModel.shared
@@ -305,6 +307,13 @@ struct NewHome: View {
                 PlanTripOverlay(model: plan, pickOnOpen: planFromSearch, close: closePlan)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .transition(.opacity)
+            } else if searchOpen {
+                // (0.53.0) search over this map: the map dimmed, the From/To card, the next trip, your places
+                SearchStartView(model: plan, hits: $searchHits, next: searchNext, nextPlace: live.destination(trip.direction),
+                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() },
+                                close: { searchOpen = false })
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                    .transition(.opacity)
             } else {
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
@@ -363,6 +372,18 @@ struct NewHome: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
+        // (0.53.0) the ETA on every place chip: asked while the home is on screen (the place you're going to has its own)
+        .task(id: visible) {
+            while !Task.isCancelled && visible {
+                let dest: String = live.destination(trip.direction).key
+                let list: [(id: String, place: Place)] = places.chips.map { (id: $0.id, place: places.place($0)) }.filter { $0.place.key != dest }
+                if let mine = places.chips.first(where: { places.place($0).key == dest }), live.nextAsOf == nil {
+                    ChipETAs.shared.note(mine.id, arrival: live.next.first?.end)
+                }
+                await ChipETAs.shared.refresh(list, from: near.position)
+                try? await Task.sleep(nanoseconds: near.position == nil ? 10_000_000_000 : 60_000_000_000)
+            }
+        }
         .onChange(of: focusedCard) { old, new in
             // only a swipe moves the map: not the cards changing under your finger (new answers, the nudge coming)
             let ids = cardIds
@@ -383,7 +404,8 @@ struct NewHome: View {
             fitRoute()
         }
         // (0.40) search over this map: its sheet leaves the map as it is, half of it in view
-        .sheet(isPresented: $searchOpen, onDismiss: searchClosed) {
+        // (0.53.0) the ways there, once a place is picked: the search's From/To card stays above them
+        .sheet(isPresented: searchResults) {
             HomeSearchSheet(model: plan, hits: $searchHits, morePlan: { searchToPlan() }, close: { searchOpen = false })
                 .tripDockInset()
                 .presentationDetents([.fraction(0.5), .large])
@@ -391,6 +413,7 @@ struct NewHome: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(DS.page)
         }
+        .onChange(of: searchOpen) { _, open in if !open { searchClosed() } }
         .onChange(of: goStore.isOpen) { _, open in if open { planOpen = false; dayOpen = false; weekOpen = false } }
         // (0.27) "Take this trip" from a friend: Plan, filled in
         .onChange(of: friends.planRequest) { _, r in
@@ -444,7 +467,13 @@ struct NewHome: View {
             if s != .active { mapStops.pause() } else if let r = region { mapStops.cameraStopped(r, visible: visible) }
             if s == .active { travelLog.refreshSeasonal() }
         }
-        .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
+        .onAppear { travelLog.refreshSeasonal(); TravelNotes.shared.homeFix = near.position; Task { await TravelNotes.shared.tick() } }
+        // (0.53.0) one position for the map, the stops around you and the last way home
+        .onChange(of: near.position) { old, p in
+            TravelNotes.shared.homeFix = p
+            guard let p, let o = old, p.distance(from: o) > 1000 else { return }
+            Task { await TravelNotes.shared.tick() }
+        }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
@@ -628,12 +657,14 @@ struct NewHome: View {
 
     // MARK: top
 
+    /// (0.53.0) The search bar: neutral, never green, the most solid and raised thing at the top (surface2 in the dark,
+    /// white in the light, a hairline and a soft shadow); the accent only as the caret once you type.
     private var searchRow: some View {
         HStack(spacing: 0) {
             Button { openSearch() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    Text("Search anywhere").font(DS.body).foregroundStyle(DS.secondary)
+                    Text("Where to?").font(DS.body).foregroundStyle(DS.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 16)
@@ -641,47 +672,31 @@ struct NewHome: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Search anywhere")
-            .accessibilityHint("Plan a trip")
+            .accessibilityLabel("Where to?")
+            .accessibilityHint("Search a place and plan a trip")
             // (0.46.0) Settings is the You tab: no gear here
         }
         .padding(.trailing, 16)
-        .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
-        .dsFloat()
+        .background(scheme == .dark ? DS.surface2 : DS.surface, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.14), radius: 10, y: 3)
     }
 
+    /// (0.53.0) Your places as chips, in the order you'd want them now (`ChipOrder`): neutral, the ETA on every chip in
+    /// the accent text colour; only the place you picked is filled. The place you're at isn't there.
     private var chipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let ordered: [SavedPlace] = ChipOrder.ordered(places.chips, here: near.position)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 // a place you picked that isn't one of yours (searched in Plan): first, as where you're going
                 if let c = live.custom, !places.chips.contains(where: { isCustom($0) }) { pickedChip(c) }
-                ForEach(places.chips) { p in
-                    let mins = chipMinutes(p)
-                    let lead = mins != nil
-                    Button { openPlan(to: p) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: p.symbol).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(lead ? DS.onAccent : DS.accentText)
-                            Text(PlacesLogic.chipLabel(p.name, minutes: mins)).font(DS.subStrong).monospacedDigit()
-                                .foregroundStyle(lead ? DS.onAccent : DS.text).lineLimit(1)
-                        }
-                        .padding(.horizontal, 14).frame(minHeight: 40)
-                        .background(lead ? DS.accent : DS.surface, in: Capsule())
-                        .dsFloat()
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(DSPressStyle())
-                    .accessibilityLabel(mins.map { "\(p.name), \($0) minutes from here" } ?? p.name)
-                    .accessibilityHint("Plan a trip there")
-                }
+                ForEach(ordered) { p in placeChip(p) }
                 // (0.49.0, overhaul 3.3) every stop you could walk to, with when you'd be there: the open trip on its stops
                 if trip.phase == .idle && !live.onTheMove { stopsChip }
                 Button { sheet = .addPlace } label: {
                     Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(DS.secondary)
                         .frame(width: 44, height: 44)
-                        .background(DS.surface, in: Circle())
-                        .dsFloat()
+                        .background { NeutralChipBack(shape: Circle()) }
                 }
                 .buttonStyle(DSPressStyle())
                 .accessibilityLabel("Add a place")
@@ -694,6 +709,33 @@ struct NewHome: View {
         .padding(.vertical, -6)
     }
 
+    private func placeChip(_ p: SavedPlace) -> some View {
+        let picked: Bool = isCustom(p)
+        let mins: Int? = chipMinutes(p) ?? etas.eta(p.id)
+        let eta: String? = HomeSearchCore.eta(mins)
+        return Button { openPlan(to: p) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: p.symbol).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(picked ? DS.onAccent : DS.accentText)
+                Text(p.name).font(DS.subStrong).foregroundStyle(picked ? DS.onAccent : DS.text).lineLimit(1)
+                if let eta {
+                    Text("· \(eta)").font(DS.subStrong).monospacedDigit().foregroundStyle(picked ? DS.onAccent : DS.accentText).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 40)
+            .background {
+                if picked { Capsule().fill(DS.accent) } else { NeutralChipBack(shape: Capsule()) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HomeSearchCore.chipSpoken(p.name, minutes: mins, selected: picked))
+        .accessibilityHint("Plan a trip there")
+        .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+    }
+
     /// (0.49.0) "Stops around you": the trip to where you're going, open on its stops (the one you have, when there is
     /// one). Only looked at until you take one: swiped down, nothing is left in the dock.
     private var stopsChip: some View {
@@ -703,8 +745,7 @@ struct NewHome: View {
                 Text("Stops around you").font(DS.subStrong).foregroundStyle(DS.text).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(DS.surface, in: Capsule())
-            .dsFloat()
+            .background { NeutralChipBack(shape: Capsule()) }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -744,17 +785,17 @@ struct NewHome: View {
         return Button { openPlan(to: .place(c.place), when: .now) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "mappin").font(.subheadline.weight(.semibold)).foregroundStyle(DS.onAccent)
-                Text(PlacesLogic.chipLabel(c.short, minutes: mins)).font(DS.subStrong).monospacedDigit()
+                Text(HomeSearchCore.chipLabel(c.short, minutes: mins)).font(DS.subStrong).monospacedDigit()
                     .foregroundStyle(DS.onAccent).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
             .background(DS.accent, in: Capsule())
-            .dsFloat()
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
-        .accessibilityLabel(mins.map { "Where you’re going: \(c.short), \($0) minutes from here" } ?? "Where you’re going: \(c.short)")
+        .accessibilityLabel("Where you’re going: " + HomeSearchCore.chipSpoken(c.short, minutes: mins, selected: true))
+        .accessibilityAddTraits(.isSelected)
         .accessibilityHint("Plan a trip there")
     }
 
@@ -1291,7 +1332,31 @@ struct NewHome: View {
         plan.from = .here; plan.to = nil; plan.when = .now; plan.modes = nil; plan.clear()
         searchHits = []
         searchMoved = false
-        searchOpen = true
+        withAnimation(DS.quick) { searchOpen = true }
+    }
+
+    /// (0.53.0) The ways there are up: a place picked in the search. Swiped down, back to the search.
+    private var searchResults: Binding<Bool> {
+        Binding(get: { searchOpen && plan.to != nil }, set: { up in
+            if !up && searchOpen { plan.clear(); plan.to = nil }
+        })
+    }
+
+    /// (0.53.0) The search's predicted next trip: where the home's trips go, while no trip runs.
+    private var searchNext: DoorTrip? {
+        guard trip.phase == .idle, dockSlot == nil, !live.onTheMove, live.nextAsOf == nil else { return nil }
+        return live.next.first { $0.start > Date().addingTimeInterval(-60) }
+    }
+
+    /// Take this trip · wake me: docked, as Take on the home's card.
+    private func searchTake() {
+        guard trip.phase == .idle else { return }
+        let dest: Place = live.destination(trip.direction)
+        let chosen: DoorTrip? = searchNext
+        let from: CLLocation? = near.position
+        let seed: [DoorTrip] = live.next
+        searchOpen = false
+        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: from, seed: seed, chosen: chosen, docked: true) }
     }
 
     /// Whether the search moved the map to show a way (it goes back when the search closes).

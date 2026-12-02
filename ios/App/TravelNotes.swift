@@ -68,10 +68,16 @@ final class TravelNotes: ObservableObject {
 
     // MARK: where you are
 
+    /// (0.53.0) The home's position (`NearMe`, what its map and its stops use), handed over by the home.
+    var homeFix: CLLocation?
+
+    /// (0.53.0) The newest good fix of the home's, the ride's and the phone's: the last way home is asked from where the
+    /// map and the stops around you are, not from an older fix of another source.
     private var here: CLLocation? {
-        if let f = trip?.lastFix, f.horizontalAccuracy >= 0, f.horizontalAccuracy < 500, -f.timestamp.timeIntervalSinceNow < 1800 { return f }
-        if let f = CLLocationManager().location, f.horizontalAccuracy >= 0, f.horizontalAccuracy < 500, -f.timestamp.timeIntervalSinceNow < 1800 { return f }
-        return nil
+        let all: [CLLocation] = [homeFix, trip?.lastFix, CLLocationManager().location].compactMap { $0 }.filter {
+            $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 500 && -$0.timestamp.timeIntervalSinceNow < 1800
+        }
+        return all.max { $0.timestamp < $1.timestamp }
     }
 
     /// The app is awake (in front, a background refresh, a new position): what's due of the works and the last way

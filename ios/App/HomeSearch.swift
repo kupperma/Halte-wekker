@@ -2,9 +2,9 @@ import CoreLocation
 import SwiftUI
 
 /// Search on the home map (0.40). "When you click search it opens a whole new map screen instead of staying on the
-/// normal map." Search is a sheet over the home now: the map stays as it is behind it (the same camera, its stops and
-/// buses), the stops found are drawn on it, and once you pick one the ways there are in the sheet with Go, the route
-/// on the same map. The whole Plan (from elsewhere, another time, trains or buses only, More ways) is one tap away.
+/// normal map." (0.53.0) The search itself is `SearchStartView` over the dimmed map; once you pick a place the ways
+/// there are in this sheet with Go, the route on the same map, the search's From/To card above. The whole Plan (from
+/// elsewhere, another time, trains or buses only, More ways) is one tap away.
 struct HomeSearchSheet: View {
     @ObservedObject var model: PlanTripModel
     /// The stops found, drawn on the home map while you look.
@@ -16,152 +16,24 @@ struct HomeSearchSheet: View {
     @EnvironmentObject var near: NearMe
     @EnvironmentObject var goStore: GoStore
     @EnvironmentObject var live: LiveStore
-    @ObservedObject private var places = PlacesStore.shared
-    @State private var query = ""
-    @State private var searching = false
-    @State private var recents: [Destination] = PlanTripModel.recents()
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.to == nil {
-                searchPart
-            } else {
-                waysPart
-            }
+            if model.to != nil { waysPart }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DS.page.ignoresSafeArea())
-        .task(id: query) { await find() }
         .task(id: runKey) {
             guard model.to != nil else { return }
             await model.run(here: near.position)
         }
         .onChange(of: model.to) { _, e in if let e { makeHome(e) } }
-        .onAppear { if model.to == nil { typing = true } }
+        .onAppear { if let e = model.to { makeHome(e) } }       // (0.53.0) picked before this sheet came up
     }
 
     private var runKey: String {
         guard case .place(let p, _)? = model.to else { return "" }
         return "\(near.position == nil)|\(p.key)|\(p.ids.joined(separator: ","))"
-    }
-
-    // MARK: searching
-
-    private var searchPart: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: DS.s8) {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    TextField("Search a stop, address or place", text: $query)
-                        .font(DS.body).foregroundStyle(DS.text)
-                        .textInputAutocapitalization(.words).autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .focused($typing)
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(DS.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear the search")
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
-                .background(DS.surface, in: Capsule())
-                Button("Cancel") { close() }
-                    .font(DS.bodyStrong).foregroundStyle(DS.accentText)
-                    .frame(minHeight: DS.hit)
-            }
-            .padding(.horizontal, DS.edge).padding(.top, DS.s16).padding(.bottom, DS.s8)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    results
-                }
-                .padding(.horizontal, DS.edge).padding(.bottom, DS.s24)
-            }
-            .scrollDismissesKeyboard(.interactively)
-        }
-    }
-
-    @ViewBuilder private var results: some View {
-        let q: String = query.trimmingCharacters(in: .whitespaces)
-        if q.count < 2 {
-            section("Your places")
-            ForEach(places.list) { p in
-                row(icon: p.symbol, title: p.name, sub: nil) { choose(.place(places.place(p), name: p.name)) }
-            }
-            if !recents.isEmpty {
-                section("Recent")
-                ForEach(recents) { d in
-                    row(icon: "clock.arrow.circlepath", title: d.short, sub: d.name == d.short ? nil : d.name) { choose(.place(d.place)) }
-                }
-            }
-            section("More")
-            row(icon: "slider.horizontal.3", title: "Plan with more options", sub: "From elsewhere, another time, More ways") { morePlan() }
-        } else {
-            if searching && hits.isEmpty {
-                HStack(spacing: DS.s8) { ProgressView(); Text("Searching…").font(DS.sub).foregroundStyle(DS.secondary) }
-                    .frame(minHeight: DS.hit)
-            } else if hits.isEmpty {
-                Text("Nothing found for “\(q)”").font(DS.sub).foregroundStyle(DS.secondary)
-                    .frame(minHeight: DS.hit)
-            }
-            if !hits.isEmpty {
-                Text("Also on the map").font(DS.footnote).foregroundStyle(DS.secondary).padding(.vertical, 4)
-            }
-            ForEach(hits) { h in
-                row(icon: h.icon, title: h.name, sub: h.sub) { pick(h) }
-            }
-        }
-    }
-
-    private func section(_ t: String) -> some View {
-        Text(t).font(DS.footnoteStrong).foregroundStyle(DS.secondary)
-            .padding(.top, DS.s12).padding(.bottom, 2)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private func row(icon: String, title: String, sub: String?, tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(DS.accentText).frame(width: 24)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2)
-                    if let sub { Text(sub).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 48).contentShape(Rectangle())
-            .overlay(alignment: .bottom) { Rectangle().fill(DS.divider).frame(height: 1) }
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// The stops for what's typed (a moment after the typing stops).
-    private func find() async {
-        let q: String = query.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { hits = []; searching = false; return }
-        try? await Task.sleep(nanoseconds: 350_000_000)
-        guard !Task.isCancelled else { return }
-        searching = true
-        let found: [Transit.StopHit] = await Transit.findStopsAndPlaces(q, near: near.position?.coordinate)   // (0.42.19) places too
-        guard !Task.isCancelled else { return }
-        searching = false
-        hits = found
-    }
-
-    private func pick(_ h: Transit.StopHit) {
-        let d = Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon)
-        PlanTripModel.remember(d)
-        choose(.place(d.place))
-    }
-
-    private func choose(_ e: PlanTripModel.End) {
-        typing = false
-        model.from = .here
-        model.when = .now
-        model.to = e
     }
 
     // MARK: the ways there
@@ -173,7 +45,6 @@ struct HomeSearchSheet: View {
             HStack(spacing: DS.s8) {
                 Button {
                     model.clear(); model.to = nil
-                    typing = true
                 } label: {
                     Image(systemName: "chevron.left").font(.body.weight(.bold)).foregroundStyle(DS.text)
                         .frame(width: DS.hit, height: DS.hit)
@@ -183,7 +54,9 @@ struct HomeSearchSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("To \(destLabel)").font(DS.headline).foregroundStyle(DS.text).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    Text("From your location · leave now").font(DS.footnote).foregroundStyle(DS.secondary)
+                    Text(model.options.isEmpty ? "From your location · leave now"
+                         : "\(model.options.count) trip\(model.options.count == 1 ? "" : "s") · from your location · leave now")
+                        .font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
                 }
                 Spacer(minLength: 4)
                 Button("Done") { close() }
