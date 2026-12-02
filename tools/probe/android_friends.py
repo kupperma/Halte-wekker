@@ -4,7 +4,8 @@ OUT = sys.argv[1]; PKG = sys.argv[2]; TAG = sys.argv[3] if len(sys.argv) > 3 els
 os.makedirs(OUT, exist_ok=True)
 def sh(*a): return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
 def nodes():
-    sh("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    sh("shell", "rm", "-f", "/sdcard/ui.xml")
+    print("dump:", sh("shell", "uiautomator", "dump", "/sdcard/ui.xml").strip()[:120], flush=True)
     x = sh("shell", "cat", "/sdcard/ui.xml")
     with open(f"{OUT}/{TAG}-last.xml", "w") as f: f.write(x)
     out = []
@@ -40,7 +41,8 @@ time.sleep(10)
 sh("shell", "am", "force-stop", PKG)
 sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity", "-e", "probeOpen", "friends"); time.sleep(45)
 shot("f0-trips")
-tap(lambda t, d: t == "Friends" or d.startswith("Friends"), "friends tab"); time.sleep(6)
+if not tap(lambda t, d: t == "Friends" or d.startswith("Friends"), "friends tab"): sh("shell", "input", "tap", "540", "2232")
+time.sleep(8)
 shot("f1-friends")
 sh("shell", "input", "swipe", "500", "1700", "500", "900"); time.sleep(2); shot("f1b-friends")
 sh("shell", "input", "swipe", "500", "900", "500", "1700"); time.sleep(1); sh("shell", "input", "swipe", "500", "900", "500", "1700"); time.sleep(1)
@@ -55,4 +57,5 @@ if tap(lambda t, d: t.startswith("Test friend") or d.startswith("Test friend"), 
         tap(lambda t, d: t == "Compare" or d.startswith("Compare"), "compare", swipes=2)
     time.sleep(10); shot("f4-timetable")
     sh("shell", "input", "keyevent", "4"); time.sleep(3); shot("f5-back")
-tap(lambda t, d: t == "Trips" or d == "Trips", "trips tab"); time.sleep(8); shot("f6-trips-faces")
+if not tap(lambda t, d: t == "Trips" or d == "Trips", "trips tab"): sh("shell", "input", "tap", "173", "2232")
+time.sleep(8); shot("f6-trips-faces")
