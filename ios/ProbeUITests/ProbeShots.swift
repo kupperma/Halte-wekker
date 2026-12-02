@@ -76,6 +76,7 @@ final class ProbeShots: XCTestCase {
             if let w = find(a, has("Whole trip"), swipes: 0) { w.tap(); settle(2) }
             shot("n4-whole-\(variant)")
             a.swipeUp(); Thread.sleep(forTimeInterval: 1.5); shot("n4b-whole-\(variant)")
+            a.swipeDown(); Thread.sleep(forTimeInterval: 1.5)
             // back: the stop's ‹ (after), else the stop's own sheet swiped down (before)
             if let b = find(a, lbl("All stops"), swipes: 0) { b.tap() } else {
                 let w = a.windows.firstMatch
