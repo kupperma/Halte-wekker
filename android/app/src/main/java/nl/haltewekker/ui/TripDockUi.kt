@@ -326,8 +326,31 @@ fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: 
                     if (detail.isNotEmpty()) Text(detail, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     Text(wakeText, color = if (r.phase == nl.haltewekker.ride.Phase.AWAKE) DS.t.warning else DS.t.accentText,
                         fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    DockSongLine()
                 }
             }
         },
     )
+}
+
+/**
+ * (0.19.2, iOS 0.52.2 `DockSongLine`) The song playing now in the ride dock (`DockSong.pick`): Listening now's, while it
+ * plays and is fresh; a small cover when there is one, the title and artist on one line. Only read; nothing when
+ * nothing plays or there's no notification access (no song), and the dock's words keep the full width.
+ */
+@Composable
+private fun DockSongLine() {
+    val m by nl.haltewekker.friends.MusicShareStore.current.collectAsState()
+    var now by remember { mutableDoubleStateOf(Iso.now()) }
+    LaunchedEffect(m) { while (true) { now = Iso.now(); delay(30_000) } }
+    val seen = m?.let { nl.haltewekker.core.DockSong.Seen(it.title, it.artist, it.playing, now - it.seen) }
+    val shown = nl.haltewekker.core.DockSong.pick(null, seen) ?: return
+    val art = nl.haltewekker.ui.friends.cover(m?.coverUrl)
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val shape = RoundedCornerShape(5.dp)
+        if (art != null) androidx.compose.foundation.Image(art, null, Modifier.size(24.dp).clip(shape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text("\u266A", color = DS.t.accentText, fontWeight = FontWeight.Bold, modifier = Modifier.size(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(shown.line, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
 }

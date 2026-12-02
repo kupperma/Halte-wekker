@@ -94,9 +94,15 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         boardAt = p; boardTime = now
         val prof = store.profile.value
         val atHome = prof.home?.let { Geo.metres(it.point, p) < 600 } == true && prof.homeStops.isNotEmpty()
-        val stops = if (atHome) prof.homeStops else (Transit.nearStops(p) ?: return).take(3)
+        // (0.19.2, iOS 0.52.2 `NearCardPick`) the six nearest asked, the three nearest with a departure in the next 90
+        // minutes kept first: not the nearest stop whose first bus is tomorrow morning
+        val near = if (atHome) prof.homeStops else (Transit.nearStops(p) ?: return).take(6)
+        val asked = Transit.board(near.map { it.id }, n = 10)
+        val first = asked.filter { !it.cancelled && it.time >= now - 60 }.groupBy { it.stopId }.mapValues { e -> e.value.minOf { it.time } - now }
+        val keep = if (atHome) near.map { it.id } else nl.haltewekker.core.NearCardPick.order(near.map { nl.haltewekker.core.NearCardPick.Stop(it.id, first[it.id]) }, 3)
+        val stops = keep.mapNotNull { id -> near.firstOrNull { it.id == id } }
         _stops.value = stops
-        val list = Transit.board(stops.map { it.id }, n = 10)
+        val list = asked.filter { d -> keep.contains(d.stopId) }
         // (A8, iOS 0.40 `GhostDepartures`) each journey once, no cancelled ones, "may not run" ranked lower, gone ones gone
         list.filter { it.live && !it.cancelled }.forEach { liveToday.add(nl.haltewekker.travel.GhostDepartures.normalized(it.line)) }
         val rows = nl.haltewekker.travel.GhostDepartures.clean(list.map { ghost(it) }, now, liveToday)

@@ -151,7 +151,7 @@ private fun MusicBars(playing: Boolean) {
 
 /** A cover from the hosts the strip takes, loaded with the app's own client (no image library). */
 @Composable
-private fun cover(url: String?): ImageBitmap? {
+internal fun cover(url: String?): ImageBitmap? {
     val ok = MusicShare.cover(url)
     val bmp by produceState<ImageBitmap?>(null, ok) {
         value = if (ok == null) null else withContext(Dispatchers.IO) {
