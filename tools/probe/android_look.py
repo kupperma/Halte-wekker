@@ -4,7 +4,9 @@ OUT = sys.argv[1]; PKG = sys.argv[2]; TAG = sys.argv[3] if len(sys.argv) > 3 els
 SHORT = len(sys.argv) > 4 and sys.argv[4] == "short"
 os.makedirs(OUT, exist_ok=True)
 PERMS = ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS", "ACTIVITY_RECOGNITION", "READ_CALENDAR"]
-def sh(*a): return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
+def sh(*a):
+    try: return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
+    except subprocess.TimeoutExpired: print("PROBE timeout", a[:3], flush=True); return ""
 def nodes(save=None):
     sh("shell", "rm", "-f", "/sdcard/ui.xml")
     sh("shell", "uiautomator", "dump", "/sdcard/ui.xml")
@@ -60,7 +62,7 @@ if not SHORT:
         time.sleep(4); shot(f"setup-{i}")
 open_("home", 30); shot("home")
 up(); shot("home-up")
-if tap(lambda t, d: t.startswith("Where to") or d.startswith("Where to"), "search"): time.sleep(4); shot("search")
+if tap(lambda t, d: t.startswith("Where to") or d.startswith("Where to") or t.startswith("Search anywhere"), "search"): time.sleep(4); shot("search")
 open_("dock", 20); shot("dock")
 if tap(lambda t, d: "Leave" in t or "Leave" in d or "306" in d, "open dock"): time.sleep(5); shot("dock-open"); up(); shot("dock-open-up")
 open_("plan", 18); shot("plan"); up(); shot("plan-up")
