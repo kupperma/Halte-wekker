@@ -85,7 +85,7 @@ fun LiveViewScreen(onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (view.ended) "ENDED" else if (s?.state == "arrived") "ARRIVED" else "LIVE", color = if (view.ended) Color(0xFFA3ABB3) else Color(0xFF3DD598),
                         fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = onClose) { Text("Close", color = Color(0xFFF2F4F5)) }
+                    nl.haltewekker.ui.ds.DSTextButton(onClick = onClose) { Text("Close", color = Color(0xFFF2F4F5)) }
                 }
                 if (s != null) {
                     Text(LiveWords.headline(s), color = Color(0xFFF2F4F5), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -109,9 +109,9 @@ fun LiveViewScreen(onClose: () -> Unit) {
                 if (s?.inbox == true && !view.ended) {
                     Text("Send ${s.name.ifEmpty { "them" }} a message", color = Color(0xFFF2F4F5), fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LiveMessages.chips.forEach { c -> TextButton(onClick = { text = c }) { Text(c, color = Color(0xFFF2F4F5)) } }
+                        LiveMessages.chips.forEach { c -> nl.haltewekker.ui.ds.DSTextButton(onClick = { text = c }) { Text(c, color = Color(0xFFF2F4F5)) } }
                     }
-                    OutlinedTextField(text, { if (it.length <= LiveMessages.MAX_TEXT) text = it }, Modifier.fillMaxWidth(), label = { Text("A message") })
+                    nl.haltewekker.ui.ds.DSTextField(text, { if (it.length <= LiveMessages.MAX_TEXT) text = it }, Modifier.fillMaxWidth(), label = { Text("A message") })
                     QuietButton("Send") { scope.launch { if (LiveView.send(context, text)) text = "" } }
                     view.note?.let { Text(it, color = Color(0xFFFF8A5C), style = MaterialTheme.typography.bodySmall) }
                     view.sent.forEach { m ->
@@ -132,7 +132,7 @@ fun LiveOpenRow() {
     var bad by remember { mutableStateOf(false) }
     Card {
         Header("Follow someone’s live link")
-        OutlinedTextField(link, { link = it; bad = false }, Modifier.fillMaxWidth(), label = { Text("Paste the live link") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(link, { link = it; bad = false }, Modifier.fillMaxWidth(), label = { Text("Paste the live link") }, singleLine = true)
         QuietButton("Open") { val l = LiveView.find(link) ?: link; bad = !LiveView.open(l) }
         if (bad) Note("That isn’t a whole live link. Ask for it again (all of it, with the part after the #).")
     }

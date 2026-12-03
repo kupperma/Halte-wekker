@@ -1,5 +1,8 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.ds.NavPage
+
 import android.Manifest
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,33 +101,18 @@ fun StepRow(title: String, sub: String?, value: Int, range: IntRange, step: Int,
 
 @Composable
 fun SwitchRow(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-            if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.body)
+            if (sub != null) Text(sub, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, null)
     }
 }
 
 @Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
-    }
-}
-
-@Composable
-fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TopBar(title, onBack)
-        content()
-        Spacer(Modifier.height(24.dp))
-    }
-}
+fun SubPage(title: String, onBack: () -> Unit, backTitle: String = "Back", content: @Composable ColumnScope.() -> Unit) =
+    DS.NavPage(title, onBack = onBack, backTitle = backTitle, content = content)
 
 // MARK: the timetable
 
@@ -158,7 +148,7 @@ fun CalendarPicker(picked: Set<Long>, schoolNames: List<String>, onChange: (Set<
             l.forEach { cal ->
                 Row(Modifier.fillMaxWidth().clickable { onChange(if (cal.id in picked) picked - cal.id else picked + cal.id) },
                     verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(cal.id in picked, onCheckedChange = null)
+                    nl.haltewekker.ui.ds.DSCheckbox(cal.id in picked, onCheckedChange = null)
                     Box(Modifier.padding(horizontal = 6.dp).size(12.dp).clip(CircleShape).background(Color(cal.color or 0xFF000000.toInt())))
                     Column(Modifier.weight(1f)) {
                         Text(cal.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
@@ -180,7 +170,7 @@ fun WeekEditor(week: ManualWeek, onChange: (ManualWeek) -> Unit) {
         for (wd in listOf(2, 3, 4, 5, 6, 7, 1)) {
             val start = week.minutes(wd)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Checkbox(start != null, { on -> onChange(week.set(wd, if (on) 8 * 60 + 30 else null)) })
+                nl.haltewekker.ui.ds.DSCheckbox(start != null, { on -> onChange(week.set(wd, if (on) 8 * 60 + 30 else null)) })
                 Text(ManualWeek.dayName(wd), color = DS.t.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp))
                 if (start != null) {
                     QuietButton(ManualWeek.clock(start)) { pick(start) { onChange(week.set(wd, it)) } }
@@ -190,7 +180,7 @@ fun WeekEditor(week: ManualWeek, onChange: (ManualWeek) -> Unit) {
                     if (end != null) Text("×", color = DS.t.secondary, modifier = Modifier.clickable { onChange(week.setEnd(wd, null)) }.padding(6.dp))
                 } else Text("no school", color = DS.t.secondary)
             }
-            if (start != null) OutlinedTextField(week.title(wd) ?: "", { onChange(week.setTitle(wd, it)) }, Modifier.fillMaxWidth().padding(start = 48.dp),
+            if (start != null) nl.haltewekker.ui.ds.DSTextField(week.title(wd) ?: "", { onChange(week.setTitle(wd, it)) }, Modifier.fillMaxWidth().padding(start = 48.dp),
                 placeholder = { Text("What it is (optional)") }, singleLine = true)
         }
     }
@@ -352,7 +342,7 @@ fun DayScreen(onBack: () -> Unit, onSettings: () -> Unit, canStart: Boolean, onS
     LaunchedEffect(Unit) { app.launch { SchoolAlarm.refresh(c) }; while (true) { now = Iso.now(); delay(20_000) } }
     val n = week.filter { it.classStart > now }.minByOrNull { it.classStart }
     val schoolName = app.store.profile.value.school?.name ?: "School"
-    SubPage("Your day", onBack) {
+    SubPage("Your day", onBack, backTitle = "You") {
         if (!cfg.on) {
             Card {
                 Header("Wake me for school")
@@ -423,7 +413,7 @@ private fun WeekRow(p: Planned, off: Boolean, now: Double, set: (Boolean) -> Uni
         }
         Text(when { off -> "off"; rang -> "rang"; else -> p.alarm?.let(Fmt::time) ?: "–" },
             color = when { off -> DS.t.secondary; rang -> DS.t.secondary; p.alarmSet -> DS.t.accentText; else -> DS.t.warning }, fontWeight = FontWeight.SemiBold)
-        if (!rang) Switch(!off, set)
+        if (!rang) nl.haltewekker.ui.ds.DSSwitch(!off, set)
     }
 }
 

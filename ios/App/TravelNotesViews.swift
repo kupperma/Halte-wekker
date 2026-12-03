@@ -53,10 +53,35 @@ struct TravelNotesBanner: View {
                     warn: true) { withAnimation(DS.quick) { notes.dismiss(i) } }
             }
             if let o = way {
-                row(icon: "moon.stars", title: LastTrip.cardText(o, hhmm: Fmt.hhmm),
-                    sub: "Home \(Fmt.hhmm(o.arrive)) · first ride \(Fmt.hhmm(o.firstDeparture))", warn: false, close: nil)
+                // (0.53.0) hidden until 2 h before it leaves; quiet until 30 min, then urgent (`HomeSearchCore.lastHome`)
+                TimelineView(.periodic(from: .now, by: 30)) { tl in
+                    let state = HomeSearchCore.lastHome(now: tl.date.timeIntervalSince1970, leave: o.leave.timeIntervalSince1970)
+                    if state != .hidden { lastWayRow(o, urgent: state == .urgent) }
+                }
             }
         }
+    }
+
+    /// The last way home: solid and quiet (the time in the text colour), or urgent in the warning colour.
+    private func lastWayRow(_ o: LastTrip.Option, urgent: Bool) -> some View {
+        HStack(spacing: DS.s12) {
+            Image(systemName: urgent ? "exclamationmark.triangle.fill" : "moon.stars").font(.body.weight(.semibold))
+                .foregroundStyle(urgent ? DS.warning : DS.secondary)
+                .frame(width: 32, height: 32).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(LastTrip.cardText(o, hhmm: Fmt.hhmm)).font(DS.subStrong).monospacedDigit()
+                    .foregroundStyle(urgent ? DS.warning : DS.text).fixedSize(horizontal: false, vertical: true)
+                Text("Home \(Fmt.hhmm(o.arrive)) · first ride \(Fmt.hhmm(o.firstDeparture))").font(DS.footnote).monospacedDigit()
+                    .foregroundStyle(DS.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DS.s12).padding(.vertical, 8)
+        .background(urgent ? DS.warningSoft : DS.surface, in: RoundedRectangle(cornerRadius: DS.chipRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.chipRadius, style: .continuous).stroke(urgent ? DS.warning : DS.divider, lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel((urgent ? "Soon: " : "") + LastTrip.cardText(o, hhmm: Fmt.hhmm))
     }
 
     private func row(icon: String, title: String, sub: String?, warn: Bool, close: (() -> Void)?) -> some View {

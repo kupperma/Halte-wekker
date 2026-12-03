@@ -73,6 +73,10 @@ struct DepartureCardsView: View {
     var grabEnd: (CGFloat, CGFloat) -> Void = { _, _ in }
     /// A card's stop header tapped: that stop's departures.
     var openStop: (DepartureGroups.Stop) -> Void = { _ in }
+    /// (0.53.0) Collapsed (the map panned): the nearest stop's next departure in one line, "Taalstraat · 8 Den Bosch ·
+    /// 3 min"; `pillLive`: it leaves within 10 minutes (its time in the accent text colour).
+    var pill: (stop: String, ride: String, when: String)? = nil
+    var pillLive = false
     @EnvironmentObject var lines: LineWatchStore
 
     /// (0.52.3) Each card as wide as the screen less the same edge on both sides (it was 60 less: 16 left, 44 right).
@@ -81,6 +85,7 @@ struct DepartureCardsView: View {
     var body: some View {
         VStack(spacing: 0) {
             grabber
+            if detent == .collapsed, let pill { pillRow(pill).transition(.opacity) }
             if detent != .collapsed {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .bottom, spacing: 12) {
@@ -112,12 +117,33 @@ struct DepartureCardsView: View {
         }
     }
 
+    /// (0.53.0) The one-line pill while the map is panned: tap it (or the grabber) for the stop's card again.
+    private func pillRow(_ p: (stop: String, ride: String, when: String)) -> some View {
+        Button(action: grabTap) {
+            HStack(spacing: 6) {
+                Text(p.stop).font(DS.subStrong).foregroundStyle(DS.text).lineLimit(1)
+                Text("· \(p.ride) ·").font(DS.sub).foregroundStyle(DS.secondary).lineLimit(1)
+                Text(p.when).font(DS.subStrong).monospacedDigit().foregroundStyle(pillLive ? DS.accentText : DS.text).lineLimit(1)
+            }
+            .padding(.horizontal, 16).frame(minHeight: DS.hit)
+            .background(DS.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(DS.divider, lineWidth: 1))
+            .dsFloat()
+            .contentShape(Capsule())
+        }
+        .buttonStyle(DSPressStyle())
+        .padding(.horizontal, DS.edge)
+        .accessibilityLabel("\(p.stop), \(p.ride), \(p.when)")
+        .accessibilityHint("Shows the departures around you")
+    }
+
     /// (0.52.3) The grabber: its own 44 pt target (not the card's). Tap: the card out of the way, or back; drag: its
     /// height. It no longer opens Your day (that's the large card's button, and the You tab).
     private var grabber: some View {
         Capsule().fill(DS.secondary.opacity(0.6)).frame(width: 36, height: 5)
             .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(DS.surface.opacity(detent == .collapsed ? 0.96 : 0.7), in: Capsule())
+            .background(DS.surface, in: Capsule())          // (0.53.0) solid, never see-through
+            .overlay(Capsule().strokeBorder(DS.divider, lineWidth: 1).padding(.vertical, 0))
             .frame(width: 120, height: DS.hit)
             .contentShape(Rectangle())
             .onTapGesture { grabTap() }
@@ -276,7 +302,8 @@ struct DepartureRow: View {
                     } else {
                         HStack(spacing: 3) {
                             Text(DepartureGroups.countdown(d, now: tl.date, clock: Fmt.hhmm)).font(DS.calloutStrong).monospacedDigit()
-                                .foregroundStyle(d.live && DepartureGroups.lateText(d) == nil ? DS.accentText : DS.text)
+                                // (0.53.0) green only for what leaves within 10 minutes (`HomeSearchCore.minutesTone`)
+                                .foregroundStyle(Self.tone(d, now: tl.date) == .live && DepartureGroups.lateText(d) == nil ? DS.accentText : DS.text)
                             if let late = DepartureGroups.lateText(d) {
                                 Text(late).font(DS.footnoteStrong).monospacedDigit().foregroundStyle(DS.warning)
                             }
@@ -299,6 +326,10 @@ struct DepartureRow: View {
                 } label: { Label(on ? "Stop watching this line" : "Watch this line", systemImage: on ? "bell.slash" : "bell") }
             }
         }
+    }
+
+    static func tone(_ d: DepartureGroups.Departure, now: Date) -> HomeSearchCore.Tone {
+        HomeSearchCore.minutesTone(Int(d.leaves.timeIntervalSince(now) / 60))
     }
 
     private func spoken(_ d: DepartureGroups.Departure, now: Date) -> String {

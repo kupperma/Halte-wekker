@@ -17,6 +17,7 @@ struct RideViewNew: View {
     @State private var earlier = false
     @State private var walkTo: WalkTarget?
     @State private var picking = false                  // the "I'm actually on…" sheet (0.20.5)
+    @State private var stopsOpen = false                // (0.52.5) "N more stops ›" opened
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 96
     /// Make the ride smaller (0.26.1): to the home, the trip running on, with the ride bar to come back.
     var minimise: (() -> Void)? = nil
@@ -327,8 +328,9 @@ struct RideViewNew: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(DS.surface3).frame(height: 10)
                     Capsule().fill(DS.mode(train: train)).frame(width: max(10, w * p), height: 10)
-                    ForEach(Array(trip.stopMarks.enumerated()), id: \.offset) { _, m in
-                        Circle().fill(DS.surface).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, w * m.fraction - 3)))
+                    // (0.52.5) every stop still to come, by its time (it was the bigger ones only: a long empty bar)
+                    ForEach(Array(barOf(now: now).dots.enumerated()), id: \.offset) { _, f in
+                        Circle().fill(DS.surface).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, w * f - 3)))
                     }
                     Image(systemName: train ? "tram.fill" : "bus.fill").font(.caption.weight(.bold)).foregroundStyle(DS.onAccent)
                         .frame(width: 28, height: 28).background(DS.mode(train: train), in: Circle())
@@ -341,8 +343,19 @@ struct RideViewNew: View {
             .frame(height: 28)
             .accessibilityElement()
             .accessibilityLabel("Trip \(Int(p * 100)) percent done")
+            // (0.52.5) a long run with no stop at all (an express stretch): said, not left blank
+            if let g = barOf(now: now).gaps.last(where: { $0.to > p }) {
+                Text(RideStops.gapWords(g.minutes)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+            }
         }
         .dsPanel(padding: DS.s20)
+    }
+
+    /// (0.52.5) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
+    private func barOf(now: Date) -> RideStops.Bar {
+        guard let a = trip.legFrom, let b = trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }
+        let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
+        return RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
     }
 
     /// Small, under it: how far, how fast, the next stop.
@@ -362,25 +375,39 @@ struct RideViewNew: View {
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
     }
 
-    /// The next stop and the ones after it, then yours.
+    /// The stops still to come, then yours. (0.52.5) Every one of them: the next 3, "N more stops ›" (opens the rest),
+    /// then yours; a tap on one makes it your stop (on the last leg), with Undo. When your own home stop isn't one of
+    /// its stops, it says so.
     @ViewBuilder private var stopsAhead: some View {
-        let marks = trip.stopMarks
-        let next = trip.nextStop
-        // the next stop, then the bigger stops after it (on a bus: the towns and stations)
-        let ahead = RideAhead.ahead(times: marks.map(\.time), fractions: marks.map(\.fraction), now: next?.arrival ?? Date(),
-                                    progress: trip.progress(at: Date()), limit: next == nil ? 3 : 2)
-        // (the next stop is your stop: only the row for yours)
-        let nextIsYours = next.map(isYourStop) ?? false
-        if !ahead.isEmpty || next != nil || trip.legTo != nil {
+        let now = Date()
+        let all: [TripStop] = Array(trip.vehicleStops.dropFirst())
+        let ahead: [TripStop] = all.dropLast().filter { ($0.arrival ?? .distantPast) > now && !isYourStop($0) }
+        let l = RideStops.list(count: ahead.count, open: stopsOpen)
+        if !ahead.isEmpty || trip.legTo != nil {
             VStack(alignment: .leading, spacing: 0) {
                 DSHeader(title: "Stops ahead").padding(.bottom, 6)
-                if let n = next, let t = n.arrival, !nextIsYours, Fmt.place(n.name) != Fmt.place(trip.leg?.to.name ?? "") {
-                    stopRow(Fmt.stop(n.name), t, next: true, yours: false)
+                if let n = trip.exitNote {
+                    DSNote(icon: "mappin.slash", tint: DS.secondary, text: n).padding(.bottom, 6)
                 }
-                ForEach(Array(ahead.enumerated()), id: \.offset) { k, i in
-                    stopRow(marks[i].name, marks[i].time, next: k == 0 && next == nil, yours: false)
+                if let u = trip.yourStopUndo {
+                    DS.Toast(text: RideStops.setWords(Fmt.stop(u.name)), undo: { trip.undoYourStop() }, seconds: 8, done: { trip.dropYourStopUndo() })
+                        .id(u.name)
+                        .padding(.bottom, 6)
                 }
-                stopRow(trip.leg?.to.short ?? "Your stop", trip.legTo, next: false, yours: true)
+                ForEach(Array(ahead.prefix(l.rows).enumerated()), id: \.offset) { k, st in
+                    stopRow(Fmt.stop(st.name), st.arrival, next: k == 0, yours: false, stop: trip.canSetYourStop ? st : nil)
+                }
+                if l.more > 0 {
+                    Button { withAnimation(DS.quick) { stopsOpen = true } } label: {
+                        Text(RideStops.moreWords(l.more)).font(DS.subStrong).foregroundStyle(DS.accentText)
+                            .padding(.leading, 22)
+                            .frame(maxWidth: .infinity, minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(l.more) more stops")
+                    .accessibilityHint("Shows every stop before yours")
+                }
+                stopRow(trip.leg?.to.short ?? "Your stop", trip.legTo, next: false, yours: true, stop: nil)
                 // (0.42.11) "Exit on the left · platform 4"
                 if let d = door.line(for: trip.leg?.to.name) {
                     Label(d, systemImage: "door.left.hand.open").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
@@ -388,6 +415,7 @@ struct RideViewNew: View {
                 }
             }
             .dsPanel()
+            .onChange(of: trip.index) { _, _ in stopsOpen = false }
         }
     }
 
@@ -399,7 +427,18 @@ struct RideViewNew: View {
         return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
     }
 
-    private func stopRow(_ name: String, _ time: Date?, next: Bool, yours: Bool) -> some View {
+    /// One stop; `stop`: a tap makes it your stop.
+    @ViewBuilder private func stopRow(_ name: String, _ time: Date?, next: Bool, yours: Bool, stop: TripStop?) -> some View {
+        if let stop {
+            Button { withAnimation(DS.quick) { trip.setYourStop(stop) } } label: { stopLine(name, time, next: next, yours: yours).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Makes it your stop")
+        } else {
+            stopLine(name, time, next: next, yours: yours)
+        }
+    }
+
+    private func stopLine(_ name: String, _ time: Date?, next: Bool, yours: Bool) -> some View {
         HStack(spacing: DS.s12) {
             Circle().fill(yours ? DS.accent : next ? DS.text : DS.surface3).frame(width: 10, height: 10)
                 .overlay(Circle().stroke(yours || next ? .clear : DS.legQuiet, lineWidth: 1.5))
@@ -409,7 +448,7 @@ struct RideViewNew: View {
             Spacer(minLength: 4)
             if let time { Text(Fmt.hhmm(time)).font(DS.calloutStrong).monospacedDigit().foregroundStyle(DS.text) }
         }
-        .frame(minHeight: 40)
+        .frame(minHeight: DS.hit)
         .accessibilityElement(children: .combine)
     }
 

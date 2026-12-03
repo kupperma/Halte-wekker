@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -182,11 +184,11 @@ fun FriendsListHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolea
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // (0.13.0) the Friends tab's top: no back arrow (system back goes to Trips)
             if (!full) androidx.compose.material3.IconButton(onClick = back) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text)
+                DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.text, label = "Back")
             }
             Box(Modifier.weight(1f)) {}
             Box {
-                androidx.compose.material3.IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Your friends account", tint = DS.t.text) }
+                androidx.compose.material3.IconButton(onClick = { menu = true }) { DS.Symbol("ellipsis.circle", size = 22.dp, tint = DS.t.text, label = "Your friends account") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Name and picture") }, { menu = false; push(FriendsRoute.Account) })
                     DropdownMenuItem({ Text("Backup code") }, { menu = false; push(FriendsRoute.Account) })
@@ -196,10 +198,10 @@ fun FriendsListHome(push: (FriendsRoute) -> Unit, back: () -> Unit, full: Boolea
         }
         HubSheet(book, now, push)
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
+    if (confirmDelete) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
         text = { Text("Your friends are told, the relay forgets your account, and your backup code stops working.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() } }) { Text("Delete my friends account") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() } }) { Text("Delete my friends account") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -218,10 +220,10 @@ private fun HubSheet(b: FriendBook?, now: Double, push: (FriendsRoute) -> Unit) 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Friends", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.text,
             modifier = Modifier.weight(1f).semantics { heading() })
-        if (syncing) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+        if (syncing) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
         Row(Modifier.heightIn(min = DS.hit).clip(CircleShape).clickable { push(FriendsRoute.Page("add")) }.padding(horizontal = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Add a friend" }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Add, null, tint = DS.t.accentText, modifier = Modifier.size(20.dp))
+            DS.Symbol("plus", size = 20.dp, tint = DS.t.accentText)
             Text("Add", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -333,7 +335,7 @@ private fun FriendsOneList(friends: List<Friend>, now: Double, push: (FriendsRou
         Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable { push(FriendsRoute.NewGroup) }.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(DS.t.surface3), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Face, null, tint = DS.t.accentText, modifier = Modifier.size(20.dp))
+                DS.Symbol("person.crop.circle", size = 20.dp, tint = DS.t.accentText)
             }
             Text("New group", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
@@ -387,7 +389,7 @@ private fun MoreCard(b: FriendBook, friends: List<Friend>, push: (FriendsRoute) 
 @Composable
 private fun Chevron() {
     @Suppress("DEPRECATION")
-    Icon(Icons.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+    DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
 }
 
 @Composable
@@ -427,7 +429,7 @@ fun MorePage(kind: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
                     QuietButton("Show my code", Modifier.fillMaxWidth()) { push(FriendsRoute.Code) }
                     QuietButton("Scan a code", Modifier.fillMaxWidth()) { push(FriendsRoute.Scan) }
                     QuietButton("Send my link", Modifier.fillMaxWidth()) { shareLink(context) }
-                    OutlinedTextField(paste, { paste = it; wrongLink = false }, Modifier.fillMaxWidth(), label = { Text("Or paste a friend’s link") }, singleLine = true)
+                    nl.haltewekker.ui.ds.DSTextField(paste, { paste = it; wrongLink = false }, Modifier.fillMaxWidth(), label = { Text("Or paste a friend’s link") }, singleLine = true)
                     if (paste.isNotBlank()) QuietButton("Open the link") {
                         val c = FriendLink.parse(paste)
                         if (c == null) wrongLink = true else { FriendStore.opened.value = OpenedCode(c.first, c.second); paste = "" }
@@ -466,7 +468,7 @@ fun MorePage(kind: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
                     if (out.isEmpty()) Text("Nothing waiting.", color = DS.t.secondary)
                     out.forEach { r ->
                         PersonRow(r.name, pictures[r.id], "Asked ${TimetableDays.short(TimetableDays.key(r.at))} · arrives when ${r.name} opens Haltewekker") {
-                            TextButton(onClick = { FriendStore.launch { FriendStore.cancel(r.id) } }) { Text("Cancel") }
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.cancel(r.id) } }) { Text("Cancel") }
                         }
                     }
                 }
@@ -495,7 +497,7 @@ fun PersonPage(key: String, part: String, onPart: (String) -> Unit, push: (Frien
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
         Box(Modifier.padding(horizontal = 4.dp)) {
             FriendsTop(title, back) {
-                if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
+                if (gid != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
             }
         }
         DS.Segmented(words, parts.indexOf(part).coerceAtLeast(0), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { onPart(parts[it]) }
@@ -580,7 +582,7 @@ private fun FriendHeader(f: Friend, s: TravelState?, isBot: Boolean, push: (Frie
         Box {
             Box(Modifier.size(52.dp, DS.hit).clip(RoundedCornerShape(14.dp)).background(DS.t.accent).clickable { push(FriendsRoute.Chat(f.id)) }
                 .semantics { contentDescription = if (unread > 0) "Message ${f.name}, $unread new" else "Message ${f.name}" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Email, null, tint = androidx.compose.ui.graphics.Color.White)
+                DS.Symbol("bubble.left.fill", size = 22.dp, tint = androidx.compose.ui.graphics.Color.White)
             }
             if (unread > 0) Text("$unread", Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).clip(CircleShape).background(DS.t.warning)
                 .padding(horizontal = 6.dp), color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -659,10 +661,10 @@ private fun FriendSeesCard(f: Friend) {
 private fun RemoveFriendButton(f: Friend, back: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     QuietButton("Remove ${f.name}", Modifier.fillMaxWidth()) { confirm = true }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${f.name}?") },
+    if (confirm) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirm = false }, title = { Text("Remove ${f.name}?") },
         text = { Text("Their keys go from this phone and the boxes between you from the relay. ${f.name}’s app forgets you too.") },
-        confirmButton = { TextButton(onClick = { confirm = false; FriendStore.launch { FriendStore.remove(f.id) }; back() }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false; FriendStore.launch { FriendStore.remove(f.id) }; back() }) { Text("Remove") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
 

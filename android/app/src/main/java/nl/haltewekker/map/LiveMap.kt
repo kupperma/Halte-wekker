@@ -116,7 +116,7 @@ fun LiveMap(
                 m.uiSettings.isLogoEnabled = false
                 m.uiSettings.isCompassEnabled = false
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(52.09, 5.12)).zoom(12.0).build()
-                m.setStyle(Style.Builder().fromUri(MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(MapLook.url(dark))) { s ->
                     for (id in listOf("lines", "fstops", "dots", "focus", "pins", "faces")) s.addSource(GeoJsonSource(id))
                     s.addLayer(LineLayer("route-rides", "lines").withFilter(Expression.eq(Expression.get("walk"), false)).withProperties(
                         PropertyFactory.lineColor(Expression.get("color")), PropertyFactory.lineOpacity(Expression.get("opacity")),
@@ -179,7 +179,15 @@ fun LiveMap(
                 }
                 m.addOnMapClickListener { ll ->
                     val f = tap ?: return@addOnMapClickListener false
-                    val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(ll), "faces-icons", "pins-icons", "focus-circles", "dots-circles").firstOrNull()
+                    // (0.19.9) a 44 dp square round the finger, not its single point: the dots are small (Fitts's law)
+                    val pt = m.projection.toScreenLocation(ll)
+                    val r = 22f * density
+                    val hit = m.queryRenderedFeatures(pt, "faces-icons", "pins-icons", "focus-circles").firstOrNull()
+                        ?: m.queryRenderedFeatures(RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r), "focus-circles", "dots-circles")
+                            .filter { it.getStringProperty("id")?.startsWith("stop:") != true }
+                            .minByOrNull { f -> (f.geometry() as? Point)?.let { g ->
+                                val q = m.projection.toScreenLocation(LatLng(g.latitude(), g.longitude())); (q.x - pt.x) * (q.x - pt.x) + (q.y - pt.y) * (q.y - pt.y) } ?: Float.MAX_VALUE }
+                        ?: m.queryRenderedFeatures(pt, "dots-circles").firstOrNull()
                     val id = hit?.getStringProperty("id") ?: return@addOnMapClickListener false
                     f(id)
                     true

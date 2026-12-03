@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -265,7 +267,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
                     }
                     val others = ChipOrder.ordered(profile.home, profile.school, here).filter { next == null || it.second != nextPlace }
                     if (others.isNotEmpty()) {
-                        Text("OTHER PLACES", style = DSType.footnoteStrong, color = DS.t.secondary,
+                        Text("OTHER PLACES", style = DSType.footnoteStrong, color = Color(0xE6ECEEF0),
                             modifier = Modifier.leaving(out, 1, reduce).semantics { heading() })
                         val big = LocalDensity.current.fontScale >= 1.5f
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(DS.s8), verticalArrangement = Arrangement.spacedBy(DS.s8)) {
@@ -450,7 +452,7 @@ fun HomeTop(modifier: Modifier, here: GeoPoint?, onSearch: () -> Unit, onPlace: 
             .border(1.dp, DS.t.divider, shape).clickable(role = Role.Button, onClickLabel = "Search a place and plan a trip", onClick = onSearch)
             .semantics(mergeDescendants = true) { contentDescription = "Where to?" }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = DS.t.secondary, modifier = Modifier.size(22.dp))
+            DS.Symbol("magnifyingglass", size = 22.dp, tint = DS.t.secondary)
             Spacer(Modifier.size(10.dp))
             Text("Where to?", style = DSType.body, color = DS.t.secondary)
         }

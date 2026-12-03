@@ -1,5 +1,8 @@
 package nl.haltewekker.ui.screens
 
+import androidx.compose.ui.draw.clip
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -365,16 +368,22 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
         // (0.16.0, iOS 0.49.0) ‹ All stops: back to the list (Android back too)
         Row(Modifier.heightIn(min = 44.dp).clickable(onClickLabel = "Back to every stop around you", onClick = onClose),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = DS.t.accentText)
+            DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText)
             Text("All stops", color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        // (0.20.0, iOS's stop sheet) the stop's tile in its mode's colour, its name (title), "Bus stop" or "Station" and the walk
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (s.group.rail) nl.haltewekker.ui.theme.Tokens.intercity else nl.haltewekker.ui.theme.Tokens.bus),
+                contentAlignment = Alignment.Center) {
+                DS.Symbol(if (s.group.rail) "tram.fill" else "bus.fill", size = 24.dp, tint = androidx.compose.ui.graphics.Color.White)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.group.name, fontWeight = FontWeight.Bold, color = DS.t.text, style = MaterialTheme.typography.titleMedium)
+                    Text(s.group.name, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.title, modifier = Modifier.weight(1f, fill = false))
                     tags.forEach { TagChip(it) }
                 }
-                Text(NearbyCards.walkWords(walk), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                Text((if (s.group.rail) "Station" else "Bus stop") + " · " + NearbyCards.walkWords(walk), color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.sub)
             }
         }
         s.best?.let { b -> trips.getOrNull(b.index) }?.let { t ->
@@ -385,7 +394,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Arrive ${Fmt.time(t.end)}: " + Nearby.sureWords(sure), color = DS.t.text,
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.Info, contentDescription = if (why) "Hide where this comes from" else "Where this comes from", tint = DS.t.accent)
+                DS.Symbol("info.circle", size = 22.dp, tint = DS.t.accent, label = if (why) "Hide where this comes from" else "Where this comes from")
             }
             if (why) Text(listOfNotNull(whyFastest, NearbyStore.explain(t, sure)).joinToString("\n\n"), color = DS.t.text, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth().background(DS.t.secondary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(12.dp))
@@ -566,6 +575,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
     var heals by remember { mutableIntStateOf(0) }
     var idle by remember { mutableIntStateOf(0) }
     val density = context.resources.displayMetrics.density
+    val darkMap = nl.haltewekker.ui.theme.DS.t.isDark
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
@@ -580,7 +590,7 @@ private fun NearbyMap(modifier: Modifier, me: GeoPoint?, cards: List<MiniCard>, 
                 m.uiSettings.attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
                 m.uiSettings.setAttributionMargins(0, 0, (ATTRIBUTION_MARGIN * density).toInt(), (ATTRIBUTION_MARGIN * density).toInt())
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(me?.lat ?: 52.09, me?.lon ?: 5.12)).zoom(14.0).build()
-                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapLook.url(darkMap))) { s ->
                     for (id in listOf("greys", "dots", "me", "vehicles")) s.addSource(GeoJsonSource(id))
                     s.addLayer(CircleLayer("greys-dots", "greys").withProperties(PropertyFactory.circleColor("#9AA1A8"), PropertyFactory.circleRadius(5f),
                         PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(1.5f)))

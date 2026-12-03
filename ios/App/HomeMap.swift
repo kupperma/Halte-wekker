@@ -252,6 +252,8 @@ struct NewHome: View {
     @ObservedObject private var tabs = TabStore.shared
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var places = PlacesStore.shared
+    @ObservedObject private var etas = ChipETAs.shared                 // (0.53.0) the ETA on every place chip
+    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var outfit = OutfitStore.shared
     @ObservedObject private var wear = WearStore.shared
     @ObservedObject private var mapStops = MapStopsModel.shared
@@ -306,6 +308,8 @@ struct NewHome: View {
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
+    /// (0.52.5) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
+    @State private var vehicleCard: CardTap?
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
     @MainActor private static var keptCamera: MapCamera?
@@ -359,6 +363,13 @@ struct NewHome: View {
                 PlanTripOverlay(model: plan, pickOnOpen: planFromSearch, close: closePlan)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .transition(.opacity)
+            } else if searchOpen {
+                // (0.53.0) search over this map: the map dimmed, the From/To card, the next trip, your places
+                SearchStartView(model: plan, hits: $searchHits, next: searchNext, nextPlace: live.destination(trip.direction),
+                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() }, openResults: { searchToResults() },
+                                close: { searchOpen = false })
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                    .transition(.opacity)
             } else {
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
@@ -377,11 +388,16 @@ struct NewHome: View {
                             .opacity(controls ? 1 : 0)
                             .allowsHitTesting(controls)
                             .accessibilityHidden(!controls)
-                        if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        // (0.52.5) a tapped bus or train: its small card in the bottom cards' place (never over them)
+                        if let c = vehicleCard {
+                            vehicleCardView(c).padding(.bottom, DS.s8)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
                     }
                     .offset(y: dockSlot == nil ? AroundSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
                 }
                 .animation(DS.move, value: dockSlot == nil)
+                .animation(DS.move, value: vehicleCard?.id)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .transition(.opacity)
             }
@@ -426,6 +442,18 @@ struct NewHome: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
+        // (0.53.0) the ETA on every place chip: asked while the home is on screen (the place you're going to has its own)
+        .task(id: visible) {
+            while !Task.isCancelled && visible {
+                let dest: String = live.destination(trip.direction).key
+                let list: [(id: String, place: Place)] = places.chips.map { (id: $0.id, place: places.place($0)) }.filter { $0.place.key != dest }
+                if let mine = places.chips.first(where: { places.place($0).key == dest }), live.nextAsOf == nil {
+                    ChipETAs.shared.note(mine.id, arrival: live.next.first?.end)
+                }
+                await ChipETAs.shared.refresh(list, from: near.position)
+                try? await Task.sleep(nanoseconds: near.position == nil ? 10_000_000_000 : 60_000_000_000)
+            }
+        }
         .onChange(of: focusedCard) { old, new in
             // only a swipe moves the map: not the cards changing under your finger (new answers, the nudge coming)
             let ids = cardIds
@@ -445,15 +473,7 @@ struct NewHome: View {
             guard !Task.isCancelled else { return }
             fitRoute()
         }
-        // (0.40) search over this map: its sheet leaves the map as it is, half of it in view
-        .sheet(isPresented: $searchOpen, onDismiss: searchClosed) {
-            HomeSearchSheet(model: plan, hits: $searchHits, morePlan: { searchToPlan() }, close: { searchOpen = false })
-                .tripDockInset()
-                .presentationDetents([.fraction(0.5), .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
-                .presentationDragIndicator(.visible)
-                .presentationBackground(DS.page)
-        }
+        .onChange(of: searchOpen) { _, open in if !open { searchClosed() } }
         .onChange(of: goStore.isOpen) { _, open in if open { planOpen = false; dayOpen = false; weekOpen = false } }
         // (0.27) "Take this trip" from a friend: Plan, filled in
         .onChange(of: friends.planRequest) { _, r in
@@ -484,8 +504,19 @@ struct NewHome: View {
         .onChange(of: camera) { _, c in
             // MapKit says a hand moved it
             if following && c.positionedByUser { setFollowing(false) }
+            // (0.53.0) panning the map: the card steps down to its one-line pill, for more map (solid, never see-through)
+            if c.positionedByUser && dockSlot == nil && sheetState.detent != .collapsed {
+                withAnimation(DS.move) { sheetState = AroundSheet.State(detent: .collapsed, restore: sheetState.detent) }
+            }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
+        // (0.52.5) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
+        .task(id: showVehicles && visible && warmedUp) {
+            while !Task.isCancelled && showVehicles && visible && warmedUp {
+                publishNearby()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
         .task(id: showVehicles && visible && warmedUp) {
             guard showVehicles else { vehicles.clear(); return }
             while !Task.isCancelled && visible && warmedUp {
@@ -518,7 +549,13 @@ struct NewHome: View {
         }
         // (0.52.3) a ride or a docked trip: the map follows you
         .onChange(of: ridingNow) { _, _ in followIfRiding() }
-        .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
+        .onAppear { travelLog.refreshSeasonal(); TravelNotes.shared.homeFix = near.position; Task { await TravelNotes.shared.tick() } }
+        // (0.53.0) one position for the map, the stops around you and the last way home
+        .onChange(of: near.position) { old, p in
+            TravelNotes.shared.homeFix = p
+            guard let p, let o = old, p.distance(from: o) > 1000 else { return }
+            Task { await TravelNotes.shared.tick() }
+        }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
@@ -564,7 +601,7 @@ struct NewHome: View {
         actions.done()
         if wake && trip.phase != .idle { return }
         let busy = sheet != nil || tapped != nil || stopTap != nil || vehicleTap != nil || wakeAt != nil || dayOpen
-        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; wakeAt = nil; dayOpen = false
+        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; vehicleCard = nil; wakeAt = nil; dayOpen = false
         let tappedStop = Transit.NearStop(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon, rail: stop.rail, meters: 0)
         Task { @MainActor in
             if busy { try? await Task.sleep(nanoseconds: 600_000_000) }
@@ -582,7 +619,7 @@ struct NewHome: View {
 
     /// (0.46.0) Trips tapped while it's in front: the map with nothing over it.
     private func toTop() {
-        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; wakeAt = nil; dayOpen = false; weekOpen = false
+        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; vehicleCard = nil; wakeAt = nil; dayOpen = false; weekOpen = false
         searchOpen = false
         if planOpen { closePlan() }
     }
@@ -779,12 +816,14 @@ struct NewHome: View {
 
     // MARK: top
 
+    /// (0.53.0) The search bar: neutral, never green, the most solid and raised thing at the top (surface2 in the dark,
+    /// white in the light, a hairline and a soft shadow); the accent only as the caret once you type.
     private var searchRow: some View {
         HStack(spacing: 0) {
             Button { openSearch() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(DS.secondary)
-                    Text("Search anywhere").font(DS.body).foregroundStyle(DS.secondary)
+                    Text("Where to?").font(DS.body).foregroundStyle(DS.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 16)
@@ -792,47 +831,31 @@ struct NewHome: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Search anywhere")
-            .accessibilityHint("Plan a trip")
+            .accessibilityLabel("Where to?")
+            .accessibilityHint("Search a place and plan a trip")
             // (0.46.0) Settings is the You tab: no gear here
         }
         .padding(.trailing, 16)
-        .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
-        .dsFloat()
+        .background(scheme == .dark ? DS.surface2 : DS.surface, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.14), radius: 10, y: 3)
     }
 
+    /// (0.53.0) Your places as chips, in the order you'd want them now (`ChipOrder`): neutral, the ETA on every chip in
+    /// the accent text colour; only the place you picked is filled. The place you're at isn't there.
     private var chipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let ordered: [SavedPlace] = ChipOrder.ordered(places.chips, here: near.position)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 // a place you picked that isn't one of yours (searched in Plan): first, as where you're going
                 if let c = live.custom, !places.chips.contains(where: { isCustom($0) }) { pickedChip(c) }
-                ForEach(places.chips) { p in
-                    let mins = chipMinutes(p)
-                    let lead = mins != nil
-                    Button { openPlan(to: p) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: p.symbol).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(lead ? DS.onAccent : DS.accentText)
-                            Text(PlacesLogic.chipLabel(p.name, minutes: mins)).font(DS.subStrong).monospacedDigit()
-                                .foregroundStyle(lead ? DS.onAccent : DS.text).lineLimit(1)
-                        }
-                        .padding(.horizontal, 14).frame(minHeight: 40)
-                        .background(lead ? DS.accent : DS.surface, in: Capsule())
-                        .dsFloat()
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(DSPressStyle())
-                    .accessibilityLabel(mins.map { "\(p.name), \($0) minutes from here" } ?? p.name)
-                    .accessibilityHint("Plan a trip there")
-                }
+                ForEach(ordered) { p in placeChip(p) }
                 // (0.49.0, overhaul 3.3) every stop you could walk to, with when you'd be there: the open trip on its stops
                 if trip.phase == .idle && !live.onTheMove { stopsChip }
                 Button { sheet = .addPlace } label: {
                     Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(DS.secondary)
                         .frame(width: 44, height: 44)
-                        .background(DS.surface, in: Circle())
-                        .dsFloat()
+                        .background { NeutralChipBack(shape: Circle()) }
                 }
                 .buttonStyle(DSPressStyle())
                 .accessibilityLabel("Add a place")
@@ -845,6 +868,33 @@ struct NewHome: View {
         .padding(.vertical, -6)
     }
 
+    private func placeChip(_ p: SavedPlace) -> some View {
+        let picked: Bool = isCustom(p)
+        let mins: Int? = chipMinutes(p) ?? etas.eta(p.id)
+        let eta: String? = HomeSearchCore.eta(mins)
+        return Button { openPlan(to: p) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: p.symbol).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(picked ? DS.onAccent : DS.accentText)
+                Text(p.name).font(DS.subStrong).foregroundStyle(picked ? DS.onAccent : DS.text).lineLimit(1)
+                if let eta {
+                    Text("· \(eta)").font(DS.subStrong).monospacedDigit().foregroundStyle(picked ? DS.onAccent : DS.accentText).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 40)
+            .background {
+                if picked { Capsule().fill(DS.accent) } else { NeutralChipBack(shape: Capsule()) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HomeSearchCore.chipSpoken(p.name, minutes: mins, selected: picked))
+        .accessibilityHint("Plan a trip there")
+        .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+    }
+
     /// (0.49.0) "Stops around you": the trip to where you're going, open on its stops (the one you have, when there is
     /// one). Only looked at until you take one: swiped down, nothing is left in the dock.
     private var stopsChip: some View {
@@ -854,8 +904,7 @@ struct NewHome: View {
                 Text("Stops around you").font(DS.subStrong).foregroundStyle(DS.text).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(DS.surface, in: Capsule())
-            .dsFloat()
+            .background { NeutralChipBack(shape: Capsule()) }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -895,17 +944,17 @@ struct NewHome: View {
         return Button { openPlan(to: .place(c.place), when: .now) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "mappin").font(.subheadline.weight(.semibold)).foregroundStyle(DS.onAccent)
-                Text(PlacesLogic.chipLabel(c.short, minutes: mins)).font(DS.subStrong).monospacedDigit()
+                Text(HomeSearchCore.chipLabel(c.short, minutes: mins)).font(DS.subStrong).monospacedDigit()
                     .foregroundStyle(DS.onAccent).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
             .background(DS.accent, in: Capsule())
-            .dsFloat()
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
-        .accessibilityLabel(mins.map { "Where you’re going: \(c.short), \($0) minutes from here" } ?? "Where you’re going: \(c.short)")
+        .accessibilityLabel("Where you’re going: " + HomeSearchCore.chipSpoken(c.short, minutes: mins, selected: true))
+        .accessibilityAddTraits(.isSelected)
         .accessibilityHint("Plan a trip there")
     }
 
@@ -1057,13 +1106,87 @@ struct NewHome: View {
         if wake { wakeAt = WakeTarget(place: MapStopSheet.place(s), rail: s.rail) } else { stopTap = s }
     }
 
-    /// A bus or train tapped: its live sheet, with "I'm on this one" when it could be yours.
+    /// A bus or train tapped: (0.52.5) its small card over the map, with "I'm on this one" when it could be yours
+    /// (`BoardAsk.cardStart`); "Where it goes" opens its live sheet as before.
     private func tapVehicle(_ v: LiveVehiclesModel.Moving) {
         guard !friends.showing else { return }
         centre(on: v.coordinate)
-        let t = couldBeOn(v)
-        vehicleTap = VehicleTap(target: LiveTrackTarget(tripId: v.id, line: v.line, headsign: "", stopName: "", time: Date(), rail: v.isTrain),
-                                trip: t, carrying: t == nil && couldBeCarrying(v))
+        let c = shownAt(v)
+        let m: Double? = near.position.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) }
+        withAnimation(DS.move) {
+            vehicleCard = CardTap(target: LiveTrackTarget(tripId: v.id, line: v.line, headsign: "", stopName: "", time: Date(), rail: v.isTrain),
+                                  trip: couldBeOn(v), carrying: couldBeCarrying(v), metres: m, nextStop: v.to)
+        }
+    }
+
+    /// (0.52.5) The tapped one's card: what "I'm on this one" starts, if anything.
+    struct CardTap: Identifiable {
+        let target: LiveTrackTarget
+        let trip: DoorTrip?
+        let carrying: Bool
+        let metres: Double?
+        let nextStop: String
+        var id: String { target.tripId }
+    }
+
+    private func cardStart(_ c: CardTap) -> (() -> Void)? {
+        let docked: String? = goStore.docked && goStore.isOpen ? goStore.best?.first.tripId : nil
+        let dockedTrain: Bool = goStore.best?.first.isTrain ?? false
+        let firsts: [String] = c.trip.map { [$0.first.tripId] } ?? []
+        // the one the home found you on counts as here, whatever its marker says
+        let m: Double? = c.carrying ? 0 : c.metres
+        let s = BoardAsk.cardStart(tripId: c.target.tripId, isTrain: c.target.rail, idle: trip.phase == .idle, metres: m,
+                                   dockedTrip: docked, dockedTrain: dockedTrain, next: firsts, canPlanOnBoard: true)
+        let target = c.target
+        switch s {
+        case .docked:
+            guard let t = goStore.best else { return nil }
+            return { goStore.startByHand(t) }
+        case .next:
+            guard let t = c.trip else { return nil }
+            return { HomeActions.startOnThisOne(t, live: live, trip: trip) }
+        case .onBoard, .dockedPick:
+            return { HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
+                                                    live: live, trip: trip, near: near) }
+        case .none:
+            return nil
+        }
+    }
+
+    private func vehicleCardView(_ c: CardTap) -> some View {
+        let start: (() -> Void)? = cardStart(c)
+        let line: String = c.target.rail ? Transit.trainLabel(c.target.line) : c.target.line
+        var onIt: (() -> Void)? = nil
+        if let start {
+            onIt = {
+                withAnimation(DS.move) { vehicleCard = nil }
+                start()
+            }
+        }
+        return VehicleCard(line: line, isTrain: c.target.rail, detail: BoardAsk.cardDetail(metres: c.metres, nextStop: Fmt.place(c.nextStop)),
+                           onIt: onIt,
+                           more: {
+                               vehicleCard = nil
+                               vehicleTap = VehicleTap(target: c.target, trip: c.trip, carrying: c.carrying)
+                           },
+                           close: { withAnimation(DS.move) { vehicleCard = nil } })
+    }
+
+    /// (0.52.5) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
+    /// whether you move like a bus or train.
+    private func publishNearby() {
+        guard let r = region, let p = near.position ?? trip.lastFix else { return }
+        let ms: [LiveVehiclesModel.Moving] = vehicles.moving(at: Date(), in: r, focus: waitingFor)
+        var list: [BoardAsk.Vehicle] = []
+        var stops: [String: String] = [:]
+        for v in ms {
+            let c = shownAt(v)
+            let m: Double = p.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+            list.append(BoardAsk.Vehicle(tripId: v.id, line: v.line, isTrain: v.isTrain, headsign: "", metres: m))
+            if !v.to.isEmpty { stops[v.id] = v.to }
+        }
+        let moving: Bool = (live.vehicleMovedAgo ?? .infinity) < OnBoardRules.movedLately
+        DockNearby.shared.set(list, stops: stops, moving: moving)
     }
 
     /// The trip of yours this bus or train starts, if you could be on it (`MapTap.couldBeOn`).
@@ -1171,7 +1294,8 @@ struct NewHome: View {
     /// (0.52.3) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
     /// (`NearCardPick`), three at most; as many departures each as the card's height shows.
     private func pickCards(stops: [DepartureGroups.Stop], departures: [DepartureGroups.Departure], now: Date) -> [DepartureGroups.Card] {
-        let per: Int = max(3, AroundSheet.rows(sheetState.detent))
+        // (0.53.0) the peek is the stop and its next 2; dragged up, more
+        let per: Int = sheetState.detent == .large ? AroundSheet.rows(.large) : 2
         let all: [DepartureGroups.Card] = DepartureGroups.cards(stops: stops, departures: departures, now: now, perCard: per, maxCards: 12)
         let keys: [NearCardPick.Stop] = all.map { c in
             NearCardPick.Stop(id: c.id, first: c.departures.first.map { $0.leaves.timeIntervalSince(now) })
@@ -1234,8 +1358,19 @@ struct NewHome: View {
         return DepartureCardsView(cards: data.cards, loading: data.loading, asOf: data.asOf, note: data.note, nudge: nudge, trips: tripsCard,
                                   focused: $focusedCard, tap: { tapped = $0 }, openDay: { openDay() },
                                   detent: sheetState.detent, grabTap: grabTap, grabDrag: { sheetDrag = $0 }, grabEnd: grabEnd,
-                                  openStop: openStop)
+                                  openStop: openStop, pill: cardPill, pillLive: cardPillLive)
             .padding(.bottom, 8)
+    }
+
+    /// (0.53.0) The collapsed card's one line: the nearest stop and its next departure.
+    private var cardPill: (stop: String, ride: String, when: String)? {
+        guard let c = cardData.cards.first, let d = c.departures.first else { return nil }
+        let stop: String = c.stop.rail ? Fmt.place(c.stop.name) : Fmt.stop(c.stop.name)
+        return (stop: stop, ride: "\(d.line) \(Fmt.place(d.headsign))", when: DepartureGroups.countdown(d, now: Date(), clock: Fmt.hhmm))
+    }
+    private var cardPillLive: Bool {
+        guard let d = cardData.cards.first?.departures.first else { return false }
+        return DepartureRow.tone(d, now: Date()) == .live
     }
 
     /// (0.52.3) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
@@ -1513,18 +1648,47 @@ struct NewHome: View {
         plan.from = .here; plan.to = nil; plan.when = .now; plan.modes = nil; plan.clear()
         searchHits = []
         searchMoved = false
-        searchOpen = true
+        withAnimation(DS.quick) { searchOpen = true }
+    }
+
+    /// (0.53.0) A place picked in the search: the results, Plan's own (with it as To, from your location, leaving now).
+    private func searchToResults() {
+        rememberForPlan()
+        searchMoved = false
+        planFromSearch = false
+        withAnimation(DS.quick) {
+            planOpen = true
+            searchOpen = false
+        }
+    }
+
+    /// (0.53.0) The search's predicted next trip: where the home's trips go, while no trip runs.
+    private var searchNext: DoorTrip? {
+        guard trip.phase == .idle, dockSlot == nil, !live.onTheMove, live.nextAsOf == nil else { return nil }
+        return live.next.first { $0.start > Date().addingTimeInterval(-60) }
+    }
+
+    /// Take this trip · wake me: docked, as Take on the home's card.
+    private func searchTake() {
+        guard trip.phase == .idle else { return }
+        let dest: Place = live.destination(trip.direction)
+        let chosen: DoorTrip? = searchNext
+        let from: CLLocation? = near.position
+        let seed: [DoorTrip] = live.next
+        searchOpen = false
+        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: dest, from: from, seed: seed, chosen: chosen, docked: true) }
     }
 
     /// Whether the search moved the map to show a way (it goes back when the search closes).
     @State private var searchMoved = false
 
-    /// A stop the search found, tapped on the map: the ways there (in the sheet).
+    /// A stop the search found, tapped on the map: the ways there (Plan's results).
     private func pickHit(_ h: Transit.StopHit) {
         let d = Destination(id: h.id, name: h.name, lat: h.lat, lon: h.lon)
         PlanTripModel.remember(d)
         plan.from = .here; plan.when = .now
         plan.to = .place(d.place)
+        searchToResults()
     }
 
     /// The way you look at in the search, on this map: moved there only when it isn't in view already.

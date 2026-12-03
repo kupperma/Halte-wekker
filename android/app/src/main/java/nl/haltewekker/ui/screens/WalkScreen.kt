@@ -247,15 +247,15 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) { TextButton(onClick = onClose) { Text("✕ Close", color = DS.t.text) } }
+                    Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) { nl.haltewekker.ui.ds.DSTextButton(onClick = onClose) { Text("✕ Close", color = DS.t.text) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) {
-                            TextButton(onClick = { voice = !voice; prefs.edit().putBoolean("walk.voice", voice).apply() }) {
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { voice = !voice; prefs.edit().putBoolean("walk.voice", voice).apply() }) {
                                 Text(if (voice) "🔊 Voice" else "🔇 Voice", color = DS.t.text)
                             }
                         }
                         Surface(shape = RoundedCornerShape(20.dp), color = DS.t.surface) {
-                            TextButton(onClick = { headingUp = !headingUp; prefs.edit().putBoolean("walk.headingUp", headingUp).apply() }) {
+                            nl.haltewekker.ui.ds.DSTextButton(onClick = { headingUp = !headingUp; prefs.edit().putBoolean("walk.headingUp", headingUp).apply() }) {
                                 Text(if (headingUp) "Heading up" else "North up", color = DS.t.text)
                             }
                         }
@@ -321,6 +321,7 @@ private fun WalkMap(modifier: Modifier, route: WalkGuide.Route?, along: Double?,
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    val darkMap = nl.haltewekker.ui.theme.DS.t.isDark
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context).apply {
@@ -330,7 +331,7 @@ private fun WalkMap(modifier: Modifier, route: WalkGuide.Route?, along: Double?,
                 m.uiSettings.isCompassEnabled = true
                 m.uiSettings.isAttributionEnabled = true
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(to.lat, to.lon)).zoom(16.5).build()
-                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapStyle.STYLE_URL)) { s ->
+                m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapLook.url(darkMap))) { s ->
                     for (id in listOf("walked", "togo", "ends")) s.addSource(GeoJsonSource(id))
                     s.addLayer(LineLayer("walked-line", "walked").withProperties(PropertyFactory.lineColor("#8A929A"), PropertyFactory.lineOpacity(0.55f),
                         PropertyFactory.lineWidth(6f), PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))

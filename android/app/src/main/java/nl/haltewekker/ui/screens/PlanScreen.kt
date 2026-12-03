@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import nl.haltewekker.travel.GhostDepartures
 
 import androidx.activity.compose.BackHandler
@@ -249,28 +251,31 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         return
     }
     Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (inSheet) {
                 // (0.15.0) the open dock: its chevron puts the trip back in the dock (DS round button)
                 DS.Button("Close. It keeps watching, in the dock.", kind = nl.haltewekker.ui.ds.ButtonKind.ROUND,
-                    icon = Icons.Filled.KeyboardArrowDown, onClick = back)
-            } else IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-            val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
-                else "Plan"
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f)
-                .semantics { heading() })
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { again++ }) { Icon(Icons.Filled.Refresh, "Plan again", tint = DS.t.text) }
+                    icon = "chevron.down", onClick = back)
+            } else nl.haltewekker.ui.ds.DSTextButton(onClick = back, modifier = Modifier.semantics { contentDescription = "Back to Trips" }) {
+                DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText); Text("Trips")
+            }
+            Spacer(Modifier.weight(1f))
+            if (loading) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = DS.t.secondary, strokeWidth = 2.dp)
+            else IconButton(onClick = { again++ }) { DS.Symbol("arrow.clockwise", size = 22.dp, tint = DS.t.accentText, label = "Plan again") }
         }
+        // (0.20.0) the title as iOS draws it: large, under the bar
+        val title = if (inSheet) nl.haltewekker.travel.OpenTrip.heading(dest?.name ?: "", home = dest != null && dest == profile.home, chosen = true, label = null)
+            else "Plan"
+        Text(title, style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            profile.school?.let { s -> FilterChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }
-            profile.home?.let { h -> FilterChip(dest == h && !searching, { dest = h; searching = false; trips = emptyList(); selected = null }, label = { Text("Home") }) }
-            FilterChip(searching, { searching = true }, label = { Text("Somewhere else") })
+            profile.school?.let { s -> nl.haltewekker.ui.ds.DSChip(dest == s && !searching, { dest = s; searching = false; trips = emptyList(); selected = null }, label = { Text("School") }) }
+            profile.home?.let { h -> nl.haltewekker.ui.ds.DSChip(dest == h && !searching, { dest = h; searching = false; trips = emptyList(); selected = null }, label = { Text("Home") }) }
+            nl.haltewekker.ui.ds.DSChip(searching, { searching = true }, label = { Text("Somewhere else") })
         }
         if (searching) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
             hits.forEach { h ->
                 Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) {
                     dest = SavedPlace(h.name, h.lat, h.lon); searching = false; trips = emptyList(); selected = null
@@ -282,9 +287,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val trainFrom = when (d) { null -> null; profile.school -> profile.home; profile.home -> profile.school; else -> null }
         if (d != null && !searching && trainFrom != null && !inSheet) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
-                FilterChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })
-                FilterChip(trainDay == 1, { trainDay = 1; showNearby = false }, label = { Text("By train · tomorrow") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == null, { trainDay = null }, label = { Text("Leave now") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == 0, { trainDay = 0; showNearby = false }, label = { Text("By train · today") })
+                nl.haltewekker.ui.ds.DSChip(trainDay == 1, { trainDay = 1; showNearby = false }, label = { Text("By train · tomorrow") })
             }
         }
         val day = trainDay
@@ -299,7 +304,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false; stopPicked = null },
                 picked = stopPicked, onPick = { stopPicked = it })
             else {
-                if (canStart) androidx.compose.material3.TextButton(onClick = { showNearby = true }) { Text("All stops around you") }
+                if (canStart) nl.haltewekker.ui.ds.DSTextButton(onClick = { showNearby = true }) { Text("All stops around you") }
                 Text("$fromLabel to ${d.name}", color = DS.t.secondary)
                 if (canStart && atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
                 else if (canStart && watching) Text("Watching: the trip starts by itself once you’re on board, wherever you get on.",
@@ -432,7 +437,7 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
         val far = rows.firstOrNull()?.let { t -> train(t)?.let { if (out) it.toStop else it.fromStop } } ?: to.name
         Text(nl.haltewekker.travel.ByTrain.title(out, far, if (day == 0) "today" else "tomorrow"), color = DS.t.text, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleMedium)
-        if (rows.isEmpty() && loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        if (rows.isEmpty() && loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
         else if (rows.isEmpty() && asked) Note(Transit.lastTrouble ?: "No trains found for that day. Try again in a moment.")
         rows.forEach { t ->
             val r = train(t)!!
@@ -450,8 +455,8 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
             }
         }
         if (rows.isNotEmpty()) {
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            else androidx.compose.material3.TextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
+            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = nl.haltewekker.ui.theme.DS.t.secondary)
+            else nl.haltewekker.ui.ds.DSTextButton(onClick = { cap += 8; more++ }) { Text("Later trains") }
         }
         Text("Pick the train you want to be on. It waits at the bottom till it’s time to go, and is watched from 20 minutes before you leave.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
@@ -474,8 +479,8 @@ private fun WhenDialog(at: Double?, arriveBy: Boolean, trains: Boolean, onClose:
             onPick(p.timeInMillis / 1000.0, by, null)
         }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
     }
-    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, confirmButton = {},
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") } },
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onClose, confirmButton = {},
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onClose) { Text("Close") } },
         title = { Text("When") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
