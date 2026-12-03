@@ -1,7 +1,7 @@
 package nl.haltewekker.travel
 
 /**
- * (0.19.4, iOS 0.52.2 `BoardAsk`) "I'm on this bus", made one tap (field, 2 December, 's-Hertogenbosch CS, the 306 to
+ * (0.19.7, iOS 0.52.2 `BoardAsk`) "I'm on this bus", made one tap (field, 2 December, 's-Hertogenbosch CS, the 306 to
  * Veghel docked): the dock asks "On the 306 now?" with one "Yes, I'm on it" once its bus is near you, or once you move
  * and nothing else around you could be it; when it can't tell (you move and other buses or trains are around you), a
  * short list of the nearest ones, each one tap. The same list opens from "I'm on another bus". Plain values, tested

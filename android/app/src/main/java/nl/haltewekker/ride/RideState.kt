@@ -107,7 +107,7 @@ data class RideState(
      *  the next stop, earliest there first; and one clearly sooner than the planned one, offered quietly. */
     val changeChoices: List<ChangeChoices.Option> = emptyList(),
     val changeFaster: FasterCard? = null,
-    /** (0.19.4, iOS 0.52.2 `RideStops`) "Bolkenplein isn't on the 158 · nearest: Veghel, Noord"; and the stop you had
+    /** (0.19.7, iOS 0.52.2 `RideStops`) "Bolkenplein isn't on the 158 · nearest: Veghel, Noord"; and the stop you had
      *  before you tapped another one (its name, for "Your stop: … · Undo"). */
     val exitNote: String? = null,
     val stopUndo: String? = null,

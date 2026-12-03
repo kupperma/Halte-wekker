@@ -61,7 +61,7 @@ import nl.haltewekker.ui.Locator
 import nl.haltewekker.ui.ds.Toast
 import nl.haltewekker.ui.theme.DS
 
-/** (0.19.4, iOS 0.52.2) The stops of the bus or train you're on (its whole trip), every minute while the ride is open. */
+/** (0.19.7, iOS 0.52.2) The stops of the bus or train you're on (its whole trip), every minute while the ride is open. */
 @Composable
 fun rememberVehicleStops(tripId: String?): List<TripStop> {
     val stops by produceState(emptyList<TripStop>(), tripId) {
@@ -84,7 +84,7 @@ fun legStops(s: RideState, stops: List<TripStop>): List<TripStop> {
     return stops.subList(start?.index ?: 0, end.index + 1)
 }
 
-/** The ride's bar: done in the line's colour, (0.19.4) every stop still to come a dot by its time, a long run said. */
+/** The ride's bar: done in the line's colour, (0.19.7) every stop still to come a dot by its time, a long run said. */
 @Composable
 fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -101,7 +101,7 @@ fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?) {
 }
 
 /**
- * (0.19.4, iOS 0.52.2) Stops ahead: the next 3, "N more stops ›" (opens the rest), then yours; on the last leg a tap on
+ * (0.19.7, iOS 0.52.2) Stops ahead: the next 3, "N more stops ›" (opens the rest), then yours; on the last leg a tap on
  * one makes it your stop, with Undo; "Bolkenplein isn't on the 158 · nearest: …" when your own stop isn't one of them.
  */
 @Composable
@@ -145,7 +145,7 @@ private fun StopLine(name: String, time: Double?, next: Boolean, yours: Boolean,
 }
 
 /**
- * (0.19.4, iOS 0.20.5 `RidePickSheet`) "I'm actually on…": during a ride, the buses and trains that could be yours now
+ * (0.19.7, iOS 0.20.5 `RidePickSheet`) "I'm actually on…": during a ride, the buses and trains that could be yours now
  * (`RidePick`): the map's vehicles around you and every line leaving the stops around you lately, nearest first, the one
  * it thinks it is checked, a line by its number when the list is long. A tap: that one for the rest of this leg (as an
  * answer to "305 or 306?" is). Every 10 s while open.

@@ -79,7 +79,11 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
 
     private fun autoDirection(): Direction = if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 12) Direction.TO_SCHOOL else Direction.HOME
 
-    fun pick(d: Direction) { direction.value = d; pickedAt = Iso.now(); nextTime = 0.0 }
+    fun pick(d: Direction) { direction.value = d; pickedAt = Iso.now(); userPickedAt = pickedAt; nextTime = 0.0 }
+    /** (0.19.5) When you last picked the way yourself (not the time of day's guess, not the flip at a place). */
+    private var userPickedAt = 0.0
+    /** (0.19.5) The way shown is one you picked in the last 3 hours: its chip is filled; a guess's is not. */
+    fun picked(): Boolean = userPickedAt > 0 && Iso.now() - userPickedAt <= 3 * 3600
 
     fun target(d: Direction): SavedPlace? = store.profile.value.let { if (d == Direction.TO_SCHOOL) it.school else it.home }
     fun origin(d: Direction): SavedPlace? = store.profile.value.let { if (d == Direction.TO_SCHOOL) it.home else it.school }
@@ -187,7 +191,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
     private fun place(buses: Map<String, nl.haltewekker.live.GPSFix>, trains: Map<Int, nl.haltewekker.live.GPSFix>, sw: GeoPoint, ne: GeoPoint) {
         val now = Iso.now()
         val out = ArrayList<MapDot>()
-        // (0.19.4) what the dock's "On the 306 now?" and its short list read (`NearVehicles`): each one, where, its next stop
+        // (0.19.7) what the dock's "On the 306 now?" and its short list read (`NearVehicles`): each one, where, its next stop
         val near = ArrayList<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>()
         // (A8.1) the one you wait for or ride is drawn on its own (`focus`), once
         val own = _focus.value?.ride
@@ -226,7 +230,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         publishNear(near, now)
     }
 
-    /** (0.19.4) The vehicles around you with how far each is (the one you wait for where it's drawn), for the dock. */
+    /** (0.19.7) The vehicles around you with how far each is (the one you wait for where it's drawn), for the dock. */
     private fun publishNear(near: List<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>, now: Double) {
         val me = here.value ?: return
         val f = _focus.value

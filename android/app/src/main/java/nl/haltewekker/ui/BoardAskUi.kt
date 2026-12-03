@@ -29,7 +29,7 @@ import nl.haltewekker.ui.ds.Button
 import nl.haltewekker.ui.theme.DS
 
 /**
- * (0.19.4, iOS 0.52.2) What the dock asks (`BoardAsk`) for the docked trip `t`: the buses and trains around you from the
+ * (0.19.7, iOS 0.52.2) What the dock asks (`BoardAsk`) for the docked trip `t`: the buses and trains around you from the
  * home map (`NearVehicles`), its own train found by its number among NS's ("ns<number>"), and only its own kind of the
  * others (a pick rides it on this trip's first leg). NS trains other than its own aren't offered: they have no trip.
  */
