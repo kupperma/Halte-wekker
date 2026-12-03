@@ -97,9 +97,6 @@ final class ProbeShots: XCTestCase {
                            ("xxl", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryExtraExtraLarge"])] {
             let a = run(["-probeOpen", "dock"] + extra); settle(24); shot("dock-\(v)")
             settle(20); shot("dock-later-\(v)")
-            let more = a.buttons["More"]
-            if more.exists && more.isHittable { more.tap(); settle(2); shot("dock-more-\(v)"); a.tap(); settle(1)
-                a.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); settle(1) }
             let w = a.windows.firstMatch
             w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
             settle(3); shot("dock-medium-\(v)")
@@ -109,6 +106,9 @@ final class ProbeShots: XCTestCase {
             settle(2); shot("dock-large-end-\(v)")
             w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
             settle(2); shot("dock-large-end2-\(v)")
+            let b = run(["-probeOpen", "dock"] + extra); settle(24)
+            let more = b.buttons["More"]
+            if more.exists && more.isHittable { more.tap(); settle(2); shot("dock-more-\(v)") }
         }
     }
 }
