@@ -372,13 +372,18 @@ struct NewHome: View {
                     .transition(.opacity)
             } else {
                 VStack(spacing: 0) {
-                    VStack(spacing: 10) {
-                        searchRow
-                        chipsRow
-                        yearBanner
+                    // (0.54.0, field) with the trip dock opened large there's no room left above it: the search and the
+                    // place chips go (they were pushed up into the status bar), and come back when it comes down
+                    if !(dockSlot != nil && dockSheet.detent == .large) {
+                        VStack(spacing: 10) {
+                            searchRow
+                            chipsRow
+                            yearBanner
+                        }
+                        .padding(.horizontal, DS.edge)
+                        .padding(.top, 6)
+                        .transition(.opacity)
                     }
-                    .padding(.horizontal, DS.edge)
-                    .padding(.top, 6)
                     Spacer(minLength: 0)
                     // (0.52.3) the weather and follow-me ride on the card's top edge, so the card never covers them
                     VStack(spacing: 8) {

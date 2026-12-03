@@ -1,0 +1,253 @@
+package nl.haltewekker.ui
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import nl.haltewekker.travel.DockLine
+import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.screens.reduceMotion
+import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.theme.HWTokens
+
+/**
+ * (0.21.0, iOS 0.54.0 `DockWait`, D6) The trip dock while you wait for your trip: the countdown ring and two lines, the
+ * trip as one line (`DockLine`), one green button for the next step, ⋯ for the rest and ×. What it shows comes from
+ * `TripDockBar`; it decides nothing. Colours: the dark surface with the divider's border (calm, over the map); the ring
+ * grey while there's time, green from 10 minutes, orange from 5 (the warning's colour); the chips in their mode's
+ * colours; green fills only the one primary button.
+ */
+object DockWaitUi {
+    data class Chip(val ride: DockLine.Ride, val fill: Color, val ink: Color, val time: String)
+    data class Item(val title: String, val action: () -> Unit)
+}
+
+@Composable
+fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave: Double, end: Double, endTime: String, now: Double,
+             chips: List<DockWaitUi.Chip>, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
+             menu: List<DockWaitUi.Item>, onOpen: () -> Unit, onClear: () -> Unit, clearLabel: String,
+             modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null) {
+    val c = DS.t
+    val shape = RoundedCornerShape(26.dp)
+    val big = LocalConfiguration.current.fontScale >= 1.3f
+    Column(modifier.shadow(HWTokens.elevation_e3.dp.dp, shape).clip(shape).background(c.surface).border(1.dp, c.divider, shape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Opens the whole trip", onClick = onOpen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (big) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Ring(minutes, ringLabel); Words(title, sub) }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Ring(minutes, ringLabel); Words(title, sub, Modifier.weight(1f))
+                }
+            }
+            DockLineRow(leave, end, endTime, now, chips, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = lineLabel })
+        }
+        extra?.invoke()
+        if (pick != null) pick() else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (question != null) Text(question, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (primaryTitle != null) {
+                    Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
+                        .clickable(role = Role.Button, onClick = onPrimary).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(primaryTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                } else Box(Modifier.weight(1f))
+                if (menu.isNotEmpty()) {
+                    var open by remember { mutableStateOf(false) }
+                    Box {
+                        Square(Modifier.clickable(role = Role.Button, onClickLabel = "More") { open = true }.semantics { contentDescription = "More" }) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(c.text)) } }
+                        }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            menu.forEach { m -> DropdownMenuItem(text = { Text(m.title) }, onClick = { open = false; m.action() }) }
+                        }
+                    }
+                }
+                Square(Modifier.clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = clearLabel }) {
+                    DS.Symbol("xmark", size = 18.dp, tint = c.text)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Square(modifier: Modifier, content: @Composable () -> Unit) {
+    val c = DS.t
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.size(52.dp).clip(shape).background(c.surface2).border(1.dp, c.divider, shape).then(modifier), contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun Words(title: String, sub: String, modifier: Modifier = Modifier) {
+    val c = DS.t
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
+        Text(sub, color = c.secondary, fontSize = 15.sp, maxLines = 3, style = TextStyle(fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun Ring(minutes: Int, label: String) {
+    val c = DS.t
+    val reduce = reduceMotion()
+    val color = when (DockLine.tone(minutes)) { DockLine.Tone.QUIET -> c.secondary; DockLine.Tone.SOON -> c.accentText; DockLine.Tone.NOW -> c.warning }
+    val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val p by animateFloatAsState(DockLine.progress(minutes).toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
+    // the small pop each minute (not with animations off)
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(minutes) {
+        if (!reduce) pop.animateTo(1f, keyframes { durationMillis = 350; 1.1f at 140; 1f at 350 })
+    }
+    val (num, unit) = DockLine.ringText(minutes)
+    Box(Modifier.size(60.dp).scale(pop.value).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(60.dp)) {
+            val sw = 6.dp.toPx(); val inset = 5.dp.toPx() + sw / 2
+            val tl = Offset(inset, inset); val sz = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
+            drawArc(c.surface3, 0f, 360f, false, tl, sz, style = Stroke(sw))
+            drawArc(color, -90f, 360f * p, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
+            Text(num, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1, lineHeight = 20.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(unit, color = c.secondary, fontSize = 10.sp, lineHeight = 11.sp)
+        }
+    }
+}
+
+/** (0.21.0, iOS `DockLineView`) The trip as one line: the walk dotted with the walker, each ride a chip as wide as it is
+ *  long, the gaps at a change, the tick at the end; the times under it (a list when they'd touch). */
+@Composable
+private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double, chips: List<DockWaitUi.Chip>, modifier: Modifier) {
+    val c = DS.t
+    val reduce = reduceMotion()
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val fontScale = LocalConfiguration.current.fontScale
+    val labelStyle = TextStyle(fontSize = 11.sp, fontFeatureSettings = "tnum")
+    val chipStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum")
+    fun w(s: String, st: TextStyle): Double = with(density) { measurer.measure(s, st).size.width.toDp().value.toDouble() }
+    val chipH = (12f * minOf(fontScale, 1.3f) + 8f).dp
+    val top = 12.dp
+    val labelTop = top + chipH + 6.dp
+    val labelH = (11f * fontScale * 1.3f).dp
+    val bob = if (reduce) 0f else rememberInfiniteTransition(label = "bob").animateFloat(0f, -3f,
+        infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
+    Column(modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = maxWidth.value.toDouble()
+            val parts = DockLine.parts(width, leave, chips.map { it.ride }, end)
+            val texts = chips.map { it.time }
+            val times = DockLine.times(parts, width, texts, texts.map { w(it, labelStyle) }, endTime, w(endTime, labelStyle))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (times.fits) labelTop + labelH else top + chipH + 6.dp)) {
+                parts.forEach { p ->
+                    when (p.kind) {
+                        DockLine.Kind.WALK, DockLine.Kind.WALK_END -> Canvas(Modifier.offset(p.x.dp, top + chipH / 2 - 1.5.dp).width(p.w.dp).height(3.dp)) {
+                            val s = 3.dp.toPx()
+                            drawLine(c.secondary, Offset(s / 2, s / 2), Offset(maxOf(s / 2, size.width - s / 2), s / 2), strokeWidth = s, cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 6.dp.toPx())))
+                        }
+                        DockLine.Kind.RIDE -> {
+                            val ch = p.ride?.let { chips.getOrNull(it) }
+                            val label = ch?.ride?.label ?: ""
+                            Box(Modifier.offset(p.x.dp, top).width(p.w.dp).height(chipH).clip(RoundedCornerShape(6.dp)).background(ch?.fill ?: c.surface3),
+                                contentAlignment = Alignment.Center) {
+                                if (DockLine.chipLabelShows(p.w, w(label, chipStyle)))
+                                    Text(label, color = ch?.ink ?: c.text, style = chipStyle, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.offset((width - DockLine.TICK).coerceAtLeast(0.0).dp, top - 4.dp).width(DockLine.TICK.dp).height(chipH + 8.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(c.text))
+                if (times.fits) times.labels.forEach { l ->
+                    Text(l.text, Modifier.offset(l.x.dp, labelTop), color = c.secondary, style = labelStyle, maxLines = 1, softWrap = false)
+                }
+                val walk = parts.firstOrNull { it.kind == DockLine.Kind.WALK }
+                val dep = chips.firstOrNull()?.ride?.departure ?: leave
+                val wx = DockLine.walkerX(parts, now, leave, dep)
+                if (walk != null && wx != null) {
+                    val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+                    val x by animateFloatAsState(wx.toFloat(), if (reduce) tween(0) else tween(800, easing = ease), label = "walker")
+                    Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, bob.dp).size((2 * DockLine.WALKER).dp).shadow(4.dp, CircleShape)
+                        .clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
+                        DS.Symbol("figure.walk", size = 16.dp, tint = c.surface)
+                    }
+                    if (times.fits) {
+                        val yw = w("you", labelStyle)
+                        val y = DockLine.you(x.toDouble(), yw, walk, times.labels.firstOrNull())
+                        if (y.shows) Text("you", Modifier.offset(y.x.dp, labelTop), color = c.secondary, style = labelStyle, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+            if (!times.fits) {
+                // (big text) the times as a list, never on top of each other
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    chips.forEach { ch -> Text("${ch.time}  ${DockLine.name(ch.ride.label, ch.ride.isTrain)}", color = c.secondary, style = labelStyle) }
+                    Text("$endTime  Arrive", color = c.secondary, style = labelStyle)
+                }
+            }
+            }
+        }
+    }
+}

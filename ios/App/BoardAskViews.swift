@@ -41,6 +41,8 @@ struct BoardAskBlock: View {
     let pick: (BoardAsk.Row) -> Void
     let another: () -> Void
     var back: (() -> Void)? = nil
+    /// (0.54.0) The words of "I'm on another bus" and Back: the D6 dock has no green words (`DS.text` there).
+    var ink: Color = DS.accentText
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.s8) {
@@ -50,7 +52,7 @@ struct BoardAskBlock: View {
                     .accessibilityAddTraits(.isHeader)
                 DSPrimaryButton(title: BoardAsk.yes, icon: own.isTrain ? "tram.fill" : "bus.fill", action: yes)
                 Button(action: another) {
-                    Text(BoardAsk.another(isTrain: own.isTrain)).font(DS.subStrong).foregroundStyle(DS.accentText)
+                    Text(BoardAsk.another(isTrain: own.isTrain)).font(DS.subStrong).foregroundStyle(ink)
                         .frame(maxWidth: .infinity, minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -65,7 +67,7 @@ struct BoardAskBlock: View {
                 }
                 if let back {
                     Button(BoardAsk.back, action: back)
-                        .font(DS.subStrong).foregroundStyle(DS.accentText)
+                        .font(DS.subStrong).foregroundStyle(ink)
                         .frame(minWidth: DS.hit, minHeight: DS.hit, alignment: .leading)
                 }
             }

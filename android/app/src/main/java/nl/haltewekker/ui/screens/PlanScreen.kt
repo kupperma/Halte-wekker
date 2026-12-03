@@ -140,13 +140,17 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var more by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
     var moreLoading by remember { mutableStateOf(false) }
     var moreAsked by remember { mutableStateOf<Double?>(null) }
+    // (0.20.2, iOS 0.53.2 `TripVariety`) the other ways: the planner's best by way of the last stop of each other line at
+    // your first stop that heads your way (the 306 via Den Bosch next to its 305s via Eindhoven); null: not asked yet
+    var alt by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
+    var vias by remember { mutableStateOf<List<String>?>(null) }
     var whenOpen by remember { mutableStateOf(false) }
     var trainDay by rememberSaveable { mutableStateOf(if (byTrain) (if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 19) 1 else 0) else null) }
 
     LaunchedEffect(dest, again, trainDay, whenAt, arriveBy) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null) return@LaunchedEffect
-        more = emptyList(); moreAsked = null
+        more = emptyList(); moreAsked = null; alt = emptyList(); vias = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val here = Locator.last(context)
@@ -204,6 +208,32 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
     }
 
+    // (0.20.2, iOS 0.53.2) the planner by way of each of `vias` at `at`: the new ones you can still catch
+    suspend fun viaTrips(from: GeoPoint, d: SavedPlace, at: Double, by: Boolean): List<DoorTrip> {
+        val asks = vias ?: return emptyList()
+        val got = asks.flatMap { v -> try { Transit.planVia("${from.lat},${from.lon}", d.planId, v, at, arriveBy = by) } catch (_: Exception) { emptyList() } }
+        val n = Iso.now()
+        val have = (trips + more + alt).map { it.id }.toSet()
+        return got.filter { it.id !in have && nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
+            .distinctBy { it.id }
+    }
+    // (0.20.2) the other ways, once per question: where the lines at the best trip's first stop end, the ones that head
+    // your way and that the answer's first rides don't already go to (`TripVariety.vias`)
+    LaunchedEffect(dest, whenAt, arriveBy, again, trips.isNotEmpty()) {
+        val d = dest ?: return@LaunchedEffect
+        if (trainDay != null || trips.isEmpty() || vias != null) return@LaunchedEffect
+        val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
+        val first = trips.minByOrNull { it.end }?.first ?: return@LaunchedEffect
+        val fLat = first.fromLat ?: return@LaunchedEffect
+        val fLon = first.fromLon ?: return@LaunchedEffect
+        if (first.fromId.isEmpty()) return@LaunchedEffect
+        val deps = try { Transit.lineEnds(first.fromId, first.departure - 600) } catch (_: Exception) { emptyList() }
+        val covered = trips.mapNotNull { t -> t.first.toLat?.let { a -> t.first.toLon?.let { o -> a to o } } }
+        vias = nl.haltewekker.travel.TripVariety.vias(deps, fLat, fLon, d.point.lat, d.point.lon, covered)
+        val at = whenAt?.let { if (arriveBy) it else it - 60 } ?: nl.haltewekker.data.LiveKeep.askAt(Iso.now(), true)
+        alt = alt + viaTrips(from, d, at, arriveBy)
+    }
+
     // (0.19.6, iOS 0.53.0) later trips for the chart, asked once per last trip loaded
     LaunchedEffect(moreAsked) {
         val u = moreAsked ?: return@LaunchedEffect
@@ -215,13 +245,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         } catch (_: Exception) { emptyList() }
         more = (more + got).distinctBy { it.id }
         moreLoading = false
+        // (0.20.2) the other ways at the same time
+        alt = alt + viaTrips(from, d, u + 60, false)
     }
     // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
     // around you and the open dock stay as they were
     val dc = dest
     if (!inSheet && dc != null && !searching && trainDay == null && !(showNearby && canStart) && canStart) {
         val tf = when (dc) { profile.school -> profile.home; profile.home -> profile.school; else -> null }
-        val all = trips + more.filter { m -> trips.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) } }
+        val all = (more + alt).fold(trips) { acc, m -> if (acc.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) }) acc + m else acc }
         val here = Locator.last(context)
         val menu = listOfNotNull(
             profile.school?.takeIf { it != dc }?.let { s -> "To ${s.name}" to { dest = s; trips = emptyList(); selected = null } },
@@ -232,6 +264,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             trips = all, answer = trips, selected = selected, onSelect = { selected = it; pickNote = null }, now = now,
             loading = loading, loadingMore = moreLoading, error = if (asked && !loading && trips.isEmpty()) (Transit.lastTrouble ?: "No trips found. Try again in a minute.") else null,
             anchor = whenAt, arriveBy = arriveBy, onMore = { u -> if (moreAsked != u) moreAsked = u },
+            loadedUntil = (trips + more).maxOfOrNull { it.first.departure },
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
             onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) onDocked() else onStart(pick, dc.name) },
             dark = DS.t.isDark) {

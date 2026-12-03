@@ -204,6 +204,19 @@ object TransitParse {
         }
     }
 
+    /** (0.20.2, iOS 0.53.2) A stop's departures as their line and last stop (`tripTo`), for `TripVariety.vias`. */
+    fun parseLineEnds(body: String): List<nl.haltewekker.travel.TripVariety.Departure> {
+        val list = json(body).obj?.a("stopTimes") ?: return emptyList()
+        return list.mapNotNull { e ->
+            val st = e.obj ?: return@mapNotNull null
+            val to = st.o("tripTo") ?: return@mapNotNull null
+            val id = to.s("stopId") ?: return@mapNotNull null
+            val lat = to.d("lat") ?: return@mapNotNull null
+            val lon = to.d("lon") ?: return@mapNotNull null
+            nl.haltewekker.travel.TripVariety.Departure(LineLabel.clean(st.s("routeShortName")) ?: "", id, lat, lon)
+        }
+    }
+
     /**
      * (0.13.1, iOS 0.46.1 `Transit.reachBoard`) A station's board with each departure's next stops: the ones that get to
      * the next leg's stop (`ChangeChoices.reach`), with when; the walk to each is the caller's.

@@ -1,0 +1,606 @@
+{
+ "about": "Trip results variety (iOS TripVariety, Android TripVariety): the best trip per first line, the rest by arrival (at most 5 rows), and which last stops of the lines at your first stop to ask the planner to go via. Times in seconds since 1970, offset 3600. The Veghel case is the field one (3 Dec 2026, 13:39, to BUas): Transitous answered the 305 only (its Pareto set: a 306 that leaves a minute sooner and is there 11 min later is never in it). Written by a reference script.",
+ "offset": 3600,
+ "now": 1796301540,
+ "trips": [
+  {
+   "id": "305-1342",
+   "start": 1796301720,
+   "depart": 1796302200,
+   "arrive": 1796307900,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796302200,
+     "arrive": 1796304000
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796304060,
+     "arrive": 1796306100
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796306280,
+     "arrive": 1796307000
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796307240,
+     "arrive": 1796307720
+    }
+   ]
+  },
+  {
+   "id": "305-1357",
+   "start": 1796302620,
+   "depart": 1796303100,
+   "arrive": 1796308680,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796303100,
+     "arrive": 1796304840
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796305380,
+     "arrive": 1796307600
+    },
+    {
+     "kind": "bus",
+     "label": "3",
+     "depart": 1796307900,
+     "arrive": 1796308380
+    }
+   ]
+  },
+  {
+   "id": "305-1412",
+   "start": 1796303520,
+   "depart": 1796304000,
+   "arrive": 1796310060,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796304000,
+     "arrive": 1796305800
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796305860,
+     "arrive": 1796307900
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796308080,
+     "arrive": 1796308800
+    },
+    {
+     "kind": "bus",
+     "label": "502",
+     "depart": 1796309100,
+     "arrive": 1796309700
+    }
+   ]
+  },
+  {
+   "id": "305-1427",
+   "start": 1796304420,
+   "depart": 1796304900,
+   "arrive": 1796310240,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796304900,
+     "arrive": 1796306640
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796307180,
+     "arrive": 1796309400
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796309580,
+     "arrive": 1796310060
+    }
+   ]
+  },
+  {
+   "id": "305-1441",
+   "start": 1796305260,
+   "depart": 1796305740,
+   "arrive": 1796311860,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796305740,
+     "arrive": 1796307540
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796307660,
+     "arrive": 1796309700
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796309880,
+     "arrive": 1796310600
+    },
+    {
+     "kind": "bus",
+     "label": "502",
+     "depart": 1796310900,
+     "arrive": 1796311500
+    }
+   ]
+  },
+  {
+   "id": "305-1457",
+   "start": 1796306220,
+   "depart": 1796306700,
+   "arrive": 1796312040,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796306700,
+     "arrive": 1796308440
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796308980,
+     "arrive": 1796311200
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796311380,
+     "arrive": 1796311860
+    }
+   ]
+  },
+  {
+   "id": "306-1356",
+   "start": 1796302560,
+   "depart": 1796303040,
+   "arrive": 1796309340,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796303040,
+     "arrive": 1796305200
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796306460,
+     "arrive": 1796308500
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796308680,
+     "arrive": 1796309160
+    }
+   ]
+  },
+  {
+   "id": "306-1426",
+   "start": 1796304360,
+   "depart": 1796304840,
+   "arrive": 1796311140,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796304840,
+     "arrive": 1796307000
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796308260,
+     "arrive": 1796310300
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796310480,
+     "arrive": 1796310960
+    }
+   ]
+  },
+  {
+   "id": "305-1357-db",
+   "start": 1796302620,
+   "depart": 1796303100,
+   "arrive": 1796309340,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796303100,
+     "arrive": 1796304840
+    },
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796304960,
+     "arrive": 1796306160
+    },
+    {
+     "kind": "train",
+     "label": "SPR",
+     "depart": 1796306460,
+     "arrive": 1796308500
+    },
+    {
+     "kind": "bus",
+     "label": "372",
+     "depart": 1796308680,
+     "arrive": 1796309160
+    }
+   ]
+  }
+ ],
+ "keys": [
+  {
+   "id": "305-1342",
+   "want": "bus 305"
+  },
+  {
+   "id": "306-1356",
+   "want": "bus 306"
+  },
+  {
+   "id": "walk-only",
+   "want": ""
+  }
+ ],
+ "rows": [
+  {
+   "name": "13:30: the 305 first, then the 306 via Den Bosch, the rest by arrival",
+   "start": 1796301000.0,
+   "now": 1796301540,
+   "best": "305-1342",
+   "max": 5,
+   "want": [
+    "305-1342",
+    "306-1356",
+    "305-1357",
+    "305-1357-db",
+    "305-1412"
+   ]
+  },
+  {
+   "name": "14:00: both lines again",
+   "start": 1796302800.0,
+   "now": 1796301540,
+   "best": "305-1427",
+   "max": 5,
+   "want": [
+    "305-1412",
+    "306-1426",
+    "305-1427",
+    "305-1441",
+    "305-1457"
+   ]
+  },
+  {
+   "name": "two rows: one per line",
+   "start": 1796301000.0,
+   "now": 1796301540,
+   "best": "305-1342",
+   "max": 2,
+   "want": [
+    "305-1342",
+    "306-1356"
+   ]
+  },
+  {
+   "name": "no best: still one per line",
+   "start": 1796301000.0,
+   "now": 1796301540,
+   "best": null,
+   "max": 3,
+   "want": [
+    "305-1342",
+    "306-1356",
+    "305-1357"
+   ]
+  }
+ ],
+ "pick": [
+  {
+   "name": "a gone 305 comes after the open 306",
+   "ids": [
+    "305-1342",
+    "305-1357",
+    "306-1356"
+   ],
+   "now": 1796302320,
+   "best": "305-1357",
+   "max": 2,
+   "want": [
+    "306-1356",
+    "305-1357"
+   ]
+  },
+  {
+   "name": "the best first even when another line is sooner there",
+   "ids": [
+    "305-1357",
+    "306-1356",
+    "305-1342"
+   ],
+   "now": 1796301540,
+   "best": "306-1356",
+   "max": 1,
+   "want": [
+    "306-1356"
+   ]
+  },
+  {
+   "name": "one line only: by arrival",
+   "ids": [
+    "305-1342",
+    "305-1357",
+    "305-1412"
+   ],
+   "now": 1796301540,
+   "best": null,
+   "max": 2,
+   "want": [
+    "305-1342",
+    "305-1357"
+   ]
+  }
+ ],
+ "vias": [
+  {
+   "name": "Veghel: the 305 goes to Eindhoven already; Den Bosch is the other way there (Uden and Boerdonk lead away)",
+   "from": [
+    51.61361,
+    5.547287
+   ],
+   "to": [
+    51.5853,
+    4.7929
+   ],
+   "covered": [
+    [
+     51.4431,
+     5.4797
+    ]
+   ],
+   "max": 2,
+   "departures": [
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4264822",
+     "toLat": 51.660366,
+     "toLon": 5.617909
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4264829",
+     "toLat": 51.6604,
+     "toLon": 5.6182
+    },
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "157",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "158",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266705",
+     "toLat": 51.626057,
+     "toLon": 5.548905
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266779",
+     "toLat": 51.5869,
+     "toLon": 5.6139
+    }
+   ],
+   "want": [
+    "nl-OpenOV_4273749"
+   ]
+  },
+  {
+   "name": "nothing covered: Eindhoven, then Den Bosch",
+   "from": [
+    51.61361,
+    5.547287
+   ],
+   "to": [
+    51.5853,
+    4.7929
+   ],
+   "covered": [],
+   "max": 2,
+   "departures": [
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4264822",
+     "toLat": 51.660366,
+     "toLon": 5.617909
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4264829",
+     "toLat": 51.6604,
+     "toLon": 5.6182
+    },
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "157",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "158",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266705",
+     "toLat": 51.626057,
+     "toLon": 5.548905
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266779",
+     "toLat": 51.5869,
+     "toLon": 5.6139
+    }
+   ],
+   "want": [
+    "nl-OpenOV_4266603",
+    "nl-OpenOV_4273749"
+   ]
+  },
+  {
+   "name": "one at most",
+   "from": [
+    51.61361,
+    5.547287
+   ],
+   "to": [
+    51.5853,
+    4.7929
+   ],
+   "covered": [],
+   "max": 1,
+   "departures": [
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4264822",
+     "toLat": 51.660366,
+     "toLon": 5.617909
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4264829",
+     "toLat": 51.6604,
+     "toLon": 5.6182
+    },
+    {
+     "line": "305",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "157",
+     "toId": "nl-OpenOV_4266603",
+     "toLat": 51.443,
+     "toLon": 5.4794
+    },
+    {
+     "line": "158",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "306",
+     "toId": "nl-OpenOV_4273749",
+     "toLat": 51.6897,
+     "toLon": 5.2934
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266705",
+     "toLat": 51.626057,
+     "toLon": 5.548905
+    },
+    {
+     "line": "253",
+     "toId": "nl-OpenOV_4266779",
+     "toLat": 51.5869,
+     "toLon": 5.6139
+    }
+   ],
+   "want": [
+    "nl-OpenOV_4266603"
+   ]
+  }
+ ],
+ "distance": [
+  {
+   "a": [
+    51.61361,
+    5.547287
+   ],
+   "b": [
+    51.5853,
+    4.7929
+   ],
+   "want": 52199.8
+  }
+ ]
+}

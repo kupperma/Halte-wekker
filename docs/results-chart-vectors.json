@@ -1,5 +1,5 @@
 {
- "about": "Trip results chart (S3 'Pan the chart like a camera'): window and snap math, row packing, catchable state, the best trip (SafePick over the catchable ones), bars, and the words. Times in seconds since 1970; offset: the local time's offset from UTC in seconds (Europe/Amsterdam in December: 3600). Drag left = later. Checked by ios/Tests/ResultsChartTests.swift and android ResultsChartTest.kt; written by a reference script.",
+ "about": "Trip results chart (S3 'Pan the chart like a camera'): window and snap math, row packing, catchable state, the best trip (SafePick over the catchable ones), bars, and the words. Times in seconds since 1970; offset: the local time's offset from UTC in seconds (Europe/Amsterdam in December: 3600). Drag left = later. (0.53.2) Rows hold whole trips (set off in the window, there within five hours), one per first line first (TripVariety), and the scale fits the rows: span to the half hour after the last arrival, at least two hours, at most five, over the width less 52 for the arrival flag. Checked by ios/Tests/ResultsChartTests.swift and android ResultsChartTest.kt; written by a reference script.",
  "offset": 3600,
  "now": 1796239380,
  "base": 1796238000,
@@ -767,30 +767,32 @@
  },
  "rows": [
   {
-   "name": "20:00-22:00",
+   "name": "20:00-22:00: whole trips only (none set off before 20:00)",
    "start": 1796238000,
    "now": 1796239380,
    "max": 5,
    "want": [
-    "i24",
+    "b19",
     "b49",
     "b79",
     "i84",
     "b109"
-   ]
+   ],
+   "best": null
   },
   {
-   "name": "19:30-21:30: dimmed first ones go when more than five",
+   "name": "19:30-21:30: the open ones first, a gone one when there is room",
    "start": 1796236200,
    "now": 1796239380,
    "max": 5,
    "want": [
+    "b-11",
     "b19",
-    "i24",
     "b49",
     "b79",
     "i84"
-   ]
+   ],
+   "best": null
   },
   {
    "name": "21:00-23:00",
@@ -798,12 +800,13 @@
    "now": 1796239380,
    "max": 5,
    "want": [
-    "b49",
     "b79",
     "i84",
     "b109",
-    "b139"
-   ]
+    "b139",
+    "i144"
+   ],
+   "best": null
   },
   {
    "name": "late: 23:00-01:00",
@@ -811,12 +814,12 @@
    "now": 1796239380,
    "max": 5,
    "want": [
-    "i144",
-    "b169",
     "b199",
     "i203",
-    "b229"
-   ]
+    "b229",
+    "b259"
+   ],
+   "best": null
   }
  ],
  "best": [
@@ -1185,6 +1188,177 @@
      "f": 0.0625
     }
    ]
+  }
+ ],
+ "span": [
+  {
+   "name": "one short trip: two hours",
+   "ids": [
+    "b49"
+   ],
+   "start": 1796238000,
+   "want": 7200.0
+  },
+  {
+   "name": "long trips: to the half hour after the last arrival",
+   "ids": [
+    "i84",
+    "b109"
+   ],
+   "start": 1796238000,
+   "want": 9000.0
+  },
+  {
+   "name": "none: two hours",
+   "ids": [],
+   "start": 1796238000,
+   "want": 7200.0
+  },
+  {
+   "name": "there just before 00:45: to the half hour after, five hours",
+   "ids": [
+    "b259"
+   ],
+   "start": 1796238000,
+   "want": 18000.0
+  }
+ ],
+ "scale": [
+  {
+   "width": 286,
+   "span": 7200,
+   "want": 0.0325
+  },
+  {
+   "width": 286,
+   "span": 10800,
+   "want": 0.021667
+  }
+ ],
+ "placeScaled": [
+  {
+   "name": "a ride on a 3 h track",
+   "from": 1796240940,
+   "to": 1796242320,
+   "origin": 1796238000,
+   "scale": 0.021666667,
+   "minWidth": 6.0,
+   "want": {
+    "x": 63.7,
+    "w": 29.9
+   }
+  },
+  {
+   "name": "a 2-min change stays 14 wide",
+   "from": 1796240580,
+   "to": 1796240700,
+   "origin": 1796238000,
+   "scale": 0.021666667,
+   "minWidth": 14.0,
+   "want": {
+    "x": 50.2,
+    "w": 14.0
+   }
+  }
+ ],
+ "ticksScaled": [
+  {
+   "name": "a 3 h track from 20:00",
+   "view": 1796238000,
+   "width": 286,
+   "scale": 0.021666667,
+   "want": [
+    {
+     "t": 1796238000.0,
+     "x": 0.0,
+     "full": true,
+     "text": "20:00",
+     "visible": false
+    },
+    {
+     "t": 1796239800.0,
+     "x": 39.0,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796241600.0,
+     "x": 78.0,
+     "full": true,
+     "text": "21:00",
+     "visible": true
+    },
+    {
+     "t": 1796243400.0,
+     "x": 117.0,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796245200.0,
+     "x": 156.0,
+     "full": true,
+     "text": "22:00",
+     "visible": true
+    },
+    {
+     "t": 1796247000.0,
+     "x": 195.0,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796248800.0,
+     "x": 234.0,
+     "full": true,
+     "text": "23:00",
+     "visible": true
+    },
+    {
+     "t": 1796250600.0,
+     "x": 273.0,
+     "full": false,
+     "text": ":30",
+     "visible": false
+    }
+   ]
+  }
+ ],
+ "labelFits": [
+  {
+   "text": 20,
+   "bar": 28,
+   "want": true
+  },
+  {
+   "text": 20,
+   "bar": 27.9,
+   "want": false
+  },
+  {
+   "text": 7,
+   "bar": 14,
+   "want": false
+  }
+ ],
+ "laterHint": [
+  {
+   "atEnd": false,
+   "loading": false,
+   "want": "← drag left for later"
+  },
+  {
+   "atEnd": true,
+   "loading": true,
+   "want": "Loading later trips…"
+  },
+  {
+   "atEnd": true,
+   "loading": false,
+   "want": "No later trips loaded"
   }
  ]
 }

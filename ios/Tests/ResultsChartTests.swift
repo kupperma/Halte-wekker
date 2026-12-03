@@ -102,7 +102,8 @@ final class ResultsChartTests: XCTestCase {
         let ct = Self.trip(try XCTUnwrap(can["trip"] as? [String: Any]))
         XCTAssertEqual(ResultsChart.state(ct, now: Self.num(can["now"])).rawValue, can["want"] as? String)
         for c in try cases("rows") {
-            let got: [String] = ResultsChart.rows(trips, start: Self.num(c["start"]), now: Self.num(c["now"]), max: (c["max"] as? NSNumber)?.intValue ?? 5).map(\.id)
+            let got: [String] = ResultsChart.rows(trips, start: Self.num(c["start"]), now: Self.num(c["now"]), best: c["best"] as? String,
+                                                  max: (c["max"] as? NSNumber)?.intValue ?? 5).map(\.id)
             XCTAssertEqual(got, c["want"] as? [String], c["name"] as? String ?? "")
         }
         let field: [ResultsChart.Trip] = (v["fieldTrips"] as? [[String: Any]] ?? []).map(Self.trip)
@@ -142,6 +143,42 @@ final class ResultsChartTests: XCTestCase {
                 XCTAssertEqual(g.kind, w["kind"] as? String)
                 XCTAssertEqual(g.f, Self.num(w["f"]), accuracy: 0.001)
             }
+        }
+    }
+
+    /// (0.53.2) Whole bars: the track fits the rows, the flag's room on the right, labels only where they fit.
+    func test_span_scale_fits() throws {
+        for c in try cases("span") {
+            let ids: [String] = c["ids"] as? [String] ?? []
+            let rs: [ResultsChart.Trip] = trips.filter { ids.contains($0.id) }
+            XCTAssertEqual(ResultsChart.span(rs, start: Self.num(c["start"])), Self.num(c["want"]), c["name"] as? String ?? "")
+        }
+        for c in try cases("scale") {
+            XCTAssertEqual(ResultsChart.scale(width: Self.num(c["width"]), span: Self.num(c["span"])), Self.num(c["want"]), accuracy: 0.000001)
+        }
+        for c in try cases("placeScaled") {
+            let got = ResultsChart.place(from: Self.num(c["from"]), to: Self.num(c["to"]), origin: Self.num(c["origin"]), width: 0,
+                                         minWidth: Self.num(c["minWidth"]), scale: Self.num(c["scale"]))
+            let w: [String: Any] = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(got.x, Self.num(w["x"]), accuracy: 0.01, c["name"] as? String ?? "")
+            XCTAssertEqual(got.w, Self.num(w["w"]), accuracy: 0.01, c["name"] as? String ?? "")
+        }
+        for c in try cases("ticksScaled") {
+            let got: [ResultsChart.Tick] = ResultsChart.ticks(view: Self.num(c["view"]), width: Self.num(c["width"]), off: off, scale: Self.num(c["scale"]))
+            let want: [[String: Any]] = c["want"] as? [[String: Any]] ?? []
+            XCTAssertEqual(got.count, want.count, c["name"] as? String ?? "")
+            for (g, w) in zip(got, want) {
+                XCTAssertEqual(g.t, Self.num(w["t"]))
+                XCTAssertEqual(g.x, Self.num(w["x"]), accuracy: 0.01)
+                XCTAssertEqual(g.text, w["text"] as? String)
+                XCTAssertEqual(g.visible, w["visible"] as? Bool)
+            }
+        }
+        for c in try cases("labelFits") {
+            XCTAssertEqual(ResultsChart.labelFits(text: Self.num(c["text"]), bar: Self.num(c["bar"])), c["want"] as? Bool)
+        }
+        for c in try cases("laterHint") {
+            XCTAssertEqual(ResultsChart.laterHint(atEnd: c["atEnd"] as? Bool ?? false, loading: c["loading"] as? Bool ?? false), c["want"] as? String)
         }
     }
 
