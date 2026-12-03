@@ -1,0 +1,1002 @@
+{
+ "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script.",
+ "constants": {
+  "gap": 4.0,
+  "tick": 3.0,
+  "minWalk": 44.0,
+  "minChip": 8.0,
+  "minWalkSeconds": 60.0,
+  "chipPad": 4.0,
+  "labelGap": 4.0,
+  "walker": 14.0,
+  "ringFull": 30
+ },
+ "layouts": [
+  {
+   "name": "d6 mockup trip",
+   "width": 346.0,
+   "leave": 1796216160,
+   "end": 1796222040,
+   "rides": [
+    {
+     "departure": 1796216700,
+     "arrival": 1796219220,
+     "label": "305",
+     "isTrain": false
+    },
+    {
+     "departure": 1796219520,
+     "arrival": 1796221320,
+     "label": "IC",
+     "isTrain": true
+    },
+    {
+     "departure": 1796221320,
+     "arrival": 1796221860,
+     "label": "5",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 44.0,
+     "start": 1796216160
+    },
+    {
+     "kind": "ride",
+     "x": 48.0,
+     "w": 139.5,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 191.5,
+     "w": 99.6429,
+     "start": 1796219520,
+     "ride": 1
+    },
+    {
+     "kind": "ride",
+     "x": 295.1429,
+     "w": 29.8929,
+     "start": 1796221320,
+     "ride": 2
+    },
+    {
+     "kind": "walkEnd",
+     "x": 329.0357,
+     "w": 9.9643,
+     "start": 1796221860
+    }
+   ]
+  },
+  {
+   "name": "no walk, at the stop",
+   "width": 346.0,
+   "leave": 1796216700,
+   "end": 1796218500,
+   "rides": [
+    {
+     "departure": 1796216700,
+     "arrival": 1796218500,
+     "label": "306",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "ride",
+     "x": 0.0,
+     "w": 339.0,
+     "start": 1796216700,
+     "ride": 0
+    }
+   ]
+  },
+  {
+   "name": "one-minute ride, long walk",
+   "width": 346.0,
+   "leave": 1796215500,
+   "end": 1796222100,
+   "rides": [
+    {
+     "departure": 1796216700,
+     "arrival": 1796221980,
+     "label": "IC",
+     "isTrain": true
+    },
+    {
+     "departure": 1796221980,
+     "arrival": 1796222040,
+     "label": "12",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 57.5926,
+     "start": 1796215500
+    },
+    {
+     "kind": "ride",
+     "x": 61.5926,
+     "w": 253.4074,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 319.0,
+     "w": 8.0,
+     "start": 1796221980,
+     "ride": 1
+    },
+    {
+     "kind": "walkEnd",
+     "x": 331.0,
+     "w": 8.0,
+     "start": 1796222040
+    }
+   ]
+  },
+  {
+   "name": "narrow",
+   "width": 200.0,
+   "leave": 1796216160,
+   "end": 1796222040,
+   "rides": [
+    {
+     "departure": 1796216700,
+     "arrival": 1796219220,
+     "label": "305",
+     "isTrain": false
+    },
+    {
+     "departure": 1796219520,
+     "arrival": 1796221320,
+     "label": "IC",
+     "isTrain": true
+    },
+    {
+     "departure": 1796221320,
+     "arrival": 1796221860,
+     "label": "5",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 44.0,
+     "start": 1796216160
+    },
+    {
+     "kind": "ride",
+     "x": 48.0,
+     "w": 64.8148,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 116.8148,
+     "w": 46.2963,
+     "start": 1796219520,
+     "ride": 1
+    },
+    {
+     "kind": "ride",
+     "x": 167.1111,
+     "w": 13.8889,
+     "start": 1796221320,
+     "ride": 2
+    },
+    {
+     "kind": "walkEnd",
+     "x": 185.0,
+     "w": 8.0,
+     "start": 1796221860
+    }
+   ]
+  }
+ ],
+ "chipLabel": [
+  {
+   "name": "fits",
+   "chipWidth": 60.0,
+   "labelWidth": 22.0,
+   "shows": true,
+   "x": 0.0
+  },
+  {
+   "name": "exactly fits",
+   "chipWidth": 30.0,
+   "labelWidth": 22.0,
+   "shows": true
+  },
+  {
+   "name": "too short: dropped",
+   "chipWidth": 29.9,
+   "labelWidth": 22.0,
+   "shows": false
+  },
+  {
+   "name": "tiny chip",
+   "chipWidth": 8.0,
+   "labelWidth": 8.0,
+   "shows": false
+  }
+ ],
+ "chipLabelX": [
+  {
+   "name": "centred",
+   "part": {
+    "kind": "ride",
+    "x": 50.0,
+    "w": 100.0,
+    "start": 0
+   },
+   "labelWidth": 20.0,
+   "x": 90.0
+  }
+ ],
+ "times": [
+  {
+   "name": "fit",
+   "width": 346.0,
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 44.0,
+     "start": 1796216160
+    },
+    {
+     "kind": "ride",
+     "x": 48.0,
+     "w": 139.5,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 191.5,
+     "w": 99.6429,
+     "start": 1796219520,
+     "ride": 1
+    },
+    {
+     "kind": "ride",
+     "x": 295.1429,
+     "w": 29.8929,
+     "start": 1796221320,
+     "ride": 2
+    },
+    {
+     "kind": "walkEnd",
+     "x": 329.0357,
+     "w": 9.9643,
+     "start": 1796221860
+    }
+   ],
+   "texts": [
+    "14:05",
+    "14:52",
+    "15:22"
+   ],
+   "widths": [
+    32.0,
+    32.0,
+    32.0
+   ],
+   "arrive": "15:34",
+   "arriveWidth": 32.0,
+   "labels": [
+    {
+     "text": "14:05",
+     "x": 32.0,
+     "w": 32.0
+    },
+    {
+     "text": "14:52",
+     "x": 175.5,
+     "w": 32.0
+    },
+    {
+     "text": "15:22",
+     "x": 278.0,
+     "w": 32.0
+    },
+    {
+     "text": "15:34",
+     "x": 314.0,
+     "w": 32.0
+    }
+   ],
+   "fits": true
+  },
+  {
+   "name": "big text: collide",
+   "width": 346.0,
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 44.0,
+     "start": 1796216160
+    },
+    {
+     "kind": "ride",
+     "x": 48.0,
+     "w": 139.5,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 191.5,
+     "w": 99.6429,
+     "start": 1796219520,
+     "ride": 1
+    },
+    {
+     "kind": "ride",
+     "x": 295.1429,
+     "w": 29.8929,
+     "start": 1796221320,
+     "ride": 2
+    },
+    {
+     "kind": "walkEnd",
+     "x": 329.0357,
+     "w": 9.9643,
+     "start": 1796221860
+    }
+   ],
+   "texts": [
+    "14:05",
+    "14:52",
+    "15:22"
+   ],
+   "widths": [
+    60.0,
+    60.0,
+    60.0
+   ],
+   "arrive": "15:34",
+   "arriveWidth": 60.0,
+   "labels": [
+    {
+     "text": "14:05",
+     "x": 18.0,
+     "w": 60.0
+    },
+    {
+     "text": "14:52",
+     "x": 161.5,
+     "w": 60.0
+    },
+    {
+     "text": "15:22",
+     "x": 235.1429,
+     "w": 60.0
+    },
+    {
+     "text": "15:34",
+     "x": 286.0,
+     "w": 60.0
+    }
+   ],
+   "fits": false
+  },
+  {
+   "name": "narrow collide",
+   "width": 200.0,
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 44.0,
+     "start": 1796216160
+    },
+    {
+     "kind": "ride",
+     "x": 48.0,
+     "w": 64.8148,
+     "start": 1796216700,
+     "ride": 0
+    },
+    {
+     "kind": "ride",
+     "x": 116.8148,
+     "w": 46.2963,
+     "start": 1796219520,
+     "ride": 1
+    },
+    {
+     "kind": "ride",
+     "x": 167.1111,
+     "w": 13.8889,
+     "start": 1796221320,
+     "ride": 2
+    },
+    {
+     "kind": "walkEnd",
+     "x": 185.0,
+     "w": 8.0,
+     "start": 1796221860
+    }
+   ],
+   "texts": [
+    "14:05",
+    "14:52",
+    "15:22"
+   ],
+   "widths": [
+    32.0,
+    32.0,
+    32.0
+   ],
+   "arrive": "15:34",
+   "arriveWidth": 32.0,
+   "labels": [
+    {
+     "text": "14:05",
+     "x": 32.0,
+     "w": 32.0
+    },
+    {
+     "text": "14:52",
+     "x": 99.1111,
+     "w": 32.0
+    },
+    {
+     "text": "15:22",
+     "x": 135.1111,
+     "w": 32.0
+    },
+    {
+     "text": "15:34",
+     "x": 168.0,
+     "w": 32.0
+    }
+   ],
+   "fits": false
+  }
+ ],
+ "walker": {
+  "width": 346.0,
+  "leave": 1796216160,
+  "end": 1796222040,
+  "rides": [
+   {
+    "departure": 1796216700,
+    "arrival": 1796219220,
+    "label": "305",
+    "isTrain": false
+   },
+   {
+    "departure": 1796219520,
+    "arrival": 1796221320,
+    "label": "IC",
+    "isTrain": true
+   },
+   {
+    "departure": 1796221320,
+    "arrival": 1796221860,
+    "label": "5",
+    "isTrain": false
+   }
+  ],
+  "departure": 1796216700,
+  "cases": [
+   {
+    "name": "before leaving",
+    "now": 1796215860,
+    "walked": 0,
+    "x": 14.0
+   },
+   {
+    "name": "just left",
+    "now": 1796216160,
+    "walked": 0,
+    "x": 14.0
+   },
+   {
+    "name": "half way",
+    "now": 1796216430,
+    "walked": 0.5,
+    "x": 22.0
+   },
+   {
+    "name": "nearly there",
+    "now": 1796216690,
+    "walked": 0.981481,
+    "x": 30.0
+   },
+   {
+    "name": "at the stop",
+    "now": 1796216700,
+    "walked": 1,
+    "x": 30.0
+   },
+   {
+    "name": "after the departure",
+    "now": 1796216820,
+    "walked": 1,
+    "x": 30.0
+   },
+   {
+    "name": "no walk",
+    "now": 1796216640,
+    "parts": [
+     {
+      "kind": "ride",
+      "x": 0.0,
+      "w": 339.0,
+      "start": 1796216700,
+      "ride": 0
+     }
+    ],
+    "leave": 1796216700,
+    "departure": 1796216700,
+    "x": null
+   }
+  ]
+ },
+ "you": [
+  {
+   "name": "at home: under the walker, kept in",
+   "walkerX": 14.0,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 44.0,
+    "start": 1796216160
+   },
+   "first": {
+    "text": "14:05",
+    "x": 32.0,
+    "w": 32.0
+   },
+   "x": 3.0,
+   "shows": true
+  },
+  {
+   "name": "a third of the way",
+   "walkerX": 14.6667,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 44.0,
+    "start": 1796216160
+   },
+   "first": {
+    "text": "14:05",
+    "x": 32.0,
+    "w": 32.0
+   },
+   "x": 3.6667,
+   "shows": true
+  },
+  {
+   "name": "near the first time: hidden",
+   "walkerX": 30.0,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 44.0,
+    "start": 1796216160
+   },
+   "first": {
+    "text": "14:05",
+    "x": 32.0,
+    "w": 32.0
+   },
+   "x": 19.0,
+   "shows": false
+  },
+  {
+   "name": "at the stop: hidden",
+   "walkerX": 30.0,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 44.0,
+    "start": 1796216160
+   },
+   "first": {
+    "text": "14:05",
+    "x": 32.0,
+    "w": 32.0
+   },
+   "x": 19.0,
+   "shows": false
+  },
+  {
+   "name": "no first time",
+   "walkerX": 30.0,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 44.0,
+    "start": 1796216160
+   },
+   "first": null,
+   "x": 19.0,
+   "shows": true
+  }
+ ],
+ "ring": [
+  {
+   "name": "15 min",
+   "target": 1796216160,
+   "now": 1796215260,
+   "minutes": 15,
+   "progress": 0.5,
+   "tone": "quiet",
+   "number": "15",
+   "unit": "min"
+  },
+  {
+   "name": "10 min",
+   "target": 1796216700,
+   "now": 1796216100,
+   "minutes": 10,
+   "progress": 0.333333,
+   "tone": "soon",
+   "number": "10",
+   "unit": "min"
+  },
+  {
+   "name": "10 and a bit",
+   "target": 1796216700,
+   "now": 1796216099,
+   "minutes": 11,
+   "progress": 0.366667,
+   "tone": "quiet",
+   "number": "11",
+   "unit": "min"
+  },
+  {
+   "name": "5 min",
+   "target": 1796216700,
+   "now": 1796216400,
+   "minutes": 5,
+   "progress": 0.166667,
+   "tone": "now",
+   "number": "5",
+   "unit": "min"
+  },
+  {
+   "name": "30 s: now",
+   "target": 1796216700,
+   "now": 1796216670,
+   "minutes": 0,
+   "progress": 0.0,
+   "tone": "now",
+   "number": "0",
+   "unit": "min"
+  },
+  {
+   "name": "gone",
+   "target": 1796216700,
+   "now": 1796216760,
+   "minutes": 0,
+   "progress": 0.0,
+   "tone": "now",
+   "number": "0",
+   "unit": "min"
+  },
+  {
+   "name": "45 min: full",
+   "target": 1796216700,
+   "now": 1796214000,
+   "minutes": 45,
+   "progress": 1.0,
+   "tone": "quiet",
+   "number": "45",
+   "unit": "min"
+  },
+  {
+   "name": "an hour and 5",
+   "target": 1796216700,
+   "now": 1796212800,
+   "minutes": 65,
+   "progress": 1.0,
+   "tone": "quiet",
+   "number": "1:05",
+   "unit": "h"
+  }
+ ],
+ "ringTargets": [
+  {
+   "state": "watching",
+   "target": "leave"
+  },
+  {
+   "state": "leaveSoon",
+   "target": "leave"
+  },
+  {
+   "state": "atStop",
+   "target": "departure"
+  },
+  {
+   "state": "boarding",
+   "target": "departure"
+  },
+  {
+   "state": "picked",
+   "target": "leave"
+  }
+ ],
+ "primary": [
+  {
+   "state": "watching",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "walk"
+  },
+  {
+   "state": "leaveSoon",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "walk"
+  },
+  {
+   "state": "picked",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "walk"
+  },
+  {
+   "state": "watching",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "primary": "onIt"
+  },
+  {
+   "state": "atStop",
+   "ask": "confirm",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "primary": "board"
+  },
+  {
+   "state": "watching",
+   "ask": "confirm",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "board"
+  },
+  {
+   "state": "boarding",
+   "ask": "pick",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "pick"
+  },
+  {
+   "state": "atStop",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "primary": "onIt"
+  },
+  {
+   "state": "gone",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": true,
+   "planned": false,
+   "primary": "takeNext"
+  },
+  {
+   "state": "gone",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "none"
+  },
+  {
+   "state": "ended",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "watchAgain"
+  },
+  {
+   "state": "picked",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": true,
+   "primary": "none"
+  },
+  {
+   "state": "riding",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "none"
+  }
+ ],
+ "words": {
+  "titles": [
+   {
+    "line": "305",
+    "isTrain": false,
+    "time": "14:05",
+    "title": "Bus 305 at 14:05"
+   },
+   {
+    "line": "IC",
+    "isTrain": true,
+    "time": "14:52",
+    "title": "Intercity at 14:52"
+   },
+   {
+    "line": "SPR",
+    "isTrain": true,
+    "time": "08:12",
+    "title": "Sprinter at 08:12"
+   },
+   {
+    "line": "ICD",
+    "isTrain": true,
+    "time": "08:12",
+    "title": "Train ICD at 08:12"
+   },
+   {
+    "line": "",
+    "isTrain": false,
+    "time": "08:12",
+    "title": "Bus at 08:12"
+   }
+  ],
+  "subs": [
+   {
+    "state": "watching",
+    "leave": "Leave in 15 min",
+    "stop": "Bolkenplein",
+    "arrive": "home",
+    "time": "15:34",
+    "sub": "Leave in 15 min · home 15:34"
+   },
+   {
+    "state": "atStop",
+    "leave": "Leave now",
+    "stop": "Bolkenplein",
+    "arrive": "BUas",
+    "time": "15:34",
+    "sub": "At Bolkenplein · BUas 15:34"
+   },
+   {
+    "state": "boarding",
+    "leave": "Leave now",
+    "stop": "Bolkenplein",
+    "arrive": "home",
+    "time": "15:34",
+    "sub": "Checking you’re on it · home 15:34"
+   }
+  ],
+  "arrive": [
+   {
+    "home": true,
+    "place": "Veghel",
+    "word": "home"
+   },
+   {
+    "home": false,
+    "place": "BUas",
+    "word": "BUas"
+   },
+   {
+    "home": false,
+    "place": "",
+    "word": "home"
+   }
+  ],
+  "ringSpoken": [
+   {
+    "minutes": 15,
+    "atStop": false,
+    "words": "Leave in 15 minutes"
+   },
+   {
+    "minutes": 1,
+    "atStop": false,
+    "words": "Leave in 1 minute"
+   },
+   {
+    "minutes": 0,
+    "atStop": false,
+    "words": "Leave now"
+   },
+   {
+    "minutes": 3,
+    "atStop": true,
+    "words": "Leaves in 3 minutes"
+   }
+  ],
+  "spoken": [
+   {
+    "walk": 9,
+    "stop": "Bolkenplein",
+    "rides": [
+     {
+      "line": "305",
+      "isTrain": false
+     },
+     {
+      "line": "IC",
+      "isTrain": true
+     },
+     {
+      "line": "5",
+      "isTrain": false
+     }
+    ],
+    "firstTime": "14:05",
+    "arrive": "home",
+    "arriveTime": "15:34",
+    "words": "Walk 9 minutes to Bolkenplein, bus 305 at 14:05, intercity, bus 5, home 15:34"
+   },
+   {
+    "walk": 0,
+    "stop": "Bolkenplein",
+    "rides": [
+     {
+      "line": "306",
+      "isTrain": false
+     }
+    ],
+    "firstTime": "14:05",
+    "arrive": "BUas",
+    "arriveTime": "14:35",
+    "words": "Bus 306 at 14:05, BUas 14:35"
+   },
+   {
+    "walk": 1,
+    "stop": "Breda",
+    "rides": [
+     {
+      "line": "SPR",
+      "isTrain": true
+     }
+    ],
+    "firstTime": "08:12",
+    "arrive": "home",
+    "arriveTime": "08:40",
+    "words": "Walk 1 minute to Breda, sprinter at 08:12, home 08:40"
+   }
+  ]
+ }
+}
