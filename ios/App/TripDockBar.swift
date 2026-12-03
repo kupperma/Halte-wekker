@@ -39,7 +39,7 @@ final class DockSheets: ObservableObject {
     func closeAll() { closeAsk += 1 }
 }
 
-/// (0.52.3) The trip dock's height, opened in place over the home map (`DockSheet`): the dock, medium, large; and the
+/// (0.52.4) The trip dock's height, opened in place over the home map (`DockSheet`): the dock, medium, large; and the
 /// grabber's drag while the finger is down. Presentation only: the watching stays `GoStore`'s.
 @MainActor
 final class DockSheetStore: ObservableObject {
@@ -84,7 +84,7 @@ final class DockUndo: ObservableObject {
 struct TripDockInset: ViewModifier {
     /// A sheet's root (not a tab's): it counts itself and closes when asked.
     var inSheet = true
-    /// (0.52.3) The Trips tab's own: the dock opens in place here, over its map (`DockSheet`).
+    /// (0.52.4) The Trips tab's own: the dock opens in place here, over its map (`DockSheet`).
     var inPlace = false
     @Environment(\.tripDock) private var slot
     @Environment(\.dismiss) private var dismiss
@@ -136,10 +136,10 @@ struct TripDockBar: View {
     @State private var walkTo: WalkTarget?
     @ObservedObject private var sheet = DockSheetStore.shared
     @ObservedObject private var sheets = DockSheets.shared
-    /// (0.52.3) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
+    /// (0.52.4) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
     var inPlaceHere = false
 
-    /// (0.52.3) The trip in the dock, opened in place (medium or large): the stop card or the whole trip over the home map.
+    /// (0.52.4) The trip in the dock, opened in place (medium or large): the stop card or the whole trip over the home map.
     private var openInPlace: Bool { inPlaceHere && (slot?.mode ?? .trip) == .trip && sheet.detent != .dock }
 
     var body: some View {
@@ -177,7 +177,7 @@ struct TripDockBar: View {
             })
     }
 
-    /// (0.52.3) The dock opened in place: medium (the stop card, its wait and options) or large (the whole trip), over the
+    /// (0.52.4) The dock opened in place: medium (the stop card, its wait and options) or large (the whole trip), over the
     /// same home map. Its grabber: a tap back to the dock (and again open), a drag between the heights; down from medium,
     /// the dock.
     private var inPlace: some View {
@@ -209,7 +209,7 @@ struct TripDockBar: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    /// (0.52.3) Opening in place from another tab or a sheet: the Trips tab first (its map is the one under it).
+    /// (0.52.4) Opening in place from another tab or a sheet: the Trips tab first (its map is the one under it).
     private func prepareInPlace() {
         if sheets.up > 0 { sheets.closeAll() }
         if TabStore.shared.tab != .trips { TabStore.shared.open(.trips) }
@@ -231,7 +231,7 @@ struct TripDockBar: View {
         case .ride?: slot?.openRide()
         case .change?: slot?.openChange()
         case .planned?: slot?.openPlanned()
-        // (0.52.3) in place, over the home map (it was the whole trip as a sheet with a map of its own)
+        // (0.52.4) in place, over the home map (it was the whole trip as a sheet with a map of its own)
         default: prepareInPlace(); sheet.open()
         }
     }
@@ -252,7 +252,7 @@ struct TripDockBar: View {
     @ViewBuilder private func bar(now: Date) -> some View {
         let t: DoorTrip? = go.best
         let s: TripDock.State = state(t, now: now)
-        // (0.44.0) drawn in the DS dock's shape (DS.Dock). (0.52.3, the colour rule) no green dock: filled green is for
+        // (0.44.0) drawn in the DS dock's shape (DS.Dock). (0.52.4, the colour rule) no green dock: filled green is for
         // the one primary action (its pill), the words say leave now
         let fill: Bool = false
         DS.Dock(tone: .plain, onClear: { clear(s) }) {
@@ -309,7 +309,7 @@ struct TripDockBar: View {
     /// (0.43.5) Under the bar: "Looks like you're on the 305 (leaves 07:34) · Yes / No" (`StandingWith`), else the
     /// background look ("Keep looking with the screen off", or "Looking in the background · Stop").
     @ViewBuilder private func extra(_ s: TripDock.State) -> some View {
-        let fill: Bool = false          // (0.52.3) no green dock
+        let fill: Bool = false          // (0.52.4) no green dock
         let ink: Color = fill ? DS.onAccent : DS.accentText
         let text: Color = fill ? DS.onAccent : DS.text
         let walk: WalkTarget? = (s == .watching || s == .leaveSoon) && go.standing == nil ? go.best.flatMap { walkTarget($0) } : nil
@@ -432,7 +432,7 @@ struct DockRide: View {
                         }
                         Label(wake, systemImage: icon(w)).font(DS.footnoteStrong).foregroundStyle(tint(w))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        // (0.52.2) the song playing now, where the chevron was (it did only what this tap does)
+                        // (0.52.3) the song playing now, where the chevron was (it did only what this tap does)
                         DockSongLine(music: trip.music)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -488,7 +488,7 @@ struct DockRide: View {
     }
 }
 
-/// (0.52.2) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
+/// (0.52.3) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
 /// artist on one line. Only read from the ride's player reading and Listening now; nothing when neither has a song.
 struct DockSongLine: View {
     @ObservedObject var music: NowPlaying

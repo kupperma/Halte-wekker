@@ -1,6 +1,6 @@
 import Foundation
 
-// (0.52.3) The trip dock, opened in place: a sheet over the same home map (no second map, no screen over the tabs) with
+// (0.52.4) The trip dock, opened in place: a sheet over the same home map (no second map, no screen over the tabs) with
 // three heights: the dock as it is, medium (the stop card: the wait and its options) and large (the whole trip). What
 // the home map shows for the trip at each height. Plain values, tested in `DockSheetTests` against
 // docs/dock-sheet-vectors.json (Android has the same: `core/DockSheet.kt`, `DockSheetTest`). Foundation only.

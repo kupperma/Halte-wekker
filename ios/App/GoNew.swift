@@ -21,7 +21,7 @@ struct GoViewNew: View {
     @State private var walkMetres: Double?          // the walk to the stop on foot, from the map
     @State private var gpsLater: (trip: String, at: Date)?      // the later time its GPS allows at your stop, from the map (0.24.5)
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
-    /// (0.52.3) Open in place in the dock, over the home map (`DockSheet`): no map of its own, no chevron; medium shows
+    /// (0.52.4) Open in place in the dock, over the home map (`DockSheet`): no map of its own, no chevron; medium shows
     /// the stop card (the wait and its options), large the whole trip. Nil: the sheet over the tabs, with its map.
     var inPlace: DockSheet.Detent? = nil
 
@@ -140,7 +140,7 @@ struct GoViewNew: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
-    /// (0.52.3) In the dock, over the home map: the cards and the buttons, nothing drawn twice.
+    /// (0.52.4) In the dock, over the home map: the cards and the buttons, nothing drawn twice.
     private var inPlacePage: some View {
         VStack(spacing: 0) {
             if inPlace == .large { topBar(close: false).padding(.bottom, DS.s8) }
@@ -447,7 +447,7 @@ struct GoViewNew: View {
                         later: saved || gpsLater?.trip != f.tripId ? nil : gpsLater?.at,
                         walkShown: ws,
                         walk: walk,
-                        // (0.52.3) in the dock the home map is right there: no On the map
+                        // (0.52.4) in the dock the home map is right there: no On the map
                         onMap: inPlace == nil ? { mapFocus += 1 } : nil,
                         route: {
                             openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
@@ -595,14 +595,14 @@ struct GoViewNew: View {
                     Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
                         .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).multilineTextAlignment(.center)
                     HStack(spacing: DS.s8) {
-                        // (0.52.3, the colour rule) the one primary action filled, its own size: not a slab
+                        // (0.52.4, the colour rule) the one primary action filled, its own size: not a slab
                         DS.DockPill(title: "Yes, start", hint: "Starts the ride on it now") { go.standingYes() }
                         DSQuietButton(title: "No", icon: "xmark", full: false) { go.standingNo() }.fixedSize()
                     }
                 }
             } else if let t = go.best, RoutePlan.from(t) != nil {
                 VStack(spacing: 6) {
-                    // (0.52.3, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
+                    // (0.52.4, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
                     DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) }
                     // (0.43.5) keep looking with the phone locked, with its Live Activity
                     if go.lookingOff != nil {

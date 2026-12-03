@@ -400,7 +400,7 @@ private fun Root() {
  */
 @Composable
 private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart: (nl.haltewekker.data.DoorTrip, String) -> Unit) {
-    // (0.19.5, iOS 0.52.3 `DockSheet`) opened in place over the same home: half up first (the stop and its wait, the home
+    // (0.19.8, iOS 0.52.3 `DockSheet`) opened in place over the same home: half up first (the stop and its wait, the home
     // map above it), then all the way; swiped down, the dock again. No map of its own.
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -409,7 +409,7 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     // (`SheetPages`), then the sheet (its own back handling sits before ours in the window, so it is off)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
         containerColor = nl.haltewekker.ui.theme.DS.t.page,
-        scrimColor = androidx.compose.ui.graphics.Color.Transparent,      // (0.19.5) the home map stays in plain sight
+        scrimColor = androidx.compose.ui.graphics.Color.Transparent,      // (0.19.8) the home map stays in plain sight
         properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
         // the sheet's window has its own back dispatcher (a ComponentDialog): the handlers inside go to it
         val view = androidx.compose.ui.platform.LocalView.current

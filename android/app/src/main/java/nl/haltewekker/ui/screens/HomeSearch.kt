@@ -24,6 +24,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -89,77 +94,12 @@ class SearchState {
 private val recentJson = Json { ignoreUnknownKeys = true }
 private const val RECENT = "search.recent"
 
-private fun recent(app: App): List<SavedPlace> = try {
+/** (0.19.5) the places you searched, newest first (search's Recent). */
+internal fun searchRecents(app: App): List<SavedPlace> = try {
     app.store.prefs.getString(RECENT, null)?.let { recentJson.decodeFromString(ListSerializer(SavedPlace.serializer()), it) } ?: emptyList()
 } catch (_: Exception) { emptyList() }
 
-private fun noteRecent(app: App, p: SavedPlace) {
-    val list = (listOf(p) + recent(app).filter { it.name != p.name }).take(6)
+internal fun noteRecent(app: App, p: SavedPlace) {
+    val list = (listOf(p) + searchRecents(app).filter { it.name != p.name }).take(6)
     app.store.prefs.edit().putString(RECENT, recentJson.encodeToString(ListSerializer(SavedPlace.serializer()), list)).apply()
-}
-
-@Composable
-fun SearchSheet(s: SearchState, canStart: Boolean, onStart: (DoorTrip, String) -> Unit, onMore: (SavedPlace?) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val app = context.applicationContext as App
-    val profile = app.store.profile.value
-    LaunchedEffect(s.q) {
-        if (s.q.trim().length < 3) { s.hits = emptyList(); return@LaunchedEffect }
-        delay(400)
-        s.hits = Transit.findPlaces(s.q.trim(), Locator.last(context))
-    }
-    LaunchedEffect(s.place) {
-        val d = s.place ?: return@LaunchedEffect
-        noteRecent(app, d)
-        while (true) {
-            val from = Locator.last(context) ?: profile.home?.point ?: break
-            s.loading = true
-            val n = Iso.now()
-            val got = TransitParse.keepUseful(Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), n, 6,
-                tight = nl.haltewekker.travel.HabitStore::tight)
-            s.loading = false; s.asked = true; s.now = Iso.now()
-            if (got.isNotEmpty() || s.trips.isEmpty()) s.trips = got
-            delay(40_000)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val d = s.place
-        Text(if (d == null) "Where to?" else "To ${d.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
-            modifier = Modifier.weight(1f), maxLines = 1)
-        if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        IconButton(onClick = { if (s.place != null) { s.place = null; s.trips = emptyList() } else onClose() }) {
-            Icon(Icons.Filled.Close, if (s.place != null) "Back to search" else "Close search", tint = DS.t.text)
-        }
-    }
-    val d = s.place
-    if (d == null) {
-        OutlinedTextField(s.q, { s.q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
-        if (s.q.trim().length < 3) {
-            Text("Your places", color = DS.t.secondary, fontWeight = FontWeight.SemiBold)
-            profile.school?.let { p -> Choice("School", p.name) { s.pick(p) } }
-            profile.home?.let { p -> Choice("Home", p.name) { s.pick(p) } }
-            val rec = recent(app).filter { it.name != profile.school?.name && it.name != profile.home?.name }
-            if (rec.isNotEmpty()) Text("Recent", color = DS.t.secondary, fontWeight = FontWeight.SemiBold)
-            rec.forEach { p -> Choice(p.name, "") { s.pick(p) } }
-        } else {
-            s.hits.forEach { h ->
-                Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) { s.pick(SavedPlace(h.name, h.lat, h.lon)) }
-            }
-            if (s.hits.isEmpty()) Text("Searching…", color = DS.t.secondary)
-        }
-    } else {
-        if (s.trips.isEmpty() && s.asked && !s.loading) Note(Transit.lastTrouble ?: "No trips found. Try again in a minute.")
-        val shown = s.shown()
-        s.trips.forEach { t ->
-            TripRow(t, s.now, selected = shown?.id == t.id) { s.selected = t.id }
-            if (shown?.id == t.id) {
-                // (0.10.26, iOS 0.43.5) Go docks it at the bottom: watched till you're on board, then the ride
-                if (canStart) BigButton(nl.haltewekker.travel.PlanPick.goTitle(nl.haltewekker.ui.Fmt.time(t.first.departure), t.last.toStop)) {
-                    if (nl.haltewekker.ui.TripDockStore.dock(context, t, d.name, s.trips, d)) onClose() else onStart(t, d.name)
-                }
-                else Text("A ride is running: end it first.", color = DS.t.secondary)
-            }
-        }
-        QuietButton("Another time or more options") { onMore(d) }
-    }
 }

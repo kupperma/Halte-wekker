@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.19.5) iOS `DockSheetTests` (0.52.3): the trip dock opened in place; docs/dock-sheet-vectors.json. */
+/** (0.19.8) iOS `DockSheetTests` (0.52.3): the trip dock opened in place; docs/dock-sheet-vectors.json. */
 class DockSheetTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/dock-sheet-vectors.json", "../docs/dock-sheet-vectors.json", "docs/dock-sheet-vectors.json").map(::File).first { it.exists() }

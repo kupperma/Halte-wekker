@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.52.3) The trip dock opened in place over the home map, against docs/dock-sheet-vectors.json (Android checks the
+/// (0.52.4) The trip dock opened in place over the home map, against docs/dock-sheet-vectors.json (Android checks the
 /// same).
 final class DockSheetTests: XCTestCase {
     private var v: [String: Any] = [:]
