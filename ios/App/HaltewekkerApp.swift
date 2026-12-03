@@ -108,6 +108,8 @@ struct HaltewekkerApp: App {
                     LiveLinkStore.shared.attach(t)
                     // (0.36) the travel help: where you are, for the last way home
                     TravelNotes.shared.trip = t
+                    // (0.52.x) What to wear's Now: the ride and the planned trip in the dock, read only
+                    WearStore.shared.attach(trip: t, planner: planner)
                     // (0.28.1) shared ride logs: a trip that ended is a moment to send (only when turned on)
                     LogShareStore.shared.attach(t)
                     Task { await NoticeLog.shared.collectDelivered() }

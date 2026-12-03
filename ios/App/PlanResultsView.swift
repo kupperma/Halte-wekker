@@ -96,9 +96,10 @@ struct PlanResultsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var startT: Double = 0
-    @State private var origin: Double = 0
-    @State private var start0: Double = 0
+    // (set at once, never 0: a window from 1970 would be a million half hours wide)
+    @State private var startT: Double = Self.openStart()
+    @State private var origin: Double = Self.openOrigin()
+    @State private var start0: Double = Self.openStart()
     @State private var tickId: Int?
     @State private var liveX: CGFloat = 0
     @State private var now = Date()
@@ -190,6 +191,15 @@ struct PlanResultsView: View {
         return "\(a.0 ?? 0)|\(a.1)"
     }
     private var moreKey: String { "\(startT)|\(lastDep ?? 0)|\(model.moreLoading)" }
+
+    nonisolated private static func openOrigin() -> Double {
+        let n: Double = Date().timeIntervalSince1970
+        return ResultsChart.minStart(now: n, off: ResultsChart.offset(n))
+    }
+    nonisolated private static func openStart() -> Double {
+        let n: Double = Date().timeIntervalSince1970
+        return ResultsChart.floorTick(n, off: ResultsChart.offset(n))
+    }
 
     private func open() {
         guard !opened else { return }
@@ -333,7 +343,8 @@ struct PlanResultsView: View {
 
     @ViewBuilder private func chartArea(width w: CGFloat, height h: CGFloat) -> some View {
         let tickW: CGFloat = w / 4
-        let nTicks: Int = max(4, Int(((hi + ResultsChart.window - origin) / ResultsChart.tick).rounded(.up)))
+        // at most two days of half hours
+        let nTicks: Int = min(96, max(4, Int(((hi + ResultsChart.window - origin) / ResultsChart.tick).rounded(.up))))
         let rows: [ResultsChart.Trip] = rowsNow()
         let pickIdx: Int? = rows.firstIndex { $0.id == pickId }
         let viewT: Double = origin + Double(liveX) / (Double(w) / ResultsChart.window)

@@ -65,47 +65,93 @@ struct DepartureCardsView: View {
     @Binding var focused: String?
     let tap: (DepartureTap) -> Void
     let openDay: () -> Void
+    /// (0.52.3) The card's height (`AroundSheet`), and its grabber: a tap collapses it or brings it back, a drag moves
+    /// it between the heights (`grabDrag` while the finger is down, `grabEnd` with where it would end).
+    var detent: AroundSheet.Detent = .medium
+    var grabTap: () -> Void = {}
+    var grabDrag: (CGFloat) -> Void = { _ in }
+    var grabEnd: (CGFloat, CGFloat) -> Void = { _, _ in }
+    /// A card's stop header tapped: that stop's departures.
+    var openStop: (DepartureGroups.Stop) -> Void = { _ in }
     @EnvironmentObject var lines: LineWatchStore
+
+    /// (0.52.3) Each card as wide as the screen less the same edge on both sides (it was 60 less: 16 left, 44 right).
+    private static func cardWidth(_ w: CGFloat) -> CGFloat { w - 2 * DS.edge }
 
     var body: some View {
         VStack(spacing: 0) {
-            // the handle: a full-width strip to tap or drag up (the cards themselves only swipe sideways)
-            Button(action: openDay) {
-                Capsule().fill(DS.secondary.opacity(0.5)).frame(width: 36, height: 5)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .simultaneousGesture(DragGesture(minimumDistance: 10).onEnded { v in
-                if v.translation.height < -30 && abs(v.translation.height) > abs(v.translation.width) { openDay() }
-            })
-            .accessibilityLabel("Your day")
-            .accessibilityHint("Shows your day: alarm, trip and classes")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .bottom, spacing: 12) {
-                    if let nudge {
-                        nudge.containerRelativeFrame(.horizontal) { w, _ in w - 60 }.id("nudge")
+            grabber
+            if detent != .collapsed {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .bottom, spacing: 12) {
+                        if let nudge {
+                            nudge.containerRelativeFrame(.horizontal) { w, _ in Self.cardWidth(w) }.id("nudge")
+                        }
+                        if cards.isEmpty {
+                            placeholder.containerRelativeFrame(.horizontal) { w, _ in Self.cardWidth(w) }.id("empty")
+                        }
+                        ForEach(cards) { c in
+                            card(c).containerRelativeFrame(.horizontal) { w, _ in Self.cardWidth(w) }.id(c.id)
+                        }
+                        if let trips {
+                            trips.containerRelativeFrame(.horizontal) { w, _ in Self.cardWidth(w) }.id("trips")
+                        }
                     }
-                    if cards.isEmpty {
-                        placeholder.containerRelativeFrame(.horizontal) { w, _ in w - 60 }.id("empty")
-                    }
-                    ForEach(cards) { c in
-                        card(c).containerRelativeFrame(.horizontal) { w, _ in w - 60 }.id(c.id)
-                    }
-                    if let trips {
-                        trips.containerRelativeFrame(.horizontal) { w, _ in w - 60 }.id("trips")
-                    }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .contentMargins(.horizontal, DS.edge, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $focused)
+                // only as tall as the cards: a sideways ScrollView otherwise takes all the free height above it, and a
+                // drag in the middle of the map scrolled the cards instead of moving the map
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                dots
+                if detent == .large { dayButton.transition(.opacity) }
             }
-            .contentMargins(.horizontal, DS.edge, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $focused)
-            // only as tall as the cards: a sideways ScrollView otherwise takes all the free height above it, and a
-            // drag in the middle of the map scrolled the cards instead of moving the map
-            .fixedSize(horizontal: false, vertical: true)
-            dots
         }
+    }
+
+    /// (0.52.3) The grabber: its own 44 pt target (not the card's). Tap: the card out of the way, or back; drag: its
+    /// height. It no longer opens Your day (that's the large card's button, and the You tab).
+    private var grabber: some View {
+        Capsule().fill(DS.secondary.opacity(0.6)).frame(width: 36, height: 5)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(DS.surface.opacity(detent == .collapsed ? 0.96 : 0.7), in: Capsule())
+            .frame(width: 120, height: DS.hit)
+            .contentShape(Rectangle())
+            .onTapGesture { grabTap() }
+            .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .onChanged { v in grabDrag(v.translation.height) }
+                .onEnded { v in grabEnd(v.translation.height, v.predictedEndTranslation.height) })
+            .accessibilityElement()
+            .accessibilityLabel(detent == .collapsed ? "Show the departures around you" : "Move the departures out of the way")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { grabTap() }
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: grabEnd(CGFloat(-AroundSheet.threshold - 1), CGFloat(-AroundSheet.threshold - 1))
+                case .decrement: grabEnd(CGFloat(AroundSheet.threshold + 1), CGFloat(AroundSheet.threshold + 1))
+                @unknown default: break
+                }
+            }
+    }
+
+    /// (0.52.3) At the large height: Your day (it was the grabber's tap).
+    private var dayButton: some View {
+        Button(action: openDay) {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(DS.accentText)
+                Text("Your day").font(DS.subStrong).foregroundStyle(DS.text)
+            }
+            .padding(.horizontal, 16).frame(minHeight: DS.hit)
+            .background(DS.surface, in: Capsule())
+            .dsFloat()
+            .contentShape(Capsule())
+        }
+        .buttonStyle(DSPressStyle())
+        .padding(.top, 8)
+        .accessibilityHint("Shows your day: alarm, trip and classes")
     }
 
     private var ids: [String] { (nudge == nil ? [] : ["nudge"]) + (cards.isEmpty ? ["empty"] : cards.map(\.id)) + (trips == nil ? [] : ["trips"]) }
@@ -146,18 +192,11 @@ struct DepartureCardsView: View {
 
     private func card(_ c: DepartureGroups.Card) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: c.stop.rail ? "tram.fill" : "bus.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(DS.onAccent)
-                    .frame(width: 34, height: 34)
-                    .background(c.stop.rail ? DS.train : DS.bus, in: RoundedRectangle(cornerRadius: c.stop.rail ? 10 : 17, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(c.stop.rail ? Fmt.place(c.stop.name) : Fmt.stop(c.stop.name)).font(DS.headline).foregroundStyle(DS.text).lineLimit(1)
-                    Text(subtitle(c.stop))
-                        .font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
+            // (0.52.3) the stop's header: its departures (the card's own content, not the grabber, opens things)
+            Button { openStop(c.stop) } label: { header(c) }
+                .buttonStyle(.plain)
+                .disabled(c.stop.lat == nil || c.stop.lon == nil)
+                .accessibilityHint("Shows this stop's departures")
             if c.departures.isEmpty && loading {
                 DSSkeletonRow(); DSSkeletonRow(); DSSkeletonRow()
             } else if c.departures.isEmpty {
@@ -167,6 +206,27 @@ struct DepartureCardsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .dsCard()
+    }
+
+    private func header(_ c: DepartureGroups.Card) -> some View {
+        let tappable: Bool = c.stop.lat != nil && c.stop.lon != nil
+        return HStack(spacing: 10) {
+            Image(systemName: c.stop.rail ? "tram.fill" : "bus.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(DS.onAccent)
+                .frame(width: 34, height: 34)
+                .background(c.stop.rail ? DS.train : DS.bus, in: RoundedRectangle(cornerRadius: c.stop.rail ? 10 : 17, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(c.stop.rail ? Fmt.place(c.stop.name) : Fmt.stop(c.stop.name)).font(DS.headline).foregroundStyle(DS.text).lineLimit(1)
+                Text(subtitle(c.stop))
+                    .font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if tappable {
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(DS.secondary).accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: DS.hit)
+        .contentShape(Rectangle())
     }
 
     /// "Station · 4 min walk", "Bus · as of 08:12".
