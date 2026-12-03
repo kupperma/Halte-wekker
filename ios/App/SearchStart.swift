@@ -351,7 +351,8 @@ struct SearchStartView: View {
     @ViewBuilder private var otherPlaces: some View {
         let list: [SavedPlace] = others
         if !list.isEmpty {
-            Text("Other places").font(DS.footnoteStrong).foregroundStyle(DS.secondary)
+            // on the scrim (dark in both modes): light text, so it reads in light mode too
+            Text("Other places").font(DS.footnoteStrong).foregroundStyle(Color(red: 236 / 255, green: 238 / 255, blue: 240 / 255).opacity(0.9))
                 .textCase(.uppercase)
                 .accessibilityAddTraits(.isHeader)
                 .modifier(Leaving(index: 1, out: picking != nil, reduce: reduceMotion))
