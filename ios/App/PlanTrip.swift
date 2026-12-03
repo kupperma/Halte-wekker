@@ -100,8 +100,11 @@ final class PlanTripModel: ObservableObject {
         let mine = round
         moreLoading = true
         let m = modes
-        let found = await Transit.plan(from: a, to: b, modes: m, at: Date(timeIntervalSince1970: after + 60), count: 6, maxTransfers: 4, arriveBy: false)
-        guard mine == round else { return }
+        // (you're waiting for them on screen: the urgent lane, as the first answer)
+        let found = await Transit.$urgent.withValue(true) { () async -> [DoorTrip] in
+            await Transit.plan(from: a, to: b, modes: m, at: Date(timeIntervalSince1970: after + 60), count: 6, maxTransfers: 4, arriveBy: false)
+        }
+        guard mine == round else { moreAsked = nil; return }
         moreLoading = false
         let now = Date()
         let kept: [DoorTrip] = found.filter { t in
