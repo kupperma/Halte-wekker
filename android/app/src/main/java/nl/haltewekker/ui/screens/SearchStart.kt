@@ -265,7 +265,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
                     }
                     val others = ChipOrder.ordered(profile.home, profile.school, here).filter { next == null || it.second != nextPlace }
                     if (others.isNotEmpty()) {
-                        Text("OTHER PLACES", style = DSType.footnoteStrong, color = DS.t.secondary,
+                        Text("OTHER PLACES", style = DSType.footnoteStrong, color = Color(0xE6ECEEF0),
                             modifier = Modifier.leaving(out, 1, reduce).semantics { heading() })
                         val big = LocalDensity.current.fontScale >= 1.5f
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(DS.s8), verticalArrangement = Arrangement.spacedBy(DS.s8)) {
