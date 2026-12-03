@@ -113,9 +113,9 @@ fun BatteryDataCards() {
         Text("Counted by the app itself, kept on this phone for 14 days and the last 30 rides: kinds, counts, sizes and times only, no places or coordinates.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Clear the battery and data log?") },
-        confirmButton = { TextButton(onClick = { log.clear(); BatteryLogStore.flush(); confirmClear = false; again++ }) { Text("Clear", color = DS.t.warning) } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
+    if (confirmClear) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirmClear = false }, title = { Text("Clear the battery and data log?") },
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { log.clear(); BatteryLogStore.flush(); confirmClear = false; again++ }) { Text("Clear", color = DS.t.warning) } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
 }
 
 private fun batteryLine(d: BatteryDay): String {

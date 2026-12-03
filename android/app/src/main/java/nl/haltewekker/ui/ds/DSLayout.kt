@@ -98,7 +98,7 @@ fun DS.Sheet(
         if (title != null || onBack != null || onClose != null) Row(verticalAlignment = Alignment.CenterVertically) {
             onBack?.let {
                 Box(Modifier.size(hit).clickable(role = Role.Button, onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = c.text, modifier = Modifier.size(iconM))
+                    Symbol("chevron.left", size = 22.dp, tint = c.accentText)
                 }
             }
             if (title != null) Text(title, color = c.text, style = DSType.title, modifier = Modifier.weight(1f).semantics { heading() })
@@ -106,7 +106,7 @@ fun DS.Sheet(
             onClose?.let {
                 Box(Modifier.size(hit).clickable(role = Role.Button, onClick = it).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(32.dp).clip(CircleShape).background(c.surface3), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Close, null, tint = c.secondary, modifier = Modifier.size(iconS))
+                        Symbol("xmark", size = 14.dp, tint = c.secondary)
                     }
                 }
             }

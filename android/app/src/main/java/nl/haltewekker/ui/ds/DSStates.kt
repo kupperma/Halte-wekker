@@ -52,11 +52,11 @@ import nl.haltewekker.ui.theme.HWTokens
 
 /** EmptyState(icon, title, text, action): nothing here yet, and the one thing to do about it. */
 @Composable
-fun DS.EmptyState(title: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.Info, text: String? = null, action: DSAction? = null) {
+fun DS.EmptyState(title: String, modifier: Modifier = Modifier, icon: String = "info.circle", text: String? = null, action: DSAction? = null) {
     val c = this.t
     Column(modifier.fillMaxWidth().padding(s20), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s12)) {
         Box(Modifier.size(48.dp).clip(CircleShape).background(c.surface3).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.secondary, modifier = Modifier.size(iconL))
+            Symbol(icon, size = 32.dp, tint = c.secondary)
         }
         Text(title, color = c.text, style = DSType.headline, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
         text?.let { Text(it, color = c.secondary, style = DSType.sub, textAlign = TextAlign.Center) }
@@ -90,17 +90,17 @@ fun DS.LoadingState(modifier: Modifier = Modifier, rows: Int = 3, title: String?
 
 /** ErrorState(text, retry, age): what went wrong in plain words, how old the times still shown are, and Try again. */
 @Composable
-fun DS.ErrorState(text: String, modifier: Modifier = Modifier, age: String? = null, icon: ImageVector = Icons.Rounded.Warning, retry: (() -> Unit)? = null) {
+fun DS.ErrorState(text: String, modifier: Modifier = Modifier, age: String? = null, icon: String = "exclamationmark.triangle.fill", retry: (() -> Unit)? = null) {
     val c = this.t
     Column(modifier.fillMaxWidth().padding(s16), verticalArrangement = Arrangement.spacedBy(s12)) {
         Row(Modifier.clearAndSetSemantics { contentDescription = DSWords.error(text, age) }, horizontalArrangement = Arrangement.spacedBy(s12)) {
-            Icon(icon, null, tint = c.danger, modifier = Modifier.size(iconM))
+            Symbol(icon, size = iconM, tint = c.danger)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(text, color = c.text, style = DSType.bodyStrong)
                 age?.let { Text("Times from $it", color = c.secondary, style = DSType.footnote) }
             }
         }
-        retry?.let { Button("Try again", kind = ButtonKind.SECONDARY, size = ButtonSize.SMALL, icon = Icons.Rounded.Refresh, full = false, onClick = it) }
+        retry?.let { Button("Try again", kind = ButtonKind.SECONDARY, size = ButtonSize.SMALL, icon = "arrow.clockwise", full = false, onClick = it) }
     }
 }
 
@@ -116,7 +116,7 @@ fun DS.Banner(text: String, modifier: Modifier = Modifier, kind: BannerKind = Ba
     Row(modifier.fillMaxWidth().heightIn(min = 52.dp).shadow(HWTokens.elevation_e1.dp.dp, shape).clip(shape).background(bg)
         .padding(start = s16, end = s8, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(s12)) {
-        Icon(if (kind == BannerKind.INFO) Icons.Rounded.Info else Icons.Rounded.Warning, null, tint = tint, modifier = Modifier.size(iconM))
+        Symbol(if (kind == BannerKind.INFO) "info.circle.fill" else "exclamationmark.triangle.fill", size = iconM, tint = tint)
         Text(text, color = tint, style = DSType.subStrong, modifier = Modifier.weight(1f).semantics {
             contentDescription = DSWords.banner(kind.name.lowercase(), text); liveRegion = LiveRegionMode.Polite
         })

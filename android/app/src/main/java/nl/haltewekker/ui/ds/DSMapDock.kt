@@ -82,7 +82,7 @@ fun DS.Dock(
                 main()
                 control()
                 onClear?.let {
-                    IconButton(onClick = it, modifier = Modifier.size(hit)) { Icon(Icons.Filled.Close, clearLabel, tint = ink) }
+                    IconButton(onClick = it, modifier = Modifier.size(hit)) { Symbol("xmark", size = 18.dp, tint = ink, label = clearLabel) }
                 }
             }
             extra()

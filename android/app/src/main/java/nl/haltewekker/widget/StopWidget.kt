@@ -387,9 +387,9 @@ class StopWidgetConfig : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Next departures from…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(source == WidgetSourceCore.Source.ONE, { source = WidgetSourceCore.Source.ONE; first = null }, label = { Text("One stop") })
-                        FilterChip(source == WidgetSourceCore.Source.TWO, { source = WidgetSourceCore.Source.TWO; first = null }, label = { Text("Two stops") })
-                        FilterChip(source == WidgetSourceCore.Source.NEAR_ME, { source = WidgetSourceCore.Source.NEAR_ME }, label = { Text("Near me") })
+                        nl.haltewekker.ui.ds.DSChip(source == WidgetSourceCore.Source.ONE, { source = WidgetSourceCore.Source.ONE; first = null }, label = { Text("One stop") })
+                        nl.haltewekker.ui.ds.DSChip(source == WidgetSourceCore.Source.TWO, { source = WidgetSourceCore.Source.TWO; first = null }, label = { Text("Two stops") })
+                        nl.haltewekker.ui.ds.DSChip(source == WidgetSourceCore.Source.NEAR_ME, { source = WidgetSourceCore.Source.NEAR_ME }, label = { Text("Near me") })
                     }
                     if (source == WidgetSourceCore.Source.NEAR_ME) {
                         Text("The nearest stops with something leaving, where you are. Without your location: the last ones it found.",
@@ -407,7 +407,7 @@ class StopWidgetConfig : ComponentActivity() {
                             Text("Your home stops", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                             home.forEach { s -> Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { pick(s) }.padding(vertical = 12.dp)) }
                         }
-                        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A stop, station, address or place") }, singleLine = true)
+                        nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A stop, station, address or place") }, singleLine = true)
                         hits.forEach { h ->
                             val what = when (h.kind) { WidgetSourceCore.Kind.ADDRESS -> "address · nearest stop"; WidgetSourceCore.Kind.PLACE -> "place · nearest stop"; else -> if (railOf[h.id] == true) "station" else "" }
                             Column(Modifier.fillMaxWidth().clickable {

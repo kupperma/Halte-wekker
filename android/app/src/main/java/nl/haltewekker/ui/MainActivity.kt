@@ -1,5 +1,10 @@
 package nl.haltewekker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -63,7 +68,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // (0.20.0) edge to edge with both system bars clear: the map shows behind the status bar, and the tab bar's own
+        // surface runs under the gesture pill or the three buttons (no grey scrim over it), as iOS's runs under the home
+        // indicator; the icons follow light and dark
+        val clear = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.auto(clear, clear),
+            navigationBarStyle = androidx.activity.SystemBarStyle.auto(clear, clear))
+        if (android.os.Build.VERSION.SDK_INT >= 29) { window.isNavigationBarContrastEnforced = false; window.isStatusBarContrastEnforced = false }
         handle(intent)
         nl.haltewekker.ui.Shortcuts.install(this)
         setContent { HaltewekkerTheme { Root() } }
@@ -377,16 +388,16 @@ private fun Root() {
     val busyAsk by nl.haltewekker.travel.BusyStore.prompt.collectAsState()
     busyAsk?.let { p ->
         val (title, body) = nl.haltewekker.travel.BusyBus.ask(p.line)
-        androidx.compose.material3.AlertDialog(onDismissRequest = { nl.haltewekker.travel.BusyStore.answer(context, null) },
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { nl.haltewekker.travel.BusyStore.answer(context, null) },
             title = { androidx.compose.material3.Text(title) }, text = { androidx.compose.material3.Text(body) },
             confirmButton = {
                 androidx.compose.foundation.layout.Row {
                     for (lv in nl.haltewekker.travel.BusyBus.Level.values().reversed()) {
-                        androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, lv) }) { androidx.compose.material3.Text(lv.word) }
+                        nl.haltewekker.ui.ds.DSTextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, lv) }) { androidx.compose.material3.Text(lv.word) }
                     }
                 }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, null) }) { androidx.compose.material3.Text("Not now") } })
+            dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { nl.haltewekker.travel.BusyStore.answer(context, null) }) { androidx.compose.material3.Text("Not now") } })
     }
     widgetStop?.let { s -> nl.haltewekker.ui.StopSheet(s) { MainActivity.stop.value = null } }
     toast?.let { t -> LaunchedEffect(t) { android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_LONG).show(); toast = null } }
@@ -407,9 +418,16 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
     // (0.16.0) back is ours, not the sheet's own: the pages inside it (a stop, the stops around you) close first
     // (`SheetPages`), then the sheet (its own back handling sits before ours in the window, so it is off)
+    // (0.20.0) iOS's large sheet: below the status bar with the map's edge showing above it, its own grabber
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
+        modifier = androidx.compose.ui.Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 10.dp),
         containerColor = nl.haltewekker.ui.theme.DS.t.page,
         scrimColor = androidx.compose.ui.graphics.Color.Transparent,      // (0.19.8) the home map stays in plain sight
+        dragHandle = {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 6.dp, bottom = 4.dp)
+                .size(width = 36.dp, height = 5.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(nl.haltewekker.ui.theme.DS.t.secondary.copy(alpha = 0.45f)))
+        },
         properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
         // the sheet's window has its own back dispatcher (a ComponentDialog): the handlers inside go to it
         val view = androidx.compose.ui.platform.LocalView.current

@@ -1,5 +1,11 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.ds.NavPage
+import nl.haltewekker.ui.ds.ListRow
+import nl.haltewekker.ui.ds.RowDivider
+import nl.haltewekker.ui.ds.DSGroup
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -9,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,23 +87,19 @@ fun SettingsScreen(onOpen: (String) -> Unit, toTop: Int = 0) {
     val p by app.store.profile.collectAsState()
     var q by rememberSaveable(toTop) { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("You", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
-                modifier = Modifier.padding(start = 4.dp).semantics { heading() })
-        }
-        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = DS.t.secondary) })
+    // (0.20.0, iOS `SettingsHub`) the tab's top as iOS draws it: the large title, the search field, the groups
+    DS.NavPage("You") {
+        nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search settings") },
+            leading = "magnifyingglass")
         if (q.isNotBlank()) {
             val hits = SettingsIndex.search(q, SettingsIndex.entries(testLive))
-            Card(padding = 4) {
-                if (hits.isEmpty()) Text("No setting called that.", color = DS.t.secondary, modifier = Modifier.padding(12.dp))
+            DSGroup {
+                if (hits.isEmpty()) Text("No setting called that.", color = DS.t.secondary, modifier = Modifier.padding(16.dp))
                 hits.forEachIndexed { i, e ->
-                    if (i > 0) HorizontalDivider(color = DS.t.divider)
+                    if (i > 0) DS.RowDivider()
                     val page = YouNav.hit(e.id, e.topic.name.lowercase())
                     val moved = YouNav.movedToYou(e.id)
-                    ResultRow(if (moved) youIcon(page) else SettingsIcons.of(e.topic), e.title, if (moved) "You" else e.topic.pageTitle) {
+                    DS.ListRow(e.title, icon = if (moved) youIcon(page) else topicIcon(e.topic), sub = if (moved) "You" else e.topic.pageTitle, chevron = true) {
                         q = ""; onOpen(page)
                     }
                 }
@@ -103,43 +107,63 @@ fun SettingsScreen(onOpen: (String) -> Unit, toTop: Int = 0) {
         } else {
             nl.haltewekker.ui.friends.ShareAskCard()
             // the "you" card: school, home, friends; opens Your places
-            Card(Modifier.clickable { onOpen(YouNav.topic(SettingsTopic.PLACES.name.lowercase())) }
-                .semantics(mergeDescendants = true) {}) {
-                Text(p.school?.name ?: "No school set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
-                Text(listOfNotNull(if (p.home != null) "Home set · ${p.homeStops.size} stop${if (p.homeStops.size == 1) "" else "s"}" else "No home set",
-                    if (nl.haltewekker.friends.FriendStore.hasAccount) "Friends on" else null).joinToString(" · "), color = DS.t.secondary)
-                if (testLive) Note("You're using a test setup.", tint = DS.t.accent)
+            // the "you" card (iOS `SettingsYouCard`): your school and home, one tap to Your places
+            DSGroup {
+                Row(Modifier.fillMaxWidth().clickable { onOpen(YouNav.topic(SettingsTopic.PLACES.name.lowercase())) }
+                    .semantics(mergeDescendants = true) {}.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    DS.Symbol("person.crop.circle.fill", size = 48.dp, tint = DS.t.secondary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Your school and home", style = nl.haltewekker.ui.theme.DSType.headline, color = DS.t.text)
+                        Text(listOfNotNull(p.school?.name ?: "No school set", if (p.home != null) "Home set · ${p.homeStops.size} stop${if (p.homeStops.size == 1) "" else "s"}" else "No home set",
+                            if (nl.haltewekker.friends.FriendStore.hasAccount) "Friends on" else null, "v${BuildConfig.VERSION_NAME}").joinToString(" · "),
+                            color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.sub)
+                    }
+                    DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
+                }
+                if (testLive) Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { Note("You're using a test setup.", tint = DS.t.accent) }
             }
             YouNav.SECTIONS.forEachIndexed { i, rows ->
-                YouNav.HEADERS[i]?.let { h ->
-                    Text(h, color = DS.t.secondary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() })
-                }
-                Card(padding = 4) {
+                DSGroup(header = YouNav.HEADERS[i]) {
                     rows.forEachIndexed { j, page ->
-                        if (j > 0) HorizontalDivider(color = DS.t.divider)
+                        if (j > 0) DS.RowDivider()
                         val t = topicOf(page)
-                        if (t != null) TopicRow(t, t.title, null) { onOpen(page) }
-                        else YouNav.ROWS[page]?.let { (title, sub) -> YouRow(youIcon(page), title, sub) { onOpen(page) } }
+                        if (t != null) DS.ListRow(t.title, icon = topicIcon(t), chevron = true) { onOpen(page) }
+                        else YouNav.ROWS[page]?.let { (title, sub) -> DS.ListRow(title, icon = youIcon(page), sub = sub, chevron = true) { onOpen(page) } }
                     }
                 }
             }
-            Text("Haltewekker for Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            Text("Haltewekker for Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 16.dp))
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 /** (0.18.0) The settings topic a `YouNav` page is, if it is one. */
 fun topicOf(page: String): SettingsTopic? = YouNav.topicName(page)?.let { n -> SettingsTopic.entries.firstOrNull { it.name.lowercase() == n } }
 
-private fun youIcon(page: String): androidx.compose.ui.graphics.vector.ImageVector = when (page) {
-    "wear" -> Icons.Outlined.Face
-    "day", "week" -> Icons.Outlined.DateRange
-    "year" -> Icons.Outlined.Star
-    "leaderboard" -> Icons.AutoMirrored.Outlined.List
-    "tips" -> Icons.Outlined.CheckCircle
-    else -> Icons.Outlined.Star
+/** (0.20.0) The You rows' icons, iOS's (`YouRow.symbol`). */
+private fun youIcon(page: String): String = when (page) {
+    "wear" -> "cloud.sun"
+    "day" -> "sun.max"
+    "week" -> "calendar"
+    "year" -> "chart.bar"
+    "leaderboard" -> "trophy"
+    "tips" -> "moon.zzz"
+    else -> "circle"
+}
+
+/** (0.20.0) The topics' icons, iOS's (`SettingsTopic.symbol`). */
+private fun topicIcon(t: SettingsTopic): String = when (t) {
+    SettingsTopic.TRIPS -> "bus"
+    SettingsTopic.PLACES -> "house"
+    SettingsTopic.SCHOOL -> "graduationcap"
+    SettingsTopic.FRIENDS -> "person.2"
+    SettingsTopic.MAP -> "map"
+    SettingsTopic.NOTIFICATIONS -> "bell"
+    SettingsTopic.BATTERY -> "battery.50percent"
+    SettingsTopic.SHARE -> "heart"
+    SettingsTopic.ADVANCED -> "wrench.and.screwdriver"
 }
 
 /** (0.13.0) A row of the You tab that isn't a topic. */
@@ -153,7 +177,7 @@ private fun YouRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
             Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
             Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 
@@ -168,24 +192,14 @@ private fun ResultRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
             Text(title, color = DS.t.text)
             Text(where, color = DS.t.secondary, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 
 /** (0.18.0, iOS 0.51.0) A page of the You tab: its title under a back arrow, then what's on it. */
 @Composable
-fun YouPage(title: String, onBack: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text,
-                modifier = Modifier.semantics { heading() })
-        }
-        content()
-        Spacer(Modifier.height(24.dp))
-    }
-}
+fun YouPage(title: String, onBack: () -> Unit, backTitle: String = "You", content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    DS.NavPage(title, onBack = onBack, backTitle = backTitle, content = content)
 
 /** (0.18.0, iOS 0.51.0 `LeaderboardScreenNew`) You › Leaderboard: your trips and your friends' who share theirs. */
 @Composable
@@ -201,7 +215,7 @@ fun TipsPage(onBack: () -> Unit) {
             TIPS.forEachIndexed { i, t ->
                 if (i > 0) HorizontalDivider(color = DS.t.divider)
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Outlined.CheckCircle, null, tint = DS.t.accentText, modifier = Modifier.size(24.dp))
+                    DS.Symbol("checkmark.circle.fill", size = 24.dp, tint = DS.t.accentText)
                     Text(t, color = DS.t.text, modifier = Modifier.weight(1f))
                 }
             }
@@ -226,7 +240,7 @@ private fun TopicRow(t: SettingsTopic, title: String, sub: String?, onClick: () 
             Text(title, color = DS.t.text)
             if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DS.t.secondary)
+        DS.Symbol("chevron.right", size = 16.dp, tint = DS.t.legQuiet)
     }
 }
 
@@ -301,8 +315,8 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
                     Text("Bus position", color = DS.t.text, fontWeight = FontWeight.SemiBold)
                     Text("The bus or train you wait for or ride. Real GPS: where its own GPS put it (a little behind, never guessed ahead), the expected place as a faint dot. Estimated: its GPS and its times together.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(s.busPosition != "estimated", { set { it.copy(busPosition = "real") } }, label = { Text("Real GPS") })
-                        FilterChip(s.busPosition == "estimated", { set { it.copy(busPosition = "estimated") } }, label = { Text("Estimated") })
+                        nl.haltewekker.ui.ds.DSChip(s.busPosition != "estimated", { set { it.copy(busPosition = "real") } }, label = { Text("Real GPS") })
+                        nl.haltewekker.ui.ds.DSChip(s.busPosition == "estimated", { set { it.copy(busPosition = "estimated") } }, label = { Text("Estimated") })
                     }
                     Toggle("Rain advice for the walk", "From 3 hours before a trip: rain on the walk to the first stop or from the last one (Open-Meteo), with a bus instead of a long walk to the train when there is one.", s.rainAdvice) { v -> set { it.copy(rainAdvice = v) } }
                     Toggle("OV-fiets at the station", "How many NS rental bikes are left where your last train gets in, when a bus or a walk follows it.", s.ovFiets) { v -> set { it.copy(ovFiets = v) } }
@@ -349,11 +363,11 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
 
 @Composable
 internal fun Toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.body)
+            Text(sub, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(on, set)
+        nl.haltewekker.ui.ds.DSSwitch(on, null)
     }
 }

@@ -1,6 +1,24 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import nl.haltewekker.ui.theme.DSType
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +70,12 @@ import nl.haltewekker.ui.Note
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.theme.DS
 
-/** The ride: what you're on, how far your stop is, when it rings and when you're there; stop the alarm, end it. */
+/**
+ * The ride: what you're on, how far your stop is, when it rings and when you're there; stop the alarm, end it.
+ * (0.20.0, iOS `RideViewNew`) Laid out as on iOS: "Home ⌄" at the top right, the leg's kicker and its line over the
+ * title, the GPS line, the one big number (minutes to your stop) with the way along under it, how far and how fast,
+ * the stops ahead, then the change; Hold to end the trip stays at the bottom, above Android's own bar.
+ */
 @Composable
 fun RideScreen(s: RideState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -66,108 +89,158 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     if (picking) RidePickSheet(s) { picking = false }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // made smaller (iOS 0.26.1): the ride goes on in the bar over the home
-            IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "Make smaller", tint = DS.t.text) }
-            Text("To ${s.destination}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+    // "Home ⌄": the ride made smaller (iOS 0.26.1), it goes on in the bar over the tabs
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.heightIn(min = DS.hit).clip(CircleShape).background(DS.t.surface).clickable(role = Role.Button, onClick = onBack)
+            .semantics(mergeDescendants = true) { contentDescription = "Make the ride smaller" }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DS.Symbol("chevron.down", size = 16.dp, tint = DS.t.accentText)
+            Text("Home", color = DS.t.accentText, style = DSType.subStrong)
         }
-        if (s.auto) Text("Started by itself when you left the stop.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    }
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (s.phase) {
-            Phase.ALARM -> {
-                Card {
-                    Text("Wake up", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.warning)
-                    Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(s.distance ?: s.wakeMetres)}.", color = DS.t.text)
-                    if (s.quiet) Text("No headphones: it only vibrates, until you stop it.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-                    BigButton("Stop alarm") { RideService.send(context, RideService.ACTION_STOP_ALARM) }
-                }
+            Phase.ALARM -> Panel {
+                Text("Wake up", style = DSType.largeTitle, color = DS.t.warning)
+                Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(s.distance ?: s.wakeMetres)}.", color = DS.t.text, style = DSType.body)
+                if (s.quiet) Text("No headphones: it only vibrates, until you stop it.", color = DS.t.secondary, style = DSType.footnote)
+                BigButton("Stop alarm") { RideService.send(context, RideService.ACTION_STOP_ALARM) }
             }
-            Phase.FINISHED -> Card {
-                Text("You're there", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.accentText)
-                Text("Your trip to ${s.destination} is done.", color = DS.t.text)
+            Phase.FINISHED -> Panel {
+                Text("You’re there", style = DSType.largeTitle, color = DS.t.accentText)
+                Text("Your trip to ${s.destination} is done.", color = DS.t.text, style = DSType.body)
                 BigButton("Close") { RideService.send(context, RideService.ACTION_END); onBack() }
             }
             else -> {}
         }
         // (A7, iOS 0.34/0.38) "305 or 306?": once, when two are still tied a minute after you left the stop
-        s.ask?.let { q -> Card {
-            Text(q.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
-            Text(q.body, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.ask?.let { q -> Panel {
+            Text(q.title, style = DSType.headline, color = DS.t.text)
+            Text(q.body, color = DS.t.secondary, style = DSType.sub)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 q.ids.forEachIndexed { k, id -> QuietButton(q.answers.getOrElse(k) { "This one" }) { RideService.send(context, RideService.ACTION_ANSWER, trip = id) } }
             }
         } }
         // (0.10.7, iOS 0.42.9) a later stop of the one you're on gets you there sooner
-        s.better?.let { b -> Card {
-            Text("A faster way: stay on", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
-            Text(b.text, color = DS.t.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.better?.let { b -> Panel {
+            Text("A faster way: stay on", style = DSType.headline, color = DS.t.text)
+            Text(b.text, color = DS.t.text, style = DSType.sub)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuietButton("Do this") { RideService.send(context, RideService.ACTION_BETTER_TAKE) }
                 QuietButton("Keep my plan") { RideService.send(context, RideService.ACTION_BETTER_KEEP) }
             }
         } }
         // (A7, iOS 0.39.1) the wrong bus, and another line's bus at your stop
-        s.wrongBus?.let { w -> Card {
-            Text(w.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.warning)
-            Text(w.body, color = DS.t.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.wrongBus?.let { w -> Panel {
+            Text(w.title, style = DSType.headline, color = DS.t.warning)
+            Text(w.body, color = DS.t.text, style = DSType.sub)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuietButton("Pick again") { RideService.send(context, RideService.ACTION_PICK_AGAIN) }
                 QuietButton("Got it") { RideService.send(context, RideService.ACTION_DISMISS, what = "wrong") }
             }
         } }
-        s.otherAtStop?.let { o -> Card {
-            Text(o.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.warning)
+        s.otherAtStop?.let { o -> Panel {
+            Text(o.title, style = DSType.headline, color = DS.t.warning)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(o.body, color = DS.t.text, modifier = Modifier.weight(1f))
+                Text(o.body, color = DS.t.text, style = DSType.sub, modifier = Modifier.weight(1f))
                 QuietButton("Close") { RideService.send(context, RideService.ACTION_DISMISS, what = "other") }
             }
         } }
-        if (leg != null && s.phase != Phase.FINISHED) Card {
-            Header(if (s.trip.rides.size > 1) "Leg ${s.index + 1} of ${s.trip.rides.size}" else "Your ride", s.legArrival?.let { "there ${Fmt.time(it)}" })
-            // (0.10.7, iOS 0.42.9) by where it really goes ("Intercity to Zwolle"), and where you get off
-            val head = s.headline
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinePill(s.vehicleLine ?: leg.line, leg.kind); Spacer(Modifier.width(8.dp))
-                Text(head?.first ?: "to ${leg.toStop}", color = DS.t.text, fontWeight = FontWeight.SemiBold)
+        if (leg != null && s.phase != Phase.FINISHED) {
+            // the kicker and the title: "Leg 1 of 2 · You're on", the line and where it really goes
+            val legWord = if (s.trip.rides.size > 1) "Leg ${s.index + 1} of ${s.trip.rides.size}" else null
+            val kicker = when (s.vehicleSource) {
+                VehicleSource.NONE -> "Now riding"
+                VehicleSource.BY_HAND -> "You picked"
+                else -> if (s.choosing.size > 1) "Checking which bus" else "You’re on"
             }
-            head?.second?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
-            // (0.10.6) which side you get out at your stop
-            s.doorSide?.let { Text(it, color = DS.t.accentText, fontWeight = FontWeight.SemiBold) }
-            val d = s.distance
-            Text(if (d != null) "${Fmt.metres(d)} to go" else "Waiting for GPS…", style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold, color = DS.t.text)
-            val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(listOfNotNull(legWord, kicker).joinToString(" · "), color = DS.t.secondary, style = DSType.subStrong)
+                val head = s.headline
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LinePill(s.vehicleLine ?: leg.line, leg.kind)
+                    Text(head?.first ?: "${if (leg.isTrain) "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,
+                        modifier = Modifier.semantics { heading() })
+                }
+                head?.second?.let { Text(it, color = DS.t.secondary, style = DSType.subStrong) }
+                if (s.vehicleSource == VehicleSource.NONE) QuietButton("I’m on it") { RideService.send(context, RideService.ACTION_ON_IT) }
+            }
+            // GPS, and how the trip started
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DS.Symbol("location.fill", size = 14.dp, tint = DS.t.secondary)
+                Text(s.accuracy?.let { "GPS ±${it.toInt()} m" } ?: "Finding GPS…", color = DS.t.secondary, style = DSType.footnote, modifier = Modifier.weight(1f))
+                if (s.auto) Text("Started by itself", color = DS.t.accentText, style = DSType.footnoteStrong)
+            }
+            Text(when (s.vehicleSource) {
+                VehicleSource.NONE -> "Looking for the ${if (leg.isTrain) "train" else "bus"} you’re on…"
+                VehicleSource.BY_HAND -> "On ${if (leg.isTrain) leg.line else "bus ${leg.line}"} (you said so)."
+                VehicleSource.BY_GPS -> "Found you on ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}."
+                VehicleSource.BY_TIMES -> "On ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}, by its times."
+            } + if (s.choosing.size > 1) " Checking: ${s.choosing.joinToString(" or ")}…" else "", color = DS.t.secondary, style = DSType.sub)
+            // the one big thing: how long to your stop, and how far along you are
+            val eta = s.legArrival
+            val mins = eta?.let { kotlin.math.ceil((it - now) / 60).toInt().coerceAtLeast(0) }
             val start = legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
             val end = s.legArrival ?: legStops.lastOrNull()?.arrival ?: leg.arrival
             val p = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
-            StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null)
-            Text(when (s.phase) {
-                Phase.SLEEPING -> "Rings ${Fmt.metres(s.wakeMetres)} before your stop. Sleep well."
-                Phase.AWAKE -> "It tells you when you're there."
-                else -> ""
-            }, color = DS.t.secondary)
-            s.note?.let { if (s.phase == Phase.AWAKE) Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+            Panel(padding = 20) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                    val big = if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
+                    val unit = if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
+                    Text(big, color = DS.t.text, style = DSType.number.copy(fontSize = 72.sp, lineHeight = 76.sp), maxLines = 1)
+                    Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("$unit to ${leg.toStop}", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
+                        if (eta != null) Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
+                    }
+                }
+                // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
+                StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null)
+            }
+            // how far, how fast (iOS `stats`)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {
+                Stat(s.distance?.let { Fmt.metres(it) } ?: "–", "to go", Modifier.weight(1f))
+                val kmh = s.speed?.takeIf { it > 1 }?.let { "${(it * 3.6).roundToInt()} km/h" }
+                Stat(kmh ?: "–", if (kmh == null) "standing still" else "speed", Modifier.weight(1f))
+            }
+            // when it rings: the wake distance, one step at a time
+            if (s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) Panel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DS.Symbol(if (s.phase == Phase.AWAKE) "bell.and.waves.left.and.right.fill" else "bell.fill", size = 20.dp,
+                        tint = if (s.phase == Phase.AWAKE) DS.t.warning else DS.t.accentText)
+                    Text(when (s.phase) {
+                        Phase.SLEEPING -> "Rings ${Fmt.metres(s.wakeMetres)} before your stop. Sleep well."
+                        else -> "You’re awake. It tells you when you’re there."
+                    }, color = DS.t.text, style = DSType.sub, modifier = Modifier.weight(1f))
+                }
+                s.note?.let { if (s.phase == Phase.AWAKE) Text(it, color = DS.t.secondary, style = DSType.footnote) }
+                if (s.phase == Phase.SLEEPING) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val km = s.wakeMetres / 1000
+                    QuietButton("−") { if (km > 0.5) RideService.send(context, RideService.ACTION_WAKE, km - 0.5) }
+                    Text("%.1f km".format(km), color = DS.t.text, style = DSType.bodyStrong)
+                    QuietButton("+") { if (km < 15) RideService.send(context, RideService.ACTION_WAKE, km + 0.5) }
+                }
+            }
             // (0.10.25, iOS 0.43.4) no headphones with the wake-up armed: it'll only buzz; out loud on this ride only if you say so
             val settings = (context.applicationContext as nl.haltewekker.App).store.settings.value
             if (s.buzzOnly(settings.headphonesOnly, settings.outLoudLater)) {
                 Note(nl.haltewekker.ride.RingRule.BUZZ_ONLY_TEXT)
                 QuietButton(nl.haltewekker.ride.RingRule.LOUD_THIS_RIDE_TITLE) { RideService.send(context, RideService.ACTION_LOUD_RIDE) }
             }
-            if (s.phase == Phase.SLEEPING) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val km = s.wakeMetres / 1000
-                QuietButton("−") { if (km > 0.5) RideService.send(context, RideService.ACTION_WAKE, km - 0.5) }
-                Text("%.1f km".format(km), color = DS.t.text)
-                QuietButton("+") { if (km < 15) RideService.send(context, RideService.ACTION_WAKE, km + 0.5) }
+            // the stops ahead: the next one, then yours (iOS `stopsAhead`), when the leg's every stop isn't known
+            if (!(legStops.size >= 2 || s.exitNote != null)) Panel {
+                Text("Stops ahead", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
+                s.nextStop?.takeIf { it != leg.toStop }?.let { n ->
+                    StopAhead(n, s.delayMin?.let { d -> if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else "on time" }, next = true, yours = false)
+                }
+                StopAhead(leg.toStop, eta?.let { Fmt.time(it) }, next = false, yours = true)
+                s.doorSide?.let { d -> Row(Modifier.padding(start = 22.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DS.Symbol("door.left.hand.open", size = 14.dp, tint = DS.t.accentText)
+                    Text(d, color = DS.t.accentText, style = DSType.footnoteStrong)
+                } }
             }
-            Text(when (s.vehicleSource) {
-                VehicleSource.NONE -> "Looking for the ${if (leg.isTrain) "train" else "bus"} you're on…"
-                VehicleSource.BY_HAND -> "On ${if (leg.isTrain) leg.line else "bus ${leg.line}"} (you said so)."
-                VehicleSource.BY_GPS -> "Found you on ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}."
-                VehicleSource.BY_TIMES -> "On ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}, by its times."
-            }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-            if (s.choosing.size > 1) Text("Checking: ${s.choosing.joinToString(" or ")}…", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-            if (s.vehicleSource == VehicleSource.NONE) QuietButton("I'm on it") { RideService.send(context, RideService.ACTION_ON_IT) }
             // (0.19.9, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
             val asking = s.vehicleTripId == null || s.choosing.size > 1
             Text(if (asking) "Which one are you on?" else "Not this one?",
@@ -181,8 +254,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // (0.19.9, iOS 0.52.5) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
         if (leg != null && s.phase != Phase.FINISHED && (legStops.size >= 2 || s.exitNote != null)) StopsAheadCard(s, legStops, now)
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
-        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Card {
-            Header("Your change")
+        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
+            Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
             // (0.10.6) getting off for it: which side
             if (!(s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING)) s.doorSide?.let { Text("Get off at ${leg?.toStop ?: "your stop"}: ${it.replaceFirstChar { c -> c.lowercase() }}", color = DS.t.text) }
             // (0.10.1) a train of the trip got another platform, or is cancelled
@@ -212,16 +285,15 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             val at = nx?.from
             if (atChange && nx != null && at != null) WalkThere(WalkTarget(at, nx.fromStop, nx.platform, nx.departure, walkWhat(nx)))
         }
-        if (s.offline) Note("No network: going by the stops and times saved on your phone.")
-        s.nextStop?.let { n -> if (s.phase == Phase.SLEEPING) Text("Next: $n" + (s.delayMin?.let { d -> " · " + if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else "on time" } ?: ""),
-            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+        if (s.offline) Note("No network: going by the stops and times saved on your phone.", icon = "icloud.slash")
         if (s.roughGPS || s.reducedGPS || s.changeLowGPS) Text(when {
                 s.reducedGPS -> "Long way to go: rough location to save battery, the best GPS again well before your stop."
                 s.changeLowGPS -> "Waiting for the next one: rough location to save battery, the best GPS again before it leaves."
                 else -> "Long way to go: GPS every 25 s to save battery, the best again well before your stop."
             }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-        if (s.index + 1 < s.trip.rides.size) Card {
-            Header("After this")
+        // the change ahead (iOS "Then"): the next one, its line and time, then the rest of the trip
+        if (s.index + 1 < s.trip.rides.size) Panel {
+            Header("Then", s.trip.rides.lastOrNull()?.let { "${s.destination} around ${Fmt.time(it.arrival)}" })
             s.trip.rides.drop(s.index + 1).forEach { LegRow(it) }
         }
         // A3: friends on this ride, the one-time question, the coach picker
@@ -229,8 +301,56 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // A4: ask a friend to wait, delays on your rides, the live link (also without friends)
         nl.haltewekker.ui.friends.RideExtrasCards(s)
         if (s.lastFixAt == null && s.phase == Phase.SLEEPING) Note("No GPS yet. The backup alarm still rings by time before your stop.")
-        if (s.phase != Phase.FINISHED) HoldButton("Hold to end the trip") { RideService.send(context, RideService.ACTION_END); onBack() }
-        Spacer(Modifier.height(24.dp))
+    }
+    // the bottom: Hold to end the trip, always in reach (iOS keeps it under the scroll)
+    if (s.phase != Phase.FINISHED) Box(Modifier.fillMaxWidth().background(DS.t.page).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 6.dp)) {
+        HoldButton("Hold to end trip") { RideService.send(context, RideService.ACTION_END); onBack() }
+    }
+    }
+}
+
+/** A panel of the ride (iOS `dsPanel`): the surface, the card radius, padding 16 (20 for the big number). */
+@Composable
+private fun Panel(padding: Int = 16, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.cardRadius)).background(DS.t.surface).padding(padding.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+/** The way along: done in the line's colour, the bus or train where it is now (iOS's countdown bar). */
+@Composable
+private fun WayAlong(p: Float, fill: androidx.compose.ui.graphics.Color, train: Boolean) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(28.dp)
+        .semantics { contentDescription = "Trip ${(p * 100).toInt()} percent done" }) {
+        val w = maxWidth
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(10.dp).clip(CircleShape).background(DS.t.surface3))
+        Box(Modifier.align(Alignment.CenterStart).width(maxOf(10.dp, w * p)).height(10.dp).clip(CircleShape).background(fill))
+        Box(Modifier.align(Alignment.CenterStart).offset(x = (w * p - 14.dp).coerceIn(0.dp, w - 28.dp)).size(28.dp).clip(CircleShape)
+            .background(DS.t.surface).padding(2.5.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            DS.Symbol(if (train) "tram.fill" else "bus.fill", size = 14.dp, tint = androidx.compose.ui.graphics.Color.White)
+        }
+    }
+}
+
+/** One of the small numbers under the big one (iOS `DSStat`). */
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, color = DS.t.text, style = DSType.headline, maxLines = 1)
+        Text(label, color = DS.t.secondary, style = DSType.footnote, maxLines = 1)
+    }
+}
+
+/** A stop ahead: a dot, its name, "next" or "your stop", its time. */
+@Composable
+private fun StopAhead(name: String, time: String?, next: Boolean, yours: Boolean) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (yours) DS.t.accent else if (next) DS.t.text else DS.t.surface3))
+        Text(name, color = DS.t.text, style = if (yours || next) DSType.bodyStrong else DSType.body, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        if (next) Text("next", color = DS.t.accentText, style = DSType.footnoteStrong)
+        if (yours) Text("your stop", color = DS.t.accentText, style = DSType.footnoteStrong)
+        Spacer(Modifier.weight(1f))
+        time?.let { Text(it, color = DS.t.text, style = DSType.subStrong, maxLines = 1) }
     }
 }
 
