@@ -17,7 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** (0.20.0) iOS `ResultsChartTests` (0.53.0): the trip results chart; docs/results-chart-vectors.json. */
+/** (0.19.6) iOS `ResultsChartTests` (0.53.0): the trip results chart; docs/results-chart-vectors.json. */
 class ResultsChartTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/results-chart-vectors.json", "../docs/results-chart-vectors.json", "docs/results-chart-vectors.json").map(::File).first { it.exists() }

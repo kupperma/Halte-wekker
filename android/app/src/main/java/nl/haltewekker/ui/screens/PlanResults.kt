@@ -114,7 +114,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * (0.20.0, iOS 0.53.0) Plan's trip results, concept S3 "Pan the chart like a camera": the map fills the screen with the
+ * (0.19.6, iOS 0.53.0) Plan's trip results, concept S3 "Pan the chart like a camera": the map fills the screen with the
  * picked trip on it in its legs' colours; a see-through top (back, "To Home", the window as a chip that also opens
  * Leave at / Arrive by); a glass card with a two-hour chart of the trips you pan like a camera (drag left = later, it
  * snaps to half hours); and the pick with "Take the 20:49" at the bottom. The rules are `ResultsChart` (pure, vectors).
@@ -368,7 +368,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                     var prev: Double? = null
                     snapshotFlow { scroll.value }.collect { v ->
                         val viewT = origin + v / pps
-                        live(viewT)
+                        live(Math.round(viewT / 60) * 60.0)      // whole minutes (a pixel is a few seconds)
                         val mid = viewT + ResultsChart.WINDOW / 2
                         prev?.let { p ->
                             val c = ResultsChart.crossings(p, mid, now, off)
