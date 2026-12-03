@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -139,7 +140,7 @@ fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Uni
 fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().heightIn(min = DS.cta).clip(CircleShape).background(DS.t.surface3)
+    Box(Modifier.fillMaxWidth().height(DS.cta).clip(CircleShape).background(DS.t.surface3)
         .border(1.dp, DS.t.divider, CircleShape)
         .semantics { role = Role.Button; onClick(label = title) { onDone(); true } }
         .pointerInput(Unit) {
@@ -154,7 +155,8 @@ fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
                 if (job.isActive) { job.cancel(); scope.launch { progress.animateTo(0f, tween(200)) } }
             }
         }, contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value).background(DS.t.accent).heightIn(min = DS.cta))
+        // (0.20.0) the fill is the button's own height: in a bounded column (the ride's bottom) it no longer grows to fill it
+        Box(Modifier.height(DS.cta).fillMaxWidth(progress.value).background(DS.t.accent))
         Text(title, Modifier.fillMaxWidth(), color = if (progress.value > 0.5f) Color.White else DS.t.text,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
