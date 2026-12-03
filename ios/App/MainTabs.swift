@@ -59,7 +59,7 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: selection) {
             NewHome()
-                .tripDockInset(inSheet: false)
+                .tripDockInset(inSheet: false, inPlace: true)
                 .tabBarSolid()
                 .tabItem { Label("Trips", systemImage: "map") }
                 .tag(NavCore.Tab.trips)
