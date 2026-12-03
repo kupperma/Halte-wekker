@@ -13,7 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** (0.19.7, iOS 0.52.2 `BoardAskVectorTests`) "I'm on this bus", one tap, against docs/board-ask-vectors.json. */
+/** (0.19.8, iOS 0.52.3 `BoardAskVectorTests`) "I'm on this bus", one tap, against docs/board-ask-vectors.json. */
 class BoardAskTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/board-ask-vectors.json", "../docs/board-ask-vectors.json", "docs/board-ask-vectors.json").map(::File).first { it.exists() }

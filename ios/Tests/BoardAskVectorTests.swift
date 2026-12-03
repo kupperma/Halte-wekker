@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.52.2) "I'm on this bus", one tap: what the dock asks and the short list, against docs/board-ask-vectors.json
+/// (0.52.3) "I'm on this bus", one tap: what the dock asks and the short list, against docs/board-ask-vectors.json
 /// (Android checks the same), with 2 December at 's-Hertogenbosch CS (the 306 to Veghel).
 final class BoardAskVectorTests: XCTestCase {
     private var v: [String: Any] = [:]

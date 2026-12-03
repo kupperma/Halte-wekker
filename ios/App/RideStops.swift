@@ -1,6 +1,6 @@
 import Foundation
 
-/// (0.52.2) Field, 2 December, the 158 to Veghel that started by itself: "Bolkenplein is closer to my home", and "why
+/// (0.52.3) Field, 2 December, the 158 to Veghel that started by itself: "Bolkenplein is closer to my home", and "why
 /// is the middle bar so long?". Two plain rules, tested against docs/ride-stops-vectors.json (Android checks the same):
 /// - where to get off a bus or train you didn't plan (`nearest`): of its stops still to come, the one with the shortest
 ///   walk to the place (your Home, or where the trip goes), by straight line times `HomeAlight.streets`; with a note

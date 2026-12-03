@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.52.2) Where to get off a bus you didn't plan, and every stop on the ride's bar, against
+/// (0.52.3) Where to get off a bus you didn't plan, and every stop on the ride's bar, against
 /// docs/ride-stops-vectors.json (Android checks the same), with 2 December's 158 to Veghel.
 final class RideStopsVectorTests: XCTestCase {
     private var v: [String: Any] = [:]

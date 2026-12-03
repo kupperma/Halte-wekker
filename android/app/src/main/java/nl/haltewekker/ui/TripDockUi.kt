@@ -190,7 +190,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val s = if (d.planned) TripDock.State.PICKED else TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now,
         seen = seen, riding = riding, ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
-    // (0.19.7, iOS 0.52.2) "On the 306 now? · Yes, I'm on it", or the short list (`BoardAsk`)
+    // (0.19.8, iOS 0.52.3) "On the 306 now? · Yes, I'm on it", or the short list (`BoardAsk`)
     val standing by WaitStore.standing.collectAsState()
     val nearSeen by NearVehicles.seen.collectAsState()
     var picking by remember(t.id) { mutableStateOf(false) }

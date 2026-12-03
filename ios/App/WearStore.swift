@@ -71,6 +71,8 @@ final class WearStore: ObservableObject {
     static let shared = WearStore()
 
     @Published private(set) var shown: [WearShown] = []
+    /// (0.52.x) Now, once its weather is in (the home's weather chip).
+    var nowShown: WearShown? { shown.first { $0.segment == WearNow.Option.now.rawValue && !$0.waiting && !$0.temp.isEmpty } }
     @Published var selected = 0
     /// A widget asked for this screen (haltewekker://wear): the home opens it.
     @Published var ask = false
@@ -80,6 +82,14 @@ final class WearStore: ObservableObject {
 
     private var card: (trip: DoorTrip, toHome: Bool, dest: String)?
     private var last: (key: String, at: Date)?
+    /// (0.52.x) Where Now looks, read only: the ride, and the planner (its planned trip in the dock).
+    private weak var tripManager: TripManager?
+    private weak var planner: Planner?
+
+    func attach(trip: TripManager, planner: Planner) {
+        tripManager = trip
+        self.planner = planner
+    }
 
     private static let usualOutKey = "wear.usualOut"
     private static let usualBackKey = "wear.usualBack"
@@ -106,6 +116,69 @@ final class WearStore: ObservableObject {
         let toHome: Bool
         let usual: Bool
         let day: Int
+        /// The trip it was found as (a Now trip is cut to the part still ahead, which has another id).
+        var id: String = ""
+        var now = false
+        var key: String { id.isEmpty ? trip.id : id }
+    }
+
+    // MARK: now
+
+    /// (0.52.x) The ride that's running as a trip with times: its planned rides (a ride on one of your two routes,
+    /// without them, has none).
+    private static func rideTrip(_ m: TripManager) -> (trip: DoorTrip, toHome: Bool, dest: String)? {
+        guard m.phase != .idle, m.phase != .finished, let r = m.route, let legs = r.custom, let pl = r.planned,
+              pl.count == legs.count, !legs.isEmpty else { return nil }
+        var rides: [Ride] = []
+        for i in legs.indices {
+            let l: Leg = legs[i], p: PlannedRide = pl[i]
+            let next: Date? = i + 1 < pl.count ? pl[i + 1].departure : r.plannedEnd
+            let arr: Date = p.arrival ?? next ?? p.departure.addingTimeInterval(1800)
+            let c0 = l.from.coordinate, c1 = l.to.coordinate
+            rides.append(Ride(tripId: p.tripId, line: p.line, name: p.line, isTrain: p.isTrain, departure: p.departure,
+                              scheduledDeparture: p.scheduled ?? p.departure, arrival: arr, scheduledArrival: arr,
+                              fromStop: l.from.name, fromId: l.from.ids.first ?? "", toStop: l.to.name, platform: p.platform,
+                              live: false, cancelled: false, walkBefore: 0, num: p.num, headsign: p.headsign, plannedPlatform: p.platform,
+                              fromLat: c0.latitude, fromLon: c0.longitude, toLat: c1.latitude, toLon: c1.longitude, agency: p.agency))
+        }
+        guard let f = rides.first, let z = rides.last else { return nil }
+        let home: Bool = m.direction == .home
+        return (DoorTrip(rides: rides, start: f.departure, end: z.arrival), home, home ? "Home" : (legs.last?.to.short ?? ""))
+    }
+
+    /// (0.52.x) The trip you're on or about to take, found the way the dock finds it (`WearNow.current`): the ride that's
+    /// running, the trip in the dock (watched; one planned for later counts as planned), else a planned trip today (the
+    /// Home card's, today's school trip, the way home) leaving within about 2 h. Cut to the part still ahead.
+    private func current(now: Date, today: (out: RidePlan?, back: RidePlan?, day: Int)) -> RidePlan? {
+        let cal = Calendar.current
+        let today0: Date = cal.startOfDay(for: now)
+        func m(_ d: Date) -> Int { minutes(d, from: today0) }
+        var found: [String: (trip: DoorTrip, toHome: Bool, dest: String)] = [:]
+        var cands: [WearNow.Candidate] = []
+        func add(_ src: WearNow.Source, _ t: DoorTrip, _ toHome: Bool, _ dest: String) {
+            guard !t.rides.isEmpty else { return }
+            let k: String = src.rawValue + ":" + t.id
+            found[k] = (t, toHome, toHome ? "Home" : dest)
+            cands.append(WearNow.Candidate(id: k, source: src, leave: m(t.start), end: m(t.end), toHome: toHome))
+        }
+        if let tm = tripManager, let r = Self.rideTrip(tm) { add(.ride, r.trip, r.toHome, r.dest) }
+        let go = GoStore.shared
+        if go.isOpen, go.docked, let b = go.best { add(.dock, b, go.dest.key == Place.home.key, go.dest.short) }
+        if let pl = planner, let it = PlannedDockStore.shared.item(pl, now: now), let d = it.door {
+            add(.planned, d, !it.out, PlacesStore.shared.school?.name ?? Place.school.short)
+        }
+        if today.day == 0 {
+            for p in [today.out, today.back].compactMap({ $0 }) where !p.usual { add(.planned, p.trip, p.toHome, p.dest) }
+        }
+        guard let pick = WearNow.current(cands, now: m(now)), let f = found[pick.id] else { return nil }
+        let t = f.trip
+        let cut = WearNow.trim(legs: t.rides.map { (dep: m($0.departure), arr: m($0.arrival)) }, start: m(t.start), now: m(now))
+        guard cut.from < t.rides.count else { return nil }
+        var rs: [Ride] = Array(t.rides[cut.from...])
+        if !cut.walk, let f0 = rs.first { rs[0] = f0.walking(0) }
+        let start: Date = cut.walk ? t.start : rs[0].departure
+        return RidePlan(trip: DoorTrip(rides: rs, start: start, end: t.end), dest: f.dest, toHome: f.toHome, usual: false, day: 0,
+                        id: t.id, now: true)
     }
 
     private func minutes(_ d: Date, from midnight: Date) -> Int { Int((d.timeIntervalSince(midnight) / 60).rounded(.down)) }
@@ -219,16 +292,31 @@ final class WearStore: ObservableObject {
                 r = rides(now: now)
             }
         }
-        let key: String = [r.out?.trip.id ?? "-", r.back?.trip.id ?? "-", "\(r.day)"].joined(separator: "|")
+        // (0.52.x) Now first, then Out and Back: only the ones there are (one that is the Now trip drops out)
+        let cur: RidePlan? = current(now: now, today: (r.out, r.back, r.day))
+        let today0: Date = Calendar.current.startOfDay(for: now)
+        func ref(_ p: RidePlan?) -> WearNow.Ref? {
+            p.map { WearNow.Ref(id: $0.key, toHome: $0.toHome, leave: minutes($0.trip.start, from: today0)) }
+        }
+        let options: [WearNow.Option] = WearNow.options(now: ref(cur), out: ref(r.out), back: ref(r.back))
+        let plans: [RidePlan] = options.compactMap { o -> RidePlan? in
+            switch o {
+            case .now: return cur
+            case .out: return r.out
+            case .back: return r.back
+            }
+        }
+        let backAt: Int? = options.firstIndex(of: .back)
+        let opening: Int = cur != nil ? 0 : (r.back0 ? (backAt ?? 0) : 0)
+        let key: String = ([cur?.trip.id ?? "-"] + plans.map(\.key) + ["\(r.day)"]).joined(separator: "|")
         if !force, let l = last, l.key == key, now.timeIntervalSince(l.at) < 20 * 60, !shown.isEmpty { return }
         guard !loading else { return }
         loading = true
         defer { loading = false }
         // the rides at once (the weather fills in)
-        let plans: [RidePlan] = [r.out, r.back].compactMap { $0 }
         if shown.isEmpty || last?.key != key {
             shown = plans.map { build($0, other: nil, weather: [:], now: now, waiting: true, offline: nil) }
-            selected = r.back0 && shown.count > 1 ? 1 : 0
+            selected = opening
         }
         // the places along both rides, each asked once
         var coords: [String: CLLocationCoordinate2D] = [:]
@@ -249,14 +337,16 @@ final class WearStore: ObservableObject {
         var offline: Date?? = nil
         if none { offline = .some(nil) } else if let k = kept { offline = .some(k) }
         var out: [WearShown] = []
-        for (i, p) in plans.enumerated() {
-            let other: RidePlan? = plans.count > 1 ? plans[1 - i] : nil
+        for p in plans {
+            // Out and Back are each other's (the way back, the hours until home); Now stands alone
+            let other: RidePlan? = p.now ? nil : plans.first { !$0.now && $0.key != p.key }
             out.append(build(p, other: other, weather: weather, now: now, waiting: none, offline: offline))
         }
         shown = out
-        if last?.key != key { selected = r.back0 && out.count > 1 ? 1 : 0 }
+        if last?.key != key { selected = opening }
         last = (key, now)
-        if let c = card, let s = out.first(where: { $0.segment == (c.toHome ? "Back" : "Out") }), !s.waiting {
+        if let c = card, let i = plans.firstIndex(where: { $0.key == c.trip.id }), !out[i].waiting {
+            let s: WearShown = out[i]
             entry = (s.items, s.temp.isEmpty ? "" : entryWords(s), s.tone, c.trip.id)
         }
     }
@@ -295,12 +385,15 @@ final class WearStore: ObservableObject {
         let steps: [WearTrip.Step] = WearTrip.steps(start: m(t.start), end: m(t.end), legs: legs, dest: p.dest)
         let leave: Int = m(t.start)
         let nowMin: Int = minutes(now, from: midnight)
-        let lead: String = WearTrip.lead(day: p.day, leave: leave, back: p.toHome, place: p.toHome ? (other?.dest ?? PlacesStore.shared.school?.name ?? "") : "",
-                                         usual: p.usual)
+        let placeName: String = p.toHome ? (other?.dest ?? PlacesStore.shared.school?.name ?? "") : ""
+        let lead: String = p.now
+            ? WearNow.lead(toHome: p.toHome, dest: p.dest, leave: leave, arrive: m(t.end), now: nowMin)
+            : WearTrip.lead(day: p.day, leave: leave, back: p.toHome, place: placeName, usual: p.usual)
+        let segment: WearNow.Option = p.now ? .now : (p.toHome ? .back : .out)
         let tripTitle: String = p.usual ? "Usual trip to \(p.dest)" : (p.toHome ? "Your trip home" : "Your trip to \(p.dest)")
         let spanMin: Int = max(0, m(t.end) - leave)
         let tripTime: String = spanMin >= 60 ? "\(spanMin / 60) h \(String(format: "%02d", spanMin % 60)) min" : "\(spanMin) min"
-        var s = WearShown(segment: p.toHome ? "Back" : "Out", segmentTime: WearTrip.clock(leave), lead: lead,
+        var s = WearShown(segment: segment.rawValue, segmentTime: WearTrip.clock(leave), lead: lead,
                           soon: WearTrip.soon(day: p.day, leave: leave, now: nowMin), banner: nil, tripTitle: tripTitle, tripTime: tripTime,
                           rows: steps.map { WearShown.Row(time: WearTrip.clock($0.at), kind: $0.kind, title: $0.title, detail: $0.detail,
                                                            line: $0.line, train: $0.train) })

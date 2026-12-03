@@ -17,7 +17,7 @@ struct RideViewNew: View {
     @State private var earlier = false
     @State private var walkTo: WalkTarget?
     @State private var picking = false                  // the "I'm actually on…" sheet (0.20.5)
-    @State private var stopsOpen = false                // (0.52.2) "N more stops ›" opened
+    @State private var stopsOpen = false                // (0.52.3) "N more stops ›" opened
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 96
     /// Make the ride smaller (0.26.1): to the home, the trip running on, with the ride bar to come back.
     var minimise: (() -> Void)? = nil
@@ -328,7 +328,7 @@ struct RideViewNew: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(DS.surface3).frame(height: 10)
                     Capsule().fill(DS.mode(train: train)).frame(width: max(10, w * p), height: 10)
-                    // (0.52.2) every stop still to come, by its time (it was the bigger ones only: a long empty bar)
+                    // (0.52.3) every stop still to come, by its time (it was the bigger ones only: a long empty bar)
                     ForEach(Array(barOf(now: now).dots.enumerated()), id: \.offset) { _, f in
                         Circle().fill(DS.surface).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, w * f - 3)))
                     }
@@ -343,7 +343,7 @@ struct RideViewNew: View {
             .frame(height: 28)
             .accessibilityElement()
             .accessibilityLabel("Trip \(Int(p * 100)) percent done")
-            // (0.52.2) a long run with no stop at all (an express stretch): said, not left blank
+            // (0.52.3) a long run with no stop at all (an express stretch): said, not left blank
             if let g = barOf(now: now).gaps.last(where: { $0.to > p }) {
                 Text(RideStops.gapWords(g.minutes)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
             }
@@ -351,7 +351,7 @@ struct RideViewNew: View {
         .dsPanel(padding: DS.s20)
     }
 
-    /// (0.52.2) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
+    /// (0.52.3) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
     private func barOf(now: Date) -> RideStops.Bar {
         guard let a = trip.legFrom, let b = trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }
         let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
@@ -375,7 +375,7 @@ struct RideViewNew: View {
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
     }
 
-    /// The stops still to come, then yours. (0.52.2) Every one of them: the next 3, "N more stops ›" (opens the rest),
+    /// The stops still to come, then yours. (0.52.3) Every one of them: the next 3, "N more stops ›" (opens the rest),
     /// then yours; a tap on one makes it your stop (on the last leg), with Undo. When your own home stop isn't one of
     /// its stops, it says so.
     @ViewBuilder private var stopsAhead: some View {

@@ -214,11 +214,11 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     when {
                         id.startsWith("face:") -> nl.haltewekker.ui.friends.FriendsOverMap.tapped.value = id.removePrefix("face:")
                         id.startsWith("hit:") -> search.hits.firstOrNull { "hit:${it.id}" == id }?.let { h -> search.pick(nl.haltewekker.profile.SavedPlace(h.name, h.lat, h.lon)) }
-                        // (0.19.7, iOS 0.52.2) a bus or train: its small card, "I'm on this one"
+                        // (0.19.8, iOS 0.52.3) a bus or train: its small card, "I'm on this one"
                         !id.startsWith("stop:") && id != "ghost" && !searchOpen -> vehicleCard = id.removePrefix("focus:")
                     }
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
-            // (0.19.7, iOS 0.52.2) the tapped bus or train's card, over the map's foot (the follow button waits)
+            // (0.19.8, iOS 0.52.3) the tapped bus or train's card, over the map's foot (the follow button waits)
             vehicleCard?.let { id ->
                 VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(12.dp), onStart = onStart) { vehicleCard = null }
             }
@@ -255,7 +255,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     val tg = target ?: return@SearchStart
                     searchOpen = false; search.q = ""
                     if (!nl.haltewekker.ui.TripDockStore.dock(context, t, tg.name, next, tg)) onStart(t, tg.name)
-                }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
+                }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) },
+                    onPicked = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
             }
         }
         if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
@@ -374,12 +375,6 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             Spacer(Modifier.height(24.dp))
         }
     }
-    // (0.19.5) the ways there, once a place is picked: the search's From/To card stays above them
-    if (searchOpen && search.place != null) nl.haltewekker.ui.friends.MapSheet(searchUp, { searchUp = it }, 380.dp,
-        onClose = { search.place = null; search.trips = emptyList() }) {
-        SearchSheet(search, canStart = ride == null, onStart = { t, to -> searchOpen = false; onStart(t, to) },
-            onMore = { p -> searchOpen = false; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
-    }
     if (friendsOpen) nl.haltewekker.ui.friends.FriendsScreen(onBack = onFriendsClose, canStart = ride == null, onStart = onStart, full = friendsFull, toTop = toTop)
     }
 }
@@ -404,7 +399,7 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
 
 
 /**
- * (0.19.7, iOS 0.52.2 `VehicleCard`) A bus or train tapped on the home map: a small card, its line, how far it is and its
+ * (0.19.8, iOS 0.52.3 `VehicleCard`) A bus or train tapped on the home map: a small card, its line, how far it is and its
  * next stop, and "I'm on this one" when it could be yours (`BoardAsk.cardStart`: the docked trip's own, the first ride
  * of a next trip, or another of its kind picked for the docked trip), green as the card's one primary action; × 48 dp.
  */

@@ -254,7 +254,7 @@ struct NewHome: View {
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
-    /// (0.52.2) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
+    /// (0.52.3) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
     @State private var vehicleCard: CardTap?
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
@@ -429,7 +429,7 @@ struct NewHome: View {
             if following && c.positionedByUser { setFollowing(false) }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
-        // (0.52.2) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
+        // (0.52.3) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
         .task(id: showVehicles && visible && warmedUp) {
             while !Task.isCancelled && showVehicles && visible && warmedUp {
                 publishNearby()
@@ -462,6 +462,8 @@ struct NewHome: View {
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
         .onChange(of: wear.ask) { _, _ in wearAsked() }
+        // (0.52.x) a ride or a docked trip came or went: What to wear's Now (the weather chip shows it)
+        .task(id: wearNowKey) { await wear.refresh() }
         // (0.46.0) the tabs: back on Trips, what was asked of it while another tab was in front; Trips tapped again
         // goes back to its top (Plan, search and the sheets closed); What to wear's Plan from the You tab
         .onChange(of: tabs.tab) { _, t in if t == .trips { takeAction(); wearAsked() } }
@@ -779,11 +781,21 @@ struct NewHome: View {
         }
     }
 
-    /// `inline`: inside the search field (Next trip first), without its own shadow.
+    /// (0.52.x) What What to wear's Now hangs on: the ride and the trip in the dock.
+    private var wearNowKey: String {
+        let phase: String = trip.phase == .idle ? "idle" : (trip.phase == .finished ? "done" : "ride")
+        return "\(phase)|\(trip.route?.id ?? "-")|\(goStore.isOpen && goStore.docked ? goStore.best?.id ?? "-" : "-")"
+    }
+
+    /// `inline`: inside the search field (Next trip first), without its own shadow. (0.52.x) With a trip now (a ride, the
+    /// dock, a planned one within 2 h), its weather when you leave; else the next ride's, as before.
     private func weatherChip(inline: Bool = false) -> some View {
         Button { sheet = .weather } label: {
             HStack(spacing: 4) {
-                if let s = outfit.plan?.start {
+                if let n = wear.nowShown {
+                    Image(systemName: n.skyIcon).symbolRenderingMode(.multicolor).font(.subheadline)
+                    Text(n.temp).font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
+                } else if let s = outfit.plan?.start {
                     Image(systemName: s.w.symbol).symbolRenderingMode(.multicolor).font(.subheadline)
                     Text("\(Int(s.w.temp.rounded()))°").font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
                 } else {
@@ -798,7 +810,8 @@ struct NewHome: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
-        .accessibilityLabel(outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
+        .accessibilityLabel(wear.nowShown.map { "Weather now: \($0.temp). What to wear" }
+            ?? outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
     }
 
     /// Follow me: on, the map keeps you in the middle; tapped again (or the map moved by hand), it stays where it is.
@@ -888,7 +901,7 @@ struct NewHome: View {
         if wake { wakeAt = WakeTarget(place: MapStopSheet.place(s), rail: s.rail) } else { stopTap = s }
     }
 
-    /// A bus or train tapped: (0.52.2) its small card over the map, with "I'm on this one" when it could be yours
+    /// A bus or train tapped: (0.52.3) its small card over the map, with "I'm on this one" when it could be yours
     /// (`BoardAsk.cardStart`); "Where it goes" opens its live sheet as before.
     private func tapVehicle(_ v: LiveVehiclesModel.Moving) {
         guard !friends.showing else { return }
@@ -901,7 +914,7 @@ struct NewHome: View {
         }
     }
 
-    /// (0.52.2) The tapped one's card: what "I'm on this one" starts, if anything.
+    /// (0.52.3) The tapped one's card: what "I'm on this one" starts, if anything.
     struct CardTap: Identifiable {
         let target: LiveTrackTarget
         let trip: DoorTrip?
@@ -954,7 +967,7 @@ struct NewHome: View {
                            close: { withAnimation(DS.move) { vehicleCard = nil } })
     }
 
-    /// (0.52.2) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
+    /// (0.52.3) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
     /// whether you move like a bus or train.
     private func publishNearby() {
         guard let r = region, let p = near.position ?? trip.lastFix else { return }
@@ -1491,7 +1504,7 @@ struct NewHome: View {
         let c = plan.route(plan.pickedId)
         guard c.count > 1 else { return }
         var pts: [GeoPoint] = c.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
-        // (0.52.2) you too, when you're near where it starts (from your location: the walk to the first stop)
+        // (0.52.3) you too, when you're near where it starts (from your location: the walk to the first stop)
         if let me = near.position, let s = c.first,
            me.distance(from: CLLocation(latitude: s.latitude, longitude: s.longitude)) < 5000 {
             pts.append(GeoPoint(lat: me.coordinate.latitude, lon: me.coordinate.longitude))

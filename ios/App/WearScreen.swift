@@ -2,8 +2,8 @@ import SwiftUI
 
 /// (0.43.3) What to wear, design D1 "Answer first": read top to bottom once with a coat half on. Which ride, what to
 /// wear (the sentence is the icons' own list), how cold, why (one part of the real trip); then the trip step by step
-/// with the parts outside marked, the way back in one line and the feels-like from leaving until home. Out | Back on
-/// top; after the last ride it is tomorrow's.
+/// with the parts outside marked, the way back in one line and the feels-like from leaving until home. Now | Out | Back
+/// on top (only the ones there are, and only with two or more); after the last ride it is tomorrow's.
 struct WearScreen: View {
     @ObservedObject var store: WearStore = .shared
     /// A probe's made-up rides instead of the store's.
@@ -28,10 +28,11 @@ struct WearScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            top
+            // (0.52.x) no row at all in a page with one ride: the header line under it says which
+            if !inPage || WearNow.picker(all.count) { top }
             ScrollView {
                 if let s = shown {
-                    WearBody(s: s, other: { select(pick == 0 ? 1 : 0) }, retry: { Task { await store.refresh(force: true) } },
+                    WearBody(s: s, other: { if all.count > 1 { select((pick + 1) % all.count) } }, retry: { Task { await store.refresh(force: true) } },
                              plan: planAndClose)
                         .id(pick)
                         .transition(.opacity.combined(with: .offset(y: 8)))
@@ -57,7 +58,8 @@ struct WearScreen: View {
         }
     }
 
-    /// Back, and Out | Back (each with its leave time).
+    /// Back, and Now | Out | Back (each with its leave time): the picker only with two or more (one alone was a lone grey
+    /// bar, and none an empty strip).
     private var top: some View {
         HStack(spacing: 6) {
             if !inPage {
@@ -68,16 +70,23 @@ struct WearScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back")
             }
-            HStack(spacing: 2) {
-                ForEach(Array(all.enumerated()), id: \.offset) { i, s in
-                    Button { select(i) } label: {
-                        HStack(spacing: 5) {
-                            Text(s.segment).font(DS.subStrong)
-                            Text(s.segmentTime).font(.subheadline.weight(.bold)).monospacedDigit()
-                        }
+            if WearNow.picker(all.count) { picker } else { Spacer(minLength: 0) }
+        }
+        .frame(minHeight: 44)
+        .padding(.leading, 6).padding(.trailing, 16).padding(.top, 2).padding(.bottom, 4)
+    }
+
+    /// (0.52.x) Up to three: at large text a segment's time goes under its word (two lines, nothing cut off).
+    private var picker: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(all.enumerated()), id: \.offset) { i, s in
+                Button { select(i) } label: {
+                    (Text(s.segment + " ").font(DS.subStrong) + Text(s.segmentTime).font(.subheadline.weight(.bold)).monospacedDigit())
                         .foregroundStyle(i == pick ? DS.text : DS.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, minHeight: 38)
+                        .padding(.horizontal, 2)
                         .background {
                             if i == pick {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous).fill(DS.surface3)
@@ -85,17 +94,15 @@ struct WearScreen: View {
                             }
                         }
                         .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(s.segment == "Out" ? "Out" : "Back"), leave \(s.segmentTime)")
-                    .accessibilityAddTraits(i == pick ? [.isButton, .isSelected] : .isButton)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(s.segment), leave \(s.segmentTime)")
+                .accessibilityAddTraits(i == pick ? [.isButton, .isSelected] : .isButton)
             }
-            .padding(3)
-            .frame(minHeight: 44)
-            .background(DS.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .padding(.leading, 6).padding(.trailing, 16).padding(.top, 2).padding(.bottom, 4)
+        .padding(3)
+        .frame(minHeight: 44)
+        .background(DS.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

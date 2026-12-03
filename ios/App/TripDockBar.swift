@@ -116,7 +116,7 @@ struct TripDockBar: View {
     @Environment(\.tripDock) private var slot
     /// (0.48.0) Walk there (the arrows), from the dock.
     @State private var walkTo: WalkTarget?
-    /// (0.52.2) "I'm on another bus": the short list, opened by hand (for this trip).
+    /// (0.52.3) "I'm on another bus": the short list, opened by hand (for this trip).
     @State private var picking: String?
     @ObservedObject private var nearby = DockNearby.shared
 
@@ -174,7 +174,7 @@ struct TripDockBar: View {
         return TripDock.state(i)
     }
 
-    /// (0.52.2) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
+    /// (0.52.3) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
     private func askInput(_ t: DoorTrip, _ s: TripDock.State, now: Date) -> BoardAsk.Input {
         let f: Ride = t.first
         let own = BoardAsk.Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain, headsign: f.headsign)
@@ -218,7 +218,7 @@ struct TripDockBar: View {
         let s: TripDock.State = state(t, now: now)
         let input: BoardAsk.Input? = t.map { askInput($0, s, now: now) }
         let ask: BoardAsk.Prompt = askNow(t, input)
-        // (0.52.2) asking: the dock stays plain, so the green is only on "Yes, I'm on it"
+        // (0.52.3) asking: the dock stays plain, so the green is only on "Yes, I'm on it"
         let fill: Bool = TripDock.filled(s) && ask == .nothing
         // (0.44.0) drawn in the DS dock's shape (DS.Dock); (0.45.0) filled green to leave now
         DS.Dock(tone: fill ? .fill : .plain, onClear: { clear(s) }) {
