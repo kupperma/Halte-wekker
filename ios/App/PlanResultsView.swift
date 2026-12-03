@@ -138,23 +138,14 @@ struct PlanResultsView: View {
     var body: some View {
         VStack(spacing: 0) {
             top
-                .background(GeometryReader { g in
-                    let y: CGFloat = g.frame(in: .global).maxY
-                    Color.clear.onAppear { model.chromeTop = y }.onChange(of: y) { _, n in model.chromeTop = n }
-                })
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxY }, action: { y in model.chromeTop = y })
             if big {
                 bigList.padding(.top, 8)
-                    .background(GeometryReader { g in
-                        let y: CGFloat = g.frame(in: .global).minY
-                        Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
-                    })
+                    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }, action: { y in model.chromeBottom = y })
             } else {
                 Spacer(minLength: 8)
                 chartCard
-                    .background(GeometryReader { g in
-                        let y: CGFloat = g.frame(in: .global).minY
-                        Color.clear.onAppear { model.chromeBottom = y }.onChange(of: y) { _, n in model.chromeBottom = n }
-                    })
+                    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }, action: { y in model.chromeBottom = y })
                 Spacer(minLength: 8)
             }
             if let n = note {
