@@ -24,6 +24,8 @@ struct GoViewNew: View {
     /// (0.52.4) Open in place in the dock, over the home map (`DockSheet`): no map of its own, no chevron; medium shows
     /// the stop card (the wait and its options), large the whole trip. Nil: the sheet over the tabs, with its map.
     var inPlace: DockSheet.Detent? = nil
+    /// (0.54.0) The floating button's height in the dock (its fade included): the cards' bottom inset.
+    @State private var footHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack(path: screens) {
@@ -152,9 +154,23 @@ struct GoViewNew: View {
                         content
                     }
                 }
-                .padding(.horizontal, DS.edge).padding(.top, 2).padding(.bottom, DS.s12)
+                // (0.54.0) the last card scrolls fully clear of the button floating over it
+                .padding(.horizontal, DS.edge).padding(.top, 2).padding(.bottom, DS.s12 + footHeight)
             }
-            bottom
+            // (0.54.0, field: "the grey around it looks weird", "the hard line") the button floats over the cards: no
+            // band and no edge behind it, only a soft fade into the sheet's own colour above it
+            .overlay(alignment: .bottom) {
+                bottom
+                    .padding(.top, 24)
+                    .background(alignment: .top) {
+                        LinearGradient(stops: [.init(color: DS.page.opacity(0), location: 0),
+                                               .init(color: DS.page, location: min(1, 24 / max(24, footHeight))),
+                                               .init(color: DS.page, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .allowsHitTesting(false)
+                    }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { footHeight = $0 })
+            }
         }
         .background(DS.page)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)

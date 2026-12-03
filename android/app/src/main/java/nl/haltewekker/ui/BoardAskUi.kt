@@ -63,14 +63,15 @@ fun startOnRow(context: android.content.Context, t: DoorTrip, row: BoardAsk.Row,
  */
 @Composable
 fun BoardAskBlock(prompt: BoardAsk.Prompt, own: BoardAsk.Vehicle, rows: List<BoardAsk.Row>, onYes: () -> Unit,
-                  onRow: (BoardAsk.Row) -> Unit, onAnother: () -> Unit, back: (() -> Unit)?) {
+                  onRow: (BoardAsk.Row) -> Unit, onAnother: () -> Unit, back: (() -> Unit)?,
+                  ink: androidx.compose.ui.graphics.Color = DS.t.accentText) {
     Column(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (prompt == BoardAsk.Prompt.CONFIRM) {
             Text(BoardAsk.question(own.line, own.isTrain), color = DS.t.text, fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             DS.Button(BoardAsk.YES, onClick = onYes)
             Text(BoardAsk.another(own.isTrain), Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button, onClick = onAnother)
-                .padding(vertical = 12.dp), color = DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                .padding(vertical = 12.dp), color = ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
         } else if (prompt == BoardAsk.Prompt.PICK) {
             Text(BoardAsk.PICK_TITLE, color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() })
@@ -79,7 +80,7 @@ fun BoardAskBlock(prompt: BoardAsk.Prompt, own: BoardAsk.Vehicle, rows: List<Boa
                 BoardAskRow(r, onClick = { onRow(r) })
             }
             if (back != null) Text(BoardAsk.BACK, Modifier.heightIn(min = DS.hit).clickable(role = Role.Button, onClick = back)
-                .padding(vertical = 12.dp, horizontal = 4.dp), color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
+                .padding(vertical = 12.dp, horizontal = 4.dp), color = ink, fontWeight = FontWeight.SemiBold)
         }
     }
 }

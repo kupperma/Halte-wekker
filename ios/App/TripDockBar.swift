@@ -298,6 +298,121 @@ struct TripDockBar: View {
         let s: TripDock.State = state(t, now: now)
         let input: BoardAsk.Input? = t.map { askInput($0, s, now: now) }
         let ask: BoardAsk.Prompt = askNow(t, input)
+        // (0.54.0, D6) while you wait for it: the ring, the line and one button (`DockWait`)
+        if let t, Self.waits.contains(s) {
+            wait(t, s, input: input, ask: ask, now: now)
+        } else {
+            oldBar(t, s, input: input, ask: ask, now: now)
+        }
+    }
+
+    /// (0.54.0) The states the D6 dock shows (the rest keep the bar: gone, ended, still finding it).
+    private static let waits: [TripDock.State] = [.picked, .watching, .leaveSoon, .atStop, .boarding]
+
+    /// (0.54.0, D6) The trip dock while you wait: the countdown ring ("Bus 305 at 14:05", "Leave in 15 min · home
+    /// 15:34"), the trip as one line, and one green button for the next step (walk to the stop, or "Yes, I'm on it"
+    /// once it asks), ⋯ for the rest, ×.
+    @ViewBuilder private func wait(_ t: DoorTrip, _ s: TripDock.State, input: BoardAsk.Input?, ask: BoardAsk.Prompt, now: Date) -> some View {
+        let f: Ride = t.first
+        let line: String = f.isTrain ? Transit.trainLabel(f.line) : f.line
+        let dep: Date = f.departure
+        let target: Double = DockLine.ringTarget(state: s, leave: t.start.timeIntervalSince1970, departure: dep.timeIntervalSince1970)
+        let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
+        let atStop: Bool = s == .atStop || s == .boarding
+        let arrive: String = DockLine.arriveWord(home: go.dest == .home && live.custom == nil, place: go.dest.short)
+        let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
+        let sub: String = DockLine.sub(state: s, leave: leave, stop: Fmt.place(f.fromStop), arrive: arrive, time: Fmt.hhmm(t.end))
+        let chips: [DockWait.Chip] = t.rides.map { r in
+            let l: String = r.isTrain ? Transit.trainLabel(r.line) : r.line
+            let m: DSWords.Mode = DS.chipMode(train: r.isTrain, line: l)
+            return DockWait.Chip(ride: DockLine.Ride(departure: r.departure.timeIntervalSince1970, arrival: r.arrival.timeIntervalSince1970,
+                                                     label: DSWords.chipText(l, mode: m), isTrain: r.isTrain),
+                                 fill: DS.mode(train: r.isTrain, line: l), ink: DS.onMode(train: r.isTrain, line: l), time: Fmt.hhmm(r.departure))
+        }
+        let spoken: String = DockLine.spoken(walk: f.walkBefore, stop: Fmt.place(f.fromStop),
+                                             rides: t.rides.map { (line: $0.isTrain ? Transit.trainLabel($0.line) : $0.line, isTrain: $0.isTrain) },
+                                             firstTime: Fmt.hhmm(dep), arrive: arrive, arriveTime: Fmt.hhmm(t.end))
+        let walk: WalkTarget? = go.standing == nil ? walkTarget(t) : nil
+        let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: walk != nil, hasNext: false, planned: false)
+        let title: String? = {
+            switch p {
+            case .walk: return "Walk to \(Fmt.place(f.fromStop))"
+            case .board: return BoardAsk.yes
+            case .onIt: return "I’m on the \(BoardAsk.name(line: line, isTrain: f.isTrain))"
+            default: return nil
+            }
+        }()
+        DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop),
+                 title: DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep)), sub: sub,
+                 leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, endTime: Fmt.hhmm(t.end), now: now,
+                 chips: chips, lineLabel: spoken,
+                 question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,
+                 primaryTitle: title, primaryIcon: p == .walk ? "figure.walk" : p == .board ? (f.isTrain ? "tram.fill" : "bus.fill") : nil,
+                 primary: {
+                     switch p {
+                     case .walk: walkTo = walk
+                     case .board, .onIt: go.startByHand(t)
+                     default: break
+                     }
+                 },
+                 menu: menuItems(t, s, ask: ask),
+                 open: open, clear: { clear(s) },
+                 extra: hasExtra(t) ? AnyView(waitExtra(t)) : nil,
+                 pick: p == .pick ? pickBlock(t, input) : nil)
+            .animation(DS.quick, value: ask)
+    }
+
+    /// ⋯ : keep looking with the screen off (or stop it), "I'm on another bus", clear (with Undo).
+    private func menuItems(_ t: DoorTrip, _ s: TripDock.State, ask: BoardAsk.Prompt) -> [DockWait.MenuItem] {
+        var m: [DockWait.MenuItem] = []
+        if go.lookingOff != nil {
+            m.append(.init(title: "Stop looking with the screen off", icon: "lock.open") { go.stopLookingOff() })
+        } else if BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false), s != .picked {
+            m.append(.init(title: BackgroundLook.buttonTitle, icon: "lock.iphone") { go.keepLookingOff() })
+        }
+        if go.standing == nil, go.docked, ask != .pick {
+            m.append(.init(title: BoardAsk.another(isTrain: t.first.isTrain), icon: t.first.isTrain ? "tram" : "bus") {
+                withAnimation(DS.quick) { picking = t.id }
+            })
+        }
+        m.append(.init(title: "Clear this trip", icon: "xmark.circle", role: .destructive) { clear(s) })
+        return m
+    }
+
+    private func pickBlock(_ t: DoorTrip, _ input: BoardAsk.Input?) -> AnyView? {
+        guard let i = input else { return nil }
+        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t) },
+                                     pick: { startOn($0, t) }, another: {},
+                                     back: { withAnimation(DS.quick) { picking = nil } }, ink: DS.text))
+    }
+
+    private func hasExtra(_ t: DoorTrip) -> Bool {
+        if go.standing != nil || go.lookingOff != nil { return true }
+        return t.rides.contains { $0.isTrain && !ns.noticeLines($0, exit: Fmt.place($0.toStop)).isEmpty }
+    }
+
+    /// Under the line: "Looks like you're on the 305 · Yes / No" (`StandingWith`), the background look, NS's notices.
+    @ViewBuilder private func waitExtra(_ t: DoorTrip) -> some View {
+        VStack(alignment: .leading, spacing: DS.s8) {
+            TrainNoticeLines(rides: t.rides, action: false, limit: 2)
+            TrainNoticeLines(rides: t.rides, onlyAction: true)
+            if let st = go.standing {
+                let f: Ride = st.first
+                HStack(spacing: 8) {
+                    Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
+                        .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    pill("Yes", hint: "Starts the ride on it now") { go.standingYes() }
+                    Button("No") { go.standingNo() }
+                        .font(DS.subStrong).foregroundStyle(DS.text).frame(minWidth: DS.hit, minHeight: DS.hit)
+                }
+            } else if go.lookingOff != nil {
+                Label(BackgroundLook.lookingTitle, systemImage: "lock.iphone").font(DS.footnote).foregroundStyle(DS.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func oldBar(_ t: DoorTrip?, _ s: TripDock.State, input: BoardAsk.Input?, ask: BoardAsk.Prompt, now: Date) -> some View {
         // (0.44.0) drawn in the DS dock's shape (DS.Dock). (0.52.4, the colour rule) no green dock: filled green is for
         // the one primary action (its pill), the words say leave now
         let fill: Bool = false
@@ -355,7 +470,8 @@ struct TripDockBar: View {
     }
 
     private func statusInk(_ s: TripDock.State) -> Color {
-        return s == .gone || s == .boarding ? DS.warning : DS.accentText
+        // (0.54.0, D6) no green words in the dock: green fills only its one button
+        return s == .gone || s == .boarding ? DS.warning : DS.text
     }
 
     private func walkWords(_ t: DoorTrip) -> String { "\(t.first.walkBefore) min walk to \(Fmt.place(t.first.fromStop))" }

@@ -52,6 +52,9 @@ import nl.haltewekker.ride.WaitStore
 import nl.haltewekker.ride.WaitWatch
 import nl.haltewekker.travel.PlanPick
 import nl.haltewekker.travel.TripDock
+import nl.haltewekker.travel.DockLine
+import nl.haltewekker.ui.ds.modeOf
+import nl.haltewekker.ui.ds.tokens
 import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.ui.ds.Dock
 import nl.haltewekker.ui.ds.DockPill
@@ -212,6 +215,67 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val ink = if (fill) Color.White else DS.t.secondary
     val lookingOff by WaitStore.lookingOff.collectAsState()
     val watching by WaitStore.watching.collectAsState()
+    // (0.21.0, iOS 0.54.0, D6) while you wait for it: the ring, the line and one button (`DockWait`)
+    if (!d.planned && s in listOf(TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP, TripDock.State.BOARDING)) {
+        val fromAt = f.from
+        val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
+            nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
+        val p = DockLine.primary(s, ask, walkTo != null, hasNext = false, planned = false)
+        val line = f.line
+        val mins = DockLine.minutes(DockLine.ringTarget(s, t.start, d.departure), now)
+        val arrive = DockLine.arriveWord(d.to.equals("home", ignoreCase = true), d.to)
+        val dark = DS.t.isDark
+        val chips = t.rides.map { r ->
+            val mode = DS.modeOf(r.kind)
+            val tk = DS.tokens(mode)
+            DockWaitUi.Chip(DockLine.Ride(r.departure, r.arrival, nl.haltewekker.ui.ds.DSWords.chipText(r.line.take(6), mode), r.isTrain),
+                nl.haltewekker.ui.theme.tokenColor(if (dark) tk.fillDark else tk.fill), nl.haltewekker.ui.theme.tokenColor(tk.text), Fmt.time(r.departure))
+        }
+        val menu = buildList {
+            if (lookingOff != null) add(DockWaitUi.Item("Stop looking with the screen off") { WaitStore.stopLookingOff() })
+            else if (watching && s != TripDock.State.PICKED && nl.haltewekker.ride.BackgroundLook.offers(true, riding, false))
+                add(DockWaitUi.Item(nl.haltewekker.ride.BackgroundLook.BUTTON) { WaitStore.keepLookingOff() })
+            if (standing == null && request != null && ask != nl.haltewekker.travel.BoardAsk.Prompt.PICK)
+                add(DockWaitUi.Item(nl.haltewekker.travel.BoardAsk.another(f.isTrain)) { picking = true })
+            add(DockWaitUi.Item("Clear this trip") { TripDockStore.clearByHand(context, s) })
+        }
+        val showExtra = standing != null || lookingOff != null || t.rides.any { it.isTrain }
+        DockWait(mins, DockLine.ringSpoken(mins, s == TripDock.State.AT_STOP || s == TripDock.State.BOARDING),
+            DockLine.title(line, f.isTrain, Fmt.time(f.departure)),
+            DockLine.sub(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.fromStop, arrive, Fmt.time(t.end)),
+            t.start, t.end, Fmt.time(t.end), now, chips,
+            DockLine.spoken(f.walkBefore, f.fromStop, t.rides.map { it.line to it.isTrain }, Fmt.time(f.departure), arrive, Fmt.time(t.end)),
+            question = if (p == DockLine.Primary.BOARD) nl.haltewekker.travel.BoardAsk.question(line, f.isTrain) else null,
+            primaryTitle = when (p) {
+                DockLine.Primary.WALK -> "Walk to ${f.fromStop}"
+                DockLine.Primary.BOARD -> nl.haltewekker.travel.BoardAsk.YES
+                DockLine.Primary.ON_IT -> "I’m on the ${nl.haltewekker.travel.BoardAsk.name(line, f.isTrain)}"
+                else -> null
+            },
+            onPrimary = {
+                when (p) {
+                    DockLine.Primary.WALK -> walkTo?.let { nl.haltewekker.ui.screens.WalkNav.open(it) }
+                    DockLine.Primary.BOARD, DockLine.Primary.ON_IT -> onStart(t)
+                    else -> {}
+                }
+            },
+            menu = menu, onOpen = onOpen, onClear = { TripDockStore.clearByHand(context, s) }, clearLabel = "Clear this trip. This stops the watching.",
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
+                .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
+            extra = if (showExtra) ({
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TrainNoticeLines(t.rides, ink = null, limit = 2)
+                    TrainNoticeLines(t.rides, ink = null, onAnother = onAnother, onlyAction = true)
+                    if (standing != null || lookingOff != null) LookRows(standing, lookingOff, false, riding, plain = true, onStart = onStart)
+                }
+            }) else null,
+            pick = if (p == DockLine.Primary.PICK) ({
+                BoardAskBlock(nl.haltewekker.travel.BoardAsk.Prompt.PICK, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { onStart(t) },
+                    onRow = { r -> picking = false; startOnRow(context, t, r, onStart) }, onAnother = {},
+                    back = { picking = false }, ink = DS.t.text)
+            }) else null)
+        return
+    }
     // (0.11.0) drawn in the DS dock's shape (DS.Dock: radius 22, the handle, ×); what it says and does is unchanged
     DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
@@ -230,7 +294,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             Text(status, color = when {
                     fill -> Color.White
                     s == TripDock.State.GONE || s == TripDock.State.BOARDING -> DS.t.warning
-                    else -> DS.t.accentText
+                    else -> DS.t.text      // (0.21.0, D6) no green words in the dock
                 }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
             if (s == TripDock.State.PICKED && f.walkBefore > 0)
                 Text("${f.walkBefore} min walk to ${f.fromStop}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -276,9 +340,11 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
  * (`StandingWith`), else "Keep looking with the screen off", or "Looking in the background · Stop".
  */
 @Composable
-fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, fill: Boolean = false, onStart: (DoorTrip) -> Unit) {
+fun LookRows(standing: DoorTrip?, lookingOff: Double?, offer: Boolean, riding: Boolean, fill: Boolean = false, plain: Boolean = false,
+             onStart: (DoorTrip) -> Unit) {
     val text = if (fill) Color.White else DS.t.text
-    val link = if (fill) Color.White else DS.t.accentText
+    // (0.21.0) `plain`: the D6 dock, no green words
+    val link = if (fill) Color.White else if (plain) DS.t.text else DS.t.accentText
     if (standing != null) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(nl.haltewekker.ride.StandingWith.question(standing.first.line, Fmt.time(standing.first.departure)), color = text,

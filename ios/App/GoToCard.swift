@@ -132,7 +132,8 @@ struct GoToCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Rectangle().fill(DS.divider).frame(height: 1)
+            // (0.54.0, field: "the hard line") the stop and the ride apart by space, not a hairline across the card
+            Color.clear.frame(height: 4).accessibilityHidden(true)
             // which one: its line, where it goes, when, how late
             HStack(alignment: .center, spacing: DS.s12) {
                 DSLinePill(line: ride.isTrain ? Transit.trainLabel(ride.line) : ride.line, train: ride.isTrain)
