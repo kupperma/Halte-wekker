@@ -129,6 +129,10 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     androidx.activity.compose.BackHandler(enabled = searchOpen && !friendsOpen) {
         if (search.place != null) { search.place = null; search.trips = emptyList() } else { searchOpen = false; search.q = "" }
     }
+    // (0.20.1) the next trip’s arrival is that place's chip ETA as soon as it's in (not at the loop's next turn)
+    LaunchedEffect(next.firstOrNull()?.id, dir) {
+        next.firstOrNull()?.let { ChipEtas.note(if (dir == Direction.TO_SCHOOL) "school" else "home", it.end) }
+    }
     // (0.19.5) the ETA on every place chip: the next trip's for where it goes, the planner's for the other place
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
