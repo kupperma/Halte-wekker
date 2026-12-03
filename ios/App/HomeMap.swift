@@ -497,6 +497,10 @@ struct NewHome: View {
         .onChange(of: camera) { _, c in
             // MapKit says a hand moved it
             if following && c.positionedByUser { setFollowing(false) }
+            // (0.53.0) panning the map: the card steps down to its one-line pill, for more map (solid, never see-through)
+            if c.positionedByUser && dockSlot == nil && sheetState.detent != .collapsed {
+                withAnimation(DS.move) { sheetState = AroundSheet.State(detent: .collapsed, restore: sheetState.detent) }
+            }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
         .task(id: showVehicles && visible && warmedUp) {
@@ -1197,7 +1201,8 @@ struct NewHome: View {
     /// (0.52.3) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
     /// (`NearCardPick`), three at most; as many departures each as the card's height shows.
     private func pickCards(stops: [DepartureGroups.Stop], departures: [DepartureGroups.Departure], now: Date) -> [DepartureGroups.Card] {
-        let per: Int = max(3, AroundSheet.rows(sheetState.detent))
+        // (0.53.0) the peek is the stop and its next 2; dragged up, more
+        let per: Int = sheetState.detent == .large ? AroundSheet.rows(.large) : 2
         let all: [DepartureGroups.Card] = DepartureGroups.cards(stops: stops, departures: departures, now: now, perCard: per, maxCards: 12)
         let keys: [NearCardPick.Stop] = all.map { c in
             NearCardPick.Stop(id: c.id, first: c.departures.first.map { $0.leaves.timeIntervalSince(now) })
@@ -1260,8 +1265,19 @@ struct NewHome: View {
         return DepartureCardsView(cards: data.cards, loading: data.loading, asOf: data.asOf, note: data.note, nudge: nudge, trips: tripsCard,
                                   focused: $focusedCard, tap: { tapped = $0 }, openDay: { openDay() },
                                   detent: sheetState.detent, grabTap: grabTap, grabDrag: { sheetDrag = $0 }, grabEnd: grabEnd,
-                                  openStop: openStop)
+                                  openStop: openStop, pill: cardPill, pillLive: cardPillLive)
             .padding(.bottom, 8)
+    }
+
+    /// (0.53.0) The collapsed card's one line: the nearest stop and its next departure.
+    private var cardPill: (stop: String, ride: String, when: String)? {
+        guard let c = cardData.cards.first, let d = c.departures.first else { return nil }
+        let stop: String = c.stop.rail ? Fmt.place(c.stop.name) : Fmt.stop(c.stop.name)
+        return (stop: stop, ride: "\(d.line) \(Fmt.place(d.headsign))", when: DepartureGroups.countdown(d, now: Date(), clock: Fmt.hhmm))
+    }
+    private var cardPillLive: Bool {
+        guard let d = cardData.cards.first?.departures.first else { return false }
+        return DepartureRow.tone(d, now: Date()) == .live
     }
 
     /// (0.52.3) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
