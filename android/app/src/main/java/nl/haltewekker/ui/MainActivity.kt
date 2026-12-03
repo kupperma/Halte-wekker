@@ -250,6 +250,8 @@ private fun Root() {
     // (0.14.0, iOS 0.47.0) a trip planned for later (Plan › When › By train) is still in the dock in the morning, and is
     // watched from 20 minutes before you leave
     LaunchedEffect(Unit) { TripDockStore.restore(context) }
+    // (0.19.x) What to wear's widget shows Now while there's a ride or a docked trip: told when one comes or goes
+    LaunchedEffect(ride?.trip?.id, ride?.finished, dock?.trip?.id, dock?.planned) { nl.haltewekker.widget.WearWidget.updateAll(context) }
     LaunchedEffect(dock?.planned) {
         while (TripDockStore.docked.value?.planned == true) {
             TripDockStore.due(context)

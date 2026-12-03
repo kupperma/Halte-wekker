@@ -123,8 +123,8 @@ object WearInk {
 /**
  * (0.10.24, iOS 0.43.3 `WearScreen`) What to wear, design D1 "Answer first": which ride, what to wear (the sentence is
  * the icons' own list), how cold, why (one part of the real trip); then the trip step by step with the parts outside
- * marked, the way back in one line and the feels-like from leaving until home. Out | Back on top; after the last ride
- * it is tomorrow's.
+ * marked, the way back in one line and the feels-like from leaving until home. Now | Out | Back on top (only the ones
+ * there are, and only with two or more); after the last ride it is tomorrow's.
  */
 @Composable
 fun WearScreen(onBack: () -> Unit, onPlan: (() -> Unit)? = null) {
@@ -138,7 +138,8 @@ fun WearScreen(onBack: () -> Unit, onPlan: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(DS.t.page).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_wear_back), "Back", tint = DS.t.text) }
-            if (all.isNotEmpty()) Row(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(DS.t.surface).padding(3.dp),
+            // (0.19.x) Now | Out | Back, only the ones there are; one alone is just the header line under it (no lone bar)
+            if (nl.haltewekker.weather.WearNow.picker(all.size)) Row(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(DS.t.surface).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 all.forEachIndexed { i, s ->
                     val on = i == pick
@@ -146,8 +147,10 @@ fun WearScreen(onBack: () -> Unit, onPlan: (() -> Unit)? = null) {
                         .clip(RoundedCornerShape(9.dp)).background(if (on) DS.t.surface3 else Color.Transparent)
                         .clickable { WearStore.selected.value = i }.semantics { contentDescription = "${s.segment}, leave ${s.segmentTime}" },
                         contentAlignment = Alignment.Center) {
+                        // (0.19.x) up to three: at large text the time goes under its word (two lines, nothing cut off)
                         Text("${s.segment} ${s.segmentTime}", color = if (on) DS.t.text else DS.t.secondary, fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp))
                     }
                 }
             }
@@ -169,7 +172,7 @@ fun WearScreen(onBack: () -> Unit, onPlan: (() -> Unit)? = null) {
         AnimatedContent(targetState = pick, label = "ride",
             transitionSpec = { (fadeIn(tween(180, easing = FastOutSlowInEasing)) + slideInVertically(tween(180)) { 8 }) togetherWith fadeOut(tween(120)) }) { p ->
             val shown = all.getOrNull(p) ?: s
-            WearBody(shown, other = { if (all.size > 1) WearStore.selected.value = if (p == 0) 1 else 0 },
+            WearBody(shown, other = { if (all.size > 1) WearStore.selected.value = (p + 1) % all.size },
                 retry = { scope.launch { WearStore.refresh(c, force = true) } }, plan = onPlan)
         }
     }
