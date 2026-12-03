@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// (0.52.3) The buses and trains the home map has around you just now, how far each is from you and its next stop,
+/// (0.52.5) The buses and trains the home map has around you just now, how far each is from you and its next stop,
 /// and whether you move like a bus or train: what the dock's "On the 306 now?" and its short list read (`BoardAsk`),
 /// and the map's card. Only what the home map already has; nothing is fetched for it.
 @MainActor
@@ -30,7 +30,7 @@ final class DockNearby: ObservableObject {
     }
 }
 
-/// (0.52.3) What the dock asks: "On the 306 now?" with one green "Yes, I'm on it" (the one primary action in the
+/// (0.52.5) What the dock asks: "On the 306 now?" with one green "Yes, I'm on it" (the one primary action in the
 /// dock) and "I'm on another bus"; or "Which one are you on?", the nearest 2 or 3, each one tap. Inside the dock, never
 /// a sheet over it. `back`: the list opened by hand goes back to the dock as it was.
 struct BoardAskBlock: View {
@@ -101,7 +101,7 @@ struct BoardAskBlock: View {
     }
 }
 
-/// (0.52.3) A bus or train tapped on the home map: a small card over the map (not a sheet), its line, where it is and
+/// (0.52.5) A bus or train tapped on the home map: a small card over the map (not a sheet), its line, where it is and
 /// its next stop, "I'm on this one" when it could be yours (green, the card's one primary action), "Where it goes"
 /// for its live sheet, and × (44 pt).
 struct VehicleCard: View {

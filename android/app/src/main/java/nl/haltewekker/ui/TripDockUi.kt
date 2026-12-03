@@ -190,7 +190,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val s = if (d.planned) TripDock.State.PICKED else TripDock.state(TripDock.Input(docked = true, leave = t.start, departure = d.departure, now = now,
         seen = seen, riding = riding, ended = request == null, atStop = TripDock.atStop(f.walkBefore, away)))
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
-    // (0.19.8, iOS 0.52.3) "On the 306 now? · Yes, I'm on it", or the short list (`BoardAsk`)
+    // (0.19.9, iOS 0.52.5) "On the 306 now? · Yes, I'm on it", or the short list (`BoardAsk`)
     val standing by WaitStore.standing.collectAsState()
     val nearSeen by NearVehicles.seen.collectAsState()
     var picking by remember(t.id) { mutableStateOf(false) }
@@ -203,8 +203,8 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         picking -> nl.haltewekker.travel.BoardAsk.Prompt.PICK
         else -> nl.haltewekker.travel.BoardAsk.prompt(askIn)
     }
-    // asking: the dock stays plain, so the green is only on "Yes, I'm on it"
-    val fill = TripDock.filled(s) && ask == nl.haltewekker.travel.BoardAsk.Prompt.NONE
+    // (0.19.8, iOS 0.52.3, the colour rule) no green dock: filled green only for the one primary action
+    val fill = false
     val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
     val status = if (d.planned) nl.haltewekker.travel.ByTrain.status(t.start, now, Fmt.time(t.start), dayWord(t.start, now))
         else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },

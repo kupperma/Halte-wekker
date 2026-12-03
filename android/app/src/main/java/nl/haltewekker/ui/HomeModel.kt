@@ -191,7 +191,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
     private fun place(buses: Map<String, nl.haltewekker.live.GPSFix>, trains: Map<Int, nl.haltewekker.live.GPSFix>, sw: GeoPoint, ne: GeoPoint) {
         val now = Iso.now()
         val out = ArrayList<MapDot>()
-        // (0.19.8) what the dock's "On the 306 now?" and its short list read (`NearVehicles`): each one, where, its next stop
+        // (0.19.9) what the dock's "On the 306 now?" and its short list read (`NearVehicles`): each one, where, its next stop
         val near = ArrayList<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>()
         // (A8.1) the one you wait for or ride is drawn on its own (`focus`), once
         val own = _focus.value?.ride
@@ -230,7 +230,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         publishNear(near, now)
     }
 
-    /** (0.19.8) The vehicles around you with how far each is (the one you wait for where it's drawn), for the dock. */
+    /** (0.19.9) The vehicles around you with how far each is (the one you wait for where it's drawn), for the dock. */
     private fun publishNear(near: List<Triple<nl.haltewekker.travel.BoardAsk.Vehicle, GeoPoint, String>>, now: Double) {
         val me = here.value ?: return
         val f = _focus.value

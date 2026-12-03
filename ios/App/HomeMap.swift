@@ -121,6 +121,50 @@ final class MapStopsModel: ObservableObject {
     }
 }
 
+/// (0.52.4) The walk to the dock trip's stop, on foot (MapKit's), for the home map under the dock opened in place.
+@MainActor
+final class DockWalkModel: ObservableObject {
+    @Published private(set) var route: MKRoute?
+
+    func update(from: CLLocation?, to: CLLocationCoordinate2D?) async {
+        guard let f = from, let t = to else { route = nil; return }
+        guard f.distance(from: CLLocation(latitude: t.latitude, longitude: t.longitude)) > 40 else { route = nil; return }
+        let req = MKDirections.Request()
+        req.source = MKMapItem(placemark: MKPlacemark(coordinate: f.coordinate))
+        req.destination = MKMapItem(placemark: MKPlacemark(coordinate: t))
+        req.transportType = .walking
+        let r: MKRoute? = try? await MKDirections(request: req).calculate().routes.first
+        if !Task.isCancelled { route = r }
+    }
+}
+
+/// (0.52.4) The dock trip's stop on the home map: a person waiting, its line and time, "No live position" while its
+/// vehicle isn't drawn (as the open trip's map drew it).
+struct DockStopPin: View {
+    let ride: Ride
+    let noPosition: Bool
+    var body: some View {
+        let ink: Color = DS.mode(train: ride.isTrain, line: ride.line)
+        VStack(spacing: 0) {
+            VStack(spacing: 1) {
+                HStack(spacing: 5) {
+                    Image(systemName: "figure.stand").font(.system(size: 11, weight: .bold))
+                    Text("\(ride.line) · \(Fmt.hhmm(ride.departure))").font(DS.footnoteStrong).monospacedDigit()
+                }
+                if noPosition { Text("No live position").font(DS.footnote) }
+            }
+            .foregroundStyle(ink).padding(.horizontal, 8).padding(.vertical, 5)
+            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.pillRadius))
+            .overlay(RoundedRectangle(cornerRadius: DS.pillRadius).stroke(ink, lineWidth: 2))
+            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(ink).rotationEffect(.degrees(180)).offset(y: -2)
+            Circle().fill(Color.white).frame(width: 14, height: 14).overlay(Circle().stroke(ink, lineWidth: 3.5))
+        }
+        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your stop: \(ride.line) at \(Fmt.hhmm(ride.departure))\(noPosition ? ", no live position" : "")")
+    }
+}
+
 /// A station (a rounded square with a train) or a bus stop (a small dot), with its name when zoomed in. A 44 pt button:
 /// tap for its departures; VoiceOver also offers waking you there and planning to it.
 struct MapStopMark: View {
@@ -249,16 +293,26 @@ struct NewHome: View {
     @State private var followSince = Date()
     @State private var followSpan: Double?                 // the zoom following settled at (a pinch changes it)
     @State private var followLocked = false                // the map has been on you since following began
+    @State private var followReached = false              // (0.52.3) the map has been on you since following began
     @State private var lastCamera: MapCamera?
+    // (0.52.3) the departures card's height (collapsed, medium, large) and the grabber's drag while the finger is down
+    @State private var sheetState = AroundSheet.State()
+    @State private var sheetDrag: CGFloat = 0
+    // (0.52.4) the trip dock opened in place over this map: its height, the walk to its stop, the map before it framed
+    @ObservedObject private var dockSheet = DockSheetStore.shared
+    @StateObject private var dockWalk = DockWalkModel()
+    @State private var dockReturn: PlanReturn?
     @State private var planReturn: PlanReturn?             // where the map was before Plan fitted a route
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
-    /// (0.52.3) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
+    /// (0.52.5) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
     @State private var vehicleCard: CardTap?
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
     @MainActor private static var keptCamera: MapCamera?
+    /// (0.52.3) When the app last went to the background (`HomeFollow.atStart`: back after a long gap, it follows you).
+    @MainActor private static var awaySince: Date?
     /// The phone's newest fix (MapKit's own, while it follows you).
     @MainActor private static let locator = CLLocationManager()
 
@@ -313,15 +367,25 @@ struct NewHome: View {
                         searchRow
                         chipsRow
                         yearBanner
-                        HStack { Spacer(); rightColumn }
                     }
                     .padding(.horizontal, DS.edge)
                     .padding(.top, 6)
                     Spacer(minLength: 0)
-                    if let c = vehicleCard {
-                        vehicleCardView(c).padding(.bottom, DS.s8)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                    // (0.52.3) the weather and follow-me ride on the card's top edge, so the card never covers them
+                    VStack(spacing: 8) {
+                        let controls = dockSlot != nil ? dockSheet.detent != .large : AroundSheet.showsControls(sheetState.detent)
+                        HStack { Spacer(); rightColumn }
+                            .padding(.horizontal, DS.edge)
+                            .opacity(controls ? 1 : 0)
+                            .allowsHitTesting(controls)
+                            .accessibilityHidden(!controls)
+                        // (0.52.5) a tapped bus or train: its small card in the bottom cards' place (never over them)
+                        if let c = vehicleCard {
+                            vehicleCardView(c).padding(.bottom, DS.s8)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                    }
+                    .offset(y: dockSlot == nil ? AroundSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
                 }
                 .animation(DS.move, value: dockSlot == nil)
                 .animation(DS.move, value: vehicleCard?.id)
@@ -429,7 +493,7 @@ struct NewHome: View {
             if following && c.positionedByUser { setFollowing(false) }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
-        // (0.52.3) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
+        // (0.52.5) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
         .task(id: showVehicles && visible && warmedUp) {
             while !Task.isCancelled && showVehicles && visible && warmedUp {
                 publishNearby()
@@ -445,6 +509,8 @@ struct NewHome: View {
         }
         .onAppear {
             shown = true
+            if following && lastCamera == nil { followSince = Date() }      // (0.52.3) its first fly to you starts now
+            followIfRiding()
             mapStops.hold(until: Date().addingTimeInterval(3))
             if live.updated != nil { warmedUp = true }
         }
@@ -456,7 +522,16 @@ struct NewHome: View {
         .onChange(of: scene) { _, s in
             if s != .active { mapStops.pause() } else if let r = region { mapStops.cameraStopped(r, visible: visible) }
             if s == .active { travelLog.refreshSeasonal() }
+            // (0.52.3) back after a long gap: the map on you again (`HomeFollow.atStart`)
+            if s == .background { Self.awaySince = Date() }
+            if s == .active, let a = Self.awaySince {
+                Self.awaySince = nil
+                if HomeFollow.atStart(allowed: !trip.locationDenied, cold: false, awayFor: Date().timeIntervalSince(a),
+                                      wasFollowing: following, riding: false) { resumeFollowing() }
+            }
         }
+        // (0.52.3) a ride or a docked trip: the map follows you
+        .onChange(of: ridingNow) { _, _ in followIfRiding() }
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
@@ -587,6 +662,17 @@ struct NewHome: View {
                     }
                     .annotationTitles(.hidden)
                 }
+                // (0.52.4) the trip in the dock: the walk to its stop, and its stop ("No live position" while its
+                // vehicle isn't drawn); its vehicle is the one above (`waitingFor`)
+                if let w = dockWalk.route, dockShows.walk {
+                    MapPolyline(w.polyline).stroke(DS.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [0.5, 10]))
+                }
+                if let r = dockRide, let st = dockStop, dockShows.stop {
+                    Annotation("", coordinate: st, anchor: .bottom) {
+                        DockStopPin(ride: r, noPosition: DockSheet.noPosition(vehicleDrawn: moving.contains { $0.id == r.tripId }, tripKnown: true))
+                    }
+                    .annotationTitles(.hidden)
+                }
                 // (0.40.2) Friends open over this map: their routes, where one friend got on and gets off, their faces
                 ForEach(fl.pins) { p in
                     if p.route.count >= 2 {
@@ -613,15 +699,74 @@ struct NewHome: View {
         .realPositions(showV, trains: showV && trainDrawn)
         // (0.40.3) the one you wait for, by its whole trip
         .task(id: showV ? focus?.tripId : nil) { await vehicles.follow(showV ? focus?.tripId : nil) }
+        // (0.52.4) the walk to the dock trip's stop, while the sheet shows it
+        .task(id: dockWalkKey) { await dockWalk.update(from: dockShows.walk ? near.position : nil, to: dockShows.walk ? dockStop : nil) }
+        .onChange(of: dockSheet.detent) { _, d in dockMoved(d) }
+    }
+
+    private var dockShows: DockSheet.Shows { DockSheet.map(dockSlot == nil ? .dock : dockSheet.detent) }
+
+    /// When the walk is asked again: the stop, the height, and every 50 m or so you move.
+    private var dockWalkKey: String {
+        guard dockShows.walk, let s = dockStop, let p = near.position else { return "" }
+        return "\(s.latitude),\(s.longitude)|\(Int(p.coordinate.latitude * 2000)),\(Int(p.coordinate.longitude * 2000))"
+    }
+
+    /// (0.52.4) The dock opened in place: the map frames you, the stop and its vehicle in the part left free above it
+    /// (`DockSheet.map`); back to the dock, the map as it was before (following you if it was).
+    private func dockMoved(_ d: DockSheet.Detent) {
+        if DockSheet.map(d).frame {
+            if dockReturn == nil { dockReturn = PlanReturn(following: following, camera: lastCamera) }
+            frameDock()
+        } else if d == .dock, let back = dockReturn {
+            dockReturn = nil
+            if back.following { resumeFollowing() } else if let c = back.camera { withAnimation(DS.move) { camera = .camera(c) } }
+        }
+    }
+
+    private func frameDock() {
+        var pts: [CLLocationCoordinate2D] = []
+        if let p = near.position { pts.append(p.coordinate) }
+        if let s = dockStop { pts.append(s) }
+        if let id = dockRide?.tripId, let r = region, let v = vehicles.moving(at: Date(), in: r, focus: waitingFor).first(where: { $0.id == id }) {
+            pts.append(v.coordinate)
+        }
+        guard !pts.isEmpty else { return }
+        let la = pts.map(\.latitude), lo = pts.map(\.longitude)
+        let span = max(0.004, (la.max()! - la.min()!) * 1.5)
+        let spanLon = max(0.004, (lo.max()! - lo.min()!) * 1.5)
+        // the sheet covers the lower 38 % (and the tab bar): the points in the part above it (the middle a fifth lower)
+        let total = span * 2.2
+        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2 - total * 0.2, longitude: (lo.max()! + lo.min()!) / 2)
+        setFollowing(false)
+        withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: mid, span: MKCoordinateSpan(latitudeDelta: total, longitudeDelta: spanLon * 1.2))) }
     }
 
     /// The bus you're waiting for (0.40.1): your next trip's first ride while no trip runs, and its stop (when known),
     /// drawn where its GPS and its live times together put it (`GPSPlacer.fused`).
     private var waitingFor: (tripId: String, stop: CLLocationCoordinate2D?)? {
+        // (0.52.4) the trip in the dock first: the one it watches is the one drawn
+        if let d = dockRide {
+            var at: CLLocationCoordinate2D? = nil
+            if let a = d.fromLat, let o = d.fromLon { at = CLLocationCoordinate2D(latitude: a, longitude: o) }
+            return (tripId: d.tripId, stop: at)
+        }
         guard trip.phase == .idle, let r = live.next.first?.first else { return nil }
         var stop: CLLocationCoordinate2D? = nil
         if let a = r.fromLat, let o = r.fromLon { stop = CLLocationCoordinate2D(latitude: a, longitude: o) }
         return (tripId: r.tripId, stop: stop)
+    }
+
+    /// (0.52.4) The first ride of the trip in the dock (watched, not yet on it), while no ride runs.
+    private var dockRide: Ride? {
+        guard trip.phase == .idle, goStore.isOpen, goStore.docked, !goStore.arrived, let r = goStore.best?.first, r.fromId != "onboard" else { return nil }
+        return r
+    }
+
+    /// (0.52.4) Its stop, when known.
+    private var dockStop: CLLocationCoordinate2D? {
+        guard let r = dockRide, let a = r.fromLat, let o = r.fromLon else { return nil }
+        return CLLocationCoordinate2D(latitude: a, longitude: o)
     }
 
     /// (0.40.3) The one you wait for, or the one you ride, is a train: NS's positions are fetched for it.
@@ -844,7 +989,24 @@ struct NewHome: View {
     private func setFollowing(_ on: Bool) {
         following = on
         Self.keptFollowing = on
-        if on { followSince = Date(); followSpan = nil; followLocked = false }
+        if on { followSince = Date(); followSpan = nil; followLocked = false; followReached = false }
+    }
+
+    /// (0.52.3) Follow you again (a long gap, a ride), unless Plan, search or Friends have the map, or it already does.
+    private func resumeFollowing() {
+        guard !following, !planOpen, !searchOpen, !friends.showing else { return }
+        setFollowing(true)
+        withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
+    }
+
+    /// (0.52.3) While a ride or a docked trip is under way, the home map follows you (`HomeFollow.atStart`).
+    private var ridingNow: Bool { trip.phase != .idle || dockSlot != nil }
+
+    private func followIfRiding() {
+        guard ridingNow else { return }
+        if HomeFollow.atStart(allowed: !trip.locationDenied, cold: false, awayFor: nil, wasFollowing: following, riding: true) {
+            resumeFollowing()
+        }
     }
 
     /// The camera stopped: remember it; while following, a move by hand makes the map free (MapKit doesn't always say
@@ -854,7 +1016,9 @@ struct NewHome: View {
         lastCamera = ctx.camera
         Self.keptCamera = ctx.camera
         if following {
-            let settling = Date().timeIntervalSince(followSince) < MapFollow.settle
+            // (0.52.3) the map's own first fly to you lasts until it has been on you (a slow first fix, or a start
+            // from an old place, no longer looks like a pan: the launch kept following)
+            let settling = HomeFollow.settling(since: Date().timeIntervalSince(followSince), reached: followReached)
             let mid = CLLocation(latitude: r.center.latitude, longitude: r.center.longitude)
             // (your newest fix, fresh: less how far you could have gone since and its accuracy, so a fix a little behind
             // you on a bus never looks like a pan)
@@ -871,6 +1035,7 @@ struct NewHome: View {
                 setFollowing(false)
                 camera = .camera(ctx.camera)
             } else if let d = you, d <= max(80, view * 0.2) {
+                followReached = true
                 followSpan = r.span.latitudeDelta
                 if !settling { followLocked = true }
             }
@@ -901,7 +1066,7 @@ struct NewHome: View {
         if wake { wakeAt = WakeTarget(place: MapStopSheet.place(s), rail: s.rail) } else { stopTap = s }
     }
 
-    /// A bus or train tapped: (0.52.3) its small card over the map, with "I'm on this one" when it could be yours
+    /// A bus or train tapped: (0.52.5) its small card over the map, with "I'm on this one" when it could be yours
     /// (`BoardAsk.cardStart`); "Where it goes" opens its live sheet as before.
     private func tapVehicle(_ v: LiveVehiclesModel.Moving) {
         guard !friends.showing else { return }
@@ -914,7 +1079,7 @@ struct NewHome: View {
         }
     }
 
-    /// (0.52.3) The tapped one's card: what "I'm on this one" starts, if anything.
+    /// (0.52.5) The tapped one's card: what "I'm on this one" starts, if anything.
     struct CardTap: Identifiable {
         let target: LiveTrackTarget
         let trip: DoorTrip?
@@ -967,7 +1132,7 @@ struct NewHome: View {
                            close: { withAnimation(DS.move) { vehicleCard = nil } })
     }
 
-    /// (0.52.3) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
+    /// (0.52.5) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
     /// whether you move like a bus or train.
     private func publishNearby() {
         guard let r = region, let p = near.position ?? trip.lastFix else { return }
@@ -1073,11 +1238,30 @@ struct NewHome: View {
     /// board (at home, going to school), or else asked for here.
     private enum CardSource { case near, homeBoard, own }
     private var cardSource: CardSource {
-        if live.anywhere && !live.nearStops.isEmpty { return .near }
+        if live.anywhere && !live.nearStops.isEmpty && !nearStale { return .near }
         if !live.anywhere && trip.direction == .toSchool && !stopsStore.boardStops.isEmpty { return .homeBoard }
         return .own
     }
     private var ownDepartures: Bool { cardSource == .own }
+    /// (0.52.3) The live store's stops near you were asked for somewhere else (the nearest further than their box can
+    /// hold: the field's "45 min walk"): the cards ask from where you are instead (`NearCardPick.stale`).
+    private var nearStale: Bool {
+        guard let p = near.position else { return false }
+        let nearest: Double? = live.nearStops.map { p.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon)) }.min()
+        return NearCardPick.stale(nearestMetres: nearest)
+    }
+
+    /// (0.52.3) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
+    /// (`NearCardPick`), three at most; as many departures each as the card's height shows.
+    private func pickCards(stops: [DepartureGroups.Stop], departures: [DepartureGroups.Departure], now: Date) -> [DepartureGroups.Card] {
+        let per: Int = max(3, AroundSheet.rows(sheetState.detent))
+        let all: [DepartureGroups.Card] = DepartureGroups.cards(stops: stops, departures: departures, now: now, perCard: per, maxCards: 12)
+        let keys: [NearCardPick.Stop] = all.map { c in
+            NearCardPick.Stop(id: c.id, first: c.departures.first.map { $0.leaves.timeIntervalSince(now) })
+        }
+        let ids: [String] = NearCardPick.order(keys, max: 3)
+        return ids.compactMap { id in all.first { $0.id == id } }
+    }
     /// The lists per leg this screen shows (0.20.7): your home board in the cards, else none of them.
     private var panelsShown: LiveStore.PanelNeed {
         cardSource == .homeBoard && !planOpen && !weekOpen ? .board : .none
@@ -1109,11 +1293,11 @@ struct NewHome: View {
             let stops = live.nearStops.map { DepartureGroups.Stop(id: $0.id, name: $0.name, rail: $0.rail, metres: metres($0.lat, $0.lon, fallback: $0.meters), lat: $0.lat, lon: $0.lon) }
             let rail = Set(live.nearStops.filter(\.rail).map(\.id))
             let deps = ghostClean(live.nearBoard.map { departure($0, rail: rail.contains($0.stopId)) }, now: now)
-            return (DepartureGroups.cards(stops: stops, departures: deps, now: now), live.nearBoard.isEmpty && live.panelsUpdated == nil, live.nearAsOf, nil)
+            return (pickCards(stops: stops, departures: deps, now: now), live.nearBoard.isEmpty && live.panelsUpdated == nil, live.nearAsOf, nil)
         case .homeBoard:
             let stops = stopsStore.boardStops.map { DepartureGroups.Stop(id: $0.id, name: $0.name, rail: false, metres: nil) }
             let deps = ghostClean(live.board.map { departure($0, rail: false) }, now: now)
-            return (DepartureGroups.cards(stops: stops, departures: deps, now: now), live.panelsUpdated == nil, live.panelsAsOf, nil)
+            return (pickCards(stops: stops, departures: deps, now: now), live.panelsUpdated == nil, live.panelsAsOf, nil)
         case .own:
             let stops = nearDeps.stops.map { DepartureGroups.Stop(id: $0.id, name: $0.name, rail: $0.rail, metres: metres($0.lat, $0.lon, fallback: $0.meters), lat: $0.lat, lon: $0.lon) }
             let rail = Set(nearDeps.stops.filter(\.rail).map(\.id))
@@ -1124,15 +1308,36 @@ struct NewHome: View {
             } else if nearDeps.loaded && stops.isEmpty {
                 note = "No stops found around you."
             }
-            return (DepartureGroups.cards(stops: stops, departures: deps, now: now), near.position != nil && !nearDeps.loaded, nil, note)
+            return (pickCards(stops: stops, departures: deps, now: now), near.position != nil && !nearDeps.loaded, nil, note)
         }
     }
 
     private var bottomCards: some View {
         let data = cardData
         return DepartureCardsView(cards: data.cards, loading: data.loading, asOf: data.asOf, note: data.note, nudge: nudge, trips: tripsCard,
-                                  focused: $focusedCard, tap: { tapped = $0 }, openDay: { openDay() })
+                                  focused: $focusedCard, tap: { tapped = $0 }, openDay: { openDay() },
+                                  detent: sheetState.detent, grabTap: grabTap, grabDrag: { sheetDrag = $0 }, grabEnd: grabEnd,
+                                  openStop: openStop)
             .padding(.bottom, 8)
+    }
+
+    /// (0.52.3) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
+    private func grabTap() {
+        withAnimation(DS.move) { sheetState = AroundSheet.tap(sheetState); sheetDrag = 0 }
+    }
+
+    /// (0.52.3) The grabber let go: the height it was dragged to (`AroundSheet.drag`), with a spring.
+    private func grabEnd(_ t: CGFloat, _ predicted: CGFloat) {
+        withAnimation(DS.move) {
+            sheetState = AroundSheet.drag(sheetState, translation: Double(t), predicted: Double(predicted))
+            sheetDrag = 0
+        }
+    }
+
+    /// (0.52.3) A card's stop header tapped: its departures (the stop's sheet), as its mark on the map does.
+    private func openStop(_ s: DepartureGroups.Stop) {
+        guard let la = s.lat, let lo = s.lon else { return }
+        tapStop(Transit.NearStop(id: s.id, name: s.name, lat: la, lon: lo, rail: s.rail, meters: s.metres ?? 0))
     }
 
     /// The cards' ids as they show (the nudge, the stops, or the empty card, and off the corridor your next trips).

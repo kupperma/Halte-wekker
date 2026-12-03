@@ -15,7 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** (0.19.8, iOS 0.52.3 `RideStopsVectorTests`) where to get off a bus you didn't plan, every stop on the bar. */
+/** (0.19.9, iOS 0.52.5 `RideStopsVectorTests`) where to get off a bus you didn't plan, every stop on the bar. */
 class RideStopsTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/ride-stops-vectors.json", "../docs/ride-stops-vectors.json", "docs/ride-stops-vectors.json").map(::File).first { it.exists() }

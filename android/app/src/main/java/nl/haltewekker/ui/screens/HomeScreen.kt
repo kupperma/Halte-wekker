@@ -214,11 +214,11 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     when {
                         id.startsWith("face:") -> nl.haltewekker.ui.friends.FriendsOverMap.tapped.value = id.removePrefix("face:")
                         id.startsWith("hit:") -> search.hits.firstOrNull { "hit:${it.id}" == id }?.let { h -> search.pick(nl.haltewekker.profile.SavedPlace(h.name, h.lat, h.lon)) }
-                        // (0.19.8, iOS 0.52.3) a bus or train: its small card, "I'm on this one"
+                        // (0.19.9, iOS 0.52.5) a bus or train: its small card, "I'm on this one"
                         !id.startsWith("stop:") && id != "ghost" && !searchOpen -> vehicleCard = id.removePrefix("focus:")
                     }
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
-            // (0.19.8, iOS 0.52.3) the tapped bus or train's card, over the map's foot (the follow button waits)
+            // (0.19.9, iOS 0.52.5) the tapped bus or train's card, over the map's foot (the follow button waits)
             vehicleCard?.let { id ->
                 VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(12.dp), onStart = onStart) { vehicleCard = null }
             }
@@ -399,7 +399,7 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
 
 
 /**
- * (0.19.8, iOS 0.52.3 `VehicleCard`) A bus or train tapped on the home map: a small card, its line, how far it is and its
+ * (0.19.9, iOS 0.52.5 `VehicleCard`) A bus or train tapped on the home map: a small card, its line, how far it is and its
  * next stop, and "I'm on this one" when it could be yours (`BoardAsk.cardStart`: the docked trip's own, the first ride
  * of a next trip, or another of its kind picked for the docked trip), green as the card's one primary action; × 48 dp.
  */

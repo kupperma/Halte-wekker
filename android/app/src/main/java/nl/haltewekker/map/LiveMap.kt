@@ -179,7 +179,7 @@ fun LiveMap(
                 }
                 m.addOnMapClickListener { ll ->
                     val f = tap ?: return@addOnMapClickListener false
-                    // (0.19.8) a 44 dp square round the finger, not its single point: the dots are small (Fitts's law)
+                    // (0.19.9) a 44 dp square round the finger, not its single point: the dots are small (Fitts's law)
                     val pt = m.projection.toScreenLocation(ll)
                     val r = 22f * density
                     val hit = m.queryRenderedFeatures(pt, "faces-icons", "pins-icons", "focus-circles").firstOrNull()

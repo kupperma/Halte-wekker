@@ -39,6 +39,24 @@ final class DockSheets: ObservableObject {
     func closeAll() { closeAsk += 1 }
 }
 
+/// (0.52.4) The trip dock's height, opened in place over the home map (`DockSheet`): the dock, medium, large; and the
+/// grabber's drag while the finger is down. Presentation only: the watching stays `GoStore`'s.
+@MainActor
+final class DockSheetStore: ObservableObject {
+    static let shared = DockSheetStore()
+    @Published var state = DockSheet.State()
+    @Published var drag: CGFloat = 0
+    var detent: DockSheet.Detent { state.detent }
+
+    func open() { withAnimation(DS.move) { state = DockSheet.open(state); drag = 0 } }
+    func tap() { withAnimation(DS.move) { state = DockSheet.tap(state); drag = 0 } }
+    func dragged(_ t: CGFloat) { drag = t }
+    func let_go(_ t: CGFloat, _ predicted: CGFloat) {
+        withAnimation(DS.move) { state = DockSheet.drag(state, translation: Double(t), predicted: Double(predicted)); drag = 0 }
+    }
+    func reset() { if state != DockSheet.reset() || drag != 0 { withAnimation(DS.move) { state = DockSheet.reset(); drag = 0 } } }
+}
+
 /// (0.48.0) × in the dock: "07:12 trip cleared · Undo" for a few seconds (`OpenTrip.undoOnClear`); Undo docks the same
 /// trip again, watched as before.
 @MainActor
@@ -66,6 +84,8 @@ final class DockUndo: ObservableObject {
 struct TripDockInset: ViewModifier {
     /// A sheet's root (not a tab's): it counts itself and closes when asked.
     var inSheet = true
+    /// (0.52.4) The Trips tab's own: the dock opens in place here, over its map (`DockSheet`).
+    var inPlace = false
     @Environment(\.tripDock) private var slot
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var go: GoStore
@@ -74,7 +94,7 @@ struct TripDockInset: ViewModifier {
     @ObservedObject private var undo = DockUndo.shared
     @State private var counted = false
 
-    init(inSheet: Bool = true) { self.inSheet = inSheet }
+    init(inSheet: Bool = true, inPlace: Bool = false) { self.inSheet = inSheet; self.inPlace = inPlace }
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
@@ -85,7 +105,7 @@ struct TripDockInset: ViewModifier {
                         .id(p.id)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                if slot != nil { TripDockBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if slot != nil { TripDockBar(inPlaceHere: inPlace).transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .animation(DS.move, value: slot?.mode)
@@ -99,7 +119,7 @@ struct TripDockInset: ViewModifier {
 extension View {
     /// Keeps the trip dock in sight at the bottom of this sheet (`TripDockInset`). (0.48.0) `inSheet: false` for a tab's
     /// own page (it isn't a sheet that closes for the open trip).
-    func tripDockInset(inSheet: Bool = true) -> some View { modifier(TripDockInset(inSheet: inSheet)) }
+    func tripDockInset(inSheet: Bool = true, inPlace: Bool = false) -> some View { modifier(TripDockInset(inSheet: inSheet, inPlace: inPlace)) }
 }
 
 /// (0.43.5) The trip dock: the trip you picked, in one bar at the bottom, like a music app's mini player. Fastest trip
@@ -116,11 +136,27 @@ struct TripDockBar: View {
     @Environment(\.tripDock) private var slot
     /// (0.48.0) Walk there (the arrows), from the dock.
     @State private var walkTo: WalkTarget?
-    /// (0.52.3) "I'm on another bus": the short list, opened by hand (for this trip).
+    /// (0.52.5) "I'm on another bus": the short list, opened by hand (for this trip).
     @State private var picking: String?
     @ObservedObject private var nearby = DockNearby.shared
+    @ObservedObject private var sheet = DockSheetStore.shared
+    @ObservedObject private var sheets = DockSheets.shared
+    /// (0.52.4) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
+    var inPlaceHere = false
+
+    /// (0.52.4) The trip in the dock, opened in place (medium or large): the stop card or the whole trip over the home map.
+    private var openInPlace: Bool { inPlaceHere && (slot?.mode ?? .trip) == .trip && sheet.detent != .dock }
 
     var body: some View {
+        Group {
+            if openInPlace { inPlace } else { docked }
+        }
+        .onChange(of: slot?.mode) { _, m in if m != .trip { sheet.reset() } }
+        .onChange(of: go.isOpen && go.docked) { _, d in if !d { sheet.reset() } }
+        .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }
+    }
+
+    private var docked: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
             switch slot?.mode {
             case .ride?: DockRide(open: slot?.openRide ?? {}, now: tl.date)
@@ -135,10 +171,53 @@ struct TripDockBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, DS.edge)
         .padding(.top, 6).padding(.bottom, 4)
-        .gesture(DragGesture(minimumDistance: 24).onEnded { v in
-            if v.translation.height < -40 { open() }
-        })
-        .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }
+        .offset(y: sheet.drag < 0 ? sheet.drag * 0.3 : 0)
+        .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { v in if (slot?.mode ?? .trip) == .trip { sheet.dragged(v.translation.height) } }
+            .onEnded { v in
+                if (slot?.mode ?? .trip) == .trip {
+                    if v.predictedEndTranslation.height < -40 || v.translation.height < -40 { prepareInPlace() }
+                    sheet.let_go(v.translation.height, v.predictedEndTranslation.height)
+                } else if v.translation.height < -40 { open() }
+            })
+    }
+
+    /// (0.52.4) The dock opened in place: medium (the stop card, its wait and options) or large (the whole trip), over the
+    /// same home map. Its grabber: a tap back to the dock (and again open), a drag between the heights; down from medium,
+    /// the dock.
+    private var inPlace: some View {
+        let h: CGFloat = CGFloat(DockSheet.fraction(sheet.detent) ?? 0.382) * UIScreen.main.bounds.height
+        return VStack(spacing: 0) {
+            Capsule().fill(DS.secondary.opacity(0.6)).frame(width: 36, height: 5)
+                .frame(maxWidth: .infinity, minHeight: DS.hit)
+                .contentShape(Rectangle())
+                .onTapGesture { sheet.tap() }
+                .accessibilityElement()
+                .accessibilityLabel("Back to the dock")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { sheet.tap() }
+                .accessibilityAdjustableAction { d in
+                    switch d {
+                    case .increment: sheet.let_go(-60, -60)
+                    case .decrement: sheet.let_go(60, 60)
+                    @unknown default: break
+                    }
+                }
+                .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .onChanged { v in sheet.dragged(v.translation.height) }
+                    .onEnded { v in sheet.let_go(v.translation.height, v.predictedEndTranslation.height) })
+            GoViewNew(inPlace: sheet.detent)
+        }
+        .frame(height: max(200, h - (sheet.drag > 0 ? sheet.drag : sheet.drag * 0.3)))
+        .background(DS.page, in: UnevenRoundedRectangle(topLeadingRadius: DS.dockRadius, topTrailingRadius: DS.dockRadius, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// (0.52.4) Opening in place from another tab or a sheet: the Trips tab first (its map is the one under it).
+    private func prepareInPlace() {
+        if sheets.up > 0 { sheets.closeAll() }
+        if TabStore.shared.tab != .trips { TabStore.shared.open(.trips) }
     }
 
     /// (0.48.0) Walk there from the dock: to the first stop, with the arrows, while it's time to go.
@@ -157,7 +236,8 @@ struct TripDockBar: View {
         case .ride?: slot?.openRide()
         case .change?: slot?.openChange()
         case .planned?: slot?.openPlanned()
-        default: withAnimation(.easeInOut(duration: 0.35)) { go.expand() }
+        // (0.52.4) in place, over the home map (it was the whole trip as a sheet with a map of its own)
+        default: prepareInPlace(); sheet.open()
         }
     }
 
@@ -174,7 +254,7 @@ struct TripDockBar: View {
         return TripDock.state(i)
     }
 
-    /// (0.52.3) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
+    /// (0.52.5) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
     private func askInput(_ t: DoorTrip, _ s: TripDock.State, now: Date) -> BoardAsk.Input {
         let f: Ride = t.first
         let own = BoardAsk.Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain, headsign: f.headsign)
@@ -218,10 +298,10 @@ struct TripDockBar: View {
         let s: TripDock.State = state(t, now: now)
         let input: BoardAsk.Input? = t.map { askInput($0, s, now: now) }
         let ask: BoardAsk.Prompt = askNow(t, input)
-        // (0.52.3) asking: the dock stays plain, so the green is only on "Yes, I'm on it"
-        let fill: Bool = TripDock.filled(s) && ask == .nothing
-        // (0.44.0) drawn in the DS dock's shape (DS.Dock); (0.45.0) filled green to leave now
-        DS.Dock(tone: fill ? .fill : .plain, onClear: { clear(s) }) {
+        // (0.44.0) drawn in the DS dock's shape (DS.Dock). (0.52.4, the colour rule) no green dock: filled green is for
+        // the one primary action (its pill), the words say leave now
+        let fill: Bool = false
+        DS.Dock(tone: .plain, onClear: { clear(s) }) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
@@ -275,7 +355,6 @@ struct TripDockBar: View {
     }
 
     private func statusInk(_ s: TripDock.State) -> Color {
-        if TripDock.filled(s) { return DS.onAccent }
         return s == .gone || s == .boarding ? DS.warning : DS.accentText
     }
 
@@ -284,7 +363,7 @@ struct TripDockBar: View {
     /// (0.43.5) Under the bar: "Looks like you're on the 305 (leaves 07:34) · Yes / No" (`StandingWith`), else the
     /// background look ("Keep looking with the screen off", or "Looking in the background · Stop").
     @ViewBuilder private func extra(_ s: TripDock.State) -> some View {
-        let fill: Bool = TripDock.filled(s)
+        let fill: Bool = false          // (0.52.4) no green dock
         let ink: Color = fill ? DS.onAccent : DS.accentText
         let text: Color = fill ? DS.onAccent : DS.text
         let walk: WalkTarget? = (s == .watching || s == .leaveSoon) && go.standing == nil ? go.best.flatMap { walkTarget($0) } : nil
@@ -361,7 +440,7 @@ struct TripDockBar: View {
             pill("Watch again", hint: "Looks for your trip again") { go.again() }
         case .picked, .watching, .boarding, .leaveSoon, .atStop:
             if let t {
-                pill("I’m on it", hint: "Starts the ride now, with the alarm", tone: TripDock.filled(s) ? .fill : .plain) { go.startByHand(t) }
+                pill("I’m on it", hint: "Starts the ride now, with the alarm", tone: .plain) { go.startByHand(t) }
             }
         case .empty, .riding, .change:
             EmptyView()
@@ -407,6 +486,8 @@ struct DockRide: View {
                         }
                         Label(wake, systemImage: icon(w)).font(DS.footnoteStrong).foregroundStyle(tint(w))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        // (0.52.3) the song playing now, where the chevron was (it did only what this tap does)
+                        DockSongLine(music: trip.music)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -419,8 +500,7 @@ struct DockRide: View {
             .accessibilityHint("Opens your ride")
             .accessibilityAddTraits(.isButton)
         } control: {
-            Image(systemName: "chevron.up").font(.body.weight(.bold)).foregroundStyle(DS.accentText)
-                .frame(minWidth: DS.hit, minHeight: DS.hit).accessibilityHidden(true)
+            EmptyView()
         } extra: {
             EmptyView()
         }
@@ -459,6 +539,43 @@ struct DockRide: View {
         guard let to = trip.leg?.to.coordinate else { return false }
         let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
         return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
+    }
+}
+
+/// (0.52.3) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
+/// artist on one line. Only read from the ride's player reading and Listening now; nothing when neither has a song.
+struct DockSongLine: View {
+    @ObservedObject var music: NowPlaying
+    @ObservedObject private var share = MusicShareStore.shared
+    @ScaledMetric(relativeTo: .footnote) private var thumb: CGFloat = 24
+
+    var body: some View {
+        let p: Song? = music.song
+        let player: DockSong.Seen? = p.map { DockSong.Seen(title: $0.title, artist: $0.artist, playing: $0.playing, age: nil) }
+        let c: MusicNow? = share.current
+        let shared: DockSong.Seen? = c.map { DockSong.Seen(title: $0.title, artist: $0.artist, playing: $0.playing, age: Date().timeIntervalSince($0.seen)) }
+        if let shown = DockSong.pick(player: player, shared: shared) {
+            HStack(spacing: DS.s8) {
+                cover(shown.from == "player" ? p : nil, url: shown.from == "shared" ? MusicShare.cover(c?.coverUrl).flatMap(URL.init(string:)) : nil)
+                Text(shown.line).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Playing \(shown.title)\(shown.artist.isEmpty ? "" : " by \(shown.artist)")")
+        }
+    }
+
+    @ViewBuilder private func cover(_ song: Song?, url: URL?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        if let img = song?.image {
+            Image(uiImage: img).resizable().scaledToFill().frame(width: thumb, height: thumb).clipShape(shape)
+        } else if let u = song?.artURL ?? url {
+            AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { DS.surface3 }
+                .frame(width: thumb, height: thumb).clipShape(shape)
+        } else {
+            Image(systemName: "music.note").font(DS.footnote.weight(.semibold)).foregroundStyle(DS.accentText)
+                .frame(width: thumb, height: thumb)
+        }
     }
 }
 

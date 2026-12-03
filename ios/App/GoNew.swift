@@ -21,10 +21,15 @@ struct GoViewNew: View {
     @State private var walkMetres: Double?          // the walk to the stop on foot, from the map
     @State private var gpsLater: (trip: String, at: Date)?      // the later time its GPS allows at your stop, from the map (0.24.5)
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 52
+    /// (0.52.4) Open in place in the dock, over the home map (`DockSheet`): no map of its own, no chevron; medium shows
+    /// the stop card (the wait and its options), large the whole trip. Nil: the sheet over the tabs, with its map.
+    var inPlace: DockSheet.Detent? = nil
 
     var body: some View {
         NavigationStack(path: screens) {
-            tripPage
+            Group {
+                if inPlace != nil { inPlacePage } else { tripPage }
+            }
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { page($0) }
         }
@@ -125,13 +130,33 @@ struct GoViewNew: View {
                 .padding(.top, bar + window - 16)
                 VStack(spacing: 0) {
                     // (0.48.0) the sheet's own swipe down docks it (`RootView.closedByHand`)
-                    topBar.padding(.top, DS.s8).frame(height: bar)
+                    topBar(close: true).padding(.top, DS.s8).frame(height: bar)
                     Spacer(minLength: 0)
                     bottom
                 }
             }
         }
         .background(DS.page.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// (0.52.4) In the dock, over the home map: the cards and the buttons, nothing drawn twice.
+    private var inPlacePage: some View {
+        VStack(spacing: 0) {
+            if inPlace == .large { topBar(close: false).padding(.bottom, DS.s8) }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: DS.s12) {
+                    if inPlace == .medium, let t = go.best, !go.arrived, t.first.fromId != "onboard" {
+                        goToCard(t)
+                    } else {
+                        content
+                    }
+                }
+                .padding(.horizontal, DS.edge).padding(.top, 2).padding(.bottom, DS.s12)
+            }
+            bottom
+        }
+        .background(DS.page)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
@@ -147,13 +172,16 @@ struct GoViewNew: View {
 
     // MARK: top
 
-    private var topBar: some View {
+    /// `close`: with its chevron (the sheet over the tabs); in the dock, the grabber does that.
+    private func topBar(close: Bool) -> some View {
         HStack(spacing: DS.s8) {
             // (0.45.0) back never stops the watching: it docks the trip at the bottom (× in the dock lets it go); there
             // already, nothing is left to watch and back closes it
-            DSRoundButton(icon: go.arrived ? "xmark" : "chevron.down",
-                          label: go.arrived ? "Close" : "Close. It keeps watching, in the dock.") {
-                withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
+            if close {
+                DSRoundButton(icon: go.arrived ? "xmark" : "chevron.down",
+                              label: go.arrived ? "Close" : "Close. It keeps watching, in the dock.") {
+                    withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) }
+                }
             }
             Spacer(minLength: 4)
             Menu {
@@ -413,12 +441,14 @@ struct GoViewNew: View {
         let ws: WalkPlan.Shown = WalkPlan.mine(f, metres: walkMetres)
         let leaveBy: Date? = f.walkBefore > 0 ? WalkPlan.leave(t.start, ws) : nil
         return GoToCard(ride: f, info: f.isTrain ? ns.rail(f) : nil, stop: stop, here: go.here, walkMetres: walkMetres,
+                        findWalk: inPlace != nil,
                         leaveBy: leaveBy, saved: saved,
                         hereNote: "You can see it coming on the map. It notices by itself when you get on.",
                         later: saved || gpsLater?.trip != f.tripId ? nil : gpsLater?.at,
                         walkShown: ws,
                         walk: walk,
-                        onMap: { mapFocus += 1 },
+                        // (0.52.4) in the dock the home map is right there: no On the map
+                        onMap: inPlace == nil ? { mapFocus += 1 } : nil,
                         route: {
                             openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
@@ -565,14 +595,15 @@ struct GoViewNew: View {
                     Text(StandingWith.question(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, leaves: Fmt.hhmm(f.departure)))
                         .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text).multilineTextAlignment(.center)
                     HStack(spacing: DS.s8) {
-                        DSPrimaryButton(title: "Yes, start", icon: f.isTrain ? "tram.fill" : "bus.fill") { go.standingYes() }
+                        // (0.52.4, the colour rule) the one primary action filled, its own size: not a slab
+                        DS.DockPill(title: "Yes, start", hint: "Starts the ride on it now") { go.standingYes() }
                         DSQuietButton(title: "No", icon: "xmark", full: false) { go.standingNo() }.fixedSize()
                     }
                 }
             } else if let t = go.best, RoutePlan.from(t) != nil {
                 VStack(spacing: 6) {
-                    DSPrimaryButton(title: "I’m on it · start now", icon: t.first.isTrain ? "tram.fill" : "bus.fill") { go.startByHand(t) }
-                        .accessibilityHint("Only if it hasn’t noticed by itself that you’re on board.")
+                    // (0.52.4, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
+                    DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) }
                     // (0.43.5) keep looking with the phone locked, with its Live Activity
                     if go.lookingOff != nil {
                         HStack(spacing: 8) {
