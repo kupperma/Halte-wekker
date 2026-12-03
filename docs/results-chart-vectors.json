@@ -1,0 +1,1190 @@
+{
+ "about": "Trip results chart (S3 'Pan the chart like a camera'): window and snap math, row packing, catchable state, the best trip (SafePick over the catchable ones), bars, and the words. Times in seconds since 1970; offset: the local time's offset from UTC in seconds (Europe/Amsterdam in December: 3600). Drag left = later. Checked by ios/Tests/ResultsChartTests.swift and android ResultsChartTest.kt; written by a reference script.",
+ "offset": 3600,
+ "now": 1796239380,
+ "base": 1796238000,
+ "trips": [
+  {
+   "id": "b-11",
+   "start": 1796237280,
+   "depart": 1796237340,
+   "arrive": 1796238840,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796237340,
+     "arrive": 1796238720
+    }
+   ]
+  },
+  {
+   "id": "b19",
+   "start": 1796239080,
+   "depart": 1796239140,
+   "arrive": 1796240640,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796239140,
+     "arrive": 1796240520
+    }
+   ]
+  },
+  {
+   "id": "b49",
+   "start": 1796240880,
+   "depart": 1796240940,
+   "arrive": 1796242440,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796240940,
+     "arrive": 1796242320
+    }
+   ]
+  },
+  {
+   "id": "b79",
+   "start": 1796242680,
+   "depart": 1796242740,
+   "arrive": 1796244240,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796242740,
+     "arrive": 1796244120
+    }
+   ]
+  },
+  {
+   "id": "b109",
+   "start": 1796244480,
+   "depart": 1796244540,
+   "arrive": 1796246040,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796244540,
+     "arrive": 1796245920
+    }
+   ]
+  },
+  {
+   "id": "b139",
+   "start": 1796246280,
+   "depart": 1796246340,
+   "arrive": 1796247840,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796246340,
+     "arrive": 1796247720
+    }
+   ]
+  },
+  {
+   "id": "b169",
+   "start": 1796248080,
+   "depart": 1796248140,
+   "arrive": 1796249640,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796248140,
+     "arrive": 1796249520
+    }
+   ]
+  },
+  {
+   "id": "b199",
+   "start": 1796249880,
+   "depart": 1796249940,
+   "arrive": 1796251440,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796249940,
+     "arrive": 1796251320
+    }
+   ]
+  },
+  {
+   "id": "b229",
+   "start": 1796251680,
+   "depart": 1796251740,
+   "arrive": 1796253240,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796251740,
+     "arrive": 1796253120
+    }
+   ]
+  },
+  {
+   "id": "b259",
+   "start": 1796253480,
+   "depart": 1796253540,
+   "arrive": 1796255040,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796253540,
+     "arrive": 1796254920
+    }
+   ]
+  },
+  {
+   "id": "i24",
+   "start": 1796239260,
+   "depart": 1796239440,
+   "arrive": 1796242140,
+   "tight": true,
+   "tightWords": "Tight change: 2 min at Eindhoven",
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796239440,
+     "arrive": 1796240580
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796240700,
+     "arrive": 1796241960
+    }
+   ]
+  },
+  {
+   "id": "i84",
+   "start": 1796242860,
+   "depart": 1796243040,
+   "arrive": 1796245740,
+   "tight": true,
+   "tightWords": "Tight change: 2 min at Eindhoven",
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796243040,
+     "arrive": 1796244180
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796244300,
+     "arrive": 1796245560
+    }
+   ]
+  },
+  {
+   "id": "i144",
+   "start": 1796246460,
+   "depart": 1796246640,
+   "arrive": 1796249340,
+   "tight": true,
+   "tightWords": "Tight change: 2 min at Eindhoven",
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796246640,
+     "arrive": 1796247780
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796247900,
+     "arrive": 1796249160
+    }
+   ]
+  },
+  {
+   "id": "i203",
+   "start": 1796250000,
+   "depart": 1796250180,
+   "arrive": 1796252880,
+   "tight": true,
+   "tightWords": "Tight change: 2 min at Eindhoven",
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796250180,
+     "arrive": 1796251320
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796251440,
+     "arrive": 1796252700
+    }
+   ]
+  }
+ ],
+ "ticksMath": [
+  {
+   "name": "floor/ceil/round",
+   "t": 1796239380,
+   "floor": 1796238000,
+   "ceil": 1796239800,
+   "round": 1796239800
+  },
+  {
+   "name": "on a tick",
+   "t": 1796238000,
+   "floor": 1796238000,
+   "ceil": 1796238000,
+   "round": 1796238000
+  },
+  {
+   "name": "just past half",
+   "t": 1796239801,
+   "floor": 1796239800,
+   "ceil": 1796241600,
+   "round": 1796239800
+  },
+  {
+   "name": "round up at 45 min",
+   "t": 1796240700,
+   "floor": 1796239800,
+   "ceil": 1796241600,
+   "round": 1796241600
+  }
+ ],
+ "limits": [
+  {
+   "name": "earliest: NOW-30 min, on a tick (19:30)",
+   "now": 1796239380,
+   "last": null,
+   "min": 1796236200,
+   "max": 1796236200
+  },
+  {
+   "name": "latest: the last service (00:19) in view",
+   "now": 1796239380,
+   "last": 1796253540,
+   "min": 1796236200,
+   "max": 1796248800
+  },
+  {
+   "name": "last service before the earliest",
+   "now": 1796239380,
+   "last": 1796236800,
+   "min": 1796236200,
+   "max": 1796236200
+  }
+ ],
+ "initial": [
+  {
+   "name": "leave now: the tick before now",
+   "now": 1796239380,
+   "anchor": null,
+   "arriveBy": false,
+   "want": 1796238000
+  },
+  {
+   "name": "leave at 21:10",
+   "now": 1796239380,
+   "anchor": 1796242200,
+   "arriveBy": false,
+   "want": 1796241600
+  },
+  {
+   "name": "arrive by 22:40: the window ends on the tick after",
+   "now": 1796239380,
+   "anchor": 1796247600,
+   "arriveBy": true,
+   "want": 1796241600
+  },
+  {
+   "name": "arrive by soon: never before the earliest",
+   "now": 1796239380,
+   "anchor": 1796240400,
+   "arriveBy": true,
+   "want": 1796236200
+  }
+ ],
+ "settle": [
+  {
+   "name": "small drag left (later) snaps to the next tick",
+   "start": 1796238000,
+   "current": 1796239100,
+   "projected": 1796239300,
+   "reduceMotion": false,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796239800
+  },
+  {
+   "name": "small drag back stays",
+   "start": 1796238000,
+   "current": 1796238500,
+   "projected": 1796238600,
+   "reduceMotion": false,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796238000
+  },
+  {
+   "name": "fling far later: capped at 2 h",
+   "start": 1796238000,
+   "current": 1796238900,
+   "projected": 1796258000,
+   "reduceMotion": false,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796245200
+  },
+  {
+   "name": "fling far earlier: capped and at the earliest",
+   "start": 1796238000,
+   "current": 1796237400,
+   "projected": 1796218000,
+   "reduceMotion": false,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796236200
+  },
+  {
+   "name": "reduce motion: no momentum, where the finger let go",
+   "start": 1796238000,
+   "current": 1796239000,
+   "projected": 1796247000,
+   "reduceMotion": true,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796239800
+  },
+  {
+   "name": "past the latest",
+   "start": 1796248800,
+   "current": 1796250000,
+   "projected": 1796251800,
+   "reduceMotion": false,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796248800
+  }
+ ],
+ "step": [
+  {
+   "name": "later",
+   "start": 1796238000,
+   "by": 1,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796239800
+  },
+  {
+   "name": "earlier",
+   "start": 1796238000,
+   "by": -1,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796236200
+  },
+  {
+   "name": "earlier at the earliest",
+   "start": 1796236200,
+   "by": -1,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796236200
+  },
+  {
+   "name": "later at the latest",
+   "start": 1796248800,
+   "by": 1,
+   "min": 1796236200,
+   "max": 1796248800,
+   "want": 1796248800
+  }
+ ],
+ "needsMore": [
+  {
+   "name": "far from the edge",
+   "start": 1796238000,
+   "loadedUntil": 1796253540,
+   "want": false
+  },
+  {
+   "name": "window end within 30 min of the last loaded",
+   "start": 1796245200,
+   "loadedUntil": 1796253540,
+   "want": true
+  },
+  {
+   "name": "nothing loaded",
+   "start": 1796238000,
+   "loadedUntil": null,
+   "want": true
+  },
+  {
+   "name": "exactly 30 min",
+   "start": 1796244540,
+   "loadedUntil": 1796253540,
+   "want": true
+  }
+ ],
+ "ticks": [
+  {
+   "name": "on 20:00",
+   "view": 1796238000,
+   "width": 286,
+   "want": [
+    {
+     "t": 1796238000,
+     "x": 0.0,
+     "full": true,
+     "text": "20:00",
+     "visible": false
+    },
+    {
+     "t": 1796239800,
+     "x": 71.5,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796241600,
+     "x": 143.0,
+     "full": true,
+     "text": "21:00",
+     "visible": true
+    },
+    {
+     "t": 1796243400,
+     "x": 214.5,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796245200,
+     "x": 286.0,
+     "full": true,
+     "text": "22:00",
+     "visible": false
+    }
+   ]
+  },
+  {
+   "name": "dragged 10 min later",
+   "view": 1796238600,
+   "width": 286,
+   "want": [
+    {
+     "t": 1796238000,
+     "x": -23.833,
+     "full": true,
+     "text": "20:00",
+     "visible": false
+    },
+    {
+     "t": 1796239800,
+     "x": 47.667,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796241600,
+     "x": 119.167,
+     "full": true,
+     "text": "21:00",
+     "visible": true
+    },
+    {
+     "t": 1796243400,
+     "x": 190.667,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796245200,
+     "x": 262.167,
+     "full": true,
+     "text": "22:00",
+     "visible": true
+    }
+   ]
+  },
+  {
+   "name": "on 19:30",
+   "view": 1796236200,
+   "width": 286,
+   "want": [
+    {
+     "t": 1796236200,
+     "x": 0.0,
+     "full": false,
+     "text": ":30",
+     "visible": false
+    },
+    {
+     "t": 1796238000,
+     "x": 71.5,
+     "full": true,
+     "text": "20:00",
+     "visible": true
+    },
+    {
+     "t": 1796239800,
+     "x": 143.0,
+     "full": false,
+     "text": ":30",
+     "visible": true
+    },
+    {
+     "t": 1796241600,
+     "x": 214.5,
+     "full": true,
+     "text": "21:00",
+     "visible": true
+    },
+    {
+     "t": 1796243400,
+     "x": 286.0,
+     "full": false,
+     "text": ":30",
+     "visible": false
+    }
+   ]
+  }
+ ],
+ "words": {
+  "hhmm": [
+   {
+    "t": 1796238000,
+    "want": "20:00"
+   },
+   {
+    "t": 1796239380,
+    "want": "20:23"
+   },
+   {
+    "t": 1796253540,
+    "want": "00:19"
+   },
+   {
+    "t": 1796166000,
+    "want": "00:00"
+   }
+  ],
+  "range": [
+   {
+    "start": 1796238000,
+    "want": "20:00–22:00"
+   },
+   {
+    "start": 1796239800,
+    "want": "20:30–22:30"
+   }
+  ],
+  "bubble": [
+   {
+    "later": true,
+    "start": 1796241600,
+    "want": "Later · 21:00 – 23:00"
+   },
+   {
+    "later": false,
+    "start": 1796236200,
+    "want": "Earlier · 19:30 – 21:30"
+   }
+  ],
+  "announcement": [
+   {
+    "start": 1796239800,
+    "count": 4,
+    "want": "Showing 20:30 to 22:30, 4 trips"
+   },
+   {
+    "start": 1796239800,
+    "count": 1,
+    "want": "Showing 20:30 to 22:30, 1 trip"
+   },
+   {
+    "start": 1796239800,
+    "count": 0,
+    "want": "Showing 20:30 to 22:30, no trips"
+   }
+  ],
+  "duration": [
+   {
+    "minutes": 0,
+    "want": "0 min"
+   },
+   {
+    "minutes": 25,
+    "want": "25 min"
+   },
+   {
+    "minutes": 59,
+    "want": "59 min"
+   },
+   {
+    "minutes": 60,
+    "want": "1 h 00 min"
+   },
+   {
+    "minutes": 65,
+    "want": "1 h 05 min"
+   },
+   {
+    "minutes": 125,
+    "want": "2 h 05 min"
+   }
+  ],
+  "bestWord": [
+   {
+    "dest": "Home",
+    "home": true,
+    "want": "Best way home"
+   },
+   {
+    "dest": "BUas",
+    "home": false,
+    "want": "Best way to BUas"
+   }
+  ]
+ },
+ "crossings": [
+  {
+   "name": "20:10 to 21:10: one hour mark",
+   "from": 1796238600,
+   "to": 1796242200,
+   "now": 1796239380,
+   "want": {
+    "hours": 1,
+    "now": true
+   }
+  },
+  {
+   "name": "19:50 to 20:30: an hour mark and now",
+   "from": 1796237400,
+   "to": 1796239800,
+   "now": 1796239380,
+   "want": {
+    "hours": 1,
+    "now": true
+   }
+  },
+  {
+   "name": "back over now",
+   "from": 1796239800,
+   "to": 1796238600,
+   "now": 1796239380,
+   "want": {
+    "hours": 0,
+    "now": true
+   }
+  },
+  {
+   "name": "within the hour",
+   "from": 1796238600,
+   "to": 1796239200,
+   "now": 1796239380,
+   "want": {
+    "hours": 0,
+    "now": false
+   }
+  }
+ ],
+ "state": [
+  {
+   "name": "left before now",
+   "id": "b-11",
+   "now": 1796239380,
+   "want": "departed"
+  },
+  {
+   "name": "walk started 4 min ago",
+   "id": "b19",
+   "now": 1796239380,
+   "want": "departed"
+  },
+  {
+   "name": "the IC whose walk started 2 min ago",
+   "id": "i24",
+   "now": 1796239380,
+   "want": "tooLate"
+  },
+  {
+   "name": "later",
+   "id": "b49",
+   "now": 1796239380,
+   "want": "open"
+  }
+ ],
+ "stateCancelled": {
+  "trip": {
+   "id": "c60",
+   "start": 1796241540,
+   "depart": 1796241600,
+   "arrive": 1796243100,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796241600,
+     "arrive": 1796242980
+    }
+   ],
+   "cancelled": true
+  },
+  "now": 1796239380,
+  "want": "cancelled"
+ },
+ "rows": [
+  {
+   "name": "20:00-22:00",
+   "start": 1796238000,
+   "now": 1796239380,
+   "max": 5,
+   "want": [
+    "i24",
+    "b49",
+    "b79",
+    "i84",
+    "b109"
+   ]
+  },
+  {
+   "name": "19:30-21:30: dimmed first ones go when more than five",
+   "start": 1796236200,
+   "now": 1796239380,
+   "max": 5,
+   "want": [
+    "b19",
+    "i24",
+    "b49",
+    "b79",
+    "i84"
+   ]
+  },
+  {
+   "name": "21:00-23:00",
+   "start": 1796241600,
+   "now": 1796239380,
+   "max": 5,
+   "want": [
+    "b49",
+    "b79",
+    "i84",
+    "b109",
+    "b139"
+   ]
+  },
+  {
+   "name": "late: 23:00-01:00",
+   "start": 1796248800,
+   "now": 1796239380,
+   "max": 5,
+   "want": [
+    "i144",
+    "b169",
+    "b199",
+    "i203",
+    "b229"
+   ]
+  }
+ ],
+ "best": [
+  {
+   "name": "the direct 306 (the IC's change is tight)",
+   "ids": [
+    "b-11",
+    "b19",
+    "b49",
+    "b79",
+    "b109",
+    "b139",
+    "b169",
+    "b199",
+    "b229",
+    "b259",
+    "i24",
+    "i84",
+    "i144",
+    "i203"
+   ],
+   "now": 1796239380,
+   "fastest": null,
+   "want": "b49"
+  },
+  {
+   "name": "the field case: a tight IC 5 min sooner loses to the 306",
+   "ids": [
+    "i14",
+    "b39"
+   ],
+   "now": 1796238000,
+   "fastest": "i14",
+   "want": "b39"
+  },
+  {
+   "name": "a fastest that can't be caught isn't the best",
+   "ids": [
+    "b19",
+    "b49",
+    "i24"
+   ],
+   "now": 1796239380,
+   "fastest": "b19",
+   "want": "b49"
+  }
+ ],
+ "fieldTrips": [
+  {
+   "id": "i14",
+   "start": 1796238660,
+   "depart": 1796238840,
+   "arrive": 1796241540,
+   "tight": true,
+   "tightWords": "Tight change: 2 min at Eindhoven",
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796238840,
+     "arrive": 1796239980
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796240100,
+     "arrive": 1796241360
+    }
+   ]
+  },
+  {
+   "id": "b39",
+   "start": 1796240280,
+   "depart": 1796240340,
+   "arrive": 1796241840,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796240340,
+     "arrive": 1796241720
+    }
+   ]
+  }
+ ],
+ "segments": [
+  {
+   "id": "b49",
+   "want": [
+    {
+     "kind": "walk",
+     "from": 1796240880,
+     "to": 1796240940,
+     "label": "",
+     "mode": ""
+    },
+    {
+     "kind": "ride",
+     "from": 1796240940,
+     "to": 1796242320,
+     "label": "306",
+     "mode": "bus"
+    },
+    {
+     "kind": "walk",
+     "from": 1796242320,
+     "to": 1796242440,
+     "label": "",
+     "mode": ""
+    }
+   ]
+  },
+  {
+   "id": "i24",
+   "want": [
+    {
+     "kind": "walk",
+     "from": 1796239260,
+     "to": 1796239440,
+     "label": "",
+     "mode": ""
+    },
+    {
+     "kind": "ride",
+     "from": 1796239440,
+     "to": 1796240580,
+     "label": "IC",
+     "mode": "train"
+    },
+    {
+     "kind": "change",
+     "from": 1796240580,
+     "to": 1796240700,
+     "label": "",
+     "mode": ""
+    },
+    {
+     "kind": "ride",
+     "from": 1796240700,
+     "to": 1796241960,
+     "label": "305",
+     "mode": "bus"
+    },
+    {
+     "kind": "walk",
+     "from": 1796241960,
+     "to": 1796242140,
+     "label": "",
+     "mode": ""
+    }
+   ]
+  }
+ ],
+ "place": [
+  {
+   "name": "a ride",
+   "from": 1796240940,
+   "to": 1796242320,
+   "origin": 1796238000,
+   "width": 286,
+   "minWidth": 6.0,
+   "want": {
+    "x": 116.783,
+    "w": 54.817
+   }
+  },
+  {
+   "name": "a 1-min walk: at least 6 wide, centred",
+   "from": 1796240880,
+   "to": 1796240940,
+   "origin": 1796238000,
+   "width": 286,
+   "minWidth": 6.0,
+   "want": {
+    "x": 112.592,
+    "w": 6.0
+   }
+  },
+  {
+   "name": "a 2-min change: at least 14 wide",
+   "from": 1796240580,
+   "to": 1796240700,
+   "origin": 1796238000,
+   "width": 286,
+   "minWidth": 14.0,
+   "want": {
+    "x": 97.867,
+    "w": 14.0
+   }
+  },
+  {
+   "name": "a long walk",
+   "from": 1796238600,
+   "to": 1796239200,
+   "origin": 1796238000,
+   "width": 286,
+   "minWidth": 6.0,
+   "want": {
+    "x": 23.833,
+    "w": 23.833
+   }
+  }
+ ],
+ "tagTrips": [
+  {
+   "id": "i300",
+   "start": 1796255820,
+   "depart": 1796256000,
+   "arrive": 1796258700,
+   "tight": false,
+   "via": "IC to Eindhoven, then bus 305",
+   "legs": [
+    {
+     "kind": "train",
+     "label": "IC",
+     "depart": 1796256000,
+     "arrive": 1796257140
+    },
+    {
+     "kind": "bus",
+     "label": "305",
+     "depart": 1796257260,
+     "arrive": 1796258520
+    }
+   ]
+  }
+ ],
+ "tags": [
+  {
+   "id": "i300",
+   "best": true,
+   "bestWord": "Best way to BUas",
+   "want": {
+    "text": "Best way to BUas · 1 change",
+    "tone": "best"
+   }
+  },
+  {
+   "id": "i300",
+   "best": false,
+   "bestWord": "Best way to BUas",
+   "want": {
+    "text": "IC to Eindhoven, then bus 305",
+    "tone": "plain"
+   }
+  },
+  {
+   "id": "b49",
+   "best": true,
+   "bestWord": "Best way home",
+   "want": {
+    "text": "Best way home · direct bus 306",
+    "tone": "best"
+   }
+  },
+  {
+   "id": "b79",
+   "best": false,
+   "bestWord": "Best way home",
+   "want": {
+    "text": "Direct · bus 306",
+    "tone": "plain"
+   }
+  },
+  {
+   "id": "i84",
+   "best": false,
+   "bestWord": "Best way home",
+   "want": {
+    "text": "Tight change: 2 min at Eindhoven",
+    "tone": "warning"
+   }
+  }
+ ],
+ "labels": [
+  {
+   "id": "b49",
+   "now": 1796239380,
+   "best": true,
+   "bestWord": "Best way home",
+   "want": "Leave 20:49, arrive 21:14, 25 min, bus 306. Best way home."
+  },
+  {
+   "id": "b-11",
+   "now": 1796239380,
+   "best": false,
+   "bestWord": "Best way home",
+   "want": "Departed 19:49, arrive 20:14, 25 min, bus 306."
+  },
+  {
+   "id": "b19",
+   "now": 1796239380,
+   "best": false,
+   "bestWord": "Best way home",
+   "want": "Departed 20:19, arrive 20:44, 25 min, bus 306."
+  },
+  {
+   "id": "i84",
+   "now": 1796239380,
+   "best": false,
+   "bestWord": "Best way home",
+   "want": "Leave 21:24, arrive 22:09, 45 min, IC, then bus 305. Tight change: 2 min at Eindhoven."
+  }
+ ],
+ "labelCancelled": {
+  "trip": {
+   "id": "c60",
+   "start": 1796241540,
+   "depart": 1796241600,
+   "arrive": 1796243100,
+   "tight": false,
+   "legs": [
+    {
+     "kind": "bus",
+     "label": "306",
+     "depart": 1796241600,
+     "arrive": 1796242980
+    }
+   ],
+   "cancelled": true
+  },
+  "now": 1796239380,
+  "want": "Cancelled 21:00, arrive 21:25, 25 min, bus 306."
+ },
+ "strip": [
+  {
+   "id": "b49",
+   "want": [
+    {
+     "kind": "walk",
+     "f": 0.0385
+    },
+    {
+     "kind": "bus",
+     "f": 0.8846
+    },
+    {
+     "kind": "walk",
+     "f": 0.0769
+    }
+   ]
+  },
+  {
+   "id": "i84",
+   "want": [
+    {
+     "kind": "walk",
+     "f": 0.0625
+    },
+    {
+     "kind": "train",
+     "f": 0.3958
+    },
+    {
+     "kind": "change",
+     "f": 0.0417
+    },
+    {
+     "kind": "bus",
+     "f": 0.4375
+    },
+    {
+     "kind": "walk",
+     "f": 0.0625
+    }
+   ]
+  }
+ ]
+}
