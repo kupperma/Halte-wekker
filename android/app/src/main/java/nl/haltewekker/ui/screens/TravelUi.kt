@@ -1,5 +1,8 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+import nl.haltewekker.ui.ds.NavPage
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -78,14 +81,14 @@ fun WakeCard() {
     Card {
         Header("Wake me … before my stop")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(s.wake.by == WakeBy.TIME, { setWake { it.copy(by = WakeBy.TIME) } }, label = { Text("By time") })
-            FilterChip(s.wake.by == WakeBy.DISTANCE, { setWake { it.copy(by = WakeBy.DISTANCE) } }, label = { Text("By distance") })
+            nl.haltewekker.ui.ds.DSChip(s.wake.by == WakeBy.TIME, { setWake { it.copy(by = WakeBy.TIME) } }, label = { Text("By time") })
+            nl.haltewekker.ui.ds.DSChip(s.wake.by == WakeBy.DISTANCE, { setWake { it.copy(by = WakeBy.DISTANCE) } }, label = { Text("By distance") })
         }
         if (s.wake.by == WakeBy.TIME) {
             Text("By train: ${s.wake.trainMinutes} min before your stop", color = DS.t.text)
-            Slider(s.wake.trainMinutes.toFloat(), { v -> setWake { it.copy(trainMinutes = WakeSettings.clamp(v.roundToInt())) } }, valueRange = 1f..10f, steps = 8)
+            nl.haltewekker.ui.ds.DSSlider(s.wake.trainMinutes.toFloat(), { v -> setWake { it.copy(trainMinutes = WakeSettings.clamp(v.roundToInt())) } }, valueRange = 1f..10f, steps = 8)
             Text("By bus: ${s.wake.busMinutes} min before your stop", color = DS.t.text)
-            Slider(s.wake.busMinutes.toFloat(), { v -> setWake { it.copy(busMinutes = WakeSettings.clamp(v.roundToInt())) } }, valueRange = 1f..10f, steps = 8)
+            nl.haltewekker.ui.ds.DSSlider(s.wake.busMinutes.toFloat(), { v -> setWake { it.copy(busMinutes = WakeSettings.clamp(v.roundToInt())) } }, valueRange = 1f..10f, steps = 8)
             Text("By the stop's live arrival while it's fresh, else your speed along the route. The distance below still rings if it comes first.",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
@@ -101,9 +104,9 @@ fun WakeCard() {
             if (!book.isEmpty) QuietButton("Reset what it learned") { nl.haltewekker.ride.WakeBookStore.reset() }
         }
         Text("Bus: ${WakeRule.distanceWords(s.busKm * 1000)} before your stop", color = DS.t.text)
-        Slider(s.busKm.toFloat(), { v -> app.store.updateSettings { it.copy(busKm = (v * 2).roundToInt() / 2.0) } }, valueRange = 0.5f..10f, steps = 18)
+        nl.haltewekker.ui.ds.DSSlider(s.busKm.toFloat(), { v -> app.store.updateSettings { it.copy(busKm = (v * 2).roundToInt() / 2.0) } }, valueRange = 0.5f..10f, steps = 18)
         Text("Train: ${WakeRule.distanceWords(s.trainKm * 1000)} before your stop", color = DS.t.text)
-        Slider(s.trainKm.toFloat(), { v -> app.store.updateSettings { it.copy(trainKm = (v * 2).roundToInt() / 2.0) } }, valueRange = 0.5f..15f, steps = 28)
+        nl.haltewekker.ui.ds.DSSlider(s.trainKm.toFloat(), { v -> app.store.updateSettings { it.copy(trainKm = (v * 2).roundToInt() / 2.0) } }, valueRange = 0.5f..15f, steps = 28)
     }
 }
 
@@ -115,7 +118,7 @@ fun TravelHelpCard() {
     Card {
         Header("Student travel product")
         StudentOV.Product.entries.forEach { p ->
-            FilterChip(s.studentOV == p.raw, { app.store.updateSettings { it.copy(studentOV = p.raw) } }, label = { Text(p.title) })
+            nl.haltewekker.ui.ds.DSChip(s.studentOV == p.raw, { app.store.updateSettings { it.copy(studentOV = p.raw) } }, label = { Text(p.title) })
         }
         Text("DUO's windows: when a ride is free, at a discount or full fare, on plan options (40% off trains, 34% off buses).",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
@@ -227,12 +230,7 @@ fun YearScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val zone = ZoneId.systemDefault()
     val cards = remember { TravelYear.cards(TravelLogStore.stats(c), zone) }
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-            Text(cards.firstOrNull()?.title ?: "Your year in travel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text)
-        }
+    DS.NavPage(cards.firstOrNull()?.title ?: "Your year in travel", onBack = onBack, backTitle = "You") {
         if (cards.isEmpty()) Text("Nothing yet: your rides from now on count here (kept on this phone only).", color = DS.t.secondary)
         cards.forEach { y ->
             Card {

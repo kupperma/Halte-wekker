@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.ds.Symbol
+
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -14,6 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,11 +144,25 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
         onDone()
     }
 
-    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+    // (0.20.0, iOS `SetupFlow`) the bar: "‹ Back" to the step before, Cancel when there's a setup to go back to
+    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (step > 0) nl.haltewekker.ui.ds.DSTextButton(onClick = { step -= 1 }) {
+            DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText); Text("Back")
+        }
+        Spacer(Modifier.weight(1f))
+        if (test) Text("Test setup", color = DS.t.accentText, style = nl.haltewekker.ui.theme.DSType.footnoteStrong)
+        Spacer(Modifier.weight(1f))
+        if (onCancel != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { onCancel() }) { Text(if (test) "End test" else "Cancel") }
+    }
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (test) Note("Testing the setup as a new user: your own setup is kept, and comes back with \"Back to my own\" in Settings.", tint = DS.t.accent)
-        if (step > 0) Text("Step $step of ${titles.size - 1}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-        Text(titles[step], style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DS.t.text)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (step > 0) Text("Step $step of ${titles.size - 1}", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnoteStrong)
+            Text(if (step == 0) "Welcome to Haltewekker" else titles[step], style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text,
+                modifier = Modifier.semantics { heading() })
+        }
         when (step) {
             0 -> {
                 Text("Haltewekker plans your trip door to door, shows the buses and trains around you live, and wakes you up before your stop, so you can sleep on the way.",
@@ -171,14 +190,14 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 }
                 Text("Pick up to three stops for the departures at home. Leaving one on a bus can start your trip by itself.", color = DS.t.secondary)
                 if (stops.isEmpty() && h != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.padding(8.dp)); Text("Looking for stops…", color = DS.t.secondary)
+                    CircularProgressIndicator(Modifier.padding(8.dp), color = nl.haltewekker.ui.theme.DS.t.secondary); Text("Looking for stops…", color = DS.t.secondary)
                 }
                 Card {
                     stops.forEach { s ->
                         Row(Modifier.fillMaxWidth().clickable {
                             if (s.id in picked) picked.remove(s.id) else if (picked.size < 3) picked.add(s.id)
                         }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(s.id in picked, onCheckedChange = null)
+                            nl.haltewekker.ui.ds.DSCheckbox(s.id in picked, onCheckedChange = null)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(s.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
                                 Text("${Fmt.metres(s.meters)}${if (s.rail) " · station" else ""}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
@@ -232,11 +251,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 if (school == null || home == null) Text("Your school and home are needed.", color = DS.t.warning)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (step in 1..8) QuietButton("Back") { step -= 1 }
-            if (onCancel != null) QuietButton("Cancel") { onCancel() }
-        }
-        Spacer(Modifier.height(24.dp))
+    }
     }
 }
 
@@ -264,7 +279,7 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
             var link by rememberSaveable { mutableStateOf("") }
             var noApp by remember { mutableStateOf(false) }
             val url = SetupLogic.webcalUrl(link)
-            OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("https://… or webcal://…") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("https://… or webcal://…") }, singleLine = true)
             if (link.isNotBlank() && url == null) Text("That doesn't look like a web link.", color = DS.t.warning)
             if (url != null) BigButton("Subscribe in your calendar app") {
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); noApp = false }
@@ -300,7 +315,7 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
         QuietButton("Another school") { chosen = null }
         return
     }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("School, university or city") }, singleLine = true)
+    nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("School, university or city") }, singleLine = true)
     if (q.isBlank()) Text("${list.size} schools and universities in the Netherlands. Type a name (\"BUas\", \"Fontys Venlo\", \"TU/e\").", color = DS.t.secondary)
     hits.forEach { h ->
         Choice(h.school.name, h.campuses.joinToString(", ") { it.label }) {
@@ -335,7 +350,7 @@ private fun HomeStep(onPick: (SavedPlace) -> Unit) {
         else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     trouble?.let { Note(it) }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Or search: street and number, or a stop") }, singleLine = true)
+    nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Or search: street and number, or a stop") }, singleLine = true)
     LaunchedEffect(q) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)

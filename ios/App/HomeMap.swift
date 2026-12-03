@@ -308,6 +308,8 @@ struct NewHome: View {
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
+    /// (0.52.5) A bus or train tapped: its small card over the map, "I'm on this one" on it (`VehicleCard`).
+    @State private var vehicleCard: CardTap?
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
     @MainActor private static var keptCamera: MapCamera?
@@ -386,11 +388,16 @@ struct NewHome: View {
                             .opacity(controls ? 1 : 0)
                             .allowsHitTesting(controls)
                             .accessibilityHidden(!controls)
-                        if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        // (0.52.5) a tapped bus or train: its small card in the bottom cards' place (never over them)
+                        if let c = vehicleCard {
+                            vehicleCardView(c).padding(.bottom, DS.s8)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
                     }
                     .offset(y: dockSlot == nil ? AroundSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
                 }
                 .animation(DS.move, value: dockSlot == nil)
+                .animation(DS.move, value: vehicleCard?.id)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .transition(.opacity)
             }
@@ -503,6 +510,13 @@ struct NewHome: View {
             }
         }
         // the live vehicles: every 15 s while the home is on screen, the app in front and the setting on
+        // (0.52.5) what the dock's "On the 306 now?" reads: the vehicles around you, every 5 s while they're drawn
+        .task(id: showVehicles && visible && warmedUp) {
+            while !Task.isCancelled && showVehicles && visible && warmedUp {
+                publishNearby()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
         .task(id: showVehicles && visible && warmedUp) {
             guard showVehicles else { vehicles.clear(); return }
             while !Task.isCancelled && visible && warmedUp {
@@ -587,7 +601,7 @@ struct NewHome: View {
         actions.done()
         if wake && trip.phase != .idle { return }
         let busy = sheet != nil || tapped != nil || stopTap != nil || vehicleTap != nil || wakeAt != nil || dayOpen
-        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; wakeAt = nil; dayOpen = false
+        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; vehicleCard = nil; wakeAt = nil; dayOpen = false
         let tappedStop = Transit.NearStop(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon, rail: stop.rail, meters: 0)
         Task { @MainActor in
             if busy { try? await Task.sleep(nanoseconds: 600_000_000) }
@@ -605,7 +619,7 @@ struct NewHome: View {
 
     /// (0.46.0) Trips tapped while it's in front: the map with nothing over it.
     private func toTop() {
-        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; wakeAt = nil; dayOpen = false; weekOpen = false
+        sheet = nil; tapped = nil; stopTap = nil; vehicleTap = nil; vehicleCard = nil; wakeAt = nil; dayOpen = false; weekOpen = false
         searchOpen = false
         if planOpen { closePlan() }
     }
@@ -1087,13 +1101,87 @@ struct NewHome: View {
         if wake { wakeAt = WakeTarget(place: MapStopSheet.place(s), rail: s.rail) } else { stopTap = s }
     }
 
-    /// A bus or train tapped: its live sheet, with "I'm on this one" when it could be yours.
+    /// A bus or train tapped: (0.52.5) its small card over the map, with "I'm on this one" when it could be yours
+    /// (`BoardAsk.cardStart`); "Where it goes" opens its live sheet as before.
     private func tapVehicle(_ v: LiveVehiclesModel.Moving) {
         guard !friends.showing else { return }
         centre(on: v.coordinate)
-        let t = couldBeOn(v)
-        vehicleTap = VehicleTap(target: LiveTrackTarget(tripId: v.id, line: v.line, headsign: "", stopName: "", time: Date(), rail: v.isTrain),
-                                trip: t, carrying: t == nil && couldBeCarrying(v))
+        let c = shownAt(v)
+        let m: Double? = near.position.map { $0.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) }
+        withAnimation(DS.move) {
+            vehicleCard = CardTap(target: LiveTrackTarget(tripId: v.id, line: v.line, headsign: "", stopName: "", time: Date(), rail: v.isTrain),
+                                  trip: couldBeOn(v), carrying: couldBeCarrying(v), metres: m, nextStop: v.to)
+        }
+    }
+
+    /// (0.52.5) The tapped one's card: what "I'm on this one" starts, if anything.
+    struct CardTap: Identifiable {
+        let target: LiveTrackTarget
+        let trip: DoorTrip?
+        let carrying: Bool
+        let metres: Double?
+        let nextStop: String
+        var id: String { target.tripId }
+    }
+
+    private func cardStart(_ c: CardTap) -> (() -> Void)? {
+        let docked: String? = goStore.docked && goStore.isOpen ? goStore.best?.first.tripId : nil
+        let dockedTrain: Bool = goStore.best?.first.isTrain ?? false
+        let firsts: [String] = c.trip.map { [$0.first.tripId] } ?? []
+        // the one the home found you on counts as here, whatever its marker says
+        let m: Double? = c.carrying ? 0 : c.metres
+        let s = BoardAsk.cardStart(tripId: c.target.tripId, isTrain: c.target.rail, idle: trip.phase == .idle, metres: m,
+                                   dockedTrip: docked, dockedTrain: dockedTrain, next: firsts, canPlanOnBoard: true)
+        let target = c.target
+        switch s {
+        case .docked:
+            guard let t = goStore.best else { return nil }
+            return { goStore.startByHand(t) }
+        case .next:
+            guard let t = c.trip else { return nil }
+            return { HomeActions.startOnThisOne(t, live: live, trip: trip) }
+        case .onBoard, .dockedPick:
+            return { HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
+                                                    live: live, trip: trip, near: near) }
+        case .none:
+            return nil
+        }
+    }
+
+    private func vehicleCardView(_ c: CardTap) -> some View {
+        let start: (() -> Void)? = cardStart(c)
+        let line: String = c.target.rail ? Transit.trainLabel(c.target.line) : c.target.line
+        var onIt: (() -> Void)? = nil
+        if let start {
+            onIt = {
+                withAnimation(DS.move) { vehicleCard = nil }
+                start()
+            }
+        }
+        return VehicleCard(line: line, isTrain: c.target.rail, detail: BoardAsk.cardDetail(metres: c.metres, nextStop: Fmt.place(c.nextStop)),
+                           onIt: onIt,
+                           more: {
+                               vehicleCard = nil
+                               vehicleTap = VehicleTap(target: c.target, trip: c.trip, carrying: c.carrying)
+                           },
+                           close: { withAnimation(DS.move) { vehicleCard = nil } })
+    }
+
+    /// (0.52.5) The vehicles around you, for the dock (`DockNearby`): how far each is from you, its next stop, and
+    /// whether you move like a bus or train.
+    private func publishNearby() {
+        guard let r = region, let p = near.position ?? trip.lastFix else { return }
+        let ms: [LiveVehiclesModel.Moving] = vehicles.moving(at: Date(), in: r, focus: waitingFor)
+        var list: [BoardAsk.Vehicle] = []
+        var stops: [String: String] = [:]
+        for v in ms {
+            let c = shownAt(v)
+            let m: Double = p.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude))
+            list.append(BoardAsk.Vehicle(tripId: v.id, line: v.line, isTrain: v.isTrain, headsign: "", metres: m))
+            if !v.to.isEmpty { stops[v.id] = v.to }
+        }
+        let moving: Bool = (live.vehicleMovedAgo ?? .infinity) < OnBoardRules.movedLately
+        DockNearby.shared.set(list, stops: stops, moving: moving)
     }
 
     /// The trip of yours this bus or train starts, if you could be on it (`MapTap.couldBeOn`).

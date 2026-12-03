@@ -185,16 +185,16 @@ fun SendTripDialog(card: TripCard, preselect: Set<String>, onDone: () -> Unit) {
     var sent by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val groupOnly = picked.isNotEmpty() && picked.all { ChatKey.isGroup(it) }
-    AlertDialog(onDismissRequest = onDone, title = { Text("Send this trip") }, text = {
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text("Send this trip") }, text = {
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TripCardBody(card, groupOnly)
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Your line (optional)") },
+            nl.haltewekker.ui.ds.DSTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Your line (optional)") },
                 placeholder = { Text(TripCardWords.headline(card, System.currentTimeMillis() / 1000.0, groupOnly)) })
             val rows = groups.current.map { ChatKey.group(it.id) to "${it.name} (${it.roster.members.size} people)" } +
                 (book?.sortedFriends ?: emptyList()).map { it.id to it.name }
             rows.forEach { (key, label) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(key in picked, { picked = if (it) picked + key else picked - key })
+                    nl.haltewekker.ui.ds.DSCheckbox(key in picked, { picked = if (it) picked + key else picked - key })
                     Text(label, color = DS.t.text)
                 }
             }
@@ -203,7 +203,7 @@ fun SendTripDialog(card: TripCard, preselect: Set<String>, onDone: () -> Unit) {
             sent?.let { Text(if (it > 0) "Sent." else "Couldn’t send it.", color = if (it > 0) DS.t.accentText else DS.t.warning) }
         }
     }, confirmButton = {
-        TextButton(enabled = picked.isNotEmpty() && sent == null, onClick = {
+        nl.haltewekker.ui.ds.DSTextButton(enabled = picked.isNotEmpty() && sent == null, onClick = {
             scope.launch {
                 val line = ChatText.clean(note)
                 val n = FriendChats.sendTrip(card.copy(note = line.ifEmpty { null }), picked.sorted())
@@ -211,5 +211,5 @@ fun SendTripDialog(card: TripCard, preselect: Set<String>, onDone: () -> Unit) {
                 if (n > 0) onDone()
             }
         }) { Text("Send") }
-    }, dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } })
+    }, dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("Cancel") } })
 }

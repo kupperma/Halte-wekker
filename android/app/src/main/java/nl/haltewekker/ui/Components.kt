@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -55,6 +56,7 @@ import nl.haltewekker.ui.ds.ButtonSize
 import nl.haltewekker.ui.ds.ButtonState
 import nl.haltewekker.ui.ds.LineChip
 import nl.haltewekker.ui.ds.modeOf
+import nl.haltewekker.ui.ds.Symbol
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,10 +83,14 @@ object Fmt {
 /** A card: the surface, the radius and one soft shadow (iOS `.card()`). */
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
+    // (0.20.0) on a page (You, Friends, a topic) a card is iOS's grouped list: flat, the group radius; over the map
+    // it keeps its card shadow
+    val flat = nl.haltewekker.ui.ds.LocalOnPage.current
+    val r = if (flat) DS.groupRadius else DS.cardRadius
     Column(
-        modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(DS.cardRadius))
-            .clip(RoundedCornerShape(DS.cardRadius)).background(DS.t.surface).padding(padding.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+        modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(r)))
+            .clip(RoundedCornerShape(r)).background(DS.t.surface).padding(padding.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
     )
 }
 
@@ -109,10 +115,11 @@ fun Header(title: String, sub: String? = null) {
 
 /** A note in a soft wash of its colour. */
 @Composable
-fun Note(text: String, tint: Color = DS.t.warning, icon: ImageVector? = null) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.12f)).padding(12.dp),
+fun Note(text: String, tint: Color = DS.t.warning, icon: String? = null) {
+    // (0.20.0, iOS `DSNote`) an SF icon in its colour, the words in the sub size, the group radius
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.s16)).background(tint.copy(alpha = 0.12f)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (icon != null) Icon(icon, null, tint = tint)
+        DS.Symbol(icon ?: if (tint == DS.t.warning) "exclamationmark.triangle.fill" else "info.circle.fill", size = 18.dp, tint = tint)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = DS.t.text)
     }
 }
@@ -133,7 +140,7 @@ fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Uni
 fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().heightIn(min = DS.cta).clip(CircleShape).background(DS.t.surface3)
+    Box(Modifier.fillMaxWidth().height(DS.cta).clip(CircleShape).background(DS.t.surface3)
         .border(1.dp, DS.t.divider, CircleShape)
         .semantics { role = Role.Button; onClick(label = title) { onDone(); true } }
         .pointerInput(Unit) {
@@ -148,7 +155,8 @@ fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
                 if (job.isActive) { job.cancel(); scope.launch { progress.animateTo(0f, tween(200)) } }
             }
         }, contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value).background(DS.t.accent).heightIn(min = DS.cta))
+        // (0.20.0) the fill is the button's own height: in a bounded column (the ride's bottom) it no longer grows to fill it
+        Box(Modifier.height(DS.cta).fillMaxWidth(progress.value).background(DS.t.accent))
         Text(title, Modifier.fillMaxWidth(), color = if (progress.value > 0.5f) Color.White else DS.t.text,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }

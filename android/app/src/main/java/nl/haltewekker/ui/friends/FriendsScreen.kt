@@ -1,5 +1,12 @@
 package nl.haltewekker.ui.friends
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import nl.haltewekker.ui.ds.Symbol
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -120,11 +127,21 @@ sealed class FriendsRoute {
 }
 
 @Composable
-fun FriendsTop(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = DS.t.text) }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.weight(1f), maxLines = 1)
-        end()
+fun FriendsTop(title: String, onBack: () -> Unit, backTitle: String = "Friends", end: @Composable () -> Unit = {}) {
+    // (0.20.0, iOS's navigation bar) "‹ Friends" in the accent, what the page offers on the right, then its title
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = DS.hit), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = DS.hit).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onBack)
+                .semantics(mergeDescendants = true) { contentDescription = "Back to $backTitle" }.padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                DS.Symbol("chevron.left", size = 24.dp, tint = DS.t.accentText)
+                Text(backTitle, color = DS.t.accentText, style = nl.haltewekker.ui.theme.DSType.body, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            end()
+        }
+        Text(title, style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text, maxLines = 2,
+            modifier = Modifier.padding(start = 4.dp).semantics { heading() })
     }
 }
 
@@ -135,7 +152,7 @@ fun FriendsPage(embedded: Boolean = false, content: @Composable () -> Unit) {
         .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (embedded) Spacer(Modifier.height(4.dp))
-        content()
+        androidx.compose.runtime.CompositionLocalProvider(nl.haltewekker.ui.ds.LocalOnPage provides true) { content() }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -203,11 +220,11 @@ private fun OpenedCodeDialog(code: OpenedCode, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf<String?>(null) }
     val has = FriendStore.hasAccount
-    AlertDialog(onDismissRequest = onDone, title = { Text(if (code.name.isEmpty()) "Add this friend?" else "Add ${code.name}?") }, text = {
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text(if (code.name.isEmpty()) "Add this friend?" else "Add ${code.name}?") }, text = {
         Text(result ?: if (has) "They get a friend request the next time their app checks in. Nothing else is shared until they say yes."
             else "Make your Friends account first (a name is enough), then open the link again.")
     }, confirmButton = {
-        if (has && result == null) TextButton(onClick = {
+        if (has && result == null) nl.haltewekker.ui.ds.DSTextButton(onClick = {
             scope.launch {
                 result = when (FriendStore.add(code)) {
                     FriendBook.Added.SENT, FriendBook.Added.ALREADY_ASKED -> "Request sent. It arrives when ${code.name.ifEmpty { "they" }} open Haltewekker."
@@ -217,8 +234,8 @@ private fun OpenedCodeDialog(code: OpenedCode, onDone: () -> Unit) {
                     null -> "Couldn’t add them."
                 }
             }
-        }) { Text("Send friend request") } else TextButton(onClick = onDone) { Text("OK") }
-    }, dismissButton = { if (has && result == null) TextButton(onClick = onDone) { Text("Cancel") } })
+        }) { Text("Send friend request") } else nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("OK") }
+    }, dismissButton = { if (has && result == null) nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("Cancel") } })
 }
 
 /** Friends' first page: with an account (A5) the map and its sheet; without one, making it (or restoring it). */
@@ -261,7 +278,7 @@ private fun NoAccount() {
         Header("Travel with friends")
         Text("Add friends with a code or a link, see when they’re on their way, chat (in groups too), send each other trips, compare timetables and meet halfway. " +
             "Everything is locked end to end: the relay that carries it can’t read any of it.", color = DS.t.text)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name (friends see it)") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name (friends see it)") }, singleLine = true)
         if (!restoring) {
             BigButton(if (busy) "Making your account…" else "Make my account", enabled = name.isNotBlank() && !busy) {
                 busy = true; trouble = null
@@ -272,7 +289,7 @@ private fun NoAccount() {
             }
             QuietButton("I have a backup code") { restoring = true }
         } else {
-            OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Your 12 words, in order") }, minLines = 3)
+            nl.haltewekker.ui.ds.DSTextField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Your 12 words, in order") }, minLines = 3)
             Text("The first four letters of each are enough.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             BigButton(if (busy) "Restoring…" else "Restore", enabled = !busy) {
                 busy = true; trouble = null
@@ -338,10 +355,10 @@ private fun AccountScreen(back: () -> Unit) {
                 Avatar(name, pic, 64.dp)
                 Column(Modifier.weight(1f)) {
                     QuietButton("Pick a picture") { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    if (pic != null) TextButton(onClick = { FriendStore.launch { FriendStore.setPicture(null) } }) { Text("Take it away") }
+                    if (pic != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.setPicture(null) } }) { Text("Take it away") }
                 }
             }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
             QuietButton("Save the name") { FriendStore.launch { FriendStore.rename(name) } }
             Text("Your friends get the new name and picture the next time their app checks in.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
@@ -356,8 +373,8 @@ private fun AccountScreen(back: () -> Unit) {
             QuietButton("Delete…") { confirmDelete = true }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
+    if (confirmDelete) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirmDelete = false }, title = { Text("Delete your friends account?") },
         text = { Text("This can’t be undone.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() }; back() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false; FriendStore.launch { FriendStore.deleteAccount() }; back() }) { Text("Delete") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 }

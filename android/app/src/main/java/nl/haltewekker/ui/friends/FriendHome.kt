@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +45,7 @@ fun FriendsHomeButton(modifier: Modifier, onClick: () -> Unit) {
     val n = FriendStore.badge(book, unread)
     Box(modifier) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(DS.t.surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Person, "Friends", tint = DS.t.text)
+            DS.Symbol("person.2", size = 22.dp, tint = DS.t.text, label = "Friends")
         }
         if (n > 0) Box(Modifier.align(Alignment.TopEnd)) { Badge(n) }
     }

@@ -63,7 +63,7 @@ private fun Buttons() {
         Label(k.name)
         for (st in ButtonState.entries) {
             DS.Button(when (k) { ButtonKind.DANGER -> "Stop the alarm"; ButtonKind.TEXT -> "Show the whole trip"; ButtonKind.SECONDARY -> "Other times"; else -> "Take this trip" },
-                kind = k, icon = if (k == ButtonKind.PRIMARY) Icons.Rounded.Notifications else null, state = st) {}
+                kind = k, icon = if (k == ButtonKind.PRIMARY) "bell.fill" else null, state = st) {}
         }
     }
     Label("small 44 · round · hold")
@@ -71,8 +71,8 @@ private fun Buttons() {
         DS.Button("I'm on it", size = ButtonSize.SMALL, full = false) {}
         DS.Button("Leave in 10", kind = ButtonKind.SECONDARY, size = ButtonSize.SMALL, full = false) {}
         DS.Button("Edit", kind = ButtonKind.TEXT, size = ButtonSize.SMALL) {}
-        DS.Button("Back", kind = ButtonKind.ROUND, icon = Icons.AutoMirrored.Rounded.ArrowBack) {}
-        DS.Button("Where am I", kind = ButtonKind.ROUND, icon = Icons.Rounded.LocationOn) {}
+        DS.Button("Back", kind = ButtonKind.ROUND, icon = "chevron.left") {}
+        DS.Button("Where am I", kind = ButtonKind.ROUND, icon = "location.fill") {}
     }
     DS.Button("Stop the alarm", kind = ButtonKind.DANGER, hold = 1f) {}
     Label("old names, now these")
@@ -119,7 +119,7 @@ private fun Chips() {
 private fun Cards() {
     Label("trip card · hero")
     DS.TripCard("07:12", "08:58", legs = way, role = TripRole.HERO, header = "Fastest way to BUas", inText = "in 9 min", duration = "1 h 46",
-        change = "Den Bosch", changeMinutes = 6, tag = "Fastest" to TagKind.FASTEST, action = DSAction("Take this trip", Icons.Rounded.Notifications) {})
+        change = "Den Bosch", changeMinutes = 6, tag = "Fastest" to TagKind.FASTEST, action = DSAction("Take this trip", "bell.fill") {})
     Label("trip card · option, selected")
     DS.TripCard("07:12", "08:58", legs = way, duration = "1 h 46", note = "Change at Den Bosch · 6 min", change = "Den Bosch", changeMinutes = 6,
         selected = true, tag = "Surest" to TagKind.SUREST)
@@ -153,7 +153,7 @@ private fun Sheets() {
         DS.Segmented(listOf("Times", "Map"), s) { s = it }
         DS.TripRow("07:12", "08:58", legs = way2, duration = "1 h 46", note = "Change 6 min")
         DS.TripRow("07:42", "09:28", legs = way2, duration = "1 h 46", note = "Change 4 min")
-        DS.Button("Take the 07:12", icon = Icons.Rounded.Notifications) {}
+        DS.Button("Take the 07:12", icon = "bell.fill") {}
     }
     Label("banners and toast")
     DS.Banner("Works on the IC tonight: buses from Den Bosch", action = DSAction("Details") {})

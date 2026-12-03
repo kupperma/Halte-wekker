@@ -84,7 +84,7 @@ fun SwitchRow(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> U
             Text(title, color = DS.t.text, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(on, onChange)
+        nl.haltewekker.ui.ds.DSSwitch(on, onChange)
     }
 }
 

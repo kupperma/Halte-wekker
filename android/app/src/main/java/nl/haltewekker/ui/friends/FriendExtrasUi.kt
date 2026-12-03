@@ -234,7 +234,7 @@ fun LiveLinkCard(ride: RideState? = null, idleNote: Boolean = true) {
                 l.replies.takeLast(3).forEach { r -> Text("You · ${TravelWords.clock(r.at)}: ${r.text}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
                 var reply by remember { mutableStateOf("") }
                 var sent by remember { mutableStateOf<String?>(null) }
-                OutlinedTextField(reply, { if (it.length <= 280) reply = it }, Modifier.fillMaxWidth(), label = { Text("Reply (everyone with the link sees it)") }, singleLine = true)
+                nl.haltewekker.ui.ds.DSTextField(reply, { if (it.length <= 280) reply = it }, Modifier.fillMaxWidth(), label = { Text("Reply (everyone with the link sees it)") }, singleLine = true)
                 QuietButton("Reply") { scope.launch { sent = if (LiveLinkStore.reply(reply)) { reply = ""; null } else "Couldn’t send it. Try again in a few seconds." } }
                 sent?.let { Note(it) }
             }
@@ -251,7 +251,7 @@ fun LiveLinkCard(ride: RideState? = null, idleNote: Boolean = true) {
             }
         } else {
             Text("A web page with this trip’s live times, for someone without the app (a parent). It ends with the trip.", color = DS.t.text)
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name on the page") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name on the page") }, singleLine = true)
             QuietButton(if (making) "Making the link…" else "Share a live link") {
                 if (!making && name.isNotBlank()) scope.launch { LiveLinkStore.make(name)?.let { shareLiveLink(context, it) } }
             }
@@ -380,11 +380,11 @@ fun RideExtrasCards(s: RideState) {
     LiveLinkCard(s)
     if (pick && target != null) {
         val chats = (book?.sortedFriends?.map { it.id } ?: emptyList()) + groups.current.map { ChatKey.group(it.id) }
-        AlertDialog(onDismissRequest = { pick = false }, title = { Text("Who should wait?") }, text = {
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { pick = false }, title = { Text("Who should wait?") }, text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                chats.forEach { k -> TextButton(onClick = { pick = false; FriendExtrasStore.startWait(k, target.stop, target.ride) }) { Text(chatName(k)) } }
+                chats.forEach { k -> nl.haltewekker.ui.ds.DSTextButton(onClick = { pick = false; FriendExtrasStore.startWait(k, target.stop, target.ride) }) { Text(chatName(k)) } }
             }
-        }, confirmButton = { TextButton(onClick = { pick = false }) { Text("Cancel") } })
+        }, confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { pick = false }) { Text("Cancel") } })
     }
 }
 
@@ -426,10 +426,10 @@ fun LogShareCard() {
         if (st != null) QuietButton(if (busy) "Deleting…" else "Delete what I sent") { if (!busy) confirm = true }
         note?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Delete what this phone sent?") },
+    if (confirm) nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { confirm = false }, title = { Text("Delete what this phone sent?") },
         text = { Text("The ride logs and GPS points this phone sent are deleted from the server now. Sharing stays as it is; what comes later goes under a new random id.") },
-        confirmButton = { TextButton(onClick = { confirm = false; LogShareStore.deleteSent() }) { Text("Delete what I sent") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false; LogShareStore.deleteSent() }) { Text("Delete what I sent") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
 

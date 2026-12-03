@@ -1,5 +1,11 @@
 package nl.haltewekker.ui.friends
 
+import nl.haltewekker.ui.ds.Symbol
+
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,10 +96,10 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
     val list = rememberLazyListState()
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
     // (0.17.0, iOS 0.50.0) embedded: the Chat part of the person's page (its top, its name and the parts are the page's)
-    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().background(DS.t.page).then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding().padding(horizontal = 16.dp)) {
         if (!embedded) FriendsTop(title, back) {
-            if (gid != null) TextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
-            else TextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }
+            if (gid != null) nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Group(gid)) }) { Text("Group") }
+            else nl.haltewekker.ui.ds.DSTextButton(onClick = { push(FriendsRoute.Friend(key)) }) { Text("Profile") }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
@@ -110,8 +116,12 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
                 QuickReplies.list(line).forEach { q -> QuietButton(q) { FriendChats.send(q, key) } }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
-                QuietButton("Send") { if (text.isNotBlank()) { FriendChats.send(text, key); text = "" } }
+                nl.haltewekker.ui.ds.DSTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
+                // (0.20.0, iOS) the round send arrow in the accent, grey while there's nothing to send
+                Box(Modifier.size(DS.hit).clickable(enabled = text.isNotBlank(), role = androidx.compose.ui.semantics.Role.Button) {
+                    FriendChats.send(text, key); text = "" }.semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                    DS.Symbol("arrow.up.circle.fill", size = 34.dp, tint = if (text.isNotBlank()) DS.t.accentText else DS.t.legQuiet)
+                }
             }
         } else Note(if (gid != null) "You’re no longer in this group: its chat stays to read." else "You’re not friends any more.")
     }
@@ -124,11 +134,17 @@ private fun Line(m: ChatMessage, key: String, me: String, group: Boolean, lastMi
         return
     }
     val mine = m.from == me
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        if (group && !mine) Text(FriendStore.name(m.from), color = DS.t.secondary, style = MaterialTheme.typography.labelSmall)
-        Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) DS.t.accentSoft else DS.t.surface).padding(12.dp),
+    // (0.20.0, iOS `ChatBubble`) yours on the right in the accent with white words, theirs on the left on the surface,
+    // 48 dp clear on the other side
+    val textOnly = m.trip == null
+    Column(Modifier.fillMaxWidth().padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (group && !mine) Text(FriendStore.name(m.from), color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnoteStrong,
+            modifier = Modifier.padding(horizontal = 4.dp))
+        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(if (mine && textOnly) DS.t.accent else DS.t.surface)
+            .padding(horizontal = 14.dp, vertical = if (textOnly) 9.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            m.text?.let { Text(it.text, color = if (mine) DS.t.accentSoftText else DS.t.text) }
+            m.text?.let { Text(it.text, color = if (mine && textOnly) androidx.compose.ui.graphics.Color.White else DS.t.text, style = nl.haltewekker.ui.theme.DSType.body) }
             m.trip?.let { c ->
                 TripCardBody(c, group)
                 val answers = FriendChats.book.value.answers(m.n, key)
@@ -151,7 +167,7 @@ private fun Line(m: ChatMessage, key: String, me: String, group: Boolean, lastMi
                 ChatDelivery.Sent -> "Sent · arrives when they open Haltewekker"
                 is ChatDelivery.Delivered -> if (d.of > 1) "Delivered to ${d.n} of ${d.of}" else "Delivered"
                 is ChatDelivery.Read -> if (d.of > 1) "Read by ${d.n} of ${d.of}" else "Read"
-            }, color = DS.t.secondary, style = MaterialTheme.typography.labelSmall)
+            }, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -183,7 +199,7 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
         }
         if (!g.isIn) Note("You’re no longer in this group.")
         if (admin) Card {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
+            nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
             QuietButton("Rename") { FriendStore.launch { FriendStore.renameGroup(id, name) } }
         }
         Card {
@@ -191,7 +207,7 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
             g.roster.members.forEach { m ->
                 PersonRow(if (m.id == me) "You" else FriendStore.name(m.id), if (m.id == me) FriendStore.myPicture.value else pictures[m.id],
                     if (m.id == g.roster.admin) "Runs the group" else null) {
-                    if (admin && m.id != me) TextButton(onClick = { FriendStore.launch { FriendStore.removeFromGroup(id, m.id) } }) { Text("Remove") }
+                    if (admin && m.id != me) nl.haltewekker.ui.ds.DSTextButton(onClick = { FriendStore.launch { FriendStore.removeFromGroup(id, m.id) } }) { Text("Remove") }
                 }
             }
             if (admin) QuietButton("Add friends") { adding = true }
@@ -207,11 +223,11 @@ fun GroupPage(id: String, push: (FriendsRoute) -> Unit, back: () -> Unit) {
     if (adding) {
         val candidates = (book?.sortedFriends ?: emptyList()).filter { !g.roster.has(it.id) }
         var picked by remember { mutableStateOf(setOf<String>()) }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add friends") }, text = {
-            Column { candidates.forEach { f -> Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id }); Text(f.name) } }
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { adding = false }, title = { Text("Add friends") }, text = {
+            Column { candidates.forEach { f -> Row(verticalAlignment = Alignment.CenterVertically) { nl.haltewekker.ui.ds.DSCheckbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id }); Text(f.name) } }
                 if (candidates.isEmpty()) Text("All your friends are in it.") }
-        }, confirmButton = { TextButton(onClick = { adding = false; FriendStore.launch { FriendStore.addToGroup(id, picked.toList()) } }) { Text("Add") } },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+        }, confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { adding = false; FriendStore.launch { FriendStore.addToGroup(id, picked.toList()) } }) { Text("Add") } },
+            dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { adding = false }) { Text("Cancel") } })
     }
 }
 
@@ -225,12 +241,12 @@ fun NewGroupScreen(done: (String) -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     FriendsPage {
         FriendsTop("New group", back)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
+        nl.haltewekker.ui.ds.DSTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Group name") }, singleLine = true)
         Card {
             Header("Who’s in it", "${picked.size} picked")
             (book?.sortedFriends ?: emptyList()).forEach { f ->
                 PersonRow(f.name, pictures[f.id], null, { picked = if (f.id in picked) picked - f.id else picked + f.id }) {
-                    Checkbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id })
+                    nl.haltewekker.ui.ds.DSCheckbox(f.id in picked, { picked = if (it) picked + f.id else picked - f.id })
                 }
             }
         }
@@ -261,7 +277,7 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
         FriendsTop("Take this trip", back)
         Card { TripCardBody(card, ChatKey.isGroup(chat)) }
         when (val r = result) {
-            null -> CircularProgressIndicator()
+            null -> CircularProgressIndicator(color = nl.haltewekker.ui.theme.DS.t.secondary)
             is TakeResult.Cant -> Note(r.why)
             is TakeResult.Ride -> Card {
                 Header("Your way", "to ${r.to}")

@@ -139,10 +139,10 @@ fun TestFriendTag() {
 
 @Composable
 private fun RemoveTestFriendDialog(onDone: () -> Unit, onRemoved: () -> Unit = {}) {
-    AlertDialog(onDismissRequest = onDone, title = { Text("Remove the test friend?") },
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onDone, title = { Text("Remove the test friend?") },
         text = { Text("It leaves the relay, and its chat and everything it sent go from this phone.") },
-        confirmButton = { TextButton(onClick = { onDone(); TestFriendBot.remove(); onRemoved() }) { Text("Remove test friend") } },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } })
+        confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { onDone(); TestFriendBot.remove(); onRemoved() }) { Text("Remove test friend") } },
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onDone) { Text("Cancel") } })
 }
 
 /** "Add a test friend" (or, once there is one, what it is and "Remove test friend"). */
