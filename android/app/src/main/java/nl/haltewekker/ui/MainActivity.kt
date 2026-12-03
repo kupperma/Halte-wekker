@@ -411,7 +411,9 @@ private fun Root() {
  */
 @Composable
 private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart: (nl.haltewekker.data.DoorTrip, String) -> Unit) {
-    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // (0.19.8, iOS 0.52.3 `DockSheet`) opened in place over the same home: half up first (the stop and its wait, the home
+    // map above it), then all the way; swiped down, the dock again. No map of its own.
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
     // (0.16.0) back is ours, not the sheet's own: the pages inside it (a stop, the stops around you) close first
@@ -419,7 +421,8 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     // (0.20.0) iOS's large sheet: below the status bar with the map's edge showing above it, its own grabber
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
         modifier = androidx.compose.ui.Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 10.dp),
-        containerColor = nl.haltewekker.ui.theme.DS.t.page, scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f),
+        containerColor = nl.haltewekker.ui.theme.DS.t.page,
+        scrimColor = androidx.compose.ui.graphics.Color.Transparent,      // (0.19.8) the home map stays in plain sight
         dragHandle = {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 6.dp, bottom = 4.dp)
                 .size(width = 36.dp, height = 5.dp).clip(androidx.compose.foundation.shape.CircleShape)
