@@ -130,13 +130,23 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if ("stop" !in n) stopPicked = null
         if ("stops" !in n) showNearby = false
     }
+    // (0.19.6) Somewhere else, from the chart's title: back goes back to the chart
+    BackHandler(enabled = searching && !inSheet) { searching = false }
     // (0.14.0, iOS 0.47.0, overhaul 3.1) When: now (the ways from here), or By train today or tomorrow (the day's trains,
     // to School or Home: tap one and it's your trip, docked)
+    // (0.19.6, iOS 0.53.0) the results chart: Leave at / Arrive by (null: now), and the later trips loaded as you pan
+    var whenAt by rememberSaveable { mutableStateOf<Double?>(null) }
+    var arriveBy by rememberSaveable { mutableStateOf(false) }
+    var more by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
+    var moreLoading by remember { mutableStateOf(false) }
+    var moreAsked by remember { mutableStateOf<Double?>(null) }
+    var whenOpen by remember { mutableStateOf(false) }
     var trainDay by rememberSaveable { mutableStateOf(if (byTrain) (if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 19) 1 else 0) else null) }
 
-    LaunchedEffect(dest, again, trainDay) {
+    LaunchedEffect(dest, again, trainDay, whenAt, arriveBy) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null) return@LaunchedEffect
+        more = emptyList(); moreAsked = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val here = Locator.last(context)
@@ -148,7 +158,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 loading = true
                 val n = Iso.now()
                 // (iOS 0.42.8) at a station, NS's live board moves its trains to their live times first
-                val answer = Transit.nsLive(context, Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), here)
+                val at = whenAt
+                val answer = if (at == null) Transit.nsLive(context, Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), here)
+                    else Transit.plan("${from.lat},${from.lon}", d.planId, if (arriveBy) at else at - 60, count = 9, arriveBy = arriveBy)
                 val got = TransitParse.keepUseful(answer, n, 6, tight = nl.haltewekker.travel.HabitStore::tight)
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
@@ -192,6 +204,52 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
     }
 
+    // (0.19.6, iOS 0.53.0) later trips for the chart, asked once per last trip loaded
+    LaunchedEffect(moreAsked) {
+        val u = moreAsked ?: return@LaunchedEffect
+        val d = dest ?: return@LaunchedEffect
+        val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
+        moreLoading = true
+        val got = try {
+            TransitParse.keepUseful(Transit.plan("${from.lat},${from.lon}", d.planId, u + 60, count = 6), Iso.now(), 6, tight = nl.haltewekker.travel.HabitStore::tight)
+        } catch (_: Exception) { emptyList() }
+        more = (more + got).distinctBy { it.id }
+        moreLoading = false
+    }
+    // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
+    // around you and the open dock stay as they were
+    val dc = dest
+    if (!inSheet && dc != null && !searching && trainDay == null && !(showNearby && canStart) && canStart) {
+        val tf = when (dc) { profile.school -> profile.home; profile.home -> profile.school; else -> null }
+        val all = trips + more.filter { m -> trips.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) } }
+        val here = Locator.last(context)
+        val menu = listOfNotNull(
+            profile.school?.takeIf { it != dc }?.let { s -> "To ${s.name}" to { dest = s; trips = emptyList(); selected = null } },
+            profile.home?.takeIf { it != dc }?.let { h -> "To ${h.name}" to { dest = h; trips = emptyList(); selected = null } },
+            "Somewhere else" to { searching = true },
+            "All stops around you" to { showNearby = true })
+        PlanResults(title = "To ${dc.name}", destName = dc.name, home = dc == profile.home, place = dc.point, me = here,
+            trips = all, answer = trips, selected = selected, onSelect = { selected = it; pickNote = null }, now = now,
+            loading = loading, loadingMore = moreLoading, error = if (asked && !loading && trips.isEmpty()) (Transit.lastTrouble ?: "No trips found. Try again in a minute.") else null,
+            anchor = whenAt, arriveBy = arriveBy, onMore = { u -> if (moreAsked != u) moreAsked = u },
+            onBack = back, onWhen = { whenOpen = true }, menu = menu,
+            onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) onDocked() else onStart(pick, dc.name) },
+            dark = DS.t.isDark) {
+            if (atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
+            // the bus standing with you, keep looking with the screen off: on the glass, in white
+            if (standing != null || lookingOff != null || watching) Column(Modifier.fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(ResultsInk.glassBottom).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                nl.haltewekker.ui.LookRows(standing, lookingOff, watching, false, fill = true) { t -> onStart(t, dc.name) }
+            }
+        }
+        if (whenOpen) WhenDialog(whenAt, arriveBy, trains = tf != null, onClose = { whenOpen = false }) { at, by, day ->
+            whenOpen = false
+            if (day != null) { trainDay = day } else { whenAt = at; arriveBy = by; trips = emptyList(); selected = null; again++ }
+        }
+        // a tick each 15 s: trips that have left go grey
+        LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
+        return
+    }
     Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -407,3 +465,32 @@ private fun ByTrainList(from: SavedPlace, to: SavedPlace, out: Boolean, day: Int
 
 private fun Modifier.rowLabel(label: String): Modifier =
     this.then(Modifier.semantics(mergeDescendants = true) { contentDescription = label })
+
+/** (0.19.6, iOS 0.53.0) The range chip's choices: Leave now, Leave at, Arrive by (a 24-hour clock), By train. */
+@Composable
+private fun WhenDialog(at: Double?, arriveBy: Boolean, trains: Boolean, onClose: () -> Unit, onPick: (Double?, Boolean, Int?) -> Unit) {
+    val context = LocalContext.current
+    fun ask(by: Boolean) {
+        val c = java.util.Calendar.getInstance().apply { at?.let { timeInMillis = (it * 1000).toLong() } }
+        android.app.TimePickerDialog(context, { _, h, m ->
+            val p = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m); set(java.util.Calendar.SECOND, 0) }
+            // a time already gone today is tomorrow's
+            if (p.timeInMillis < System.currentTimeMillis() - 30 * 60_000L) p.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            onPick(p.timeInMillis / 1000.0, by, null)
+        }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
+    }
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") } },
+        title = { Text("When") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Choice("Leave now", if (at == null) "Shown now" else "") { onPick(null, false, null) }
+                Choice("Leave at…", if (at != null && !arriveBy) "Leave at ${Fmt.time(at)}" else "") { onClose(); ask(false) }
+                Choice("Arrive by…", if (at != null && arriveBy) "There by ${Fmt.time(at)}" else "") { onClose(); ask(true) }
+                if (trains) {
+                    Choice("By train · today", "") { onPick(null, false, 0) }
+                    Choice("By train · tomorrow", "") { onPick(null, false, 1) }
+                }
+            }
+        })
+}
