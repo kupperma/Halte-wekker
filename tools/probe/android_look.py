@@ -19,11 +19,12 @@ def nodes(save=None):
 def unanr():
     for _ in range(2):
         ns = nodes()
-        w = [(x, y) for t, d, x, y in ns if t in ("Wait", "Close app")]
+        w = [(x, y) for t, d, x, y in ns if t == "Wait"]
         if w and any("isn't responding" in u or "keeps stopping" in u for u, _, _, _ in ns):
             sh("shell", "input", "tap", str(w[0][0]), str(w[0][1])); time.sleep(2)
         else: return
 def shot(name):
+    unanr()
     p = f"{OUT}/{TAG}-{name}.png"
     with open(p, "wb") as f: f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
     nodes(save=name)
