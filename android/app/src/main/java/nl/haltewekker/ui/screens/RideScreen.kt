@@ -43,6 +43,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +83,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { now = Iso.now(); delay(5_000) } }
     val leg = s.leg
+    // (0.19.9, iOS 0.52.5) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
+    val vehicleStops = rememberVehicleStops(s.vehicleTripId)
+    val legStops = remember(vehicleStops, s.index, leg?.toStop) { legStops(s, vehicleStops) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) RidePickSheet(s) { picking = false }
 
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
     // "Home ⌄": the ride made smaller (iOS 0.26.1), it goes on in the bar over the tabs
@@ -174,8 +182,9 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             // the one big thing: how long to your stop, and how far along you are
             val eta = s.legArrival
             val mins = eta?.let { kotlin.math.ceil((it - now) / 60).toInt().coerceAtLeast(0) }
-            val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
-            val p = ((now - leg.departure) / total).coerceIn(0.0, 1.0).toFloat()
+            val start = legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
+            val end = s.legArrival ?: legStops.lastOrNull()?.arrival ?: leg.arrival
+            val p = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
             Panel(padding = 20) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
@@ -187,7 +196,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                         if (eta != null) Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
-                WayAlong(p, DS.t.kind(leg.kind), leg.isTrain)
+                // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
+                StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null)
             }
             // how far, how fast (iOS `stats`)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {
@@ -219,8 +229,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 Note(nl.haltewekker.ride.RingRule.BUZZ_ONLY_TEXT)
                 QuietButton(nl.haltewekker.ride.RingRule.LOUD_THIS_RIDE_TITLE) { RideService.send(context, RideService.ACTION_LOUD_RIDE) }
             }
-            // the stops ahead: the next one, then yours (iOS `stopsAhead`)
-            Panel {
+            // the stops ahead: the next one, then yours (iOS `stopsAhead`), when the leg's every stop isn't known
+            if (!(legStops.size >= 2 || s.exitNote != null)) Panel {
                 Text("Stops ahead", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
                 s.nextStop?.takeIf { it != leg.toStop }?.let { n ->
                     StopAhead(n, s.delayMin?.let { d -> if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else "on time" }, next = true, yours = false)
@@ -231,11 +241,18 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                     Text(d, color = DS.t.accentText, style = DSType.footnoteStrong)
                 } }
             }
+            // (0.19.9, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
+            val asking = s.vehicleTripId == null || s.choosing.size > 1
+            Text(if (asking) "Which one are you on?" else "Not this one?",
+                Modifier.heightIn(min = DS.hit).clickable(role = androidx.compose.ui.semantics.Role.Button) { picking = true }.padding(vertical = 12.dp),
+                color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
             // (A7) student OV, rain on the walk and OV-fiets where the last train gets in, for what's left of the trip
             TripNotes(nl.haltewekker.data.DoorTrip(s.trip.rides.drop(s.index), leg.departure, s.trip.end), emptyList(), now)
             // (0.19.1, iOS 0.52.1) NS: a train still to come ends early, is shorter, … (the current one too, before you're on)
             nl.haltewekker.ui.TrainNoticeLines(s.trip.rides.drop(if (s.vehicleTripId != null) s.index + 1 else s.index))
         }
+        // (0.19.9, iOS 0.52.5) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
+        if (leg != null && s.phase != Phase.FINISHED && (legStops.size >= 2 || s.exitNote != null)) StopsAheadCard(s, legStops, now)
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })

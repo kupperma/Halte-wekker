@@ -131,9 +131,14 @@ struct TripDockBar: View {
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var ns: NSStore
+    @EnvironmentObject var live: LiveStore
+    @EnvironmentObject var near: NearMe
     @Environment(\.tripDock) private var slot
     /// (0.48.0) Walk there (the arrows), from the dock.
     @State private var walkTo: WalkTarget?
+    /// (0.52.5) "I'm on another bus": the short list, opened by hand (for this trip).
+    @State private var picking: String?
+    @ObservedObject private var nearby = DockNearby.shared
     @ObservedObject private var sheet = DockSheetStore.shared
     @ObservedObject private var sheets = DockSheets.shared
     /// (0.52.4) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
@@ -249,9 +254,50 @@ struct TripDockBar: View {
         return TripDock.state(i)
     }
 
+    /// (0.52.5) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
+    private func askInput(_ t: DoorTrip, _ s: TripDock.State, now: Date) -> BoardAsk.Input {
+        let f: Ride = t.first
+        let own = BoardAsk.Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain, headsign: f.headsign)
+        var i = BoardAsk.Input(own: own, departure: (go.dockedDeparture ?? f.departure).timeIntervalSince1970, now: now.timeIntervalSince1970)
+        i.riding = trip.phase != .idle
+        let asks: [TripDock.State] = [.watching, .boarding, .leaveSoon, .atStop]
+        i.docked = go.docked && asks.contains(s)
+        i.standing = go.standing != nil
+        if let a = f.fromLat, let o = f.fromLon, let h = go.here ?? near.position {
+            i.stopMetres = h.distance(from: CLLocation(latitude: a, longitude: o))
+        }
+        i.atStop = s == .atStop
+        i.seen = go.seen != nil || go.onBoard != nil
+        i.moving = nearby.freshMoving(now: now)
+        i.vehicles = nearby.freshVehicles(now: now)
+        return i
+    }
+
+    private func askNow(_ t: DoorTrip?, _ i: BoardAsk.Input?) -> BoardAsk.Prompt {
+        guard let t, let i else { return .nothing }
+        return shownAsk(i, t)
+    }
+
+    private func shownAsk(_ i: BoardAsk.Input, _ t: DoorTrip) -> BoardAsk.Prompt {
+        guard i.docked, !i.riding, !i.standing else { return .nothing }
+        if picking == t.id { return .pick }
+        return BoardAsk.prompt(i)
+    }
+
+    /// "Yes, I'm on it", or a row of the list: its own bus starts the trip by hand (as "I'm on it"); another one starts
+    /// from on board, planned on from it (as "I'm on this one" on the map).
+    private func startOn(_ r: BoardAsk.Row, _ t: DoorTrip) {
+        picking = nil
+        if r.yours || r.vehicle.tripId == t.first.tripId { go.startByHand(t); return }
+        let v = r.vehicle
+        HomeActions.startOnBoardByHand(Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain), live: live, trip: trip, near: near)
+    }
+
     @ViewBuilder private func bar(now: Date) -> some View {
         let t: DoorTrip? = go.best
         let s: TripDock.State = state(t, now: now)
+        let input: BoardAsk.Input? = t.map { askInput($0, s, now: now) }
+        let ask: BoardAsk.Prompt = askNow(t, input)
         // (0.44.0) drawn in the DS dock's shape (DS.Dock). (0.52.4, the colour rule) no green dock: filled green is for
         // the one primary action (its pill), the words say leave now
         let fill: Bool = false
@@ -285,10 +331,18 @@ struct TripDockBar: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens the whole trip")
         } control: {
-            control(s, t)
+            if ask == .nothing { control(s, t) }
         } extra: {
-            extra(s)
+            if let t, let i = input, ask != .nothing {
+                BoardAskBlock(prompt: ask, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t) },
+                              pick: { startOn($0, t) }, another: { withAnimation(DS.quick) { picking = t.id } },
+                              back: picking == t.id ? { withAnimation(DS.quick) { picking = nil } } : nil)
+                    .transition(.opacity)
+            } else {
+                extra(s)
+            }
         }
+        .animation(DS.quick, value: ask)
     }
 
     /// × : the trip goes and its watching stops (as before); (0.48.0) with Undo for a few seconds while there was still a
