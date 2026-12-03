@@ -146,7 +146,7 @@ struct PlanResultsView: View {
                 Spacer(minLength: 8)
                 chartCard
                     .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }, action: { y in model.chromeBottom = y })
-                Spacer(minLength: 8)
+                Spacer(minLength: 8).frame(maxHeight: 24)      // the card low: the map above it is where the trip is (golden ratio: map 1.618 : chart 1)
             }
             if let n = note {
                 Text(n).font(DS.footnote).foregroundStyle(ResultsInk.text).frame(maxWidth: .infinity, alignment: .leading)
