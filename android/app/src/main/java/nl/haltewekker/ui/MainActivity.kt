@@ -197,6 +197,50 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): a set-up user, one screen open, for emulator shots (-e probeOpen <name>)
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        val k = probeOpen ?: return@LaunchedEffect
+        if (k == "setup") return@LaunchedEffect
+        if (!profile.setupDone) app.store.updateProfile { it.copy(setupDone = true, home = nl.haltewekker.profile.SavedPlace("Home", 51.6168, 5.5440),
+            school = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)) }
+        val now = System.currentTimeMillis() / 1000.0
+        val dep = now + 540
+        val r1 = nl.haltewekker.data.Ride(tripId = "probe-306", line = "306", name = "306", isTrain = false, departure = dep, scheduledDeparture = dep,
+            arrival = dep + 1500, scheduledArrival = dep + 1500, fromStop = "Veghel, Bolkenplein", fromId = "probe:bk", toStop = "Eindhoven Centraal",
+            walkBefore = 5, fromLat = 51.6150, fromLon = 5.5402, toLat = 51.4433, toLon = 5.4814, mode = "BUS")
+        val r2 = nl.haltewekker.data.Ride(tripId = "probe-ic", line = "IC", name = "Intercity", isTrain = true, departure = dep + 1800, scheduledDeparture = dep + 1800,
+            arrival = dep + 4200, scheduledArrival = dep + 4200, fromStop = "Eindhoven Centraal", fromId = "probe:ehv", toStop = "Breda",
+            platform = "3", walkBefore = 4, fromLat = 51.4433, fromLon = 5.4814, toLat = 51.5953, toLon = 4.7800, mode = "RAIL")
+        val t = nl.haltewekker.data.DoorTrip(listOf(r1, r2), dep - 300, dep + 4800)
+        val buas = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)
+        kotlinx.coroutines.delay(2500)
+        when {
+            k == "dock" -> TripDockStore.dock(context, t, "BUas", place = buas)
+            k == "ride" -> { RideService.start(context, t, "BUas", 0, null); kotlinx.coroutines.delay(1500); full = Full.RIDE }
+            k == "change" -> { RideService.start(context, t, "BUas", 0, null); kotlinx.coroutines.delay(2500)
+                RideStore.update(context) { it.copy(index = 1, vehicleTripId = null) }; full = Full.RIDE }
+            k == "plan" -> { planDir = null; planPlace = null; planNearby = false; page(Page.PLAN) }
+            k == "stops" -> { planDir = null; planPlace = null; planNearby = true; page(Page.PLAN) }
+            k == "you" -> tab(NavCore.Tab.YOU)
+            k.startsWith("you:") -> youOpen(k.removePrefix("you:"))
+            k == "friends" -> {
+                tab(NavCore.Tab.FRIENDS)
+                val st = nl.haltewekker.friends.FriendStore
+                if (!st.hasAccount) try { st.create("Sam") } catch (_: Exception) {}
+                if (nl.haltewekker.friends.TestFriendBot.account.value == null) nl.haltewekker.friends.TestFriendBot.add()
+                for (i in 0 until 12) {
+                    kotlinx.coroutines.delay(1500)
+                    try { st.syncAndWait(nl.haltewekker.friends.FriendStore.Why.SCREEN) } catch (_: Exception) {}
+                    st.book.value?.incoming?.firstOrNull()?.let { st.accept(it.id) }
+                    if (st.hasFriends) break
+                }
+                st.answerTravel(true)
+                nl.haltewekker.friends.FriendTimetables.answer(true)
+                if (nl.haltewekker.friends.TestFriendBot.trip.value == null) nl.haltewekker.friends.TestFriendBot.pretendTravel()
+            }
+        }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.17.0, iOS 0.50.0) a friend's face tapped on the Trips map: their page, on the Friends tab
     val faceTapped by nl.haltewekker.ui.friends.FriendsOverMap.tapped.collectAsState()
