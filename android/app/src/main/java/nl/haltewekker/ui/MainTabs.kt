@@ -16,7 +16,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +61,16 @@ fun MainTabBar(selected: NavCore.Tab, onSelect: (NavCore.Tab) -> Unit) {
     val off = if (c.isDark) c.secondary else c.legQuiet
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.divider))
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).heightIn(min = 49.dp),
+        // Android's own bar: its inset, and never less than the buttons' 48 dp with the back, home and recents buttons
+        // (some phones and emulators report the gesture pill's inset there for a moment after the mode changes)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val buttons = androidx.compose.runtime.remember {
+            try { android.provider.Settings.Secure.getInt(ctx.contentResolver, "navigation_mode", 2) != 2 } catch (_: Exception) { false }
+        }
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        val inset = with(d) { WindowInsets.navigationBars.union(WindowInsets.tappableElement).getBottom(d).toDp() }
+        val bottom = if (buttons) maxOf(inset, 48.dp) else inset
+        Row(Modifier.fillMaxWidth().padding(bottom = bottom).heightIn(min = 49.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for (t in NavCore.Tab.values()) {
                 val title = when (t) { NavCore.Tab.TRIPS -> "Trips"; NavCore.Tab.FRIENDS -> "Friends"; NavCore.Tab.YOU -> "You" }

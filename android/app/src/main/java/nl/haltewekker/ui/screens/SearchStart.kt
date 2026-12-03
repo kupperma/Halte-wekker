@@ -93,7 +93,7 @@ import java.util.Calendar
  * scrim and everything over it is solid, in three levels (L0 the map and the scrim, L1 content on surface with a
  * hairline, L2 the From/To card raised on surface2 with a shadow). Only the action is green. The keyboard waits for a
  * tap on To; typed results replace the chips and recents in place. A pick slides the chips out, the place crossfades
- * into To, and the results take over.
+ * into To, and Plan's results take over (0.19.7: the chart, `PlanResults`).
  */
 
 // MARK: ETAs for the place chips
@@ -193,7 +193,7 @@ private fun Modifier.leaving(out: Boolean, index: Int, reduce: Boolean): Modifie
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextName: String, onTake: (DoorTrip) -> Unit,
-                onMore: (SavedPlace?) -> Unit, onClose: () -> Unit) {
+                onMore: (SavedPlace?) -> Unit, onPicked: (SavedPlace) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile = app.store.profile.value
@@ -217,10 +217,12 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
         if (picking != null) return
         focus.clearFocus()
         picking = id; pickedName = name
+        // (0.19.7) then the results: Plan's (the chart), with this place as To
+        noteRecent(app, p)
         scope.launch {
             delay(250)
             s.q = ""
-            s.pick(p)
+            onPicked(p)
         }
     }
     fun found(): List<Triple<String, String, SavedPlace>> {

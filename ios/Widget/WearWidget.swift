@@ -5,8 +5,8 @@ import WidgetKit
 // 0.43.3 (design Wear2Widgets, Wear2Lock): "What to wear" on the home screen (small) and the lock screen (round and
 // wide): the temperature when you leave for your next ride and what to wear, the same items as the app's sentence.
 // Like Next leave it has no App Group: the same settings (your home and school, by `NextLeaveIntent`), its own
-// planner question for the next ride and its own Open-Meteo answer at both ends. After the evening it is tomorrow
-// morning's ride. Tap: What to wear in the app.
+// planner question for the next ride and its own Open-Meteo answer at both ends. (0.52.x) A ride leaving within about
+// 2 h is Now, in the evening too; after the evening without one it is tomorrow morning's ride. Tap: What to wear.
 
 struct WearEntry: TimelineEntry {
     let date: Date
@@ -15,6 +15,8 @@ struct WearEntry: TimelineEntry {
     var line: String = ""
     var tomorrow = false
     var wear: WearForecast.Line? = nil
+    /// (0.52.x) The ride leaves within about 2 h: "Now · 20:49".
+    var now = false
 }
 
 struct WearProvider: AppIntentTimelineProvider {
@@ -38,38 +40,49 @@ struct WearProvider: AppIntentTimelineProvider {
         return Timeline(entries: [e], policy: e.set ? .after(reload) : .never)
     }
 
+    /// The planner's next way from `from` to `to` after `at`: when to leave, arrive and its line (nil: none found).
+    private func ask(from: StopBoardCore.Stop, to: StopBoardCore.Stop, walk: Int, at: Date, buffer b: Int) async -> (leave: Date, arrive: Date, line: String)? {
+        guard let url = LeaveCore.planURL(from: WidgetSourceCore.planPlace(from.id), to: WidgetSourceCore.planPlace(to.id), at: at) else { return nil }
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        r.setValue(StopBoardCore.userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let list = LeaveCore.parsePlan(data, walk: WidgetSourceCore.isPlace(from.id) ? nil : walk, toDoor: WidgetSourceCore.isPlace(to.id))
+        guard let o = LeaveCore.pick(list, now: at, buffer: b, beThere: nil) else { return nil }
+        return (LeaveCore.leaveAt(o, buffer: b), o.arrival, o.line)
+    }
+
     private func make(_ c: NextLeaveIntent, now: Date) async -> WearEntry {
         guard let h = c.home?.stop, let s = c.school?.stop else { return WearEntry(date: now, set: false) }
         let cal = Calendar.current
         let minute: Int = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
         let switchAt: Int = min(23, max(0, c.switchHour)) * 60
-        // the evening: tomorrow morning's ride to school; else the commute leg of now
-        let tomorrow: Bool = minute >= WearDay.evening
-        let out: Bool = tomorrow || LeaveCore.toSchool(minute: minute, switchAt: switchAt)
-        let from: StopBoardCore.Stop = out ? h : s
-        let to: StopBoardCore.Stop = out ? s : h
-        let walk: Int = min(60, max(0, out ? c.walkHome : c.walkSchool))
-        let at: Date = tomorrow ? (cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) ?? now).addingTimeInterval(7 * 3600) : now
         let b: Int = LeaveCore.buffer(c.buffer)
-        var leave: Date? = nil
-        var arrive: Date? = nil
-        var lineName = ""
-        if let url = LeaveCore.planURL(from: WidgetSourceCore.planPlace(from.id), to: WidgetSourceCore.planPlace(to.id), at: at) {
-            var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-            r.setValue(StopBoardCore.userAgent, forHTTPHeaderField: "User-Agent")
-            if let (data, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 {
-                let list = LeaveCore.parsePlan(data, walk: WidgetSourceCore.isPlace(from.id) ? nil : walk, toDoor: WidgetSourceCore.isPlace(to.id))
-                if let o = LeaveCore.pick(list, now: at, buffer: b, beThere: nil) {
-                    leave = LeaveCore.leaveAt(o, buffer: b); arrive = o.arrival; lineName = o.line
-                }
-            }
+        // (0.52.x) Now first: the commute leg of now, when it leaves within about 2 h (`WearNow.soon`; the widget has no
+        // App Group, so the app's ride and dock are out of its sight). In the evening without one: tomorrow morning's ride
+        // to school, as before.
+        let nowOut: Bool = LeaveCore.toSchool(minute: minute, switchAt: switchAt)
+        func ends(_ out: Bool) -> (from: StopBoardCore.Stop, to: StopBoardCore.Stop, walk: Int) {
+            (out ? h : s, out ? s : h, min(60, max(0, out ? c.walkHome : c.walkSchool)))
         }
-        let go: Date = leave ?? at
-        async let a = WearForecast.hours(lat: from.lat, lon: from.lon, userAgent: StopBoardCore.userAgent)
-        async let d = WearForecast.hours(lat: to.lat, lon: to.lon, userAgent: StopBoardCore.userAgent)
+        let e0 = ends(nowOut)
+        var found = await ask(from: e0.from, to: e0.to, walk: e0.walk, at: now, buffer: b)
+        let soonEnough: Bool = found.map { $0.leave.timeIntervalSince(now) <= Double(WearNow.soon * 60) } ?? false
+        let tomorrow: Bool = minute >= WearDay.evening && !soonEnough
+        var ends1 = e0
+        var at: Date = now
+        if tomorrow {
+            ends1 = ends(true)
+            at = (cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) ?? now).addingTimeInterval(7 * 3600)
+            found = await ask(from: ends1.from, to: ends1.to, walk: ends1.walk, at: at, buffer: b)
+        }
+        let go: Date = found?.leave ?? at
+        async let a = WearForecast.hours(lat: ends1.from.lat, lon: ends1.from.lon, userAgent: StopBoardCore.userAgent)
+        async let d = WearForecast.hours(lat: ends1.to.lat, lon: ends1.to.lon, userAgent: StopBoardCore.userAgent)
         let (here, there) = await (a, d)
-        let w = WearForecast.line(from: here, to: there, leave: go, arrive: arrive ?? go.addingTimeInterval(3600))
-        return WearEntry(date: now, set: true, leave: leave, line: lineName, tomorrow: tomorrow, wear: w)
+        let w = WearForecast.line(from: here, to: there, leave: go, arrive: found?.arrive ?? go.addingTimeInterval(3600))
+        var e = WearEntry(date: now, set: true, leave: found?.leave, line: found?.line ?? "", tomorrow: tomorrow, wear: w)
+        e.now = !tomorrow && soonEnough
+        return e
     }
 }
 
@@ -94,10 +107,11 @@ struct WearWidgetView: View {
             .containerBackground(for: .widget) { look.surface }
     }
 
-    /// "Leave 07:12", after the evening "Tue 07:12".
+    /// "Leave 07:12", within about 2 h "Now · 20:49", after the evening "Tue 07:12".
     private var lead: String {
         guard let l = entry.leave else { return entry.tomorrow ? "Tomorrow" : "Now" }
-        return entry.tomorrow ? "\(wearDay.string(from: l)) \(wearClock.string(from: l))" : "Leave \(wearClock.string(from: l))"
+        if entry.tomorrow { return "\(wearDay.string(from: l)) \(wearClock.string(from: l))" }
+        return entry.now ? "Now · \(wearClock.string(from: l))" : "Leave \(wearClock.string(from: l))"
     }
 
     @ViewBuilder private var content: some View {

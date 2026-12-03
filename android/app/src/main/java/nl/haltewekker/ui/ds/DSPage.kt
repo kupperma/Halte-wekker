@@ -110,7 +110,7 @@ fun DS.NavPage(
 @Composable
 fun DS.ListRow(
     title: String, modifier: Modifier = Modifier, icon: String? = null, sub: String? = null, value: String? = null,
-    chevron: Boolean = false, danger: Boolean = false, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+    chevron: Boolean = false, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val c = this.t
     Row(modifier.fillMaxWidth().heightIn(min = hit).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
