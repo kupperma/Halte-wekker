@@ -449,6 +449,8 @@ struct NewHome: View {
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
         .onChange(of: wear.ask) { _, _ in wearAsked() }
+        // (0.52.x) a ride or a docked trip came or went: What to wear's Now (the weather chip shows it)
+        .task(id: wearNowKey) { await wear.refresh() }
         // (0.46.0) the tabs: back on Trips, what was asked of it while another tab was in front; Trips tapped again
         // goes back to its top (Plan, search and the sheets closed); What to wear's Plan from the You tab
         .onChange(of: tabs.tab) { _, t in if t == .trips { takeAction(); wearAsked() } }
@@ -771,11 +773,21 @@ struct NewHome: View {
         }
     }
 
-    /// `inline`: inside the search field (Next trip first), without its own shadow.
+    /// (0.52.x) What What to wear's Now hangs on: the ride and the trip in the dock.
+    private var wearNowKey: String {
+        let phase: String = trip.phase == .idle ? "idle" : (trip.phase == .finished ? "done" : "ride")
+        return "\(phase)|\(trip.route?.id ?? "-")|\(goStore.isOpen && goStore.docked ? goStore.best?.id ?? "-" : "-")"
+    }
+
+    /// `inline`: inside the search field (Next trip first), without its own shadow. (0.52.x) With a trip now (a ride, the
+    /// dock, a planned one within 2 h), its weather when you leave; else the next ride's, as before.
     private func weatherChip(inline: Bool = false) -> some View {
         Button { sheet = .weather } label: {
             HStack(spacing: 4) {
-                if let s = outfit.plan?.start {
+                if let n = wear.nowShown {
+                    Image(systemName: n.skyIcon).symbolRenderingMode(.multicolor).font(.subheadline)
+                    Text(n.temp).font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
+                } else if let s = outfit.plan?.start {
                     Image(systemName: s.w.symbol).symbolRenderingMode(.multicolor).font(.subheadline)
                     Text("\(Int(s.w.temp.rounded()))°").font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
                 } else {
@@ -790,7 +802,8 @@ struct NewHome: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
-        .accessibilityLabel(outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
+        .accessibilityLabel(wear.nowShown.map { "Weather now: \($0.temp). What to wear" }
+            ?? outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
     }
 
     /// Follow me: on, the map keeps you in the middle; tapped again (or the map moved by hand), it stays where it is.
