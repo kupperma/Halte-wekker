@@ -310,7 +310,7 @@ struct NewHome: View {
             } else if searchOpen {
                 // (0.53.0) search over this map: the map dimmed, the From/To card, the next trip, your places
                 SearchStartView(model: plan, hits: $searchHits, next: searchNext, nextPlace: live.destination(trip.direction),
-                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() }, results: { searchToResults() },
+                                nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() }, openResults: { searchToResults() },
                                 close: { searchOpen = false })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .transition(.opacity)

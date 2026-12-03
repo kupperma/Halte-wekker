@@ -91,7 +91,7 @@ struct SearchStartView: View {
     /// Options, Leave now, swap: the whole Plan.
     let morePlan: () -> Void
     /// A place picked (`model.to` set): the results take over (Plan's).
-    let results: () -> Void
+    let openResults: () -> Void
     let close: () -> Void
 
     @EnvironmentObject var near: NearMe
@@ -538,7 +538,7 @@ struct SearchStartView: View {
             model.when = .now
             model.to = end
             query = ""
-            results()
+            openResults()
         }
     }
 
