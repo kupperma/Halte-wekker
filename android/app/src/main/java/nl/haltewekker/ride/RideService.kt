@@ -83,6 +83,30 @@ class RideService : Service() {
         const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
+        /** (0.19.9, iOS 0.52.5) "I'm on this one" (the dock's short list, the map's card, "I'm actually on…"): that bus or
+         *  train, picked by hand for this leg, as the answer to "305 or 306?" is (`handPicked`). */
+        const val ACTION_PICK = "nl.haltewekker.ride.PICK"
+        const val EXTRA_LINE = "line"
+        const val EXTRA_TRAIN = "train"
+        /** (0.19.9, iOS 0.52.5) a stop ahead tapped: your stop now (last leg), and Undo. */
+        const val ACTION_SET_STOP = "nl.haltewekker.ride.SET_STOP"
+        const val ACTION_UNDO_STOP = "nl.haltewekker.ride.UNDO_STOP"
+        const val EXTRA_LAT = "lat"
+        const val EXTRA_LON = "lon"
+        const val EXTRA_AT = "at"
+
+        fun setStop(context: Context, name: String, lat: Double, lon: Double, at: Double) {
+            val i = Intent(context, RideService::class.java).setAction(ACTION_SET_STOP).putExtra(EXTRA_WHAT, name)
+                .putExtra(EXTRA_LAT, lat).putExtra(EXTRA_LON, lon).putExtra(EXTRA_AT, at)
+            try { context.startService(i) } catch (_: Exception) {}
+        }
+
+        /** "I'm on this one": `tripId` (`line`, a train or not) is the one you're on, for the rest of this leg. */
+        fun pick(context: Context, tripId: String, line: String, train: Boolean) {
+            val i = Intent(context, RideService::class.java).setAction(ACTION_PICK).putExtra(EXTRA_TRIP, tripId)
+                .putExtra(EXTRA_LINE, line).putExtra(EXTRA_TRAIN, train)
+            try { context.startService(i) } catch (_: Exception) { try { ContextCompat.startForegroundService(context, i) } catch (_: Exception) {} }
+        }
 
         private fun newState(context: Context, trip: DoorTrip, destination: String, index: Int): RideState {
             val st = (context.applicationContext as App).store.settings.value
@@ -239,6 +263,9 @@ class RideService : Service() {
             ACTION_ON_IT -> onIt()
             ACTION_WAKE -> intent.getDoubleExtra(EXTRA_KM, -1.0).takeIf { it > 0 }?.let(::setWakeKm)
             ACTION_ANSWER -> intent.getStringExtra(EXTRA_TRIP)?.let(::answer)
+            ACTION_SET_STOP -> intent.getStringExtra(EXTRA_WHAT)?.let { setYourStop(it, intent.getDoubleExtra(EXTRA_LAT, 0.0), intent.getDoubleExtra(EXTRA_LON, 0.0), intent.getDoubleExtra(EXTRA_AT, 0.0)) }
+            ACTION_UNDO_STOP -> undoYourStop()
+            ACTION_PICK -> intent.getStringExtra(EXTRA_TRIP)?.let { pickByHand(it, intent.getStringExtra(EXTRA_LINE) ?: "", intent.getBooleanExtra(EXTRA_TRAIN, false)) }
             ACTION_DISMISS -> RideStore.update(this) { if (intent.getStringExtra(EXTRA_WHAT) == "other") { it.otherAtStop?.let { a -> otherClosed.add(a.tripId) }; it.copy(otherAtStop = null) } else it.copy(wrongBus = null) }
             ACTION_PICK_AGAIN -> pickAgain()
             ACTION_SWITCH_CHANGE -> scope.launch { switchChange() }
@@ -499,6 +526,7 @@ class RideService : Service() {
             val now = Iso.now()
             if (leg != null && !s.finished) {
                 homeRecheck(s)
+                exitRecheck(s)
                 if (s.vehicleTripId == null && s.phase == Phase.SLEEPING) {
                     // (A6, iOS 0.33) walking (the step detector) under 43 km/h isn't a vehicle, whatever the fixes say
                     val moving = nl.haltewekker.motion.MotionRules.movingLikeVehicle(OnBoardRules.movingByTrack(fixes.toList(), now),
@@ -1425,6 +1453,14 @@ class RideService : Service() {
         scope.launch { stayOnIfItGoes(tripId) }
     }
 
+    /** (0.19.9) "I'm on this one" from a list or the map's card: logged as a pick by hand, then as an answer is. */
+    private fun pickByHand(tripId: String, line: String, train: Boolean) {
+        val s = RideStore.state.value ?: return
+        FieldLog.ride(FieldFormat.handPick(FieldFormat.vehicle(line, tripId, train), vehicleText(s), s.distance, null))
+        handPicked(tripId, line, train)
+        scope.launch { stayOnIfItGoes(tripId) }
+    }
+
     /** A pick by hand: that one for the rest of this leg; your usual line learns it (+2), and not the one it had (−1). */
     private fun handPicked(tripId: String, line: String, train: Boolean) {
         val s0 = RideStore.state.value ?: return
@@ -1678,6 +1714,89 @@ class RideService : Service() {
             homeLooked = "${s.startedAt}|${t.last.tripId}|${cur.trip.rides.size}"
             notifyRide(force = true)
         }
+    }
+
+    // MARK: (0.19.9, iOS 0.52.5 `RideStops`) a bus or train you didn't plan: off at its stop nearest where you're going
+
+    private var exitLooked: String? = null
+    private var stopUndoRide: nl.haltewekker.data.Ride? = null
+
+    /** The last leg's stop changes to `r` (its time `at`): the wake-up goes by it, as the home stop's look does. */
+    private fun moveLastStop(r: nl.haltewekker.data.Ride, end: Double) {
+        RideStore.update(this) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + r, end = end),
+            eta = null, distance = null, better = null, doorSide = null, doorKey = null,
+            phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
+        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+        legClosest = null; awayLooked = false; wakeBeforeAt = null
+        notifyRide(force = true)
+    }
+
+    /**
+     * Field, 2 December: the 158 to Veghel started by itself and woke you for Veghel, Busstation while Bolkenplein is
+     * nearer home. On the last leg, on a bus or train you didn't plan (by itself, or not the planned one), its stop
+     * still to come with the shortest walk to Home (or where the trip goes) is your stop; when your own home stop isn't
+     * one of them, it says so. Once a ride and vehicle; only the stop, the wake rules as they are.
+     */
+    private fun exitRecheck(s: RideState) {
+        val last = s.trip.rides.lastOrNull() ?: return
+        if (s.index != s.trip.rides.size - 1) return
+        val vehicle = s.vehicleTripId ?: return
+        val unplanned = s.auto || last.fromId == "onboard" || vehicle != last.tripId
+        if (!unplanned) return
+        val key = "${s.startedAt}|$vehicle|${s.trip.rides.size}"
+        if (exitLooked == key) return
+        exitLooked = key
+        val prof = app.store.profile.value
+        val home = prof.home
+        val toHome = home != null && (s.destination == "Home" || s.destination == home.name)
+        val place = if (toHome) home!!.point else s.trip.last.to ?: return
+        val own = if (toHome) prof.homeStops.map { RideStops.Own(it.name.substringAfter(", "), GeoPoint(it.lat, it.lon)) } else emptyList()
+        val line = s.vehicleLine ?: last.line
+        scope.launch {
+            val stops = try { nl.haltewekker.data.Transit.trip(vehicle)?.stops } catch (_: Exception) { null } ?: return@launch
+            val cur = RideStore.state.value ?: return@launch
+            if (cur.startedAt != s.startedAt || cur.vehicleTripId != vehicle || cur.finished) return@launch
+            val calls = stops.map { RideStops.Call(it.name, it.point, it.arrival ?: it.departure) }
+            val hc = stops.map { nl.haltewekker.data.HomeAlight.Call("", it.name, it.point, it.arrival ?: it.departure) }
+            val r = cur.trip.last
+            val fi = nl.haltewekker.data.HomeAlight.index("", r.from, hc) ?: fixes.lastOrNull()?.let { f -> nl.haltewekker.data.HomeAlight.index("", f.p, hc) } ?: return@launch
+            val ti = nl.haltewekker.data.HomeAlight.index("", r.to, hc, fi) ?: -1
+            val speed = nl.haltewekker.travel.HabitStore.pedestrianSpeed() ?: nl.haltewekker.data.WalkFirst.PLANNER_SPEED
+            val pi = RideStops.nearest(calls, fi, ti, place, speed)
+            val best = pi ?: ti.takeIf { it >= 0 }
+            val note = RideStops.notOn(own, calls, fi, line, r.isTrain, best?.let { calls[it].name })
+            if (note != null) FieldLog.ride("exit · $note")
+            RideStore.update(this@RideService) { it.copy(exitNote = note) }
+            val at = pi?.let { calls[it].arrival }
+            if (pi == null || at == null) { FieldLog.ride("exit · ${r.toStop} is already its stop nearest ${if (toHome) "home" else s.destination}"); notifyRide(force = true); return@launch }
+            if (!nl.haltewekker.data.HomeAlight.runningKeep(at, Iso.now(), true, cur.phase == Phase.ALARM)) return@launch
+            val c = calls[pi]
+            val late = r.arrival - r.scheduledArrival
+            FieldLog.ride("home · off at ${c.name} ${Notifications.time(at)} (nearest ${if (toHome) "home" else s.destination} on it) instead of ${r.toStop} ${Notifications.time(r.arrival)} · on the way")
+            moveLastStop(r.copy(toStop = c.name, arrival = at, scheduledArrival = at - late, toLat = c.point.lat, toLon = c.point.lon),
+                at + RideStops.walkMinutes(c.point, place, speed) * 60.0)
+        }
+    }
+
+    /** A stop ahead tapped (last leg): your stop now, with Undo. */
+    private fun setYourStop(name: String, lat: Double, lon: Double, at: Double) {
+        val s = RideStore.state.value ?: return
+        if (s.index != s.trip.rides.size - 1 || at <= Iso.now()) return
+        val r = s.trip.last
+        stopUndoRide = r
+        val late = r.arrival - r.scheduledArrival
+        FieldLog.ride("your stop · $name ${Notifications.time(at)} by hand instead of ${r.toStop}")
+        moveLastStop(r.copy(toStop = name, arrival = at, scheduledArrival = at - late, toLat = lat, toLon = lon), at + (s.trip.end - r.arrival).coerceAtLeast(0.0))
+        RideStore.update(this) { it.copy(stopUndo = r.toStop) }
+    }
+
+    private fun undoYourStop() {
+        val r = stopUndoRide ?: run { RideStore.update(this) { it.copy(stopUndo = null) }; return }
+        stopUndoRide = null
+        val s = RideStore.state.value ?: return
+        FieldLog.ride("your stop · back to ${r.toStop}")
+        moveLastStop(r, s.trip.end - (s.trip.last.arrival - r.arrival))
+        RideStore.update(this) { it.copy(stopUndo = null) }
     }
 
     // MARK: (0.10.7, iOS 0.42.9 `BetterStop`) the best place to get off

@@ -1,0 +1,752 @@
+{
+ "streets": 1.3,
+ "minGain": 2,
+ "sameStop": 60,
+ "gapLabel": 600,
+ "shown": 3,
+ "nearest": [
+  {
+   "name": "2 Dec: the 158 to Veghel, Busstation; Noord is nearer home",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "current": 4,
+   "want": 3,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "already the nearest",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "current": 3,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "no stop set",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "current": -1,
+   "want": 3,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "a stop without a time is skipped",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     }
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "current": -1,
+   "want": 4,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "past the nearest already: the next best",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 3,
+   "current": -1,
+   "want": 4,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "nothing after you",
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 4,
+   "current": -1,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  },
+  {
+   "name": "a tie: the earlier",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.6127,
+      "lon": 5.54
+     },
+     "arrival": 100
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.6073,
+      "lon": 5.54
+     },
+     "arrival": 200
+    }
+   ],
+   "from": -1,
+   "current": -1,
+   "want": 0,
+   "place": {
+    "lat": 51.61,
+    "lon": 5.54
+   },
+   "speed": 1.3
+  }
+ ],
+ "notOn": [
+  {
+   "name": "Bolkenplein isn't on the 158",
+   "own": [
+    {
+     "name": "Bolkenplein",
+     "point": {
+      "lat": 51.61,
+      "lon": 5.53
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "line": "158",
+   "isTrain": false,
+   "nearest": "Veghel, Noord",
+   "want": "Bolkenplein isn’t on the 158 · nearest: Veghel, Noord"
+  },
+  {
+   "name": "it calls there",
+   "own": [
+    {
+     "name": "Noord",
+     "point": {
+      "lat": 51.6137,
+      "lon": 5.54
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "line": "158",
+   "isTrain": false,
+   "nearest": "Veghel, Noord"
+  },
+  {
+   "name": "a train, nearest not known",
+   "own": [
+    {
+     "name": "Bolkenplein",
+     "point": {
+      "lat": 51.61,
+      "lon": 5.53
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "line": "IC",
+   "isTrain": true,
+   "want": "Bolkenplein isn’t on this train"
+  },
+  {
+   "name": "no own stop",
+   "own": [],
+   "calls": [
+    {
+     "name": "Mercuriusplein",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.54
+     },
+     "arrival": 60
+    },
+    {
+     "name": "Middelrode",
+     "point": {
+      "lat": 51.67,
+      "lon": 5.54
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Heeswijk Dinther",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.54
+     },
+     "arrival": 420
+    },
+    {
+     "name": "Veghel, Noord",
+     "point": {
+      "lat": 51.6136,
+      "lon": 5.54
+     },
+     "arrival": 1500
+    },
+    {
+     "name": "Veghel, Busstation",
+     "point": {
+      "lat": 51.6235,
+      "lon": 5.54
+     },
+     "arrival": 1680
+    }
+   ],
+   "from": 0,
+   "line": "158",
+   "isTrain": false
+  }
+ ],
+ "bar": [
+  {
+   "name": "20:50: three stops, then 21 min to Veghel",
+   "stops": [
+    60,
+    300,
+    420,
+    null,
+    1680
+   ],
+   "start": 0,
+   "end": 1680,
+   "now": 30,
+   "dots": [
+    0.03571428571428571,
+    0.17857142857142858,
+    0.25
+   ],
+   "gaps": [
+    {
+     "from": 0.25,
+     "to": 1,
+     "minutes": 21
+    }
+   ]
+  },
+  {
+   "name": "later: one stop left, then the long run",
+   "stops": [
+    60,
+    300,
+    420,
+    1680
+   ],
+   "start": 0,
+   "end": 1680,
+   "now": 360,
+   "dots": [
+    0.25
+   ],
+   "gaps": [
+    {
+     "from": 0.25,
+     "to": 1,
+     "minutes": 21
+    }
+   ]
+  },
+  {
+   "name": "every stop: no gap",
+   "stops": [
+    60,
+    180,
+    300,
+    420,
+    540,
+    660,
+    780,
+    900,
+    1020,
+    1140,
+    1260,
+    1380,
+    1500,
+    1620,
+    1680
+   ],
+   "start": 0,
+   "end": 1680,
+   "now": 0,
+   "dots": [
+    0.03571428571428571,
+    0.10714285714285714,
+    0.17857142857142858,
+    0.25,
+    0.32142857142857145,
+    0.39285714285714285,
+    0.4642857142857143,
+    0.5357142857142857,
+    0.6071428571428571,
+    0.6785714285714286,
+    0.75,
+    0.8214285714285714,
+    0.8928571428571429,
+    0.9642857142857143
+   ],
+   "gaps": []
+  },
+  {
+   "name": "an express run: no stops at all",
+   "stops": [
+    1080
+   ],
+   "start": 0,
+   "end": 1080,
+   "now": 0,
+   "dots": [],
+   "gaps": [
+    {
+     "from": 0,
+     "to": 1,
+     "minutes": 18
+    }
+   ]
+  },
+  {
+   "name": "no span",
+   "stops": [
+    60
+   ],
+   "start": 100,
+   "end": 100,
+   "now": 0,
+   "dots": [],
+   "gaps": []
+  }
+ ],
+ "list": [
+  {
+   "count": 2,
+   "open": false,
+   "rows": 2,
+   "more": 0
+  },
+  {
+   "count": 4,
+   "open": false,
+   "rows": 4,
+   "more": 0
+  },
+  {
+   "count": 12,
+   "open": false,
+   "rows": 3,
+   "more": 9
+  },
+  {
+   "count": 12,
+   "open": true,
+   "rows": 12,
+   "more": 0
+  },
+  {
+   "count": 0,
+   "open": false,
+   "rows": 0,
+   "more": 0
+  }
+ ],
+ "words": {
+  "more": [
+   {
+    "n": 1,
+    "want": "1 more stop ›"
+   },
+   {
+    "n": 9,
+    "want": "9 more stops ›"
+   }
+  ],
+  "gap": [
+   {
+    "minutes": 18,
+    "want": "no stops · 18 min"
+   }
+  ],
+  "set": [
+   {
+    "name": "Veghel, Noord",
+    "want": "Your stop: Veghel, Noord"
+   }
+  ]
+ }
+}

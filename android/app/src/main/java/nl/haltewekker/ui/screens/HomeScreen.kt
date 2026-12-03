@@ -37,6 +37,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -99,6 +101,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     val settings by app.store.settings.collectAsState()
     val profile by app.store.profile.collectAsState()
     val here by model.here.collectAsState()
+    var vehicleCard by remember { mutableStateOf<String?>(null) }
     val dots by model.dots.collectAsState()
     val deps by model.departures.collectAsState()
     val next by model.next.collectAsState()
@@ -215,10 +218,16 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     when {
                         id.startsWith("face:") -> nl.haltewekker.ui.friends.FriendsOverMap.tapped.value = id.removePrefix("face:")
                         id.startsWith("hit:") -> search.hits.firstOrNull { "hit:${it.id}" == id }?.let { h -> search.pick(nl.haltewekker.profile.SavedPlace(h.name, h.lat, h.lon)) }
+                        // (0.19.9, iOS 0.52.5) a bus or train: its small card, "I'm on this one"
+                        !id.startsWith("stop:") && id != "ghost" && !searchOpen -> vehicleCard = id.removePrefix("focus:")
                     }
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
+            // (0.19.9, iOS 0.52.5) the tapped bus or train's card, over the map's foot (the follow button waits)
+            vehicleCard?.let { id ->
+                VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(12.dp), onStart = onStart) { vehicleCard = null }
+            }
             // (0.19.2) follow me: filled while the map follows you; tapped, it follows you again (or stops)
-            if (!sheet && Locator.granted(context)) {
+            if (!sheet && vehicleCard == null && Locator.granted(context)) {
                 IconButton(onClick = { following = !following }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp)
                     .clip(CircleShape).background(DS.t.surface)
                     .semantics { contentDescription = if (following) "Following your location. Tap to stop following" else "Follow my location" }) {
@@ -391,3 +400,49 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
         style = MaterialTheme.typography.bodySmall)
 }
 
+
+
+/**
+ * (0.19.9, iOS 0.52.5 `VehicleCard`) A bus or train tapped on the home map: a small card, its line, how far it is and its
+ * next stop, and "I'm on this one" when it could be yours (`BoardAsk.cardStart`: the docked trip's own, the first ride
+ * of a next trip, or another of its kind picked for the docked trip), green as the card's one primary action; × 48 dp.
+ */
+@Composable
+private fun VehicleCardOver(id: String, model: HomeModel, idle: Boolean, modifier: Modifier, onStart: (DoorTrip, String) -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    val dots by model.dots.collectAsState()
+    val focus by model.focus.collectAsState()
+    val near by nl.haltewekker.ui.NearVehicles.seen.collectAsState()
+    val next by model.next.collectAsState()
+    val docked by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
+    val dot = dots.firstOrNull { it.id == id }
+    val f = focus?.takeIf { it.ride.tripId == id }
+    val isTrain = f?.ride?.isTrain ?: (id.startsWith("ns") || near?.vehicles?.firstOrNull { it.tripId == id }?.isTrain == true)
+    val line = f?.label ?: dot?.label ?: near?.vehicles?.firstOrNull { it.tripId == id }?.line ?: ""
+    val metres = near?.vehicles?.firstOrNull { it.tripId == id }?.metres
+    val d = docked?.takeIf { !it.planned }
+    val dFirst = d?.trip?.first
+    val dockedId = dFirst?.let { r -> if (r.isTrain) nl.haltewekker.live.RealPositions.trainNumber(r.num)?.let { n -> if ("ns$n" == id) id else r.tripId } ?: r.tripId else r.tripId }
+    val start = nl.haltewekker.travel.BoardAsk.cardStart(id, isTrain, idle, metres, dockedId, dFirst?.isTrain ?: false,
+        next.map { it.first.tripId }, canPlanOnBoard = false)
+    val onIt: (() -> Unit)? = when (start) {
+        nl.haltewekker.travel.BoardAsk.CardStart.Docked -> d?.let { x -> { onStart(x.trip, x.to) } }
+        is nl.haltewekker.travel.BoardAsk.CardStart.Next -> next.getOrNull(start.index)?.let { t -> model.target(model.direction.value)?.let { p -> { onStart(t, p.name) } } }
+        nl.haltewekker.travel.BoardAsk.CardStart.DockedPick -> if (id.startsWith("ns")) null else d?.let { x -> {
+            onStart(x.trip, x.to); nl.haltewekker.ride.RideService.pick(context, id, line, isTrain) } }
+        else -> null
+    }
+    val detail = nl.haltewekker.travel.BoardAsk.cardDetail(metres, near?.nextStops?.get(id) ?: "")
+    Column(modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(DS.cardRadius)).clip(RoundedCornerShape(DS.cardRadius)).background(DS.t.surface)
+        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LinePill(line.ifEmpty { if (isTrain) "NS" else "?" }, nl.haltewekker.data.VehicleKind.of(if (isTrain) "RAIL" else "BUS", line, isTrain))
+            Column(Modifier.weight(1f)) {
+                Text(nl.haltewekker.travel.BoardAsk.rowTitle(line, isTrain, ""), color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                if (detail.isNotEmpty()) Text(detail, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = close, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close", tint = DS.t.secondary) }
+        }
+        if (onIt != null) DS.Button(nl.haltewekker.travel.BoardAsk.ON_THIS_ONE) { close(); onIt() }
+    }
+}

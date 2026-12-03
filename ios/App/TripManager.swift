@@ -610,6 +610,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         startActivity()
         saveRidesAhead()                                  // (0.39) the trip's rides on the phone, for stretches without signal
         recheckHome()                                     // (0.43.2) a way home: off at your own home stop
+        // (0.52.5) on a bus or train you didn't plan (by itself, or picked on board): off where it's nearest home
+        unplannedStart = (auto || how.contains("on board")) && (v.map { $0.tripId != r.planned?.first?.tripId } ?? false)
+        exitNote = nil; yourStopUndo = nil
+        recheckExit()
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
@@ -2660,11 +2664,100 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
     }
 
-    private func applyHomeStop(_ c: HomeAlight.Call, at: Date, was: String, wasAt: Date?, speed: Double, place: GeoPoint) {
+    // MARK: (0.52.5) a bus or train you didn't plan: off at its stop nearest where you're going
+
+    /// The ride started on one you didn't plan (by itself, or picked on board).
+    private var unplannedStart = false
+    private var exitLooked: String?
+    /// "Bolkenplein isn't on the 158 · nearest: Veghel, Noord": your own stop isn't one of its stops.
+    @Published private(set) var exitNote: String?
+
+    /// Field, 2 December: the 158 to Veghel started by itself and woke you for Veghel, Busstation while Bolkenplein is
+    /// nearer home. Of its stops still to come, the one with the shortest walk to Home (or where the trip goes) is your
+    /// stop (`RideStops.nearest`), on the last leg; when your own home stop isn't one of them, it says so. Once a ride
+    /// (and again after its last ride changed); only the stop: the wake rules stay as they are.
+    private func recheckExit() {
+        guard !demo, unplannedStart, let r = route, let custom = r.custom, let planned = r.planned,
+              custom.count == planned.count, let lastLeg = custom.last, let lastRide = planned.last, !lastRide.tripId.isEmpty else { return }
+        let key: String = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(lastRide.tripId)|\(custom.count)"
+        guard exitLooked != key else { return }
+        exitLooked = key
+        let home: Bool = direction == .home
+        let dest: CLLocationCoordinate2D = home ? Place.home.coordinate : lastLeg.to.coordinate
+        let place = GeoPoint(lat: dest.latitude, lon: dest.longitude)
+        let speed: Double = HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed
+        let own: [(name: String, point: GeoPoint)] = home ? StopsStore.shared.boardStops.compactMap { (b: BoardStop) -> (name: String, point: GeoPoint)? in
+            guard let a = b.lat, let o = b.lon else { return nil }
+            return (name: Fmt.place(b.short), point: GeoPoint(lat: a, lon: o))
+        } : []
+        let start: Date? = tripStart
+        let line: String = lastRide.line
+        let train: Bool = lastLeg.mode == .train
+        Task { [weak self] in
+            guard let stops = await Transit.boardStops(lastRide.tripId, maxAge: RideTick.tripCache) else { return }
+            guard let me = self, me.tripStart == start, me.route?.planned?.last?.tripId == lastRide.tripId else { return }
+            let calls: [RideStops.Call] = stops.map { RideStops.Call(name: $0.name, point: $0.point, arrival: ($0.arrival ?? $0.departure)?.timeIntervalSince1970) }
+            let hc: [HomeAlight.Call] = stops.map { HomeAlight.Call(id: $0.id, name: $0.name, point: $0.point, arrival: $0.arrival ?? $0.departure) }
+            guard let fi = HomeAlight.index(of: lastLeg.from.ids.first ?? "", point: GeoPoint(lastLeg.from.coordinate), in: hc) else { return }
+            let ti: Int = HomeAlight.index(of: "", point: GeoPoint(lastLeg.to.coordinate), in: hc, after: fi) ?? -1
+            let pi: Int? = RideStops.nearest(calls: calls, from: fi, current: ti, place: place, speed: speed)
+            let best: Int? = pi ?? (ti >= 0 ? ti : nil)
+            me.exitNote = RideStops.notOn(own: own, calls: calls, from: fi, line: line, isTrain: train, nearest: best.map { HomeAlight.fullName(calls[$0].name) })
+            if let n = me.exitNote { me.rideLog("exit · \(n)") }
+            guard let pi, let at = hc[pi].arrival else {
+                me.rideLog("exit · \(lastLeg.to.name) is already its stop nearest \(home ? "home" : lastLeg.to.short)")
+                return
+            }
+            me.applyHomeStop(hc[pi], at: at, was: lastLeg.to.name, wasAt: lastRide.arrival, speed: speed, place: place, why: "nearest \(home ? "home" : lastLeg.to.short) on it")
+        }
+    }
+
+    // MARK: (0.52.5) your stop, by hand: tap a stop ahead
+
+    /// The stop before the one you tapped, for Undo (the route as it was).
+    struct YourStopUndo: Equatable {
+        let route: RoutePlan
+        let to: Place
+        let name: String
+        static func == (a: YourStopUndo, b: YourStopUndo) -> Bool { a.name == b.name && a.to == b.to }
+    }
+    @Published private(set) var yourStopUndo: YourStopUndo?
+
+    /// A stop ahead can be your stop: on the last leg of a trip you planned or that was planned on from on board.
+    var canSetYourStop: Bool {
+        guard phase == .sleeping || phase == .awake, index == legs.count - 1, let r = route else { return false }
+        return r.custom != nil && r.planned != nil && r.custom?.count == r.planned?.count
+    }
+
+    /// "Your stop: Bolkenplein": the tapped stop is where this leg gets off now, the wake-up goes by it (as staying on
+    /// does); Undo puts back the one it had.
+    func setYourStop(_ s: TripStop) {
+        guard canSetYourStop, let r = route, let lastLeg = r.custom?.last, let at = s.arrival, at > Date() else { return }
+        let undo = YourStopUndo(route: r, to: lastLeg.to, name: s.name)
+        let c = HomeAlight.Call(id: "", name: s.name, point: GeoPoint(s.coordinate), arrival: at)
+        let place = GeoPoint(lastLeg.to.coordinate)
+        applyHomeStop(c, at: at, was: lastLeg.to.name, wasAt: r.planned?.last?.arrival, speed: HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed,
+                      place: place, why: "by hand", force: true)
+        yourStopUndo = undo
+        if !vehicleAllStops.isEmpty { applyStops(vehicleAllStops) }
+    }
+
+    func undoYourStop() {
+        guard let u = yourStopUndo else { return }
+        yourStopUndo = nil
+        rideLog("your stop · back to \(u.to.name)")
+        applyStayRoute(u.route, to: u.to, stay: false)
+        if !vehicleAllStops.isEmpty { applyStops(vehicleAllStops) }
+    }
+
+    func dropYourStopUndo() { yourStopUndo = nil }
+
+    private func applyHomeStop(_ c: HomeAlight.Call, at: Date, was: String, wasAt: Date?, speed: Double, place: GeoPoint,
+                               why: String = "your stop", force: Bool = false) {
         guard let r = route, var custom = r.custom, var planned = r.planned, let lastLeg = custom.last, let lastRide = planned.last else { return }
         let onLast: Bool = index == custom.count - 1
         let ringing: Bool = { if case .alarm = phase { return true }; return false }()
-        guard HomeAlight.runningKeep(arrival: at, now: Date(), onLastLeg: onLast, ringing: ringing) else { return }
+        guard force || HomeAlight.runningKeep(arrival: at, now: Date(), onLastLeg: onLast, ringing: ringing) else { return }
         let name: String = HomeAlight.fullName(c.name)
         let to = Place(key: "s:\(c.name)|\(c.point.lat),\(c.point.lon)", name: c.name, short: name, ids: ["\(c.point.lat),\(c.point.lon)"],
                        coordinate: .init(latitude: c.point.lat, longitude: c.point.lon), spoken: name)
@@ -2675,8 +2768,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: custom, planned: planned, plannedEnd: r.plannedEnd)
         let walk: Int = HomeAlight.walkMinutes(c.point, place, speed: speed)
         let wasTime: String = wasAt.map { " " + Fmt.hhmm($0) } ?? ""
-        rideLog("home · off at \(c.name) \(Fmt.hhmm(at)) (your stop, \(walk) min walk) instead of \(was)\(wasTime) · on the way")
+        rideLog("home · off at \(c.name) \(Fmt.hhmm(at)) (\(why), \(walk) min walk) instead of \(was)\(wasTime) · on the way")
         homeLooked = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(ride.tripId)|\(custom.count)"
+        exitLooked = homeLooked
         if onLast {
             applyStayRoute(nr, to: to, stay: false)
         } else {
@@ -3014,6 +3108,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             }
         }
         sameCheckAt = Date().addingTimeInterval(30)
+        // (0.52.5) planned again from one you picked: off where it's nearest where you're going
+        if p.route != nil { unplannedStart = true; exitNote = nil; recheckExit() }
         pushActivity(force: true)
     }
 
@@ -3784,6 +3880,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         updateChangeGuide()
         saveRidesAhead()
         recheckHome()
+        recheckExit()
         refreshEta(force: true)
         Task { await loadUpcoming(force: true) }
         pushActivity(force: true)
@@ -4782,7 +4879,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         pushActivity(force: false)
     }
 
+    /// (0.52.5) All of its stops, as the trip's answer had them (before they're cut to yours): a tapped stop or Undo
+    /// cuts them again at once.
+    private var vehicleAllStops: [TripStop] = []
+
     private func applyStops(_ stops: [TripStop]) {
+        vehicleAllStops = stops
         guard let leg else { return }
         let target = CLLocation(latitude: leg.to.coordinate.latitude, longitude: leg.to.coordinate.longitude)
         let timed = stops.filter { $0.arrival != nil }
