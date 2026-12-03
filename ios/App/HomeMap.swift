@@ -1299,7 +1299,7 @@ struct NewHome: View {
             switch k {
             case "you": TabStore.shared.open(.you)
             case "friends": TabStore.shared.open(.friends)
-            case "plan": openPlan(to: .place(Place.school, name: "BUas"), when: .now)
+            case "plan": openPlan(to: .place(Place.school, name: "BUas"), when: .now); plan.from = .place(Place.home, name: "Home")
             case "search": searchOpen = true
             case "ride": trip.startDemo(from: near.position?.coordinate ?? here)
             case "change": trip.probeChange(from: near.position?.coordinate ?? here)
