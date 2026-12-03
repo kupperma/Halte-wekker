@@ -15,6 +15,10 @@ enum ResultsChart {
     static let rowHeight: Double = 44
     static let minWalk: Double = 6
     static let minChange: Double = 14
+    /// (0.53.2) The longest track: rows hold whole trips, so a long one widens it (at most five hours).
+    static let maxSpan: Double = 18000
+    /// (0.53.2) Room right of the track for the arrival flag ("15:50" at the end of each bar).
+    static let capRoom: Double = 52
 
     // MARK: the window
 
@@ -75,11 +79,13 @@ enum ResultsChart {
 
     /// The axis for a view starting at `view` on a chart `width` points wide: a mark each half hour, "21:00" on the
     /// hour, ":30" between; no label within `labelEdge` of either edge.
-    static func ticks(view: Double, width: Double, off: Int) -> [Tick] {
+    /// (0.53.2) `scale`: points per second (the fitted track, `scale(width:span:)`); nil: the width is two hours.
+    static func ticks(view: Double, width: Double, off: Int, scale: Double? = nil) -> [Tick] {
         var out: [Tick] = []
+        let k: Double = scale ?? width / window
         var t: Double = floorTick(view, off: off)
-        while t <= view + window {
-            let x: Double = (t - view) / 60 * width / 120
+        while t <= view + width / k {
+            let x: Double = (t - view) * k
             let full: Bool = Int((t + Double(off)).truncatingRemainder(dividingBy: 3600)) == 0
             let vis: Bool = x > labelEdge && x < width - labelEdge
             out.append(Tick(t: t, x: x, full: full, text: full ? hhmm(t, off: off) : ":30", visible: vis))
@@ -132,13 +138,33 @@ enum ResultsChart {
 
     static func catchable(_ t: Trip, now: Double) -> Bool { state(t, now: now) == .open }
 
-    /// The trips with a row in the window starting at `start`: the ones under way in it, by when they leave; when
-    /// there are more than `max`, the gone ones at the front go first.
-    static func rows(_ trips: [Trip], start: Double, now: Double, max mx: Int = maxRows) -> [Trip] {
-        var inWin: [Trip] = trips.filter { $0.start < start + window && $0.arrive > start }
-            .sorted { ($0.depart, $0.arrive) < ($1.depart, $1.arrive) }
-        while inWin.count > mx, let f = inWin.first, !catchable(f, now: now) { inWin.removeFirst() }
-        return Array(inWin.prefix(mx))
+    /// (0.53.2) The trips with a row in the window starting at `start`: whole ones only (you set off in the window, and
+    /// it's there within `maxSpan`), the best one and one per first line first, the rest by when they're there
+    /// (`TripVariety.pick`); by when they leave.
+    static func rows(_ trips: [Trip], start: Double, now: Double, best: String? = nil, max mx: Int = maxRows) -> [Trip] {
+        let inWin: [Trip] = trips.filter { $0.start >= start && $0.depart < start + window && $0.arrive <= start + maxSpan }
+        return TripVariety.pick(inWin, now: now, best: best, max: mx)
+    }
+
+    /// (0.53.2) The track's time for these rows: to the half hour after the last one is there, at least two hours, at
+    /// most `maxSpan`.
+    static func span(_ rows: [Trip], start: Double) -> Double {
+        guard let end = rows.map(\.arrive).max() else { return window }
+        let s: Double = ((end - start) / tick).rounded(.up) * tick
+        return min(maxSpan, max(window, s))
+    }
+
+    /// (0.53.2) Points per second on a chart `width` wide showing `span` (the flag's room kept free on the right).
+    static func scale(width: Double, span: Double) -> Double { max(1, width - capRoom) / span }
+
+    /// (0.53.2) A bar's line number only where it fits whole, 4 to spare each side (never a cut "1"); else its
+    /// colour and the trip's label say it.
+    static func labelFits(text: Double, bar: Double) -> Bool { text + 8 <= bar }
+
+    /// (0.53.2) The line under the chart: how to see later trips, or why Later can't (at the last one loaded).
+    static func laterHint(atEnd: Bool, loading: Bool) -> String {
+        guard atEnd else { return "\u{2190} drag left for later" }
+        return loading ? "Loading later trips\u{2026}" : "No later trips loaded"
     }
 
     /// The best trip: the hotfix's pick (`SafePick`: the soonest there, unless its change is tight and a safe one is
@@ -175,9 +201,9 @@ enum ResultsChart {
     static func minWidth(_ k: Segment.Kind) -> Double { k == .change ? minChange : minWalk }
 
     /// A bar's place on a chart `width` points wide whose left edge is `origin`: never thinner than `minWidth`, a
-    /// widened one centred on its time.
-    static func place(from a: Double, to b: Double, origin: Double, width: Double, minWidth mw: Double) -> (x: Double, w: Double) {
-        let ppm: Double = width / window
+    /// widened one centred on its time. (0.53.2) `scale`: points per second (nil: the width is two hours).
+    static func place(from a: Double, to b: Double, origin: Double, width: Double, minWidth mw: Double, scale: Double? = nil) -> (x: Double, w: Double) {
+        let ppm: Double = scale ?? width / window
         let raw: Double = (b - a) * ppm
         let w: Double = max(mw, raw)
         return ((a - origin) * ppm - (w - raw) / 2, w)

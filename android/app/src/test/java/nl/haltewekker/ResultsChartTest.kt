@@ -93,7 +93,7 @@ class ResultsChartTest {
         val can = v["stateCancelled"]!!.jsonObject
         assertEquals(str(can["want"]), ResultsChart.state(trip(can["trip"]!!.jsonObject), num(can["now"])).key)
         for (c in cases("rows"))
-            assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) }, ResultsChart.rows(trips, num(c["start"]), num(c["now"]), c["max"]!!.jsonPrimitive.int).map { it.id })
+            assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) }, ResultsChart.rows(trips, num(c["start"]), num(c["now"]), str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
         val field = v["fieldTrips"]!!.jsonArray.map { trip(it.jsonObject) }
         for (c in cases("best")) {
             val ids = c["ids"]!!.jsonArray.map { str(it) }
@@ -123,6 +123,32 @@ class ResultsChartTest {
             assertEquals(want.size, got.size)
             got.zip(want).forEach { (g, w) -> assertEquals(str(w["kind"]), g.kind); assertEquals(num(w["f"]), g.f, 0.001) }
         }
+    }
+
+    /** (0.20.2) Whole bars: the track fits the rows, the flag's room on the right, labels only where they fit. */
+    @Test fun spanScaleFits() {
+        for (c in cases("span")) {
+            val ids = c["ids"]!!.jsonArray.map { str(it) }
+            assertEquals(str(c["name"]), num(c["want"]), ResultsChart.span(trips.filter { it.id in ids }, num(c["start"])), 0.0)
+        }
+        for (c in cases("scale")) assertEquals(num(c["want"]), ResultsChart.scale(num(c["width"]), num(c["span"])), 0.000001)
+        for (c in cases("placeScaled")) {
+            val p = ResultsChart.place(num(c["from"]), num(c["to"]), num(c["origin"]), 0.0, num(c["minWidth"]), num(c["scale"]))
+            val w = c["want"]!!.jsonObject
+            assertEquals(str(c["name"]), num(w["x"]), p.x, 0.01)
+            assertEquals(str(c["name"]), num(w["w"]), p.w, 0.01)
+        }
+        for (c in cases("ticksScaled")) {
+            val got = ResultsChart.ticks(num(c["view"]), num(c["width"]), off, num(c["scale"]))
+            val want = c["want"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(str(c["name"]), want.size, got.size)
+            got.zip(want).forEach { (g, w) ->
+                assertEquals(num(w["t"]), g.t, 0.0); assertEquals(num(w["x"]), g.x, 0.01)
+                assertEquals(str(w["text"]), g.text); assertEquals(bool(w["visible"]), g.visible)
+            }
+        }
+        for (c in cases("labelFits")) assertEquals(bool(c["want"]), ResultsChart.labelFits(num(c["text"]), num(c["bar"])))
+        for (c in cases("laterHint")) assertEquals(str(c["want"]), ResultsChart.laterHint(bool(c["atEnd"]), bool(c["loading"])))
     }
 
     @Test fun words() {

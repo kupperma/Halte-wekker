@@ -205,7 +205,7 @@ fun PlanResults(
     trips: List<DoorTrip>, answer: List<DoorTrip>, selected: String?, onSelect: (String) -> Unit,
     now: Double, loading: Boolean, loadingMore: Boolean, error: String?, anchor: Double?, arriveBy: Boolean,
     onMore: (Double) -> Unit, onBack: () -> Unit, onWhen: () -> Unit, menu: List<Pair<String, () -> Unit>>,
-    onTake: (DoorTrip) -> Unit, dark: Boolean, extra: @Composable () -> Unit,
+    onTake: (DoorTrip) -> Unit, dark: Boolean, loadedUntil: Double? = null, extra: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -228,7 +228,8 @@ fun PlanResults(
     val start0 = remember(anchor, arriveBy) { ResultsChart.initialStart(now, anchor, arriveBy, off) }
     var start by remember(anchor, arriveBy) { mutableDoubleStateOf(start0) }
     val lo = max(origin, ResultsChart.minStart(now, off))
-    val lastDep = chart.maxOfOrNull { it.depart }
+    // (0.20.2) the planner's own answers only: the other ways don't move where the next batch starts
+    val lastDep = loadedUntil ?: chart.maxOfOrNull { it.depart }
     // (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
     val hi = max(max(lo, start0), ResultsChart.maxStart(lastDep, now, off))
     LaunchedEffect(lo) { if (start < lo) start = lo }
@@ -237,7 +238,7 @@ fun PlanResults(
     LaunchedEffect(start, lastDep, loadingMore) {
         if (!loadingMore && lastDep != null && ResultsChart.needsMore(start, lastDep)) more(lastDep)
     }
-    val rows = ResultsChart.rows(chart, start, now)
+    val rows = ResultsChart.rows(chart, start, now, bestId)
     // every window change: said politely (TalkBack)
     var said by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(start, rows.size) {
@@ -257,11 +258,13 @@ fun PlanResults(
             Top(title, { ResultsChart.rangeText(live, off) }, loading, onBack, onWhen, menu)
             if (big) {
                 Spacer(Modifier.height(8.dp))
-                BigList(rows, chart, now, off, pickId, bestId, bw, start, lo, hi, step, onSelect, glass, Modifier.weight(1f))
+                BigList(rows, chart, now, off, pickId, bestId, bw, start, lo, hi, step, onSelect, glass, Modifier.weight(1f),
+                    ResultsChart.laterHint(start >= hi, loadingMore || loading))
             } else {
                 Spacer(Modifier.weight(0.6f))
                 ChartCard(rows, now, off, origin, start, lo, hi, live = { live = it }, onStart = { start = it }, pickId, bestId, bw,
-                    reduce, loadingMore || (loading && trips.isEmpty()), lastDep, step, onSelect, { pick?.let(onTake) }, glass)
+                    reduce, loadingMore || (loading && trips.isEmpty()), lastDep, step, onSelect, { pick?.let(onTake) }, glass,
+                    hint = ResultsChart.laterHint(start >= hi, loadingMore || loading))
                 Spacer(Modifier.weight(0.4f))
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp),
@@ -335,7 +338,8 @@ private class SnapFling(val decay: androidx.compose.animation.core.DecayAnimatio
 @Composable
 private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, origin: Double, start: Double, lo: Double, hi: Double,
                       live: (Double) -> Unit, onStart: (Double) -> Unit, pickId: String?, bestId: String?, bw: String, reduce: Boolean,
-                      loadingMore: Boolean, loadedUntil: Double?, step: (Int) -> Unit, onSelect: (String) -> Unit, onTake: () -> Unit, glass: Color) {
+                      loadingMore: Boolean, loadedUntil: Double?, step: (Int) -> Unit, onSelect: (String) -> Unit, onTake: () -> Unit, glass: Color,
+                      hint: String) {
     val density = LocalDensity.current
     val view = LocalView.current
     val measurer = rememberTextMeasurer()
@@ -346,9 +350,12 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
         Row {
             BoxWithConstraints(Modifier.weight(1f).height(rowsH)) {
                 val wPx = constraints.maxWidth.toFloat()
-                val pps = wPx / ResultsChart.WINDOW.toFloat()                   // px per second
+                // (0.20.2) px per second: the track fits the rows' whole bars (`ResultsChart.span`), the flag's room kept free
+                val capPx = with(density) { ResultsChart.CAP_ROOM.dp.toPx() }
+                val span = ResultsChart.span(rows, start)
+                val pps = ((wPx - capPx).coerceAtLeast(1f) / span).toFloat()
                 val toPx = { t: Double -> ((t - origin) * pps).toFloat() }
-                val contentW = with(density) { ((hi + ResultsChart.WINDOW - origin) * pps).toFloat().toDp() }
+                val contentW = with(density) { ((hi + wPx / pps - origin) * pps).toFloat().toDp() }
                 val scroll = rememberScrollState(toPx(start).roundToInt())
                 val dragged by scroll.interactionSource.collectIsDraggedAsState()
                 val startNow by rememberUpdatedState(start)
@@ -359,10 +366,14 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                         done = { onStart(it) })
                 }
                 // the buttons, VoiceOver-style steps and a new start move the view (instantly with Reduce Motion)
+                // (0.20.2) re-packed rows on another scale: straight to the same half hour (no slide)
+                val lastPps = remember { floatArrayOf(pps) }
                 LaunchedEffect(start, pps, hi) {
                     val target = toPx(start).roundToInt()
+                    val rescaled = lastPps[0] != pps
+                    lastPps[0] = pps
                     if (abs(scroll.value - target) > 1 && !scroll.isScrollInProgress) {
-                        if (reduce) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(320, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
+                        if (reduce || rescaled) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(320, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
                     }
                 }
                 // haptics: a tick at each hour mark, a stronger one crossing now; the view for the chip and the bubble
@@ -426,7 +437,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                             }
                             // half-hour lines and labels (none within 16 of the edges of what you see)
                             var t = ResultsChart.floorTick(origin, off)
-                            while (t <= hi + ResultsChart.WINDOW) {
+                            while (x(t) <= size.width) {
                                 val full = ((t + off) % 3600.0) == 0.0
                                 drawLine(if (full) ResultsInk.tickFull else ResultsInk.tickHalf, Offset(x(t), top), Offset(x(t), size.height), 1f)
                                 val rel = x(t) - vx
@@ -444,13 +455,14 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                                 val y0 = top + i * rh
                                 val a = if (ResultsChart.catchable(tr, now)) 1f else 0.38f
                                 ResultsChart.segments(tr).forEach { g ->
-                                    val p = ResultsChart.place(g.from, g.to, origin, wPx.toDouble(), ResultsChart.minWidth(g.kind).dp.toPx().toDouble())
+                                    val p = ResultsChart.place(g.from, g.to, origin, 0.0, ResultsChart.minWidth(g.kind).dp.toPx().toDouble(), pps.toDouble())
                                     val gx = p.x.toFloat(); val gw = p.w.toFloat()
                                     when (g.kind) {
                                         "ride" -> {
                                             drawRoundRect(ResultsInk.ride(g.mode), Offset(gx, y0 + 8.dp.toPx()), Size(gw, 28.dp.toPx()), CornerRadius(6.dp.toPx()), alpha = a)
                                             val lay = measurer.measure(g.label, TextStyle(color = ResultsInk.onRide(g.mode), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold))
-                                            if (lay.size.width < gw - 4.dp.toPx()) drawText(lay, topLeft = Offset(gx + (gw - lay.size.width) / 2, y0 + 22.dp.toPx() - lay.size.height / 2f), alpha = a)
+                                            // (0.20.2) whole or not at all: a short bar is its colour, the trip's label says the line
+                                            if (ResultsChart.labelFits(lay.size.width.toDp().value.toDouble(), gw.toDp().value.toDouble())) drawText(lay, topLeft = Offset(gx + (gw - lay.size.width) / 2, y0 + 22.dp.toPx() - lay.size.height / 2f), alpha = a)
                                         }
                                         "change" -> {
                                             // a long wait: a thin line, and the change block where you get on the next one
@@ -467,6 +479,12 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())), alpha = a)
                                     }
                                 }
+                                // (0.20.2) the end: a flag at the arrival, its time beside it (the best one green, as on the right)
+                                val ex = x(tr.arrive)
+                                drawRoundRect(ResultsInk.text, Offset(ex - 1.dp.toPx(), y0 + 6.dp.toPx()), Size(2.dp.toPx(), 32.dp.toPx()), CornerRadius(1.dp.toPx()), alpha = a)
+                                val flag = measurer.measure(ResultsChart.hhmm(tr.arrive, off), TextStyle(color = if (tr.id == bestId) ResultsInk.best else ResultsInk.secondary,
+                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
+                                drawText(flag, topLeft = Offset(ex + 4.dp.toPx(), y0 + 22.dp.toPx() - flag.size.height / 2f), alpha = a)
                             }
                             // loading more: skeleton bars where the next trips will be
                             val until = loadedUntil ?: origin
@@ -513,7 +531,9 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             StepButton("‹ Earlier", start > lo) { step(-1) }
-            Text("← drag left for later", color = ResultsInk.secondary, fontSize = 12.sp, modifier = Modifier.clearAndSetSemantics { })
+            // (0.20.2) at the last trip loaded it says why Later can't move (and TalkBack reads it then)
+            Text(hint, color = ResultsInk.secondary, fontSize = 12.sp, maxLines = 1,
+                modifier = if (start >= hi) Modifier else Modifier.clearAndSetSemantics { })
             StepButton("Later ›", start < hi) { step(1) }
         }
     }
@@ -530,7 +550,8 @@ private fun StepButton(label: String, on: Boolean, onClick: () -> Unit) {
 /** Font scale 1.5 and up: the same trips as a list, each with a strip of its parts to scale. */
 @Composable
 private fun BigList(rows: List<ResultsChart.Trip>, all: List<ResultsChart.Trip>, now: Double, off: Int, pickId: String?, bestId: String?, bw: String,
-                    start: Double, lo: Double, hi: Double, step: (Int) -> Unit, onSelect: (String) -> Unit, glass: Color, modifier: Modifier) {
+                    start: Double, lo: Double, hi: Double, step: (Int) -> Unit, onSelect: (String) -> Unit, glass: Color, modifier: Modifier,
+                    hint: String) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(glass)
         .border(1.dp, ResultsInk.hairline, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -557,6 +578,7 @@ private fun BigList(rows: List<ResultsChart.Trip>, all: List<ResultsChart.Trip>,
                 }
             }
         }
+        if (start >= hi) Text(hint, color = ResultsInk.secondary, fontSize = 15.sp)
         if (rows.isEmpty()) Text(ResultsChart.announcement(start, 0, off), color = ResultsInk.secondary, fontSize = 15.sp)
     }
 }

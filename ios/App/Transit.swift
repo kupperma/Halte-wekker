@@ -502,6 +502,38 @@ enum Transit {
         return .page(PlanPage(trips: trips, next: json["nextPageCursor"] as? String, bytes: data.count))
     }
 
+    /// (0.53.2) Where the lines at a stop go: each departure's line and its last stop from `at` (`TripVariety.vias`).
+    static func lineEnds(stopId: String, at: Date, n: Int = 30) async -> [TripVariety.Departure] {
+        let q: [URLQueryItem] = [.init(name: "stopId", value: stopId), .init(name: "time", value: iso.string(from: PlanMemo.minute(at))),
+                                 .init(name: "n", value: String(n))]
+        guard let json = try? await get("/v6/stoptimes", q) as? [String: Any], let list = json["stopTimes"] as? [[String: Any]] else { return [] }
+        return list.compactMap { st in
+            guard let to = st["tripTo"] as? [String: Any], let id = to["stopId"] as? String,
+                  let lat = to["lat"] as? Double, let lon = to["lon"] as? Double else { return nil }
+            let line: String = LineLabel.clean(st["routeShortName"] as? String) ?? LineLabel.clean(st["displayName"] as? String) ?? ""
+            return TripVariety.Departure(line: line, toId: id, toLat: lat, toLon: lon)
+        }
+    }
+
+    /// (0.53.2) The planner's ways by way of a stop (`via`): another line's corridor that its own answer leaves out
+    /// (the 306 via Den Bosch next to the 305 via Eindhoven). The same question within 45 s gets the same answer.
+    static func planVia(from: String, to: String, via: String, modes: String?, at: Date, count: Int, maxTransfers: Int, arriveBy: Bool = false) async -> [DoorTrip] {
+        let t = PlanMemo.minute(at)
+        let key = PlanMemo.key(from: from, to: to + "|via " + via, modes: modes, at: t, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy)
+        return await planAnswers.get(key, group: urgent ? 1 : 0) { () async -> [DoorTrip]? in
+            var q: [URLQueryItem] = [.init(name: "fromPlace", value: from), .init(name: "toPlace", value: to), .init(name: "via", value: via),
+                                     .init(name: "numItineraries", value: String(count)), .init(name: "maxTransfers", value: String(maxTransfers)),
+                                     .init(name: "time", value: iso.string(from: t)),
+                                     .init(name: "detailedTransfers", value: "false"), .init(name: "detailedLegs", value: "false")]
+            if arriveBy { q.append(.init(name: "arriveBy", value: "true")) }
+            if let v = HabitStore.pedestrianSpeed() { q.append(.init(name: "pedestrianSpeed", value: String(format: "%.1f", v))) }
+            if let m = modes { q.append(.init(name: "transitModes", value: m)) }
+            guard let json = try? await get("/v5/plan", q) as? [String: Any], let its = json["itineraries"] as? [[String: Any]] else { return nil }
+            let trips = its.compactMap(parseItinerary)
+            return trips.isEmpty ? nil : trips
+        } ?? []
+    }
+
     static func plan(from: Place, to: Place, modes: String?, at: Date, count: Int, maxTransfers: Int, arriveBy: Bool = false) async -> [DoorTrip] {
         await withTaskGroup(of: [DoorTrip].self) { g in
             for a in PlanMemo.unique(from.ids) { for b in PlanMemo.unique(to.ids) {

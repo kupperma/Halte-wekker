@@ -115,7 +115,8 @@ struct PlanResultsView: View {
     private var off: Int { ResultsChart.offset(nowT) }
     private var all: [ResultsChart.Trip] { model.chartTrips.map(ResultsChart.trip) }
     private var lo: Double { max(origin, ResultsChart.minStart(now: nowT, off: off)) }
-    private var lastDep: Double? { all.map(\.depart).max() }
+    /// (the planner's own answers only: the other ways don't move where the next batch starts)
+    private var lastDep: Double? { model.loadedUntil }
     /// (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
     private var hi: Double { max(max(lo, start0), ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
     private var bestId: String? { ResultsChart.best(model.options.map(ResultsChart.trip), now: nowT, fastest: model.suggested) }
@@ -170,7 +171,7 @@ struct PlanResultsView: View {
         }
         .onChange(of: startT) { old, new in
             guard old != new else { return }
-            let n: Int = ResultsChart.rows(all, start: new, now: nowT).count
+            let n: Int = ResultsChart.rows(all, start: new, now: nowT, best: bestId).count
             AccessibilityNotification.Announcement(ResultsChart.announcement(start: new, count: n, off: off)).post()
         }
         .sensoryFeedback(.selection, trigger: hourTicks)
@@ -276,7 +277,7 @@ struct PlanResultsView: View {
     /// The view's start while it moves (the chip and the bubble), from the scroll offset.
     private var liveStart: Double {
         guard chartW > 0 else { return startT }
-        let t: Double = origin + Double(liveX) / (Double(chartW) / ResultsChart.window)
+        let t: Double = origin + Double(liveX) / scaleNow(Double(chartW))
         return (t / 60).rounded() * 60          // whole minutes (a point is a few seconds)
     }
     @State private var chartW: CGFloat = 0
@@ -296,8 +297,9 @@ struct PlanResultsView: View {
             HStack {
                 stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
                 Spacer(minLength: 4)
-                Text("\u{2190} drag left for later").font(.system(size: 12)).foregroundStyle(ResultsInk.secondary).lineLimit(1)
-                    .minimumScaleFactor(0.8).accessibilityHidden(true)
+                // (0.53.2) at the last trip loaded it says why Later can't move
+                Text(ResultsChart.laterHint(atEnd: atEnd, loading: model.moreLoading || model.loading)).font(.system(size: 12)).foregroundStyle(ResultsInk.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8).accessibilityHidden(!atEnd)
                 Spacer(minLength: 4)
                 stepButton("Later \u{203A}", on: startT < hi) { step(1) }
             }
@@ -330,15 +332,22 @@ struct PlanResultsView: View {
         .buttonStyle(.plain).disabled(!on)
     }
 
-    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT) }
+    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT, best: bestId) }
+
+    /// (0.53.2) Points per second: the track fits the rows' whole bars (`ResultsChart.span`), the flag's room kept free.
+    private func scaleNow(_ w: Double) -> Double { ResultsChart.scale(width: w, span: ResultsChart.span(rowsNow(), start: startT)) }
+
+    private var atEnd: Bool { startT >= hi }
 
     @ViewBuilder private func chartArea(width w: CGFloat, height h: CGFloat) -> some View {
-        let tickW: CGFloat = w / 4
-        // at most two days of half hours
-        let nTicks: Int = min(96, max(4, Int(((hi + ResultsChart.window - origin) / ResultsChart.tick).rounded(.up))))
         let rows: [ResultsChart.Trip] = rowsNow()
+        // (0.53.2) the scale fits the rows: every bar whole, from the walk to the arrival flag
+        let k: Double = ResultsChart.scale(width: Double(w), span: ResultsChart.span(rows, start: startT))
+        let tickW: CGFloat = CGFloat(k * ResultsChart.tick)
+        // at most two days of half hours
+        let nTicks: Int = min(96, max(4, Int(((hi + Double(w) / k - origin) / ResultsChart.tick).rounded(.up))))
         let pickIdx: Int? = rows.firstIndex { $0.id == pickId }
-        let viewT: Double = origin + Double(liveX) / (Double(w) / ResultsChart.window)
+        let viewT: Double = origin + Double(liveX) / k
         let moving: Bool = abs(viewT - startT) > 30
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
@@ -354,7 +363,7 @@ struct PlanResultsView: View {
                             ForEach(0..<nTicks, id: \.self) { i in Color.clear.frame(width: tickW, height: h).id(i) }
                         }
                         .scrollTargetLayout()
-                        content(rows: rows, width: w, height: h, tickW: tickW, n: nTicks)
+                        content(rows: rows, width: w, height: h, tickW: tickW, n: nTicks, scale: k)
                     }
                     .background(GeometryReader { g in
                         let x: CGFloat = -g.frame(in: .named("chart")).minX
@@ -374,12 +383,17 @@ struct PlanResultsView: View {
                     let id: Int = Int(((startT - origin) / ResultsChart.tick).rounded())
                     DispatchQueue.main.async { proxy.scrollTo(id, anchor: .leading) }
                 }
+                // the rows re-packed to another scale: the same half hour at the left edge
+                .onChange(of: tickW) { _, _ in
+                    let id: Int = Int(((startT - origin) / ResultsChart.tick).rounded())
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .leading) }
+                }
                 }
             }
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 14 / max(w, 28)),
                                          .init(color: .black, location: 1 - 14 / max(w, 28)), .init(color: .clear, location: 1)],
                                  startPoint: .leading, endPoint: .trailing))
-            axisLabels(view: viewT, width: w)
+            axisLabels(view: viewT, width: w, scale: k)
             // the edge you drag towards glows; the bubble says where it lands
             edgeGlows(moving: moving, later: viewT > startT, height: h)
             if moving {
@@ -400,7 +414,7 @@ struct PlanResultsView: View {
     private func moved(_ x: CGFloat, width w: CGFloat) {
         liveX = x
         guard w > 0 else { return }
-        let mid: Double = origin + Double(x) / (Double(w) / ResultsChart.window) + ResultsChart.window / 2
+        let mid: Double = origin + Double(x) / scaleNow(Double(w)) + ResultsChart.window / 2
         if let p = lastMid {
             let c = ResultsChart.crossings(from: p, to: mid, now: nowT, off: off)
             if c.now { nowTicks += 1 } else if c.hours > 0 { hourTicks += 1 }
@@ -422,8 +436,8 @@ struct PlanResultsView: View {
     }
 
     /// The axis labels, fixed over the scrolling chart: none within 16 of its edges.
-    private func axisLabels(view: Double, width w: CGFloat) -> some View {
-        let ticks: [ResultsChart.Tick] = ResultsChart.ticks(view: view, width: Double(w), off: off)
+    private func axisLabels(view: Double, width w: CGFloat, scale k: Double) -> some View {
+        let ticks: [ResultsChart.Tick] = ResultsChart.ticks(view: view, width: Double(w), off: off, scale: k)
         return ZStack(alignment: .topLeading) {
             ForEach(ticks, id: \.t) { k in
                 if k.visible {
@@ -439,20 +453,20 @@ struct PlanResultsView: View {
     }
 
     /// The scrolling layer: past time hatched, the half-hour lines, now, the bars, and a tap on a row picks it.
-    @ViewBuilder private func content(rows: [ResultsChart.Trip], width w: CGFloat, height h: CGFloat, tickW: CGFloat, n: Int) -> some View {
+    @ViewBuilder private func content(rows: [ResultsChart.Trip], width w: CGFloat, height h: CGFloat, tickW: CGFloat, n: Int, scale k: Double) -> some View {
         let total: CGFloat = tickW * CGFloat(n)
         let o: Double = origin
-        let nowX: CGFloat = CGFloat((nowT - o) * Double(w) / ResultsChart.window)
+        let nowX: CGFloat = CGFloat((nowT - o) * k)
         let f: Int = off
-        let hiT: Double = hi
         let n0: Double = nowT
+        let best: String? = bestId
         ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                Self.drawGrid(ctx, size: size, origin: o, width: Double(w), nowX: nowX, hi: hiT, off: f)
-                for (i, t) in rows.enumerated() { Self.drawRow(ctx, trip: t, row: i, origin: o, width: Double(w), now: n0) }
+                Self.drawGrid(ctx, size: size, origin: o, scale: k, nowX: nowX, off: f)
+                for (i, t) in rows.enumerated() { Self.drawRow(ctx, trip: t, row: i, origin: o, scale: k, now: n0, best: t.id == best, off: f) }
             }
             .frame(width: total, height: h)
-            skeletons(rows: rows.count, width: w)
+            skeletons(rows: rows.count, scale: k)
             VStack(spacing: 0) {
                 Color.clear.frame(height: 26)
                 ForEach(rows) { t in
@@ -468,9 +482,8 @@ struct PlanResultsView: View {
         .accessibilityHidden(true)
     }
 
-    nonisolated private static func drawGrid(_ ctx: GraphicsContext, size: CGSize, origin o: Double, width w: Double, nowX: CGFloat, hi: Double, off: Int) {
+    nonisolated private static func drawGrid(_ ctx: GraphicsContext, size: CGSize, origin o: Double, scale k: Double, nowX: CGFloat, off: Int) {
         let top: CGFloat = 26
-        let k: Double = w / ResultsChart.window
         if nowX > 0 {
             var c = ctx
             c.clip(to: Path(CGRect(x: 0, y: top, width: nowX, height: size.height - top)))
@@ -483,7 +496,7 @@ struct PlanResultsView: View {
             c.stroke(p, with: .color(ResultsInk.hatch), lineWidth: 2)
         }
         var t: Double = ResultsChart.floorTick(o, off: off)
-        while t <= hi + ResultsChart.window {
+        while CGFloat((t - o) * k) <= size.width {
             let full: Bool = Int((t + Double(off)).truncatingRemainder(dividingBy: 3600)) == 0
             let x: CGFloat = CGFloat((t - o) * k)
             let line = Path(CGRect(x: x, y: top, width: 1, height: size.height - top))
@@ -493,12 +506,13 @@ struct PlanResultsView: View {
         ctx.fill(Path(CGRect(x: nowX - 1, y: 22, width: 2, height: size.height - 22)), with: .color(ResultsInk.text))
     }
 
-    nonisolated private static func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, width w: Double, now: Double) {
+    nonisolated private static func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, scale k: Double, now: Double,
+                                            best: Bool, off: Int) {
         let y0: CGFloat = 26 + 44 * CGFloat(i)
         var c = ctx
         c.opacity = ResultsChart.catchable(t, now: now) ? 1 : 0.38
         for g in ResultsChart.segments(t) {
-            let pl = ResultsChart.place(from: g.from, to: g.to, origin: o, width: w, minWidth: ResultsChart.minWidth(g.kind))
+            let pl = ResultsChart.place(from: g.from, to: g.to, origin: o, width: 0, minWidth: ResultsChart.minWidth(g.kind), scale: k)
             let x: CGFloat = CGFloat(pl.x)
             let gw: CGFloat = CGFloat(pl.w)
             switch g.kind {
@@ -507,7 +521,8 @@ struct PlanResultsView: View {
                 c.fill(Path(roundedRect: r, cornerRadius: 6), with: .color(ResultsInk.ride(g.mode)))
                 let label = c.resolve(Text(g.label).font(.system(size: 12, weight: .heavy)).foregroundColor(ResultsInk.onRide(g.mode)))
                 let sz: CGSize = label.measure(in: CGSize(width: 200, height: 20))
-                if sz.width < gw - 4 { c.draw(label, at: CGPoint(x: r.midX, y: r.midY)) }
+                // (0.53.2) whole or not at all: a short bar is its colour, the trip's label says the line
+                if ResultsChart.labelFits(text: Double(sz.width), bar: Double(gw)) { c.draw(label, at: CGPoint(x: r.midX, y: r.midY)) }
             case .change:
                 // a long wait: a thin line, and the change block where you get on the next one
                 var bx: CGFloat = x
@@ -525,14 +540,20 @@ struct PlanResultsView: View {
                 c.stroke(p, with: .color(ResultsInk.secondary), style: StrokeStyle(lineWidth: 3, dash: [3, 3]))
             }
         }
+        // (0.53.2) the end: a flag at the arrival, its time beside it (the best one green, as its arrival on the right)
+        let ex: CGFloat = CGFloat((t.arrive - o) * k)
+        c.fill(Path(roundedRect: CGRect(x: ex - 1, y: y0 + 6, width: 2, height: 32), cornerRadius: 1), with: .color(ResultsInk.text))
+        let flag = c.resolve(Text(ResultsChart.hhmm(t.arrive, off: off)).font(.system(size: 11, weight: .semibold)).monospacedDigit()
+            .foregroundColor(best ? ResultsInk.best : ResultsInk.secondary))
+        c.draw(flag, at: CGPoint(x: ex + 4, y: y0 + 22), anchor: .leading)
     }
 
     /// Loading more: grey bars where the next trips will be.
-    @ViewBuilder private func skeletons(rows n: Int, width w: CGFloat) -> some View {
+    @ViewBuilder private func skeletons(rows n: Int, scale k: Double) -> some View {
         let until: Double = lastDep ?? origin
         let loading: Bool = model.moreLoading || (model.loading && model.options.isEmpty)
         if loading && startT + ResultsChart.window > until && n < ResultsChart.maxRows {
-            let x0: CGFloat = CGFloat((max(startT, until) - origin) * Double(w) / ResultsChart.window)
+            let x0: CGFloat = CGFloat((max(startT, until) - origin) * k)
             ForEach(n..<ResultsChart.maxRows, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ResultsInk.skeleton)
                     .frame(width: 64, height: 28)
@@ -566,7 +587,7 @@ struct PlanResultsView: View {
             Color.clear.frame(width: w, height: 26)
                 .accessibilityElement()
                 .accessibilityLabel("Trips over time")
-                .accessibilityValue(said)
+                .accessibilityValue(atEnd ? said + ". " + ResultsChart.laterHint(atEnd: true, loading: model.moreLoading || model.loading) : said)
                 .accessibilityAdjustableAction { d in
                     switch d {
                     case .increment: step(1)
@@ -618,6 +639,10 @@ struct PlanResultsView: View {
                     }
                 }
                 ForEach(rows) { t in bigRow(t) }
+                if atEnd {
+                    Text(ResultsChart.laterHint(atEnd: true, loading: model.moreLoading || model.loading)).font(DS.sub).foregroundStyle(ResultsInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if rows.isEmpty {
                     Text(ResultsChart.announcement(start: startT, count: 0, off: off)).font(DS.sub).foregroundStyle(ResultsInk.secondary)
                 }
