@@ -691,8 +691,8 @@ struct PlanResultsView: View {
             let border: Color = tag.tone == .warning ? ResultsInk.warn : (tag.tone == .best ? ResultsInk.bestBorder : ResultsInk.hairline)
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(ResultsChart.hhmm(c.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(c.arrive, off: off))
-                    .font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(ResultsInk.text).lineLimit(1).minimumScaleFactor(0.8)
-                Text(tag.text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone(tag.tone))
+                    .font(big ? .title2.weight(.bold) : .system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(ResultsInk.text).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tag.text).font(big ? DS.subStrong : .system(size: 14, weight: .semibold)).foregroundStyle(tone(tag.tone))
                     .lineLimit(big ? 4 : 2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -718,7 +718,7 @@ struct PlanResultsView: View {
     @ViewBuilder private func takeButton(_ t: DoorTrip, full: Bool) -> some View {
         if let title = takeTitle(t) {
             Button { take(t) } label: {
-                Text(title).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                Text(title).font(big ? .headline : .system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(.white)
                     .lineLimit(2).multilineTextAlignment(.center)
                     .padding(.horizontal, 20).frame(minHeight: 52)
                     .frame(maxWidth: full ? .infinity : nil)
