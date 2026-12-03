@@ -44,6 +44,11 @@ final class PlanTripModel: ObservableObject {
     @Published private(set) var more: [DoorTrip] = []
     @Published private(set) var moreLoading = false
     private var moreAsked: Double?
+    /// (0.53.2) The other ways (`TripVariety`): the planner's best by way of the last stop of each other line at your
+    /// first stop that heads your way (the 306 via Den Bosch next to its 305s via Eindhoven), at the first answer's
+    /// time and again with each later batch.
+    @Published private(set) var alt: [DoorTrip] = []
+    private var vias: [String] = []
     /// Where Plan's panels cover the map (global points): the top panel's bottom edge and the bottom panel's top edge,
     /// for fitting the picked way into the window between them (`PlanMapFit`).
     @Published var chromeTop: CGFloat = 0
@@ -71,7 +76,7 @@ final class PlanTripModel: ObservableObject {
     func clear() {
         round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil
         picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
-        more = []; moreAsked = nil; moreLoading = false
+        more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
     }
 
     // MARK: the pick (0.43.5)
@@ -84,13 +89,66 @@ final class PlanTripModel: ObservableObject {
     /// A way on the cards or in Other times.
     func trip(_ id: String?) -> DoorTrip? {
         guard let id else { return nil }
-        return options.first { $0.id == id } ?? later.first { $0.id == id } ?? more.first { $0.id == id }
+        return options.first { $0.id == id } ?? later.first { $0.id == id } ?? more.first { $0.id == id } ?? alt.first { $0.id == id }
     }
 
-    /// (0.53.0) Every trip the results chart shows: the answer, then the later ones (none twice).
+    /// (0.53.0) Every trip the results chart shows: the answer, then the later ones, then the other ways (none twice).
     var chartTrips: [DoorTrip] {
-        let ways: [PlanPick.Way] = options.map(Self.way)
-        return options + more.filter { m in !ways.contains(where: { PlanPick.sameDeparture($0, Self.way(m)) }) }
+        var ways: [PlanPick.Way] = options.map(Self.way)
+        var out: [DoorTrip] = options
+        for m in more + alt {
+            let w: PlanPick.Way = Self.way(m)
+            if ways.contains(where: { PlanPick.sameDeparture($0, w) }) { continue }
+            ways.append(w)
+            out.append(m)
+        }
+        return out
+    }
+
+    /// (0.53.2) The last departure of the planner's own answers (the other ways don't count: the next batch is asked
+    /// after this one, so no 305 in between is skipped).
+    var loadedUntil: Double? { (options + more).map { $0.first.departure.timeIntervalSince1970 }.max() }
+
+    /// (0.53.2) The other ways at `at` (`TripVariety`): where the lines at the best trip's first stop end, the stops
+    /// that head your way and that the answer's first rides don't already go to; then the planner by way of each.
+    private func findVias(a: Place, b: Place, at: Date, m: String?, arriveBy: Bool) async {
+        guard let first = options.min(by: { $0.end < $1.end })?.first, !first.fromId.isEmpty,
+              let fLat = first.fromLat, let fLon = first.fromLon else { return }
+        let mine = round
+        let when: Date = first.departure.addingTimeInterval(-10 * 60)      // (its lines from a little before it leaves)
+        let deps: [TripVariety.Departure] = await Transit.$urgent.withValue(true) { () async -> [TripVariety.Departure] in
+            await Transit.lineEnds(stopId: first.fromId, at: when)
+        }
+        guard mine == round else { return }
+        let covered: [(lat: Double, lon: Double)] = options.compactMap { t in t.first.toLat.flatMap { la in t.first.toLon.map { (la, $0) } } }
+        vias = TripVariety.vias(deps, fromLat: fLat, fromLon: fLon, toLat: b.coordinate.latitude, toLon: b.coordinate.longitude, covered: covered)
+        await askVias(a: a, b: b, at: at, m: m, arriveBy: arriveBy)
+    }
+
+    /// (0.53.2) The planner by way of each of `vias` at `at`; new ones into `alt`.
+    private func askVias(a: Place, b: Place, at: Date, m: String?, arriveBy: Bool) async {
+        guard !vias.isEmpty, let f = a.ids.first, let t = b.ids.first else { return }
+        let mine = round
+        let asks: [String] = vias
+        let found: [DoorTrip] = await Transit.$urgent.withValue(true) { () async -> [DoorTrip] in
+            await withTaskGroup(of: [DoorTrip].self) { g in
+                for v in asks {
+                    g.addTask { await Transit.planVia(from: f, to: t, via: v, modes: m, at: at, count: 4, maxTransfers: 4, arriveBy: arriveBy) }
+                }
+                var all: [DoorTrip] = []
+                for await r in g { all += r }
+                return all
+            }
+        }
+        guard mine == round else { return }
+        let now = Date()
+        let have = Set((options + more + alt).map(\.id))
+        let kept: [DoorTrip] = found.filter { t in
+            !have.contains(t.id)
+                && LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.start, cancelled: t.first.cancelled), now: now)
+        }
+        var seen = Set<String>()
+        alt += kept.filter { seen.insert($0.id).inserted }
     }
 
     /// (0.53.0) The next trips after `after` (the last one loaded), once per last one; a newer question drops them.
@@ -105,7 +163,6 @@ final class PlanTripModel: ObservableObject {
             await Transit.plan(from: a, to: b, modes: m, at: Date(timeIntervalSince1970: after + 60), count: 6, maxTransfers: 4, arriveBy: false)
         }
         guard mine == round else { moreAsked = nil; return }
-        moreLoading = false
         let now = Date()
         let kept: [DoorTrip] = found.filter { t in
             LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.start, cancelled: t.first.cancelled), now: now)
@@ -113,10 +170,14 @@ final class PlanTripModel: ObservableObject {
         let useful: [String] = PlanCompare.useful(kept.map(Self.option)).map(\.id)
         let have = Set((options + more).map(\.id))
         more += kept.filter { useful.contains($0.id) && !have.contains($0.id) }
+        moreLoading = false
+        // (0.53.2) the other ways at the same time
+        await askVias(a: a, b: b, at: Date(timeIntervalSince1970: after + 60), m: m, arriveBy: false)
     }
 
     /// What Go starts: the pick, else the fastest.
-    var pickedId: String? { PlanPick.goId(pick: picked, ways: (options + later).map(Self.way), fastest: suggested) }
+    /// (0.53.2) A later trip or another way on the chart is a pick too (it was the fastest's before: Take took that).
+    var pickedId: String? { PlanPick.goId(pick: picked, ways: (options + later + more + alt).map(Self.way), fastest: suggested) }
     var pickedTrip: DoorTrip? { trip(pickedId) }
 
     /// A tap on a card or a time: that one is your pick.
@@ -168,7 +229,7 @@ final class PlanTripModel: ObservableObject {
         let before: PlanPick.Way? = picked.flatMap { trip($0) }.map(Self.way)
         let wasFastest: Bool = picked == nil || picked == suggested
         options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
-        more = []; moreAsked = nil; moreLoading = false
+        more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             options = []; labels = [:]; loading = false
             error = "Haltewekker doesn’t know where you are yet. Turn on location, or pick where you start."
@@ -224,6 +285,8 @@ final class PlanTripModel: ObservableObject {
         focused = pickKept.id
         loading = false
         error = options.isEmpty ? (Transit.trouble.recent() ?? "No trips found. Try another time, or check the places.") : nil
+        // (0.53.2) then the other ways, by way of the other lines' corridors (the chart shows one per first line first)
+        await findVias(a: a, b: b, at: at, m: m, arriveBy: arriveBy)
     }
 
     nonisolated static func option(_ t: DoorTrip) -> PlanCompare.Option {

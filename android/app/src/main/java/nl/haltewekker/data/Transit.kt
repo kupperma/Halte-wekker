@@ -77,6 +77,35 @@ object Transit {
         return trips
     }
 
+    /** (0.20.2, iOS 0.53.2 `lineEnds`) Where the lines at a stop go from `at`: each departure's line and last stop (`TripVariety.vias`). */
+    suspend fun lineEnds(stopId: String, at: Double, n: Int = 30): List<nl.haltewekker.travel.TripVariety.Departure> = withContext(Dispatchers.Default) {
+        val body = ask("/v6/stoptimes", listOf("stopId" to stopId, "time" to Iso.format(Math.floor(at / 60) * 60), "n" to "$n")) ?: return@withContext emptyList()
+        TransitParse.parseLineEnds(body)
+    }
+
+    /**
+     * (0.20.2, iOS 0.53.2 `planVia`) The planner's ways by way of a stop: another line's corridor its own answer leaves
+     * out (the 306 via Den Bosch next to the 305 via Eindhoven). The same question within 45 s gets the same answer.
+     */
+    suspend fun planVia(from: String, to: String, via: String, at: Double, count: Int = 4, maxTransfers: Int = 4, arriveBy: Boolean = false): List<DoorTrip> =
+        withContext(Dispatchers.Default) {
+            val minute = Math.floor(at / 60) * 60
+            val walk = nl.haltewekker.travel.HabitStore.pedestrianSpeed()
+            val key = "$from>$to|via $via@$minute|$count|$maxTransfers|$arriveBy|$walk"
+            val now = Iso.now()
+            plans[key]?.let { if (now - it.at < 45) return@withContext it.trips }
+            val q = mutableListOf("fromPlace" to from, "toPlace" to to, "via" to via, "numItineraries" to "$count", "maxTransfers" to "$maxTransfers",
+                "time" to Iso.format(minute), "detailedTransfers" to "false", "detailedLegs" to "false")
+            if (arriveBy) q.add("arriveBy" to "true")
+            walk?.let { q.add("pedestrianSpeed" to String.format(java.util.Locale.ROOT, "%.1f", it)) }
+            val trips = ask("/v5/plan", q)?.let(TransitParse::parsePlan) ?: return@withContext emptyList()
+            if (trips.isNotEmpty()) {
+                if (plans.size > 80) plans.clear()
+                plans[key] = Kept(now, trips)
+            }
+            trips
+        }
+
     /** (0.10.0, iOS `Transit.planPage`) one page of a plan, its next page's cursor and its size; `failed`: no answer. */
     class Page(val trips: List<DoorTrip>, val cursor: String?, val bytes: Int, val failed: Boolean)
 

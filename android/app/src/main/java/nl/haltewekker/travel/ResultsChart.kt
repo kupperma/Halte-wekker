@@ -25,6 +25,10 @@ object ResultsChart {
     const val ROW_HEIGHT = 44.0
     const val MIN_WALK = 6.0
     const val MIN_CHANGE = 14.0
+    /** (0.20.2, iOS 0.53.2) The longest track: rows hold whole trips, so a long one widens it (at most five hours). */
+    const val MAX_SPAN = 18000.0
+    /** (0.20.2) Room right of the track for the arrival flag ("15:50" at the end of each bar). */
+    const val CAP_ROOM = 52.0
 
     // the window
 
@@ -68,11 +72,12 @@ object ResultsChart {
     data class Tick(val t: Double, val x: Double, val full: Boolean, val text: String, val visible: Boolean)
 
     /** The axis: a mark each half hour, "21:00" on the hour, ":30" between; no label within 16 of either edge. */
-    fun ticks(view: Double, width: Double, off: Int): List<Tick> {
+    fun ticks(view: Double, width: Double, off: Int, scale: Double? = null): List<Tick> {
         val out = mutableListOf<Tick>()
+        val k = scale ?: (width / WINDOW)       // (0.20.2) px per second on the fitted track
         var t = floorTick(view, off)
-        while (t <= view + WINDOW) {
-            val x = (t - view) / 60 * width / 120
+        while (t <= view + width / k) {
+            val x = (t - view) * k
             val full = ((t + off) % 3600.0) == 0.0
             out.add(Tick(t, x, full, if (full) hhmm(t, off) else ":30", x > LABEL_EDGE && x < width - LABEL_EDGE))
             t += TICK
@@ -105,13 +110,31 @@ object ResultsChart {
 
     fun catchable(t: Trip, now: Double) = state(t, now) == State.OPEN
 
-    /** The trips with a row: under way in the window, by when they leave; past `max`, the gone ones at the front go. */
-    fun rows(trips: List<Trip>, start: Double, now: Double, max: Int = MAX_ROWS): List<Trip> {
-        val inWin = trips.filter { it.start < start + WINDOW && it.arrive > start }
-            .sortedWith(compareBy<Trip>({ it.depart }, { it.arrive })).toMutableList()
-        while (inWin.size > max && !catchable(inWin.first(), now)) inWin.removeAt(0)
-        return inWin.take(max)
+    /**
+     * (0.20.2, iOS 0.53.2) The trips with a row in the window from `start`: whole ones only (you set off in the window,
+     * there within `MAX_SPAN`), the best one and one per first line first, the rest by when they're there
+     * (`TripVariety.pick`); by when they leave.
+     */
+    fun rows(trips: List<Trip>, start: Double, now: Double, best: String? = null, max: Int = MAX_ROWS): List<Trip> {
+        val inWin = trips.filter { it.start >= start && it.depart < start + WINDOW && it.arrive <= start + MAX_SPAN }
+        return TripVariety.pick(inWin, now, best, max)
     }
+
+    /** (0.20.2) The track's time for these rows: to the half hour after the last arrival, two hours to `MAX_SPAN`. */
+    fun span(rows: List<Trip>, start: Double): Double {
+        val end = rows.maxOfOrNull { it.arrive } ?: return WINDOW
+        return min(MAX_SPAN, max(WINDOW, ceil((end - start) / TICK) * TICK))
+    }
+
+    /** (0.20.2) Px per second on a chart `width` wide showing `span` (the flag's room kept free on the right). */
+    fun scale(width: Double, span: Double): Double = max(1.0, width - CAP_ROOM) / span
+
+    /** (0.20.2) A bar's line number only where it fits whole, 4 to spare each side (never a cut "1"). */
+    fun labelFits(text: Double, bar: Double): Boolean = text + 8 <= bar
+
+    /** (0.20.2) The line under the chart: how to see later trips, or why Later can't (at the last one loaded). */
+    fun laterHint(atEnd: Boolean, loading: Boolean): String =
+        if (!atEnd) "← drag left for later" else if (loading) "Loading later trips…" else "No later trips loaded"
 
     /** The best trip: the hotfix's pick (`SafePick`) among the ones you can still catch. */
     fun best(trips: List<Trip>, now: Double, fastest: String?): String? {
@@ -141,8 +164,8 @@ object ResultsChart {
     data class Place(val x: Double, val w: Double)
 
     /** A bar's place on a chart `width` wide whose left edge is `origin`: never thinner than `minWidth`, centred. */
-    fun place(from: Double, to: Double, origin: Double, width: Double, minWidth: Double): Place {
-        val ppm = width / WINDOW
+    fun place(from: Double, to: Double, origin: Double, width: Double, minWidth: Double, scale: Double? = null): Place {
+        val ppm = scale ?: (width / WINDOW)
         val raw = (to - from) * ppm
         val w = max(minWidth, raw)
         return Place((from - origin) * ppm - (w - raw) / 2, w)
