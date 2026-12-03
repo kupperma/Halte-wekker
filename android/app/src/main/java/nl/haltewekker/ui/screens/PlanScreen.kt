@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -284,7 +285,17 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         return
     }
     Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    // (0.21.0, field: "the hard line") where the cards meet Your pick and Take at the bottom: a soft 24 dp fade into
+    // the sheet's own colour, never an edge
+    val pageColor = DS.t.page
+    Column(Modifier.weight(1f).fillMaxWidth()
+        .drawWithContent {
+            drawContent()
+            val h = 24.dp.toPx()
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(pageColor.copy(alpha = 0f), pageColor), startY = size.height - h, endY = size.height),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
+        }
+        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (inSheet) {

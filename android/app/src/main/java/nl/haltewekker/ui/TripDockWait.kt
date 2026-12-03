@@ -159,6 +159,9 @@ private fun Ring(minutes: Int, label: String) {
         if (!reduce) pop.animateTo(1f, keyframes { durationMillis = 350; 1.1f at 140; 1f at 350 })
     }
     val (num, unit) = DockLine.ringText(minutes)
+    // the ring is 60 dp at every text size: its number keeps its size (as on iOS), the words beside it grow
+    val d = LocalDensity.current
+    val numSp = with(d) { 20.dp.toSp() }; val unitSp = with(d) { 10.dp.toSp() }; val unitLh = with(d) { 11.dp.toSp() }
     Box(Modifier.size(60.dp).scale(pop.value).semantics { contentDescription = label; liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(60.dp)) {
             val sw = 6.dp.toPx(); val inset = 5.dp.toPx() + sw / 2
@@ -167,9 +170,9 @@ private fun Ring(minutes: Int, label: String) {
             drawArc(color, -90f, 360f * p, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
-            Text(num, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1, lineHeight = 20.sp,
+            Text(num, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = numSp, maxLines = 1, lineHeight = numSp,
                 style = TextStyle(fontFeatureSettings = "tnum"))
-            Text(unit, color = c.secondary, fontSize = 10.sp, lineHeight = 11.sp)
+            Text(unit, color = c.secondary, fontSize = unitSp, lineHeight = unitLh)
         }
     }
 }
