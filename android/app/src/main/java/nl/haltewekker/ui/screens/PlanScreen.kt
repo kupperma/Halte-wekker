@@ -479,8 +479,8 @@ private fun WhenDialog(at: Double?, arriveBy: Boolean, trains: Boolean, onClose:
             onPick(p.timeInMillis / 1000.0, by, null)
         }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
     }
-    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, confirmButton = {},
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") } },
+    nl.haltewekker.ui.ds.DSAlert(onDismissRequest = onClose, confirmButton = {},
+        dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = onClose) { Text("Close") } },
         title = { Text("When") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

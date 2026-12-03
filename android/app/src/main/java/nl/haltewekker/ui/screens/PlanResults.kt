@@ -1,5 +1,7 @@
 package nl.haltewekker.ui.screens
 
+import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Symbol
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.AnimationState
@@ -284,14 +286,14 @@ private fun Top(title: String, rangeOf: () -> String, loading: Boolean, onBack: 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(ResultsInk.chip).clickable(onClick = onBack)
                 .semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = ResultsInk.text, modifier = Modifier.size(22.dp))
+                DS.Symbol("chevron.left", size = 22.dp, tint = ResultsInk.text)
             }
             Box(Modifier.weight(1f)) {
                 Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable { open = true }
                     .semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
                     Text(title, color = ResultsInk.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                         style = TextStyle(shadow = Shadow(Color(0xB3000000), Offset(0f, 2f), 16f)))
-                    Icon(Icons.Filled.KeyboardArrowDown, "Change where to", tint = ResultsInk.text, modifier = Modifier.size(22.dp))
+                    DS.Symbol("chevron.down", size = 22.dp, tint = ResultsInk.text, label = "Change where to")
                 }
                 DropdownMenu(open, { open = false }) {
                     menu.forEach { (t, f) -> DropdownMenuItem(text = { Text(t) }, onClick = { open = false; f() }) }
