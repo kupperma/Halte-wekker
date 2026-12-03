@@ -65,7 +65,7 @@ struct DepartureCardsView: View {
     @Binding var focused: String?
     let tap: (DepartureTap) -> Void
     let openDay: () -> Void
-    /// (0.52.2) The card's height (`AroundSheet`), and its grabber: a tap collapses it or brings it back, a drag moves
+    /// (0.52.3) The card's height (`AroundSheet`), and its grabber: a tap collapses it or brings it back, a drag moves
     /// it between the heights (`grabDrag` while the finger is down, `grabEnd` with where it would end).
     var detent: AroundSheet.Detent = .medium
     var grabTap: () -> Void = {}
@@ -75,7 +75,7 @@ struct DepartureCardsView: View {
     var openStop: (DepartureGroups.Stop) -> Void = { _ in }
     @EnvironmentObject var lines: LineWatchStore
 
-    /// (0.52.2) Each card as wide as the screen less the same edge on both sides (it was 60 less: 16 left, 44 right).
+    /// (0.52.3) Each card as wide as the screen less the same edge on both sides (it was 60 less: 16 left, 44 right).
     private static func cardWidth(_ w: CGFloat) -> CGFloat { w - 2 * DS.edge }
 
     var body: some View {
@@ -112,7 +112,7 @@ struct DepartureCardsView: View {
         }
     }
 
-    /// (0.52.2) The grabber: its own 44 pt target (not the card's). Tap: the card out of the way, or back; drag: its
+    /// (0.52.3) The grabber: its own 44 pt target (not the card's). Tap: the card out of the way, or back; drag: its
     /// height. It no longer opens Your day (that's the large card's button, and the You tab).
     private var grabber: some View {
         Capsule().fill(DS.secondary.opacity(0.6)).frame(width: 36, height: 5)
@@ -137,7 +137,7 @@ struct DepartureCardsView: View {
             }
     }
 
-    /// (0.52.2) At the large height: Your day (it was the grabber's tap).
+    /// (0.52.3) At the large height: Your day (it was the grabber's tap).
     private var dayButton: some View {
         Button(action: openDay) {
             HStack(spacing: 8) {
@@ -192,7 +192,7 @@ struct DepartureCardsView: View {
 
     private func card(_ c: DepartureGroups.Card) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            // (0.52.2) the stop's header: its departures (the card's own content, not the grabber, opens things)
+            // (0.52.3) the stop's header: its departures (the card's own content, not the grabber, opens things)
             Button { openStop(c.stop) } label: { header(c) }
                 .buttonStyle(.plain)
                 .disabled(c.stop.lat == nil || c.stop.lon == nil)

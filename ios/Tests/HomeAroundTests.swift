@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.52.2) Trips home's follow-me at start, the stops' cards, and the departures card's height, against
+/// (0.52.3) Trips home's follow-me at start, the stops' cards, and the departures card's height, against
 /// docs/home-around-vectors.json (Android checks the follow and pick parts too).
 final class HomeAroundTests: XCTestCase {
     private var v: [String: Any] = [:]

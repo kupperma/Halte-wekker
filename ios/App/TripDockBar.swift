@@ -352,7 +352,7 @@ struct DockRide: View {
                         }
                         Label(wake, systemImage: icon(w)).font(DS.footnoteStrong).foregroundStyle(tint(w))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        // (0.52.2) the song playing now, where the chevron was (it did only what this tap does)
+                        // (0.52.3) the song playing now, where the chevron was (it did only what this tap does)
                         DockSongLine(music: trip.music)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -408,7 +408,7 @@ struct DockRide: View {
     }
 }
 
-/// (0.52.2) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
+/// (0.52.3) The song playing now in the ride dock (`DockSong.pick`): a small cover when there is one, the title and
 /// artist on one line. Only read from the ride's player reading and Listening now; nothing when neither has a song.
 struct DockSongLine: View {
     @ObservedObject var music: NowPlaying

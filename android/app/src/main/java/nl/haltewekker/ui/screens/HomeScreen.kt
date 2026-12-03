@@ -246,7 +246,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     val tg = target ?: return@SearchStart
                     searchOpen = false; search.q = ""
                     if (!nl.haltewekker.ui.TripDockStore.dock(context, t, tg.name, next, tg)) onStart(t, tg.name)
-                }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
+                }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) },
+                    onPicked = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
             }
         }
         if (!sheet)         Column(Modifier.fillMaxWidth().weight(0.58f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
@@ -364,12 +365,6 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
         }
-    }
-    // (0.19.5) the ways there, once a place is picked: the search's From/To card stays above them
-    if (searchOpen && search.place != null) nl.haltewekker.ui.friends.MapSheet(searchUp, { searchUp = it }, 380.dp,
-        onClose = { search.place = null; search.trips = emptyList() }) {
-        SearchSheet(search, canStart = ride == null, onStart = { t, to -> searchOpen = false; onStart(t, to) },
-            onMore = { p -> searchOpen = false; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
     }
     if (friendsOpen) nl.haltewekker.ui.friends.FriendsScreen(onBack = onFriendsClose, canStart = ride == null, onStart = onStart, full = friendsFull, toTop = toTop)
     }

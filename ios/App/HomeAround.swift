@@ -1,6 +1,6 @@
 import Foundation
 
-// (0.52.2) Trips home, Live around you: when the map follows you, which stops' cards come first, and the height of the
+// (0.52.3) Trips home, Live around you: when the map follows you, which stops' cards come first, and the height of the
 // departures card. Plain values, tested in `HomeAroundTests` against docs/home-around-vectors.json (Android has the
 // follow and pick rules: `ui/HomeAround.kt`, `HomeAroundTest`). Foundation only.
 
@@ -116,7 +116,7 @@ enum AroundSheet {
     }
 }
 
-/// (0.52.2) The song in the ride dock (in place of its chevron, which did nothing the dock's own tap didn't): what the
+/// (0.52.3) The song in the ride dock (in place of its chevron, which did nothing the dock's own tap didn't): what the
 /// ride's player reading has (`NowPlaying`), else what Listening now saw (`MusicShareStore`), only while it plays and
 /// is fresh. Nothing playing, or no permission (neither has a song): nothing, and the dock's words take the full width.
 enum DockSong {

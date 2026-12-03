@@ -249,9 +249,9 @@ struct NewHome: View {
     @State private var followSince = Date()
     @State private var followSpan: Double?                 // the zoom following settled at (a pinch changes it)
     @State private var followLocked = false                // the map has been on you since following began
-    @State private var followReached = false              // (0.52.2) the map has been on you since following began
+    @State private var followReached = false              // (0.52.3) the map has been on you since following began
     @State private var lastCamera: MapCamera?
-    // (0.52.2) the departures card's height (collapsed, medium, large) and the grabber's drag while the finger is down
+    // (0.52.3) the departures card's height (collapsed, medium, large) and the grabber's drag while the finger is down
     @State private var sheetState = AroundSheet.State()
     @State private var sheetDrag: CGFloat = 0
     @State private var planReturn: PlanReturn?             // where the map was before Plan fitted a route
@@ -261,7 +261,7 @@ struct NewHome: View {
     @State private var wakeAt: WakeTarget?
     @MainActor private static var keptFollowing = true
     @MainActor private static var keptCamera: MapCamera?
-    /// (0.52.2) When the app last went to the background (`HomeFollow.atStart`: back after a long gap, it follows you).
+    /// (0.52.3) When the app last went to the background (`HomeFollow.atStart`: back after a long gap, it follows you).
     @MainActor private static var awaySince: Date?
     /// The phone's newest fix (MapKit's own, while it follows you).
     @MainActor private static let locator = CLLocationManager()
@@ -321,7 +321,7 @@ struct NewHome: View {
                     .padding(.horizontal, DS.edge)
                     .padding(.top, 6)
                     Spacer(minLength: 0)
-                    // (0.52.2) the weather and follow-me ride on the card's top edge, so the card never covers them
+                    // (0.52.3) the weather and follow-me ride on the card's top edge, so the card never covers them
                     VStack(spacing: 8) {
                         let controls = dockSlot != nil || AroundSheet.showsControls(sheetState.detent)
                         HStack { Spacer(); rightColumn }
@@ -447,7 +447,7 @@ struct NewHome: View {
         }
         .onAppear {
             shown = true
-            if following && lastCamera == nil { followSince = Date() }      // (0.52.2) its first fly to you starts now
+            if following && lastCamera == nil { followSince = Date() }      // (0.52.3) its first fly to you starts now
             followIfRiding()
             mapStops.hold(until: Date().addingTimeInterval(3))
             if live.updated != nil { warmedUp = true }
@@ -460,7 +460,7 @@ struct NewHome: View {
         .onChange(of: scene) { _, s in
             if s != .active { mapStops.pause() } else if let r = region { mapStops.cameraStopped(r, visible: visible) }
             if s == .active { travelLog.refreshSeasonal() }
-            // (0.52.2) back after a long gap: the map on you again (`HomeFollow.atStart`)
+            // (0.52.3) back after a long gap: the map on you again (`HomeFollow.atStart`)
             if s == .background { Self.awaySince = Date() }
             if s == .active, let a = Self.awaySince {
                 Self.awaySince = nil
@@ -468,13 +468,15 @@ struct NewHome: View {
                                       wasFollowing: following, riding: false) { resumeFollowing() }
             }
         }
-        // (0.52.2) a ride or a docked trip: the map follows you
+        // (0.52.3) a ride or a docked trip: the map follows you
         .onChange(of: ridingNow) { _, _ in followIfRiding() }
         .onAppear { travelLog.refreshSeasonal(); Task { await TravelNotes.shared.tick() } }
         .onAppear { takeAction() }
         .onChange(of: actions.pending) { _, _ in takeAction() }
         .onAppear { wearAsked() }
         .onChange(of: wear.ask) { _, _ in wearAsked() }
+        // (0.52.x) a ride or a docked trip came or went: What to wear's Now (the weather chip shows it)
+        .task(id: wearNowKey) { await wear.refresh() }
         // (0.46.0) the tabs: back on Trips, what was asked of it while another tab was in front; Trips tapped again
         // goes back to its top (Plan, search and the sheets closed); What to wear's Plan from the You tab
         .onChange(of: tabs.tab) { _, t in if t == .trips { takeAction(); wearAsked() } }
@@ -792,11 +794,21 @@ struct NewHome: View {
         }
     }
 
-    /// `inline`: inside the search field (Next trip first), without its own shadow.
+    /// (0.52.x) What What to wear's Now hangs on: the ride and the trip in the dock.
+    private var wearNowKey: String {
+        let phase: String = trip.phase == .idle ? "idle" : (trip.phase == .finished ? "done" : "ride")
+        return "\(phase)|\(trip.route?.id ?? "-")|\(goStore.isOpen && goStore.docked ? goStore.best?.id ?? "-" : "-")"
+    }
+
+    /// `inline`: inside the search field (Next trip first), without its own shadow. (0.52.x) With a trip now (a ride, the
+    /// dock, a planned one within 2 h), its weather when you leave; else the next ride's, as before.
     private func weatherChip(inline: Bool = false) -> some View {
         Button { sheet = .weather } label: {
             HStack(spacing: 4) {
-                if let s = outfit.plan?.start {
+                if let n = wear.nowShown {
+                    Image(systemName: n.skyIcon).symbolRenderingMode(.multicolor).font(.subheadline)
+                    Text(n.temp).font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
+                } else if let s = outfit.plan?.start {
                     Image(systemName: s.w.symbol).symbolRenderingMode(.multicolor).font(.subheadline)
                     Text("\(Int(s.w.temp.rounded()))°").font(DS.subStrong).monospacedDigit().foregroundStyle(DS.text)
                 } else {
@@ -811,7 +823,8 @@ struct NewHome: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DSPressStyle())
-        .accessibilityLabel(outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
+        .accessibilityLabel(wear.nowShown.map { "Weather now: \($0.temp). What to wear" }
+            ?? outfit.plan?.start.map { "Weather: \(Int($0.w.temp.rounded())) degrees. What to wear" } ?? "Weather and what to wear")
     }
 
     /// Follow me: on, the map keeps you in the middle; tapped again (or the map moved by hand), it stays where it is.
@@ -847,14 +860,14 @@ struct NewHome: View {
         if on { followSince = Date(); followSpan = nil; followLocked = false; followReached = false }
     }
 
-    /// (0.52.2) Follow you again (a long gap, a ride), unless Plan, search or Friends have the map, or it already does.
+    /// (0.52.3) Follow you again (a long gap, a ride), unless Plan, search or Friends have the map, or it already does.
     private func resumeFollowing() {
         guard !following, !planOpen, !searchOpen, !friends.showing else { return }
         setFollowing(true)
         withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
     }
 
-    /// (0.52.2) While a ride or a docked trip is under way, the home map follows you (`HomeFollow.atStart`).
+    /// (0.52.3) While a ride or a docked trip is under way, the home map follows you (`HomeFollow.atStart`).
     private var ridingNow: Bool { trip.phase != .idle || dockSlot != nil }
 
     private func followIfRiding() {
@@ -871,7 +884,7 @@ struct NewHome: View {
         lastCamera = ctx.camera
         Self.keptCamera = ctx.camera
         if following {
-            // (0.52.2) the map's own first fly to you lasts until it has been on you (a slow first fix, or a start
+            // (0.52.3) the map's own first fly to you lasts until it has been on you (a slow first fix, or a start
             // from an old place, no longer looks like a pan: the launch kept following)
             let settling = HomeFollow.settling(since: Date().timeIntervalSince(followSince), reached: followReached)
             let mid = CLLocation(latitude: r.center.latitude, longitude: r.center.longitude)
@@ -1024,7 +1037,7 @@ struct NewHome: View {
         return .own
     }
     private var ownDepartures: Bool { cardSource == .own }
-    /// (0.52.2) The live store's stops near you were asked for somewhere else (the nearest further than their box can
+    /// (0.52.3) The live store's stops near you were asked for somewhere else (the nearest further than their box can
     /// hold: the field's "45 min walk"): the cards ask from where you are instead (`NearCardPick.stale`).
     private var nearStale: Bool {
         guard let p = near.position else { return false }
@@ -1032,7 +1045,7 @@ struct NewHome: View {
         return NearCardPick.stale(nearestMetres: nearest)
     }
 
-    /// (0.52.2) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
+    /// (0.52.3) The cards: the stops in the home's order, the ones with a departure in the next 90 minutes first
     /// (`NearCardPick`), three at most; as many departures each as the card's height shows.
     private func pickCards(stops: [DepartureGroups.Stop], departures: [DepartureGroups.Departure], now: Date) -> [DepartureGroups.Card] {
         let per: Int = max(3, AroundSheet.rows(sheetState.detent))
@@ -1102,12 +1115,12 @@ struct NewHome: View {
             .padding(.bottom, 8)
     }
 
-    /// (0.52.2) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
+    /// (0.52.3) The grabber tapped: the card out of the way, or back (`AroundSheet.tap`).
     private func grabTap() {
         withAnimation(DS.move) { sheetState = AroundSheet.tap(sheetState); sheetDrag = 0 }
     }
 
-    /// (0.52.2) The grabber let go: the height it was dragged to (`AroundSheet.drag`), with a spring.
+    /// (0.52.3) The grabber let go: the height it was dragged to (`AroundSheet.drag`), with a spring.
     private func grabEnd(_ t: CGFloat, _ predicted: CGFloat) {
         withAnimation(DS.move) {
             sheetState = AroundSheet.drag(sheetState, translation: Double(t), predicted: Double(predicted))
@@ -1115,7 +1128,7 @@ struct NewHome: View {
         }
     }
 
-    /// (0.52.2) A card's stop header tapped: its departures (the stop's sheet), as its mark on the map does.
+    /// (0.52.3) A card's stop header tapped: its departures (the stop's sheet), as its mark on the map does.
     private func openStop(_ s: DepartureGroups.Stop) {
         guard let la = s.lat, let lo = s.lon else { return }
         tapStop(Transit.NearStop(id: s.id, name: s.name, lat: la, lon: lo, rail: s.rail, meters: s.metres ?? 0))
