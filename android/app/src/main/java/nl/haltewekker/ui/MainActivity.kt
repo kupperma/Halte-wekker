@@ -129,7 +129,11 @@ class MainActivity : ComponentActivity() {
         // opening the app: you're up, so a school alarm still ringing stops; old notifications go
         WakeService.stop(this)
         Notifications.sweep(this)
-        (application as App).launch { SchoolAlarm.refresh(this) }
+        (application as App).launch {
+            // (0.21.5) the calendar links (at most every 30 minutes), then the plan (again for every day when one changed)
+            val links = nl.haltewekker.school.CalLinkStore.refresh(this)
+            SchoolAlarm.refresh(this, force = links)
+        }
         // A3: the app to the front checks the relay (at most every 20 s)
         nl.haltewekker.friends.FriendStore.sync(nl.haltewekker.friends.FriendStore.Why.AUTO)
         // (0.10.15) the Next departures widgets on Near me: where you are is known best with the app in front

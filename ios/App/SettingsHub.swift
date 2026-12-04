@@ -701,7 +701,11 @@ private struct PlacesSettingsRows: View {
 
     private var timetable: String {
         switch profile.profile.schedule {
-        case .calendars: return school.calendarIds.isEmpty ? "A calendar on this iPhone (none picked)" : "A calendar on this iPhone (\(school.calendarIds.count) picked)"
+        case .calendars:
+            // (0.54.5) and the calendar links
+            let links = CalLinkStore.shared.links.count
+            if links > 0 { return "Your calendars (\(school.calendarIds.count + links) picked)" }
+            return school.calendarIds.isEmpty ? "A calendar on this iPhone (none picked)" : "A calendar on this iPhone (\(school.calendarIds.count) picked)"
         case .manual(let w): return "Same times every week: \(SetupLogic.weekWords(w))"
         case .none: return "Not set up"
         }

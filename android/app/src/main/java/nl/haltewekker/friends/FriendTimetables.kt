@@ -145,8 +145,10 @@ object FriendTimetables {
         val share: TimetableShare? = when (p.schedule) {
             ScheduleSource.CALENDARS -> {
                 val ids = SchoolAlarm.config.value.calendarIds
-                if (!Calendars.granted(c) || ids.isEmpty()) null else {
-                    val events = withContext(Dispatchers.IO) { Calendars.events(c, ids, from, to) }
+                val links = nl.haltewekker.school.CalLinkStore.has(c)
+                if ((!Calendars.granted(c) || ids.isEmpty()) && !links) null else {
+                    // (0.21.5) and the calendar links' events (their link itself never leaves the phone)
+                    val events = withContext(Dispatchers.IO) { Calendars.events(c, ids, from, to) + nl.haltewekker.school.CalLinkStore.events(c, from, to) }
                     val classes = events.filter { !it.allDay && !it.cancelled && !Timetable.isCancelled(it.title) && it.end - it.start <= TimetableClass.MAX_LENGTH }
                         .map { TimetableClass(it.start, it.end.takeIf { e -> e > it.start }, it.title.ifBlank { null }, it.location?.ifBlank { null }) }
                     TimetableShare.valid(TimetableShare(from, to, classes, "calendar"))

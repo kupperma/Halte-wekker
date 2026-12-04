@@ -2,6 +2,8 @@ package nl.haltewekker.ui.screens
 
 import nl.haltewekker.ui.ds.Symbol
 import nl.haltewekker.ui.ds.NavPage
+import nl.haltewekker.ui.ds.Button
+import nl.haltewekker.ui.ds.Divider
 
 import android.Manifest
 import android.app.TimePickerDialog
@@ -65,6 +67,7 @@ import nl.haltewekker.auto.Regions
 import nl.haltewekker.core.Iso
 import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.school.Calendars
+import nl.haltewekker.school.CalendarGroups
 import nl.haltewekker.school.ManualWeek
 import nl.haltewekker.school.PhoneCalendar
 import nl.haltewekker.school.Planned
@@ -116,9 +119,13 @@ fun SubPage(title: String, onBack: () -> Unit, backTitle: String = "Back", conte
 
 // MARK: the timetable
 
-/** The phone's calendars to pick the timetable from; the ones that look like it are marked (and picked when none is). */
+/**
+ * The phone's calendars to pick the timetable from (0.21.5: every account `CalendarContract` has, grouped by account,
+ * a switch each); the ones that look like it are marked (and picked when none is). `quietAllow`: "Allow calendar
+ * access" as a secondary button (on the Calendars page, adding a link is the main action).
+ */
 @Composable
-fun CalendarPicker(picked: Set<Long>, schoolNames: List<String>, onChange: (Set<Long>) -> Unit) {
+fun CalendarPicker(picked: Set<Long>, schoolNames: List<String>, quietAllow: Boolean = false, onChange: (Set<Long>) -> Unit) {
     val c = LocalContext.current
     var granted by remember { mutableStateOf(Calendars.granted(c)) }
     var all by remember { mutableStateOf<List<PhoneCalendar>?>(null) }
@@ -137,23 +144,37 @@ fun CalendarPicker(picked: Set<Long>, schoolNames: List<String>, onChange: (Set<
     }
     if (!granted) {
         Text("Haltewekker reads only the calendars you pick, and only the first class of each day.", color = DS.t.secondary)
-        BigButton("Allow calendar access") { ask.launch(Manifest.permission.READ_CALENDAR) }
+        if (quietAllow) DS.Button("Allow calendar access", kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY) { ask.launch(Manifest.permission.READ_CALENDAR) }
+        else BigButton("Allow calendar access") { ask.launch(Manifest.permission.READ_CALENDAR) }
         return
     }
     val l = all
     when {
         l == null -> Text("Looking at your calendars…", color = DS.t.secondary)
-        l.isEmpty() -> Note("No calendars on this phone yet. Add your timetable to a calendar app (or subscribe to your roster link), then come back.")
-        else -> Card {
-            l.forEach { cal ->
-                Row(Modifier.fillMaxWidth().clickable { onChange(if (cal.id in picked) picked - cal.id else picked + cal.id) },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    nl.haltewekker.ui.ds.DSCheckbox(cal.id in picked, onCheckedChange = null)
-                    Box(Modifier.padding(horizontal = 6.dp).size(12.dp).clip(CircleShape).background(Color(cal.color or 0xFF000000.toInt())))
-                    Column(Modifier.weight(1f)) {
-                        Text(cal.name, color = DS.t.text, fontWeight = FontWeight.SemiBold)
-                        Text(if (cal.id in school) "${cal.account} · looks like your timetable" else cal.account,
-                            color = if (cal.id in school) DS.t.accentText else DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        l.isEmpty() -> Note("No calendars on this phone yet. Add your account to the phone (or the Google Calendar app), or add a calendar link below.")
+        else -> CalendarGroups.group(l).forEach { g ->
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp)) {
+                Text(g.kind, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnoteStrong)
+                if (g.account != g.kind) Text(g.account, color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+            }
+            nl.haltewekker.ui.ds.DSGroup {
+                g.calendars.forEachIndexed { i, cal ->
+                    if (i > 0) DS.Divider()
+                    val on = cal.id in picked
+                    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit)
+                        .toggleable(on, role = androidx.compose.ui.semantics.Role.Switch) { onChange(if (it) picked + cal.id else picked - cal.id) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // the calendar's own colour, as its calendar app shows it
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(Color(cal.color or 0xFF000000.toInt())))
+                        Column(Modifier.weight(1f)) {
+                            Text(cal.name, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.body)
+                            when {
+                                !cal.synced -> Text("Sync is off for this calendar", color = DS.t.warning, style = nl.haltewekker.ui.theme.DSType.footnote)
+                                cal.id in school -> Text("Looks like your timetable", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+                            }
+                        }
+                        nl.haltewekker.ui.ds.DSSwitch(on, null)
                     }
                 }
             }
@@ -209,7 +230,8 @@ fun SchoolSettingsCard(onDay: () -> Unit, onCalendars: () -> Unit, onWeek: () ->
         when (p.schedule) {
             ScheduleSource.CALENDARS -> Row(Modifier.fillMaxWidth().clickable(onClick = onCalendars), verticalAlignment = Alignment.CenterVertically) {
                 Text("School calendar", color = DS.t.text, modifier = Modifier.weight(1f))
-                Text(if (cfg.calendarIds.isEmpty()) "Pick one" else "${cfg.calendarIds.size} picked", color = DS.t.accentText)
+                val n = cfg.calendarIds.size + nl.haltewekker.school.CalLinkStore.links.collectAsState().value.size
+                Text(if (n == 0) "Pick one" else "$n picked", color = DS.t.accentText)
             }
             ScheduleSource.MANUAL -> Row(Modifier.fillMaxWidth().clickable(onClick = onWeek), verticalAlignment = Alignment.CenterVertically) {
                 Text("Your week", color = DS.t.text, modifier = Modifier.weight(1f))
@@ -455,16 +477,112 @@ private fun ArriveRow(p: Planned, now: Double) {
     }
 }
 
-/** Settings › School calendar. */
+/**
+ * Settings › School calendar (0.21.5): "On this phone" (every account's calendars, a switch each), then "Calendar
+ * links" (an ICS address from any calendar app), then the button to add one. Only the first class of each day counts.
+ */
 @Composable
 fun CalendarsScreen(onBack: () -> Unit) {
     val c = LocalContext.current
     val app = c.applicationContext as App
     val cfg by SchoolAlarm.config.collectAsState()
+    val links by nl.haltewekker.school.CalLinkStore.links.collectAsState()
+    val loading by nl.haltewekker.school.CalLinkStore.loading.collectAsState()
     val names = remember { app.store.profile.value.schoolId?.let { id -> app.schools.firstOrNull { it.id == id } }?.let { listOf(it.short, it.name) } ?: emptyList() }
+    LaunchedEffect(Unit) {
+        nl.haltewekker.school.CalLinkStore.load(c)
+        app.launch { if (nl.haltewekker.school.CalLinkStore.refresh(c)) SchoolAlarm.refresh(c, force = true) }
+    }
     SubPage("School calendar", onBack) {
-        CalendarPicker(cfg.calendarIds.toSet(), names) { SchoolAlarm.setConfig(c, cfg.copy(calendarIds = it.toList())) }
-        Text("Pick your school timetable. The first class of each day in it sets the alarm; nothing else is read.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        Header("On this phone")
+        CalendarPicker(cfg.calendarIds.toSet(), names, quietAllow = true) { SchoolAlarm.setConfig(c, cfg.copy(calendarIds = it.toList())) }
+        Text("Google Calendar: Google accounts show up here once the Google Calendar app or the account is set up on this phone. " +
+            "Missing? Check that sync is on: Settings › Accounts › Google › Account sync › Calendar.",
+            color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+        Spacer(Modifier.height(8.dp))
+        Header("Calendar links")
+        if (links.isEmpty()) Text("No calendar links yet. A link works with any calendar app: Google Calendar, Outlook, or your school's roster.",
+            color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.sub)
+        else nl.haltewekker.ui.ds.DSGroup {
+            links.forEachIndexed { i, l ->
+                if (i > 0) DS.Divider()
+                CalLinkRow(l, l.id in loading,
+                    onRetry = { app.launch { nl.haltewekker.school.CalLinkStore.refresh(c, retry = l.id); SchoolAlarm.refresh(c, force = true) } },
+                    onRemove = { nl.haltewekker.school.CalLinkStore.remove(c, l.id); app.launch { SchoolAlarm.refresh(c, force = true) } })
+            }
+        }
+        AddCalLink { app.launch { SchoolAlarm.refresh(c, force = true) } }
+        Text("The first class of each day sets the alarm; nothing else is read. A calendar link is private: it stays on this phone, is fetched from here at most every 30 minutes, and is never shared.",
+            color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+    }
+}
+
+/** A calendar link's row: its name, when it was last read (or what went wrong), Try again and Remove. */
+@Composable
+private fun CalLinkRow(l: nl.haltewekker.school.CalLink, busy: Boolean, onRetry: () -> Unit, onRemove: () -> Unit) {
+    val now = Iso.now()
+    val updated = nl.haltewekker.school.CalLinkRules.updated(l.lastOK, now, Fmt::time, { ManualWeek.dayKey(it, Timetable.amsterdam) }, {
+        java.time.Instant.ofEpochSecond(it.toLong()).atZone(Timetable.amsterdam).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))
+    })
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DS.Symbol("link", size = 18.dp, tint = DS.t.secondary)
+            Column(Modifier.weight(1f)) {
+                Text(l.name, color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.bodyStrong)
+                when {
+                    busy -> Text("Loading…", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+                    l.error != null -> Text("${nl.haltewekker.school.CalLinkRules.message(l.error)} · $updated", color = DS.t.warning,
+                        style = nl.haltewekker.ui.theme.DSType.footnote)
+                    else -> Text("$updated · ${l.events} events", color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote.copy(
+                        fontFeatureSettings = "tnum"))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 30.dp)) {
+            if (l.error != null && !busy) DS.Button("Try again", kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY,
+                size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = false, onClick = onRetry)
+            DS.Button("Remove", kind = nl.haltewekker.ui.ds.ButtonKind.DANGER, size = nl.haltewekker.ui.ds.ButtonSize.SMALL, full = false, onClick = onRemove)
+        }
+    }
+}
+
+/** "Add a calendar link": paste an iCal (ICS) address; it's read once right away and kept only when it's a calendar. */
+@Composable
+private fun AddCalLink(onAdded: () -> Unit) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    if (!open) {
+        BigButton("Add a calendar link") { open = true; error = null }
+        return
+    }
+    Card {
+        Text("Add a calendar link", color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.headline)
+        nl.haltewekker.ui.ds.DSTextField(text, { text = it; error = null }, Modifier.fillMaxWidth(), placeholder = { Text("https://… or webcal://…") },
+            singleLine = true, isError = error != null, leading = "link",
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, autoCorrectEnabled = false))
+        error?.let { Text(it, color = DS.t.warning, style = nl.haltewekker.ui.theme.DSType.footnote) }
+        Text("Google Calendar (on the web): Settings › your calendar › Secret address in iCal format. Outlook: Settings › Calendar › Shared calendars › Publish a calendar, then the ICS link. Your school's roster: look for an iCal or ICS export.",
+            color = DS.t.secondary, style = nl.haltewekker.ui.theme.DSType.footnote)
+        DS.Button("Add this link", state = when { busy -> nl.haltewekker.ui.ds.ButtonState.LOADING; text.isBlank() -> nl.haltewekker.ui.ds.ButtonState.DISABLED
+            else -> nl.haltewekker.ui.ds.ButtonState.ENABLED }) {
+            busy = true
+            scope.launch {
+                when (val r = nl.haltewekker.school.CalLinkStore.add(c, text)) {
+                    is nl.haltewekker.school.CalLinkStore.AddResult.Added -> { open = false; text = ""; onAdded() }
+                    is nl.haltewekker.school.CalLinkStore.AddResult.Failed -> error = when (r.code) {
+                        "invalid" -> "That isn't a web link. Paste the whole address, starting with https:// or webcal://."
+                        "duplicate" -> "This link is already added."
+                        else -> "${nl.haltewekker.school.CalLinkRules.message(r.code)} Check the link and add it again."
+                    }
+                }
+                busy = false
+            }
+        }
+        DS.Button("Cancel", kind = nl.haltewekker.ui.ds.ButtonKind.SECONDARY) { open = false; text = ""; error = null }
     }
 }
 

@@ -8,7 +8,9 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 
 /** A calendar on the phone, as the setup and Settings show it. */
-data class PhoneCalendar(val id: Long, val name: String, val account: String, val color: Int, val synced: Boolean)
+data class PhoneCalendar(val id: Long, val name: String, val account: String, val color: Int, val synced: Boolean,
+                         /** (0.21.5) The account's type ("com.google", "LOCAL", …): `CalendarGroups.kind`. */
+                         val accountType: String? = null)
 
 /**
  * The phone's calendars (`CalendarContract`, READ_CALENDAR): only the ones you pick are read, and only their events'
@@ -21,12 +23,13 @@ object Calendars {
     fun list(c: Context): List<PhoneCalendar> {
         if (!granted(c)) return emptyList()
         val cols = arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-            CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.SYNC_EVENTS)
+            CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_COLOR, CalendarContract.Calendars.SYNC_EVENTS,
+            CalendarContract.Calendars.ACCOUNT_TYPE)
         val out = ArrayList<PhoneCalendar>()
         try {
             c.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, cols, null, null, null)?.use { k ->
                 while (k.moveToNext()) {
-                    out.add(PhoneCalendar(k.getLong(0), k.getString(1) ?: "Calendar", k.getString(2) ?: "", k.getInt(3), k.getInt(4) != 0))
+                    out.add(PhoneCalendar(k.getLong(0), k.getString(1) ?: "Calendar", k.getString(2) ?: "", k.getInt(3), k.getInt(4) != 0, k.getString(5)))
                 }
             }
         } catch (_: Exception) {}

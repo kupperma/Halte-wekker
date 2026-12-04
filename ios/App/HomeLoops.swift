@@ -55,6 +55,8 @@ struct HomeLoops: ViewModifier {
             .task(id: trip.direction) {
                 await everyHalfMinute(after: 3) {
                     Watchdog.shared.mark("planning the school alarms")
+                    // (0.54.5) the calendar links, at most every 30 minutes (on the side: a slow link never holds this up)
+                    Task { if await CalLinkStore.shared.refresh() { SchoolAlarm.shared.timetableChanged() } }
                     await SchoolAlarm.shared.refresh()
                     Watchdog.shared.mark("checking watched trains")
                     await watch.check()

@@ -280,7 +280,7 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
     Choice("Same times every week", "Your first class each weekday", choice == TimetableChoice.MANUAL) { setChoice(TimetableChoice.MANUAL) }
     Choice("Later", "Skip it for now: trips and the stop alarm work without it", choice == TimetableChoice.LATER) { setChoice(TimetableChoice.LATER) }
     when (choice) {
-        TimetableChoice.CALENDARS -> CalendarPicker(calendarIds, schoolNames, setCalendars)
+        TimetableChoice.CALENDARS -> CalendarPicker(calendarIds, schoolNames, onChange = setCalendars)
         TimetableChoice.LINK -> {
             var link by rememberSaveable { mutableStateOf("") }
             var noApp by remember { mutableStateOf(false) }
@@ -299,7 +299,7 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
             }
             Text("Your calendar app refreshes a subscribed calendar on its own schedule, so a change to your roster can take a while to show here. Once it's there, pick it:",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-            CalendarPicker(calendarIds, schoolNames, setCalendars)
+            CalendarPicker(calendarIds, schoolNames, onChange = setCalendars)
         }
         TimetableChoice.MANUAL -> WeekEditor(week, setWeek)
         TimetableChoice.LATER -> Text("You can set it up later in Settings › School alarm.", color = DS.t.secondary)

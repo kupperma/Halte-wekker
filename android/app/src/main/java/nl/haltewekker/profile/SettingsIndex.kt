@@ -63,7 +63,7 @@ object SettingsIndex {
         e("adv.setupAgain", "Set up again", SettingsTopic.PLACES, "setup", "first run", "school and home", "onboarding", "move", "change home"),
         // School & mornings
         e("school.alarm", "School alarm", SettingsTopic.SCHOOL, "wake me for school", "first class", "morning alarm"),
-        e("school.timetable", "School calendar or your week", SettingsTopic.SCHOOL, "timetable", "calendar", "timeedit", "same times every week", "classes"),
+        e("school.timetable", "School calendar or your week", SettingsTopic.SCHOOL, "timetable", "calendar", "timeedit", "same times every week", "classes", "calendar link", "ical", "ics", "google calendar", "outlook"),
         e("school.early", "At school before class", SettingsTopic.SCHOOL, "minutes early", "be there", "arrive"),
         e("school.wake", "Wake me before I leave", SettingsTopic.SCHOOL, "minutes", "wake up time", "getting ready"),
         // Friends

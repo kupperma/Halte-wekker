@@ -155,8 +155,8 @@ final class SchoolAlarm: ObservableObject {
             if !allowed {
                 allowed = (try? await calendarStore().requestFullAccessToEvents()) ?? false
             }
-            guard allowed else { note = "Allow calendar access to read your timetable."; return }
-            if calendarIds.isEmpty { calendarIds = await suggested() }
+            guard allowed || CalLinkStore.shared.hasLinks else { note = "Allow calendar access to read your timetable."; return }
+            if allowed, calendarIds.isEmpty { calendarIds = await suggested() }
         }
         realAlarm = await WakeAlarm.requestPermission()
         await refresh(force: true)
@@ -247,17 +247,27 @@ final class SchoolAlarm: ObservableObject {
 
     private func calendarFirstClasses() async -> [String: Lesson] {
         let st = await calendarStore(), ids = calendarIds
+        let device = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        let linkIds = CalLinkStore.shared.ids
         return await Task.detached { () -> [String: Lesson] in
-            let cals = st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
-            guard !cals.isEmpty else { return [:] }
             let now = Date(), startOfToday = Calendar.current.startOfDay(for: now)
-            let evs = st.events(matching: st.predicateForEvents(withStart: startOfToday, end: startOfToday.addingTimeInterval(8 * 86400), calendars: cals))
-                .filter { !$0.isAllDay && $0.status != .canceled && !SchoolAlarm.isCancelled($0.title ?? "") }
+            let end = startOfToday.addingTimeInterval(8 * 86400)
+            var lessons: [Lesson] = []
+            let cals = device ? st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) } : []
+            if !cals.isEmpty {
+                let evs = st.events(matching: st.predicateForEvents(withStart: startOfToday, end: end, calendars: cals))
+                    .filter { !$0.isAllDay && $0.status != .canceled && !SchoolAlarm.isCancelled($0.title ?? "") }
+                lessons += evs.map { Lesson(title: $0.title, location: $0.location, startDate: $0.startDate) }
+            }
+            // (0.54.5) and your calendar links
+            let linked = CalLinkStore.events(ids: linkIds, from: startOfToday, to: end)
+                .filter { !$0.allDay && !$0.cancelled && !SchoolAlarm.isCancelled($0.title) && $0.start >= startOfToday }
+            lessons += linked.map { Lesson(title: $0.title.isEmpty ? nil : $0.title, location: $0.location, startDate: $0.start) }
             var out: [String: Lesson] = [:]
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Europe/Amsterdam"); f.locale = Locale(identifier: "en_US_POSIX")
-            for e in evs {
+            for e in lessons {
                 let k = f.string(from: e.startDate)
-                if out[k].map({ e.startDate < $0.startDate }) ?? true { out[k] = Lesson(title: e.title, location: e.location, startDate: e.startDate) }
+                if out[k].map({ e.startDate < $0.startDate }) ?? true { out[k] = e }
             }
             return out
         }.value
@@ -272,22 +282,36 @@ final class SchoolAlarm: ObservableObject {
             let tz = TimeZone(identifier: "Europe/Amsterdam") ?? .current
             return (w.classes(from: Date(), days: days, tz: tz), "week")
         case .calendars:
-            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, !calendarIds.isEmpty else { return nil }
+            let device = EKEventStore.authorizationStatus(for: .event) == .fullAccess && !calendarIds.isEmpty
+            let linkIds = CalLinkStore.shared.ids
+            guard device || !linkIds.isEmpty else { return nil }
             let st = await calendarStore(), ids = calendarIds
             let list = await Task.detached { () -> [TimetableClass] in
-                let cals = st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
-                guard !cals.isEmpty else { return [] }
+                let cals = device ? st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) } : []
                 let start = TimetableDays.calendar.startOfDay(for: Date())
                 let end = TimetableDays.calendar.date(byAdding: .day, value: days, to: start) ?? start.addingTimeInterval(Double(days) * 86400)
-                let evs = st.events(matching: st.predicateForEvents(withStart: start, end: end, calendars: cals))
-                    .filter { !$0.isAllDay && $0.status != .canceled && !SchoolAlarm.isCancelled($0.title ?? "") }
+                // (title, room, start, end) of the picked calendars' events and (0.54.5) your calendar links'
+                var rows: [(title: String?, room: String?, start: Date?, end: Date?)] = []
+                if !cals.isEmpty {
+                    let evs = st.events(matching: st.predicateForEvents(withStart: start, end: end, calendars: cals))
+                        .filter { !$0.isAllDay && $0.status != .canceled && !SchoolAlarm.isCancelled($0.title ?? "") }
+                    for e in evs {
+                        let t: String? = e.title
+                        let r: String? = e.location
+                        let a: Date? = e.startDate
+                        let b: Date? = e.endDate
+                        rows.append((title: t, room: r, start: a, end: b))
+                    }
+                }
+                for o in CalLinkStore.events(ids: linkIds, from: start, to: end) where !o.allDay && !o.cancelled && !SchoolAlarm.isCancelled(o.title) {
+                    rows.append((title: o.title, room: o.location, start: o.start, end: o.end))
+                }
                 var seen = Set<String>()
                 var out: [TimetableClass] = []
-                for e in evs {
-                    let sa: Date? = e.startDate, sb: Date? = e.endDate
-                    guard let a = sa, let b = sb, b > a, b.timeIntervalSince(a) <= TimetableClass.maxLength, a >= start else { continue }
+                for e in rows {
+                    guard let a = e.start, let b = e.end, b > a, b.timeIntervalSince(a) <= TimetableClass.maxLength, a >= start else { continue }
                     let rawTitle: String? = e.title
-                    let rawRoom: String? = e.location
+                    let rawRoom: String? = e.room
                     let title: String? = (rawTitle ?? "").isEmpty ? nil : rawTitle
                     let room: String? = (rawRoom ?? "").isEmpty ? nil : rawRoom
                     let key = "\(a.timeIntervalSince1970)|\(b.timeIntervalSince1970)|\(title ?? "")"
@@ -356,7 +380,9 @@ final class SchoolAlarm: ObservableObject {
         checkOnTheWay()
         allowed = EKEventStore.authorizationStatus(for: .event) == .fullAccess
         let schedule = Self.schedule
-        guard allowed || schedule != .calendars else { note = "Allow calendar access to read your timetable."; return }
+        // (0.54.5) a calendar link needs no calendar access
+        let links = CalLinkStore.shared.hasLinks
+        guard allowed || links || schedule != .calendars else { note = "Allow calendar access to read your timetable."; return }
         let classes = await firstClasses()
         let now = Date()
         let oldNext = next
@@ -424,7 +450,7 @@ final class SchoolAlarm: ObservableObject {
         save()
         updateNext()
         switch schedule {
-        case .calendars: note = classes.isEmpty ? (calendarIds.isEmpty ? "Pick your school calendar." : "No classes found in the next week.") : nil
+        case .calendars: note = classes.isEmpty ? (calendarIds.isEmpty && !links ? "Pick your school calendar." : "No classes found in the next week.") : nil
         case .manual: note = classes.isEmpty ? "No school days in your week." : nil
         case .none: note = "Your timetable isn’t set up yet."
         }
@@ -508,7 +534,9 @@ final class SchoolAlarm: ObservableObject {
     static func backgroundRefresh() async {
         NoticeSweep.soon()
         scheduleBackground()
-        await shared.refresh(force: false)
+        // (0.54.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
+        let linksChanged = await CalLinkStore.shared.refresh()
+        await shared.refresh(force: linksChanged)
         await LeaveNow.recheck(skip: shared.leaveNowSkips)          // (0.42.18) its live times, even when nothing was planned
         // (0.36) works on your routes and the last way home, at most every 4 h / hourly
         await TravelNotes.shared.tick()
@@ -675,6 +703,7 @@ enum WakeAlarm {
 struct SchoolAlarmSection: View {
     private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var school = SchoolAlarm.shared
+    @ObservedObject private var links = CalLinkStore.shared
     @ObservedObject private var profile = ProfileStore.shared
     var body: some View {
         Section {
@@ -687,7 +716,7 @@ struct SchoolAlarmSection: View {
             }
             .settingsAnchor("school.alarm")
             if school.on {
-                if profile.profile.schedule == .calendars && !school.allowed {
+                if profile.profile.schedule == .calendars && !school.allowed && !links.hasLinks {
                     Button("Allow calendar access") { Task { await school.start() } }.foregroundStyle(ink.link)
                 } else {
                     timetableRow
@@ -727,7 +756,8 @@ struct SchoolAlarmSection: View {
                 HStack {
                     Text("School calendar")
                     Spacer()
-                    Text(school.calendarIds.isEmpty ? "Pick one" : "\(school.calendarIds.count) picked").foregroundStyle(ink.muted)
+                    let n = school.calendarIds.count + links.links.count
+                    Text(n == 0 ? "Pick one" : "\(n) picked").foregroundStyle(ink.muted)
                 }
             }
             .settingsAnchor("school.timetable")
@@ -774,36 +804,199 @@ struct LeaveNowRows: View {
     }
 }
 
-/// Which calendars are your school timetable. The ones that look like it (TimeEdit, BUas) are picked for you.
+/// Which calendars are your school timetable (0.54.5): "On this iPhone" (every account's calendars, by account, a
+/// switch each; the ones that look like it are picked for you), then "Calendar links" (an ICS address from any calendar
+/// app), then the button to add one. Only the first class of each day counts.
 struct SchoolCalendarsView: View {
     private var ink: SettingsInk { SettingsInk() }
     @ObservedObject private var school = SchoolAlarm.shared
+    @ObservedObject private var links = CalLinkStore.shared
+    @State private var adding = false
+    @State private var text = ""
+    @State private var busy = false
+    @State private var addError: String?
+
+    /// The calendars by account (its source), the phone's own last.
+    private struct Group: Identifiable {
+        let id: String
+        let title: String
+        let calendars: [EKCalendar]
+    }
+
+    private static func kind(_ s: EKSource) -> String {
+        switch s.sourceType {
+        case .local: return "On this iPhone"
+        case .exchange: return "Exchange"
+        case .calDAV: return s.title.lowercased().contains("icloud") ? "iCloud" : "CalDAV"
+        case .mobileMe: return "iCloud"
+        case .subscribed: return "Subscribed"
+        case .birthdays: return "Birthdays"
+        @unknown default: return "Calendar"
+        }
+    }
+
+    private var groups: [Group] {
+        let by = Dictionary(grouping: school.calendars) { $0.source.sourceIdentifier }
+        let list: [Group] = by.compactMap { (id, cals) -> Group? in
+            guard let src = cals.first?.source else { return nil }
+            let k = Self.kind(src)
+            let title = src.title.caseInsensitiveCompare(k) == .orderedSame ? k : "\(src.title) · \(k)"
+            return Group(id: id, title: title, calendars: cals)
+        }
+        return list.sorted { a, b in
+            let la = a.title.hasPrefix("On this iPhone"), lb = b.title.hasPrefix("On this iPhone")
+            if la != lb { return lb }
+            return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+        }
+    }
+
     var body: some View {
         List {
+            phoneSections
             Section {
-                ForEach(school.calendars, id: \.calendarIdentifier) { c in
-                    let picked = school.calendarIds.contains(c.calendarIdentifier)
-                    Button {
-                        if picked { school.calendarIds.remove(c.calendarIdentifier) } else { school.calendarIds.insert(c.calendarIdentifier) }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Circle().fill(Color(cgColor: c.cgColor)).frame(width: 12, height: 12)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(c.title).foregroundStyle(ink.ink)
-                                Text(school.looksLikeSchool(c) ? "\(c.source.title) · looks like your timetable" : c.source.title)
-                                    .font(ink.note(11.5)).foregroundStyle(school.looksLikeSchool(c) ? ink.ok : ink.muted)
-                            }
-                            Spacer()
-                            if picked { Image(systemName: "checkmark").foregroundStyle(ink.link).font(.system(size: 14, weight: .bold)) }
-                        }
-                    }
-                }
-            } footer: {
-                Text("\(RoleWords.current.pickCalendar) The first class of each day in it sets the alarm; nothing else is read.")
-            }
+                Text("Settings › Calendar › Accounts › Add Account › Google, then turn on Calendars. Your Google calendars show up above.")
+                    .font(ink.note(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("How to add Google Calendar") }
+            linkSection
+            addSection
         }
         .navigationTitle("School calendar")
-        .task { await school.findSchoolLike() }
+        .task {
+            await school.findSchoolLike()
+            if await links.refresh() { school.timetableChanged() }
+        }
+    }
+
+    @ViewBuilder private var phoneSections: some View {
+        if !school.allowed {
+            Section {
+                Text("Haltewekker reads only the calendars you pick, and only the first class of each day.")
+                    .font(ink.note(12)).foregroundStyle(ink.muted)
+                DS.Button(title: "Allow calendar access", kind: .secondary, size: .small) {
+                    Task { _ = await school.askCalendarAccess() }
+                }
+            } header: { Text("On this iPhone") }
+        } else if groups.isEmpty {
+            Section {
+                Text("No calendars on this iPhone yet. Add an account in Settings › Calendar › Accounts, or add a calendar link below.")
+                    .font(ink.note(12)).foregroundStyle(ink.muted)
+            } header: { Text("On this iPhone") }
+        } else {
+            ForEach(groups) { g in
+                Section {
+                    ForEach(g.calendars, id: \.calendarIdentifier) { c in calendarRow(c) }
+                } header: {
+                    Text(g.id == groups.first?.id ? "On this iPhone\n\(g.title)" : g.title)
+                }
+            }
+        }
+    }
+
+    private func calendarRow(_ c: EKCalendar) -> some View {
+        let id = c.calendarIdentifier
+        let on = Binding<Bool>(get: { school.calendarIds.contains(id) }, set: { v in
+            if v { school.calendarIds.insert(id) } else { school.calendarIds.remove(id) }
+        })
+        return Toggle(isOn: on) {
+            HStack(spacing: 10) {
+                // the calendar's own colour, as the Calendar app shows it
+                Circle().fill(Color(cgColor: c.cgColor)).frame(width: 12, height: 12).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.title).foregroundStyle(ink.ink)
+                    if school.looksLikeSchool(c) {
+                        Text("Looks like your timetable").font(ink.note(11.5)).foregroundStyle(ink.muted)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var linkSection: some View {
+        Section {
+            if links.links.isEmpty {
+                Text("No calendar links yet. A link works with any calendar app: Google Calendar, Outlook, or your school’s roster.")
+                    .font(ink.note(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(links.links) { l in linkRow(l) }
+        } header: { Text("Calendar links") } footer: {
+            Text("A calendar link is private: it stays on this iPhone, is read from here at most every 30 minutes, and is never shared.")
+        }
+    }
+
+    private func linkRow(_ l: CalLink) -> some View {
+        let busyRow = links.loading.contains(l.id)
+        let updated = CalLinkRules.updated(l.lastOK, now: Date(), clock: Fmt.hhmm, dayKey: { Fmt.ymd.string(from: $0) }, shortDate: { d in
+            let f = DateFormatter(); f.dateFormat = "d MMM"; f.locale = Locale(identifier: "en_GB"); return f.string(from: d)
+        })
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: "link").foregroundStyle(ink.muted).font(.system(size: 15, weight: .semibold)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(l.name).font(ink.strong(13)).foregroundStyle(ink.ink)
+                    if busyRow {
+                        Text("Loading…").font(ink.note(11.5)).foregroundStyle(ink.muted)
+                    } else if let e = l.error {
+                        Text("\(CalLinkRules.message(e)) · \(updated)").font(ink.note(11.5)).foregroundStyle(ink.late)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("\(updated) · \(l.events) events").font(ink.note(11.5)).foregroundStyle(ink.muted).monospacedDigit()
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                if l.error != nil && !busyRow {
+                    DS.Button(title: "Try again", kind: .secondary, size: .small, full: false) {
+                        Task { await links.refresh(retry: l.id); school.timetableChanged() }
+                    }
+                }
+                DS.Button(title: "Remove", kind: .danger, size: .small, full: false) {
+                    links.remove(l.id)
+                    school.timetableChanged()
+                }
+            }
+            .padding(.leading, 25)
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var addSection: some View {
+        Section {
+            if adding {
+                TextField("https://… or webcal://…", text: $text)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: text) { _, _ in addError = nil }
+                if let e = addError {
+                    Text(e).font(ink.note(12)).foregroundStyle(ink.late).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Google Calendar (on the web): Settings › your calendar › Secret address in iCal format. Outlook: Settings › Calendar › Shared calendars › Publish a calendar, then the ICS link. Your school’s roster: look for an iCal or ICS export.")
+                    .font(ink.note(11.5)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+                DS.Button(title: "Add this link", state: busy ? .loading : (text.trimmingCharacters(in: .whitespaces).isEmpty ? .disabled : .enabled)) {
+                    add()
+                }
+                DS.Button(title: "Cancel", kind: .secondary) { adding = false; text = ""; addError = nil }
+            } else {
+                DS.Button(title: "Add a calendar link", icon: "link") { adding = true; addError = nil }
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    private func add() {
+        busy = true
+        Task {
+            switch await links.add(text) {
+            case .added:
+                adding = false; text = ""
+                await school.refresh(force: true, now: true)
+            case .failed(let code):
+                switch code {
+                case "invalid": addError = "That isn’t a web link. Paste the whole address, starting with https:// or webcal://."
+                case "duplicate": addError = "This link is already added."
+                default: addError = "\(CalLinkRules.message(code)) Check the link and add it again."
+                }
+            }
+            busy = false
+        }
     }
 }
 
@@ -937,17 +1130,28 @@ extension SchoolAlarm {
             }
         case .none: return []
         }
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, !calendarIds.isEmpty else { return [] }
+        let device = EKEventStore.authorizationStatus(for: .event) == .fullAccess && !calendarIds.isEmpty
+        let linkIds = CalLinkStore.shared.ids
+        guard device || !linkIds.isEmpty else { return [] }
         let st = await calendarStore(), ids = calendarIds
         return await Task.detached { () -> [ComingUp.Event] in
-            let cals = st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
-            guard !cals.isEmpty else { return [] }
+            let cals = device ? st.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) } : []
             let start = Calendar.current.startOfDay(for: Date())
-            let evs = st.events(matching: st.predicateForEvents(withStart: start, end: start.addingTimeInterval(Double(days) * 86400), calendars: cals))
-            return evs.map { e in
-                ComingUp.Event(title: e.title ?? "", start: e.startDate, end: e.endDate, allDay: e.isAllDay,
-                               cancelled: e.status == .canceled || SchoolAlarm.isCancelled(e.title ?? ""))
+            let end = start.addingTimeInterval(Double(days) * 86400)
+            var out: [ComingUp.Event] = []
+            if !cals.isEmpty {
+                let evs = st.events(matching: st.predicateForEvents(withStart: start, end: end, calendars: cals))
+                out = evs.map { e in
+                    ComingUp.Event(title: e.title ?? "", start: e.startDate, end: e.endDate, allDay: e.isAllDay,
+                                   cancelled: e.status == .canceled || SchoolAlarm.isCancelled(e.title ?? ""))
+                }
             }
+            // (0.54.5) and your calendar links, merged into the same day
+            for o in CalLinkStore.events(ids: linkIds, from: start, to: end) {
+                out.append(ComingUp.Event(title: o.title, start: o.start, end: o.end, allDay: o.allDay,
+                                          cancelled: o.cancelled || SchoolAlarm.isCancelled(o.title)))
+            }
+            return out.sorted { $0.start < $1.start }
         }.value
     }
 

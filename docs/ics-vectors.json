@@ -1,0 +1,550 @@
+{
+  "about": "Calendar links (ICS): the parser, the repeats and the link rules. Android IcsTest and iOS IcsTests check these. All fixtures are made up; times in expect are UTC; the fallback zone is Europe/Amsterdam.",
+  "fallbackZone": "Europe/Amsterdam",
+  "expand": {
+    "cases": [
+      {
+        "name": "weekly BYDAY with UNTIL and an EXDATE (Amsterdam)",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nX-WR-CALNAME:Test timetable 2A\r\nBEGIN:VEVENT\r\nUID:w1@test\r\nSUMMARY:Lesson A\r\nLOCATION:Room 1.01\r\nDTSTART;TZID=Europe/Amsterdam:20261130T083000\r\nDTEND;TZID=Europe/Amsterdam:20261130T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261216T235959Z\r\nEXDATE;TZID=Europe/Amsterdam:20261209T083000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-11-29T00:00:00Z",
+        "to": "2027-01-31T00:00:00Z",
+        "calName": "Test timetable 2A",
+        "expect": [
+          {
+            "title": "Lesson A",
+            "location": "Room 1.01",
+            "start": "2026-11-30T07:30:00Z",
+            "end": "2026-11-30T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson A",
+            "location": "Room 1.01",
+            "start": "2026-12-02T07:30:00Z",
+            "end": "2026-12-02T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson A",
+            "location": "Room 1.01",
+            "start": "2026-12-07T07:30:00Z",
+            "end": "2026-12-07T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson A",
+            "location": "Room 1.01",
+            "start": "2026-12-14T07:30:00Z",
+            "end": "2026-12-14T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson A",
+            "location": "Room 1.01",
+            "start": "2026-12-16T07:30:00Z",
+            "end": "2026-12-16T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "weekly COUNT on two days",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:w2@test\r\nSUMMARY:Lesson B\r\nDTSTART;TZID=Europe/Amsterdam:20261201T131500\r\nDTEND;TZID=Europe/Amsterdam:20261201T144500\r\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=TU,TH\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-11-01T00:00:00Z",
+        "to": "2027-02-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson B",
+            "location": null,
+            "start": "2026-12-01T12:15:00Z",
+            "end": "2026-12-01T13:45:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson B",
+            "location": null,
+            "start": "2026-12-03T12:15:00Z",
+            "end": "2026-12-03T13:45:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson B",
+            "location": null,
+            "start": "2026-12-08T12:15:00Z",
+            "end": "2026-12-08T13:45:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "COUNT still counts an EXDATE",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:w3@test\r\nSUMMARY:Lesson C\r\nDTSTART;TZID=Europe/Amsterdam:20261207T090000\r\nDURATION:PT45M\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEXDATE;TZID=Europe/Amsterdam:20261214T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2027-02-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson C",
+            "location": null,
+            "start": "2026-12-07T08:00:00Z",
+            "end": "2026-12-07T08:45:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson C",
+            "location": null,
+            "start": "2026-12-21T08:00:00Z",
+            "end": "2026-12-21T08:45:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "weekly across the change to summer time keeps the wall clock",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:w4@test\r\nSUMMARY:Lesson D\r\nDTSTART;TZID=Europe/Amsterdam:20270322T090000\r\nDTEND;TZID=Europe/Amsterdam:20270322T110000\r\nRRULE:FREQ=WEEKLY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2027-03-01T00:00:00Z",
+        "to": "2027-05-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson D",
+            "location": null,
+            "start": "2027-03-22T08:00:00Z",
+            "end": "2027-03-22T10:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson D",
+            "location": null,
+            "start": "2027-03-29T07:00:00Z",
+            "end": "2027-03-29T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "all-day event and a UTC event",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:a1@test\r\nSUMMARY:Study day\r\nDTSTART;VALUE=DATE:20261208\r\nDTEND;VALUE=DATE:20261209\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:u1@test\r\nSUMMARY:Exam\r\nDTSTART:20261210T080000Z\r\nDTEND:20261210T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-07T00:00:00Z",
+        "to": "2026-12-14T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Study day",
+            "location": null,
+            "start": "2026-12-07T23:00:00Z",
+            "end": "2026-12-08T23:00:00Z",
+            "allDay": true,
+            "cancelled": false
+          },
+          {
+            "title": "Exam",
+            "location": null,
+            "start": "2026-12-10T08:00:00Z",
+            "end": "2026-12-10T10:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "folded lines, escapes, a cancelled event and an alarm inside",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:f1@test\r\nSUMMARY:Maths\\, group B and a very long title that the calendar app has folded on\r\n to the next line\r\nLOCATION:Room 2.14\\; west wing\r\nSTATUS:CANCELLED\r\nDTSTART;TZID=\"Europe/Amsterdam\":20261211T100000\r\nDTEND;TZID=\"Europe/Amsterdam\":20261211T113000\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nSUMMARY:Not this one\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-11T00:00:00Z",
+        "to": "2026-12-12T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Maths, group B and a very long title that the calendar app has folded onto the next line",
+            "location": "Room 2.14; west wing",
+            "start": "2026-12-11T09:00:00Z",
+            "end": "2026-12-11T10:30:00Z",
+            "allDay": false,
+            "cancelled": true
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "a moved lesson (RECURRENCE-ID) replaces its repeat",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:r1@test\r\nSUMMARY:Lesson E\r\nDTSTART;TZID=Europe/Amsterdam:20261204T100000\r\nDTEND;TZID=Europe/Amsterdam:20261204T110000\r\nRRULE:FREQ=WEEKLY;UNTIL=20261218T090000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:r1@test\r\nSUMMARY:Lesson E (moved)\r\nRECURRENCE-ID;TZID=Europe/Amsterdam:20261211T100000\r\nDTSTART;TZID=Europe/Amsterdam:20261211T130000\r\nDTEND;TZID=Europe/Amsterdam:20261211T140000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2027-01-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson E",
+            "location": null,
+            "start": "2026-12-04T09:00:00Z",
+            "end": "2026-12-04T10:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson E (moved)",
+            "location": null,
+            "start": "2026-12-11T12:00:00Z",
+            "end": "2026-12-11T13:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson E",
+            "location": null,
+            "start": "2026-12-18T09:00:00Z",
+            "end": "2026-12-18T10:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "every other week (INTERVAL=2)",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:i1@test\r\nSUMMARY:Lab\r\nDTSTART;TZID=Europe/Amsterdam:20261202T140000\r\nDTEND;TZID=Europe/Amsterdam:20261202T160000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2027-01-10T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lab",
+            "location": null,
+            "start": "2026-12-02T13:00:00Z",
+            "end": "2026-12-02T15:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lab",
+            "location": null,
+            "start": "2026-12-16T13:00:00Z",
+            "end": "2026-12-16T15:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lab",
+            "location": null,
+            "start": "2026-12-30T13:00:00Z",
+            "end": "2026-12-30T15:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "Outlook's Windows zone name with its VTIMEZONE",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nX-WR-CALNAME:Work\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:o1@test\r\nSUMMARY:Meeting\r\nDTSTART;TZID=W. Europe Standard Time:20261209T150000\r\nDTEND;TZID=W. Europe Standard Time:20261209T153000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-09T00:00:00Z",
+        "to": "2026-12-10T00:00:00Z",
+        "calName": "Work",
+        "expect": [
+          {
+            "title": "Meeting",
+            "location": null,
+            "start": "2026-12-09T14:00:00Z",
+            "end": "2026-12-09T14:30:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "floating times in the calendar's X-WR-TIMEZONE",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nX-WR-TIMEZONE:Europe/London\r\nBEGIN:VEVENT\r\nUID:fl1@test\r\nSUMMARY:Lesson F\r\nDTSTART:20270705T090000\r\nDTEND:20270705T100000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2027-07-05T00:00:00Z",
+        "to": "2027-07-06T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson F",
+            "location": null,
+            "start": "2027-07-05T08:00:00Z",
+            "end": "2027-07-05T09:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "daily with a date UNTIL counts all of that day",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:d1@test\r\nSUMMARY:Project week\r\nDTSTART;TZID=Europe/Amsterdam:20261130T093000\r\nDTEND;TZID=Europe/Amsterdam:20261130T120000\r\nRRULE:FREQ=DAILY;UNTIL=20261202\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-11-01T00:00:00Z",
+        "to": "2027-01-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Project week",
+            "location": null,
+            "start": "2026-11-30T08:30:00Z",
+            "end": "2026-11-30T11:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Project week",
+            "location": null,
+            "start": "2026-12-01T08:30:00Z",
+            "end": "2026-12-01T11:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Project week",
+            "location": null,
+            "start": "2026-12-02T08:30:00Z",
+            "end": "2026-12-02T11:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "only the window: an open-ended weekly rule from long ago",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:l1@test\r\nSUMMARY:Lesson G\r\nDTSTART;TZID=Europe/Amsterdam:20200106T081500\r\nDTEND;TZID=Europe/Amsterdam:20200106T091500\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-06T23:00:00Z",
+        "to": "2026-12-20T23:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Lesson G",
+            "location": null,
+            "start": "2026-12-07T07:15:00Z",
+            "end": "2026-12-07T08:15:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Lesson G",
+            "location": null,
+            "start": "2026-12-14T07:15:00Z",
+            "end": "2026-12-14T08:15:00Z",
+            "allDay": false,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "a multi-day all-day event and a rule it can't follow (first time only)",
+        "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Haltewekker test//EN\r\nBEGIN:VEVENT\r\nUID:a2@test\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261221\r\nDTEND;VALUE=DATE:20270104\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:m1@test\r\nSUMMARY:Monthly talk\r\nDTSTART;TZID=Europe/Amsterdam:20261208T160000\r\nDTEND;TZID=Europe/Amsterdam:20261208T170000\r\nRRULE:FREQ=MONTHLY;BYDAY=2TU\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2027-03-01T00:00:00Z",
+        "calName": null,
+        "expect": [
+          {
+            "title": "Monthly talk",
+            "location": null,
+            "start": "2026-12-08T15:00:00Z",
+            "end": "2026-12-08T16:00:00Z",
+            "allDay": false,
+            "cancelled": false
+          },
+          {
+            "title": "Holiday",
+            "location": null,
+            "start": "2026-12-20T23:00:00Z",
+            "end": "2027-01-03T23:00:00Z",
+            "allDay": true,
+            "cancelled": false
+          }
+        ],
+        "isCalendar": true
+      },
+      {
+        "name": "not a calendar",
+        "ics": "<html><body>Sign in</body></html>",
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2027-01-01T00:00:00Z",
+        "calName": null,
+        "isCalendar": false,
+        "expect": []
+      }
+    ]
+  },
+  "links": {
+    "normalize": [
+      {
+        "in": "https://calendar.example.com/ical/abc123/basic.ics",
+        "out": "https://calendar.example.com/ical/abc123/basic.ics"
+      },
+      {
+        "in": "  webcal://roster.example.nl/feed/xyz.ics  ",
+        "out": "https://roster.example.nl/feed/xyz.ics"
+      },
+      {
+        "in": "webcals://roster.example.nl/feed",
+        "out": "https://roster.example.nl/feed"
+      },
+      {
+        "in": "http://school.example.org/cal?id=7",
+        "out": "https://school.example.org/cal?id=7"
+      },
+      {
+        "in": "<https://outlook.example.com/owa/calendar/1/reachcalendar.ics>",
+        "out": "https://outlook.example.com/owa/calendar/1/reachcalendar.ics"
+      },
+      {
+        "in": "calendar.example.com/feed.ics",
+        "out": "https://calendar.example.com/feed.ics"
+      },
+      {
+        "in": "HTTPS://Cal.Example.com:8443/x.ics",
+        "out": "https://Cal.Example.com:8443/x.ics"
+      },
+      {
+        "in": "ftp://example.com/x.ics",
+        "out": null
+      },
+      {
+        "in": "https://user:pw@example.com/x.ics",
+        "out": null
+      },
+      {
+        "in": "https://localhost/x.ics",
+        "out": null
+      },
+      {
+        "in": "not a link",
+        "out": null
+      },
+      {
+        "in": "",
+        "out": null
+      },
+      {
+        "in": "https:///x.ics",
+        "out": null
+      }
+    ],
+    "name": [
+      {
+        "calName": "Test timetable 2A",
+        "url": "https://calendar.example.com/x.ics",
+        "out": "Test timetable 2A"
+      },
+      {
+        "calName": "  ",
+        "url": "https://www.example.nl/x.ics",
+        "out": "example.nl"
+      },
+      {
+        "calName": null,
+        "url": "https://Roster.Example.nl:8443/feed",
+        "out": "roster.example.nl"
+      }
+    ],
+    "due": [
+      {
+        "lastTry": null,
+        "now": 1000,
+        "failed": false,
+        "retry": false,
+        "out": true
+      },
+      {
+        "lastTry": 1000,
+        "now": 2799,
+        "failed": false,
+        "retry": false,
+        "out": false
+      },
+      {
+        "lastTry": 1000,
+        "now": 2800,
+        "failed": false,
+        "retry": false,
+        "out": true
+      },
+      {
+        "lastTry": 1000,
+        "now": 1005,
+        "failed": true,
+        "retry": true,
+        "out": false
+      },
+      {
+        "lastTry": 1000,
+        "now": 1010,
+        "failed": true,
+        "retry": true,
+        "out": true
+      },
+      {
+        "lastTry": 1000,
+        "now": 1010,
+        "failed": false,
+        "retry": true,
+        "out": false
+      },
+      {
+        "lastTry": 1000,
+        "now": 1500,
+        "failed": true,
+        "retry": false,
+        "out": false
+      },
+      {
+        "lastTry": 5000,
+        "now": 1000,
+        "failed": false,
+        "retry": false,
+        "out": true
+      }
+    ],
+    "error": [
+      {
+        "status": null,
+        "isCalendar": false,
+        "out": "offline"
+      },
+      {
+        "status": 404,
+        "isCalendar": false,
+        "out": "gone"
+      },
+      {
+        "status": 403,
+        "isCalendar": false,
+        "out": "gone"
+      },
+      {
+        "status": 500,
+        "isCalendar": false,
+        "out": "server"
+      },
+      {
+        "status": 200,
+        "isCalendar": false,
+        "out": "notCalendar"
+      },
+      {
+        "status": 200,
+        "isCalendar": true,
+        "out": null
+      }
+    ]
+  }
+}

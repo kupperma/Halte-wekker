@@ -102,7 +102,7 @@ enum SettingsIndex {
         SettingsEntry(id: "places.stops", title: "Home bus stops and lines", topic: .places, keywords: ["board", "lines", "stops near home", "my lines", "live bus times"]),
         // School & mornings
         SettingsEntry(id: "school.alarm", title: "School alarm", topic: .school, keywords: ["wake me for school", "first class", "morning alarm"]),
-        SettingsEntry(id: "school.timetable", title: "School calendar or your week", topic: .school, keywords: ["timetable", "calendar", "timeedit", "same times every week", "classes"]),
+        SettingsEntry(id: "school.timetable", title: "School calendar or your week", topic: .school, keywords: ["timetable", "calendar", "timeedit", "same times every week", "classes", "calendar link", "ical", "ics", "google calendar", "outlook"]),
         SettingsEntry(id: "school.early", title: "At school before class", topic: .school, keywords: ["minutes early", "be there", "arrive"]),
         SettingsEntry(id: "school.wake", title: "Wake me before I leave", topic: .school, keywords: ["minutes", "wake up time", "getting ready"]),
         SettingsEntry(id: "morning.screen", title: "Morning screen", topic: .school, keywords: ["photos", "look", "metro", "wallpaper", "background"]),

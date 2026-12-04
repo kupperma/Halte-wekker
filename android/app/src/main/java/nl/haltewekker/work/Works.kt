@@ -83,7 +83,9 @@ object Works {
 class PlanWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Notifications.sweep(applicationContext)
-        SchoolAlarm.refresh(applicationContext, force = inputData.getBoolean("force", false))
+        // (0.21.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
+        val links = nl.haltewekker.school.CalLinkStore.refresh(applicationContext)
+        SchoolAlarm.refresh(applicationContext, force = links || inputData.getBoolean("force", false))
         return Result.success()
     }
 }

@@ -156,7 +156,9 @@ object SchoolAlarm {
         return when (p.schedule) {
             ScheduleSource.CALENDARS -> {
                 val start = LocalDate.now(Timetable.amsterdam).atStartOfDay(Timetable.amsterdam).toEpochSecond().toDouble()
-                Timetable.firstClasses(Calendars.events(c, _config.value.calendarIds, start, start + 8 * 86400))
+                // (0.21.5) the calendars you picked on this phone, and your calendar links
+                Timetable.firstClasses(Calendars.events(c, _config.value.calendarIds, start, start + 8 * 86400) +
+                    CalLinkStore.events(c, start, start + 8 * 86400))
             }
             ScheduleSource.MANUAL -> Timetable.fromWeek(p.week ?: ManualWeek(), now)
             ScheduleSource.NONE -> emptyMap()
@@ -184,8 +186,11 @@ object SchoolAlarm {
         val cfg = _config.value
         val home = prof.home; val school = prof.school
         if (home == null || school == null) { _note.value = "Set your home and school first."; return }
-        val allowed = Calendars.granted(c)
-        if (prof.schedule == ScheduleSource.CALENDARS && !allowed) { _note.value = SchoolPlan.note(prof.schedule, true, cfg.calendarIds.isNotEmpty(), false); return }
+        // (0.21.5) a calendar link needs no calendar access
+        val links = CalLinkStore.has(c)
+        val allowed = Calendars.granted(c) || links
+        val picked = cfg.calendarIds.isNotEmpty() || links
+        if (prof.schedule == ScheduleSource.CALENDARS && !allowed) { _note.value = SchoolPlan.note(prof.schedule, true, picked, false); return }
         val classes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { classes(c, now) }
         val oldNext = next(now)
         pruneDays(c, now)
@@ -200,7 +205,7 @@ object SchoolAlarm {
         }
         _week.value = r.week
         saveWeek(c)
-        _note.value = SchoolPlan.note(prof.schedule, classes.isEmpty(), cfg.calendarIds.isNotEmpty(), allowed)
+        _note.value = SchoolPlan.note(prof.schedule, classes.isEmpty(), picked, allowed)
         tell(c, r.added, oldNext, now)
         Works.early(c, next(now)?.takeIf { it.alarmSet }?.alarm)
         // (0.10.14, iOS 0.42.18) "Leave now" for the next school day's ride
