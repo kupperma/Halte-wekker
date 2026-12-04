@@ -230,10 +230,30 @@ private fun Root() {
         MainActivity.asked.value = null
     }
 
-    fun start(t: nl.haltewekker.data.DoorTrip, to: String, index: Int = 0, resumed: nl.haltewekker.auto.ResumeOffer? = null) {
+    // (0.21.3, iOS 0.54.3 `FarStart`) "I'm on it" far from the stop with no bus or train it knows you're on: asked first
+    var farAsk by remember { mutableStateOf<Pair<nl.haltewekker.data.DoorTrip, String>?>(null) }
+    fun start(t: nl.haltewekker.data.DoorTrip, to: String, index: Int = 0, resumed: nl.haltewekker.auto.ResumeOffer? = null, sure: Boolean = false) {
         if (!Perms.location(context)) { tab(NavCore.Tab.YOU); return }
+        val stop = t.rides.getOrNull(index)?.from
+        val here = Locator.last(context)
+        val m = if (stop != null && here != null) nl.haltewekker.core.Geo.metres(here, stop) else null
+        val known = FarStartGate.take()
+        if (index == 0 && resumed == null && nl.haltewekker.travel.FarStart.asks(m, vehicleKnown = known, sure = sure)) {
+            nl.haltewekker.logs.FieldLog.ride("start · asked first · no vehicle · its stop ${nl.haltewekker.logs.FieldFormat.metres(m)} from you")
+            farAsk = t to to
+            return
+        }
         RideService.start(context, t, to, index, resumed)
         full = Full.RIDE
+    }
+    farAsk?.let { (t, to) ->
+        val f = t.first
+        val m = Locator.last(context)?.let { h -> f.from?.let { nl.haltewekker.core.Geo.metres(h, it) } } ?: nl.haltewekker.travel.FarStart.FAR
+        nl.haltewekker.ui.ds.DSAlert(onDismissRequest = { farAsk = null },
+            title = { androidx.compose.material3.Text(nl.haltewekker.travel.FarStart.title(m)) },
+            text = { androidx.compose.material3.Text(nl.haltewekker.travel.FarStart.body(if (f.isTrain) "the train" else "the ${f.line}", f.fromStop)) },
+            confirmButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { farAsk = null; start(t, to, sure = true) }) { androidx.compose.material3.Text(nl.haltewekker.travel.FarStart.YES) } },
+            dismissButton = { nl.haltewekker.ui.ds.DSTextButton(onClick = { farAsk = null }) { androidx.compose.material3.Text(nl.haltewekker.travel.FarStart.NO) } })
     }
 
     // (relay 2026-11-27) a live link someone sent you, opened here
@@ -336,7 +356,7 @@ private fun Root() {
     }
     // (0.15.0, iOS 0.48.0) the dock, open: over the tabs, the dock and the tab bar under it
     val dkOpen = dock
-    if (openDock && dkOpen != null && !dkOpen.planned && r == null) OpenDockSheet(dkOpen, onClose = { openDock = false },
+    if (openDock && dkOpen != null && !dkOpen.planned && r == null) OpenDockSheet(dkOpen, onClose = { openDock = false; TripDockStore.rewatch(context) },
         onStart = { t, to -> openDock = false; start(t, to) })
     }
     // the open dock closes once there's nothing in the dock, a ride runs, or the walk opens over everything

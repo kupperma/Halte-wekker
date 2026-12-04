@@ -179,9 +179,10 @@ final class GoStore: ObservableObject {
         begin(d)
     }
 
-    /// Out of the screen: everything stops, and its notifications go.
-    func close() {
-        stopWatching(why: isOpen ? "closed" : "not open")
+    /// Out of the screen: everything stops, and its notifications go. (0.54.3 `WatchKeep`) `e`: why, as the log says it
+    /// (a trip that started read "closed" too).
+    func close(_ e: WatchKeep.Event = .close) {
+        stopWatching(why: isOpen ? e.why : "not open")
         // (no trip from it: the trains it watched for you go; a trip that started watches its own)
         if trip?.phase == .idle { WatchStore.shared.setRideWatches([]) }
         trainsWatched = nil
@@ -451,7 +452,7 @@ final class GoStore: ObservableObject {
         guard let t = standing else { return }
         FieldLog.shared.add(.match, "stand · yes, on \(t.first.line)")
         standing = nil
-        startByHand(t)
+        startByHand(t, seen: true)      // (0.54.3) standing with it at its stop
     }
 
     /// No: not that one (not asked again for it).
@@ -1370,24 +1371,79 @@ final class GoStore: ObservableObject {
         // (0.43.2) or the way it watched, when that rides it (the screen's best can be gone a moment: a refresh)
         var way: DoorTrip? = BoardStart.way(v.tripId, onScreen: onScreen, watched: live ? watched : nil) { $0.first.tripId }
         var alternatives: [DoorTrip] = onScreen
+        // (0.54.3, Android 0.21.3 `WayOn`) a planned leg's own line going its way: on it at once, off where its trip comes
+        // nearest the planned stop; else the planner from here; else any planned stop, or where you're going
+        let planned: [DoorTrip] = live ? ([watched].compactMap { $0 } + onScreen) : []
+        if way == nil {
+            way = await wayOnIt(v, ways: planned, here: GeoPoint(loc.coordinate), sameLineOnly: true)
+            guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
+        }
         if way == nil {
             let history: @MainActor @Sendable () -> [Fix] = { trip.recentFixes }
             let ob = await Transit.$urgent.withValue(true, operation: {
                 await LiveStore.onBoardTrips(loc, to: d, tripId: v.tripId, reuse: true, history: history)
             })
             guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
-            guard let ob, let first = ob.1.first else { return "no way on from it" }
-            // another line a long way round is probably not one you're on (a car or bike next to it)
-            if let w = watched, !WaitStart.sameLine(w.first.line, v.line), first.end > w.end.addingTimeInterval(30 * 60) {
-                return "a long way round"
+            if let ob, let first = ob.1.first {
+                // another line a long way round is probably not one you're on (a car or bike next to it)
+                if let w = watched, !WaitStart.sameLine(w.first.line, v.line), first.end > w.end.addingTimeInterval(30 * 60) {
+                    return "a long way round"
+                }
+                way = first
+                alternatives = ob.1
             }
-            way = first
-            alternatives = ob.1
+        }
+        if way == nil {
+            way = await wayOnIt(v, ways: planned, here: GeoPoint(loc.coordinate), sameLineOnly: false)
+            guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
+            if way == nil { return "no way on from it" }
         }
         guard let t = way else { return "no way" }
         let boarded: DoorTrip = await boardedFrom(t, vehicle: v, fixes: fixes)
         guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
         return board(boarded, v, alternatives: alternatives, couldBe: couldBe, how: how) ? nil : "its stop is where you are"
+    }
+
+    /// (0.54.3, Android 0.21.3) The way on `v` from the planned ways themselves (`WayOn.pick`): its own ride from the stop
+    /// of its trip nearest you to the stop nearest the planned exit (or where you're going), then the planned legs after
+    /// it when it gets you to their stop. `sameLineOnly`: only as a planned leg's own line. Nil: not that (logged).
+    private func wayOnIt(_ v: Vehicle, ways: [DoorTrip], here: GeoPoint, sameLineOnly: Bool) async -> DoorTrip? {
+        let got: [BoardAt.Stop]? = await Transit.$urgent.withValue(true) { await Transit.boardStops(v.tripId, maxAge: 60) }
+        guard let stops = got, stops.count >= 2 else { return nil }
+        let calls: [RideStops.Call] = stops.map { RideStops.Call(name: $0.name, point: $0.point, arrival: ($0.arrival ?? $0.departure)?.timeIntervalSince1970) }
+        let legs: [[WayOn.Leg]] = ways.map { w in
+            w.rides.map { r in
+                var to: GeoPoint? = nil
+                if let a = r.toLat, let o = r.toLon { to = GeoPoint(lat: a, lon: o) }
+                return WayOn.Leg(line: r.line, isTrain: r.isTrain, to: to)
+            }
+        }
+        let goal = GeoPoint(dest.coordinate)
+        let speed: Double = HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed
+        let what: String = TripManager.logLabel(v)
+        guard let p = WayOn.pick(ways: legs, line: v.line, isTrain: v.isTrain, calls: calls, here: here, dest: goal, speed: speed) else {
+            if !sameLineOnly { FieldLog.shared.add(.match, "wait · \(what) · way on: none, it doesn't get you nearer \(dest.short)") }
+            return nil
+        }
+        if sameLineOnly && p.kind != .sameLine { return nil }
+        let way: DoorTrip? = p.way >= 0 && p.way < ways.count ? ways[p.way] : nil
+        let leg: Ride? = way.flatMap { p.leg >= 0 && p.leg < $0.rides.count ? $0.rides[p.leg] : nil }
+        let s0: BoardAt.Stop = stops[p.from]
+        let s1: BoardAt.Stop = stops[p.exit]
+        let now = Date()
+        let dep: Date = s0.departure ?? s0.arrival ?? now
+        let arr: Date = s1.arrival ?? s1.departure ?? dep
+        let name: String = leg.map { WaitStart.sameLine($0.line, v.line) ? $0.name : v.line } ?? v.line
+        let ride = Ride(tripId: v.tripId, line: v.line, name: name, isTrain: v.isTrain, departure: dep,
+                        scheduledDeparture: s0.scheduledDeparture ?? dep, arrival: arr, scheduledArrival: arr,
+                        fromStop: s0.name, fromId: "onboard", toStop: s1.name, platform: nil, live: true, cancelled: false,
+                        walkBefore: 0, fromLat: s0.point.lat, fromLon: s0.point.lon, toLat: s1.point.lat, toLon: s1.point.lon)
+        let rest: [Ride] = p.keepsRest ? (way.map { Array($0.rides.dropFirst(p.leg + 1)) } ?? []) : []
+        let walkEnd: Date = arr.addingTimeInterval(Double(RideStops.walkMinutes(s1.point, goal, speed: speed)) * 60)
+        let end: Date = rest.isEmpty ? walkEnd : (way?.end ?? walkEnd)
+        let more: String = rest.isEmpty ? "" : " · then \(rest.count) more"
+        FieldLog.shared.add(.match, "wait · \(what) · way on: " + WayOn.logWords(p, plannedLine: leg?.line, exitName: s1.name) + more)
+        return DoorTrip(rides: [ride] + rest, start: min(dep, now), end: end)
     }
 
     /// The way `t` on `v`, got on where you got on (0.42.4, `WaitStart.repoint`): its first ride from the stop of its
@@ -1451,7 +1507,7 @@ final class GoStore: ObservableObject {
         // (0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`)
         guard let r = RoutePlan.from(t), let trip, !trip.refusesAtItsStop(r, what: "Go board onto", vehicle: v, onTheWay: true) else { return false }
         trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how)
-        close()
+        close(.start)
         let c = UNMutableNotificationContent()
         c.title = "You’re on the \(v.title)"
         let first = r.legs(trip.direction).first?.to.short ?? "your stop"
@@ -1470,13 +1526,21 @@ final class GoStore: ObservableObject {
     /// against another it sees on its road (an Intercity to Den Bosch on the track the one to Breda shares). While it
     /// had another one in mind (the one it saw you with), you said it's this one: the ride takes it as picked, as
     /// "I'm on this one" in the list.
-    func startByHand(_ t: DoorTrip) {
+    /// (0.54.3 `FarStart`) `seen`: a bus or train it knows you're with (its bus near you, one from the list); `sure`:
+    /// "Start anyway" said. Else, with none it knows you're on and its stop more than a km away, it asks first (`farAsk`).
+    func startByHand(_ t: DoorTrip, seen: Bool = false, sure: Bool = false) {
         if demo, let a = t.first.fromLat, let o = t.first.fromLon {
             trip?.startDemo(from: .init(latitude: a, longitude: o), line: t.first.line)
             close()
             return
         }
         guard let r = RoutePlan.from(t), let trip else { return }
+        let m: Double? = farMetres(t)
+        if onBoard == nil, FarStart.asks(stopMetres: m, vehicleKnown: seen, sure: sure) {
+            FieldLog.shared.add(.ride, "start · asked first · no vehicle · its stop \(FieldFormat.metres(m)) from you")
+            farAsk = t
+            return
+        }
         let rest = others.filter { $0.id != t.id } + (best.map { $0.id == t.id ? [] : [$0] } ?? [])
         if let v = onBoard, t.first.tripId == v.tripId {
             trip.start(r, vehicle: v, alternatives: [t] + rest, how: "Go hand")
@@ -1487,7 +1551,16 @@ final class GoStore: ObservableObject {
         } else {
             trip.start(r, onIt: true, how: "Go hand")
         }
-        close()
+        close(.start)
+    }
+
+    /// (0.54.3) "I'm on it" far from the stop with no vehicle: the trip it asks "Start anyway" for.
+    @Published var farAsk: DoorTrip?
+
+    /// You from `t`'s first stop now (nil: not known).
+    func farMetres(_ t: DoorTrip) -> Double? {
+        guard let a = t.first.fromLat, let o = t.first.fromLon, let h = trip?.lastFix ?? here else { return nil }
+        return h.distance(from: CLLocation(latitude: a, longitude: o))
     }
 
     // MARK: the demo

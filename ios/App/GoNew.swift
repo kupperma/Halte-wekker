@@ -44,6 +44,8 @@ struct GoViewNew: View {
         .onAppear { takeAsk() }
         .onChange(of: ask.stops) { _, _ in takeAsk() }
         .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }      // (0.42.4) Walk there: the arrows at once
+        // (0.54.3) "Start anyway", over the open trip's sheet (in place, the root asks)
+        .modifier(FarStartAlert(go: go, enabled: inPlace == nil))
     }
 
     /// The navigation stack's path: the pages with a screen of their own. Its own back (‹, a swipe from the edge) pops them
@@ -638,5 +640,27 @@ struct GoViewNew: View {
             }
         }
         .padding(.horizontal, DS.edge).padding(.bottom, 6)
+    }
+}
+
+/// (0.54.3 `FarStart`) "I'm on it" far from the stop with no bus or train it knows you're on: "Start anyway" or "Not now".
+/// On the root (no sheet up) and on the open trip's sheet, so it shows over whichever is in front.
+struct FarStartAlert: ViewModifier {
+    @ObservedObject var go: GoStore
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        let t: DoorTrip? = enabled ? go.farAsk : nil
+        let m: Double = t.flatMap { go.farMetres($0) } ?? FarStart.far
+        let title: String = FarStart.title(m)
+        return content.alert(title, isPresented: Binding(get: { t != nil }, set: { if !$0 { go.farAsk = nil } }), presenting: t) { x in
+            Button(FarStart.yes) {
+                go.farAsk = nil
+                go.startByHand(x, sure: true)
+            }
+            Button(FarStart.no, role: .cancel) { go.farAsk = nil }
+        } message: { x in
+            Text(FarStart.body(what: x.first.isTrain ? "the train" : "the \(x.first.line)", stop: Fmt.place(x.first.fromStop)))
+        }
     }
 }

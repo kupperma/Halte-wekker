@@ -217,6 +217,9 @@ class RideService : Service() {
         Notifications.channels(this)
         RideStore.load(this)
         FieldLog.init(this)
+        // (0.21.3 `WatchTrace`) stopped while it watched last time (the 158 of 3 December): one line, when
+        WatchTrace.endedUnseen(FieldLog.entries.filter { it.kind != nl.haltewekker.logs.FieldEntry.Kind.NET }.take(400).map { it.at to it.text })
+            ?.let { FieldLog.ride(WatchTrace.unseenLine(Notifications.time(it))) }
         AlarmPlayer.warmUp(this)
         WakeBookStore.load(this)
         RideCacheStore.load(this, RideStore.state.value?.startedAt)
@@ -2230,7 +2233,8 @@ class RideService : Service() {
                 call.id
             }
             is WaitStart.Call.Hold -> {
-                logLook(out.line, call.why, busy, now)
+                // (0.21.3) standing: what GPS it had (3 December's 158: "standing" a whole ride long?), once a minute
+                logLook(if (!busy) out.line + " · " + WatchTrace.gpsWords(mine, now) else out.line, call.why, busy, now)
                 seen.cands.firstOrNull()?.id
             }
         }
@@ -2248,10 +2252,14 @@ class RideService : Service() {
         val train = seen.trains[id] ?: false
         val here = mine.lastOrNull() ?: return "no fix"
         var way = WaitWatch.wayOn(r, id)
+        // (0.21.3, iOS 0.54.3 `WayOn`) a planned leg's own line going its way: on it at once, off where its trip comes
+        // nearest the planned stop; else the planner from its next stop; else any planned stop, or where you're going
+        if (way == null) way = wayOnIt(id, line, train, here.p, r, sameLineOnly = true)
         if (way == null) {
-            way = planOn(id, here.p, r) ?: return "no way on from it"
-            if (WaitWatch.longWayRound(r.watched, line, way.end)) return "a long way round"
+            way = planOn(id, here.p, r)
+            if (way != null && WaitWatch.longWayRound(r.watched, line, way.end)) return "a long way round"
         }
+        if (way == null) way = wayOnIt(id, line, train, here.p, r, sameLineOnly = false) ?: return "no way on from it"
         if (!watch.watching || RideStore.state.value != null) return "stopped watching"
         val boarded = boardedFrom(way, id, line, train, mine)
         // (0.10.23, iOS 0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`): the leg is at its
@@ -2274,6 +2282,39 @@ class RideService : Service() {
             .map { RideChoice.Cand(it.id, seen.lines[it.id] ?: "", seen.trains[it.id] ?: false) }
         boardOn(boarded, r.destName, id, line, train, others, how)
         return null
+    }
+
+    /**
+     * (0.21.3, iOS 0.54.3) The way on `id` from the planned ways themselves (`WayOn.pick`): its own ride from the stop of
+     * its trip nearest you to the stop nearest the planned exit (or where you're going), then the planned legs after
+     * it when it gets you to their stop. `sameLineOnly`: only as a planned leg's own line. Null: not that (logged).
+     */
+    private suspend fun wayOnIt(id: String, line: String, train: Boolean, here: GeoPoint, r: WaitWatch.Request, sameLineOnly: Boolean): DoorTrip? {
+        val now = Iso.now()
+        val t = waitLook.trip(id, now) ?: return null
+        if (t.stops.size < 2) return null
+        val calls = t.stops.map { RideStops.Call(it.name, it.point, it.arrival ?: it.departure) }
+        val ways = r.ways.map { w -> w.rides.map { WayOn.Leg(it.line, it.isTrain, it.to) } }
+        val speed = nl.haltewekker.travel.HabitStore.pedestrianSpeed() ?: nl.haltewekker.data.WalkFirst.PLANNER_SPEED
+        val p = WayOn.pick(ways, line, train, calls, here, r.dest, speed)
+        val what = FieldFormat.vehicle(line, id, train)
+        if (p == null) { if (!sameLineOnly) FieldLog.match("wait · $what · way on: none, it doesn't get you nearer ${r.destName}"); return null }
+        if (sameLineOnly && p.kind != WayOn.Kind.SAME_LINE) return null
+        val planned = r.ways.getOrNull(p.way)
+        val leg = planned?.rides?.getOrNull(p.leg)
+        val s0 = t.stops[p.from]
+        val s1 = t.stops[p.exit]
+        val dep = s0.departure ?: s0.arrival ?: now
+        val arr = s1.arrival ?: s1.departure ?: dep
+        val ride = nl.haltewekker.data.Ride(tripId = id, line = line, name = leg?.takeIf { WaitStart.sameLine(it.line, line) }?.name ?: line,
+            isTrain = train, departure = dep, scheduledDeparture = s0.scheduledDeparture ?: dep, arrival = arr,
+            scheduledArrival = s1.scheduledArrival ?: arr, fromStop = s0.name, fromId = "onboard", toStop = s1.name,
+            live = t.live, num = t.num, headsign = t.headsign, fromLat = s0.point.lat, fromLon = s0.point.lon,
+            toLat = s1.point.lat, toLon = s1.point.lon, mode = t.mode)
+        val rest = if (p.keepsRest && planned != null) planned.rides.drop(p.leg + 1) else emptyList()
+        val end = if (rest.isNotEmpty()) planned!!.end else arr + RideStops.walkMinutes(s1.point, r.dest, speed) * 60.0
+        FieldLog.match("wait · $what · way on: " + WayOn.logWords(p, leg?.line, s1.name) + if (rest.isNotEmpty()) " · then ${rest.size} more" else "")
+        return DoorTrip(listOf(ride) + rest, minOf(dep, now), end)
     }
 
     /** The ways on from the vehicle `id`: planned from its next stop at its time there, else from here; only one that rides it. */

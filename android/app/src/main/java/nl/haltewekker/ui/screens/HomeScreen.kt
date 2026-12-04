@@ -493,11 +493,12 @@ private fun VehicleCardOver(id: String, model: HomeModel, idle: Boolean, modifie
     val dockedId = dFirst?.let { r -> if (r.isTrain) nl.haltewekker.live.RealPositions.trainNumber(r.num)?.let { n -> if ("ns$n" == id) id else r.tripId } ?: r.tripId else r.tripId }
     val start = nl.haltewekker.travel.BoardAsk.cardStart(id, isTrain, idle, metres, dockedId, dFirst?.isTrain ?: false,
         next.map { it.first.tripId }, canPlanOnBoard = false)
+    // (0.21.3 `FarStart`) a bus or train near you, tapped: it knows the vehicle, so no "Start anyway"
     val onIt: (() -> Unit)? = when (start) {
-        nl.haltewekker.travel.BoardAsk.CardStart.Docked -> d?.let { x -> { onStart(x.trip, x.to) } }
-        is nl.haltewekker.travel.BoardAsk.CardStart.Next -> next.getOrNull(start.index)?.let { t -> model.target(model.direction.value)?.let { p -> { onStart(t, p.name) } } }
+        nl.haltewekker.travel.BoardAsk.CardStart.Docked -> d?.let { x -> { nl.haltewekker.ui.FarStartGate.known(); onStart(x.trip, x.to) } }
+        is nl.haltewekker.travel.BoardAsk.CardStart.Next -> next.getOrNull(start.index)?.let { t -> model.target(model.direction.value)?.let { p -> { nl.haltewekker.ui.FarStartGate.known(); onStart(t, p.name) } } }
         nl.haltewekker.travel.BoardAsk.CardStart.DockedPick -> if (id.startsWith("ns")) null else d?.let { x -> {
-            onStart(x.trip, x.to); nl.haltewekker.ride.RideService.pick(context, id, line, isTrain) } }
+            nl.haltewekker.ui.FarStartGate.known(); onStart(x.trip, x.to); nl.haltewekker.ride.RideService.pick(context, id, line, isTrain) } }
         else -> null
     }
     val detail = nl.haltewekker.travel.BoardAsk.cardDetail(metres, near?.nextStops?.get(id) ?: "")

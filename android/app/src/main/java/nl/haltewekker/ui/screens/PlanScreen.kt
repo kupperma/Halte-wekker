@@ -99,7 +99,13 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // (0.10.3, iOS 0.42.4) going back stops the watching; nothing else on screen does (it runs in `RideService`).
     // (0.12.0, iOS 0.45.0) back never undoes a choice: with a trip docked its watching goes on (× in the dock stops it)
-    val back = { if (nl.haltewekker.ui.TripDockStore.docked.value == null) nl.haltewekker.ride.WaitStore.stop(context, "closed"); onBack() }
+    // (0.21.3, iOS 0.54.3 `WatchKeep`) and with a trip docked it watches that trip again (Plan may have watched another)
+    val back = {
+        val dk = nl.haltewekker.ui.TripDockStore.docked.value
+        if (nl.haltewekker.ride.WatchKeep.closeStops(docked = dk != null)) nl.haltewekker.ride.WaitStore.stop(context, nl.haltewekker.ride.WatchKeep.Event.CLOSE.why)
+        else nl.haltewekker.ui.TripDockStore.rewatch(context)
+        onBack()
+    }
     BackHandler(enabled = !inSheet, onBack = back)
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
