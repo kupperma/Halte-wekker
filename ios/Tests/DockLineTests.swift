@@ -56,6 +56,12 @@ final class DockLineTests: XCTestCase {
         XCTAssertEqual(DockLine.labelGap, Self.num(c["labelGap"]))
         XCTAssertEqual(DockLine.walker, Self.num(c["walker"]))
         XCTAssertEqual(DockLine.ringFull, (c["ringFull"] as? NSNumber)?.intValue)
+        XCTAssertEqual(DockLine.walkShare, Self.num(c["walkShare"]))
+        XCTAssertEqual(DockLine.walkEndShare, Self.num(c["walkEndShare"]))
+        XCTAssertEqual(DockLine.freshFix, Self.num(c["freshFix"]))
+        XCTAssertEqual(DockLine.minStartMetres, Self.num(c["minStartMetres"]))
+        XCTAssertEqual(DockLine.earlyShare, Self.num(c["earlyShare"]))
+        XCTAssertEqual(DockLine.earlyMetres, Self.num(c["earlyMetres"]))
     }
 
     func test_layouts() throws {
@@ -109,15 +115,51 @@ final class DockLineTests: XCTestCase {
         for c in w["cases"] as? [[String: Any]] ?? [] {
             let n = Self.str(c["name"])
             if c["parts"] != nil {
-                XCTAssertNil(DockLine.walkerX(Self.parts(c["parts"]), now: Self.num(c["now"]), leave: Self.num(c["leave"]), departure: Self.num(c["departure"])), n)
+                XCTAssertNil(DockLine.walkerX(Self.parts(c["parts"]), walked: 0), n)
                 continue
             }
             XCTAssertEqual(DockLine.walked(now: Self.num(c["now"]), leave: leave, departure: dep), Self.num(c["walked"]), accuracy: 0.0001, n)
-            let x = try XCTUnwrap(DockLine.walkerX(ps, now: Self.num(c["now"]), leave: leave, departure: dep), n)
+            let x = try XCTUnwrap(DockLine.walkerX(ps, walked: DockLine.walked(now: Self.num(c["now"]), leave: leave, departure: dep)), n)
             XCTAssertEqual(x, try XCTUnwrap(Self.opt(c["x"])), accuracy: 0.01, n)
             // never on a chip: inside the walk
             let walk = try XCTUnwrap(ps.first { $0.kind == .walk })
             XCTAssertLessThanOrEqual(x + DockLine.walker, walk.end + 0.001, n)
+        }
+    }
+
+    /// (0.54.1) The first walk gets at least its share of the line, the walk at the end at most its share.
+    func test_shares() throws {
+        for c in try cases("layouts") {
+            let n = Self.str(c["name"])
+            let width = Self.num(c["width"])
+            let got = DockLine.parts(width: width, leave: Self.num(c["leave"]), rides: Self.rides(c["rides"]), end: Self.num(c["end"]))
+            if let w = got.first(where: { $0.kind == .walk }) { XCTAssertGreaterThanOrEqual(w.w, DockLine.walkShare * width - 0.01, n) }
+            if let e = got.first(where: { $0.kind == .walkEnd }) {
+                XCTAssertLessThanOrEqual(e.w, max(DockLine.minChip, DockLine.walkEndShare * width) + 0.01, n)
+            }
+            // the tick stays the end: the last part stops a gap before it
+            if let last = got.last { XCTAssertEqual(last.end + DockLine.gap + DockLine.tick, width, accuracy: 0.01, n) }
+        }
+    }
+
+    /// (0.54.1) The walker by the distance covered (a fresh position), else the clock; ready before the leave time.
+    func test_walk() throws {
+        for c in try cases("walk") {
+            let n = Self.str(c["name"])
+            let got = DockLine.walk(now: Self.num(c["now"]), leave: Self.num(c["leave"]), departure: Self.num(c["departure"]),
+                                    start: Self.opt(c["start"]), metres: Self.opt(c["metres"]), fixAge: Self.opt(c["fixAge"]))
+            XCTAssertEqual(got.walked, Self.num(c["walked"]), accuracy: 0.0001, n)
+            XCTAssertEqual(got.ready, Self.bool(c["ready"]), n)
+            XCTAssertEqual(got.byPlace, Self.bool(c["byPlace"]), n)
+        }
+        for c in try cases("walkStart") {
+            let n = Self.str(c["name"])
+            let got = DockLine.walkStart(previous: Self.opt(c["previous"]), metres: Self.opt(c["metres"]), timeWalked: Self.num(c["timeWalked"]))
+            if let want = Self.opt(c["start"]) {
+                XCTAssertEqual(try XCTUnwrap(got, n), want, accuracy: 0.01, n)
+            } else {
+                XCTAssertNil(got, n)
+            }
         }
     }
 
@@ -171,6 +213,11 @@ final class DockLineTests: XCTestCase {
         }
         for c in w["ringSpoken"] as? [[String: Any]] ?? [] {
             XCTAssertEqual(DockLine.ringSpoken((c["minutes"] as? NSNumber)?.intValue ?? 0, atStop: Self.bool(c["atStop"])), Self.str(c["words"]))
+        }
+        for c in w["stopName"] as? [[String: Any]] ?? [] {
+            let spot: String? = c["spot"] as? String
+            XCTAssertEqual(DockLine.stopName(Self.str(c["stop"]), spot: spot), Self.str(c["name"]))
+            XCTAssertEqual(DockLine.walkTitle(Self.str(c["stop"]), spot: spot), Self.str(c["walk"]))
         }
         for c in w["spoken"] as? [[String: Any]] ?? [] {
             let rs: [(line: String, isTrain: Bool)] = (c["rides"] as? [[String: Any]] ?? []).map { (line: Self.str($0["line"]), isTrain: Self.bool($0["isTrain"])) }

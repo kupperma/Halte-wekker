@@ -36,10 +36,15 @@ enum DockLine {
     static let minChip = 8.0
     /// A walk shorter than this isn't drawn (the planner's rounding).
     static let minWalkSeconds = 60.0
+    /// (0.54.1) The walk to the first stop is never under this share of the line (the walker visibly moves on it); the
+    /// walk at the end never over this share (the rides keep the room, the tick stays clearly the end).
+    static let walkShare = 0.2
+    static let walkEndShare = 0.12
 
     /// The parts across `width`: the walk to the first stop (when there is one), each ride, the walk at the end (when
     /// there is one), a gap between each and before the tick. Each part as wide as it is long (the waits at a change
-    /// are the small gaps), never under its shortest (the rest share what's left).
+    /// are the small gaps), never under its shortest (the rest share what's left). (0.54.1) The first walk at least
+    /// `walkShare` of the line, the walk at the end at most `walkEndShare`.
     static func parts(width: Double, leave: Double, rides: [Ride], end: Double) -> [Part] {
         guard let first = rides.first, let last = rides.last, width > 0 else { return [] }
         var kinds: [(Kind, Double, Double, Int?)] = []       // kind, seconds, start, ride
@@ -49,7 +54,10 @@ enum DockLine {
         let after: Double = end - last.arrival
         if after >= minWalkSeconds { kinds.append((.walkEnd, after, last.arrival, nil)) }
         let avail: Double = max(0, width - tick - gap * Double(kinds.count))
-        let widths: [Double] = share(avail, seconds: kinds.map { $0.1 }, least: kinds.map { $0.0 == .walk ? minWalk : minChip })
+        let walkLeast: Double = max(minWalk, walkShare * width)
+        let least: [Double] = kinds.map { $0.0 == .walk ? walkLeast : minChip }
+        let most: [Double] = kinds.map { $0.0 == .walkEnd ? max(minChip, walkEndShare * width) : .infinity }
+        let widths: [Double] = share(avail, seconds: kinds.map { $0.1 }, least: least, most: most)
         var out: [Part] = []
         var x: Double = 0
         for (k, w) in zip(kinds, widths) {
@@ -59,22 +67,44 @@ enum DockLine {
         return out
     }
 
-    /// `total` shared by `seconds`, none under its `least` (those get their least; the others share the rest).
-    static func share(_ total: Double, seconds: [Double], least: [Double]) -> [Double] {
-        var fixed = Set<Int>()
+    /// `total` shared by `seconds`, none under its `least` nor over its `most` (those get their bound; the others
+    /// share the rest). Over first, then under; what's left once every part is bound goes to the unbounded ones.
+    static func share(_ total: Double, seconds: [Double], least: [Double], most: [Double]? = nil) -> [Double] {
+        let top: [Double] = most ?? least.map { _ in .infinity }
+        var bound: [Int: Double] = [:]
         while true {
-            let left: Double = total - fixed.reduce(0) { $0 + least[$1] }
-            let open: [Int] = seconds.indices.filter { !fixed.contains($0) }
+            let left: Double = max(0, total - bound.values.reduce(0, +))
+            let open: [Int] = seconds.indices.filter { bound[$0] == nil }
             let sum: Double = open.reduce(0) { $0 + seconds[$1] }
-            var w: [Double] = least
-            for i in open { w[i] = sum > 0 ? max(0, left) * seconds[i] / sum : max(0, left) / Double(open.count) }
+            var w: [Double] = seconds.indices.map { bound[$0] ?? 0 }
+            for i in open { w[i] = sum > 0 ? left * seconds[i] / sum : left / Double(open.count) }
+            let over: [Int] = open.filter { w[$0] > top[$0] }
             let under: [Int] = open.filter { w[$0] < least[$0] }
-            if under.isEmpty || open.count == under.count {
+            if open.isEmpty {
+                return spread(w, total: total, seconds: seconds, top: top)
+            }
+            if !over.isEmpty {
+                for i in over { bound[i] = top[i] }
+                continue
+            }
+            if under.isEmpty { return w }
+            if open.count == under.count {
                 for i in under { w[i] = least[i] }
                 return w
             }
-            fixed.formUnion(under)
+            for i in under { bound[i] = least[i] }
         }
+    }
+
+    /// Room left once every part sits at a bound: to the parts with no upper bound, as long as they are.
+    private static func spread(_ w: [Double], total: Double, seconds: [Double], top: [Double]) -> [Double] {
+        let extra: Double = total - w.reduce(0, +)
+        let free: [Int] = w.indices.filter { top[$0] == .infinity }
+        guard extra > 0, !free.isEmpty else { return w }
+        let sum: Double = free.reduce(0) { $0 + seconds[$1] }
+        var out: [Double] = w
+        for i in free { out[i] += sum > 0 ? extra * seconds[i] / sum : extra / Double(free.count) }
+        return out
     }
 
     // MARK: words on the line
@@ -126,18 +156,60 @@ enum DockLine {
 
     /// The walker's radius (it stays this far inside the walk).
     static let walker = 14.0
+    /// (0.54.1) A position older than this isn't used (time places the walker instead).
+    static let freshFix = 120.0
+    /// A start closer to the stop than this says nothing about the walk (time places the walker).
+    static let minStartMetres = 30.0
+    /// Before the leave time you count as walking once you are this much (and this far) closer to the stop.
+    static let earlyShare = 0.1
+    static let earlyMetres = 40.0
 
-    /// How much of the walk has gone (0…1): from when you leave to when the first ride leaves.
+    /// How much of the walk has gone by the clock (0…1): from when you leave to when the first ride leaves.
     static func walked(now: Double, leave: Double, departure: Double) -> Double {
         guard departure > leave else { return 1 }
         return min(1, max(0, (now - leave) / (departure - leave)))
     }
 
-    /// The walker's centre on the walk: as far along as the walk has gone, kept inside the walk (never on a chip; at
-    /// the first stop it stops). Nil: no walk.
-    static func walkerX(_ parts: [Part], now: Double, leave: Double, departure: Double) -> Double? {
+    /// (0.54.1) Where the walker is: `walked` (0…1), `ready` (before the leave time, still at the start: the gentle
+    /// idle), `byPlace` (from your position, not the clock).
+    struct Walk: Equatable, Sendable {
+        let walked: Double
+        let ready: Bool
+        let byPlace: Bool
+    }
+
+    /// (0.54.1) The walk so far. With a fresh position and a start (`walkStart`): the share of the distance to the stop
+    /// already covered; without one, the clock (`walked`). Before the leave time it sits at the start (`ready`), unless
+    /// you have clearly set off already.
+    static func walk(now: Double, leave: Double, departure: Double, start: Double?, metres: Double?, fixAge: Double?) -> Walk {
+        guard departure > leave else { return Walk(walked: 1, ready: false, byPlace: false) }
+        var place: Double? = nil
+        var covered: Double = 0
+        if let s = start, let m = metres, s >= minStartMetres, (fixAge ?? 0) <= freshFix {
+            covered = s - m
+            place = min(1, max(0, covered / s))
+        }
+        if now < leave {
+            if let g = place, g >= earlyShare, covered >= earlyMetres { return Walk(walked: g, ready: false, byPlace: true) }
+            return Walk(walked: 0, ready: true, byPlace: place != nil)
+        }
+        if let g = place { return Walk(walked: g, ready: false, byPlace: true) }
+        return Walk(walked: walked(now: now, leave: leave, departure: departure), ready: false, byPlace: false)
+    }
+
+    /// (0.54.1) How far from the stop the walk started: the farthest seen (`previous`, `metres`). Seen first only once
+    /// the walk is under way (`timeWalked`, the clock's share), it's worked back from there, as if the clock was right.
+    static func walkStart(previous: Double?, metres: Double?, timeWalked: Double) -> Double? {
+        guard let m = metres else { return previous }
+        guard let p = previous else { return m / max(0.1, 1 - min(1, max(0, timeWalked))) }
+        return max(p, m)
+    }
+
+    /// The walker's centre on the walk: `walked` along it, kept inside the walk (never on a chip; at the first stop
+    /// it stops). Nil: no walk.
+    static func walkerX(_ parts: [Part], walked: Double) -> Double? {
         guard let w = parts.first(where: { $0.kind == .walk }) else { return nil }
-        return clamp(w.x + walked(now: now, leave: leave, departure: departure) * w.w, w.x + walker, w.end - walker)
+        return clamp(w.x + walked * w.w, w.x + walker, w.end - walker)
     }
 
     /// "you" under the walker: centred under it, kept inside the walk as the walker is; hidden once it would come too
@@ -206,6 +278,19 @@ enum DockLine {
     }
 
     // MARK: words
+
+    /// (0.54.1) The stop you board at, by its own name ("Veghel, Busstation", not just the town), with where to stand
+    /// when it's known: "Veghel, Busstation · Stop C". `fallback`: when the planner gave no name.
+    static func stopName(_ stop: String, spot: String? = nil, fallback: String = "the stop") -> String {
+        let n: String = stop.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name: String = n.isEmpty ? fallback : n
+        guard let sp = spot?.trimmingCharacters(in: .whitespacesAndNewlines), !sp.isEmpty else { return name }
+        if name.lowercased().hasSuffix(sp.lowercased()) { return name }
+        return "\(name) · \(sp)"
+    }
+
+    /// "Walk to Veghel, Busstation · Stop C".
+    static func walkTitle(_ stop: String, spot: String? = nil) -> String { "Walk to \(stopName(stop, spot: spot))" }
 
     /// "Bus 305", "Intercity", "Sprinter", "Train ICD".
     static func name(line: String, isTrain: Bool) -> String {

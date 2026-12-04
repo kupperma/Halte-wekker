@@ -26,9 +26,14 @@ object DockLine {
     const val MIN_WALK = 44.0
     const val MIN_CHIP = 8.0
     const val MIN_WALK_SECONDS = 60.0
+    /** (0.21.1, iOS 0.54.1) The first walk is never under this share of the line (the walker visibly moves on it); the
+     *  walk at the end never over this share (the rides keep the room, the tick stays clearly the end). */
+    const val WALK_SHARE = 0.2
+    const val WALK_END_SHARE = 0.12
 
     /** The parts across `width`: the walk to the first stop (when there is one), each ride, the walk at the end (when
-     *  there is one), a gap between each and before the tick; each as wide as it is long, never under its shortest. */
+     *  there is one), a gap between each and before the tick; each as wide as it is long, never under its shortest.
+     *  (0.21.1) The first walk at least `WALK_SHARE` of the line, the walk at the end at most `WALK_END_SHARE`. */
     fun parts(width: Double, leave: Double, rides: List<Ride>, end: Double): List<Part> {
         if (rides.isEmpty() || width <= 0) return emptyList()
         data class K(val kind: Kind, val secs: Double, val start: Double, val ride: Int?)
@@ -39,27 +44,41 @@ object DockLine {
         val after = end - rides.last().arrival
         if (after >= MIN_WALK_SECONDS) ks.add(K(Kind.WALK_END, after, rides.last().arrival, null))
         val avail = max(0.0, width - TICK - GAP * ks.size)
-        val ws = share(avail, ks.map { it.secs }, ks.map { if (it.kind == Kind.WALK) MIN_WALK else MIN_CHIP })
+        val walkLeast = max(MIN_WALK, WALK_SHARE * width)
+        val ws = share(avail, ks.map { it.secs }, ks.map { if (it.kind == Kind.WALK) walkLeast else MIN_CHIP },
+            ks.map { if (it.kind == Kind.WALK_END) max(MIN_CHIP, WALK_END_SHARE * width) else Double.POSITIVE_INFINITY })
         var x = 0.0
         return ks.mapIndexed { i, k -> Part(k.kind, x, ws[i], k.start, k.ride).also { x += ws[i] + GAP } }
     }
 
-    /** `total` shared by `seconds`, none under its `least` (those get their least; the others share the rest). */
-    fun share(total: Double, seconds: List<Double>, least: List<Double>): List<Double> {
-        val fixed = mutableSetOf<Int>()
+    /** `total` shared by `seconds`, none under its `least` nor over its `most` (those get their bound; the others share
+     *  the rest). Over first, then under; what's left once every part is bound goes to the unbounded ones. */
+    fun share(total: Double, seconds: List<Double>, least: List<Double>, most: List<Double>? = null): List<Double> {
+        val top = most ?: least.map { Double.POSITIVE_INFINITY }
+        val bound = mutableMapOf<Int, Double>()
         while (true) {
-            val left = total - fixed.sumOf { least[it] }
-            val open = seconds.indices.filter { it !in fixed }
+            val left = max(0.0, total - bound.values.sum())
+            val open = seconds.indices.filter { it !in bound }
             val sum = open.sumOf { seconds[it] }
-            val w = least.toMutableList()
-            for (i in open) w[i] = if (sum > 0) max(0.0, left) * seconds[i] / sum else max(0.0, left) / open.size
+            val w = seconds.indices.map { bound[it] ?: 0.0 }.toMutableList()
+            for (i in open) w[i] = if (sum > 0) left * seconds[i] / sum else left / open.size
+            val over = open.filter { w[it] > top[it] }
             val under = open.filter { w[it] < least[it] }
-            if (under.isEmpty() || open.size == under.size) {
-                for (i in under) w[i] = least[i]
-                return w
-            }
-            fixed.addAll(under)
+            if (open.isEmpty()) return spread(w, total, seconds, top)
+            if (over.isNotEmpty()) { for (i in over) bound[i] = top[i]; continue }
+            if (under.isEmpty()) return w
+            if (open.size == under.size) { for (i in under) w[i] = least[i]; return w }
+            for (i in under) bound[i] = least[i]
         }
+    }
+
+    private fun spread(w: MutableList<Double>, total: Double, seconds: List<Double>, top: List<Double>): List<Double> {
+        val extra = total - w.sum()
+        val free = w.indices.filter { top[it] == Double.POSITIVE_INFINITY }
+        if (extra <= 0 || free.isEmpty()) return w
+        val sum = free.sumOf { seconds[it] }
+        for (i in free) w[i] += if (sum > 0) extra * seconds[i] / sum else extra / free.size
+        return w
     }
 
     const val CHIP_PAD = 4.0
@@ -93,14 +112,53 @@ object DockLine {
     }
 
     const val WALKER = 14.0
+    /** (0.21.1) A position older than this isn't used (the clock places the walker instead). */
+    const val FRESH_FIX = 120.0
+    /** A start closer to the stop than this says nothing about the walk (the clock places the walker). */
+    const val MIN_START_METRES = 30.0
+    /** Before the leave time you count as walking once you are this much (and this far) closer to the stop. */
+    const val EARLY_SHARE = 0.1
+    const val EARLY_METRES = 40.0
 
+    /** How much of the walk has gone by the clock (0…1). */
     fun walked(now: Double, leave: Double, departure: Double): Double =
         if (departure <= leave) 1.0 else min(1.0, max(0.0, (now - leave) / (departure - leave)))
 
-    /** The walker's centre on the walk, as far along as the walk has gone, kept inside it (never on a chip). Null: no walk. */
-    fun walkerX(parts: List<Part>, now: Double, leave: Double, departure: Double): Double? {
+    /** (0.21.1) Where the walker is: `walked` (0…1), `ready` (before the leave time, still at the start: the gentle idle),
+     *  `byPlace` (from your position, not the clock). */
+    data class Walk(val walked: Double, val ready: Boolean, val byPlace: Boolean)
+
+    /** (0.21.1, iOS 0.54.1) The walk so far: with a fresh position and a start (`walkStart`), the share of the distance to
+     *  the stop already covered; without one, the clock. Before the leave time it sits at the start (`ready`), unless
+     *  you have clearly set off already. */
+    fun walk(now: Double, leave: Double, departure: Double, start: Double?, metres: Double?, fixAge: Double?): Walk {
+        if (departure <= leave) return Walk(1.0, false, false)
+        var place: Double? = null
+        var covered = 0.0
+        if (start != null && metres != null && start >= MIN_START_METRES && (fixAge ?: 0.0) <= FRESH_FIX) {
+            covered = start - metres
+            place = min(1.0, max(0.0, covered / start))
+        }
+        if (now < leave) {
+            if (place != null && place >= EARLY_SHARE && covered >= EARLY_METRES) return Walk(place, false, true)
+            return Walk(0.0, true, place != null)
+        }
+        if (place != null) return Walk(place, false, true)
+        return Walk(walked(now, leave, departure), false, false)
+    }
+
+    /** (0.21.1) How far from the stop the walk started: the farthest seen. Seen first only once the walk is under way
+     *  (`timeWalked`, the clock's share), it's worked back from there, as if the clock was right. */
+    fun walkStart(previous: Double?, metres: Double?, timeWalked: Double): Double? {
+        if (metres == null) return previous
+        if (previous == null) return metres / max(0.1, 1 - min(1.0, max(0.0, timeWalked)))
+        return max(previous, metres)
+    }
+
+    /** The walker's centre on the walk, `walked` along it, kept inside it (never on a chip). Null: no walk. */
+    fun walkerX(parts: List<Part>, walked: Double): Double? {
         val w = parts.firstOrNull { it.kind == Kind.WALK } ?: return null
-        return clamp(w.x + walked(now, leave, departure) * w.w, w.x + WALKER, w.end - WALKER)
+        return clamp(w.x + walked * w.w, w.x + WALKER, w.end - WALKER)
     }
 
     data class You(val x: Double, val shows: Boolean)
@@ -147,6 +205,27 @@ object DockLine {
             TripDock.State.ENDED -> Primary.WATCH_AGAIN
             else -> Primary.NONE
         }
+    }
+
+    /** (0.21.1, iOS 0.54.1) The stop you board at by its own name ("Veghel, Busstation", not just the town), with where
+     *  to stand when it's known: "Veghel, Busstation · Stop C". */
+    fun stopName(stop: String, spot: String? = null, fallback: String = "the stop"): String {
+        val n = stop.trim()
+        val name = n.ifEmpty { fallback }
+        val sp = spot?.trim().orEmpty()
+        if (sp.isEmpty() || name.lowercase().endsWith(sp.lowercase())) return name
+        return "$name · $sp"
+    }
+
+    /** "Walk to Veghel, Busstation · Stop C". */
+    fun walkTitle(stop: String, spot: String? = null): String = "Walk to ${stopName(stop, spot)}"
+
+    /** (0.21.1) Where to stand, from the planner's platform or stop letter: "Platform 4", "Stop C" (a short code only). */
+    fun spot(isTrain: Boolean, platform: String?): String? {
+        var p = platform?.trim().orEmpty()
+        for (w in listOf("perron", "platform", "spoor", "track", "bay", "stand")) if (p.lowercase().startsWith("$w ")) { p = p.drop(w.length + 1).trim(); break }
+        if (p.isEmpty() || p.length > 6) return null
+        return "${if (isTrain) "Platform" else "Stop"} $p"
     }
 
     fun name(line: String, isTrain: Boolean): String = if (isTrain) when (line) {

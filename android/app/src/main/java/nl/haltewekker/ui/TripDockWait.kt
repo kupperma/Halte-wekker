@@ -1,6 +1,7 @@
 package nl.haltewekker.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -83,7 +85,7 @@ object DockWaitUi {
 
 @Composable
 fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave: Double, end: Double, endTime: String, now: Double,
-             chips: List<DockWaitUi.Chip>, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
+             chips: List<DockWaitUi.Chip>, walk: DockLine.Walk?, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
              menu: List<DockWaitUi.Item>, onOpen: () -> Unit, onClear: () -> Unit, clearLabel: String,
              modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null) {
     val c = DS.t
@@ -99,7 +101,7 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
                     Ring(minutes, ringLabel); Words(title, sub, Modifier.weight(1f))
                 }
             }
-            DockLineRow(leave, end, endTime, now, chips, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = lineLabel })
+            DockLineRow(leave, end, endTime, now, chips, walk, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = lineLabel })
         }
         extra?.invoke()
         if (pick != null) pick() else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,7 +182,7 @@ private fun Ring(minutes: Int, label: String) {
 /** (0.21.0, iOS `DockLineView`) The trip as one line: the walk dotted with the walker, each ride a chip as wide as it is
  *  long, the gaps at a change, the tick at the end; the times under it (a list when they'd touch). */
 @Composable
-private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double, chips: List<DockWaitUi.Chip>, modifier: Modifier) {
+private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double, chips: List<DockWaitUi.Chip>, walkNow: DockLine.Walk?, modifier: Modifier) {
     val c = DS.t
     val reduce = reduceMotion()
     val density = LocalDensity.current
@@ -193,8 +195,14 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
     val top = 12.dp
     val labelTop = top + chipH + 6.dp
     val labelH = (11f * fontScale * 1.3f).dp
-    val bob = if (reduce) 0f else rememberInfiniteTransition(label = "bob").animateFloat(0f, -3f,
-        infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
+    val dep0 = chips.firstOrNull()?.ride?.departure ?: leave
+    val wk = walkNow ?: DockLine.Walk(DockLine.walked(now, leave, dep0), now < leave, false)
+    val loop = rememberInfiniteTransition(label = "walker")
+    // the step bob only while walking; ready (before you leave): a soft ring breathes out from the walker
+    val bobV = loop.animateFloat(0f, -3f, infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
+    val breathV = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "ready").value
+    val bob = if (reduce || wk.ready) 0f else bobV
+    val breath = if (reduce) 0f else breathV
     Column(modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth.value.toDouble()
@@ -227,14 +235,20 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
                     Text(l.text, Modifier.offset(l.x.dp, labelTop), color = c.secondary, style = labelStyle, maxLines = 1, softWrap = false)
                 }
                 val walk = parts.firstOrNull { it.kind == DockLine.Kind.WALK }
-                val dep = chips.firstOrNull()?.ride?.departure ?: leave
-                val wx = DockLine.walkerX(parts, now, leave, dep)
+                val wx = DockLine.walkerX(parts, wk.walked)
                 if (walk != null && wx != null) {
                     val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
                     val x by animateFloatAsState(wx.toFloat(), if (reduce) tween(0) else tween(800, easing = ease), label = "walker")
+                    if (wk.ready) {
+                        // (0.21.1) ready: a still ring with animations off
+                        val sc = 1f + 0.45f * breath
+                        Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, 0.dp).size((2 * DockLine.WALKER).dp)
+                            .graphicsLayer { scaleX = sc; scaleY = sc; alpha = 1f - breath }
+                            .border(2.dp, c.text.copy(alpha = 0.35f), CircleShape))
+                    }
                     Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, bob.dp).size((2 * DockLine.WALKER).dp).shadow(4.dp, CircleShape)
                         .clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
-                        DS.Symbol("figure.walk", size = 16.dp, tint = c.surface)
+                        DS.Symbol(if (wk.ready) "figure.stand" else "figure.walk", size = 16.dp, tint = c.surface)
                     }
                     if (times.fits) {
                         val yw = w("you", labelStyle)

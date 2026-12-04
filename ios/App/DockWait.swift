@@ -30,6 +30,8 @@ struct DockWait: View {
     let endTime: String
     let now: Date
     let chips: [Chip]
+    /// (0.54.1) Where the walker is (`DockLine.walk`: by the distance covered, else the clock; ready before you leave).
+    var walk: DockLine.Walk? = nil
     let lineLabel: String
     /// "On the 305 now?" above the button, while it asks (`BoardAsk`).
     var question: String? = nil
@@ -56,7 +58,7 @@ struct DockWait: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: DS.s16) {
                     header
-                    DockLineView(leave: leave, end: end, endTime: endTime, now: now, chips: chips)
+                    DockLineView(leave: leave, end: end, endTime: endTime, now: now, chips: chips, walk: walk)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(lineLabel)
                 }
@@ -192,9 +194,11 @@ struct DockLineView: View {
     let endTime: String
     let now: Date
     let chips: [DockWait.Chip]
+    var walk: DockLine.Walk? = nil
 
     @State private var width: CGFloat = 0
     @State private var bob = false
+    @State private var breathe = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 11
     @ScaledMetric(relativeTo: .caption2) private var chipSize: CGFloat = 12
@@ -248,8 +252,8 @@ struct DockLineView: View {
             }
         }
         .padding(.horizontal, 6)
-        .onAppear { if !reduceMotion { bob = true } }
-        .onChange(of: reduceMotion) { _, r in bob = !r }
+        .onAppear { if !reduceMotion { bob = true; breathe = true } }
+        .onChange(of: reduceMotion) { _, r in bob = !r; breathe = !r }
     }
 
     @ViewBuilder private func part(_ p: DockLine.Part, top: CGFloat, chipH: CGFloat, chipFont: CGFloat) -> some View {
@@ -277,16 +281,26 @@ struct DockLineView: View {
 
     @ViewBuilder private func walker(_ parts: [DockLine.Part], first: DockLine.Label?, showYou: Bool, labelTop: CGFloat, top: CGFloat, chipH: CGFloat) -> some View {
         let dep: Double = chips.first?.ride.departure ?? leave
+        let w: DockLine.Walk = self.walk ?? DockLine.Walk(walked: DockLine.walked(now: now.timeIntervalSince1970, leave: leave, departure: dep),
+                                                           ready: now.timeIntervalSince1970 < leave, byPlace: false)
         if let walk = parts.first(where: { $0.kind == .walk }),
-           let x = DockLine.walkerX(parts, now: now.timeIntervalSince1970, leave: leave, departure: dep) {
+           let x = DockLine.walkerX(parts, walked: w.walked) {
             let r: CGFloat = CGFloat(DockLine.walker)
             ZStack {
+                // (0.54.1) ready, before you leave: a soft ring breathes out from the walker (a still ring with Reduce Motion)
+                if w.ready {
+                    Circle().stroke(DS.text.opacity(0.35), lineWidth: 2)
+                        .scaleEffect(breathe ? 1.45 : 1)
+                        .opacity(breathe ? 0 : 1)
+                        .animation(breathe ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : .default, value: breathe)
+                }
                 Circle().fill(DS.text).shadow(color: .black.opacity(0.5), radius: 4, y: 2)
-                Image(systemName: "figure.walk").font(.system(size: 14, weight: .bold)).foregroundStyle(DS.surface)
+                Image(systemName: w.ready ? "figure.stand" : "figure.walk").font(.system(size: 14, weight: .bold)).foregroundStyle(DS.surface)
             }
             .frame(width: 2 * r, height: 2 * r)
-            .offset(y: bob ? -3 : 0)
-            .animation(bob ? .easeInOut(duration: 0.3).repeatForever(autoreverses: true) : .default, value: bob)
+            // the step bob only while walking
+            .offset(y: bob && !w.ready ? -3 : 0)
+            .animation(bob && !w.ready ? .easeInOut(duration: 0.3).repeatForever(autoreverses: true) : .default, value: bob && !w.ready)
             .offset(x: CGFloat(x) - r, y: 0)
             .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: x)
             .accessibilityHidden(true)

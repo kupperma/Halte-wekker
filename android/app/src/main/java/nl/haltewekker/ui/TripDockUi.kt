@@ -240,14 +240,17 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             add(DockWaitUi.Item("Clear this trip") { TripDockStore.clearByHand(context, s) })
         }
         val showExtra = standing != null || lookingOff != null || t.rides.any { it.isTrain }
+        // (0.21.1, iOS 0.54.1) the stop by its own name, where to stand on the button; the walker by the distance covered
+        val stopName = DockLine.stopName(f.fromStop)
+        val walkNow = remember(now, t.id) { dockWalk(context, t, d.departure, now) }
         DockWait(mins, DockLine.ringSpoken(mins, s == TripDock.State.AT_STOP || s == TripDock.State.BOARDING),
             DockLine.title(line, f.isTrain, Fmt.time(f.departure)),
-            DockLine.sub(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.fromStop, arrive, Fmt.time(t.end)),
-            t.start, t.end, Fmt.time(t.end), now, chips,
-            DockLine.spoken(f.walkBefore, f.fromStop, t.rides.map { it.line to it.isTrain }, Fmt.time(f.departure), arrive, Fmt.time(t.end)),
+            DockLine.sub(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), stopName, arrive, Fmt.time(t.end)),
+            t.start, t.end, Fmt.time(t.end), now, chips, walkNow,
+            DockLine.spoken(f.walkBefore, stopName, t.rides.map { it.line to it.isTrain }, Fmt.time(f.departure), arrive, Fmt.time(t.end)),
             question = if (p == DockLine.Primary.BOARD) nl.haltewekker.travel.BoardAsk.question(line, f.isTrain) else null,
             primaryTitle = when (p) {
-                DockLine.Primary.WALK -> "Walk to ${f.fromStop}"
+                DockLine.Primary.WALK -> DockLine.walkTitle(stopName, DockLine.spot(f.isTrain, f.platform))
                 DockLine.Primary.BOARD -> nl.haltewekker.travel.BoardAsk.YES
                 DockLine.Primary.ON_IT -> "I’m on the ${nl.haltewekker.travel.BoardAsk.name(line, f.isTrain)}"
                 else -> null
@@ -439,4 +442,28 @@ private fun DockSongLine() {
         Text(shown.line, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
+}
+
+/** (0.21.1, iOS 0.54.1 `DockWalkStart`) Where the walk to the first stop started, per trip (`DockLine.walkStart`): kept
+ *  here so a dock that comes back mid-walk agrees. Only the last few trips, in memory; nothing is stored. */
+private object DockWalkStart {
+    private val starts = mutableMapOf<String, Double>()
+    fun update(id: String, metres: Double?, timeWalked: Double): Double? {
+        val s = DockLine.walkStart(starts[id], metres, timeWalked)
+        if (s != null && starts[id] != s) { if (starts.size > 8) starts.clear(); starts[id] = s }
+        return s
+    }
+}
+
+/** (0.21.1) The walker: by how much of the distance to the first stop you've covered (the last fix the phone already
+ *  has), else by the clock; ready at the start before you leave. */
+private fun dockWalk(context: android.content.Context, t: DoorTrip, departure: Double, now: Double): DockLine.Walk {
+    val f = t.first
+    val a = f.fromLat; val o = f.fromLon
+    val fix = if (a == null || o == null) null else nl.haltewekker.ui.Locator.lastFix(context)
+    val metres = fix?.let { nl.haltewekker.core.Geo.metres(GeoPoint(it.latitude, it.longitude), GeoPoint(a!!, o!!)) }
+    val age = fix?.let { maxOf(0.0, now - it.time / 1000.0) }
+    val fresh = if ((age ?: Double.POSITIVE_INFINITY) <= DockLine.FRESH_FIX) metres else null
+    val start = DockWalkStart.update(t.id, fresh, if (now < t.start) 0.0 else DockLine.walked(now, t.start, departure))
+    return DockLine.walk(now, t.start, departure, start, metres, age)
 }

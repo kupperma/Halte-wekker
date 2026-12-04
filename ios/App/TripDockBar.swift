@@ -321,7 +321,13 @@ struct TripDockBar: View {
         let atStop: Bool = s == .atStop || s == .boarding
         let arrive: String = DockLine.arriveWord(home: go.dest == .home && live.custom == nil, place: go.dest.short)
         let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
-        let sub: String = DockLine.sub(state: s, leave: leave, stop: Fmt.place(f.fromStop), arrive: arrive, time: Fmt.hhmm(t.end))
+        // (0.54.1) the stop by its own name ("Veghel, Busstation"), and where to stand there on the button ("Stop C")
+        let info: RailInfo? = f.isTrain ? ns.rail(f) : nil
+        let at: StopLabel.Where = StopLabel.make(kind: StopLabel.kind(isTrain: f.isTrain, line: f.line), stop: f.fromStop,
+                                                 track: StopLabel.clean(info?.track) ?? f.platform,
+                                                 planned: StopLabel.clean(info?.plannedTrack) ?? f.plannedPlatform)
+        let stopName: String = DockLine.stopName(at.place.isEmpty ? f.fromStop : at.place)
+        let sub: String = DockLine.sub(state: s, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end))
         let chips: [DockWait.Chip] = t.rides.map { r in
             let l: String = r.isTrain ? Transit.trainLabel(r.line) : r.line
             let m: DSWords.Mode = DS.chipMode(train: r.isTrain, line: l)
@@ -329,14 +335,14 @@ struct TripDockBar: View {
                                                      label: DSWords.chipText(l, mode: m), isTrain: r.isTrain),
                                  fill: DS.mode(train: r.isTrain, line: l), ink: DS.onMode(train: r.isTrain, line: l), time: Fmt.hhmm(r.departure))
         }
-        let spoken: String = DockLine.spoken(walk: f.walkBefore, stop: Fmt.place(f.fromStop),
+        let spoken: String = DockLine.spoken(walk: f.walkBefore, stop: stopName,
                                              rides: t.rides.map { (line: $0.isTrain ? Transit.trainLabel($0.line) : $0.line, isTrain: $0.isTrain) },
                                              firstTime: Fmt.hhmm(dep), arrive: arrive, arriveTime: Fmt.hhmm(t.end))
         let walk: WalkTarget? = go.standing == nil ? walkTarget(t) : nil
         let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: walk != nil, hasNext: false, planned: false)
         let title: String? = {
             switch p {
-            case .walk: return "Walk to \(Fmt.place(f.fromStop))"
+            case .walk: return DockLine.walkTitle(stopName, spot: at.chip)
             case .board: return BoardAsk.yes
             case .onIt: return "I’m on the \(BoardAsk.name(line: line, isTrain: f.isTrain))"
             default: return nil
@@ -345,7 +351,7 @@ struct TripDockBar: View {
         DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop),
                  title: DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep)), sub: sub,
                  leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, endTime: Fmt.hhmm(t.end), now: now,
-                 chips: chips, lineLabel: spoken,
+                 chips: chips, walk: walkNow(t, now: now), lineLabel: spoken,
                  question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,
                  primaryTitle: title, primaryIcon: p == .walk ? "figure.walk" : p == .board ? (f.isTrain ? "tram.fill" : "bus.fill") : nil,
                  primary: {
@@ -360,6 +366,25 @@ struct TripDockBar: View {
                  extra: hasExtra(t) ? AnyView(waitExtra(t)) : nil,
                  pick: p == .pick ? pickBlock(t, input) : nil)
             .animation(DS.quick, value: ask)
+    }
+
+    /// (0.54.1) The walker: by how much of the distance to the first stop you've covered (the position the app already
+    /// has; the start is the farthest seen for this trip), else by the clock; ready at the start before you leave.
+    private func walkNow(_ t: DoorTrip, now: Date) -> DockLine.Walk {
+        let f: Ride = t.first
+        let leave: Double = t.start.timeIntervalSince1970
+        let dep: Double = f.departure.timeIntervalSince1970
+        let n: Double = now.timeIntervalSince1970
+        var metres: Double? = nil
+        var age: Double? = nil
+        if let a = f.fromLat, let o = f.fromLon, let h = go.here ?? near.position {
+            metres = h.distance(from: CLLocation(latitude: a, longitude: o))
+            age = max(0, now.timeIntervalSince(h.timestamp))
+        }
+        let fresh: Double? = (age ?? .infinity) <= DockLine.freshFix ? metres : nil
+        let start: Double? = DockWalkStart.update(t.id, metres: fresh,
+                                                  timeWalked: n < leave ? 0 : DockLine.walked(now: n, leave: leave, departure: dep))
+        return DockLine.walk(now: n, leave: leave, departure: dep, start: start, metres: metres, fixAge: age)
     }
 
     /// ⋯ : keep looking with the screen off (or stop it), "I'm on another bus", clear (with Undo).
@@ -767,5 +792,21 @@ struct BusyAskCard: View {
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
         .dsFloat()
         .padding(.horizontal, DS.edge)
+    }
+}
+
+/// (0.54.1) Where the walk to the first stop started, per trip (`DockLine.walkStart`): kept here so every dock (the
+/// home's and each sheet's) and a dock that comes back mid-walk agree. Only the last few trips; nothing is stored.
+@MainActor
+enum DockWalkStart {
+    private static var starts: [String: Double] = [:]
+
+    static func update(_ id: String, metres: Double?, timeWalked: Double) -> Double? {
+        let s: Double? = DockLine.walkStart(previous: starts[id], metres: metres, timeWalked: timeWalked)
+        if let s, starts[id] != s {
+            if starts.count > 8 { starts.removeAll() }
+            starts[id] = s
+        }
+        return s
     }
 }

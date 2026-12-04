@@ -1,5 +1,5 @@
 {
- "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script.",
+ "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped; 0.54.1: placed by the distance covered when there is a fresh position, else the clock; 'ready' before the leave time; the first walk at least walkShare of the line, the walk at the end at most walkEndShare), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script.",
  "constants": {
   "gap": 4.0,
   "tick": 3.0,
@@ -9,7 +9,13 @@
   "chipPad": 4.0,
   "labelGap": 4.0,
   "walker": 14.0,
-  "ringFull": 30
+  "ringFull": 30,
+  "walkShare": 0.2,
+  "walkEndShare": 0.12,
+  "freshFix": 120.0,
+  "minStartMetres": 30.0,
+  "earlyShare": 0.1,
+  "earlyMetres": 40.0
  },
  "layouts": [
   {
@@ -41,34 +47,34 @@
     {
      "kind": "walk",
      "x": 0.0,
-     "w": 44.0,
+     "w": 69.2,
      "start": 1796216160
     },
     {
      "kind": "ride",
-     "x": 48.0,
-     "w": 139.5,
+     "x": 73.2,
+     "w": 126.9,
      "start": 1796216700,
      "ride": 0
     },
     {
      "kind": "ride",
-     "x": 191.5,
-     "w": 99.6429,
+     "x": 204.1,
+     "w": 90.6429,
      "start": 1796219520,
      "ride": 1
     },
     {
      "kind": "ride",
-     "x": 295.1429,
-     "w": 29.8929,
+     "x": 298.7429,
+     "w": 27.1929,
      "start": 1796221320,
      "ride": 2
     },
     {
      "kind": "walkEnd",
-     "x": 329.0357,
-     "w": 9.9643,
+     "x": 329.9357,
+     "w": 9.0643,
      "start": 1796221860
     }
    ]
@@ -119,13 +125,13 @@
     {
      "kind": "walk",
      "x": 0.0,
-     "w": 57.5926,
+     "w": 69.2,
      "start": 1796215500
     },
     {
      "kind": "ride",
-     "x": 61.5926,
-     "w": 253.4074,
+     "x": 73.2,
+     "w": 241.8,
      "start": 1796216700,
      "ride": 0
     },
@@ -204,6 +210,41 @@
      "start": 1796221860
     }
    ]
+  },
+  {
+   "name": "field: Veghel 18:05, short walk, long walk at the end",
+   "width": 346.0,
+   "leave": 1796317560,
+   "end": 1796319840,
+   "rides": [
+    {
+     "departure": 1796317800,
+     "arrival": 1796319000,
+     "label": "305",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 69.2,
+     "start": 1796317560
+    },
+    {
+     "kind": "ride",
+     "x": 73.2,
+     "w": 220.28,
+     "start": 1796317800,
+     "ride": 0
+    },
+    {
+     "kind": "walkEnd",
+     "x": 297.48,
+     "w": 41.52,
+     "start": 1796319000
+    }
+   ]
   }
  ],
  "chipLabel": [
@@ -254,34 +295,34 @@
     {
      "kind": "walk",
      "x": 0.0,
-     "w": 44.0,
+     "w": 69.2,
      "start": 1796216160
     },
     {
      "kind": "ride",
-     "x": 48.0,
-     "w": 139.5,
+     "x": 73.2,
+     "w": 126.9,
      "start": 1796216700,
      "ride": 0
     },
     {
      "kind": "ride",
-     "x": 191.5,
-     "w": 99.6429,
+     "x": 204.1,
+     "w": 90.6429,
      "start": 1796219520,
      "ride": 1
     },
     {
      "kind": "ride",
-     "x": 295.1429,
-     "w": 29.8929,
+     "x": 298.7429,
+     "w": 27.1929,
      "start": 1796221320,
      "ride": 2
     },
     {
      "kind": "walkEnd",
-     "x": 329.0357,
-     "w": 9.9643,
+     "x": 329.9357,
+     "w": 9.0643,
      "start": 1796221860
     }
    ],
@@ -300,12 +341,12 @@
    "labels": [
     {
      "text": "14:05",
-     "x": 32.0,
+     "x": 57.2,
      "w": 32.0
     },
     {
      "text": "14:52",
-     "x": 175.5,
+     "x": 188.1,
      "w": 32.0
     },
     {
@@ -328,34 +369,34 @@
     {
      "kind": "walk",
      "x": 0.0,
-     "w": 44.0,
+     "w": 69.2,
      "start": 1796216160
     },
     {
      "kind": "ride",
-     "x": 48.0,
-     "w": 139.5,
+     "x": 73.2,
+     "w": 126.9,
      "start": 1796216700,
      "ride": 0
     },
     {
      "kind": "ride",
-     "x": 191.5,
-     "w": 99.6429,
+     "x": 204.1,
+     "w": 90.6429,
      "start": 1796219520,
      "ride": 1
     },
     {
      "kind": "ride",
-     "x": 295.1429,
-     "w": 29.8929,
+     "x": 298.7429,
+     "w": 27.1929,
      "start": 1796221320,
      "ride": 2
     },
     {
      "kind": "walkEnd",
-     "x": 329.0357,
-     "w": 9.9643,
+     "x": 329.9357,
+     "w": 9.0643,
      "start": 1796221860
     }
    ],
@@ -374,17 +415,17 @@
    "labels": [
     {
      "text": "14:05",
-     "x": 18.0,
+     "x": 43.2,
      "w": 60.0
     },
     {
      "text": "14:52",
-     "x": 161.5,
+     "x": 174.1,
      "w": 60.0
     },
     {
      "text": "15:22",
-     "x": 235.1429,
+     "x": 238.7429,
      "w": 60.0
     },
     {
@@ -468,6 +509,52 @@
     }
    ],
    "fits": false
+  },
+  {
+   "name": "field: you and 18:10 apart",
+   "width": 346.0,
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 69.2,
+     "start": 1796317560
+    },
+    {
+     "kind": "ride",
+     "x": 73.2,
+     "w": 220.28,
+     "start": 1796317800,
+     "ride": 0
+    },
+    {
+     "kind": "walkEnd",
+     "x": 297.48,
+     "w": 41.52,
+     "start": 1796319000
+    }
+   ],
+   "texts": [
+    "18:10"
+   ],
+   "widths": [
+    32.0
+   ],
+   "arrive": "18:44",
+   "arriveWidth": 32.0,
+   "labels": [
+    {
+     "text": "18:10",
+     "x": 57.2,
+     "w": 32.0
+    },
+    {
+     "text": "18:44",
+     "x": 314.0,
+     "w": 32.0
+    }
+   ],
+   "fits": true
   }
  ],
  "walker": {
@@ -512,25 +599,25 @@
     "name": "half way",
     "now": 1796216430,
     "walked": 0.5,
-    "x": 22.0
+    "x": 34.6
    },
    {
     "name": "nearly there",
     "now": 1796216690,
     "walked": 0.981481,
-    "x": 30.0
+    "x": 55.2
    },
    {
     "name": "at the stop",
     "now": 1796216700,
     "walked": 1,
-    "x": 30.0
+    "x": 55.2
    },
    {
     "name": "after the departure",
     "now": 1796216820,
     "walked": 1,
-    "x": 30.0
+    "x": 55.2
    },
    {
     "name": "no walk",
@@ -636,6 +723,42 @@
    "first": null,
    "x": 19.0,
    "shows": true
+  },
+  {
+   "name": "field: at home, you shows",
+   "walkerX": 14.0,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 69.2,
+    "start": 1796317560
+   },
+   "first": {
+    "text": "18:10",
+    "x": 57.2,
+    "w": 32.0
+   },
+   "x": 3.0,
+   "shows": true
+  },
+  {
+   "name": "field: near the stop, you hidden",
+   "walkerX": 55.2,
+   "width": 22.0,
+   "walk": {
+    "kind": "walk",
+    "x": 0.0,
+    "w": 69.2,
+    "start": 1796317560
+   },
+   "first": {
+    "text": "18:10",
+    "x": 57.2,
+    "w": 32.0
+   },
+   "x": 44.2,
+   "shows": false
   }
  ],
  "ring": [
@@ -997,6 +1120,253 @@
     "arriveTime": "08:40",
     "words": "Walk 1 minute to Breda, sprinter at 08:12, home 08:40"
    }
+  ],
+  "stopName": [
+   {
+    "stop": "Veghel, Busstation",
+    "spot": null,
+    "name": "Veghel, Busstation",
+    "walk": "Walk to Veghel, Busstation"
+   },
+   {
+    "stop": "Veghel, Busstation",
+    "spot": "Stop C",
+    "name": "Veghel, Busstation · Stop C",
+    "walk": "Walk to Veghel, Busstation · Stop C"
+   },
+   {
+    "stop": "  Eindhoven Centraal ",
+    "spot": "Platform 4",
+    "name": "Eindhoven Centraal · Platform 4",
+    "walk": "Walk to Eindhoven Centraal · Platform 4"
+   },
+   {
+    "stop": "Breda, Bolkenplein",
+    "spot": "  ",
+    "name": "Breda, Bolkenplein",
+    "walk": "Walk to Breda, Bolkenplein"
+   },
+   {
+    "stop": "Tilburg, Stop B",
+    "spot": "Stop B",
+    "name": "Tilburg, Stop B",
+    "walk": "Walk to Tilburg, Stop B"
+   },
+   {
+    "stop": "",
+    "spot": null,
+    "name": "the stop",
+    "walk": "Walk to the stop"
+   }
   ]
- }
+ },
+ "walk": [
+  {
+   "name": "before leaving, at home: ready",
+   "now": 1796317500,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 1200,
+   "fixAge": 10,
+   "walked": 0,
+   "ready": true,
+   "byPlace": true
+  },
+  {
+   "name": "before leaving, no position: ready",
+   "now": 1796317500,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": null,
+   "metres": null,
+   "fixAge": null,
+   "walked": 0,
+   "ready": true,
+   "byPlace": false
+  },
+  {
+   "name": "before leaving, already set off",
+   "now": 1796317500,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 900,
+   "fixAge": 10,
+   "walked": 0.25,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "before leaving, a few metres of GPS noise: still ready",
+   "now": 1796317500,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 1170,
+   "fixAge": 10,
+   "walked": 0,
+   "ready": true,
+   "byPlace": true
+  },
+  {
+   "name": "walking, a third covered",
+   "now": 1796317620,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 800,
+   "fixAge": 5,
+   "walked": 0.333333,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "walking, ahead of the clock",
+   "now": 1796317620,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 300,
+   "fixAge": 5,
+   "walked": 0.75,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "walking, behind the clock",
+   "now": 1796317760,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 1000,
+   "fixAge": 5,
+   "walked": 0.166667,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "walking, at the stop",
+   "now": 1796317760,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 0,
+   "fixAge": 5,
+   "walked": 1,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "walking away from the stop: at the start",
+   "now": 1796317620,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 1300,
+   "fixAge": 5,
+   "walked": 0,
+   "ready": false,
+   "byPlace": true
+  },
+  {
+   "name": "walking, no position: the clock",
+   "now": 1796317680,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": null,
+   "metres": null,
+   "fixAge": null,
+   "walked": 0.5,
+   "ready": false,
+   "byPlace": false
+  },
+  {
+   "name": "walking, stale position: the clock",
+   "now": 1796317680,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 300,
+   "fixAge": 300,
+   "walked": 0.5,
+   "ready": false,
+   "byPlace": false
+  },
+  {
+   "name": "start too close: the clock",
+   "now": 1796317680,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 20,
+   "metres": 10,
+   "fixAge": 5,
+   "walked": 0.5,
+   "ready": false,
+   "byPlace": false
+  },
+  {
+   "name": "no walk",
+   "now": 1796317560,
+   "leave": 1796317560,
+   "departure": 1796317560,
+   "start": 1200,
+   "metres": 800,
+   "fixAge": 5,
+   "walked": 1,
+   "ready": false,
+   "byPlace": false
+  }
+ ],
+ "walkStart": [
+  {
+   "name": "first seen at home",
+   "previous": null,
+   "metres": 1200.0,
+   "timeWalked": 0.0,
+   "start": 1200.0
+  },
+  {
+   "name": "nothing seen yet",
+   "previous": null,
+   "metres": null,
+   "timeWalked": 0.0,
+   "start": null
+  },
+  {
+   "name": "no position: keep",
+   "previous": 1200.0,
+   "metres": null,
+   "timeWalked": 0.5,
+   "start": 1200.0
+  },
+  {
+   "name": "farther: the farthest",
+   "previous": 1200.0,
+   "metres": 1250.0,
+   "timeWalked": 0.1,
+   "start": 1250.0
+  },
+  {
+   "name": "closer: keep the start",
+   "previous": 1200.0,
+   "metres": 600.0,
+   "timeWalked": 0.5,
+   "start": 1200.0
+  },
+  {
+   "name": "first seen half way: worked back",
+   "previous": null,
+   "metres": 600.0,
+   "timeWalked": 0.5,
+   "start": 1200.0
+  },
+  {
+   "name": "first seen at the end: capped",
+   "previous": null,
+   "metres": 100.0,
+   "timeWalked": 1.0,
+   "start": 1000.0
+  }
+ ]
 }
