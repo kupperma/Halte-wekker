@@ -86,7 +86,16 @@ data class NearStop(val id: String, val name: String, val lat: Double, val lon: 
 
 /** A search hit: a stop, an address or a named place (iOS `Transit.PlaceHit`). */
 @Serializable
-data class PlaceHit(val id: String, val name: String, val town: String, val lat: Double, val lon: Double, val kind: String)
+data class PlaceHit(val id: String, val name: String, val town: String, val lat: Double, val lon: Double, val kind: String,
+                    /** (0.21.3) its street, "" when not known */
+                    val street: String = "") {
+    /** (0.21.3) "Place · Veghel · Muntelaar", "Stop · Veghel", "Address · Breda": the town and street tell two places of a name apart. */
+    val sub: String get() {
+        val rest = nl.haltewekker.core.PlaceSearchCore.sub(nl.haltewekker.core.PlaceSearchCore.Candidate(id, name, town, "", street, lat, lon, kind))
+        val what = when (kind) { "address" -> "Address"; "place" -> "Place"; else -> "" }
+        return listOf(what, rest).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+}
 
 /** A stop-to-stop piece of a running vehicle from the live map (iOS `VehicleSegment`). */
 data class VehicleSegment(

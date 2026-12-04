@@ -239,6 +239,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
+        hits = Transit.withStreets(hits)           // (0.21.3) then the places' streets
     }
 
     // (0.20.2, iOS 0.53.2) the planner by way of each of `vias` at `at`: the new ones you can still catch
@@ -362,7 +363,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if (searching) {
             nl.haltewekker.ui.ds.DSTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("A place, address or stop") }, singleLine = true)
             hits.forEach { h ->
-                Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) {
+                Choice(h.name, h.sub) {
                     dest = SavedPlace(h.name, h.lat, h.lon); searching = false; trips = emptyList(); selected = null
                 }
             }

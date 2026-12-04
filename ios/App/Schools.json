@@ -1186,6 +1186,30 @@
     "city": "’s-Hertogenbosch",
     "lat": 51.69894,
     "lon": 5.31307
+   },
+   {
+    "name": "Veghel",
+    "city": "Veghel",
+    "lat": 51.62176,
+    "lon": 5.56368
+   },
+   {
+    "name": "Oss",
+    "city": "Oss",
+    "lat": 51.76287,
+    "lon": 5.54491
+   },
+   {
+    "name": "Cuijk",
+    "city": "Cuijk",
+    "lat": 51.72203,
+    "lon": 5.88078
+   },
+   {
+    "name": "Tiel",
+    "city": "Tiel",
+    "lat": 51.88432,
+    "lon": 5.41998
    }
   ]
  },

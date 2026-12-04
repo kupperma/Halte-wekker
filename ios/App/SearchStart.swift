@@ -504,6 +504,9 @@ struct SearchStartView: View {
         guard !Task.isCancelled else { return }
         searching = false
         hits = got
+        let streets: [Transit.StopHit] = await Transit.withStreets(got)      // (0.54.3) then the places' streets
+        guard !Task.isCancelled else { return }
+        hits = streets
     }
 
     // MARK: picking

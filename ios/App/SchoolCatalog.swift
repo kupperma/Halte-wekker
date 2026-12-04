@@ -82,7 +82,8 @@ enum SchoolCatalog {
     /// Every word of the search must be in the school (its name, short name or another name) or in a campus (its name
     /// or town): "tue", "Fontys Venlo", "inholland". Words that only a campus has narrow the campuses. The best
     /// matches first: the short name or another name exactly, then one that starts with the search, then the rest.
-    static func search(_ query: String, in list: [SchoolEntry], limit: Int = 12) -> [Hit] {
+    /// (0.54.3) With `near`, a school's campuses nearest first (KW1C's Veghel campus before 's-Hertogenbosch from Veghel).
+    static func search(_ query: String, in list: [SchoolEntry], limit: Int = 12, near: GeoPoint? = nil) -> [Hit] {
         let q = words(query)
         guard !q.isEmpty else { return [] }
         let whole = q.joined(separator: " ")
@@ -98,6 +99,7 @@ enum SchoolCatalog {
                 campuses = near
             }
             guard ok else { continue }
+            if let n = near { campuses.sort { Geo.metres(n, $0.point) < Geo.metres(n, $1.point) } }
             let full = words(e.name).joined(separator: " ")
             let score = names.contains(whole) ? 0 : (full.hasPrefix(whole) || names.contains { $0.hasPrefix(whole) }) ? 1 : 2
             scored.append((score, Hit(entry: e, campuses: campuses)))

@@ -222,10 +222,59 @@ object Transit {
         return kept
     }
 
-    suspend fun findPlaces(text: String, near: GeoPoint?): List<PlaceHit> {
-        val q = mutableListOf("text" to text, "numResults" to "12")
-        near?.let { q.add("place" to "${it.lat},${it.lon}") }
-        return ask("/v1/geocode", q)?.let { TransitParse.parseGeocode(it) } ?: emptyList()
+    /** (0.21.3) The bundled schools' names (`App` sets it), to write out a short one in a search ("KW1C" → "Koning Willem I College"). */
+    @Volatile var schoolAliases: () -> List<List<String>> = { emptyList() }
+    /** (0.21.3) Your home, for a search's "nearest first" when where you are isn't known (`App` sets it). */
+    @Volatile var homeSpot: () -> GeoPoint? = { null }
+
+    /**
+     * Search for an address, a named place, a stop or a station. (0.21.3, iOS `Transit.searchPlaces` 0.54.3) What's typed
+     * and, for a school's short name, its full name too ("KW1C Veghel"); then `PlaceSearchCore`: every place of that
+     * name (never one per name), nearest to `near` first and one per town first, a town in the search narrowing them, at
+     * most 8, each with its town ("Veghel", not "Meierijstad") and street when known (`withStreets` for the rest).
+     */
+    suspend fun findPlaces(text: String, near: GeoPoint?): List<PlaceHit> = coroutineScope {
+        val near = near ?: homeSpot()          // (near you, else near your home)
+        val aliases = schoolAliases()
+        val asks = nl.haltewekker.core.PlaceSearchCore.queries(text, aliases)
+        val answers = asks.map { a ->
+            async {
+                val q = mutableListOf("text" to a, "numResults" to "20")
+                near?.let { q.add("place" to "${it.lat},${it.lon}") }
+                ask("/v1/geocode", q)?.let { TransitParse.parseCandidates(it) } ?: emptyList()
+            }
+        }.awaitAll()
+        val ranked = nl.haltewekker.core.PlaceSearchCore.rank(text, answers.flatten(), near, aliases)
+        // (the streets already known; `withStreets` asks for the rest once the list is on screen)
+        ranked.map { PlaceHit(it.id, it.name, it.town, it.lat, it.lon, it.kind, it.street.ifEmpty { streets[streetKey(it.lat, it.lon)] ?: "" }) }
+    }
+
+    /**
+     * (0.21.3) The places of a list that have no street yet, with one: a reverse search each (at most 6), in the
+     * background lane and asked after the list is on screen, so it never holds up the search or a plan.
+     */
+    suspend fun withStreets(hits: List<PlaceHit>): List<PlaceHit> = coroutineScope {
+        val c = hits.map { nl.haltewekker.core.PlaceSearchCore.Candidate(it.id, it.name, it.town, "", it.street, it.lat, it.lon, it.kind) }
+        val need = nl.haltewekker.core.PlaceSearchCore.needStreet(c)
+        if (need.isEmpty()) return@coroutineScope hits
+        val got = withContext(Polite.Background) { need.map { i -> async { i to streetAt(hits[i].lat, hits[i].lon) } }.awaitAll() }.toMap()
+        hits.mapIndexed { i, h -> got[i]?.let { h.copy(street = it) } ?: h }
+    }
+
+    private fun streetKey(lat: Double, lon: Double) = String.format(java.util.Locale.ROOT, "%.5f,%.5f", lat, lon)
+
+    /** (0.21.3) Streets by spot ("" when none is near): a place's street doesn't change; one reverse search per place. */
+    private val streets = ConcurrentHashMap<String, String>()
+
+    /** The street at a spot (Transitous's reverse search, within 150 m), or null. */
+    private suspend fun streetAt(lat: Double, lon: Double): String? {
+        val key = streetKey(lat, lon)
+        streets[key]?.let { return it.ifEmpty { null } }
+        val body = ask("/v1/reverse-geocode", listOf("place" to "$lat,$lon")) ?: return null
+        val s = nl.haltewekker.core.PlaceSearchCore.streetNear(TransitParse.parseCandidates(body), lat, lon) ?: ""
+        if (streets.size > 300) streets.clear()
+        streets[key] = s
+        return s.ifEmpty { null }
     }
 
     private fun box(c: GeoPoint, dLat: Double, dLon: Double) =

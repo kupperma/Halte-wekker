@@ -141,6 +141,19 @@ final class SchoolCatalogTests: XCTestCase {
         XCTAssertEqual(all?.campuses.count, all?.entry.campuses.count)
     }
 
+    /// (0.54.3) Field case: KW1C in Veghel was missing (only the 's-Hertogenbosch campus was in the list).
+    func test_kw1cHasItsVeghelCampus() {
+        let all = SchoolCatalog.search("Koning Willem I College", in: list).first
+        XCTAssertEqual(all?.entry.id, "kw1c")
+        XCTAssertTrue(all?.campuses.map(\.city).contains("Veghel") ?? false)
+        XCTAssertTrue(all?.campuses.map(\.city).contains("’s-Hertogenbosch") ?? false)
+        XCTAssertEqual(all?.needsCampusPick, true)
+        XCTAssertEqual(SchoolCatalog.search("KW1C Veghel", in: list).first?.campuses.map(\.city), ["Veghel"])
+        XCTAssertEqual(SchoolCatalog.search("Koning Willem 1 College veghel", in: list).first?.campuses.map(\.city), ["Veghel"])
+        let near = SchoolCatalog.search("kw1c", in: list, near: GeoPoint(lat: 51.6155, lon: 5.5440)).first
+        XCTAssertEqual(near?.campuses.first?.city, "Veghel")
+    }
+
     func test_searchIgnoresAccentsAndCase() {
         XCTAssertEqual(SchoolCatalog.search("Hogeschool Inholland", in: list).first?.entry.id, "inholland")
         XCTAssertEqual(SchoolCatalog.search("hogeschool inhölland", in: list).first?.entry.id, "inholland")

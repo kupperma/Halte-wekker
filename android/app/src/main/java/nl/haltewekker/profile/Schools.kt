@@ -49,7 +49,7 @@ object SchoolCatalog {
      * town); words only a campus has narrow the campuses. Best first: a short or other name exactly, then a name that
      * starts with the search, then the rest (by name).
      */
-    fun search(query: String, list: List<School>, limit: Int = 12): List<Hit> {
+    fun search(query: String, list: List<School>, limit: Int = 12, near: GeoPoint? = null): List<Hit> {
         val q = words(query)
         if (q.isEmpty()) return emptyList()
         val whole = q.joinToString(" ")
@@ -66,6 +66,8 @@ object SchoolCatalog {
                 campuses = near
             }
             if (!ok) continue
+            // (0.21.3) with `near`, the campuses nearest first (KW1C's Veghel campus before 's-Hertogenbosch from Veghel)
+            if (near != null) campuses = campuses.sortedBy { nl.haltewekker.core.Geo.metres(near, it.point) }
             val full = words(e.name).joinToString(" ")
             val score = if (whole in names) 0 else if (full.startsWith(whole) || names.any { it.startsWith(whole) }) 1 else 2
             scored.add(score to Hit(e, campuses))

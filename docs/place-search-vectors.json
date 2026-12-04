@@ -1,0 +1,1064 @@
+{
+ "about": "Place search (iOS PlaceSearchCore, Android PlaceSearchCore): which searches to send, the town of a result, same-name results kept apart unless within 75 m, a town in the search narrowing the results, nearest first, one per town first, and the line under each result. The KW1C candidates are Transitous /v1/geocode answers of 4 Dec 2026 (the field case: a student in Veghel only saw the 's-Hertogenbosch campus). Written by a reference script.",
+ "aliases": [
+  [
+   "Koning Willem I College",
+   "KW1C",
+   "koning willem 1 college",
+   "kw1c"
+  ],
+  [
+   "Breda University of Applied Sciences",
+   "BUas"
+  ]
+ ],
+ "kw1c": [
+  {
+   "id": "node/715773408",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.69894,
+   "lon": 5.31307,
+   "kind": "place"
+  },
+  {
+   "id": "node/2729801674",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.68633,
+   "lon": 5.31857,
+   "kind": "place"
+  },
+  {
+   "id": "node/2736024455",
+   "name": "Koning Willem I College",
+   "town": "Rosmalen",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.70475,
+   "lon": 5.3455,
+   "kind": "place"
+  },
+  {
+   "id": "node/2736026423",
+   "name": "Koning Willem I College",
+   "town": "Rosmalen",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.7052,
+   "lon": 5.33906,
+   "kind": "place"
+  },
+  {
+   "id": "node/2858863800",
+   "name": "Koning Willem I College",
+   "town": "Cuijk",
+   "area": "Land van Cuijk",
+   "street": "",
+   "lat": 51.72203,
+   "lon": 5.88078,
+   "kind": "place"
+  },
+  {
+   "id": "node/2858960969",
+   "name": "Koning Willem I College",
+   "town": "Cuijk",
+   "area": "Land van Cuijk",
+   "street": "",
+   "lat": 51.72477,
+   "lon": 5.86962,
+   "kind": "place"
+  },
+  {
+   "id": "node/2933204352",
+   "name": "Koning Willem I College",
+   "town": "Oss",
+   "area": "Oss",
+   "street": "",
+   "lat": 51.76287,
+   "lon": 5.54491,
+   "kind": "place"
+  },
+  {
+   "id": "node/4604277564",
+   "name": "Koning Willem I College",
+   "town": "Oss",
+   "area": "Oss",
+   "street": "",
+   "lat": 51.7559,
+   "lon": 5.52539,
+   "kind": "place"
+  },
+  {
+   "id": "node/4713063081",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.72218,
+   "lon": 5.31596,
+   "kind": "place"
+  },
+  {
+   "id": "node/14239541680",
+   "name": "Koning Willem I College",
+   "town": "Tiel",
+   "area": "Tiel",
+   "street": "",
+   "lat": 51.88432,
+   "lon": 5.41998,
+   "kind": "place"
+  },
+  {
+   "id": "way/51352819",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.68513,
+   "lon": 5.28533,
+   "kind": "place"
+  },
+  {
+   "id": "way/217639532",
+   "name": "Koning Willem I College",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.62176,
+   "lon": 5.56368,
+   "kind": "place"
+  },
+  {
+   "id": "way/289583323",
+   "name": "Koning Willem I College",
+   "town": "Oss",
+   "area": "Oss",
+   "street": "",
+   "lat": 51.75876,
+   "lon": 5.51837,
+   "kind": "place"
+  },
+  {
+   "id": "way/1287333688",
+   "name": "Koning Willem I College",
+   "town": "Tiel",
+   "area": "Tiel",
+   "street": "",
+   "lat": 51.88661,
+   "lon": 5.41487,
+   "kind": "place"
+  },
+  {
+   "id": "way/1356680404",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.68984,
+   "lon": 5.28385,
+   "kind": "place"
+  },
+  {
+   "id": "way/1452462569",
+   "name": "Koning Willem I College",
+   "town": "'s-Hertogenbosch",
+   "area": "'s-Hertogenbosch",
+   "street": "",
+   "lat": 51.68778,
+   "lon": 5.27404,
+   "kind": "place"
+  },
+  {
+   "id": "way/1491192491",
+   "name": "Koning Willem I College",
+   "town": "Tiel",
+   "area": "Tiel",
+   "street": "",
+   "lat": 51.88494,
+   "lon": 5.41177,
+   "kind": "place"
+  },
+  {
+   "id": "way/1157360502",
+   "name": "Koning Willem II College",
+   "town": "Tilburg",
+   "area": "Tilburg",
+   "street": "",
+   "lat": 51.54119,
+   "lon": 5.08287,
+   "kind": "place"
+  },
+  {
+   "id": "nl-OpenOV_3894625",
+   "name": "Hoofddorp, Koning Willem I laan",
+   "town": "Hoofddorp",
+   "area": "Haarlemmermeer",
+   "street": "",
+   "lat": 52.3018,
+   "lon": 4.70503,
+   "kind": "stop"
+  },
+  {
+   "id": "way/268436193",
+   "name": "Gemaal Koning Willem I",
+   "town": "Vijfhuizen",
+   "area": "Haarlemmermeer",
+   "street": "",
+   "lat": 52.3466,
+   "lon": 4.66497,
+   "kind": "place"
+  }
+ ],
+ "kw1cVeghel": [
+  {
+   "id": "nl-OpenOV_4266583",
+   "name": "Veghel, Heuvel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.60814,
+   "lon": 5.56611,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266674",
+   "name": "Veghel, Corridor",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.60022,
+   "lon": 5.51917,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266690",
+   "name": "Veghel, Middegaal",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.62711,
+   "lon": 5.53727,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266703",
+   "name": "Veghel, Oprit N265",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61127,
+   "lon": 5.53762,
+   "kind": "stop"
+  },
+  {
+   "id": "node/2814850095",
+   "name": "BAS Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.59896,
+   "lon": 5.52065,
+   "kind": "place"
+  },
+  {
+   "id": "nl-OpenOV_4266693",
+   "name": "Veghel, Biezendijk",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.60513,
+   "lon": 5.52709,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266691",
+   "name": "Veghel, Bundersweg",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.62124,
+   "lon": 5.5501,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_NL:S:64553000",
+   "name": "Veghel, Busstation",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61374,
+   "lon": 5.5473,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266692",
+   "name": "Veghel, De Bunders",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.62315,
+   "lon": 5.55822,
+   "kind": "stop"
+  },
+  {
+   "id": "node/6625171395",
+   "name": "Veghel-West",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61295,
+   "lon": 5.53624,
+   "kind": "place"
+  },
+  {
+   "id": "node/6625171396",
+   "name": "Veghel-Zuid",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61095,
+   "lon": 5.55046,
+   "kind": "place"
+  },
+  {
+   "id": "nl-OpenOV_4266681",
+   "name": "Veghel, Bolkenplein",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61729,
+   "lon": 5.54615,
+   "kind": "stop"
+  },
+  {
+   "id": "nl-OpenOV_4266678",
+   "name": "Veghel, Trompstraat",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61084,
+   "lon": 5.54979,
+   "kind": "stop"
+  },
+  {
+   "id": "node/564436295",
+   "name": "Tango Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.62301,
+   "lon": 5.54194,
+   "kind": "place"
+  },
+  {
+   "id": "node/2813742984",
+   "name": "Stork Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61136,
+   "lon": 5.50791,
+   "kind": "place"
+  },
+  {
+   "id": "node/2898130245",
+   "name": "Ton van Veghel",
+   "town": "Nieuwkuijk",
+   "area": "Heusden",
+   "street": "",
+   "lat": 51.69528,
+   "lon": 5.17769,
+   "kind": "place"
+  },
+  {
+   "id": "node/2813733189",
+   "name": "UITpunt Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61595,
+   "lon": 5.54227,
+   "kind": "place"
+  },
+  {
+   "id": "node/4413078890",
+   "name": "Pieperz Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61616,
+   "lon": 5.52918,
+   "kind": "place"
+  },
+  {
+   "id": "node/6328480300",
+   "name": "Profile Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.60279,
+   "lon": 5.52624,
+   "kind": "place"
+  },
+  {
+   "id": "node/2813740823",
+   "name": "Apotheek Veghel",
+   "town": "Veghel",
+   "area": "Meierijstad",
+   "street": "",
+   "lat": 51.61903,
+   "lon": 5.5482,
+   "kind": "place"
+  }
+ ],
+ "words": [
+  {
+   "in": "Koning Willem I College",
+   "want": [
+    "koning",
+    "willem",
+    "1",
+    "college"
+   ]
+  },
+  {
+   "in": "KW1C Veghel",
+   "want": [
+    "kw1c",
+    "veghel"
+   ]
+  },
+  {
+   "in": "’s-Hertogenbosch",
+   "want": [
+    "s",
+    "hertogenbosch"
+   ]
+  },
+  {
+   "in": "Café  Zuid",
+   "want": [
+    "cafe",
+    "zuid"
+   ]
+  },
+  {
+   "in": "TU/e",
+   "want": [
+    "tu",
+    "e"
+   ]
+  }
+ ],
+ "queries": [
+  {
+   "q": "KW1C",
+   "want": [
+    "KW1C",
+    "Koning Willem I College"
+   ]
+  },
+  {
+   "q": "KW1C Veghel",
+   "want": [
+    "KW1C Veghel",
+    "Koning Willem I College veghel"
+   ]
+  },
+  {
+   "q": "Koning Willem I College",
+   "want": [
+    "Koning Willem I College"
+   ]
+  },
+  {
+   "q": "veghel kw1c",
+   "want": [
+    "veghel kw1c",
+    "veghel Koning Willem I College"
+   ]
+  },
+  {
+   "q": "buas breda",
+   "want": [
+    "buas breda",
+    "Breda University of Applied Sciences breda"
+   ]
+  },
+  {
+   "q": "kw1",
+   "want": [
+    "kw1"
+   ]
+  },
+  {
+   "q": "  ",
+   "want": []
+  }
+ ],
+ "towns": [
+  {
+   "areas": [
+    {
+     "name": "Nederland",
+     "adminLevel": 2.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Nederland",
+     "adminLevel": 3.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Noord-Brabant",
+     "adminLevel": 4.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "'s-Hertogenbosch",
+     "adminLevel": 8.0,
+     "matched": false,
+     "unique": true,
+     "default": true
+    },
+    {
+     "name": "'s-Hertogenbosch",
+     "adminLevel": 10.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    }
+   ],
+   "want": {
+    "town": "'s-Hertogenbosch",
+    "area": "'s-Hertogenbosch"
+   }
+  },
+  {
+   "areas": [
+    {
+     "name": "Nederland",
+     "adminLevel": 2.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Nederland",
+     "adminLevel": 3.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Noord-Brabant",
+     "adminLevel": 4.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "'s-Hertogenbosch",
+     "adminLevel": 8.0,
+     "matched": false,
+     "unique": true,
+     "default": true
+    },
+    {
+     "name": "Rosmalen",
+     "adminLevel": 10.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    }
+   ],
+   "want": {
+    "town": "Rosmalen",
+    "area": "'s-Hertogenbosch"
+   }
+  },
+  {
+   "areas": [
+    {
+     "name": "Nederland",
+     "adminLevel": 2.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Nederland",
+     "adminLevel": 3.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Noord-Brabant",
+     "adminLevel": 4.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    },
+    {
+     "name": "Meierijstad",
+     "adminLevel": 8.0,
+     "matched": false,
+     "unique": true,
+     "default": true
+    },
+    {
+     "name": "Veghel",
+     "adminLevel": 10.0,
+     "matched": false,
+     "unique": false,
+     "default": false
+    }
+   ],
+   "want": {
+    "town": "Veghel",
+    "area": "Meierijstad"
+   }
+  },
+  {
+   "areas": [
+    {
+     "name": "Breda",
+     "default": true
+    }
+   ],
+   "want": {
+    "town": "Breda",
+    "area": "Breda"
+   }
+  },
+  {
+   "areas": [],
+   "want": {
+    "town": "",
+    "area": ""
+   }
+  }
+ ],
+ "dedupe": [
+  {
+   "in": [
+    {
+     "id": "a",
+     "name": "Jumbo",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.6,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "b",
+     "name": "Jumbo",
+     "town": "T",
+     "area": "",
+     "street": "Markt",
+     "lat": 51.6002,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "c",
+     "name": "Jumbo",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.63,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "d",
+     "name": "Kiosk",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.60005,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "a",
+     "name": "Jumbo again",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.7,
+     "lon": 5.6,
+     "kind": "place"
+    },
+    {
+     "id": "e",
+     "name": "jumbó",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.60001,
+     "lon": 5.50001,
+     "kind": "place"
+    }
+   ],
+   "want": [
+    {
+     "id": "a",
+     "name": "Jumbo",
+     "town": "T",
+     "area": "",
+     "street": "Markt",
+     "lat": 51.6,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "c",
+     "name": "Jumbo",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.63,
+     "lon": 5.5,
+     "kind": "place"
+    },
+    {
+     "id": "d",
+     "name": "Kiosk",
+     "town": "T",
+     "area": "",
+     "street": "",
+     "lat": 51.60005,
+     "lon": 5.5,
+     "kind": "place"
+    }
+   ]
+  }
+ ],
+ "rank": [
+  {
+   "name": "kw1c-no-bias",
+   "q": "Koning Willem I College",
+   "set": "kw1c",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "node/715773408",
+    "node/2736024455",
+    "node/2858863800",
+    "node/2933204352",
+    "node/14239541680",
+    "way/217639532",
+    "node/2729801674",
+    "node/2736026423"
+   ],
+   "subs": [
+    "'s-Hertogenbosch",
+    "Rosmalen",
+    "Cuijk",
+    "Oss",
+    "Tiel",
+    "Veghel",
+    "'s-Hertogenbosch",
+    "Rosmalen"
+   ]
+  },
+  {
+   "name": "kw1c-home-veghel",
+   "q": "Koning Willem I College",
+   "set": "kw1c",
+   "near": [
+    51.6155,
+    5.544
+   ],
+   "limit": 8,
+   "want": [
+    "way/217639532",
+    "node/4604277564",
+    "node/2736024455",
+    "node/2729801674",
+    "node/2858960969",
+    "node/14239541680",
+    "way/289583323",
+    "node/2736026423"
+   ],
+   "subs": [
+    "Veghel",
+    "Oss",
+    "Rosmalen",
+    "'s-Hertogenbosch",
+    "Cuijk",
+    "Tiel",
+    "Oss",
+    "Rosmalen"
+   ]
+  },
+  {
+   "name": "kw1c-home-bosch",
+   "q": "Koning Willem I College",
+   "set": "kw1c",
+   "near": [
+    51.69,
+    5.3
+   ],
+   "limit": 8,
+   "want": [
+    "way/1356680404",
+    "node/2736026423",
+    "way/289583323",
+    "way/217639532",
+    "way/1491192491",
+    "node/2858960969",
+    "way/51352819",
+    "node/2736024455"
+   ],
+   "subs": [
+    "'s-Hertogenbosch",
+    "Rosmalen",
+    "Oss",
+    "Veghel",
+    "Tiel",
+    "Cuijk",
+    "'s-Hertogenbosch",
+    "Rosmalen"
+   ]
+  },
+  {
+   "name": "kw1c-roman-1",
+   "q": "Koning Willem 1 College",
+   "set": "kw1c",
+   "near": null,
+   "limit": 5,
+   "want": [
+    "node/715773408",
+    "node/2736024455",
+    "node/2858863800",
+    "node/2933204352",
+    "node/14239541680"
+   ],
+   "subs": [
+    "'s-Hertogenbosch",
+    "Rosmalen",
+    "Cuijk",
+    "Oss",
+    "Tiel"
+   ]
+  },
+  {
+   "name": "kw1c-town-narrows",
+   "q": "Koning Willem I College Veghel",
+   "set": "kw1c",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "way/217639532"
+   ],
+   "subs": [
+    "Veghel"
+   ]
+  },
+  {
+   "name": "kw1c-alias-town",
+   "q": "KW1C Veghel",
+   "set": "kw1c+kw1cVeghel",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "way/217639532"
+   ],
+   "subs": [
+    "Veghel"
+   ]
+  },
+  {
+   "name": "kw1c-alias-oss",
+   "q": "kw1c oss",
+   "set": "kw1c",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "node/2933204352",
+    "node/4604277564",
+    "way/289583323"
+   ],
+   "subs": [
+    "Oss",
+    "Oss",
+    "Oss"
+   ]
+  },
+  {
+   "name": "nothing-matches-keeps-all",
+   "q": "Konig Wilem",
+   "set": "kw1c",
+   "near": null,
+   "limit": 3,
+   "want": [
+    "node/715773408",
+    "node/2736024455",
+    "node/2858863800"
+   ],
+   "subs": [
+    "'s-Hertogenbosch",
+    "Rosmalen",
+    "Cuijk"
+   ]
+  }
+ ],
+ "placesFirst": [
+  {
+   "q": "KW1C Veghel",
+   "want": true
+  },
+  {
+   "q": "Koning Willem I College",
+   "want": true
+  },
+  {
+   "q": "Veghel",
+   "want": false
+  },
+  {
+   "q": "veghel bus",
+   "want": false
+  },
+  {
+   "q": "zzz",
+   "want": false
+  }
+ ],
+ "subs": [
+  {
+   "c": {
+    "id": "x",
+    "name": "Koning Willem I College",
+    "town": "Veghel",
+    "area": "",
+    "street": "Muntelaar",
+    "lat": 51.6,
+    "lon": 5.5,
+    "kind": "place"
+   },
+   "want": "Veghel · Muntelaar"
+  },
+  {
+   "c": {
+    "id": "y",
+    "name": "Muntelaar 10",
+    "town": "Veghel",
+    "area": "",
+    "street": "Muntelaar",
+    "lat": 51.6,
+    "lon": 5.5,
+    "kind": "address"
+   },
+   "want": "Veghel"
+  },
+  {
+   "c": {
+    "id": "z",
+    "name": "Veghel, Busstation",
+    "town": "Veghel",
+    "area": "",
+    "street": "",
+    "lat": 51.6,
+    "lon": 5.5,
+    "kind": "stop"
+   },
+   "want": "Stop · Veghel"
+  },
+  {
+   "c": {
+    "id": "w",
+    "name": "Somewhere",
+    "town": "",
+    "area": "",
+    "street": "",
+    "lat": 51.6,
+    "lon": 5.5,
+    "kind": "place"
+   },
+   "want": ""
+  }
+ ],
+ "reverse": {
+  "set": [
+   {
+    "id": "way/217639532",
+    "name": "Koning Willem I College",
+    "town": "Veghel",
+    "area": "Meierijstad",
+    "street": "",
+    "lat": 51.62176,
+    "lon": 5.56368,
+    "kind": "place"
+   },
+   {
+    "id": "",
+    "name": "Muntelaar 10",
+    "town": "Veghel",
+    "area": "Meierijstad",
+    "street": "Muntelaar",
+    "lat": 51.62176,
+    "lon": 5.56368,
+    "kind": "address"
+   },
+   {
+    "id": "",
+    "name": "Muntelaar 10",
+    "town": "Veghel",
+    "area": "Meierijstad",
+    "street": "Muntelaar",
+    "lat": 51.62145,
+    "lon": 5.56335,
+    "kind": "address"
+   },
+   {
+    "id": "node/6482095660",
+    "name": "Bouw mensen",
+    "town": "Veghel",
+    "area": "Meierijstad",
+    "street": "",
+    "lat": 51.62127,
+    "lon": 5.56468,
+    "kind": "place"
+   },
+   {
+    "id": "",
+    "name": "Muntelaar 11",
+    "town": "Veghel",
+    "area": "Meierijstad",
+    "street": "Muntelaar",
+    "lat": 51.62127,
+    "lon": 5.56468,
+    "kind": "address"
+   }
+  ],
+  "cases": [
+   {
+    "lat": 51.62176,
+    "lon": 5.56368,
+    "want": "Muntelaar"
+   },
+   {
+    "lat": 51.7,
+    "lon": 5.6,
+    "want": null
+   }
+  ]
+ }
+}

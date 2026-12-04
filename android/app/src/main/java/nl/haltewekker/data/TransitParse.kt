@@ -1,5 +1,7 @@
 package nl.haltewekker.data
 
+import nl.haltewekker.core.PlaceSearchCore
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -132,10 +134,31 @@ object TransitParse {
             if (country != null && country !in setOf("NL", "BE", "DE", "LU", "FR")) return@mapNotNull null      // (0.10.13: LU, FR)
             val type = m.s("type")
             if (stopsOnly && type != "STOP") return@mapNotNull null
-            val areas = m.a("areas").mapNotNull { it.obj }
-            val area = areas.firstOrNull { it.b("default") == true } ?: areas.firstOrNull { it.b("matched") == true } ?: areas.firstOrNull()
             val kind = when (type) { "STOP" -> "stop"; "ADDRESS" -> "address"; else -> "place" }
-            PlaceHit(m.s("id") ?: "$la,$lo", name, area?.s("name") ?: "", la, lo, kind)
+            PlaceHit(m.s("id") ?: "$la,$lo", name, townOf(m), la, lo, kind, m.s("street") ?: "")
+        }
+    }
+
+    /** (0.21.3) A result's town: its place ("Veghel", "Rosmalen"), else its default area (`PlaceSearchCore.town`). */
+    private fun townOf(m: kotlinx.serialization.json.JsonObject): String = PlaceSearchCore.town(areasOf(m)).first
+
+    private fun areasOf(m: kotlinx.serialization.json.JsonObject) = m.a("areas").mapNotNull { it.obj }.map {
+        PlaceSearchCore.Area(it.s("name") ?: "", it.d("adminLevel") ?: 0.0, it.b("default") == true)
+    }
+
+    /** (0.21.3) A geocode answer as `PlaceSearchCore` candidates (the Netherlands, Belgium and neighbours), with the municipality. */
+    fun parseCandidates(body: String): List<PlaceSearchCore.Candidate> {
+        val list = json(body) as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return list.mapNotNull { e ->
+            val m = e.obj ?: return@mapNotNull null
+            val name = m.s("name") ?: return@mapNotNull null
+            val la = m.d("lat") ?: return@mapNotNull null
+            val lo = m.d("lon") ?: return@mapNotNull null
+            val country = m.s("country")
+            if (country != null && country !in setOf("NL", "BE", "DE", "LU", "FR")) return@mapNotNull null
+            val kind = when (m.s("type")) { "STOP" -> "stop"; "ADDRESS" -> "address"; else -> "place" }
+            val t = PlaceSearchCore.town(areasOf(m))
+            PlaceSearchCore.Candidate(m.s("id") ?: "$la,$lo", name, t.first, t.second, m.s("street") ?: "", la, lo, kind)
         }
     }
 

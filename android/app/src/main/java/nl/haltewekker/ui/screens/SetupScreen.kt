@@ -94,6 +94,8 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
     var step by rememberSaveable { mutableStateOf(0) }
     var school by remember { mutableStateOf(own.schoolId?.let { id -> app.schools.firstOrNull { it.id == id } }) }
     var campus by remember { mutableStateOf(school?.campuses?.firstOrNull { it.label == own.campus }) }
+    // (0.21.3) a school picked on the map or from the place search (not in the list)
+    var freeSchool by remember { mutableStateOf<SavedPlace?>(null) }
     var home by remember { mutableStateOf(own.home) }
     val stops = remember { mutableStateListOf<NearStop>().also { it.addAll(own.homeStops) } }
     val picked = remember { mutableStateListOf<String>().also { l -> l.addAll(own.homeStops.map { it.id }) } }
@@ -130,7 +132,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
         val sch = schedule()
         app.store.setProfile(Profile(
             setupDone = true, schoolId = s?.id, campus = c?.label,
-            school = if (s != null && c != null) SavedPlace("${s.short} ${c.label}".trim(), c.lat, c.lon) else own.school,
+            school = if (s != null && c != null) SavedPlace("${s.short} ${c.label}".trim(), c.lat, c.lon) else freeSchool ?: own.school,
             home = home?.copy(stopIds = picked.toList()),
             homeStops = stops.filter { it.id in picked },
             schedule = sch, week = if (timetable == TimetableChoice.MANUAL) week else own.week,
@@ -172,8 +174,12 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
             }
             1 -> {
                 val s = school; val c = campus
+                val free = freeSchool ?: own.school.takeIf { s == null }
                 if (s != null && c != null) BigButton("Keep ${s.short} ${c.label}") { step = 2 }
-                SchoolStep(app.schools, school, campus) { a, b -> school = a; campus = b; step = 2 }
+                else if (free != null) BigButton("Keep ${free.name}") { step = 2 }
+                SchoolStep(app.schools, school, campus, onPlace = { p -> school = null; campus = null; freeSchool = p; step = 2 }) { a, b ->
+                    school = a; campus = b; freeSchool = null; step = 2
+                }
             }
             2 -> {
                 if (home != null) BigButton("Keep this home") { step = 3 }
@@ -302,10 +308,18 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
 }
 
 @Composable
-private fun SchoolStep(list: List<School>, school: School?, campus: School.Campus?, onPick: (School, School.Campus) -> Unit) {
+private fun SchoolStep(list: List<School>, school: School?, campus: School.Campus?, onPlace: (SavedPlace) -> Unit,
+                       onPick: (School, School.Campus) -> Unit) {
+    val context = LocalContext.current
     var q by rememberSaveable { mutableStateOf("") }
     var chosen by remember { mutableStateOf(school) }
-    val hits = remember(q) { SchoolCatalog.search(q, list) }
+    val here = remember { Locator.last(context) }
+    val hits = remember(q) { SchoolCatalog.search(q, list, near = here) }
+    // (0.21.3) every place of the name the place search finds, besides the list's schools ("Koning Willem I College · Veghel")
+    var places by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var pinning by remember { mutableStateOf(false) }
+    if (pinning) PlacePinDialog("Your school", "your school", here, { pinning = false }) { p -> onPlace(SavedPlace("School", p.lat, p.lon)) }
     val c = chosen
     if (c != null && c.campuses.size > 1) {
         Text("Which campus of ${c.short}?", color = DS.t.text)
@@ -322,6 +336,25 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
             if (h.campuses.size == 1) onPick(h.school, h.campuses[0]) else chosen = h.school.copy(campuses = h.campuses)
         }
     }
+    LaunchedEffect(q) {
+        val t = q.trim()
+        if (t.length < 3) { places = emptyList(); searching = false; return@LaunchedEffect }
+        delay(450)                 // (one search when you pause typing)
+        searching = true
+        val found = Transit.findPlaces(t, here)
+        searching = false
+        val shown = SchoolCatalog.search(t, list, near = here).flatMap { it.campuses }
+        places = found.filter { h -> shown.none { nl.haltewekker.core.Geo.metres(it.point, GeoPoint(h.lat, h.lon)) < 150 } }
+        places = Transit.withStreets(places)       // then their streets
+    }
+    if (searching && places.isEmpty()) Text("Searching the map…", color = DS.t.secondary)
+    if (places.isNotEmpty()) {
+        Text("On the map: every place with that name, nearest first", color = DS.t.text, style = nl.haltewekker.ui.theme.DSType.headline)
+        places.forEach { h -> Choice(h.name, h.sub) { onPlace(SavedPlace(h.name, h.lat, h.lon)) } }
+    }
+    if (q.trim().length >= 3 && hits.isEmpty() && places.isEmpty() && !searching)
+        Text("Nothing called \u201c${q.trim()}\u201d found. Try its street and town, or pick it on the map.", color = DS.t.secondary)
+    QuietButton("Can\u2019t find it? Pick it on the map") { pinning = true }
 }
 
 @Composable
@@ -355,8 +388,13 @@ private fun HomeStep(onPick: (SavedPlace) -> Unit) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
+        hits = Transit.withStreets(hits)           // (0.21.3) then the places' streets
     }
-    hits.forEach { h -> Choice(h.name, listOf(h.town, h.kind).filter { it.isNotEmpty() }.joinToString(" · ")) { onPick(SavedPlace("Home", h.lat, h.lon)) } }
+    hits.forEach { h -> Choice(h.name, h.sub) { onPick(SavedPlace("Home", h.lat, h.lon)) } }
+    // (0.21.3) a new street the search doesn't know yet: a pin
+    var pinning by remember { mutableStateOf(false) }
+    QuietButton("Can\u2019t find it? Pick it on the map") { pinning = true }
+    if (pinning) PlacePinDialog("Your home", "your home", Locator.last(context), { pinning = false }) { p -> onPick(SavedPlace("Home", p.lat, p.lon)) }
 }
 
 @Composable

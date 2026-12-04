@@ -309,38 +309,165 @@ enum Transit {
         /// The second line: its town, and what it is when it's not a stop.
         var sub: String? {
             let what: String? = kind == .address ? "Address" : kind == .place ? "Place" : nil
-            let parts: [String] = [what, town.isEmpty ? nil : town].compactMap { $0 }
+            // (0.54.3) and its street, so two places with the same name tell apart ("Place · Veghel · Muntelaar")
+            let st: String? = street.isEmpty || PlaceSearchCore.fold(name).contains(PlaceSearchCore.fold(street)) ? nil : street
+            let parts: [String] = [what, town.isEmpty ? nil : town, st].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
+        /// (0.54.3) A place's street (from Apple Maps or a reverse search), "" when not known.
+        var street: String = ""
     }
 
     /// (0.42.19) What's typed as stops and stations first, then addresses and named places (Transitous's search of any
-    /// type and Apple Maps', for "BUas" or "Jumbo Veghel"), each once (`WidgetSourceCore.mergeHits`).
+    /// type and Apple Maps', for "BUas" or "Jumbo Veghel"), each once (`WidgetSourceCore.mergeHits`). (0.54.3) The places
+    /// as `searchPlaces` finds them (every place of that name, nearest first, with its street), and first when they match
+    /// the search better than any stop ("KW1C Veghel").
     static func findStopsAndPlaces(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
         let c: CLLocationCoordinate2D = near ?? Place.home.coordinate
         async let stopsAsk: [StopHit] = findStops(q)
-        async let anyAsk: [PlaceHit] = findPlaces(q, near: c)
-        async let appleAsk: [WidgetSourceCore.Hit] = PlaceLookup.places(q, near: c)
+        async let placesAsk: [PlaceSearchCore.Candidate] = searchPlaces(q, near: c, apple: true)
         let stops: [StopHit] = await stopsAsk
-        let any: [PlaceHit] = await anyAsk
-        let apple: [WidgetSourceCore.Hit] = await appleAsk
+        let found: [PlaceSearchCore.Candidate] = await placesAsk
         var byId: [String: StopHit] = [:]
         for h in stops { byId[h.id] = h }
         let stopHits: [WidgetSourceCore.Hit] = stops.map { h in
             WidgetSourceCore.Hit(id: h.id, name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: .stop)
         }
+        var streets: [String: String] = [:]
         var places: [WidgetSourceCore.Hit] = []
-        for p in any where p.kind != .stop {
-            let k: WidgetSourceCore.Kind = p.kind == .address ? .address : .place
-            places.append(WidgetSourceCore.Hit(id: "", name: p.name, town: p.town, lat: p.lat, lon: p.lon, kind: k))
+        for p in found where p.kind != "stop" {
+            let k: WidgetSourceCore.Kind = p.kind == "address" ? .address : .place
+            let id: String = WidgetSourceCore.geoId(address: k == .address, lat: p.lat, lon: p.lon)
+            streets[id] = p.street
+            places.append(WidgetSourceCore.Hit(id: id, name: p.name, town: p.town, lat: p.lat, lon: p.lon, kind: k))
         }
-        places += apple
-        let merged: [WidgetSourceCore.Hit] = WidgetSourceCore.mergeHits(stops: stopHits, places: places, maxStops: 8, maxPlaces: 5)
-        return merged.map { (h: WidgetSourceCore.Hit) -> StopHit in
+        let stopCands: [PlaceSearchCore.Candidate] = stops.map { h in
+            PlaceSearchCore.Candidate(id: h.id, name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: "stop")
+        }
+        let first: Bool = PlaceSearchCore.placesFirst(q, stops: stopCands, places: found.filter { $0.kind != "stop" }, aliases: schoolAliases)
+        let merged: [WidgetSourceCore.Hit] = WidgetSourceCore.mergeHits(stops: stopHits, places: places, maxStops: 8, maxPlaces: PlaceSearchCore.limit)
+        let out: [StopHit] = merged.map { (h: WidgetSourceCore.Hit) -> StopHit in
             if let s = byId[h.id] { return s }
             let k: PlaceHit.Kind = h.kind == .address ? .address : .place
-            return StopHit(id: WidgetSourceCore.planPlace(h.id), name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: k)
+            var hit = StopHit(id: WidgetSourceCore.planPlace(h.id), name: h.name, town: h.town, lat: h.lat, lon: h.lon, kind: k)
+            hit.street = streets[h.id] ?? ""
+            return hit
         }
+        return first ? out.filter { !$0.isStop } + out.filter(\.isStop) : out
+    }
+
+    /// (0.54.3) The bundled schools' names, for writing out a short one in a search ("KW1C" → "Koning Willem I College").
+    static let schoolAliases: [[String]] = SchoolCatalog.load().map { [$0.name, $0.short] + $0.aliases }
+
+    /// (0.54.3) The place search behind every search field (`PlaceSearchCore`): Transitous's search for what's typed and,
+    /// for a school's short name, for its full name too ("KW1C Veghel" → "Koning Willem I College Veghel"), Apple Maps'
+    /// when `apple`; then every place of that name (never one per name), nearest to `near` first and one per town first, a
+    /// town in the search narrowing them, at most 8, each with its town (and street when known: `withStreets`).
+    static func searchPlaces(_ q: String, near: CLLocationCoordinate2D?, apple: Bool) async -> [PlaceSearchCore.Candidate] {
+        let asks: [String] = PlaceSearchCore.queries(q, aliases: schoolAliases)
+        guard !asks.isEmpty else { return [] }
+        let answers: [[PlaceSearchCore.Candidate]] = await withTaskGroup(of: (Int, [PlaceSearchCore.Candidate]).self) { group in
+            for (i, a) in asks.enumerated() {
+                group.addTask { (i, await geocodePlaces(a, near: near)) }
+            }
+            if apple {
+                group.addTask { (asks.count, await PlaceLookup.candidates(q, near: near)) }
+            }
+            var got: [(Int, [PlaceSearchCore.Candidate])] = []
+            for await r in group { got.append(r) }
+            return got.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+        let all: [PlaceSearchCore.Candidate] = answers.flatMap { $0 }
+        let n: (lat: Double, lon: Double)? = near.map { (lat: $0.latitude, lon: $0.longitude) }
+        var ranked: [PlaceSearchCore.Candidate] = PlaceSearchCore.rank(q, all, near: n, aliases: schoolAliases)
+        // (the streets already known; `withStreets` asks for the rest once the list is on screen)
+        for i in PlaceSearchCore.needStreet(ranked, max: ranked.count) {
+            if let st = await streets.peek(streetKey(ranked[i].lat, ranked[i].lon)), !st.isEmpty { ranked[i].street = st }
+        }
+        return ranked
+    }
+
+    /// (0.54.3) The places of a list that have no street yet, with one (a reverse search each, at most 6, in the
+    /// background lane: asked after the list is on screen, so it never holds up the search or a plan).
+    static func withStreets(_ list: [PlaceSearchCore.Candidate]) async -> [PlaceSearchCore.Candidate] {
+        var out: [PlaceSearchCore.Candidate] = list
+        let need: [Int] = PlaceSearchCore.needStreet(list)
+        guard !need.isEmpty else { return list }
+        let got: [(Int, String?)] = await withTaskGroup(of: (Int, String?).self) { group in
+            for i in need {
+                let c: PlaceSearchCore.Candidate = list[i]
+                group.addTask { (i, await streetAt(c.lat, c.lon)) }
+            }
+            var r: [(Int, String?)] = []
+            for await x in group { r.append(x) }
+            return r
+        }
+        for (i, st) in got { if let st { out[i].street = st } }
+        return out
+    }
+
+    /// `withStreets` for the search fields' hits (a place's id is its spot, so its street is found by that).
+    static func withStreets(_ hits: [PlaceHit]) async -> [PlaceHit] {
+        let c: [PlaceSearchCore.Candidate] = hits.map { h in
+            PlaceSearchCore.Candidate(id: h.id, name: h.name, town: h.town, street: h.street, lat: h.lat, lon: h.lon, kind: h.kind.rawValue)
+        }
+        let filled: [PlaceSearchCore.Candidate] = await withStreets(c)
+        return zip(hits, filled).map { (h: PlaceHit, f: PlaceSearchCore.Candidate) -> PlaceHit in
+            var x = h; x.street = f.street; return x
+        }
+    }
+
+    static func withStreets(_ hits: [StopHit]) async -> [StopHit] {
+        let c: [PlaceSearchCore.Candidate] = hits.map { h in
+            PlaceSearchCore.Candidate(id: h.id, name: h.name, town: h.town, street: h.street, lat: h.lat, lon: h.lon, kind: h.kind.rawValue)
+        }
+        let filled: [PlaceSearchCore.Candidate] = await withStreets(c)
+        return zip(hits, filled).map { (h: StopHit, f: PlaceSearchCore.Candidate) -> StopHit in
+            var x = h; x.street = f.street; return x
+        }
+    }
+
+    /// One Transitous search (any type), as candidates: each with its town (the place, "Veghel") and municipality.
+    private static func geocodePlaces(_ text: String, near: CLLocationCoordinate2D?) async -> [PlaceSearchCore.Candidate] {
+        var items: [URLQueryItem] = [.init(name: "text", value: text), .init(name: "numResults", value: "20")]
+        if let c = near { items.append(.init(name: "place", value: "\(c.latitude),\(c.longitude)")) }
+        let answer = try? await Transit.$urgent.withValue(true) { () async throws -> Any in try await get("/v1/geocode", items) }
+        return candidates(answer)
+    }
+
+    /// A geocode answer as candidates: only results in the Netherlands, Belgium and their neighbours.
+    static func candidates(_ answer: Any?) -> [PlaceSearchCore.Candidate] {
+        guard let list = answer as? [[String: Any]] else { return [] }
+        return list.compactMap { (m: [String: Any]) -> PlaceSearchCore.Candidate? in
+            guard let name = m["name"] as? String, let la = m["lat"] as? Double, let lo = m["lon"] as? Double,
+                  ["NL", "BE", "DE", "LU", "FR", nil].contains(m["country"] as? String) else { return nil }
+            let areas: [PlaceSearchCore.Area] = ((m["areas"] as? [[String: Any]]) ?? []).map { (a: [String: Any]) -> PlaceSearchCore.Area in
+                PlaceSearchCore.Area(name: (a["name"] as? String) ?? "", level: (a["adminLevel"] as? NSNumber)?.doubleValue ?? 0,
+                                     isDefault: (a["default"] as? Bool) == true)
+            }
+            let t = PlaceSearchCore.town(areas)
+            let type: String? = m["type"] as? String
+            let kind: String = type == "STOP" ? "stop" : type == "ADDRESS" ? "address" : "place"
+            return PlaceSearchCore.Candidate(id: (m["id"] as? String) ?? "\(la),\(lo)", name: name, town: t.town, area: t.area,
+                                             street: (m["street"] as? String) ?? "", lat: la, lon: lo, kind: kind)
+        }
+    }
+
+    /// (0.54.3) Streets found by a reverse search, by spot (a place's street doesn't change; one ask per place).
+    static let streets = Memo<String, String>(ttl: 24 * 3600, limit: 200)
+
+    /// The street at a spot (Transitous's reverse search, within 150 m), or nil.
+    static func streetKey(_ lat: Double, _ lon: Double) -> String { String(format: "%.5f,%.5f", lat, lon) }
+
+    static func streetAt(_ lat: Double, _ lon: Double) async -> String? {
+        let key: String = streetKey(lat, lon)
+        let items: [URLQueryItem] = [.init(name: "place", value: "\(lat),\(lon)")]
+        let s: String? = await streets.get(key) { () async -> String? in
+            guard let answer = try? await get("/v1/reverse-geocode", items) else { return nil }
+            return PlaceSearchCore.streetNear(candidates(answer), lat: lat, lon: lon) ?? ""
+        }
+        guard let s, !s.isEmpty else { return nil }
+        return s
     }
 
     /// Stop search, closest to Home first.
@@ -367,23 +494,28 @@ enum Transit {
         let lat: Double
         let lon: Double
         let kind: Kind
+        /// (0.54.3) its street, "" when not known
+        var street: String = ""
+        /// "Place · Veghel · Muntelaar", "Stop · Veghel"
+        var sub: String {
+            let c = PlaceSearchCore.Candidate(id: id, name: name, town: town, street: street, lat: lat, lon: lon, kind: kind.rawValue)
+            let what: String = kind == .stop ? "" : kind == .address ? "Address · " : "Place · "
+            let rest: String = PlaceSearchCore.sub(c)
+            return rest.isEmpty ? String(what.dropLast(3)) : what + rest
+        }
     }
 
     /// Search for an address, a named place, a stop or a station (Transitous's geocoder, any type), nearest to `near`
     /// first when given; only results in the Netherlands, Belgium and their neighbours (0.42.17: also Luxembourg and France,
-    /// for a home or school in Belgium near them).
+    /// for a home or school in Belgium near them). (0.54.3) `searchPlaces`, with Apple Maps' too: every place of the name,
+    /// nearest first, each with its town and street.
     static func findPlaces(_ q: String, near: CLLocationCoordinate2D?) async -> [PlaceHit] {
-        var items: [URLQueryItem] = [.init(name: "text", value: q), .init(name: "numResults", value: "12")]
-        if let c = near { items.append(.init(name: "place", value: "\(c.latitude),\(c.longitude)")) }
-        let answer = try? await Transit.$urgent.withValue(true) { () async throws -> Any in try await get("/v1/geocode", items) }
-        guard let list = answer as? [[String: Any]] else { return [] }
-        return list.compactMap { m in
-            guard let name = m["name"] as? String, let la = m["lat"] as? Double, let lo = m["lon"] as? Double,
-                  ["NL", "BE", "DE", "LU", "FR", nil].contains(m["country"] as? String) else { return nil }
-            let areas = (m["areas"] as? [[String: Any]]) ?? []
-            let a = areas.first { ($0["default"] as? Bool) == true } ?? areas.first { ($0["matched"] as? Bool) == true } ?? areas.first
-            let kind: PlaceHit.Kind = (m["type"] as? String) == "STOP" ? .stop : (m["type"] as? String) == "ADDRESS" ? .address : .place
-            return PlaceHit(id: (m["id"] as? String) ?? "\(la),\(lo)", name: name, town: (a?["name"] as? String) ?? "", lat: la, lon: lo, kind: kind)
+        // (near you, else near your home once one is set; never the built-in one before setup)
+        let bias: CLLocationCoordinate2D? = near ?? (RoleSnapshot.current.homeIsLegacy ? nil : Place.home.coordinate)
+        let found: [PlaceSearchCore.Candidate] = await searchPlaces(q, near: bias, apple: true)
+        return found.map { (c: PlaceSearchCore.Candidate) -> PlaceHit in
+            let kind: PlaceHit.Kind = c.kind == "stop" ? .stop : c.kind == "address" ? .address : .place
+            return PlaceHit(id: c.id, name: c.name, town: c.town, lat: c.lat, lon: c.lon, kind: kind, street: c.street)
         }
     }
 

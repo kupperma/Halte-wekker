@@ -3,6 +3,7 @@
 // (what each campus was matched to, and what was left out).
 //
 //   NODE_USE_ENV_PROXY=1 node tools/schools.js        (from ios/; the env var only behind a proxy)
+//   ONLY=kw1c node tools/schools.js                    (only these ids, comma separated; the rest kept from Schools.json)
 //
 // A campus is kept only when a result is in the Netherlands, in the campus's town (its municipality or place, not a
 // province of the same name; a result without those within 4 km of the town), and its name (or street) contains one
@@ -83,7 +84,14 @@ function accept(r, campus, centre, match) {
 async function main() {
   const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
   const out = [], review = [];
+  const only = (process.env.ONLY || '').split(',').filter(Boolean);
+  const kept = only.length ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : [];
   for (const s of seed) {
+    if (only.length && !only.includes(s.id)) {
+      const k = kept.find((e) => e.id === s.id);
+      if (k) out.push(k);
+      continue;
+    }
     const campuses = [];
     for (const c of s.campuses) {
       const centre = await city(c.city);
@@ -107,6 +115,7 @@ async function main() {
     process.stdout.write(`${s.id}: ${campuses.length}/${s.campuses.length}\n`);
   }
   fs.writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
+  if (only.length) { console.log(review.join('\n')); return; }
   fs.writeFileSync(reviewFile, `Schools.json, made by tools/schools.js on ${new Date().toISOString().slice(0, 10)} from Transitous /v1/geocode.\n` +
     `${out.length} schools, ${out.reduce((n, s) => n + s.campuses.length, 0)} campuses. Check each line; fix the seed's queries, not the output.\n\n` +
     review.join('\n') + '\n');

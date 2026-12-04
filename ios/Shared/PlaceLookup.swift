@@ -24,6 +24,28 @@ enum PlaceLookup {
         return out
     }
 
+    /// (0.54.3) The same places as candidates for `PlaceSearchCore`, each with its town and street (up to 8).
+    static func candidates(_ text: String, near: CLLocationCoordinate2D?, limit: Int = 8) async -> [PlaceSearchCore.Candidate] {
+        let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard q.count >= 2 else { return [] }
+        let r = MKLocalSearch.Request()
+        r.naturalLanguageQuery = q
+        r.resultTypes = [.pointOfInterest, .address]
+        let centre: CLLocationCoordinate2D = near ?? CLLocationCoordinate2D(latitude: 51.9, longitude: 5.0)
+        let span: CLLocationDistance = near == nil ? 350_000 : 60_000
+        r.region = MKCoordinateRegion(center: centre, latitudinalMeters: span, longitudinalMeters: span)
+        guard let answer = try? await MKLocalSearch(request: r).start() else { return [] }
+        var out: [PlaceSearchCore.Candidate] = []
+        for item in answer.mapItems where out.count < limit {
+            guard let h = hit(item) else { continue }
+            let p: MKPlacemark = item.placemark
+            let area: String = p.subAdministrativeArea ?? ""
+            out.append(PlaceSearchCore.Candidate(id: h.id, name: h.name, town: h.town, area: area, street: p.thoroughfare ?? "",
+                                                 lat: h.lat, lon: h.lon, kind: h.kind == .address ? "address" : "place"))
+        }
+        return out
+    }
+
     private static func hit(_ item: MKMapItem) -> WidgetSourceCore.Hit? {
         let p: MKPlacemark = item.placemark
         let country: String = p.isoCountryCode ?? "NL"

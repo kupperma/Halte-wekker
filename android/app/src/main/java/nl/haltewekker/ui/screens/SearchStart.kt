@@ -210,6 +210,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
         if (s.q.trim().length < HomeSearchCore.MIN_QUERY) { s.hits = emptyList(); return@LaunchedEffect }
         delay(300)
         s.hits = Transit.findPlaces(s.q.trim(), here)
+        s.hits = Transit.withStreets(s.hits)        // (0.21.3) then the places' streets
     }
     val saved = listOfNotNull(profile.home?.let { "home" to it }, profile.school?.let { "school" to it })
 
@@ -255,7 +256,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
                         list.forEachIndexed { i, f ->
                             if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 36.dp).height(1.dp).background(DS.t.divider))
                             val sub = if (f.first.startsWith("saved:")) "Your place" else s.hits.firstOrNull { "hit:${it.id}" == f.first }?.let { h ->
-                                listOf(if (h.kind == "stop") "" else h.kind.replaceFirstChar { it.uppercase() }, h.town).filter { it.isNotEmpty() }.joinToString(" · ") }
+                                if (h.kind == "stop") h.town else h.sub }
                             PlaceRow(if (f.first.startsWith("saved:")) SearchIcons.of(f.first.removePrefix("saved:")) else SearchIcons.pin, f.second, sub) {
                                 pick(f.first, f.second, f.third)
                             }

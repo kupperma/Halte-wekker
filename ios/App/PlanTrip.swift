@@ -972,6 +972,9 @@ struct EndPickerSheet: View {
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found
+                let streets = await Transit.withStreets(found)        // (0.54.3) then the places' streets
+                guard !Task.isCancelled else { return }
+                hits = streets
             }
         }
         .tint(DS.accentText)

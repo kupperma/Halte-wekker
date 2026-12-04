@@ -242,6 +242,10 @@ private struct SetupSchoolStep: View {
     @State private var query = ""
     @State private var picking: SchoolCatalog.Hit?
     @State private var finding = false
+    @State private var pinning = false
+    /// (0.54.3) every place of the name the search finds, besides the list's schools ("Koning Willem I College · Veghel")
+    @State private var places: [Transit.PlaceHit] = []
+    @State private var searching = false
     private static let catalog = SchoolCatalog.load()
 
     var body: some View {
@@ -256,21 +260,69 @@ private struct SetupSchoolStep: View {
                 campuses(p)
             } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 results
+                otherPlaces
             }
-            DSQuietButton(title: "Search an address, stop or station", icon: "mappin.and.ellipse", full: true) { finding = true }
-            Text("Not in the list (it has Dutch schools), abroad or another building? Search its address: trips go to that spot.")
+            DSQuietButton(title: "Search an address, stop or station", icon: "magnifyingglass", full: true) { finding = true }
+            DSQuietButton(title: "Can’t find it? Pick it on the map", icon: "mappin.and.ellipse", full: true) { pinning = true }
+            Text("Not in the list (it has Dutch schools), abroad or another building? Search its address or put a pin on it: trips go to that spot.")
                 .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        .task(id: query) { await findPlaces() }
         .sheet(isPresented: $finding) {
-            PlaceFinderSheet(title: "Your school", prompt: "Address, stop or station", near: near) { chooseFound($0) }
+            PlaceFinderSheet(title: "Your school", prompt: "School, address, stop or station", near: near, pinName: "School",
+                             pinWhat: "your school") { chooseFound($0) }
+        }
+        .sheet(isPresented: $pinning) {
+            PlacePinSheet(title: "Your school", what: "your school", start: near) { c in
+                chooseFound(Transit.PlaceHit(id: "\(c.latitude),\(c.longitude)", name: "School", town: "", lat: c.latitude, lon: c.longitude, kind: .place))
+            }
+        }
+    }
+
+    /// (0.54.3) What the place search finds for what's typed (one search when you pause typing), without what the list
+    /// above already has (a campus within 150 m).
+    private func findPlaces() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 3 else { places = []; searching = false; return }
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        guard !Task.isCancelled else { return }
+        searching = true
+        let found = await Transit.findPlaces(q, near: near)
+        guard !Task.isCancelled else { return }
+        searching = false
+        let shown: [SchoolEntry.Campus] = SchoolCatalog.search(q, in: Self.catalog, limit: 8).flatMap(\.campuses)
+        places = found.filter { h in
+            !shown.contains { Geo.metres($0.point, GeoPoint(lat: h.lat, lon: h.lon)) < 150 }
+        }
+        let streets = await Transit.withStreets(places)          // then their streets
+        guard !Task.isCancelled else { return }
+        places = streets
+    }
+
+    @ViewBuilder private var otherPlaces: some View {
+        if searching && places.isEmpty {
+            HStack(spacing: DS.s8) { ProgressView(); Text("Searching the map…").font(DS.sub).foregroundStyle(DS.secondary) }
+                .accessibilityElement(children: .combine)
+        } else if !places.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                DSHeader(title: "On the map", sub: "Every place with that name, nearest first").padding(.bottom, DS.s4)
+                ForEach(Array(places.enumerated()), id: \.element.id) { i, h in
+                    if i > 0 { Divider() }
+                    SetupPickRow(icon: h.kind == .stop ? "bus.fill" : h.kind == .address ? "house" : "building.2.fill", title: h.name, sub: h.sub,
+                                 picked: false) { chooseFound(h) }
+                }
+            }
+            .dsPanel(padding: DS.s12)
         }
     }
 
     private var results: some View {
-        let hits = SchoolCatalog.search(query, in: Self.catalog, limit: 8)
+        let here: GeoPoint? = near.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        let hits = SchoolCatalog.search(query, in: Self.catalog, limit: 8, near: here)
         return VStack(alignment: .leading, spacing: 0) {
             if hits.isEmpty {
-                Text("No school called “\(query)” in the list. Search its address below.")
+                Text(places.isEmpty ? "No school called “\(query)” in the list. Search its address or pick it on the map below."
+                                    : "No school called “\(query)” in the list. Places on the map with that name are below.")
                     .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, DS.s8)
             }
@@ -394,7 +446,8 @@ private struct SetupHomeStep: View {
         }
         .task(id: homeKey) { await loadStops() }
         .sheet(isPresented: $finding) {
-            PlaceFinderSheet(title: "Your home", prompt: "Address or stop", near: near.position?.coordinate) { setHome($0) }
+            PlaceFinderSheet(title: "Your home", prompt: "Address or stop", near: near.position?.coordinate, pinName: "Home",
+                             pinWhat: "your home") { setHome($0) }
         }
     }
 
@@ -1035,11 +1088,15 @@ struct PlaceFinderSheet: View {
     let title: String
     let prompt: String
     let near: CLLocationCoordinate2D?
+    /// (0.54.3) With a name: "Can't find it? Pick it on the map" at the bottom, which picks a spot by that name.
+    var pinName: String? = nil
+    var pinWhat: String = "the place"
     let pick: (Transit.PlaceHit) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var hits: [Transit.PlaceHit] = []
     @State private var searching = false
+    @State private var pinning = false
 
     var body: some View {
         NavigationStack {
@@ -1058,7 +1115,7 @@ struct PlaceFinderSheet: View {
                                 .foregroundStyle(DS.accentText).frame(width: 24).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(h.name).font(DS.bodyStrong).foregroundStyle(DS.text)
-                                Text([h.kind == .stop ? "Stop" : h.kind == .address ? "Address" : "Place", h.town].filter { !$0.isEmpty }.joined(separator: " · "))
+                                Text(h.kind == .stop ? (h.town.isEmpty ? "Stop" : "Stop · \(h.town)") : h.sub)
                                     .font(DS.footnote).foregroundStyle(DS.secondary)
                             }
                         }
@@ -1066,6 +1123,21 @@ struct PlaceFinderSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                }
+                if pinName != nil {
+                    Button { pinning = true } label: {
+                        Label("Can’t find it? Pick it on the map", systemImage: "mappin.and.ellipse")
+                            .font(DS.bodyStrong).foregroundStyle(DS.accentText)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .sheet(isPresented: $pinning) {
+                PlacePinSheet(title: title, what: pinWhat, start: near) { c in
+                    pick(Transit.PlaceHit(id: "\(c.latitude),\(c.longitude)", name: pinName ?? "Place", town: "", lat: c.latitude, lon: c.longitude, kind: .place))
+                    dismiss()
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
@@ -1082,6 +1154,9 @@ struct PlaceFinderSheet: View {
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found
+                let streets = await Transit.withStreets(found)        // (0.54.3) then the places' streets
+                guard !Task.isCancelled else { return }
+                hits = streets
             }
         }
         .tint(DS.accentText)
