@@ -222,13 +222,13 @@ object Transit {
         return kept
     }
 
-    /** (0.21.3) The bundled schools' names (`App` sets it), to write out a short one in a search ("KW1C" → "Koning Willem I College"). */
+    /** (0.21.4) The bundled schools' names (`App` sets it), to write out a short one in a search ("KW1C" → "Koning Willem I College"). */
     @Volatile var schoolAliases: () -> List<List<String>> = { emptyList() }
-    /** (0.21.3) Your home, for a search's "nearest first" when where you are isn't known (`App` sets it). */
+    /** (0.21.4) Your home, for a search's "nearest first" when where you are isn't known (`App` sets it). */
     @Volatile var homeSpot: () -> GeoPoint? = { null }
 
     /**
-     * Search for an address, a named place, a stop or a station. (0.21.3, iOS `Transit.searchPlaces` 0.54.3) What's typed
+     * Search for an address, a named place, a stop or a station. (0.21.4, iOS `Transit.searchPlaces` 0.54.4) What's typed
      * and, for a school's short name, its full name too ("KW1C Veghel"); then `PlaceSearchCore`: every place of that
      * name (never one per name), nearest to `near` first and one per town first, a town in the search narrowing them, at
      * most 8, each with its town ("Veghel", not "Meierijstad") and street when known (`withStreets` for the rest).
@@ -250,7 +250,7 @@ object Transit {
     }
 
     /**
-     * (0.21.3) The places of a list that have no street yet, with one: a reverse search each (at most 6), in the
+     * (0.21.4) The places of a list that have no street yet, with one: a reverse search each (at most 6), in the
      * background lane and asked after the list is on screen, so it never holds up the search or a plan.
      */
     suspend fun withStreets(hits: List<PlaceHit>): List<PlaceHit> = coroutineScope {
@@ -263,7 +263,7 @@ object Transit {
 
     private fun streetKey(lat: Double, lon: Double) = String.format(java.util.Locale.ROOT, "%.5f,%.5f", lat, lon)
 
-    /** (0.21.3) Streets by spot ("" when none is near): a place's street doesn't change; one reverse search per place. */
+    /** (0.21.4) Streets by spot ("" when none is near): a place's street doesn't change; one reverse search per place. */
     private val streets = ConcurrentHashMap<String, String>()
 
     /** The street at a spot (Transitous's reverse search, within 150 m), or null. */

@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.54.3) The place search against docs/place-search-vectors.json (the vectors Android checks too). The KW1C field case:
+/// (0.54.4) The place search against docs/place-search-vectors.json (the vectors Android checks too). The KW1C field case:
 /// both the Veghel and the 's-Hertogenbosch campus show, nearest first, and "KW1C Veghel" leaves the Veghel one.
 final class PlaceSearchCoreTests: XCTestCase {
     private typealias C = PlaceSearchCore.Candidate

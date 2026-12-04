@@ -52,6 +52,7 @@ fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boole
 
 /** Start the docked trip `t` on `row`: its own bus as "I'm on it", another one picked by hand for its first leg. */
 fun startOnRow(context: android.content.Context, t: DoorTrip, row: BoardAsk.Row, onStart: (DoorTrip) -> Unit) {
+    FarStartGate.known()        // (0.21.3) a bus or train near you, picked: not asked "Start anyway"
     onStart(t)
     if (!row.yours) RideService.pick(context, row.vehicle.tripId, row.vehicle.line, row.vehicle.isTrain)
 }
@@ -100,4 +101,14 @@ private fun BoardAskRow(r: BoardAsk.Row, onClick: () -> Unit) {
         }
         Text("›", color = DS.t.secondary, style = MaterialTheme.typography.titleLarge)
     }
+}
+
+/**
+ * (0.21.3 `FarStart`) The next start by hand is on a vehicle it knows (one from the list, its own bus near you): it
+ * doesn't ask "Start anyway". Taken by that start; gone after a few seconds.
+ */
+object FarStartGate {
+    @Volatile private var at = 0L
+    fun known() { at = System.nanoTime() }
+    fun take(): Boolean { val ok = at != 0L && System.nanoTime() - at < 5_000_000_000L; at = 0L; return ok }
 }

@@ -309,17 +309,17 @@ enum Transit {
         /// The second line: its town, and what it is when it's not a stop.
         var sub: String? {
             let what: String? = kind == .address ? "Address" : kind == .place ? "Place" : nil
-            // (0.54.3) and its street, so two places with the same name tell apart ("Place · Veghel · Muntelaar")
+            // (0.54.4) and its street, so two places with the same name tell apart ("Place · Veghel · Muntelaar")
             let st: String? = street.isEmpty || PlaceSearchCore.fold(name).contains(PlaceSearchCore.fold(street)) ? nil : street
             let parts: [String] = [what, town.isEmpty ? nil : town, st].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
-        /// (0.54.3) A place's street (from Apple Maps or a reverse search), "" when not known.
+        /// (0.54.4) A place's street (from Apple Maps or a reverse search), "" when not known.
         var street: String = ""
     }
 
     /// (0.42.19) What's typed as stops and stations first, then addresses and named places (Transitous's search of any
-    /// type and Apple Maps', for "BUas" or "Jumbo Veghel"), each once (`WidgetSourceCore.mergeHits`). (0.54.3) The places
+    /// type and Apple Maps', for "BUas" or "Jumbo Veghel"), each once (`WidgetSourceCore.mergeHits`). (0.54.4) The places
     /// as `searchPlaces` finds them (every place of that name, nearest first, with its street), and first when they match
     /// the search better than any stop ("KW1C Veghel").
     static func findStopsAndPlaces(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
@@ -356,10 +356,10 @@ enum Transit {
         return first ? out.filter { !$0.isStop } + out.filter(\.isStop) : out
     }
 
-    /// (0.54.3) The bundled schools' names, for writing out a short one in a search ("KW1C" → "Koning Willem I College").
+    /// (0.54.4) The bundled schools' names, for writing out a short one in a search ("KW1C" → "Koning Willem I College").
     static let schoolAliases: [[String]] = SchoolCatalog.load().map { [$0.name, $0.short] + $0.aliases }
 
-    /// (0.54.3) The place search behind every search field (`PlaceSearchCore`): Transitous's search for what's typed and,
+    /// (0.54.4) The place search behind every search field (`PlaceSearchCore`): Transitous's search for what's typed and,
     /// for a school's short name, for its full name too ("KW1C Veghel" → "Koning Willem I College Veghel"), Apple Maps'
     /// when `apple`; then every place of that name (never one per name), nearest to `near` first and one per town first, a
     /// town in the search narrowing them, at most 8, each with its town (and street when known: `withStreets`).
@@ -387,7 +387,7 @@ enum Transit {
         return ranked
     }
 
-    /// (0.54.3) The places of a list that have no street yet, with one (a reverse search each, at most 6, in the
+    /// (0.54.4) The places of a list that have no street yet, with one (a reverse search each, at most 6, in the
     /// background lane: asked after the list is on screen, so it never holds up the search or a plan).
     static func withStreets(_ list: [PlaceSearchCore.Candidate]) async -> [PlaceSearchCore.Candidate] {
         var out: [PlaceSearchCore.Candidate] = list
@@ -453,7 +453,7 @@ enum Transit {
         }
     }
 
-    /// (0.54.3) Streets found by a reverse search, by spot (a place's street doesn't change; one ask per place).
+    /// (0.54.4) Streets found by a reverse search, by spot (a place's street doesn't change; one ask per place).
     static let streets = Memo<String, String>(ttl: 24 * 3600, limit: 200)
 
     /// The street at a spot (Transitous's reverse search, within 150 m), or nil.
@@ -494,7 +494,7 @@ enum Transit {
         let lat: Double
         let lon: Double
         let kind: Kind
-        /// (0.54.3) its street, "" when not known
+        /// (0.54.4) its street, "" when not known
         var street: String = ""
         /// "Place · Veghel · Muntelaar", "Stop · Veghel"
         var sub: String {
@@ -507,7 +507,7 @@ enum Transit {
 
     /// Search for an address, a named place, a stop or a station (Transitous's geocoder, any type), nearest to `near`
     /// first when given; only results in the Netherlands, Belgium and their neighbours (0.42.17: also Luxembourg and France,
-    /// for a home or school in Belgium near them). (0.54.3) `searchPlaces`, with Apple Maps' too: every place of the name,
+    /// for a home or school in Belgium near them). (0.54.4) `searchPlaces`, with Apple Maps' too: every place of the name,
     /// nearest first, each with its town and street.
     static func findPlaces(_ q: String, near: CLLocationCoordinate2D?) async -> [PlaceHit] {
         // (near you, else near your home once one is set; never the built-in one before setup)

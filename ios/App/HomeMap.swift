@@ -1146,7 +1146,7 @@ struct NewHome: View {
         switch s {
         case .docked:
             guard let t = goStore.best else { return nil }
-            return { goStore.startByHand(t) }
+            return { goStore.startByHand(t, seen: true) }      // (0.54.3) the bus or train you tapped: no "Start anyway"
         case .next:
             guard let t = c.trip else { return nil }
             return { HomeActions.startOnThisOne(t, live: live, trip: trip) }
@@ -1869,7 +1869,7 @@ struct PlaceSearchSheet: View {
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found
-                let streets = await Transit.withStreets(found)        // (0.54.3) then the places' streets
+                let streets = await Transit.withStreets(found)        // (0.54.4) then the places' streets
                 guard !Task.isCancelled else { return }
                 hits = streets
             }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// (0.54.3) The place search's own rules, pure (Android `PlaceSearchCore`, docs/place-search-vectors.json): which searches
+/// (0.54.4) The place search's own rules, pure (Android `PlaceSearchCore`, docs/place-search-vectors.json): which searches
 /// to send (a school's short name also as its full name: "KW1C Veghel" → "Koning Willem I College Veghel"), a result's
 /// town (the place, "Veghel", not the municipality, "Meierijstad"), results with the same name kept apart unless they're
 /// within 75 m, a town or street in the search narrowing the results, nearest first and one per town first, and the line

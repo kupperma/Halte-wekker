@@ -43,7 +43,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
 /**
- * (0.21.3, iOS `PlacePinSheet` 0.54.3) "Can't find it? Pick it on the map": move the map until the pin is on the place.
+ * (0.21.4, iOS `PlacePinSheet` 0.54.4) "Can't find it? Pick it on the map": move the map until the pin is on the place.
  * The pin stays in the middle; "Use this spot" takes the map's centre. No location needed.
  */
 @Composable

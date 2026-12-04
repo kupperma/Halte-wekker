@@ -127,7 +127,7 @@ struct RootView: View {
             // the ride made smaller holds for this trip only; the alarm takes the screen and the ride opens full after it
             let ringing: Bool = { if case .alarm = p { return true }; return false }()
             rideSmall = RideBar.keepsSmall(rideSmall, rideOn: p != .idle, alarm: ringing)
-            if p != .idle && go.isOpen { go.close() }        // a trip started: the ride screen takes over
+            if p != .idle && go.isOpen { go.close(.start) }        // a trip started: the ride screen takes over
         }
         .animation(.easeInOut(duration: 0.35), value: go.isOpen)
         // (0.43.5) the trip you picked, docked at the bottom until you're on board (then the ride); (0.45.0) the same dock
@@ -174,6 +174,8 @@ struct RootView: View {
             .onAppear { rootSheetUp = true }
             .onDisappear { rootSheetUp = false }
         }
+        // (0.54.3) "Start anyway" for "I'm on it" far from the stop (the open trip's sheet asks while it's up)
+        .modifier(FarStartAlert(go: go, enabled: !rootSheetUp))
         .onChange(of: wantedSheet) { _, _ in syncSheet() }
         .onChange(of: dockSheets.up) { _, _ in syncSheet() }
         .onChange(of: rootSheet) { _, _ in syncSheet() }

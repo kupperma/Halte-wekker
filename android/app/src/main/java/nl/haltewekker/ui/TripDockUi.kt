@@ -128,6 +128,16 @@ object TripDockStore {
         return true
     }
 
+    /**
+     * (0.21.3, iOS 0.54.3 `WatchKeep`) A sheet or Plan closed with a trip docked: its watching goes on, on the docked
+     * trip (Plan may have watched its own ways meanwhile). One for later waits for its time (`due`).
+     */
+    fun rewatch(context: Context) {
+        val d = _docked.value ?: return
+        if (d.planned) return
+        WaitStore.watch(context, WaitWatch.Request(d.place.name, d.place.planId, GeoPoint(d.place.lat, d.place.lon), listOf(d.trip) + d.ways))
+    }
+
     /** The docked departure has gone: dock the next one. */
     fun takeNext(context: Context, next: DoorTrip) {
         val d = _docked.value ?: return
@@ -258,7 +268,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             onPrimary = {
                 when (p) {
                     DockLine.Primary.WALK -> walkTo?.let { nl.haltewekker.ui.screens.WalkNav.open(it) }
-                    DockLine.Primary.BOARD, DockLine.Primary.ON_IT -> onStart(t)
+                    DockLine.Primary.BOARD, DockLine.Primary.ON_IT -> { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) }
                     else -> {}
                 }
             },
@@ -273,7 +283,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                 }
             }) else null,
             pick = if (p == DockLine.Primary.PICK) ({
-                BoardAskBlock(nl.haltewekker.travel.BoardAsk.Prompt.PICK, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { onStart(t) },
+                BoardAskBlock(nl.haltewekker.travel.BoardAsk.Prompt.PICK, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) },
                     onRow = { r -> picking = false; startOnRow(context, t, r, onStart) }, onAnother = {},
                     back = { picking = false }, ink = DS.t.text)
             }) else null)
@@ -316,7 +326,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         },
         extra = {
     if (ask != nl.haltewekker.travel.BoardAsk.Prompt.NONE) {
-        BoardAskBlock(ask, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { onStart(t) },
+        BoardAskBlock(ask, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) },
             onRow = { r -> picking = false; startOnRow(context, t, r, onStart) }, onAnother = { picking = true },
             back = if (picking) ({ picking = false }) else null)
     } else {

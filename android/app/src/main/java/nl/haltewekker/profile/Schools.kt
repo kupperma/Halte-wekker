@@ -66,7 +66,7 @@ object SchoolCatalog {
                 campuses = near
             }
             if (!ok) continue
-            // (0.21.3) with `near`, the campuses nearest first (KW1C's Veghel campus before 's-Hertogenbosch from Veghel)
+            // (0.21.4) with `near`, the campuses nearest first (KW1C's Veghel campus before 's-Hertogenbosch from Veghel)
             if (near != null) campuses = campuses.sortedBy { nl.haltewekker.core.Geo.metres(near, it.point) }
             val full = words(e.name).joinToString(" ")
             val score = if (whole in names) 0 else if (full.startsWith(whole) || names.any { it.startsWith(whole) }) 1 else 2

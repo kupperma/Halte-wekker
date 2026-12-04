@@ -19,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.21.3) iOS `PlaceSearchCoreTests` (0.54.3): docs/place-search-vectors.json, with the KW1C Veghel field case. */
+/** (0.21.4) iOS `PlaceSearchCoreTests` (0.54.4): docs/place-search-vectors.json, with the KW1C Veghel field case. */
 class PlaceSearchCoreTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/place-search-vectors.json", "../docs/place-search-vectors.json", "docs/place-search-vectors.json").map(::File).first { it.exists() }

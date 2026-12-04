@@ -94,7 +94,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
     var step by rememberSaveable { mutableStateOf(0) }
     var school by remember { mutableStateOf(own.schoolId?.let { id -> app.schools.firstOrNull { it.id == id } }) }
     var campus by remember { mutableStateOf(school?.campuses?.firstOrNull { it.label == own.campus }) }
-    // (0.21.3) a school picked on the map or from the place search (not in the list)
+    // (0.21.4) a school picked on the map or from the place search (not in the list)
     var freeSchool by remember { mutableStateOf<SavedPlace?>(null) }
     var home by remember { mutableStateOf(own.home) }
     val stops = remember { mutableStateListOf<NearStop>().also { it.addAll(own.homeStops) } }
@@ -315,7 +315,7 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
     var chosen by remember { mutableStateOf(school) }
     val here = remember { Locator.last(context) }
     val hits = remember(q) { SchoolCatalog.search(q, list, near = here) }
-    // (0.21.3) every place of the name the place search finds, besides the list's schools ("Koning Willem I College · Veghel")
+    // (0.21.4) every place of the name the place search finds, besides the list's schools ("Koning Willem I College · Veghel")
     var places by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var pinning by remember { mutableStateOf(false) }
@@ -388,10 +388,10 @@ private fun HomeStep(onPick: (SavedPlace) -> Unit) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)
         hits = Transit.findPlaces(q.trim(), Locator.last(context))
-        hits = Transit.withStreets(hits)           // (0.21.3) then the places' streets
+        hits = Transit.withStreets(hits)           // (0.21.4) then the places' streets
     }
     hits.forEach { h -> Choice(h.name, h.sub) { onPick(SavedPlace("Home", h.lat, h.lon)) } }
-    // (0.21.3) a new street the search doesn't know yet: a pin
+    // (0.21.4) a new street the search doesn't know yet: a pin
     var pinning by remember { mutableStateOf(false) }
     QuietButton("Can\u2019t find it? Pick it on the map") { pinning = true }
     if (pinning) PlacePinDialog("Your home", "your home", Locator.last(context), { pinning = false }) { p -> onPick(SavedPlace("Home", p.lat, p.lon)) }

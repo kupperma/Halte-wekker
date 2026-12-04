@@ -141,7 +141,7 @@ final class SchoolCatalogTests: XCTestCase {
         XCTAssertEqual(all?.campuses.count, all?.entry.campuses.count)
     }
 
-    /// (0.54.3) Field case: KW1C in Veghel was missing (only the 's-Hertogenbosch campus was in the list).
+    /// (0.54.4) Field case: KW1C in Veghel was missing (only the 's-Hertogenbosch campus was in the list).
     func test_kw1cHasItsVeghelCampus() {
         let all = SchoolCatalog.search("Koning Willem I College", in: list).first
         XCTAssertEqual(all?.entry.id, "kw1c")

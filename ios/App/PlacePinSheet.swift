@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// (0.54.3) "Can't find it? Pick it on the map": move the map until the pin is on the place (a school the search doesn't
+/// (0.54.4) "Can't find it? Pick it on the map": move the map until the pin is on the place (a school the search doesn't
 /// know, a home on a new street). The pin stays in the middle; "Use this spot" takes the map's centre. No location needed.
 struct PlacePinSheet: View {
     let title: String

@@ -32,7 +32,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
-        // (0.21.3) a school's short name in a search is written out too ("KW1C Veghel"); the list is read when first searched
+        // (0.21.4) a school's short name in a search is written out too ("KW1C Veghel"); the list is read when first searched
         nl.haltewekker.data.Transit.schoolAliases = { schools.map { listOf(it.name, it.short) + it.aliases } }
         nl.haltewekker.data.Transit.homeSpot = { store.profile.value.home?.point }
         nl.haltewekker.logs.BatteryLogStore.init(this)    // (iOS 0.20.7) the battery and data log

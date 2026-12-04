@@ -210,7 +210,7 @@ fun SearchStart(s: SearchState, next: DoorTrip?, nextPlace: SavedPlace?, nextNam
         if (s.q.trim().length < HomeSearchCore.MIN_QUERY) { s.hits = emptyList(); return@LaunchedEffect }
         delay(300)
         s.hits = Transit.findPlaces(s.q.trim(), here)
-        s.hits = Transit.withStreets(s.hits)        // (0.21.3) then the places' streets
+        s.hits = Transit.withStreets(s.hits)        // (0.21.4) then the places' streets
     }
     val saved = listOfNotNull(profile.home?.let { "home" to it }, profile.school?.let { "school" to it })
 

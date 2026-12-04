@@ -61,7 +61,7 @@ struct DestinationSheetNew: View {
                 let r = await Transit.findStopsAndPlaces(t)          // (0.42.19) addresses and places too
                 guard !Task.isCancelled else { return }
                 hits = r; searching = false
-                let streets = await Transit.withStreets(r)           // (0.54.3) then the places' streets
+                let streets = await Transit.withStreets(r)           // (0.54.4) then the places' streets
                 guard !Task.isCancelled else { return }
                 hits = streets
             }

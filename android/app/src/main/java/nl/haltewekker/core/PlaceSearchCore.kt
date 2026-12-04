@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.sqrt
 
 /**
- * (0.21.3, iOS `PlaceSearchCore` 0.54.3) The place search's own rules, pure (docs/place-search-vectors.json): which
+ * (0.21.4, iOS `PlaceSearchCore` 0.54.4) The place search's own rules, pure (docs/place-search-vectors.json): which
  * searches to send (a school's short name also as its full name: "KW1C Veghel" → "Koning Willem I College Veghel"), a
  * result's town (the place, "Veghel", not the municipality, "Meierijstad"), results with the same name kept apart unless
  * they're within 75 m, a town or street in the search narrowing the results, nearest first and one per town first, and

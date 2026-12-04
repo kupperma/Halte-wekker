@@ -243,7 +243,7 @@ private struct SetupSchoolStep: View {
     @State private var picking: SchoolCatalog.Hit?
     @State private var finding = false
     @State private var pinning = false
-    /// (0.54.3) every place of the name the search finds, besides the list's schools ("Koning Willem I College · Veghel")
+    /// (0.54.4) every place of the name the search finds, besides the list's schools ("Koning Willem I College · Veghel")
     @State private var places: [Transit.PlaceHit] = []
     @State private var searching = false
     private static let catalog = SchoolCatalog.load()
@@ -279,7 +279,7 @@ private struct SetupSchoolStep: View {
         }
     }
 
-    /// (0.54.3) What the place search finds for what's typed (one search when you pause typing), without what the list
+    /// (0.54.4) What the place search finds for what's typed (one search when you pause typing), without what the list
     /// above already has (a campus within 150 m).
     private func findPlaces() async {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -1088,7 +1088,7 @@ struct PlaceFinderSheet: View {
     let title: String
     let prompt: String
     let near: CLLocationCoordinate2D?
-    /// (0.54.3) With a name: "Can't find it? Pick it on the map" at the bottom, which picks a spot by that name.
+    /// (0.54.4) With a name: "Can't find it? Pick it on the map" at the bottom, which picks a spot by that name.
     var pinName: String? = nil
     var pinWhat: String = "the place"
     let pick: (Transit.PlaceHit) -> Void
@@ -1154,7 +1154,7 @@ struct PlaceFinderSheet: View {
                 searching = false
                 guard !Task.isCancelled else { return }
                 hits = found
-                let streets = await Transit.withStreets(found)        // (0.54.3) then the places' streets
+                let streets = await Transit.withStreets(found)        // (0.54.4) then the places' streets
                 guard !Task.isCancelled else { return }
                 hits = streets
             }

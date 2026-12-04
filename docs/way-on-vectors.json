@@ -1,0 +1,391 @@
+{
+ "nearStop": 500,
+ "closerBy": 500,
+ "pick": [
+  {
+   "name": "2 Dec, f925c2b0: on the 170 before the docked 170, same way: started, off at the planned stop",
+   "ways": [
+    [
+     {
+      "line": "170",
+      "isTrain": false,
+      "to": {
+       "lat": 51.65,
+       "lon": 5.3
+      }
+     }
+    ]
+   ],
+   "line": "170",
+   "isTrain": false,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "Mid",
+     "point": {
+      "lat": 51.62,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Planned stop",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.3
+     },
+     "arrival": 600
+    },
+    {
+     "name": "After",
+     "point": {
+      "lat": 51.66,
+      "lon": 5.3
+     },
+     "arrival": 700
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 51.652,
+    "lon": 5.3
+   },
+   "speed": 1.3,
+   "want": {
+    "kind": "same line",
+    "way": 0,
+    "leg": 0,
+    "from": 0,
+    "exit": 2,
+    "keepsRest": true
+   }
+  },
+  {
+   "name": "4 Dec, 39986e75: the 157 calls at the planned 306's stop: started there",
+   "ways": [
+    [
+     {
+      "line": "306",
+      "isTrain": false,
+      "to": {
+       "lat": 51.65,
+       "lon": 5.3
+      }
+     }
+    ]
+   ],
+   "line": "157",
+   "isTrain": false,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "Mid",
+     "point": {
+      "lat": 51.62,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Planned stop",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.3
+     },
+     "arrival": 600
+    },
+    {
+     "name": "After",
+     "point": {
+      "lat": 51.66,
+      "lon": 5.3
+     },
+     "arrival": 700
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 51.652,
+    "lon": 5.3
+   },
+   "speed": 1.3,
+   "want": {
+    "kind": "planned exit",
+    "way": 0,
+    "leg": 0,
+    "from": 0,
+    "exit": 2,
+    "keepsRest": true
+   }
+  },
+  {
+   "name": "same line on a first leg, a train after it: off at its stop, the train kept",
+   "ways": [
+    [
+     {
+      "line": "170",
+      "isTrain": false,
+      "to": {
+       "lat": 51.65,
+       "lon": 5.3
+      }
+     },
+     {
+      "line": "SPR",
+      "isTrain": true,
+      "to": {
+       "lat": 52.1,
+       "lon": 5.1
+      }
+     }
+    ]
+   ],
+   "line": "170",
+   "isTrain": false,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "Mid",
+     "point": {
+      "lat": 51.62,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Planned stop",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.3
+     },
+     "arrival": 600
+    },
+    {
+     "name": "After",
+     "point": {
+      "lat": 51.66,
+      "lon": 5.3
+     },
+     "arrival": 700
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 52.1,
+    "lon": 5.1
+   },
+   "speed": 1.3,
+   "want": {
+    "kind": "same line",
+    "way": 0,
+    "leg": 0,
+    "from": 0,
+    "exit": 2,
+    "keepsRest": true
+   }
+  },
+  {
+   "name": "the same line the other way: refused",
+   "ways": [
+    [
+     {
+      "line": "170",
+      "isTrain": false,
+      "to": {
+       "lat": 51.65,
+       "lon": 5.3
+      }
+     }
+    ]
+   ],
+   "line": "170",
+   "isTrain": false,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "South",
+     "point": {
+      "lat": 51.58,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Far south",
+     "point": {
+      "lat": 51.55,
+      "lon": 5.3
+     },
+     "arrival": 600
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 51.652,
+    "lon": 5.3
+   },
+   "speed": 1.3,
+   "want": null
+  },
+  {
+   "name": "another line, not to a planned stop, but nearer where you're going: started, off nearest there",
+   "ways": [
+    [
+     {
+      "line": "306",
+      "isTrain": false,
+      "to": {
+       "lat": 51.7,
+       "lon": 5.4
+      }
+     }
+    ]
+   ],
+   "line": "157",
+   "isTrain": false,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "Mid",
+     "point": {
+      "lat": 51.62,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Near",
+     "point": {
+      "lat": 51.64,
+      "lon": 5.3
+     },
+     "arrival": 600
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 51.652,
+    "lon": 5.3
+   },
+   "speed": 1.3,
+   "want": {
+    "kind": "toward",
+    "way": -1,
+    "leg": -1,
+    "from": 0,
+    "exit": 2,
+    "keepsRest": false
+   }
+  },
+  {
+   "name": "a train of the bus's line name is not that bus",
+   "ways": [
+    [
+     {
+      "line": "170",
+      "isTrain": false,
+      "to": {
+       "lat": 51.7,
+       "lon": 5.4
+      }
+     }
+    ]
+   ],
+   "line": "170",
+   "isTrain": true,
+   "calls": [
+    {
+     "name": "Start",
+     "point": {
+      "lat": 51.6,
+      "lon": 5.3
+     },
+     "arrival": 0
+    },
+    {
+     "name": "Mid",
+     "point": {
+      "lat": 51.62,
+      "lon": 5.3
+     },
+     "arrival": 300
+    },
+    {
+     "name": "Planned stop",
+     "point": {
+      "lat": 51.65,
+      "lon": 5.3
+     },
+     "arrival": 600
+    }
+   ],
+   "here": {
+    "lat": 51.6005,
+    "lon": 5.3
+   },
+   "dest": {
+    "lat": 51.7,
+    "lon": 5.4
+   },
+   "speed": 1.3,
+   "want": {
+    "kind": "toward",
+    "way": -1,
+    "leg": -1,
+    "from": 0,
+    "exit": 2,
+    "keepsRest": false
+   }
+  }
+ ]
+}

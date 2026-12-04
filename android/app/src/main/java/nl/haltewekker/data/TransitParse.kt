@@ -139,14 +139,14 @@ object TransitParse {
         }
     }
 
-    /** (0.21.3) A result's town: its place ("Veghel", "Rosmalen"), else its default area (`PlaceSearchCore.town`). */
+    /** (0.21.4) A result's town: its place ("Veghel", "Rosmalen"), else its default area (`PlaceSearchCore.town`). */
     private fun townOf(m: kotlinx.serialization.json.JsonObject): String = PlaceSearchCore.town(areasOf(m)).first
 
     private fun areasOf(m: kotlinx.serialization.json.JsonObject) = m.a("areas").mapNotNull { it.obj }.map {
         PlaceSearchCore.Area(it.s("name") ?: "", it.d("adminLevel") ?: 0.0, it.b("default") == true)
     }
 
-    /** (0.21.3) A geocode answer as `PlaceSearchCore` candidates (the Netherlands, Belgium and neighbours), with the municipality. */
+    /** (0.21.4) A geocode answer as `PlaceSearchCore` candidates (the Netherlands, Belgium and neighbours), with the municipality. */
     fun parseCandidates(body: String): List<PlaceSearchCore.Candidate> {
         val list = json(body) as? kotlinx.serialization.json.JsonArray ?: return emptyList()
         return list.mapNotNull { e ->

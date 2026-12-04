@@ -288,7 +288,7 @@ struct TripDockBar: View {
     /// from on board, planned on from it (as "I'm on this one" on the map).
     private func startOn(_ r: BoardAsk.Row, _ t: DoorTrip) {
         picking = nil
-        if r.yours || r.vehicle.tripId == t.first.tripId { go.startByHand(t); return }
+        if r.yours || r.vehicle.tripId == t.first.tripId { go.startByHand(t, seen: true); return }      // (0.54.3) one near you: no "Start anyway"
         let v = r.vehicle
         HomeActions.startOnBoardByHand(Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain), live: live, trip: trip, near: near)
     }
@@ -406,7 +406,7 @@ struct TripDockBar: View {
 
     private func pickBlock(_ t: DoorTrip, _ input: BoardAsk.Input?) -> AnyView? {
         guard let i = input else { return nil }
-        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t) },
+        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
                                      pick: { startOn($0, t) }, another: {},
                                      back: { withAnimation(DS.quick) { picking = nil } }, ink: DS.text))
     }
@@ -474,7 +474,7 @@ struct TripDockBar: View {
             if ask == .nothing { control(s, t) }
         } extra: {
             if let t, let i = input, ask != .nothing {
-                BoardAskBlock(prompt: ask, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t) },
+                BoardAskBlock(prompt: ask, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
                               pick: { startOn($0, t) }, another: { withAnimation(DS.quick) { picking = t.id } },
                               back: picking == t.id ? { withAnimation(DS.quick) { picking = nil } } : nil)
                     .transition(.opacity)
@@ -490,7 +490,7 @@ struct TripDockBar: View {
     private func clear(_ s: TripDock.State) {
         let snap: GoStore.Snapshot? = OpenTrip.undoOnClear(s) ? go.snapshot() : nil
         let time: String? = go.best.map { Fmt.hhmm($0.first.departure) }
-        withAnimation(.easeInOut(duration: 0.35)) { go.close() }
+        withAnimation(.easeInOut(duration: 0.35)) { go.close(.cross) }
         if let snap { DockUndo.shared.offer(OpenTrip.clearedWords(time: time), snap) }
     }
 

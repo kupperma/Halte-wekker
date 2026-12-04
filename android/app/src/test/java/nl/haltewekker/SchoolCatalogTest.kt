@@ -26,7 +26,7 @@ class SchoolCatalogTest {
         assertTrue(SchoolCatalog.search("zzzqqq", list).isEmpty())
     }
 
-    /** (0.21.3) Field case: KW1C in Veghel was missing (only the 's-Hertogenbosch campus was in the list). */
+    /** (0.21.4) Field case: KW1C in Veghel was missing (only the 's-Hertogenbosch campus was in the list). */
     @Test fun kw1cHasItsVeghelCampus() {
         val all = SchoolCatalog.search("Koning Willem I College", list).first()
         assertEquals("kw1c", all.school.id)

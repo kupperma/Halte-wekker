@@ -24,7 +24,7 @@ enum PlaceLookup {
         return out
     }
 
-    /// (0.54.3) The same places as candidates for `PlaceSearchCore`, each with its town and street (up to 8).
+    /// (0.54.4) The same places as candidates for `PlaceSearchCore`, each with its town and street (up to 8).
     static func candidates(_ text: String, near: CLLocationCoordinate2D?, limit: Int = 8) async -> [PlaceSearchCore.Candidate] {
         let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2 else { return [] }
