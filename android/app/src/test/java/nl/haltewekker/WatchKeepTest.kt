@@ -62,7 +62,7 @@ class WatchKeepTest {
 
     @Test fun gpsWords() {
         val f = { t: Double -> Fix(t, GeoPoint(51.6, 5.3), 8.0, 4.2, 0.0) }
-        assertEquals("gps 2 in 30 s, newest 2 s ±8 m, 4 m/s", WatchTrace.gpsWords(listOf(f(50.0), f(98.0), f(10.0)), 100.0))
+        assertEquals("gps 2 in 30 s, newest 2 s ±8 m, 4 m/s", WatchTrace.gpsWords(listOf(f(80.0), f(98.0), f(10.0)), 100.0))
         assertEquals("gps none in 30 s", WatchTrace.gpsWords(listOf(f(10.0)), 100.0))
     }
 }
