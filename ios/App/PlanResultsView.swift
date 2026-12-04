@@ -90,6 +90,8 @@ struct PlanResultsView: View {
     let onWhen: () -> Void
     /// A word under the chart (Remind me's "Planned…", a train taken).
     var note: String?
+    /// (0.54.2) The empty card's "Use departures board" (nil: no start known to find a stop near).
+    var onBoard: (() -> Void)? = nil
 
     @EnvironmentObject var near: NearMe
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -282,9 +284,64 @@ struct PlanResultsView: View {
     }
     @State private var chartW: CGFloat = 0
 
+    /// (0.54.2, `TripLoad`) The card with nothing to draw: what happened, Try again, and the stop's departures board.
+    private var emptyState: TripLoad.Empty? {
+        guard model.options.isEmpty, !model.loading else { return nil }
+        return TripLoad.empty(model.show, board: onBoard != nil)
+    }
+
+    private func emptyCard(_ e: TripLoad.Empty, height: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            Text(e.title).font(.system(size: 20, weight: .bold)).foregroundStyle(ResultsInk.text).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(e.detail).font(.system(size: 15)).foregroundStyle(ResultsInk.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { model.tryAgain() } label: {
+                Text(e.primary).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 24).frame(minHeight: 48)
+                    .background(ResultsInk.go, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DSPressStyle())
+            if let second = e.secondary, let board = onBoard {
+                Button(action: board) {
+                    Text(second).font(.system(size: 15, weight: .semibold)).foregroundStyle(ResultsInk.text)
+                        .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(DSPressStyle())
+                .accessibilityHint("Opens the departures of the stop nearest where you start")
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: height)
+        .padding(.horizontal, 8)
+    }
+
+    /// (0.54.2) The last good answer on screen: how old it is, and Try again.
+    @ViewBuilder private var staleRow: some View {
+        if model.show == .stale, let at = model.staleAt {
+            HStack(spacing: 8) {
+                Text(TripLoad.staleText(age: now.timeIntervalSince(at))).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(ResultsInk.warn).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Button { model.tryAgain() } label: {
+                    Text("Try again").font(.system(size: 14, weight: .bold)).foregroundStyle(ResultsInk.text)
+                        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(DSPressStyle())
+            }
+            .padding(.bottom, 2)
+        }
+    }
+
     private var chartCard: some View {
         let rowsH: CGFloat = 26 + 44 * CGFloat(ResultsChart.maxRows)
         return VStack(spacing: 0) {
+            if let e = emptyState {
+                emptyCard(e, height: rowsH + 50)
+            } else {
+            staleRow
             HStack(spacing: 0) {
                 GeometryReader { g in
                     chartArea(width: g.size.width, height: rowsH)
@@ -304,6 +361,7 @@ struct PlanResultsView: View {
                 stepButton("Later \u{203A}", on: startT < hi) { step(1) }
             }
             .padding(.top, 6)
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background { glass(ResultsInk.glass, radius: 22) }
@@ -623,6 +681,11 @@ struct PlanResultsView: View {
         let rows: [ResultsChart.Trip] = rowsNow()
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                // (0.54.2) nothing to list: what happened and what to do, never an empty list
+                if let e = emptyState {
+                    emptyCard(e, height: 240).background { glass(ResultsInk.glass, radius: 22) }
+                }
+                staleRow
                 HStack {
                     stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
                     Spacer(minLength: 0)

@@ -547,6 +547,61 @@ final class NetTests: XCTestCase {
         XCTAssertEqual(p.inFlight.urgent + p.inFlight.background, 0)
     }
 
+    /// (0.54.2) An extra (Plan's other ways) goes one at a time and never takes the last free place: with four extras
+    /// and three urgent ones asked at once, at most one extra is on its way, and the urgent ones always have a place.
+    func test_extraOneAtATimeNeverLastPlace() async throws {
+        let p = Net.Polite(host: "api.transitous.org")
+        let g = Gauge()
+        let budget = roomy
+        func hold(_ lane: Lane, _ i: Int) -> Task<NetAnswer, Error> {
+            Task {
+                try await Net.response(tr("\(lane.rawValue)\(i)"), lane: lane, budget: budget, gate: 0, send: { _ in
+                    await g.enter(lane)
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                    await g.exit(lane)
+                    return http(200)
+                }, polite: p)
+            }
+        }
+        let tasks = (0..<4).map { hold(.extra, $0) } + (0..<3).map { hold(.urgent, $0) }
+        for t in tasks { let a = try await t.value; XCTAssertEqual(a.status, 200) }
+        let most = await g.most, all = await g.mostAll
+        XCTAssertEqual(most[.extra], 1)
+        XCTAssertLessThanOrEqual(all, 4)
+        XCTAssertEqual(p.extraInFlight, 0)
+    }
+
+    /// (0.54.2) A 429 to an extra is its own answer only: no pause, so the main plan right after it is sent at once.
+    /// During a pause (someone else's 429) an extra isn't sent at all.
+    func test_extra429StartsNoPause() async throws {
+        let clock = FakeClock()
+        let p = Net.Polite(host: "api.transitous.org", clock: { clock.now })
+        let sends = Sends()
+        let a = try await Net.response(tr("via"), lane: .extra, budget: quick, gate: 0, send: { _ in
+            await sends.note()
+            return http(429, headers: ["Retry-After": "30"])
+        }, polite: p)
+        XCTAssertEqual(a.status, 429)
+        XCTAssertEqual(a.attempts, 1)
+        XCTAssertNil(p.coolingLeft)
+        let b = try await Net.response(tr("bg"), lane: .background, budget: quick, gate: 0, send: { _ in
+            await sends.note()
+            return http(200)
+        }, polite: p)
+        XCTAssertEqual(b.status, 200)
+        _ = try await Net.response(tr("u"), lane: .urgent, budget: quick, send: { _ in http(429) }, polite: p)
+        XCTAssertNotNil(p.coolingLeft)
+        do {
+            _ = try await Net.response(tr("via2"), lane: .extra, budget: quick, gate: 0, send: { _ in
+                await sends.note()
+                return http(200)
+            }, polite: p)
+            XCTFail("an extra during a pause is turned away")
+        } catch let e as URLError { XCTAssertEqual(e.code, .cannotConnectToHost) } catch { XCTFail("\(error)") }
+        let n = await sends.count
+        XCTAssertEqual(n, 2)
+    }
+
     /// A waiting urgent request goes before a background one that has waited longer.
     func test_urgentGoesFirst() async throws {
         // Deterministic: every step waits for the state it needs (CI's simulator can be slow to start tasks).

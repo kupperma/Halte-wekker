@@ -24,28 +24,37 @@ object Transit {
     /** Transitous asked to slow down and the pause is on: background requests (the nearby stops) aren't sent. */
     val cooling: Boolean get() = polite.coolingLeft != null
 
-    private suspend fun ask(path: String, params: List<Pair<String, String>>): String? {
+    private suspend fun ask(path: String, params: List<Pair<String, String>>): String? = asked(path, params).text
+
+    /** An answer's body (null: none), and whether the question failed (no place in time, a pause, no connection, a 429
+     *  or a 5xx: `TripLoad.failed`), not an answer that said no (a 4xx). */
+    private class Asked(val text: String?, val failed: Boolean)
+
+    private suspend fun asked(path: String, params: List<Pair<String, String>>): Asked {
         val lane = kotlin.coroutines.coroutineContext[Polite.LaneElement]?.lane ?: Polite.Lane.URGENT
+        // (0.21.2) an extra (Plan's other ways) is never the screen's trouble, and its 429 pauses nothing
+        val extra = lane == Polite.Lane.EXTRA
         val placed = try { polite.enter(lane, 30.0) } catch (_: Polite.Refused) {
-            lastTrouble = "Transitous asked to slow down (cooling down)"
+            if (!extra) lastTrouble = "The trip planner asked to slow down (cooling down)"
             nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "$path · ${Polite.COOLING_NOTE}")
-            return null
+            return Asked(null, true)
         }
-        if (!placed) { lastTrouble = "Transitous is busy (no answer in time)"; return null }
+        if (!placed) { if (!extra) lastTrouble = "The trip planner is busy (no answer in time)"; return Asked(null, true) }
         val sent = polite.sending()
         val a = try { Net.get(BASE + path, params) } finally { polite.exit(lane) }
         if (a.status == 429) {
-            polite.slowDown(a.retryAfter, sent)
-            nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "$path · 429 · paused ${Math.round(polite.coolingLeft ?: 0.0)} s")
+            if (!extra) polite.slowDown(a.retryAfter, sent)
+            nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "$path · 429 · " + (if (extra) "extra, no pause" else "paused ${Math.round(polite.coolingLeft ?: 0.0)} s"))
         } else if (a.status in 200..399) polite.answered()
-        lastTrouble = when {
-            a.status == -1 -> "No connection to Transitous"
-            a.status == 429 -> "Transitous asked to slow down (HTTP 429)"
-            a.status >= 500 -> "Transitous had a problem (HTTP ${a.status})"
-            a.status >= 400 -> "Transitous said no (HTTP ${a.status})"
+        // (0.21.2) said without a vendor's name: it's what the screen shows
+        if (!extra) lastTrouble = when {
+            a.status == -1 -> "No connection to the trip planner"
+            a.status == 429 -> "The trip planner asked to slow down (HTTP 429)"
+            a.status >= 500 -> "The trip planner had a problem (HTTP ${a.status})"
+            a.status >= 400 -> "The trip planner said no (HTTP ${a.status})"
             else -> null
         }
-        return if (a.ok) a.text else null
+        return Asked(if (a.ok) a.text else null, a.status == -1 || a.status == 429 || a.status >= 500)
     }
 
     /** The same question asked to the minute within 45 s gets the same answer (iOS `PlanMemo`). */
@@ -55,26 +64,33 @@ object Transit {
     /** `detailed` false (0.10.9, iOS 0.42.12): without the legs' shapes (`detailedLegs=false`, half the bytes), for a ride's
      *  own plans that never draw them. */
     suspend fun plan(from: String, to: String, at: Double, count: Int = 5, maxTransfers: Int = 4, arriveBy: Boolean = false, detailed: Boolean = true): List<DoorTrip> =
-        withContext(Dispatchers.Default) { planHere(from, to, at, count, maxTransfers, arriveBy, detailed) }
+        withContext(Dispatchers.Default) { planHere(from, to, at, count, maxTransfers, arriveBy, detailed).trips }
 
-    private suspend fun planHere(from: String, to: String, at: Double, count: Int, maxTransfers: Int, arriveBy: Boolean, detailed: Boolean): List<DoorTrip> {
+    /** (0.21.2, iOS 0.54.2 `planChecked`) `plan`, and whether it failed (`TripLoad.failed`), so Plan can try once more. */
+    class Checked(val trips: List<DoorTrip>, val failed: Boolean)
+
+    suspend fun planChecked(from: String, to: String, at: Double, count: Int = 5, maxTransfers: Int = 4, arriveBy: Boolean = false): Checked =
+        withContext(Dispatchers.Default) { planHere(from, to, at, count, maxTransfers, arriveBy, true) }
+
+    private suspend fun planHere(from: String, to: String, at: Double, count: Int, maxTransfers: Int, arriveBy: Boolean, detailed: Boolean): Checked {
         val minute = Math.floor(at / 60) * 60
         // (A6, iOS 0.34) your walking speed, when it's learned and clearly not the planner's own
         val walk = nl.haltewekker.travel.HabitStore.pedestrianSpeed()
         val key = "$from>$to@$minute|$count|$maxTransfers|$arriveBy|$walk|$detailed"
         val now = Iso.now()
-        plans[key]?.let { if (now - it.at < 45) return it.trips }
+        plans[key]?.let { if (now - it.at < 45) return Checked(it.trips, false) }
         val q = mutableListOf("fromPlace" to from, "toPlace" to to, "numItineraries" to "$count", "maxTransfers" to "$maxTransfers",
             "time" to Iso.format(minute), "detailedTransfers" to "false")
         if (arriveBy) q.add("arriveBy" to "true")
         if (!detailed) q.add("detailedLegs" to "false")
         walk?.let { q.add("pedestrianSpeed" to String.format(java.util.Locale.ROOT, "%.1f", it)) }
-        val trips = ask("/v5/plan", q)?.let(TransitParse::parsePlan) ?: return emptyList()
+        val a = asked("/v5/plan", q)
+        val trips = a.text?.let(TransitParse::parsePlan) ?: return Checked(emptyList(), nl.haltewekker.travel.TripLoad.failed(0, if (a.failed) 1 else 0))
         if (trips.isNotEmpty()) {
             if (plans.size > 80) plans.clear()
             plans[key] = Kept(now, trips)
         }
-        return trips
+        return Checked(trips, false)
     }
 
     /** (0.20.2, iOS 0.53.2 `lineEnds`) Where the lines at a stop go from `at`: each departure's line and last stop (`TripVariety.vias`). */

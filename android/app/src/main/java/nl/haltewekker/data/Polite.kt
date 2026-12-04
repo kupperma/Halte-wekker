@@ -19,10 +19,14 @@ import kotlin.math.min
  *   does a pause that ended over `longest` ago.
  * - During a pause background requests aren't sent (turned away at once, the waiting ones too: `Refused`) and urgent
  *   ones go one at a time.
+ * - (0.21.2, iOS 0.54.2) `EXTRA`: what only adds to an answer already on screen (Plan's other ways, `TripVariety`): the
+ *   lowest priority, one at a time (`maxExtra`), never in the last free place, turned away during a pause like
+ *   background, and its 429 starts no pause (`Transit.ask`), so it can never hold up the main plan.
  */
 class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPause: Double = 20.0, val shortest: Double = 5.0,
              val longest: Double = 120.0, private val clock: () -> Double = { System.currentTimeMillis() / 1000.0 }) {
-    enum class Lane { URGENT, BACKGROUND }
+    enum class Lane { URGENT, BACKGROUND, EXTRA }
+    val maxExtra = 1
 
     /** The lane of the requests made inside it: `withContext(Polite.Background) { … }`. Urgent when not said. */
     class LaneElement(val lane: Lane) : AbstractCoroutineContextElement(Key) { companion object Key : CoroutineContext.Key<LaneElement> }
@@ -32,6 +36,7 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
     companion object {
         val Background = LaneElement(Lane.BACKGROUND)
         val Urgent = LaneElement(Lane.URGENT)
+        val Extra = LaneElement(Lane.EXTRA)
         const val COOLING_NOTE = "cooling down"
     }
 
@@ -41,6 +46,7 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
     private var pauses = 0
     private var urgentIn = 0
     private var backgroundIn = 0
+    private var extraIn = 0
     private class Waiter(val lane: Lane, val go: CompletableDeferred<Boolean>)
     private val queue = ArrayList<Waiter>()
 
@@ -50,6 +56,7 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
     val coolingLeft: Double? get() = synchronized(lock) { until?.let { it - clock() }?.takeIf { it > 0 } }
 
     val inFlight: Pair<Int, Int> get() = synchronized(lock) { urgentIn to backgroundIn }
+    val extraInFlight: Int get() = synchronized(lock) { extraIn }
 
     fun asked(retryAfter: String?): Double? {
         val v = retryAfter?.trim()?.toDoubleOrNull() ?: return null
@@ -82,20 +89,25 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
     fun answered() { synchronized(lock) { pause = 0.0 } }
 
     private fun fits(lane: Lane): Boolean {
-        if (urgentIn + backgroundIn >= maxInFlight) return false
-        return if (lane == Lane.URGENT) (!cooling || urgentIn == 0) else (!cooling && backgroundIn < maxBackground)
+        val busy = urgentIn + backgroundIn + extraIn
+        if (busy >= maxInFlight) return false
+        return when (lane) {
+            Lane.URGENT -> !cooling || urgentIn == 0
+            Lane.BACKGROUND -> !cooling && backgroundIn < maxBackground
+            Lane.EXTRA -> !cooling && extraIn < maxExtra && busy < maxInFlight - 1
+        }
     }
 
-    private fun take(lane: Lane) { if (lane == Lane.URGENT) urgentIn++ else backgroundIn++ }
+    private fun take(lane: Lane) { when (lane) { Lane.URGENT -> urgentIn++; Lane.BACKGROUND -> backgroundIn++; Lane.EXTRA -> extraIn++ } }
 
     /** (Under the lock.) The waiting ones that may go now (true) and the background ones a pause turns away (false). */
     private fun admit(): List<Pair<CompletableDeferred<Boolean>, Boolean>> {
         val out = ArrayList<Pair<CompletableDeferred<Boolean>, Boolean>>()
         if (cooling) {
-            queue.filter { it.lane == Lane.BACKGROUND }.forEach { out.add(it.go to false) }
-            queue.removeAll { it.lane == Lane.BACKGROUND }
+            queue.filter { it.lane != Lane.URGENT }.forEach { out.add(it.go to false) }
+            queue.removeAll { it.lane != Lane.URGENT }
         }
-        for (lane in listOf(Lane.URGENT, Lane.BACKGROUND)) {
+        for (lane in listOf(Lane.URGENT, Lane.BACKGROUND, Lane.EXTRA)) {
             while (true) {
                 val i = queue.indexOfFirst { it.lane == lane }
                 if (i < 0 || !fits(lane)) break
@@ -118,9 +130,9 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
         val w = Waiter(lane, go)
         val ready = synchronized(lock) {
             val r = ArrayList(admit())
-            val ahead = queue.any { lane == Lane.BACKGROUND || it.lane == Lane.URGENT }
+            val ahead = queue.any { lane != Lane.URGENT || it.lane == Lane.URGENT }
             when {
-                lane == Lane.BACKGROUND && cooling -> r.add(go to false)
+                lane != Lane.URGENT && cooling -> r.add(go to false)
                 !ahead && fits(lane) -> { take(lane); r.add(go to true) }
                 else -> queue.add(w)
             }
@@ -146,7 +158,11 @@ class Polite(val maxInFlight: Int = 4, val maxBackground: Int = 2, val firstPaus
     /** A request is done: its place goes to the next one waiting. */
     fun exit(lane: Lane) {
         val ready = synchronized(lock) {
-            if (lane == Lane.URGENT) urgentIn = max(0, urgentIn - 1) else backgroundIn = max(0, backgroundIn - 1)
+            when (lane) {
+                Lane.URGENT -> urgentIn = max(0, urgentIn - 1)
+                Lane.BACKGROUND -> backgroundIn = max(0, backgroundIn - 1)
+                Lane.EXTRA -> extraIn = max(0, extraIn - 1)
+            }
             admit()
         }
         resume(ready)

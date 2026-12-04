@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import nl.haltewekker.App
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.core.Iso
@@ -113,6 +114,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var trips by remember { mutableStateOf(listOfNotNull(docked)) }
     var loading by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
+    // (0.21.2, iOS 0.54.2 `TripLoad`) what the results show: the answer, the last good one (from `staleAt`), or the empty card
+    var loadShow by remember { mutableStateOf(nl.haltewekker.travel.TripLoad.Show.FRESH) }
+    var staleAt by remember { mutableStateOf<Double?>(null) }
+    var goodAt by remember { mutableStateOf<Double?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // (0.10.26, iOS 0.43.5) your pick: a tap on a way (or one of its Other times); Go docks it. Opened from the dock: on it
     var selected by remember { mutableStateOf(docked?.id) }
     var pickNote by remember { mutableStateOf<String?>(null) }
@@ -164,9 +170,35 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 val n = Iso.now()
                 // (iOS 0.42.8) at a station, NS's live board moves its trains to their live times first
                 val at = whenAt
-                val answer = if (at == null) Transit.nsLive(context, Transit.plan("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9), here)
-                    else Transit.plan("${from.lat},${from.lon}", d.planId, if (arriveBy) at else at - 60, count = 9, arriveBy = arriveBy)
+                val ask: suspend () -> Transit.Checked = {
+                    if (at == null) Transit.planChecked("${from.lat},${from.lon}", d.planId, nl.haltewekker.data.LiveKeep.askAt(n, true), count = 9)
+                    else Transit.planChecked("${from.lat},${from.lon}", d.planId, if (arriveBy) at else at - 60, count = 9, arriveBy = arriveBy)
+                }
+                // (0.21.2, iOS 0.54.2) a failed question is asked once more after a short pause, before anything is said
+                var checked = ask()
+                nl.haltewekker.travel.TripLoad.retryDelay(0, checked.failed, Transit.polite.coolingLeft)?.let { w ->
+                    nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "plan · no answer · again in ${String.format(java.util.Locale.ROOT, "%.1f", w)} s")
+                    delay((w * 1000).toLong())
+                    checked = ask()
+                }
+                val answer = if (at == null) Transit.nsLive(context, checked.trips, here) else checked.trips
                 val got = TransitParse.keepUseful(answer, n, 6, tight = nl.haltewekker.travel.HabitStore::tight)
+                val staleKey = PlanStale.key(here != null, d.planId, whenAt, arriveBy)
+                if (got.isNotEmpty()) {
+                    loadShow = nl.haltewekker.travel.TripLoad.Show.FRESH; staleAt = null; goodAt = n
+                    PlanStale.put(context, staleKey, got, here)
+                } else if (checked.failed) {
+                    nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "plan · no answer twice")
+                    if (trips.isNotEmpty()) { loadShow = nl.haltewekker.travel.TripLoad.Show.STALE; staleAt = goodAt ?: n }
+                    else {
+                        // (0.21.2) the last good answer for the same from and to stands in, marked with its age
+                        val saved = PlanStale.get(context, staleKey)
+                        val ok = nl.haltewekker.travel.TripLoad.staleUsable(saved?.stale, n, here?.lat, here?.lon)
+                        val left = if (ok && saved != null) saved.trips.filter { nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) } else emptyList()
+                        loadShow = nl.haltewekker.travel.TripLoad.decide(0, true, left.isNotEmpty())
+                        if (left.isNotEmpty()) { trips = left; staleAt = saved?.at } else staleAt = null
+                    }
+                } else if (trips.isEmpty()) { loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null }
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
                 val kept = goTrip?.takeIf { g -> g.first.departure > n - 60 && got.none { it.id == g.id } }
@@ -212,7 +244,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // (0.20.2, iOS 0.53.2) the planner by way of each of `vias` at `at`: the new ones you can still catch
     suspend fun viaTrips(from: GeoPoint, d: SavedPlace, at: Double, by: Boolean): List<DoorTrip> {
         val asks = vias ?: return emptyList()
-        val got = asks.flatMap { v -> try { Transit.planVia("${from.lat},${from.lon}", d.planId, v, at, arriveBy = by) } catch (_: Exception) { emptyList() } }
+        val got = asks.flatMap { v -> try { kotlinx.coroutines.withContext(nl.haltewekker.data.Polite.Extra) { Transit.planVia("${from.lat},${from.lon}", d.planId, v, at, arriveBy = by) } } catch (_: Exception) { emptyList() } }
         val n = Iso.now()
         val have = (trips + more + alt).map { it.id }.toSet()
         return got.filter { it.id !in have && nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
@@ -222,13 +254,14 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // your way and that the answer's first rides don't already go to (`TripVariety.vias`)
     LaunchedEffect(dest, whenAt, arriveBy, again, trips.isNotEmpty()) {
         val d = dest ?: return@LaunchedEffect
-        if (trainDay != null || trips.isEmpty() || vias != null) return@LaunchedEffect
+        if (trainDay != null || trips.isEmpty() || vias != null || loadShow != nl.haltewekker.travel.TripLoad.Show.FRESH) return@LaunchedEffect
         val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
         val first = trips.minByOrNull { it.end }?.first ?: return@LaunchedEffect
         val fLat = first.fromLat ?: return@LaunchedEffect
         val fLon = first.fromLon ?: return@LaunchedEffect
         if (first.fromId.isEmpty()) return@LaunchedEffect
-        val deps = try { Transit.lineEnds(first.fromId, first.departure - 600) } catch (_: Exception) { emptyList() }
+        // (0.21.2, iOS 0.54.2) the extra lane: one at a time, never the last free place, silent when it fails
+        val deps = try { kotlinx.coroutines.withContext(nl.haltewekker.data.Polite.Extra) { Transit.lineEnds(first.fromId, first.departure - 600) } } catch (_: Exception) { emptyList() }
         val covered = trips.mapNotNull { t -> t.first.toLat?.let { a -> t.first.toLon?.let { o -> a to o } } }
         vias = nl.haltewekker.travel.TripVariety.vias(deps, fLat, fLon, d.point.lat, d.point.lon, covered)
         val at = whenAt?.let { if (arriveBy) it else it - 60 } ?: nl.haltewekker.data.LiveKeep.askAt(Iso.now(), true)
@@ -263,7 +296,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             "All stops around you" to { showNearby = true })
         PlanResults(title = "To ${dc.name}", destName = dc.name, home = dc == profile.home, place = dc.point, me = here,
             trips = all, answer = trips, selected = selected, onSelect = { selected = it; pickNote = null }, now = now,
-            loading = loading, loadingMore = moreLoading, error = if (asked && !loading && trips.isEmpty()) (Transit.lastTrouble ?: "No trips found. Try again in a minute.") else null,
+            loading = loading, loadingMore = moreLoading,
+            error = if (asked && !loading && trips.isEmpty()) (nl.haltewekker.travel.TripLoad.note(loadShow) ?: "No trips found. Try again in a minute.") else null,
+            show = if (asked) loadShow else nl.haltewekker.travel.TripLoad.Show.FRESH, staleAt = staleAt, onRetry = { again++ },
+            onBoard = (here ?: profile.home?.point)?.let { start -> {
+                scope.launch {
+                    val s = try { Transit.nearStops(start)?.firstOrNull() } catch (_: Exception) { null }
+                    if (s != null) nl.haltewekker.ui.MainActivity.stop.value = nl.haltewekker.widget.StopBoardCore.Stop(s.id, s.name, lat = s.lat, lon = s.lon, rail = s.rail)
+                }
+            } },
             anchor = whenAt, arriveBy = arriveBy, onMore = { u -> if (moreAsked != u) moreAsked = u },
             loadedUntil = (trips + more).maxOfOrNull { it.first.departure },
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
@@ -355,7 +396,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                 // (0.10.26, iOS 0.43.5) the bus standing with you (Yes / No), and keep looking with the screen off
                 if (canStart) nl.haltewekker.ui.LookRows(standing, lookingOff, watching, false) { t -> onStart(t, d.name) }
-                if (trips.isEmpty() && asked && !loading) Note(Transit.lastTrouble ?: "No trips found. Try again in a minute.")
+                if (trips.isEmpty() && asked && !loading) Note(nl.haltewekker.travel.TripLoad.note(loadShow) ?: "No trips found. Try again in a minute.")
                 // (A8, iOS 0.40 `GhostDepartures.order`) a first ride with no live data close to leaving on a live line: after the others
                 val ordered = GhostDepartures.order(trips.map { GhostDepartures.Option(it.id, it.first.line, it.first.departure, it.first.scheduledDeparture, it.first.live, it.first.cancelled) }, now)
                     .mapNotNull { id -> trips.firstOrNull { it.id == id } }

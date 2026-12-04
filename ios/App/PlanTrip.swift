@@ -30,6 +30,12 @@ final class PlanTripModel: ObservableObject {
     @Published private(set) var labels: [String: PlanCompare.Label] = [:]
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    /// (0.54.2, `TripLoad`) What the results show: the answer, the last good one (marked with its age: `staleAt`), or
+    /// the empty card (couldn't load, or no trips).
+    @Published private(set) var show: TripLoad.Show = .fresh
+    @Published private(set) var staleAt: Date?
+    /// (0.54.2) Try again: a new question (`PlanTripOverlay.runKey` has it).
+    @Published private(set) var again = 0
     /// The card in view (the dots under the cards follow it). (0.43.5) Swiping no longer picks: a tap does (`picked`).
     @Published var focused: String?
     /// (0.43.5) The way you picked by a tap (a card, or one of its Other times): at the bottom above Go, on the map, and
@@ -73,8 +79,11 @@ final class PlanTripModel: ObservableObject {
         from = t; to = f
     }
 
+    /// (0.54.2) Try again (the empty card's button, the stale mark's).
+    func tryAgain() { again += 1 }
+
     func clear() {
-        round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil
+        round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil; show = .fresh; staleAt = nil
         picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
         more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
     }
@@ -116,7 +125,8 @@ final class PlanTripModel: ObservableObject {
               let fLat = first.fromLat, let fLon = first.fromLon else { return }
         let mine = round
         let when: Date = first.departure.addingTimeInterval(-10 * 60)      // (its lines from a little before it leaves)
-        let deps: [TripVariety.Departure] = await Transit.$urgent.withValue(true) { () async -> [TripVariety.Departure] in
+        // (0.54.2) the extra lane: after the answer, one at a time, never the last free place, silent when it fails
+        let deps: [TripVariety.Departure] = await Transit.$extra.withValue(true) { () async -> [TripVariety.Departure] in
             await Transit.lineEnds(stopId: first.fromId, at: when)
         }
         guard mine == round else { return }
@@ -130,7 +140,7 @@ final class PlanTripModel: ObservableObject {
         guard !vias.isEmpty, let f = a.ids.first, let t = b.ids.first else { return }
         let mine = round
         let asks: [String] = vias
-        let found: [DoorTrip] = await Transit.$urgent.withValue(true) { () async -> [DoorTrip] in
+        let found: [DoorTrip] = await Transit.$extra.withValue(true) { () async -> [DoorTrip] in
             await withTaskGroup(of: [DoorTrip].self) { g in
                 for v in asks {
                     g.addTask { await Transit.planVia(from: f, to: t, via: v, modes: m, at: at, count: 4, maxTransfers: 4, arriveBy: arriveBy) }
@@ -229,7 +239,7 @@ final class PlanTripModel: ObservableObject {
         let before: PlanPick.Way? = picked.flatMap { trip($0) }.map(Self.way)
         let wasFastest: Bool = picked == nil || picked == suggested
         options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
-        more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
+        more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []; show = .fresh; staleAt = nil
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             options = []; labels = [:]; loading = false
             error = "Haltewekker doesn’t know where you are yet. Turn on location, or pick where you start."
@@ -249,10 +259,31 @@ final class PlanTripModel: ObservableObject {
             }
         }()
         let m = modes
-        let all = await Transit.$urgent.withValue(true) { () async -> [DoorTrip] in
-            await Transit.plan(from: a, to: b, modes: m, at: at, count: LiveKeep.count(6, atStation: when == .now), maxTransfers: 4, arriveBy: arriveBy)
+        let n: Int = LiveKeep.count(6, atStation: when == .now)
+        func ask() async -> (trips: [DoorTrip], failed: Bool) {
+            await Transit.$urgent.withValue(true) { () async -> (trips: [DoorTrip], failed: Bool) in
+                await Transit.planChecked(from: a, to: b, modes: m, at: at, count: n, maxTransfers: 4, arriveBy: arriveBy)
+            }
         }
+        // (0.54.2) a failed question is asked once more after a short pause, before anything is said (`TripLoad`)
+        var answer = await ask()
         guard mine == round else { return }
+        if let d = TripLoad.retryDelay(attempt: 0, failed: answer.failed, coolingLeft: Net.Polite.transitous.coolingLeft) {
+            FieldLog.shared.add(.net, "plan · no answer · again in \(String(format: "%.1f", d)) s")
+            try? await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000))
+            guard mine == round, !Task.isCancelled else { return }
+            answer = await ask()
+            guard mine == round else { return }
+        }
+        let staleKey: String = Self.staleKey(from: from, a: a, b: b, modes: m, when: when)
+        var all: [DoorTrip] = answer.trips
+        let fromSpot: CLLocationCoordinate2D? = from == .here ? a.coordinate : nil
+        let saved: PlanStale.Saved? = all.isEmpty ? PlanStale.get(staleKey) : nil
+        let staleOK: Bool = TripLoad.staleUsable(saved.map(\.stale), now: now.timeIntervalSince1970,
+                                                 fromLat: fromSpot?.latitude, fromLon: fromSpot?.longitude)
+        let shown: TripLoad.Show = TripLoad.decide(freshCount: all.count, failed: answer.failed, staleOK: staleOK)
+        if shown == .stale, let saved { all = saved.trips; staleAt = Date(timeIntervalSince1970: saved.at) }
+        if answer.failed { FieldLog.shared.add(.net, "plan · no answer twice · " + (shown == .stale ? "the last good answer shown" : "the empty card")) }
         let kept = all.filter { t in
             switch when {
             case .now: return LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.first.departure,
@@ -284,9 +315,27 @@ final class PlanTripModel: ObservableObject {
         pickNote = pickKept.note
         focused = pickKept.id
         loading = false
-        error = options.isEmpty ? (Transit.trouble.recent() ?? "No trips found. Try another time, or check the places.") : nil
-        // (0.53.2) then the other ways, by way of the other lines' corridors (the chart shows one per first line first)
+        // (0.54.2) the stale trips may all have left by now: then it's the empty card after all
+        show = options.isEmpty ? (shown == .stale || shown == .failed ? .failed : .none) : shown
+        if show != .stale { staleAt = nil }
+        error = TripLoad.note(show) ?? (show == .none ? "No trips found. Try another time, or check the places." : nil)
+        if show == .fresh { PlanStale.put(staleKey, trips: options, from: fromSpot) }
+        // (0.53.2) then the other ways, by way of the other lines' corridors (the chart shows one per first line first);
+        // (0.54.2) on the extra lane, only after a fresh answer is on screen, and silent when they fail
+        guard show == .fresh else { return }
         await findVias(a: a, b: b, at: at, m: m, arriveBy: arriveBy)
+    }
+
+    /// (0.54.2) The last good answer's key: the same from and to (where you are counts as one), modes and when.
+    nonisolated static func staleKey(from: End, a: Place, b: Place, modes: String?, when: PlanCompare.When) -> String {
+        let f: String = from == .here ? "here" : a.key + "|" + a.ids.joined(separator: ",")
+        let w: String
+        switch when {
+        case .now: w = "now"
+        case .leave(let d): w = "leave \(Int(d.timeIntervalSince1970))"
+        case .arrive(let d): w = "arrive \(Int(d.timeIntervalSince1970))"
+        }
+        return f + ">" + b.key + "|" + b.ids.joined(separator: ",") + "|" + (modes ?? "*") + "|" + w
     }
 
     nonisolated static func option(_ t: DoorTrip) -> PlanCompare.Option {
@@ -406,7 +455,8 @@ struct PlanTripOverlay: View {
         return PlanResultsView(model: model, title: "To \(model.to?.label ?? "")", destName: model.to?.label ?? "",
                                home: dest?.key == Place.home.key, whenText: whenText,
                                takeTitle: { t in takeTitle(t) }, take: { t in takeAction(t) }, menu: menu,
-                               onBack: close, onWhen: { sheet = .when }, note: note)
+                               onBack: close, onWhen: { sheet = .when }, note: note,
+                               onBoard: model.place(model.from, here: near.position) == nil ? nil : { openBoard() })
     }
 
     /// (0.53.0) The chart's button: Take (it docks the trip, as Go did), or Remind me for a planned home–school time.
@@ -459,9 +509,23 @@ struct PlanTripOverlay: View {
         return t.rides.map(\.line).joined(separator: ">") + "|" + runKey + "|\(model.options.count)"
     }
 
-    /// A new question when what's asked changes.
+    /// A new question when what's asked changes (0.54.2: or Try again is tapped).
     private var runKey: String {
-        "\(near.position == nil)|\(placeKey(model.from))>\(model.to.map(placeKey) ?? "")|\(whenKey)|\(model.modes ?? "")|\(model.trainDay ?? -1)"
+        "\(near.position == nil)|\(placeKey(model.from))>\(model.to.map(placeKey) ?? "")|\(whenKey)|\(model.modes ?? "")|\(model.trainDay ?? -1)|\(model.again)"
+    }
+
+    /// (0.54.2) The empty card's "Use departures board": the stop nearest where the trip starts, its sheet over the
+    /// Trips map (as the widget's tap opens it).
+    private func openBoard() {
+        guard let c = model.place(model.from, here: near.position)?.coordinate else { return }
+        Task { @MainActor in
+            let stops: [Transit.NearStop]? = await Transit.$urgent.withValue(true) { () async -> [Transit.NearStop]? in
+                await Transit.nearStopsAnswer(c)
+            }
+            guard let s = stops?.first else { note = "No stop found near you. Try again in a moment."; return }
+            close()
+            AppActions.shared.post(.showStop(StopBoardCore.Stop(id: s.id, name: s.name, lat: s.lat, lon: s.lon, rail: s.rail)))
+        }
     }
     private func placeKey(_ e: PlanTripModel.End) -> String {
         if case .place(let p, _) = e { return p.key + p.ids.joined(separator: ",") }

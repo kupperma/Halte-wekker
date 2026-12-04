@@ -2,9 +2,17 @@ import Foundation
 import Network
 
 /// Who is waiting for an answer: `urgent` is someone looking at a screen for it, `background` is everything else.
+/// (0.54.2) `extra`: what only adds to an answer already on screen (Plan's other ways, `TripVariety`): the lowest
+/// priority, one at a time, never the last free place, turned away during a pause, and its 429 starts no pause.
 enum Lane: String, Sendable {
-    case urgent, background
-    var budget: Budget { self == .urgent ? .urgent : .background }
+    case urgent, background, extra
+    var budget: Budget {
+        switch self {
+        case .urgent: return .urgent
+        case .background: return .background
+        case .extra: return .extra
+        }
+    }
 }
 
 /// How long a request may take, and when it may be tried once more.
@@ -20,6 +28,9 @@ struct Budget: Equatable, Sendable {
     /// (0.42.20) A heavy answer someone is waiting for (the nearby search's one plan: every stop within 1.6 km, an
     /// hour of departures): longer to answer, never asked twice (10 s cut most of them off, "no answer in time").
     static let wide = Budget(idle: 14, total: 20, retries: 0, backoff: 0.3, fastFailure: 2, minLeft: 3)
+    /// (0.54.2) Plan's other ways: a "via" plan takes 7 s to its first byte at Eindhoven (the urgent 6 s cut it off,
+    /// every time); never asked twice.
+    static let extra = Budget(idle: 12, total: 14, retries: 0, backoff: 0.3, fastFailure: 2, minLeft: 3)
 }
 
 struct NetAnswer: Sendable {
@@ -74,7 +85,14 @@ enum Net {
 
     private static let urgentSession = URLSession(configuration: configuration(for: .urgent), delegate: meter, delegateQueue: nil)
     private static let backgroundSession = URLSession(configuration: configuration(for: .background), delegate: meter, delegateQueue: nil)
-    static func session(for lane: Lane) -> URLSession { lane == .urgent ? urgentSession : backgroundSession }
+    private static let extraSession = URLSession(configuration: configuration(for: .extra), delegate: meter, delegateQueue: nil)
+    static func session(for lane: Lane) -> URLSession {
+        switch lane {
+        case .urgent: return urgentSession
+        case .background: return backgroundSession
+        case .extra: return extraSession
+        }
+    }
     /// (0.42.20) For an urgent request with a longer budget (`Budget.wide`): the lane's session cuts it off at 10 s.
     private static let wideSession: URLSession = {
         let c: URLSessionConfiguration = configuration(for: .urgent)
@@ -127,7 +145,7 @@ enum Net {
                                                                note: extra))
         }
         // Asked to slow down: what can wait isn't sent at all.
-        if lane == .background, let polite, polite.coolingLeft != nil {
+        if lane != .urgent, let polite, polite.coolingLeft != nil {
             note(status: nil, error: nil, bytes: 0, attempts: 0, extra: Polite.coolingNote)
             throw coolingDown
         }
@@ -190,7 +208,7 @@ enum Net {
     }
 
     /// What a background request to a server that asked to slow down throws instead of being sent: no answer this time.
-    static var coolingDown: URLError { URLError(.cannotConnectToHost, userInfo: [NSLocalizedDescriptionKey: "Transitous asked to slow down"]) }
+    static var coolingDown: URLError { URLError(.cannotConnectToHost, userInfo: [NSLocalizedDescriptionKey: "The trip planner asked to slow down"]) }
 
     /// `work`, or `.timedOut` after `total` seconds (and the work is cancelled).
     private static func limited(_ total: TimeInterval, _ work: @escaping @Sendable () async throws -> NetAnswer) async throws -> NetAnswer {
@@ -225,7 +243,7 @@ enum Net {
         var last: Result<NetAnswer, Error>?
         while true {
             try Task.checkCancellation()
-            if let last, lane == .background, polite?.coolingLeft != nil { return try last.get() }
+            if let last, lane != .urgent, polite?.coolingLeft != nil { return try last.get() }
             var req = request
             req.timeoutInterval = budget.idle
             let began = Date()
@@ -241,7 +259,8 @@ enum Net {
                 let answer = NetAnswer(data: data, status: status, contentType: http?.value(forHTTPHeaderField: "Content-Type"),
                                        attempts: attempt + 1, seconds: Date().timeIntervalSince(start))
                 if let polite, let sent {
-                    if status == 429 { polite.slowDown(retryAfter: retryAfter, sent: sent); return answer }
+                    // (0.54.2) an extra's 429 is its own answer only: it never pauses what someone waits for
+                    if status == 429 { if lane != .extra { polite.slowDown(retryAfter: retryAfter, sent: sent) }; return answer }
                     if status < 400 { polite.answered() }
                 }
                 if status == 429 || status >= 500,
@@ -406,7 +425,9 @@ extension Net {
 
         // MARK: a few at a time
 
-        private var urgentIn = 0, backgroundIn = 0
+        private var urgentIn = 0, backgroundIn = 0, extraIn = 0
+        /// (0.54.2) At most this many extras on their way, and never in the last free place.
+        let maxExtra = 1
         private struct Waiter { let id: UInt64; let lane: Lane; let go: CheckedContinuation<Void, Error> }
         private var queue: [Waiter] = []
         private var ids: UInt64 = 0
@@ -414,6 +435,8 @@ extension Net {
 
         /// Requests on their way now (for tests).
         var inFlight: (urgent: Int, background: Int) { lock.lock(); defer { lock.unlock() }; return (urgentIn, backgroundIn) }
+        /// Extras on their way now (for tests).
+        var extraInFlight: Int { lock.lock(); defer { lock.unlock() }; return extraIn }
         /// Requests waiting for a place now (for tests).
         var waiting: (urgent: Int, background: Int) {
             lock.lock(); defer { lock.unlock() }
@@ -421,19 +444,30 @@ extension Net {
         }
 
         private func fits(_ lane: Lane) -> Bool {
-            guard urgentIn + backgroundIn < maxInFlight else { return false }
-            return lane == .urgent ? (!cooling || urgentIn == 0) : (!cooling && backgroundIn < maxBackground)
+            let busy: Int = urgentIn + backgroundIn + extraIn
+            guard busy < maxInFlight else { return false }
+            switch lane {
+            case .urgent: return !cooling || urgentIn == 0
+            case .background: return !cooling && backgroundIn < maxBackground
+            case .extra: return !cooling && extraIn < maxExtra && busy < maxInFlight - 1
+            }
         }
-        private func take(_ lane: Lane) { if lane == .urgent { urgentIn += 1 } else { backgroundIn += 1 } }
+        private func take(_ lane: Lane) {
+            switch lane {
+            case .urgent: urgentIn += 1
+            case .background: backgroundIn += 1
+            case .extra: extraIn += 1
+            }
+        }
 
         /// (Under the lock.) The waiting ones that may go now, urgent ones first, and the background ones a pause turns away.
         private func admit() -> [(CheckedContinuation<Void, Error>, Error?)] {
             var out: [(CheckedContinuation<Void, Error>, Error?)] = []
             if cooling {
-                for w in queue where w.lane == .background { out.append((w.go, Refused())) }
-                queue.removeAll { $0.lane == .background }
+                for w in queue where w.lane != .urgent { out.append((w.go, Refused())) }
+                queue.removeAll { $0.lane != .urgent }
             }
-            for lane in [Lane.urgent, .background] {
+            for lane in [Lane.urgent, .background, .extra] {
                 while let i = queue.firstIndex(where: { $0.lane == lane }), fits(lane) {
                     take(lane)
                     out.append((queue.remove(at: i).go, nil))
@@ -461,10 +495,10 @@ extension Net {
                 try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                     lock.lock()
                     var ready = admit()
-                    let ahead = queue.contains { lane == .background || $0.lane == .urgent }
+                    let ahead = queue.contains { lane != .urgent || $0.lane == .urgent }
                     if Task.isCancelled {
                         ready.append((c, CancellationError()))
-                    } else if lane == .background && cooling {
+                    } else if lane != .urgent && cooling {
                         ready.append((c, Refused()))
                     } else if !ahead && fits(lane) {
                         take(lane)
@@ -491,7 +525,11 @@ extension Net {
         /// A request is done: its place goes to the next one waiting.
         func exit(_ lane: Lane) {
             lock.lock()
-            if lane == .urgent { urgentIn = max(0, urgentIn - 1) } else { backgroundIn = max(0, backgroundIn - 1) }
+            switch lane {
+            case .urgent: urgentIn = max(0, urgentIn - 1)
+            case .background: backgroundIn = max(0, backgroundIn - 1)
+            case .extra: extraIn = max(0, extraIn - 1)
+            }
             let ready = admit()
             lock.unlock()
             Self.resume(ready)

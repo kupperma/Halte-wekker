@@ -1,0 +1,342 @@
+{
+ "about": "Plan results when the planner doesn't answer (iOS TripLoad, Android TripLoad): fail, the one automatic retry, the last good answer standing in, and the empty card. Field case: 4 Dec 2026 20:09 (19:09 UTC) at Eindhoven Centraal, To Home: a bare axis and 'Transitous didn't answer in time'. Times in seconds since 1970. Written by a reference script.",
+ "toast": "Couldn’t reach the trip planner",
+ "now": 1796411340,
+ "failed": [
+  {
+   "trips": 0,
+   "errors": 0,
+   "want": false
+  },
+  {
+   "trips": 0,
+   "errors": 1,
+   "want": true
+  },
+  {
+   "trips": 0,
+   "errors": 2,
+   "want": true
+  },
+  {
+   "trips": 3,
+   "errors": 1,
+   "want": false
+  },
+  {
+   "trips": 9,
+   "errors": 0,
+   "want": false
+  },
+  {
+   "trips": 1,
+   "errors": 0,
+   "want": false
+  }
+ ],
+ "retry": [
+  {
+   "name": "first try failed",
+   "attempt": 0,
+   "failed": true,
+   "coolingLeft": null,
+   "want": 1.5
+  },
+  {
+   "name": "first try answered",
+   "attempt": 0,
+   "failed": false,
+   "coolingLeft": null,
+   "want": null
+  },
+  {
+   "name": "the retry failed: no more",
+   "attempt": 1,
+   "failed": true,
+   "coolingLeft": null,
+   "want": null
+  },
+  {
+   "name": "a short pause on: the base",
+   "attempt": 0,
+   "failed": true,
+   "coolingLeft": 0.8,
+   "want": 1.5
+  },
+  {
+   "name": "a pause on: wait it out",
+   "attempt": 0,
+   "failed": true,
+   "coolingLeft": 4.2,
+   "want": 4.2
+  },
+  {
+   "name": "a long pause: at most 6 s",
+   "attempt": 0,
+   "failed": true,
+   "coolingLeft": 40.0,
+   "want": 6
+  }
+ ],
+ "stale": [
+  {
+   "name": "2 min old, same spot, trips to come",
+   "stale": {
+    "savedAt": 1796411220,
+    "fromLat": 51.4436,
+    "fromLon": 5.481,
+    "departures": [
+     1796411820,
+     1796413620
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": true
+  },
+  {
+   "name": "31 min old",
+   "stale": {
+    "savedAt": 1796409480,
+    "fromLat": 51.4433,
+    "fromLon": 5.4813,
+    "departures": [
+     1796411940
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": false
+  },
+  {
+   "name": "moved 1.5 km",
+   "stale": {
+    "savedAt": 1796411220,
+    "fromLat": 51.4433,
+    "fromLon": 5.503,
+    "departures": [
+     1796411940
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": false
+  },
+  {
+   "name": "all its trips gone",
+   "stale": {
+    "savedAt": 1796410740,
+    "fromLat": 51.4433,
+    "fromLon": 5.4813,
+    "departures": [
+     1796411040,
+     1796411279
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": false
+  },
+  {
+   "name": "a trip a minute ago: still in",
+   "stale": {
+    "savedAt": 1796410740,
+    "fromLat": 51.4433,
+    "fromLon": 5.4813,
+    "departures": [
+     1796411281
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": true
+  },
+  {
+   "name": "from a place (no spot): any spot",
+   "stale": {
+    "savedAt": 1796411040,
+    "fromLat": null,
+    "fromLon": null,
+    "departures": [
+     1796412240
+    ]
+   },
+   "from": [
+    null,
+    null
+   ],
+   "want": true
+  },
+  {
+   "name": "from where you were, now no spot",
+   "stale": {
+    "savedAt": 1796411040,
+    "fromLat": 51.4433,
+    "fromLon": 5.4813,
+    "departures": [
+     1796412240
+    ]
+   },
+   "from": [
+    null,
+    null
+   ],
+   "want": false
+  },
+  {
+   "name": "saved in the future (clock)",
+   "stale": {
+    "savedAt": 1796411370,
+    "fromLat": 51.4433,
+    "fromLon": 5.4813,
+    "departures": [
+     1796412240
+    ]
+   },
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": false
+  },
+  {
+   "name": "none saved",
+   "stale": null,
+   "from": [
+    51.4433,
+    5.4813
+   ],
+   "want": false
+  }
+ ],
+ "decide": [
+  {
+   "fresh": 4,
+   "failed": false,
+   "staleOK": false,
+   "want": "fresh"
+  },
+  {
+   "fresh": 4,
+   "failed": true,
+   "staleOK": true,
+   "want": "fresh"
+  },
+  {
+   "fresh": 0,
+   "failed": true,
+   "staleOK": true,
+   "want": "stale"
+  },
+  {
+   "fresh": 0,
+   "failed": true,
+   "staleOK": false,
+   "want": "failed"
+  },
+  {
+   "fresh": 0,
+   "failed": false,
+   "staleOK": true,
+   "want": "none"
+  },
+  {
+   "fresh": 0,
+   "failed": false,
+   "staleOK": false,
+   "want": "none"
+  }
+ ],
+ "staleText": [
+  {
+   "age": 0,
+   "want": "Couldn’t refresh · from just now"
+  },
+  {
+   "age": 59,
+   "want": "Couldn’t refresh · from just now"
+  },
+  {
+   "age": 60,
+   "want": "Couldn’t refresh · from 1 min ago"
+  },
+  {
+   "age": 125,
+   "want": "Couldn’t refresh · from 2 min ago"
+  },
+  {
+   "age": 1799,
+   "want": "Couldn’t refresh · from 29 min ago"
+  }
+ ],
+ "empty": [
+  {
+   "show": "failed",
+   "board": true,
+   "want": {
+    "title": "Couldn’t load trips",
+    "detail": "Couldn’t reach the trip planner.",
+    "primary": "Try again",
+    "secondary": "Use departures board"
+   }
+  },
+  {
+   "show": "failed",
+   "board": false,
+   "want": {
+    "title": "Couldn’t load trips",
+    "detail": "Couldn’t reach the trip planner.",
+    "primary": "Try again",
+    "secondary": null
+   }
+  },
+  {
+   "show": "none",
+   "board": true,
+   "want": {
+    "title": "No trips found",
+    "detail": "Try another time, or check the places.",
+    "primary": "Try again",
+    "secondary": "Use departures board"
+   }
+  },
+  {
+   "show": "stale",
+   "board": true,
+   "want": null
+  },
+  {
+   "show": "fresh",
+   "board": false,
+   "want": null
+  }
+ ],
+ "note": [
+  {
+   "show": "fresh",
+   "want": null
+  },
+  {
+   "show": "stale",
+   "want": null
+  },
+  {
+   "show": "failed",
+   "want": "Couldn’t reach the trip planner"
+  },
+  {
+   "show": "none",
+   "want": null
+  }
+ ]
+}

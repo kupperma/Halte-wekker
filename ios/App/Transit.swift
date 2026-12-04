@@ -222,6 +222,26 @@ enum Transit {
     @TaskLocal static var urgent = false
     /// (0.42.20) A request's own time budget (nil: its lane's).
     @TaskLocal static var budget: Budget? = nil
+    /// (0.54.2) Questions that only add to an answer already on screen (Plan's other ways): the `extra` lane, before
+    /// `urgent`; their failures are never the screen's trouble.
+    @TaskLocal static var extra = false
+
+    /// (0.54.2) The plan questions that failed (a timeout, no connection, a 429 or a 5xx), by memo key, and when: a
+    /// failed main question is tried once more (`TripLoad`), an answer with no trips isn't.
+    static let planFailures = Failures()
+    final class Failures: @unchecked Sendable {
+        private let lock = NSLock()
+        private var at: [String: Date] = [:]
+        func note(_ key: String) {
+            lock.lock(); defer { lock.unlock() }
+            at[key] = Date()
+            if at.count > 60 { at = at.filter { Date().timeIntervalSince($0.value) < 120 } }
+        }
+        func failed(_ key: String, since: Date) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            return at[key].map { $0 >= since } ?? false
+        }
+    }
 
     /// The last thing that went wrong with one of those, and when (so the screen can say why it found nothing).
     static let trouble = Trouble()
@@ -243,20 +263,22 @@ enum Transit {
         c.queryItems = items
         var req = URLRequest(url: c.url!)
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let isUrgent = urgent
+        let lane: Lane = extra ? .extra : (urgent ? .urgent : .background)
+        let isUrgent: Bool = lane == .urgent
         let answer: NetAnswer
         do {
-            answer = try await Net.response(req, lane: isUrgent ? .urgent : .background, budget: budget, label: path)
+            answer = try await Net.response(req, lane: lane, budget: budget, label: path)
         } catch let e as URLError {
-            if isUrgent, e.code != .cancelled { trouble.note(e.code == .timedOut ? "Transitous didn’t answer in time" : e.localizedDescription) }
+            // (0.54.2) said without a vendor's name: it's what the screen shows
+            if isUrgent, e.code != .cancelled { trouble.note(e.code == .timedOut ? "The trip planner didn’t answer in time" : e.localizedDescription) }
             throw e
         }
         let code = answer.status
         if code == 429 || code >= 500 {
-            if isUrgent { trouble.note(code == 429 ? "Transitous asked to slow down (HTTP 429)" : "Transitous had a problem (HTTP \(code))") }
+            if isUrgent { trouble.note(code == 429 ? "The trip planner asked to slow down (HTTP 429)" : "The trip planner had a problem (HTTP \(code))") }
             throw URLError(.badServerResponse)
         }
-        if code >= 400, isUrgent { trouble.note("Transitous said no (HTTP \(code))") }
+        if code >= 400, isUrgent { trouble.note("The trip planner said no (HTTP \(code))") }
         return answer.data
     }
 
@@ -433,12 +455,28 @@ enum Transit {
         let t = PlanMemo.minute(at)
         let key = PlanMemo.key(from: from, to: to, modes: modes, at: t, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy)
         return await planAnswers.get(key, group: urgent ? 1 : 0) {
-            await planAsked(from: from, to: to, modes: modes, at: t, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy)
+            await planAsked(from: from, to: to, modes: modes, at: t, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy, key: key)
         } ?? []
     }
 
-    /// One plan from Transitous (nil: no answer, or an empty one).
-    private static func planAsked(from: String, to: String, modes: String?, at: Date, count: Int, maxTransfers: Int, arriveBy: Bool) async -> [DoorTrip]? {
+    /// (0.54.2) `plan` between two places, and whether it failed (`TripLoad.failed`: no question brought a trip and one
+    /// of them failed), so Plan can try once more.
+    static func planChecked(from: Place, to: Place, modes: String?, at: Date, count: Int, maxTransfers: Int,
+                            arriveBy: Bool = false) async -> (trips: [DoorTrip], failed: Bool) {
+        let began = Date()
+        let trips: [DoorTrip] = await plan(from: from, to: to, modes: modes, at: at, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy)
+        var errors = 0
+        let t = PlanMemo.minute(at)
+        for a in PlanMemo.unique(from.ids) { for b in PlanMemo.unique(to.ids) {
+            let key = PlanMemo.key(from: a, to: b, modes: modes, at: t, count: count, maxTransfers: maxTransfers, arriveBy: arriveBy)
+            if planFailures.failed(key, since: began) { errors += 1 }
+        } }
+        return (trips, TripLoad.failed(trips: trips.count, errors: errors))
+    }
+
+    /// One plan from Transitous (nil: no answer, or an empty one). (0.54.2) A failure is noted by `key` (`planFailures`).
+    private static func planAsked(from: String, to: String, modes: String?, at: Date, count: Int, maxTransfers: Int, arriveBy: Bool,
+                                  key: String) async -> [DoorTrip]? {
         var q: [URLQueryItem] = [.init(name: "fromPlace", value: from), .init(name: "toPlace", value: to),
                                  .init(name: "numItineraries", value: String(count)), .init(name: "maxTransfers", value: String(maxTransfers)),
                                  .init(name: "time", value: iso.string(from: at)),
@@ -448,7 +486,15 @@ enum Transit {
         // (0.34) the walks at your own walking speed, once it's learned from your walks (`HabitStore`)
         if let v = HabitStore.pedestrianSpeed() { q.append(.init(name: "pedestrianSpeed", value: String(format: "%.1f", v))) }
         if let m = modes { q.append(.init(name: "transitModes", value: m)) }
-        guard let json = try? await get("/v5/plan", q) as? [String: Any], let its = json["itineraries"] as? [[String: Any]] else { return nil }
+        let answer: Any
+        do {
+            answer = try await get("/v5/plan", q)
+        } catch {
+            let cancelled: Bool = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+            if !cancelled { planFailures.note(key) }
+            return nil
+        }
+        guard let json = answer as? [String: Any], let its = json["itineraries"] as? [[String: Any]] else { return nil }
         let trips = its.compactMap(parseItinerary)
         Task { @MainActor in LiveDelays.shared.note(trips) }          // how late each line is running now
         return trips.isEmpty ? nil : trips

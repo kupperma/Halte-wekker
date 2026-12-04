@@ -205,7 +205,9 @@ fun PlanResults(
     trips: List<DoorTrip>, answer: List<DoorTrip>, selected: String?, onSelect: (String) -> Unit,
     now: Double, loading: Boolean, loadingMore: Boolean, error: String?, anchor: Double?, arriveBy: Boolean,
     onMore: (Double) -> Unit, onBack: () -> Unit, onWhen: () -> Unit, menu: List<Pair<String, () -> Unit>>,
-    onTake: (DoorTrip) -> Unit, dark: Boolean, loadedUntil: Double? = null, extra: @Composable () -> Unit,
+    onTake: (DoorTrip) -> Unit, dark: Boolean, loadedUntil: Double? = null,
+    show: nl.haltewekker.travel.TripLoad.Show = nl.haltewekker.travel.TripLoad.Show.FRESH, staleAt: Double? = null,
+    onRetry: () -> Unit = {}, onBoard: (() -> Unit)? = null, extra: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -256,6 +258,14 @@ fun PlanResults(
             frame = frame, cover = if (big) 0.82 else 0.62, dark = dark, onBounds = { _, _, _ -> })
         Column(Modifier.fillMaxSize()) {
             Top(title, { ResultsChart.rangeText(live, off) }, loading, onBack, onWhen, menu)
+            // (0.21.2, iOS 0.54.2 `TripLoad`) nothing to draw: what happened and what to do, never a bare axis
+            val empty = if (trips.isEmpty() && !loading) nl.haltewekker.travel.TripLoad.empty(show, onBoard != null) else null
+            if (empty != null) {
+                Spacer(Modifier.weight(0.6f))
+                EmptyCard(empty, glass, onRetry, onBoard)
+                Spacer(Modifier.weight(0.4f))
+            } else {
+            if (show == nl.haltewekker.travel.TripLoad.Show.STALE && staleAt != null) StaleRow(now - staleAt, glass, onRetry)
             if (big) {
                 Spacer(Modifier.height(8.dp))
                 BigList(rows, chart, now, off, pickId, bestId, bw, start, lo, hi, step, onSelect, glass, Modifier.weight(1f),
@@ -267,6 +277,7 @@ fun PlanResults(
                     hint = ResultsChart.laterHint(start >= hi, loadingMore || loading))
                 Spacer(Modifier.weight(0.4f))
             }
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 extra()
@@ -277,6 +288,42 @@ fun PlanResults(
         }
     }
     LaunchedEffect(start) { live = start }
+}
+
+/** (0.21.2, iOS 0.54.2) The card with no trips: its title and why, Try again (the green button), the departures board. */
+@Composable
+private fun EmptyCard(e: nl.haltewekker.travel.TripLoad.Empty, glass: Color, onRetry: () -> Unit, onBoard: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(glass)
+        .padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(e.title, color = ResultsInk.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.semantics { heading() })
+        Text(e.detail, color = ResultsInk.secondary, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(ResultsInk.go).clickable(onClick = onRetry)
+            .padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            Text(e.primary, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+        if (e.secondary != null && onBoard != null)
+            Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onBoard).padding(horizontal = 16.dp)
+                .semantics { contentDescription = "${e.secondary}. Opens the departures of the stop nearest where you start" },
+                contentAlignment = Alignment.Center) {
+                Text(e.secondary, color = ResultsInk.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+    }
+}
+
+/** (0.21.2) The last good answer on screen: how old it is, and Try again. */
+@Composable
+private fun StaleRow(age: Double, glass: Color, onRetry: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)).background(glass)
+        .padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(nl.haltewekker.travel.TripLoad.staleText(age), color = ResultsInk.warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.weight(1f))
+        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onRetry).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center) {
+            Text("Try again", color = ResultsInk.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 @Composable
