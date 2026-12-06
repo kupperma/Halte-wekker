@@ -152,7 +152,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                             if (k > 0) Text("›", color = c.secondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {})
                             RidePill(r)
                         }
-                        Text(ChosenTrip.summary(Fmt.minutes(shown.totalMinutes), shown.changes), color = c.secondary, fontSize = 14.sp,
+                        Text(ChosenTrip.summary(Fmt.minutes(shown.totalMinutes), shown.changes), color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center,
                             style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.align(Alignment.CenterVertically))
                     }
                 }
@@ -237,11 +237,12 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
         val d = LocalDensity.current
         val numSp = with(d) { (if (small) 40.dp else 54.dp).toSp() }
         val wordSp = with(d) { 13.dp.toSp() }
+        val wordLh = with(d) { 16.dp.toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
-            Text(if (atStop) "leaves in" else "leave in", color = c.secondary, fontSize = wordSp)
+            Text(if (atStop) "leaves in" else "leave in", color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
             Text(num, color = c.text, fontSize = numSp, lineHeight = numSp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 style = TextStyle(fontFeatureSettings = "tnum"))
-            Text(unit, color = c.secondary, fontSize = wordSp)
+            Text(unit, color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
         }
     }
 }
