@@ -18,7 +18,7 @@ final class PlaceSearchCoreTests: XCTestCase {
     private static func cand(_ o: [String: Any]) -> C {
         C(id: o["id"] as? String ?? "", name: o["name"] as? String ?? "", town: o["town"] as? String ?? "",
           area: o["area"] as? String ?? "", street: o["street"] as? String ?? "", lat: num(o["lat"]), lon: num(o["lon"]),
-          kind: o["kind"] as? String ?? "place")
+          kind: o["kind"] as? String ?? "place", country: o["country"] as? String ?? "")
     }
 
     private func list(_ k: String) -> [C] { (v[k] as? [[String: Any]] ?? []).map(Self.cand) }
@@ -59,7 +59,8 @@ final class PlaceSearchCoreTests: XCTestCase {
     }
 
     func test_rank() throws {
-        let sets: [String: [C]] = ["kw1c": list("kw1c"), "kw1c+kw1cVeghel": list("kw1cVeghel") + list("kw1c")]
+        let sets: [String: [C]] = ["kw1c": list("kw1c"), "kw1c+kw1cVeghel": list("kw1cVeghel") + list("kw1c"),
+                                   "sintLucas": list("sintLucas")]
         for c in try cases("rank") {
             let name: String = c["name"] as? String ?? ""
             let set: [C] = sets[c["set"] as? String ?? ""] ?? []

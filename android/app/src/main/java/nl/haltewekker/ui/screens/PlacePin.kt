@@ -47,7 +47,7 @@ import org.maplibre.android.maps.Style
  * The pin stays in the middle; "Use this spot" takes the map's centre. No location needed.
  */
 @Composable
-fun PlacePinDialog(title: String, what: String, start: GeoPoint?, onDismiss: () -> Unit, onPick: (GeoPoint) -> Unit) {
+fun PlacePinDialog(title: String, what: String, start: GeoPoint?, onDismiss: () -> Unit, startZoom: Double? = null, onPick: (GeoPoint) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -63,7 +63,7 @@ fun PlacePinDialog(title: String, what: String, start: GeoPoint?, onDismiss: () 
                 m.uiSettings.isTiltGesturesEnabled = false
                 // (no spot known: the middle of the Netherlands, the whole country)
                 val c = start ?: GeoPoint(52.1, 5.3)
-                m.cameraPosition = CameraPosition.Builder().target(LatLng(c.lat, c.lon)).zoom(if (start == null) 6.5 else 15.5).build()
+                m.cameraPosition = CameraPosition.Builder().target(LatLng(c.lat, c.lon)).zoom(startZoom ?: if (start == null) 6.5 else 15.5).build()
                 m.setStyle(Style.Builder().fromUri(nl.haltewekker.map.MapLook.url(dark)))
                 map = m
             }

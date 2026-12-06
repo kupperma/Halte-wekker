@@ -12,9 +12,12 @@ import kotlin.math.sqrt
  * the line under each result. Field case (4 Dec 2026): a student at KW1C in Veghel only saw the 's-Hertogenbosch campus.
  */
 object PlaceSearchCore {
-    /** `kind`: "stop", "address" or "place". `town`: the place ("Veghel"); `area`: the municipality, for matching only. */
+    /**
+     * `kind`: "stop", "address" or "place". `town`: the place ("Veghel"); `area`: the municipality, for matching only.
+     * `country`: "NL", "BE"… ("" when not known: counted as the Netherlands).
+     */
     data class Candidate(val id: String, val name: String, val town: String, val area: String = "", val street: String = "",
-                         val lat: Double, val lon: Double, val kind: String)
+                         val lat: Double, val lon: Double, val kind: String, val country: String = "")
 
     data class Area(val name: String, val level: Double, val isDefault: Boolean)
 
@@ -103,9 +106,12 @@ object PlaceSearchCore {
 
     /**
      * The results to show: each place once; when some have every word of the search (name, town or street), only those;
-     * the best match first, then nearest to `near` (else as answered), one per name and town before a second in the same
+     * the best match first, then nearest to `near` (else those in the Netherlands first, then as answered), one per name and town before a second in the same
      * town (so every campus shows); at most `limit`.
      */
+    /** (0.21.9) A result outside the Netherlands (only told apart when there's no spot to sort by). */
+    fun abroad(c: Candidate): Boolean = c.country.isNotEmpty() && c.country != "NL"
+
     fun rank(q: String, list: List<Candidate>, near: GeoPoint?, aliases: List<List<String>>, limit: Int = LIMIT): List<Candidate> {
         val d = dedupe(list)
         val qsets = queries(q, aliases).map(::words).filter { it.isNotEmpty() }
@@ -113,7 +119,9 @@ object PlaceSearchCore {
         val tiers = d.map { c -> qsets.minOf { tier(it, c) } }
         var keep = d.indices.filter { tiers[it] < 3 }
         if (keep.isEmpty()) keep = d.indices.toList()
-        fun key(i: Int): Double = near?.let { metres(it.lat, it.lon, d[i].lat, d[i].lon) } ?: i.toDouble()
+        // (0.21.9) no spot (no location, no home yet: the setup's school step): the Netherlands first, then as answered
+        // (a field case: "Sint Lucas" listed six Belgian hospitals and stops before Sint Lucas Eindhoven)
+        fun key(i: Int): Double = near?.let { metres(it.lat, it.lon, d[i].lat, d[i].lon) } ?: ((if (abroad(d[i])) 1e9 else 0.0) + i)
         val cmp = compareBy<Int>({ key(it) }, { it })
         val out = ArrayList<Int>()
         for (t in keep.map { tiers[it] }.toSortedSet()) {

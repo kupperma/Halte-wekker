@@ -1140,6 +1140,29 @@
   ]
  },
  {
+  "id": "sintlucas",
+  "name": "Sint Lucas",
+  "short": "Sint Lucas",
+  "aliases": [
+   "sint-lucas",
+   "sintlucas"
+  ],
+  "campuses": [
+   {
+    "name": "Eindhoven",
+    "city": "Eindhoven",
+    "lat": 51.44694,
+    "lon": 5.45468
+   },
+   {
+    "name": "Boxtel",
+    "city": "Boxtel",
+    "lat": 51.58694,
+    "lon": 5.32571
+   }
+  ]
+ },
+ {
   "id": "roctilburg",
   "name": "ROC Tilburg",
   "short": "ROC Tilburg",
