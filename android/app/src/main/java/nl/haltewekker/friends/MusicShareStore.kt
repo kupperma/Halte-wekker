@@ -4,14 +4,20 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadata
+import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import nl.haltewekker.data.Net
@@ -26,6 +32,12 @@ import nl.haltewekker.logs.FieldLog
  * picture is never sent); or Spotify and other apps through your own Last.fm account, read by the relay. Never
  * history: only the song playing now, in memory, gone when the trip ends. The log only says "music · sharing on/off"
  * and how many songs went out.
+ *
+ * (2026-12-06) A new song showed on the live page up to a minute or more late (a look only every 30 s on the ride's
+ * tick, a put that fell inside the relay's 5 s gap waited for the next tick, the page asked every 15 s). Now a music
+ * app's media session says when its song changes (callbacks while you travel with sharing on: no timer), Last.fm is
+ * asked every 15 s (only then too), and a new song goes to the live link at once and again just past the gap
+ * (`LiveRules.key` holds its title).
  */
 object MusicShareStore {
     private const val PREFS = "music"
@@ -49,6 +61,25 @@ object MusicShareStore {
     private val sent = HashSet<String>()
     private var loaded = false
     private lateinit var app: Context
+    // (2026-12-06) following the media sessions (a music app on this phone), and the 15 s Last.fm look
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var following = false
+    private var sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private val watched = ArrayList<MediaController>()
+    private var soon: Job? = null
+    private var fmLoop: Job? = null
+    private var lastState = -1
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) { changedNow() }
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            // only playing / paused / stopped matter (not each position update)
+            val k = state?.state ?: return
+            if (k != PlaybackState.STATE_PLAYING && k != PlaybackState.STATE_PAUSED && k != PlaybackState.STATE_STOPPED) return
+            if (k == lastState) return
+            lastState = k
+            changedNow()
+        }
+    }
 
     private fun now() = System.currentTimeMillis() / 1000.0
 
@@ -73,7 +104,7 @@ object MusicShareStore {
         on.value = v
         prefs().edit().putBoolean("share", v).apply()
         FieldLog.ride(if (v) "music · sharing on" else "music · sharing off")
-        if (!v) { current.value = null; synchronized(sent) { sent.clear() } }
+        if (!v) { current.value = null; synchronized(sent) { sent.clear() }; quiet() }
         FriendTravelShare.settingsChanged(c)
         LiveLinkStore.tick()
     }
@@ -85,6 +116,8 @@ object MusicShareStore {
         prefs().edit().putString("from", f.raw).apply()
         current.value = null
         problem.value = null
+        quiet()
+        lastLook = null
         FriendTravelShare.settingsChanged(c)
     }
 
@@ -135,16 +168,78 @@ object MusicShareStore {
     fun tick(c: Context, travelling: Boolean) {
         load(c)
         if (!on.value || !travelling) {
-            if (current.value != null && !travelling) stop()
+            if (!travelling && (current.value != null || following || fmLoop != null)) stop()
             return
         }
+        if (from.value == MusicFrom.PLAYER) main.post { follow(c.applicationContext) } else loopLastfm(c.applicationContext)
         if (looking || !MusicShare.lookDue(lastLook, now())) return
         lastLook = now()
         scope.launch { look(c.applicationContext) }
     }
 
+    /** (2026-12-06) A music app on this phone: a look as soon as its session's song (or play/pause) changes. */
+    private fun follow(c: Context) {
+        if (following || !on.value || from.value != MusicFrom.PLAYER || !hasAccess(c)) return
+        val msm = c.getSystemService(MediaSessionManager::class.java) ?: return
+        val who = ComponentName(c, MusicListener::class.java)
+        val l = MediaSessionManager.OnActiveSessionsChangedListener { list -> watch(list); changedNow() }
+        val list = try { msm.addOnActiveSessionsChangedListener(l, who, main); msm.getActiveSessions(who) } catch (_: SecurityException) { return }
+        following = true
+        sessionsListener = l
+        watch(list)
+    }
+
+    private fun watch(list: List<MediaController>?) {
+        watched.forEach { try { it.unregisterCallback(callback) } catch (_: Exception) {} }
+        watched.clear()
+        list?.take(5)?.forEach { mc -> try { mc.registerCallback(callback, main); watched.add(mc) } catch (_: Exception) {} }
+    }
+
+    /** A session said its song changed: a look in a moment (one for a burst of callbacks). */
+    private fun changedNow() {
+        if (!on.value || !following) return
+        soon?.cancel()
+        soon = scope.launch {
+            delay(700)
+            if (!on.value || !following) return@launch
+            if (looking) delay(1500)
+            if (looking) return@launch
+            lastLook = now()
+            look(app)
+        }
+    }
+
+    /** (2026-12-06) Spotify / Last.fm: one look every 15 s, only while you travel with sharing on. */
+    @Synchronized private fun loopLastfm(c: Context) {
+        if (fmLoop?.isActive == true) return
+        fmLoop = scope.launch {
+            while (isActive) {
+                delay((MusicShare.LOOK_EVERY_LASTFM * 1000).toLong())
+                if (!on.value || !from.value.viaLastfm) break
+                if (looking || !MusicShare.lookDue(lastLook, now(), MusicShare.LOOK_EVERY_LASTFM - 1)) continue
+                lastLook = now()
+                look(c)
+            }
+        }
+    }
+
+    /** No more following or looping (sharing off, another source, the trip ended). */
+    private fun quiet() {
+        soon?.cancel(); soon = null
+        synchronized(this) { fmLoop?.cancel(); fmLoop = null }
+        main.post {
+            if (!following) return@post
+            following = false
+            try { sessionsListener?.let { app.getSystemService(MediaSessionManager::class.java)?.removeOnActiveSessionsChangedListener(it) } } catch (_: Exception) {}
+            sessionsListener = null
+            lastState = -1
+            watch(null)
+        }
+    }
+
     /** The trip (and the live link) ended: the song is forgotten. */
     fun stop() {
+        if (loaded) quiet()
         val n = synchronized(sent) { val k = sent.size; sent.clear(); k }
         if (n > 0) FieldLog.ride("music · $n song${if (n == 1) "" else "s"} shared")
         current.value = null
@@ -165,13 +260,20 @@ object MusicShareStore {
         if (looking) return
         looking = true
         try {
-            val before = current.value?.title
+            val before = songKey(current.value)
             try {
                 if (from.value == MusicFrom.PLAYER) lookPlayer(c) else lookLastfm()
             } catch (_: Exception) { /* keep what we had */ }
-            if (current.value?.title != before) LiveLinkStore.tick()
+            if (songKey(current.value) != before) {
+                // (2026-12-06) a new song (or none): to the live link at once, and again past the relay's 5 s gap if
+                // the last put was just now
+                LiveLinkStore.tick()
+                scope.launch { delay(((LiveBeat.MIN_GAP + 1) * 1000).toLong()); LiveLinkStore.tick() }
+            }
         } finally { looking = false }
     }
+
+    private fun songKey(m: MusicNow?) = if (m == null) "-" else m.title + "|" + m.artist + "|" + (if (m.playing) "1" else "0")
 
     // MARK: a music app on this phone (its media session)
 
