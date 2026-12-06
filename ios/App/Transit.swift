@@ -449,7 +449,8 @@ enum Transit {
             let type: String? = m["type"] as? String
             let kind: String = type == "STOP" ? "stop" : type == "ADDRESS" ? "address" : "place"
             return PlaceSearchCore.Candidate(id: (m["id"] as? String) ?? "\(la),\(lo)", name: name, town: t.town, area: t.area,
-                                             street: (m["street"] as? String) ?? "", lat: la, lon: lo, kind: kind)
+                                             street: (m["street"] as? String) ?? "", lat: la, lon: lo, kind: kind,
+                                             country: (m["country"] as? String) ?? "")
         }
     }
 

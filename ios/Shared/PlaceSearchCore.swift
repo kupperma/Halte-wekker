@@ -18,7 +18,12 @@ enum PlaceSearchCore {
         var lon: Double
         /// "stop", "address" or "place".
         var kind: String
+        /// (0.54.7) "NL", "BE"… ("" when not known: counted as the Netherlands).
+        var country: String = ""
     }
+
+    /// (0.54.7) A result outside the Netherlands (only told apart when there's no spot to sort by).
+    static func abroad(_ c: Candidate) -> Bool { !c.country.isEmpty && c.country != "NL" }
 
     struct Area: Equatable, Sendable {
         var name: String
@@ -144,7 +149,9 @@ enum PlaceSearchCore {
         var keep: [Int] = d.indices.filter { tiers[$0] < 3 }
         if keep.isEmpty { keep = Array(d.indices) }
         func key(_ i: Int) -> Double {
-            guard let n = near else { return Double(i) }
+            // (0.54.7) no spot (no location, no home yet): the Netherlands first, then as answered ("Sint Lucas": six
+            // Belgian hospitals and stops came before Sint Lucas Eindhoven)
+            guard let n = near else { return (abroad(d[i]) ? 1e9 : 0) + Double(i) }
             return metres(n.lat, n.lon, d[i].lat, d[i].lon)
         }
         func before(_ a: Int, _ b: Int) -> Bool {

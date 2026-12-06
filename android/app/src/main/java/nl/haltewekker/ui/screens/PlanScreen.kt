@@ -92,7 +92,7 @@ import nl.haltewekker.ui.ds.Button
 @Composable
 fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart: (DoorTrip, String) -> Unit, place: SavedPlace? = null,
                docked: DoorTrip? = null, onDocked: () -> Unit = {}, byTrain: Boolean = false, inSheet: Boolean = false,
-               nearby: Boolean = false) {
+               nearby: Boolean = false, onSetPlaces: (() -> Unit)? = null) {
     val context = LocalContext.current
     val app = context.applicationContext as App
     val profile by app.store.profile.collectAsState()
@@ -107,6 +107,24 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         onBack()
     }
     BackHandler(enabled = !inSheet, onBack = back)
+    // (0.21.9) Plan to School without a school it can plan to (none saved, or no real spot): "Set your school", not
+    // "No trips found" (a field case: a school that never counted in the setup)
+    val school = profile.school
+    if (!inSheet && place == null && start == Direction.TO_SCHOOL && !nl.haltewekker.profile.SetupChoice.usable(school)) {
+        Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                nl.haltewekker.ui.ds.DSTextButton(onClick = back) { DS.Symbol("chevron.left", size = 22.dp, tint = DS.t.accentText); Text("Back") }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Set your school", style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text, modifier = Modifier.semantics { heading() })
+                Text(if (school == null) "Haltewekker doesn\u2019t know your school yet. Pick it from the list, find it by name, or put a pin on the map."
+                     else "Your school\u2019s spot isn\u2019t a real place, so no trip can be planned to it. Pick it again from the list, by name or on the map.",
+                    color = DS.t.text)
+                if (onSetPlaces != null) nl.haltewekker.ui.BigButton("Set your school") { onSetPlaces() }
+            }
+        }
+        return
+    }
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
     val watching by nl.haltewekker.ride.WaitStore.watching.collectAsState()
