@@ -201,6 +201,11 @@ private fun Root() {
     // (A8.1) a place picked in the home's search, planned in full ("Another time or more options")
     var planPlace by remember { mutableStateOf<nl.haltewekker.profile.SavedPlace?>(null) }
 
+    // PROBE ONLY (never merged): Plan to school open, for a set-up user
+    val probeOpen = remember { (context as? android.app.Activity)?.intent?.getStringExtra("probeOpen") }
+    LaunchedEffect(Unit) {
+        if (probeOpen == "plan" && profile.setupDone) { kotlinx.coroutines.delay(1500); planDir = Direction.TO_SCHOOL; planPlace = null; page(Page.PLAN) }
+    }
     LaunchedEffect(ride == null) { if (ride == null && full == Full.RIDE) full = null }
     // (0.17.0, iOS 0.50.0) a friend's face tapped on the Trips map: their page, on the Friends tab
     val faceTapped by nl.haltewekker.ui.friends.FriendsOverMap.tapped.collectAsState()
