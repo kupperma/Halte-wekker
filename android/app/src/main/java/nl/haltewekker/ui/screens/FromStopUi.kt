@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -44,15 +45,17 @@ import nl.haltewekker.ui.theme.DS
  * ("Your trip" tagged), then a few other lines, smaller. Tap one that gets you there: the trip switches to it.
  */
 @Composable
-fun FromStopFold(trip: DoorTrip, others: List<DoorTrip>, destination: String, onSwitch: (DoorTrip) -> Unit) {
+fun FromStopFold(trip: DoorTrip, others: List<DoorTrip>, destination: String, plain: Boolean = false, onSwitch: (DoorTrip) -> Unit) {
     val first = trip.first
     var open by remember(trip.id) { mutableStateOf(false) }
     var deps by remember(first.fromId) { mutableStateOf<List<FromStop.Dep>>(emptyList()) }
     var now by remember { mutableStateOf(Iso.now()) }
     val scope = rememberCoroutineScope()
     val what = if (first.isTrain) "Trains" else "Buses"
-    Text("$what from ${first.fromStop} ${if (open) "▴" else "▾"}", color = DS.t.accentText, style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.clickable { open = !open }.padding(vertical = 4.dp))
+    // (0.22.0, T2) `plain`: inside the chosen trip's steps, no green words, a full touch target
+    Text("$what from ${first.fromStop} ${if (open) "▴" else "▾"}", color = if (plain) DS.t.text else DS.t.accentText, style = MaterialTheme.typography.bodyMedium,
+        fontWeight = if (plain) FontWeight.SemiBold else null,
+        modifier = (if (plain) Modifier.heightIn(min = DS.hit) else Modifier).clickable { open = !open }.padding(vertical = if (plain) 12.dp else 4.dp))
     if (!open) return
     LaunchedEffect(first.fromId) {
         while (true) {

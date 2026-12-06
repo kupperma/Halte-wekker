@@ -315,7 +315,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             anchor = whenAt, arriveBy = arriveBy, onMore = { u -> if (moreAsked != u) moreAsked = u },
             loadedUntil = (trips + more).maxOfOrNull { it.first.departure },
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
-            onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) onDocked() else onStart(pick, dc.name) },
+            // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step
+                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) selected = pick.id else onStart(pick, dc.name) },
             dark = DS.t.isDark) {
             if (atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
             // the bus standing with you, keep looking with the screen off: on the glass, in white
@@ -331,6 +332,44 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         // a tick each 15 s: trips that have left go grey
         LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
         return
+    }
+    // (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") the dock, open: the chosen trip page (`ChosenTripPage`). The same
+    // planning and watching as before run above; searching, the stops around you and By train keep their pages below
+    val dkLive by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
+    if (inSheet && dc != null && !searching && !(showNearby && canStart) && trainDay == null) {
+        val dk = dkLive?.takeIf { !it.planned && it.place.planId == dc.planId }
+        fun w(t: DoorTrip) = PlanPick.way(t, "")
+        val all = if (dk == null || trips.any { PlanPick.sameDeparture(w(it), w(dk.trip)) }) trips else listOf(dk.trip) + trips
+        val anchor = dk?.let { k -> all.firstOrNull { PlanPick.sameDeparture(w(it), w(k.trip)) } }
+            ?: nl.haltewekker.travel.WayWords.suggested(all)?.let { s -> all.firstOrNull { it.id == s } } ?: all.firstOrNull()
+        if (anchor != null) {
+            val shown = all.firstOrNull { it.id == selected } ?: anchor
+            LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
+            val step = dk?.let { nl.haltewekker.ui.rememberDockStep(it, now, riding = false) { t -> onStart(t, dc.name) } }
+            val dockedShown = dk != null && shown.id == anchor.id
+            val quiet = when {
+                lookingOff != null -> ChosenQuiet("Stop looking with the screen off") { nl.haltewekker.ride.WaitStore.stopLookingOff() }
+                dockedShown && watching && step?.state != nl.haltewekker.travel.TripDock.State.PICKED && nl.haltewekker.ride.BackgroundLook.offers(true, false, false) ->
+                    ChosenQuiet(nl.haltewekker.ride.BackgroundLook.BUTTON) { nl.haltewekker.ride.WaitStore.keepLookingOff() }
+                else -> null
+            }
+            val st = standing
+            val menu = listOfNotNull(
+                profile.school?.let { s -> "School" to { dest = s; trips = emptyList(); selected = null } },
+                profile.home?.let { h -> "Home" to { dest = h; trips = emptyList(); selected = null } },
+                "Somewhere else" to { searching = true })
+            ChosenTripPage(title = "To ${dc.name}", menu = menu, trips = all, anchor = anchor, shown = shown,
+                dockedId = if (dk != null) anchor.id else null, step = step, now = now, destination = dc.planId, destName = dc.name,
+                home = dc == profile.home, onClose = back, onPick = { selected = it.id; pickNote = null },
+                // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step
+                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) selected = pick.id else onStart(pick, dc.name) },
+                onSwitch = { sw -> trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id },
+                quiet = quiet,
+                question = st?.let { nl.haltewekker.ride.StandingWith.question(it.first.line, Fmt.time(it.first.departure)) },
+                onNo = st?.let { { nl.haltewekker.ride.WaitStore.standingNo() } },
+                onYes = st?.let { s -> { onStart(s, dc.name) } })
+            return
+        }
     }
     Column(if (inSheet) Modifier.fillMaxSize().background(DS.t.page) else Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
     // (0.21.0, field: "the hard line") where the cards meet Your pick and Take at the bottom: a soft 24 dp fade into

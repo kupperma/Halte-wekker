@@ -30,7 +30,8 @@ struct GoViewNew: View {
     var body: some View {
         NavigationStack(path: screens) {
             Group {
-                if inPlace != nil { inPlacePage } else { tripPage }
+                // (0.55.0, concept T2 "Leave-in hero") the trip, opened all the way: the chosen trip page
+                if showsChosen && inPlace != .medium { chosenPage } else if inPlace != nil { inPlacePage } else { tripPage }
             }
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { page($0) }
@@ -176,6 +177,27 @@ struct GoViewNew: View {
         }
         .background(DS.page)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// (0.55.0) The chosen trip page: a trip to show that isn't the one you're on already (that keeps its card).
+    private var showsChosen: Bool {
+        guard let b = go.best, !go.arrived else { return false }
+        return b.first.fromId != "onboard"
+    }
+
+    /// (0.55.0, T2) The close chevron: back to the dock in place; the sheet over the tabs docks the trip (as before).
+    private var chosenPage: some View {
+        var entries: [ChosenTripView.Entry] = []
+        entries.append(ChosenTripView.Entry(title: "School", icon: "graduationcap.fill") { to(.toSchool) })
+        entries.append(ChosenTripView.Entry(title: "Home", icon: "house.fill") { to(.home) })
+        for d in live.recents.prefix(3) {
+            entries.append(ChosenTripView.Entry(title: d.name, icon: "mappin") { live.go(to: d); go.retarget(d.place) })
+        }
+        entries.append(ChosenTripView.Entry(title: "Somewhere else…", icon: "magnifyingglass") { push("elsewhere") })
+        return ChosenTripView(title: "To \(destWord)", menu: entries, close: {
+            if inPlace != nil { DockSheetStore.shared.reset() } else { withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) } }
+        }, walk: { walkTo = $0 })
+        .background(DS.surface.ignoresSafeArea())
     }
 
     private var destWord: String { go.dest.short }

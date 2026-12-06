@@ -57,6 +57,8 @@ struct FromStopCard: View {
     var inline = false
     /// From the saved answer: shown, but not to switch to yet.
     var saved = false
+    /// (0.55.0, T2) Inside the chosen trip's steps: no green words.
+    var plain = false
     let pick: (FromStop.Row) -> Void
     @StateObject private var model = FromStopModel()
 
@@ -125,7 +127,7 @@ struct FromStopCard: View {
         if r.status == .unsure { return (GhostDepartures.unsureShort, DS.warning) }
         if let l = r.late {
             let warn: Bool = l.hasPrefix("+")
-            return (l, warn ? DS.warning : DS.accentText)
+            return (l, warn ? DS.warning : plain ? DS.secondary : DS.accentText)
         }
         return ("timetable", DS.secondary)
     }
@@ -201,6 +203,8 @@ struct FromStopCard: View {
 struct FromStopDisclosure: View {
     let ride: Ride
     let usefulLines: Set<String>
+    /// (0.55.0, T2) Inside the chosen trip's steps: no green words.
+    var plain = false
     let pick: (FromStop.Row) -> Void
     @State private var open = false
 
@@ -214,14 +218,14 @@ struct FromStopDisclosure: View {
                     Spacer(minLength: 4)
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.weight(.bold))
                 }
-                .foregroundStyle(DS.accentText)
+                .foregroundStyle(plain ? DS.text : DS.accentText)
                 .frame(minHeight: DS.hit)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the next departures" : "Shows the next departures from this stop")
             if open {
-                FromStopCard(ride: ride, usefulLines: usefulLines, inline: true, pick: pick)
+                FromStopCard(ride: ride, usefulLines: usefulLines, inline: true, plain: plain, pick: pick)
                     .transition(.opacity)
             }
         }

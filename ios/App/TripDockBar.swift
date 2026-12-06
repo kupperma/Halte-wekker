@@ -209,7 +209,9 @@ struct TripDockBar: View {
             GoViewNew(inPlace: sheet.detent)
         }
         .frame(height: max(200, h - (sheet.drag > 0 ? sheet.drag : sheet.drag * 0.3)))
-        .background(DS.page, in: UnevenRoundedRectangle(topLeadingRadius: DS.dockRadius, topTrailingRadius: DS.dockRadius, style: .continuous))
+        // (0.55.0, T2) all the way up it is the chosen trip page, on its own surface
+        .background(sheet.detent == .large && go.best != nil ? DS.surface : DS.page,
+                    in: UnevenRoundedRectangle(topLeadingRadius: DS.dockRadius, topTrailingRadius: DS.dockRadius, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
