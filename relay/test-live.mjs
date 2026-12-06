@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { live, LiveCore, liveToken } from "./live.js";
+import { APP_JS } from "./live-app.js";
 
 const LIVE = process.argv[2] || null;
 const b64u = (b) => Buffer.from(b).toString("base64url");
@@ -217,7 +218,7 @@ assert.match(page.timeline()[1].sub, /^3 min late · phone 1\d s$/);
 assert.equal(page.timeline()[3].sub, `there around ${hhmm(state.end)}`);
 assert.equal(page.els.msg.hidden, true, "a 0.30 app doesn't read messages: no box");
 assert.equal(page.els.music.hidden, true);
-assert.ok(page.timers.includes(15000), "polls again in 15 s");
+assert.ok(page.timers.includes(10000), "polls again in 10 s");
 assert.equal(page.ctx.document.title, "Sam is on bus 305 · Haltewekker");
 // 0.30's form, a %-encoded one, one with something glued on after it, standard base64: the same key
 const std = Buffer.from(keyBytes).toString("base64").replace(/=+$/, "");
@@ -362,7 +363,17 @@ assert.equal(v.map.pos, null);
 const music = { title: "Night Song", artist: "The Bands", app: "Spotify", url: "https://open.spotify.com/track/abc", coverUrl: "https://i.scdn.co/image/xyz",
   at: new Date((now - 60) * 1000).toISOString() };
 v = Vw(trip({ music }), now, now);
-assert.deepEqual(v.music, { title: "Night Song", sub: "The Bands · Spotify", url: "https://open.spotify.com/track/abc", cover: "https://i.scdn.co/image/xyz", old: false });
+assert.deepEqual(v.music, { title: "Night Song", sub: "The Bands · Spotify", url: "https://open.spotify.com/track/abc", cover: "https://i.scdn.co/image/xyz", old: false, ago: "updated 60 s ago" });
+// (2026-12-06) seen 45 s or more ago: how long ago, faintly; "Last played" says it already
+const seenAgo = (sec) => Vw(trip({ music: { ...music, at: new Date((now - sec) * 1000).toISOString() } }), now, now).music.ago;
+assert.equal(seenAgo(20), "", "fresh: nothing");
+assert.equal(seenAgo(50), "updated 50 s ago");
+assert.equal(seenAgo(120), "updated 2 min ago");
+assert.equal(seenAgo(240), "", "Last played: no age");
+// the page asks often enough that a new song shows within ~10 s, and never from a cache
+assert.ok(APP_JS.includes("setTimeout(askMusic, 10000)"), "the relay's song every 10 s");
+assert.ok(APP_JS.includes("next(10000)"), "the trip every 10 s");
+assert.ok(/fetch\("\/music\/v1\/now[^;]*cache: "no-store"/.test(APP_JS) && /fetch\("\/live\/v1\/get[^;]*cache: "no-store"/.test(APP_JS));
 assert.equal(Vw(trip({ music: { ...music, at: new Date((now - 240) * 1000).toISOString() } }), now, now).music.old, true, "over 3 min: Last played");
 assert.equal(Vw(trip({ music: { ...music, at: new Date((now - 700) * 1000).toISOString() } }), now, now).music, null, "older than 10 min");
 v = Vw(trip({ music: { ...music, url: "https://evil.example/x", coverUrl: "http://i.scdn.co/a" } }), now, now);
