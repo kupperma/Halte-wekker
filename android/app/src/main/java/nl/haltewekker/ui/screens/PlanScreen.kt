@@ -339,7 +339,10 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     if (inSheet && dc != null && !searching && !(showNearby && canStart) && trainDay == null) {
         val dk = dkLive?.takeIf { !it.planned && it.place.planId == dc.planId }
         fun w(t: DoorTrip) = PlanPick.way(t, "")
-        val all = if (dk == null || trips.any { PlanPick.sameDeparture(w(it), w(dk.trip)) }) trips else listOf(dk.trip) + trips
+        // the ways on screen, then the docked one and the ways it was taken with (the answer it came from), each once
+        val all = (listOfNotNull(dk?.trip) + dk?.ways.orEmpty().filter { it.first.departure > now - 60 }).fold(trips) { acc, m ->
+            if (acc.none { PlanPick.sameDeparture(w(it), w(m)) }) acc + m else acc
+        }
         val anchor = dk?.let { k -> all.firstOrNull { PlanPick.sameDeparture(w(it), w(k.trip)) } }
             ?: nl.haltewekker.travel.WayWords.suggested(all)?.let { s -> all.firstOrNull { it.id == s } } ?: all.firstOrNull()
         if (anchor != null) {
