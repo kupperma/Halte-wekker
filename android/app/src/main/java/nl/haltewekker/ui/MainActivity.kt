@@ -445,7 +445,7 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
     // (0.20.0) iOS's large sheet: below the status bar with the map's edge showing above it, its own grabber
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state,
         modifier = androidx.compose.ui.Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 10.dp),
-        containerColor = nl.haltewekker.ui.theme.DS.t.page,
+        containerColor = nl.haltewekker.ui.theme.DS.t.surface,     // (0.22.0, T2) the chosen trip page's own colour
         scrimColor = androidx.compose.ui.graphics.Color.Transparent,      // (0.19.8) the home map stays in plain sight
         dragHandle = {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 6.dp, bottom = 4.dp)

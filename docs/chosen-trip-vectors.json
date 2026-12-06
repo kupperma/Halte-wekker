@@ -1,0 +1,1017 @@
+{
+ "about": "T2 'Leave-in hero', the chosen trip page: the ring (colour key and progress out of 60 min), the three other times (previous, chosen, next of the same lines; never more than three; gone ones dropped, the chosen one always kept), the steps (walk, ride, change, walk, arrive), the stops in between a ride's two ends, the summary under the times, the steps title and the one green button. Times in seconds since 1970; compare to 0.001. Written by a reference script; checked by ios/Tests/ChosenTripTests.swift and android ChosenTripTest.kt.",
+ "constants": {
+  "ringFull": 60,
+  "ringSize": 170.0,
+  "ringSizeLarge": 120.0,
+  "heroShare": 0.382,
+  "soon": 10,
+  "now": 5
+ },
+ "ring": [
+  {
+   "minutes": -3,
+   "tone": "now",
+   "progress": 0.0
+  },
+  {
+   "minutes": 0,
+   "tone": "now",
+   "progress": 0.0
+  },
+  {
+   "minutes": 1,
+   "tone": "now",
+   "progress": 0.016666666666666666
+  },
+  {
+   "minutes": 3,
+   "tone": "now",
+   "progress": 0.05
+  },
+  {
+   "minutes": 5,
+   "tone": "now",
+   "progress": 0.08333333333333333
+  },
+  {
+   "minutes": 6,
+   "tone": "soon",
+   "progress": 0.1
+  },
+  {
+   "minutes": 10,
+   "tone": "soon",
+   "progress": 0.16666666666666666
+  },
+  {
+   "minutes": 11,
+   "tone": "quiet",
+   "progress": 0.18333333333333332
+  },
+  {
+   "minutes": 19,
+   "tone": "quiet",
+   "progress": 0.31666666666666665
+  },
+  {
+   "minutes": 30,
+   "tone": "quiet",
+   "progress": 0.5
+  },
+  {
+   "minutes": 49,
+   "tone": "quiet",
+   "progress": 0.8166666666666667
+  },
+  {
+   "minutes": 60,
+   "tone": "quiet",
+   "progress": 1.0
+  },
+  {
+   "minutes": 75,
+   "tone": "quiet",
+   "progress": 1.0
+  }
+ ],
+ "times": [
+  {
+   "name": "mockup: 21:03, 21:33, 22:03 around the chosen 21:33",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "d",
+     "departure": 1796596380.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "chosen first: it and the next two",
+   "anchor": "a",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "d",
+     "departure": 1796596380.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "chosen last: the two before it",
+   "anchor": "d",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "d",
+     "departure": 1796596380.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "b",
+    "c",
+    "d"
+   ]
+  },
+  {
+   "name": "other lines are not other times",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "x",
+     "departure": 1796592180.0,
+     "lines": [
+      "305"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "y",
+     "departure": 1796593380.0,
+     "lines": [
+      "158"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "gone ones dropped (the chosen one kept)",
+   "anchor": "b",
+   "now": 1796593080.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "d",
+     "departure": 1796596380.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "b",
+    "c",
+    "d"
+   ]
+  },
+  {
+   "name": "the same departure twice (a live time): once",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "a2",
+     "departure": 1796591010.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b2",
+     "departure": 1796592810.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "only the chosen one",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "x",
+     "departure": 1796593380.0,
+     "lines": [
+      "305"
+     ]
+    }
+   ],
+   "expect": [
+    "b"
+   ]
+  },
+  {
+   "name": "two",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "not there: nothing",
+   "anchor": "z",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "never a fourth: six of them",
+   "anchor": "c",
+   "now": 1796588580.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796589180.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "b",
+     "departure": 1796590980.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "c",
+     "departure": 1796592780.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "d",
+     "departure": 1796594580.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "e",
+     "departure": 1796596380.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    },
+    {
+     "id": "f",
+     "departure": 1796598180.0,
+     "lines": [
+      "158",
+      "SPR"
+     ]
+    }
+   ],
+   "expect": [
+    "b",
+    "c",
+    "d"
+   ]
+  },
+  {
+   "name": "no lines: just itself",
+   "anchor": "b",
+   "now": 1796590380.0,
+   "all": [
+    {
+     "id": "a",
+     "departure": 1796590980.0,
+     "lines": []
+    },
+    {
+     "id": "b",
+     "departure": 1796592780.0,
+     "lines": []
+    },
+    {
+     "id": "c",
+     "departure": 1796594580.0,
+     "lines": []
+    }
+   ],
+   "expect": [
+    "b"
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "name": "mockup: walk, bus, change, sprinter, walk, arrive",
+   "leave": 1796591880.0,
+   "end": 1796597400.0,
+   "rides": [
+    {
+     "line": "158",
+     "isTrain": false,
+     "departure": 1796592780.0,
+     "arrival": 1796594400.0,
+     "fromStop": "Heeswijk-Dinther, Plein 1969",
+     "toStop": "Den Bosch CS",
+     "platform": null,
+     "walkBefore": 15
+    },
+    {
+     "line": "SPR",
+     "isTrain": true,
+     "departure": 1796594880.0,
+     "arrival": 1796597040.0,
+     "fromStop": "Den Bosch CS",
+     "toStop": "Eindhoven",
+     "platform": "6b",
+     "walkBefore": 3
+    }
+   ],
+   "dest": "Sint Lucas",
+   "home": false,
+   "walkAfter": 6,
+   "expect": [
+    {
+     "kind": "walk",
+     "at": 1796591880.0,
+     "what": "Walk 15 min to Heeswijk-Dinther, Plein 1969",
+     "ride": null,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796592780.0,
+     "what": "Bus 158 to Den Bosch CS",
+     "ride": 0,
+     "board": true
+    },
+    {
+     "kind": "change",
+     "at": 1796594400.0,
+     "what": "Change at Den Bosch CS · platform 6b · 3 min walk",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796594880.0,
+     "what": "Sprinter to Eindhoven",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "walkEnd",
+     "at": 1796597040.0,
+     "what": "Walk 6 min to Sint Lucas",
+     "ride": null,
+     "board": false
+    },
+    {
+     "kind": "arrive",
+     "at": 1796597400.0,
+     "what": "Arrive at Sint Lucas",
+     "ride": null,
+     "board": false
+    }
+   ],
+   "title": "6 steps"
+  },
+  {
+   "name": "direct from the stop you are at, home",
+   "leave": 1796592780.0,
+   "end": 1796593980.0,
+   "rides": [
+    {
+     "line": "306",
+     "isTrain": false,
+     "departure": 1796592780.0,
+     "arrival": 1796593980.0,
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Uden, Centrum",
+     "platform": null,
+     "walkBefore": 0
+    }
+   ],
+   "dest": "Uden",
+   "home": true,
+   "walkAfter": 0,
+   "expect": [
+    {
+     "kind": "ride",
+     "at": 1796592780.0,
+     "what": "Bus 306 to Uden, Centrum",
+     "ride": 0,
+     "board": true
+    },
+    {
+     "kind": "arrive",
+     "at": 1796593980.0,
+     "what": "Arrive home",
+     "ride": null,
+     "board": false
+    }
+   ],
+   "title": "2 steps"
+  },
+  {
+   "name": "two changes, a stop letter, no walk at the end",
+   "leave": 1796592480.0,
+   "end": 1796598180.0,
+   "rides": [
+    {
+     "line": "305",
+     "isTrain": false,
+     "departure": 1796592780.0,
+     "arrival": 1796593980.0,
+     "fromStop": "Bolkenplein",
+     "toStop": "Veghel, Busstation",
+     "platform": null,
+     "walkBefore": 5
+    },
+    {
+     "line": "400",
+     "isTrain": false,
+     "departure": 1796594280.0,
+     "arrival": 1796595480.0,
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Den Bosch CS",
+     "platform": "Stop C",
+     "walkBefore": 0
+    },
+    {
+     "line": "IC",
+     "isTrain": true,
+     "departure": 1796595900.0,
+     "arrival": 1796598180.0,
+     "fromStop": "Den Bosch CS",
+     "toStop": "Breda",
+     "platform": "perron 3",
+     "walkBefore": 2
+    }
+   ],
+   "dest": "Breda",
+   "home": false,
+   "walkAfter": 0,
+   "expect": [
+    {
+     "kind": "walk",
+     "at": 1796592480.0,
+     "what": "Walk 5 min to Bolkenplein",
+     "ride": null,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796592780.0,
+     "what": "Bus 305 to Veghel, Busstation",
+     "ride": 0,
+     "board": true
+    },
+    {
+     "kind": "change",
+     "at": 1796593980.0,
+     "what": "Change at Veghel, Busstation · stop C",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796594280.0,
+     "what": "Bus 400 to Den Bosch CS",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "change",
+     "at": 1796595480.0,
+     "what": "Change at Den Bosch CS · platform 3 · 2 min walk",
+     "ride": 2,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796595900.0,
+     "what": "Intercity to Breda",
+     "ride": 2,
+     "board": false
+    },
+    {
+     "kind": "arrive",
+     "at": 1796598180.0,
+     "what": "Arrive at Breda",
+     "ride": null,
+     "board": false
+    }
+   ],
+   "title": "7 steps"
+  },
+  {
+   "name": "a long platform name is left out",
+   "leave": 1796592780.0,
+   "end": 1796595180.0,
+   "rides": [
+    {
+     "line": "IC",
+     "isTrain": true,
+     "departure": 1796592780.0,
+     "arrival": 1796594580.0,
+     "fromStop": "Breda",
+     "toStop": "Tilburg",
+     "platform": null,
+     "walkBefore": 0
+    },
+    {
+     "line": "SPR",
+     "isTrain": true,
+     "departure": 1796594760.0,
+     "arrival": 1796595060.0,
+     "fromStop": "Tilburg",
+     "toStop": "Tilburg Universiteit",
+     "platform": "platform 12a-west",
+     "walkBefore": 0
+    }
+   ],
+   "dest": "BUas",
+   "home": false,
+   "walkAfter": 2,
+   "expect": [
+    {
+     "kind": "ride",
+     "at": 1796592780.0,
+     "what": "Intercity to Tilburg",
+     "ride": 0,
+     "board": true
+    },
+    {
+     "kind": "change",
+     "at": 1796594580.0,
+     "what": "Change at Tilburg",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "ride",
+     "at": 1796594760.0,
+     "what": "Sprinter to Tilburg Universiteit",
+     "ride": 1,
+     "board": false
+    },
+    {
+     "kind": "walkEnd",
+     "at": 1796595060.0,
+     "what": "Walk 2 min to BUas",
+     "ride": null,
+     "board": false
+    },
+    {
+     "kind": "arrive",
+     "at": 1796595180.0,
+     "what": "Arrive at BUas",
+     "ride": null,
+     "board": false
+    }
+   ],
+   "title": "5 steps"
+  }
+ ],
+ "between": [
+  {
+   "name": "the stops between the two ends",
+   "names": [
+    "A",
+    "Heeswijk",
+    "Berlicum",
+    "Rosmalen",
+    "Den Bosch CS",
+    "Vught"
+   ],
+   "times": [
+    1796592180.0,
+    1796592780.0,
+    1796593320.0,
+    1796593860.0,
+    1796594400.0,
+    1796594880.0
+   ],
+   "departure": 1796592780.0,
+   "arrival": 1796594400.0,
+   "from": "Heeswijk",
+   "to": "Den Bosch CS",
+   "expect": [
+    "Berlicum",
+    "Rosmalen"
+   ]
+  },
+  {
+   "name": "no times: none known",
+   "names": [
+    "A",
+    "B",
+    "C"
+   ],
+   "times": [
+    null,
+    null,
+    null
+   ],
+   "departure": 1796592780.0,
+   "arrival": 1796594400.0,
+   "from": "A",
+   "to": "C",
+   "expect": []
+  },
+  {
+   "name": "a stop with no time is skipped, a doubled one once",
+   "names": [
+    "Heeswijk",
+    "X",
+    "Y",
+    "Y",
+    "Den Bosch CS"
+   ],
+   "times": [
+    1796592780.0,
+    null,
+    1796593380.0,
+    1796593440.0,
+    1796594400.0
+   ],
+   "departure": 1796592780.0,
+   "arrival": 1796594400.0,
+   "from": "Heeswijk",
+   "to": "Den Bosch CS",
+   "expect": [
+    "Y"
+   ]
+  },
+  {
+   "name": "live times a few seconds off still end at the ends",
+   "names": [
+    "From",
+    "M",
+    "To"
+   ],
+   "times": [
+    1796592800.0,
+    1796593080.0,
+    1796593360.0
+   ],
+   "departure": 1796592780.0,
+   "arrival": 1796593380.0,
+   "from": "From",
+   "to": "To",
+   "expect": [
+    "M"
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "duration": "1 h 32",
+   "changes": [
+    "Den Bosch"
+   ],
+   "expect": "· 1 h 32 · change at Den Bosch"
+  },
+  {
+   "duration": "20 min",
+   "changes": [],
+   "expect": "· 20 min"
+  },
+  {
+   "duration": "1 h 30",
+   "changes": [
+    "Veghel, Busstation",
+    "Den Bosch CS"
+   ],
+   "expect": "· 1 h 30 · 2 changes"
+  }
+ ],
+ "button": [
+  {
+   "name": "another time than the one taken: Take it",
+   "docked": false,
+   "primary": "walk",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "take",
+    "title": "Take the 21:33"
+   }
+  },
+  {
+   "name": "taken, the walk to go",
+   "docked": true,
+   "primary": "walk",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "walk",
+    "title": "Walk to Plein 1969 · Stop B"
+   }
+  },
+  {
+   "name": "taken, it asks: on it?",
+   "docked": true,
+   "primary": "board",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "board",
+    "title": "Yes, I’m on it"
+   }
+  },
+  {
+   "name": "taken, at the stop",
+   "docked": true,
+   "primary": "onIt",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "onIt",
+    "title": "I’m on the 158"
+   }
+  },
+  {
+   "name": "taken, the list (only in the dock): I'm on the 158",
+   "docked": true,
+   "primary": "pick",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "onIt",
+    "title": "I’m on the 158"
+   }
+  },
+  {
+   "name": "taken, it has left: the next",
+   "docked": true,
+   "primary": "takeNext",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": "22:03",
+   "expect": {
+    "kind": "takeNext",
+    "title": "Take the 22:03"
+   }
+  },
+  {
+   "name": "taken, left and no next: nothing",
+   "docked": true,
+   "primary": "takeNext",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "none",
+    "title": null
+   }
+  },
+  {
+   "name": "taken, stopped watching",
+   "docked": true,
+   "primary": "watchAgain",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "watchAgain",
+    "title": "Watch again"
+   }
+  },
+  {
+   "name": "taken, nothing to do",
+   "docked": true,
+   "primary": "none",
+   "time": "21:33",
+   "walkTitle": "Walk to Plein 1969 · Stop B",
+   "lineName": "158",
+   "nextTime": null,
+   "expect": {
+    "kind": "none",
+    "title": null
+   }
+  }
+ ]
+}

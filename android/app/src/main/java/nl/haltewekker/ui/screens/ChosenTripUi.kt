@@ -1,0 +1,311 @@
+package nl.haltewekker.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import nl.haltewekker.data.DoorTrip
+import nl.haltewekker.data.Transit
+import nl.haltewekker.travel.ChosenTrip
+import nl.haltewekker.travel.DockLine
+import nl.haltewekker.ui.DockStep
+import nl.haltewekker.ui.Fmt
+import nl.haltewekker.ui.RidePill
+import nl.haltewekker.ui.theme.DS
+import nl.haltewekker.ui.ds.Symbol
+
+/** (0.22.0) The page's bottom: the standing bus question (Yes / No), or the background look. */
+class ChosenQuiet(val title: String, val action: () -> Unit)
+
+/**
+ * (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") The chosen trip: the dock opened all the way. "To Sint Lucas ⌄" (the
+ * destination switcher) by the close chevron; one ring that says when to leave, the times and the lines under it; three
+ * times of the same lines to swap between (a 250 ms fade and slide); the steps folded away ("5 steps", the departures
+ * board inside the first ride's step); one green button (Take, or the dock's next step once taken) and a plain one under
+ * it. The watching, the dock and the ride are unchanged: Take does what Take did, the dock's step what the dock's does.
+ * No green words on it (`ChosenTrip`, docs/chosen-trip-vectors.json).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: List<DoorTrip>, anchor: DoorTrip, shown: DoorTrip,
+                   dockedId: String?, step: DockStep?, now: Double, destination: String, destName: String, home: Boolean,
+                   onClose: () -> Unit, onPick: (DoorTrip) -> Unit, onTake: (DoorTrip) -> Unit, onSwitch: (DoorTrip) -> Unit,
+                   quiet: ChosenQuiet?, question: String? = null, onNo: (() -> Unit)? = null, onYes: (() -> Unit)? = null) {
+    val c = DS.t
+    val reduce = reduceMotion()
+    val large = LocalConfiguration.current.fontScale >= 1.3f
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.surface)) {
+        val pageH = maxHeight
+        Column(Modifier.fillMaxSize()) {
+            // 1. the close chevron and where to: the switcher is a tap on the title
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface2).clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
+                    .semantics { contentDescription = "Close. It keeps watching, in the dock." }, contentAlignment = Alignment.Center) {
+                    DS.Symbol("chevron.down", size = 18.dp, tint = c.text)
+                }
+                var open by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    Row(Modifier.heightIn(min = DS.hit).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change where you’re going", role = Role.Button) { open = true }
+                        .semantics { heading(); contentDescription = "$title. Tap to change where you’re going." }.padding(end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                        DS.Symbol("chevron.down", size = 14.dp, tint = c.secondary)
+                    }
+                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                        menu.forEach { (label, act) -> DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() }) }
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // 2. the hero: the golden ratio's smaller part of the page (at large text: as tall as it needs)
+                // a swap fades and slides in (250 ms); a new answer for the same ride (its live time) doesn't
+                val fade = remember { Animatable(1f) }
+                var last by remember { mutableStateOf(shown.first.tripId) }
+                LaunchedEffect(shown.first.tripId) {
+                    if (shown.first.tripId == last) return@LaunchedEffect
+                    last = shown.first.tripId
+                    fade.snapTo(0f); fade.animateTo(1f, tween(250, easing = EaseOut))
+                }
+                val slide = with(LocalDensity.current) { 8.dp.toPx() }
+                Column(Modifier.fillMaxWidth().heightIn(min = if (large) 0.dp else pageH * ChosenTrip.HERO_SHARE.toFloat())
+                    .graphicsLayer { alpha = fade.value; translationY = if (reduce) 0f else (1f - fade.value) * slide }
+                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val dockedShown = shown.id == dockedId
+                    val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, shown.start, shown.first.departure) else shown.start
+                    val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
+                    val mins = DockLine.minutes(target, now)
+                    HeroRing(mins, atStop, ChosenTrip.ringSize(large).dp, reduce)
+                    Text("${Fmt.time(shown.first.departure)} → ${Fmt.time(shown.end)}", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        shown.rides.forEachIndexed { k, r ->
+                            if (k > 0) Text("›", color = c.secondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {})
+                            RidePill(r)
+                        }
+                        Text(ChosenTrip.summary(Fmt.minutes(shown.totalMinutes), shown.changes), color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center,
+                            style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.align(Alignment.CenterVertically))
+                    }
+                }
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // 3. the other times: the one before, this one, the one after (the same lines), never a fourth
+                    val ids = ChosenTrip.times(anchor.id, trips.map { ChosenTrip.Time(it.id, it.first.departure, it.rides.map { r -> r.line }) }, now)
+                    val times = ids.mapNotNull { id -> trips.firstOrNull { it.id == id } }
+                    if (times.size > 1) FlowRow(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = "Other times" },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        times.forEach { t ->
+                            val on = t.id == shown.id
+                            val bg by animateColorAsState(if (on) c.surface3 else Color.Transparent, tween(200), label = "time")
+                            Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(bg)
+                                .border(BorderStroke(1.dp, if (on) c.legQuiet else c.divider), RoundedCornerShape(22.dp))
+                                .selectable(selected = on, role = Role.RadioButton) { onPick(t) }
+                                .semantics { contentDescription = "Leave ${Fmt.time(t.first.departure)}, there ${Fmt.time(t.end)}" }
+                                .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                Text(Fmt.time(t.first.departure), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                    style = TextStyle(fontFeatureSettings = "tnum"))
+                            }
+                        }
+                    }
+                    // 4. the steps, folded away
+                    StepsCard(shown, trips, destination, destName, home, reduce, onSwitch)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            // 5. one green button, a plain one under it
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (question != null) Text(question, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(), style = TextStyle(fontFeatureSettings = "tnum"))
+                val dockedShown = shown.id == dockedId
+                val (kind, label) = if (question != null && onYes != null) ChosenTrip.Button.ON_IT to "Yes, start"
+                    else ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
+                        step?.walkTitle ?: "", step?.lineName ?: "", step?.next?.let { Fmt.time(it.first.departure) })
+                if (label != null) Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
+                    .clickable(role = Role.Button) {
+                        when {
+                            question != null && onYes != null -> onYes()
+                            kind == ChosenTrip.Button.TAKE -> onTake(shown)
+                            else -> step?.run?.invoke()
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = nl.haltewekker.ui.theme.Tokens.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                        style = TextStyle(fontFeatureSettings = "tnum"))
+                }
+                val plain = if (question != null && onNo != null) ChosenQuiet("No", onNo) else quiet
+                plain?.let { q ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = q.action),
+                        contentAlignment = Alignment.Center) {
+                        Text(q.title, color = c.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The ring: grey above 10 min, green at 10 or less, orange at 5 or less; full at an hour. "leave in / 19 / min". */
+@Composable
+private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.unit.Dp, reduce: Boolean) {
+    val c = DS.t
+    val ring = ChosenTrip.ring(minutes)
+    val color by animateColorAsState(when (ring.tone) { ChosenTrip.Tone.QUIET -> c.secondary; ChosenTrip.Tone.SOON -> c.accentText; ChosenTrip.Tone.NOW -> c.warning },
+        if (reduce) tween(0) else tween(300), label = "ringColour")
+    val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val p by animateFloatAsState(ring.progress.toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
+    val (num, unit) = DockLine.ringText(minutes)
+    val spoken = DockLine.ringSpoken(minutes, atStop)
+    val small = size < 150.dp
+    Box(Modifier.size(size).semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val sw = 12.dp.toPx() * (if (small) 0.8f else 1f)
+            val r = this.size.width * (74f / 170f)
+            val tl = Offset(center.x - r, center.y - r)
+            val sz = Size(2 * r, 2 * r)
+            drawArc(c.surface3, 0f, 360f, false, tl, sz, style = Stroke(sw))
+            if (p > 0f) drawArc(color, -90f, 360f * p, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+        }
+        // the number keeps the ring's size at any text size (the words around it say the rest)
+        val d = LocalDensity.current
+        val numSp = with(d) { (if (small) 40.dp else 54.dp).toSp() }
+        val wordSp = with(d) { 13.dp.toSp() }
+        val wordLh = with(d) { 16.dp.toSp() }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
+            Text(if (atStop) "leaves in" else "leave in", color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
+            Text(num, color = c.text, fontSize = numSp, lineHeight = numSp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(unit, color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
+        }
+    }
+}
+
+/** "5 steps", folded: each step's time and what to do; the stops in between under a ride; the first ride's departures. */
+@Composable
+private fun StepsCard(t: DoorTrip, trips: List<DoorTrip>, destination: String, destName: String, home: Boolean, reduce: Boolean,
+                      onSwitch: (DoorTrip) -> Unit) {
+    val c = DS.t
+    var open by rememberSaveable { mutableStateOf(false) }
+    val steps = ChosenTrip.steps(t.start, t.end, t.rides.map {
+        ChosenTrip.Ride(it.line, it.isTrain, it.departure, it.arrival, it.fromStop, it.toStop, it.platform, it.walkBefore)
+    }, destName, home, t.walkAfter)
+    val title = ChosenTrip.stepsTitle(steps.size)
+    val rot by animateFloatAsState(if (open) 180f else 0f, if (reduce) tween(0) else tween(250), label = "chevron")
+    // the stops in between, once open (the trip's stops the app asks for its route; remembered a few minutes)
+    val between = remember(t.id) { mutableStateMapOf<Int, List<String>>() }
+    LaunchedEffect(open, t.id) {
+        if (!open) return@LaunchedEffect
+        t.rides.forEachIndexed { k, r ->
+            if (between.containsKey(k) || r.tripId.isEmpty()) return@forEachIndexed
+            val lt = try { Transit.trip(r.tripId, maxAge = 300.0) } catch (_: Exception) { null } ?: return@forEachIndexed
+            between[k] = ChosenTrip.between(lt.stops.map { it.name }, lt.stops.map { it.arrival ?: it.departure }, r.departure, r.arrival, r.fromStop, r.toStop)
+        }
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface2).border(1.dp, c.divider, shape)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { open = !open }
+            .semantics {
+                stateDescription = if (open) "Expanded" else "Collapsed"
+                if (open) collapse { open = false; true } else expand { open = true; true }
+            }
+            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            DS.Symbol("chevron.down", Modifier.rotate(rot), size = 16.dp, tint = c.secondary)
+        }
+        val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+        AnimatedVisibility(open, enter = expandVertically(if (reduce) tween(0) else tween(300, easing = ease)),
+            exit = shrinkVertically(if (reduce) tween(0) else tween(300, easing = ease))) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                steps.forEach { s ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(Fmt.time(s.at), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp).alignByBaseline(),
+                                style = TextStyle(fontFeatureSettings = "tnum"))
+                            Text(s.what, color = c.secondary, fontSize = 14.sp, modifier = Modifier.weight(1f).alignByBaseline())
+                        }
+                        val via = s.ride?.takeIf { s.kind == ChosenTrip.Kind.RIDE }?.let { between[it] }.orEmpty()
+                        if (via.isNotEmpty()) Text(viaWords(via), color = c.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 60.dp))
+                        if (s.board && t.first.fromId.isNotEmpty() && t.first.fromId != "onboard") Box(Modifier.padding(start = 60.dp)) {
+                            Column { FromStopFold(t, trips.filter { it.id != t.id }, destination, plain = true, onSwitch = onSwitch) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "3 stops: Berlicum · Rosmalen · Den Bosch Oost", the first few and how many more (Miller: a short chunk). */
+private fun viaWords(stops: List<String>): String {
+    val head = stops.take(4).joinToString(" · ")
+    val more = stops.size - 4
+    val n = if (stops.size == 1) "1 stop" else "${stops.size} stops"
+    return if (more > 0) "$n: $head and $more more" else "$n: $head"
+}
