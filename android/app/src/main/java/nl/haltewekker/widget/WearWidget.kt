@@ -90,6 +90,7 @@ object WearWidgetStore {
         if (home == null || school == null) {
             v.setTextViewText(R.id.wear_lead, "What to wear")
             v.setTextViewText(R.id.wear_temp, "")
+            v.setViewVisibility(R.id.wear_temp, View.GONE)    // (0.21.6) else the empty 44 sp line hides the note at 2×1
             v.setTextViewText(R.id.wear_feels, "Set your Home and School in the app.")
             ids.forEach { m.updateAppWidget(it, v) }
             return
@@ -137,8 +138,10 @@ object WearWidgetStore {
         v.setTextViewText(R.id.wear_lead, lead)
         if (line == null) {
             v.setTextViewText(R.id.wear_temp, "")
+            v.setViewVisibility(R.id.wear_temp, View.GONE)
             v.setTextViewText(R.id.wear_feels, "No forecast just now")
         } else {
+            v.setViewVisibility(R.id.wear_temp, View.VISIBLE)
             v.setTextViewText(R.id.wear_temp, WearTrip.deg(line.start.temp))
             v.setTextViewText(R.id.wear_feels, "feels ${WearTrip.deg(line.start.feels)}")
             v.setTextColor(R.id.wear_feels, c.getColor(if (line.tone == WearTrip.Tone.COLD) R.color.widget_cold else R.color.widget_text))
