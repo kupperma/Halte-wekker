@@ -179,13 +179,13 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
             }
             1 -> {
                 SetupChoice.keepWords(chosenSchool())?.let { BigButton(it) { step = 2 } }
-                SchoolStep(app.schools, school, campus, onPlace = { p -> school = null; campus = null; freeSchool = p; step = 2 }) { a, b ->
+                SchoolStep(app.schools, school, campus, pinNear = home?.point, onPlace = { p -> school = null; campus = null; freeSchool = p; step = 2 }) { a, b ->
                     school = a; campus = b; freeSchool = null; step = 2
                 }
             }
             2 -> {
                 if (home != null) BigButton("Keep this home") { step = 3 }
-                HomeStep { h -> home = h; stops.clear(); picked.clear(); step = 3 }
+                HomeStep(pinNear = chosenSchool()?.place?.takeIf { SetupChoice.usable(it) }?.point) { h -> home = h; stops.clear(); picked.clear(); step = 3 }
             }
             3 -> {
                 val h = home
@@ -311,7 +311,7 @@ private fun TimetableStep(choice: TimetableChoice?, setChoice: (TimetableChoice)
 }
 
 @Composable
-private fun SchoolStep(list: List<School>, school: School?, campus: School.Campus?, onPlace: (SavedPlace) -> Unit,
+private fun SchoolStep(list: List<School>, school: School?, campus: School.Campus?, pinNear: GeoPoint?, onPlace: (SavedPlace) -> Unit,
                        onPick: (School, School.Campus) -> Unit) {
     val context = LocalContext.current
     var q by rememberSaveable { mutableStateOf("") }
@@ -322,7 +322,10 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
     var places by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var pinning by remember { mutableStateOf(false) }
-    if (pinning) PlacePinDialog("Your school", "your school", here, { pinning = false }) { p -> onPlace(SavedPlace("School", p.lat, p.lon)) }
+    // (0.21.6) the map opens where you are, else around your home (a town's width), else on the whole country
+    if (pinning) PlacePinDialog("Your school", "your school", here ?: pinNear, { pinning = false }, startZoom = if (here == null && pinNear != null) 11.0 else null) { p ->
+        onPlace(SavedPlace("School", p.lat, p.lon))
+    }
     val c = chosen
     if (c != null && c.campuses.size > 1) {
         Text("Which campus of ${c.short}?", color = DS.t.text)
@@ -361,7 +364,7 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
 }
 
 @Composable
-private fun HomeStep(onPick: (SavedPlace) -> Unit) {
+private fun HomeStep(pinNear: GeoPoint?, onPick: (SavedPlace) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
@@ -397,7 +400,13 @@ private fun HomeStep(onPick: (SavedPlace) -> Unit) {
     // (0.21.4) a new street the search doesn't know yet: a pin
     var pinning by remember { mutableStateOf(false) }
     QuietButton("Can\u2019t find it? Pick it on the map") { pinning = true }
-    if (pinning) PlacePinDialog("Your home", "your home", Locator.last(context), { pinning = false }) { p -> onPick(SavedPlace("Home", p.lat, p.lon)) }
+    // (0.21.6) the map opens where you are, else around your school (a town's width), else on the whole country
+    if (pinning) {
+        val me = Locator.last(context)
+        PlacePinDialog("Your home", "your home", me ?: pinNear, { pinning = false }, startZoom = if (me == null && pinNear != null) 11.0 else null) { p ->
+            onPick(SavedPlace("Home", p.lat, p.lon))
+        }
+    }
 }
 
 @Composable
