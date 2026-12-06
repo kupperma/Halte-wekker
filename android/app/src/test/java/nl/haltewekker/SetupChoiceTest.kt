@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * (0.21.6) The setup's school from every way of choosing it, and what Done needs. 0.21.4/0.21.5 showed "Keep Sint
+ * (0.21.7) The setup's school from every way of choosing it, and what Done needs. 0.21.4–0.21.6 showed "Keep Sint
  * Lucas" on step 1 (a school picked on the map) and then "Your school · Not set" with Done greyed out.
  */
 class SetupChoiceTest {
@@ -41,7 +41,7 @@ class SetupChoiceTest {
     }
 
     @Test fun aPlaceFoundOnTheMapUnderSchoolsCounts() {
-        // the field bug: Sint Lucas wasn't in the list (0.21.5); picked from "On the map"
+        // the field bug: Sint Lucas wasn't in the list (0.21.6); picked from "On the map"
         val p = SetupChoice.school(null, null, sintLucas, null, null, null)!!
         assertNull(p.schoolId); assertNull(p.campus); assertEquals(sintLucas, p.place)
         assertEquals("Keep Sint Lucas", SetupChoice.keepWords(p))
