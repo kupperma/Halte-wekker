@@ -30,9 +30,32 @@ def tap(pred, what, scrolls=4, wait=2.5):
     f = find(pred, scrolls)
     if not f: print("PROBE FAIL no", what, flush=True); shot("fail-" + what.replace(" ", "_")); return False
     sh("shell", "input", "tap", str(f[3]), str(f[4])); print("tap", what, "->", f[0] or f[1], flush=True); time.sleep(wait); return True
+def kb_away():
+    if "mInputShown=true" in sh("shell", "dumpsys", "input_method"): sh("shell", "input", "keyevent", "4"); time.sleep(1.5)
 def type_in(label, text):
     if not tap(lambda t, d: t == label, "field " + label, wait=1): return
-    sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); sh("shell", "input", "keyevent", "111")  # (escape: the keyboard away)
+    sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); kb_away()
+def bottom():
+    kb_away()
+    for _ in range(3): sh("shell", "input", "swipe", "540", "1700", "540", "600", "300"); time.sleep(0.8)
+    time.sleep(1)
+def tap_last(pred, what, wait=3):
+    bottom()
+    ns = [x for x in nodes() if pred(x[0], x[1])]
+    if not ns: print("PROBE FAIL no", what, flush=True); shot("fail-" + what.replace(" ", "_")); return False
+    t, d, en, x, y = ns[-1]
+    sh("shell", "input", "tap", str(x), str(y)); print("tap", what, "->", t, "enabled" if en else "DISABLED", flush=True); time.sleep(wait); return True
+def tap_below(header, pred, what, wait=3):
+    kb_away()
+    for i in range(4):
+        ns = nodes()
+        hy = next((y for t, d, en, x, y in ns if header(t)), None)
+        if hy is not None:
+            for t, d, en, x, y in ns:
+                if y > hy and pred(t, d):
+                    sh("shell", "input", "tap", str(x), str(y)); print("tap", what, "->", t, flush=True); time.sleep(wait); return True
+        sh("shell", "input", "swipe", "540", "1500", "540", "1000", "400"); time.sleep(1.5)
+    print("PROBE FAIL no", what, flush=True); shot("fail-" + what.replace(" ", "_")); return False
 def check(cond, what): print(("PROBE OK " if cond else "PROBE FAIL ") + what, flush=True)
 
 def launch(extra=None):
@@ -51,8 +74,7 @@ def seed(profile_json):
 def pin(where):
     tap(lambda t, d: t.startswith("Can") and "Pick it on the map" in t, "pick it on the map " + where)
     time.sleep(6); shot(where + "-pin-open")
-    has_map = find(lambda t, d: d.startswith("Map. Move it"), 0) is not None
-    check(has_map, where + " pin map open")
+    check(find(lambda t, d: t == "Use this spot", 0) is not None, where + " pin map open")
     sh("shell", "input", "swipe", "540", "1100", "380", "980", "600"); time.sleep(3)
     shot(where + "-pin-moved")
     tap(lambda t, d: t == "Use this spot", "use this spot " + where, scrolls=0, wait=4)
@@ -60,12 +82,10 @@ def pin(where):
 def rest_to_done():
     # 3. stops near home, 4. timetable (later), 5. mornings, 6. alarms, 7. help improve, 8. all set
     time.sleep(6); shot("stops")
-    tap(lambda t, d: t in ("Next", "Skip"), "stops next")
-    tap(lambda t, d: t == "Later", "timetable later")
-    tap(lambda t, d: t == "Next", "mornings next")
-    tap(lambda t, d: t == "Next", "alarms next", scrolls=8)
-    tap(lambda t, d: t == "Next", "improve next")
-    time.sleep(2); shot("all-set")
+    for i in range(8):
+        if find(lambda t, d: t == "All set", 0): break
+        tap_last(lambda t, d: t in ("Next", "Skip", "Later"), "next %d" % i)
+    time.sleep(2); bottom(); shot("all-set")
     ts = texts()
     print("SUMMARY", ts, flush=True)
     check(not any("needed" in t for t in ts), "no 'needed' message")
@@ -73,7 +93,7 @@ def rest_to_done():
     d = find(lambda t, d: t == "Done")
     check(d is not None and d[2], "Done enabled")
     shot("all-set-done")
-    tap(lambda t, d: t == "Done", "done", wait=8)
+    tap_last(lambda t, d: t == "Done", "done", wait=8)
     shot("home")
     check(find(lambda t, d: t == "All set", 0) is None, "left the setup (home screen)")
 
@@ -94,15 +114,17 @@ if PATH == "list":
     # A school from the list (Sint Lucas Eindhoven, new in the list), home with "Use my location"
     launch(); shot("welcome"); tap(lambda t, d: t == "Start", "start")
     type_in("School, university or city", "Sint Lucas"); time.sleep(2); shot("school-search")
-    tap(lambda t, d: t == "Sint Lucas", "sint lucas in the list")
+    tap(lambda t, d: t == "Eindhoven, Boxtel", "sint lucas in the list")
     shot("campus"); tap(lambda t, d: t == "Eindhoven", "campus eindhoven")
-    shot("home-step"); tap(lambda t, d: t == "Use my location", "use my location", wait=8)
+    shot("home-step"); tap(lambda t, d: t == "Use my location", "use my location", wait=1)
+    for _ in range(6): sh("emu", "geo", "fix", "5.5440", "51.6168"); time.sleep(2)
+    time.sleep(3)
     rest_to_done(); plan_school()
 elif PATH == "mapplace":
     # A place found on the map under schools (not in the list), home with a pin on the map
     launch(); tap(lambda t, d: t == "Start", "start")
     type_in("School, university or city", "Klokgebouw Eindhoven"); time.sleep(8); shot("school-search")
-    tap(lambda t, d: t.startswith("Klokgebouw"), "klokgebouw on the map")
+    tap_below(lambda t: t.startswith("On the map"), lambda t, d: t.startswith("Klokgebouw"), "klokgebouw on the map")
     shot("home-step"); pin("home")
     rest_to_done(); plan_school()
 elif PATH == "pins":
@@ -140,7 +162,6 @@ elif PATH == "noschool":
     launch("plan"); time.sleep(8); shot("plan-no-school")
     check(find(lambda t, d: t == "Set your school", 0) is not None, "plan says 'Set your school'")
     check(find(lambda t, d: "No trips found" in t, 0) is None, "no 'No trips found'")
-    tap(lambda t, d: t == "Set your school", "set your school button", scrolls=0, wait=4)
-    tap(lambda t, d: t == "Set your school", "set your school button", scrolls=2, wait=4)
+    tap_last(lambda t, d: t == "Set your school", "set your school button", wait=5)
     shot("setup-opened")
     check(find(lambda t, d: t.startswith("Welcome") or t == "Your school", 0) is not None, "the setup opened")
