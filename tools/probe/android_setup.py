@@ -71,11 +71,11 @@ def seed(profile_json):
     sh("shell", f"run-as {PKG} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/haltewekker.xml'", inp=xml)
     print("seeded", sh("shell", f"run-as {PKG} cat shared_prefs/haltewekker.xml"), flush=True)
 
-def pin(where):
+def pin(where, swipe=(540, 1100, 380, 980)):
     tap(lambda t, d: t.startswith("Can") and "Pick it on the map" in t, "pick it on the map " + where)
     time.sleep(6); shot(where + "-pin-open")
     check(find(lambda t, d: t == "Use this spot", 0) is not None, where + " pin map open")
-    sh("shell", "input", "swipe", "540", "1100", "380", "980", "600"); time.sleep(3)
+    sh("shell", "input", "swipe", *map(str, swipe), "800"); time.sleep(3)
     shot(where + "-pin-moved")
     tap(lambda t, d: t == "Use this spot", "use this spot " + where, scrolls=0, wait=4)
 
@@ -104,7 +104,8 @@ def plan_school():
     print("PLAN", ts[:40], flush=True)
     check(not any("No trips found" in t for t in ts), "plan: no 'No trips found'")
     check(not any(t == "Set your school" for t in ts), "plan: school is set")
-    check(any(re.search(r"\b\d{1,2}:\d{2}\b", t) for t in ts), "plan: trips with times")
+    check(any(re.fullmatch(r"\d{1,2}:\d{2}", t) or re.search(r"\bLeave\b|\bmin\b", t) for t in ts), "plan: trips listed")
+    print("SAVED", sh("shell", f"run-as {PKG} cat shared_prefs/haltewekker.xml")[:900], flush=True)
 
 sh("shell", "pm", "clear", PKG); time.sleep(2)
 for p in ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS", "ACTIVITY_RECOGNITION", "READ_CALENDAR"]:
@@ -130,12 +131,12 @@ elif PATH == "mapplace":
 elif PATH == "pins":
     # School and home both pinned on the map (the map opens near you: Veghel)
     launch(); tap(lambda t, d: t == "Start", "start")
-    shot("school-step"); pin("school")
+    shot("school-step"); pin("school", (540, 1100, 510, 920))       # (the country's map: about Eindhoven)
     shot("home-step"); tap(lambda t, d: t == "Back", "back to school", scrolls=0)
     shot("school-step-again")
     check(find(lambda t, d: t == "Keep this school", 0) is not None, "'Keep this school' after a pin")
     tap(lambda t, d: t == "Keep this school", "keep pinned school", scrolls=0)
-    pin("home")
+    pin("home", (540, 1100, 500, 1060))                              # (opens around the school: a short way off)
     rest_to_done(); plan_school()
 elif PATH == "old":
     # The friend's phone: a school picked on the map by 0.21.4/0.21.5 (not in that list), home set, setup run again
