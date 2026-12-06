@@ -50,7 +50,9 @@
         android:textColor="@color/widget_cold"
         android:textSize="14sp"
         android:textStyle="bold" />
-    <View
+    <!-- (0.21.7) the spacer is a FrameLayout: a plain View is not allowed in RemoteViews, so the launcher showed
+         "Can't load widget" for this widget on every phone -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />

@@ -8,6 +8,11 @@ import MediaPlayer
 /// other apps through your own Last.fm account, read by the relay (`/music/v1/now`, its key stays there). Never history:
 /// only the song playing now, kept in memory, gone when the trip ends. The log only says "music · sharing on/off" and
 /// how many songs went out.
+/// (2026-12-06) A new song showed on the live page up to a minute or more late (a look only every 30 s on the ride's
+/// tick, a put that fell inside the relay's 5 s gap waited for the next tick, and the page asked every 15 s). Now
+/// Apple Music says when its song changes (the Music app's now-playing notification, while you travel with sharing
+/// on), Last.fm is asked every 15 s (only then too), and a new song goes to the live link at once and again just past
+/// the gap (`LiveRules.key` holds its title).
 @MainActor
 final class MusicShareStore: ObservableObject {
     static let shared = MusicShareStore()
@@ -25,6 +30,8 @@ final class MusicShareStore: ObservableObject {
             UserDefaults.standard.set(from.rawValue, forKey: Self.fromKey)
             current = nil
             problem = nil
+            quiet()
+            lastLook = nil
             if on && from == .appleMusic { askAppleMusic() }
             FriendTravelShare.shared.settingsChanged()
         }
@@ -59,6 +66,12 @@ final class MusicShareStore: ObservableObject {
     private var covers: [String: (coverUrl: String?, url: String?)] = [:]
     /// The songs that went out on this trip (a count for the log; forgotten at the end).
     private var sent: Set<String> = []
+    /// (2026-12-06) Following the Music app's now-playing changes (Apple Music, while you travel with sharing on).
+    private var following = false
+    private var observers: [NSObjectProtocol] = []
+    private var soon: Task<Void, Never>?
+    /// (2026-12-06) The 15 s Last.fm look, while you travel with sharing on from Spotify or Last.fm.
+    private var fmLoop: Task<Void, Never>?
 
     private init() {}
 
@@ -74,6 +87,7 @@ final class MusicShareStore: ObservableObject {
         } else {
             current = nil
             sent = []
+            quiet()
         }
         FriendTravelShare.shared.settingsChanged()
         LiveLinkStore.shared.tick()
@@ -113,16 +127,74 @@ final class MusicShareStore: ObservableObject {
     /// The ride's network tick (every 30 s on a trip): a look when one is due, while sharing is on and you travel.
     func tick(travelling: Bool) {
         guard on, travelling else {
-            if current != nil && !travelling { stop() }
+            if !travelling && (current != nil || following || fmLoop != nil) { stop() }
             return
         }
+        if from == .appleMusic { follow() } else { loopLastfm() }
         guard !looking, MusicShare.lookDue(last: lastLook, now: Date()) else { return }
         lastLook = Date()
         Task { await look() }
     }
 
+    /// (2026-12-06) Apple Music: a look as soon as the Music app's song (or play/pause) changes. No timer of its own.
+    private func follow() {
+        guard !following, MPMediaLibrary.authorizationStatus() == .authorized else { return }
+        following = true
+        let p = MPMusicPlayerController.systemMusicPlayer
+        p.beginGeneratingPlaybackNotifications()
+        let names: [Notification.Name] = [.MPMusicPlayerControllerNowPlayingItemDidChange, .MPMusicPlayerControllerPlaybackStateDidChange]
+        observers = names.map { n in
+            NotificationCenter.default.addObserver(forName: n, object: p, queue: .main) { _ in
+                Task { @MainActor in MusicShareStore.shared.changedNow() }
+            }
+        }
+    }
+
+    /// (2026-12-06) Spotify / Last.fm: one look every 15 s, only while you travel with sharing on (`tick` starts it,
+    /// `stop` and the switch end it).
+    private func loopLastfm() {
+        guard fmLoop == nil else { return }
+        fmLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(MusicShare.lookEveryLastfm * 1_000_000_000))
+                guard !Task.isCancelled, let self else { return }
+                guard self.on, self.from.viaLastfm else { self.fmLoop = nil; return }
+                guard !self.looking, MusicShare.lookDue(last: self.lastLook, now: Date(), every: MusicShare.lookEveryLastfm - 1) else { continue }
+                self.lastLook = Date()
+                await self.look()
+            }
+        }
+    }
+
+    /// The Music app said its song changed: a look in a moment (one for a burst of notifications).
+    private func changedNow() {
+        guard on, following else { return }
+        soon?.cancel()
+        soon = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled, let self, self.on, self.following else { return }
+            if self.looking { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+            guard !self.looking else { return }
+            self.lastLook = Date()
+            await self.look()
+        }
+    }
+
+    /// No more following or looping (sharing off, another source, the trip ended).
+    private func quiet() {
+        soon?.cancel(); soon = nil
+        fmLoop?.cancel(); fmLoop = nil
+        if following {
+            following = false
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
+            observers = []
+            MPMusicPlayerController.systemMusicPlayer.endGeneratingPlaybackNotifications()
+        }
+    }
+
     /// The trip (and the live link) ended: the song is forgotten.
     func stop() {
+        quiet()
         if !sent.isEmpty { FieldLog.shared.add(.ride, "music · \(sent.count) song\(sent.count == 1 ? "" : "s") shared") }
         sent = []
         current = nil
@@ -142,12 +214,24 @@ final class MusicShareStore: ObservableObject {
     private func look() async {
         looking = true
         defer { looking = false }
-        let before: String? = current?.title
+        let before: String = songKey(current)
         switch from {
         case .appleMusic: await lookApple()
         case .spotify, .lastfm: await lookLastfm()
         }
-        if current?.title != before { LiveLinkStore.shared.tick() }
+        guard songKey(current) != before else { return }
+        // (2026-12-06) a new song (or none): to the live link at once, and again past the relay's 5 s gap if the
+        // last put was just now
+        LiveLinkStore.shared.tick()
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64((LiveBeat.minGap + 1) * 1_000_000_000))
+            LiveLinkStore.shared.tick()
+        }
+    }
+
+    private func songKey(_ m: MusicNow?) -> String {
+        guard let m else { return "-" }
+        return m.title + "|" + m.artist + "|" + (m.playing ? "1" : "0")
     }
 
     // MARK: Apple Music (the Music app's player)

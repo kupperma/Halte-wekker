@@ -134,6 +134,10 @@ final class MusicShareTests: XCTestCase {
         XCTAssertTrue(MusicShare.lookDue(last: t.addingTimeInterval(-30), now: t))
         XCTAssertTrue(MusicShare.lookDue(last: t.addingTimeInterval(60), now: t), "a clock that went back")
         XCTAssertEqual(MusicShare.lookEvery, (v["lookEvery"] as? NSNumber)?.doubleValue)
+        XCTAssertEqual(MusicShare.lookEveryLastfm, (v["lookEveryLastfm"] as? NSNumber)?.doubleValue)
+        let fm: TimeInterval = MusicShare.lookEveryLastfm
+        XCTAssertFalse(MusicShare.lookDue(last: t.addingTimeInterval(-14), now: t, every: fm))
+        XCTAssertTrue(MusicShare.lookDue(last: t.addingTimeInterval(-15), now: t, every: fm))
         XCTAssertEqual(MusicShare.maxAge, (v["maxAge"] as? NSNumber)?.doubleValue)
         XCTAssertTrue(MusicShare.validUser("Test_1"))
         XCTAssertTrue(MusicShare.validUser(" rj "))

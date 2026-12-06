@@ -41,13 +41,13 @@ import kotlin.math.roundToInt
 class NextLeaveWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val p = goAsync()
-        NextLeaveStore.scope.launch { try { NextLeaveStore.refresh(context, force = false) } finally { p.finish() } }
+        NextLeaveStore.scope.launch { try { safeRefresh(context, force = false) } finally { p.finish() } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) {
             val p = goAsync()
-            NextLeaveStore.scope.launch { try { NextLeaveStore.refresh(context, force = false) } finally { p.finish() } }
+            NextLeaveStore.scope.launch { try { safeRefresh(context, force = false) } finally { p.finish() } }
             return
         }
         super.onReceive(context, intent)
@@ -58,7 +58,11 @@ class NextLeaveWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_TICK = "nl.haltewekker.widget.LEAVE_TICK"
 
-        fun updateAll(context: Context) { NextLeaveStore.scope.launch { NextLeaveStore.refresh(context, force = true) } }
+        fun updateAll(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context, force = true) } }
+
+        /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        suspend fun safeRefresh(context: Context, force: Boolean) =
+            WidgetSafe.guard(context, "NextLeave", { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NextLeaveWidget::class.java)) }) { NextLeaveStore.refresh(context, force) }
     }
 }
 

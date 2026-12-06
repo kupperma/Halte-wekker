@@ -10,6 +10,7 @@ serialization = "1.7.3"
 okhttp = "4.12.0"
 maplibre = "11.8.0"
 junit = "4.13.2"
+robolectric = "4.14.1"
 work = "2.9.1"
 bouncycastle = "1.78.1"
 zxing = "3.5.3"
@@ -37,6 +38,7 @@ camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version.
 camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 camerax-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

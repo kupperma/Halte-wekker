@@ -73,7 +73,7 @@ import java.util.Locale
 class StopWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val p = goAsync()
-        StopWidgetStore.scope.launch { try { ids.forEach { StopWidgetStore.refresh(context, it, force = false) } } finally { p.finish() } }
+        StopWidgetStore.scope.launch { try { ids.forEach { safeRefresh(context, it, force = false) } } finally { p.finish() } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -81,7 +81,7 @@ class StopWidget : AppWidgetProvider() {
             val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
             if (id < 0) return
             val p = goAsync()
-            StopWidgetStore.scope.launch { try { StopWidgetStore.refresh(context, id, force = false) } finally { p.finish() } }
+            StopWidgetStore.scope.launch { try { safeRefresh(context, id, force = false) } finally { p.finish() } }
             return
         }
         super.onReceive(context, intent)
@@ -93,10 +93,14 @@ class StopWidget : AppWidgetProvider() {
         const val ACTION_TICK = "nl.haltewekker.widget.TICK"
         const val COUNT = 4
 
+        /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        suspend fun safeRefresh(context: Context, id: Int, force: Boolean) =
+            WidgetSafe.guard(context, "Stop", { intArrayOf(id) }) { StopWidgetStore.refresh(context, id, force) }
+
         fun updateAll(context: Context) {
             val m = AppWidgetManager.getInstance(context)
             val ids = m.getAppWidgetIds(ComponentName(context, StopWidget::class.java))
-            StopWidgetStore.scope.launch { ids.forEach { StopWidgetStore.refresh(context, it, force = true) } }
+            StopWidgetStore.scope.launch { ids.forEach { safeRefresh(context, it, force = true) } }
         }
 
         /** (0.10.15) The app in front: the Near me widgets look again (where you are is known best now). */
@@ -105,7 +109,7 @@ class StopWidget : AppWidgetProvider() {
             val ids = m.getAppWidgetIds(ComponentName(context, StopWidget::class.java))
                 .filter { StopWidgetStore.source(context, it) == WidgetSourceCore.Source.NEAR_ME }
             if (ids.isEmpty()) return
-            StopWidgetStore.scope.launch { ids.forEach { StopWidgetStore.refresh(context, it, force = true) } }
+            StopWidgetStore.scope.launch { ids.forEach { safeRefresh(context, it, force = true) } }
         }
     }
 }
@@ -349,7 +353,7 @@ class StopWidgetConfig : ComponentActivity() {
         val home = app.store.profile.value.homeStops.map { StopBoardCore.Stop(it.id, it.name, lat = it.lat, lon = it.lon, rail = it.rail) }
         fun done(source: WidgetSourceCore.Source, first: StopBoardCore.Stop?, second: StopBoardCore.Stop?) {
             StopWidgetStore.setup(this, id, source, first, second)
-            StopWidgetStore.scope.launch { StopWidgetStore.refresh(this@StopWidgetConfig, id, force = true) }
+            StopWidgetStore.scope.launch { StopWidget.safeRefresh(this@StopWidgetConfig, id, force = true) }
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             finish()
         }
