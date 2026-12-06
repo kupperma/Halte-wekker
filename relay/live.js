@@ -517,7 +517,7 @@ color:#fff;font-size:20px;background:linear-gradient(135deg,#7B5CF0,#E0457B)}.co
 .lis{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--acc);text-transform:uppercase}
 .eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
 .eq i{width:2.5px;height:100%;background:var(--acc);border-radius:1px;transform-origin:bottom;transform:scaleY(.4);transition:transform .15s cubic-bezier(.25,.8,.35,1)}
-.mt{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ago{font-size:11px;color:var(--sub);opacity:.7}.mt{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .open{flex:none;font-size:13px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
 .face{flex:none;width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;color:#fff;background:#0E7A55}
 .eyebrow{margin:0;font-size:13px;font-weight:800;letter-spacing:.8px;color:var(--acc);text-transform:uppercase}
@@ -593,7 +593,7 @@ color:#fff;font-weight:800;font-size:15px;background:#0E7A55;box-shadow:0 0 0 8p
 <div id="sbody" class="sbody">
 <div id="music" class="music" hidden><span id="cover" class="cover" aria-hidden="true">♪</span><div class="grow">
 <p class="lis"><span id="eq" class="eq" aria-hidden="true"></span><span id="lisText">Listening now</span></p>
-<p id="muTitle" class="mt"></p><p id="muSub" class="small"></p></div>
+<p id="muTitle" class="mt"></p><p id="muSub" class="small"></p><p id="muAge" class="ago" hidden></p></div>
 <a id="muOpen" class="open" target="_blank" rel="noopener noreferrer" hidden>Open ↗</a></div>
 <div id="big" class="big" hidden><div><p id="bigPlace" class="small"></p><p id="bigTime" class="t1"></p><p id="bigSub" class="small"></p></div>
 <div id="then" class="then" hidden><p id="thenPlace" class="small"></p><p id="thenTime" class="t2"></p></div></div>

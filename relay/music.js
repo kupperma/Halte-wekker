@@ -8,7 +8,8 @@
 //       400 bad_user · 404 no_user · 403 private (the user hides their listening) · 429 slow_down · 502 lastfm
 //       503 not_configured (no LASTFM_API_KEY yet: the app says "Last.fm isn't set up yet")
 //  Only the one track playing now: title, artist, the app it says, a link (a Spotify search for app=spotify, else the
-//  track's www.last.fm page) and the largest cover on Last.fm's image host. Kept 20 s per user in this Worker; at most
+//  track's www.last.fm page) and the largest cover on Last.fm's image host. Kept 5 s per user in this Worker (2026-12-06,
+//  was 20 s plus a 15 s max-age: a new song took up to 35 s to show); never cached anywhere else (no-store). At most
 //  30 asks a minute per network address (hashed, in memory). Nothing is logged or stored.
 //  (2026-11-30) No cover on the track (or only Last.fm's grey star): its album's on Last.fm (track.getInfo), else the
 //  iTunes Search API's (no key, the same song by the same artist, 600 px on Apple's image host). Kept a day per song
@@ -16,7 +17,7 @@
 
 const LASTFM = "https://ws.audioscrobbler.com/2.0/";
 const USER = /^[A-Za-z][A-Za-z0-9_-]{1,14}$/;
-const CACHE_FOR = 20_000;
+const CACHE_FOR = 5_000;
 const PER_MINUTE = 30;
 const KEEP = 500;
 /** Last.fm's grey star for a track without a cover. */
@@ -144,9 +145,10 @@ function trim(map) {
 /** /music/v1/now (null for any other path). `fetchImpl` and `nowFn` for the tests. */
 export async function music(request, env, url, cors, fetchImpl = fetch, nowFn = Date.now) {
   if (url.pathname !== "/music/v1/now") return null;
-  const answer = (status, body, maxAge = 0) => new Response(JSON.stringify(body), {
+  // (2026-12-06) never kept by a browser or a cache in between: the song changes every few minutes
+  const answer = (status, body) => new Response(JSON.stringify(body), {
     status,
-    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": maxAge > 0 ? `max-age=${maxAge}` : "no-store" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
   if (request.method !== "GET") return answer(405, { error: "method" });
   for (const k of url.searchParams.keys()) if (k !== "user" && k !== "app") return answer(400, { error: "bad_request" });
@@ -172,7 +174,7 @@ export async function music(request, env, url, cors, fetchImpl = fetch, nowFn = 
 
   const id = user.toLowerCase() + "|" + app;
   const hit = cache.get(id);
-  if (hit && now - hit.at < CACHE_FOR) return answer(hit.status, hit.body, hit.status === 200 ? 15 : 0);
+  if (hit && now - hit.at < CACHE_FOR) return answer(hit.status, hit.body);
 
   let status;
   let body;
@@ -204,5 +206,5 @@ export async function music(request, env, url, cors, fetchImpl = fetch, nowFn = 
     cache.set(id, { at: now, status, body });
     trim(cache);
   }
-  return answer(status, body, status === 200 ? 15 : 0);
+  return answer(status, body);
 }

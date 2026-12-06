@@ -3,6 +3,7 @@
   "now": 1800000000,
   "maxAge": 600,
   "lookEvery": 30,
+  "lookEveryLastfm": 15,
   "base": {
     "on": true,
     "who": "all",
