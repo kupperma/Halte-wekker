@@ -30,7 +30,7 @@ class PlaceSearchCoreTest {
     private fun strs(e: JsonElement?): List<String> = e!!.jsonArray.map { it.jsonPrimitive.content }
     private fun cases(k: String) = v[k]!!.jsonArray.map { it.jsonObject }
     private fun cand(o: JsonObject) = Candidate(str(o["id"]) ?: "", str(o["name"]) ?: "", str(o["town"]) ?: "", str(o["area"]) ?: "",
-        str(o["street"]) ?: "", num(o["lat"]), num(o["lon"]), str(o["kind"]) ?: "place")
+        str(o["street"]) ?: "", num(o["lat"]), num(o["lon"]), str(o["kind"]) ?: "place", str(o["country"]) ?: "")
     private fun list(k: String) = v[k]!!.jsonArray.map { cand(it.jsonObject) }
     private val aliases by lazy { v["aliases"]!!.jsonArray.map { strs(it) } }
 
@@ -59,7 +59,7 @@ class PlaceSearchCoreTest {
     }
 
     @Test fun rank() {
-        val sets = mapOf("kw1c" to list("kw1c"), "kw1c+kw1cVeghel" to list("kw1cVeghel") + list("kw1c"))
+        val sets = mapOf("kw1c" to list("kw1c"), "kw1c+kw1cVeghel" to list("kw1cVeghel") + list("kw1c"), "sintLucas" to list("sintLucas"))
         for (c in cases("rank")) {
             val name = str(c["name"])!!
             val near = c["near"]?.takeIf { it !is JsonNull }?.jsonArray?.let { GeoPoint(it[0].jsonPrimitive.double, it[1].jsonPrimitive.double) }

@@ -1,5 +1,5 @@
 {
- "about": "Place search (iOS PlaceSearchCore, Android PlaceSearchCore): which searches to send, the town of a result, same-name results kept apart unless within 75 m, a town in the search narrowing the results, nearest first, one per town first, and the line under each result. The KW1C candidates are Transitous /v1/geocode answers of 4 Dec 2026 (the field case: a student in Veghel only saw the 's-Hertogenbosch campus). Written by a reference script.",
+ "about": "Place search (iOS PlaceSearchCore, Android PlaceSearchCore): which searches to send, the town of a result, same-name results kept apart unless within 75 m, a town in the search narrowing the results, nearest first, one per town first, and the line under each result. The KW1C candidates are Transitous /v1/geocode answers of 4 Dec 2026 (the field case: a student in Veghel only saw the 's-Hertogenbosch campus). Written by a reference script. The sintLucas candidates are Transitous /v1/geocode answers of 6 Dec 2026 for \"Sint Lucas\", with their country (the field case: with no location and no home yet, six Belgian hospitals and stops came before Sint Lucas Eindhoven; with no spot, results in the Netherlands now come first).",
  "aliases": [
   [
    "Koning Willem I College",
@@ -414,6 +414,228 @@
    "lat": 51.61903,
    "lon": 5.5482,
    "kind": "place"
+  }
+ ],
+ "sintLucas": [
+  {
+   "id": "be-delijn_delijn:s-ekerensintlucas",
+   "name": "Ekeren Sint-Lucas",
+   "town": "Ekeren",
+   "area": "Antwerpen",
+   "street": "",
+   "lat": 51.26924,
+   "lon": 4.44817,
+   "kind": "stop",
+   "country": "BE"
+  },
+  {
+   "id": "be-delijn_delijn:s-gentazsintlucas",
+   "name": "Gent AZ Sint-Lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06353,
+   "lon": 3.72168,
+   "kind": "stop",
+   "country": "BE"
+  },
+  {
+   "id": "node/12950425962",
+   "name": "AZ Sint-Lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06343,
+   "lon": 3.72104,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/48747081",
+   "name": "AZ Sint-Lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06408,
+   "lon": 3.7198,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/235789154",
+   "name": "AZ Sint-Lucas",
+   "town": "Assebroek",
+   "area": "Brugge",
+   "street": "",
+   "lat": 51.185,
+   "lon": 3.24668,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "be-delijn_delijn:s-assebroekazsintlucas",
+   "name": "Assebroek AZ Sint-Lucas",
+   "town": "Assebroek",
+   "area": "Brugge",
+   "street": "",
+   "lat": 51.1861,
+   "lon": 3.24928,
+   "kind": "stop",
+   "country": "BE"
+  },
+  {
+   "id": "way/754580903",
+   "name": "Sint-Lucas heliport",
+   "town": "Assebroek",
+   "area": "Brugge",
+   "street": "",
+   "lat": 51.18392,
+   "lon": 3.24982,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "node/5110986972",
+   "name": "Lucas",
+   "town": "Sint-Michiels",
+   "area": "Brugge",
+   "street": "",
+   "lat": 51.18762,
+   "lon": 3.21083,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/485732016",
+   "name": "Parking Sint-Lucas Kerk",
+   "town": "Tilburg",
+   "area": "Tilburg",
+   "street": "",
+   "lat": 51.57518,
+   "lon": 5.05357,
+   "kind": "place",
+   "country": "NL"
+  },
+  {
+   "id": "node/4750244463",
+   "name": "Sint Lucas",
+   "town": "Eindhoven",
+   "area": "Eindhoven",
+   "street": "",
+   "lat": 51.44694,
+   "lon": 5.45468,
+   "kind": "place",
+   "country": "NL"
+  },
+  {
+   "id": "way/29084511",
+   "name": "Parochiekerk Sint-Lucas",
+   "town": "Linkeroever",
+   "area": "Antwerpen",
+   "street": "",
+   "lat": 51.22516,
+   "lon": 4.38076,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/238136151",
+   "name": "Sint-Lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.05468,
+   "lon": 3.71294,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/238135161",
+   "name": "Sint-Lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.05217,
+   "lon": 3.71703,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/1316739166",
+   "name": "Sint Lucas",
+   "town": "Boxtel",
+   "area": "Boxtel",
+   "street": "",
+   "lat": 51.58694,
+   "lon": 5.32571,
+   "kind": "place",
+   "country": "NL"
+  },
+  {
+   "id": "be-delijn_delijn:s-gentazgandablaisantvest",
+   "name": "Gent AZ Sint-Lucas (Blaisantvest)",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06482,
+   "lon": 3.71862,
+   "kind": "stop",
+   "country": "BE"
+  },
+  {
+   "id": "be-delijn_delijn:s-gentazgandafratersplein",
+   "name": "Gent AZ Sint-Lucas (Fratersplein)",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06223,
+   "lon": 3.72479,
+   "kind": "stop",
+   "country": "BE"
+  },
+  {
+   "id": "node/12157483539",
+   "name": "Sint-Lucas DKO",
+   "town": "Hoogboom-Zilverenhoek",
+   "area": "Kapellen",
+   "street": "",
+   "lat": 51.30926,
+   "lon": 4.45447,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/451524484",
+   "name": "Sint-Lucas Gent",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.05696,
+   "lon": 3.70554,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/860369616",
+   "name": "Wachtpost AZ Sint-Lucas Gent",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.06316,
+   "lon": 3.72128,
+   "kind": "place",
+   "country": "BE"
+  },
+  {
+   "id": "way/1499886840",
+   "name": "park sint lucas",
+   "town": "Gent",
+   "area": "Gent",
+   "street": "",
+   "lat": 51.05193,
+   "lon": 3.7171,
+   "kind": "place",
+   "country": "BE"
   }
  ],
  "words": [
@@ -916,6 +1138,92 @@
     "'s-Hertogenbosch",
     "Rosmalen",
     "Cuijk"
+   ]
+  },
+  {
+   "name": "sintlucas-no-spot-netherlands-first",
+   "q": "Sint Lucas",
+   "set": "sintLucas",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "way/485732016",
+    "node/4750244463",
+    "way/1316739166",
+    "be-delijn_delijn:s-ekerensintlucas",
+    "be-delijn_delijn:s-gentazsintlucas",
+    "node/12950425962",
+    "way/235789154",
+    "be-delijn_delijn:s-assebroekazsintlucas"
+   ],
+   "subs": [
+    "Tilburg",
+    "Eindhoven",
+    "Boxtel",
+    "Stop · Ekeren",
+    "Stop · Gent",
+    "Gent",
+    "Assebroek",
+    "Stop · Assebroek"
+   ]
+  },
+  {
+   "name": "sintlucas-home-veghel",
+   "q": "Sint Lucas",
+   "set": "sintLucas",
+   "near": [
+    51.6155,
+    5.544
+   ],
+   "limit": 6,
+   "want": [
+    "way/1316739166",
+    "node/4750244463",
+    "way/485732016",
+    "node/12157483539",
+    "be-delijn_delijn:s-ekerensintlucas",
+    "way/29084511"
+   ],
+   "subs": [
+    "Boxtel",
+    "Eindhoven",
+    "Tilburg",
+    "Hoogboom-Zilverenhoek",
+    "Stop · Ekeren",
+    "Linkeroever"
+   ]
+  },
+  {
+   "name": "sintlucas-in-eindhoven",
+   "q": "Sint Lucas",
+   "set": "sintLucas",
+   "near": [
+    51.4416,
+    5.4697
+   ],
+   "limit": 3,
+   "want": [
+    "node/4750244463",
+    "way/1316739166",
+    "way/485732016"
+   ],
+   "subs": [
+    "Eindhoven",
+    "Boxtel",
+    "Tilburg"
+   ]
+  },
+  {
+   "name": "sintlucas-town-narrows",
+   "q": "Sint Lucas Eindhoven",
+   "set": "sintLucas",
+   "near": null,
+   "limit": 8,
+   "want": [
+    "node/4750244463"
+   ],
+   "subs": [
+    "Eindhoven"
    ]
   }
  ],

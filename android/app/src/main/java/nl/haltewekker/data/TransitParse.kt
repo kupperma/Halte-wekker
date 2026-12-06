@@ -158,7 +158,7 @@ object TransitParse {
             if (country != null && country !in setOf("NL", "BE", "DE", "LU", "FR")) return@mapNotNull null
             val kind = when (m.s("type")) { "STOP" -> "stop"; "ADDRESS" -> "address"; else -> "place" }
             val t = PlaceSearchCore.town(areasOf(m))
-            PlaceSearchCore.Candidate(m.s("id") ?: "$la,$lo", name, t.first, t.second, m.s("street") ?: "", la, lo, kind)
+            PlaceSearchCore.Candidate(m.s("id") ?: "$la,$lo", name, t.first, t.second, m.s("street") ?: "", la, lo, kind, country ?: "")
         }
     }
 

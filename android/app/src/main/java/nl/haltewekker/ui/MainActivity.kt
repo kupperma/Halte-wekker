@@ -296,7 +296,7 @@ private fun Root() {
     when (nav.page) {
         Page.PLAN -> PlanScreen(planDir, canStart = r == null, place = planPlace, onBack = { planByTrain = false; planNearby = false; back() },
             onStart = { t, to -> start(t, to) }, onDocked = { planByTrain = false; planNearby = false; back() },
-            byTrain = planByTrain, nearby = planNearby)
+            byTrain = planByTrain, nearby = planNearby, onSetPlaces = { full = Full.SETUP })
         Page.YEAR -> nl.haltewekker.ui.screens.YearScreen(onBack = { back() })
         Page.WEAR -> nl.haltewekker.ui.screens.WearScreen(onBack = { back() },
             onPlan = { planDir = null; planPlace = null; planNearby = false; page(Page.PLAN) })

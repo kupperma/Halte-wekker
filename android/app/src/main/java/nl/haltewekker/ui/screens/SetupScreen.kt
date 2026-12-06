@@ -61,6 +61,7 @@ import nl.haltewekker.profile.Profile
 import nl.haltewekker.profile.SavedPlace
 import nl.haltewekker.profile.School
 import nl.haltewekker.profile.SchoolCatalog
+import nl.haltewekker.profile.SetupChoice
 import nl.haltewekker.profile.SetupLogic
 import nl.haltewekker.profile.TestSetup
 import nl.haltewekker.auto.Regions
@@ -92,8 +93,9 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
     val own = remember { if (test) Profile() else app.store.profile.value }
     val ownCfg = remember { if (test) SchoolConfig() else SchoolAlarm.config.value }
     var step by rememberSaveable { mutableStateOf(0) }
-    var school by remember { mutableStateOf(own.schoolId?.let { id -> app.schools.firstOrNull { it.id == id } }) }
-    var campus by remember { mutableStateOf(school?.campuses?.firstOrNull { it.label == own.campus }) }
+    val ownListed = remember { SetupChoice.listed(own, app.schools) }
+    var school by remember { mutableStateOf(ownListed.first) }
+    var campus by remember { mutableStateOf(ownListed.second) }
     // (0.21.4) a school picked on the map or from the place search (not in the list)
     var freeSchool by remember { mutableStateOf<SavedPlace?>(null) }
     var home by remember { mutableStateOf(own.home) }
@@ -111,6 +113,8 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
     val titles = listOf("Welcome", "Your school", "Your home", "Stops near home", "Your timetable", "Mornings", "Allow the alarms", "Help improve Haltewekker", "All set")
     BackHandler(enabled = step > 0) { step -= 1 }
 
+    // (0.21.6) the school from any way of choosing it: the list, the map, or the one saved before (`SetupChoice`)
+    fun chosenSchool(): SetupChoice.Pick? = SetupChoice.school(school, campus, freeSchool, own.school, own.schoolId, own.campus)
     fun schedule(): ScheduleSource = when (timetable) {
         TimetableChoice.CALENDARS, TimetableChoice.LINK -> ScheduleSource.CALENDARS
         TimetableChoice.MANUAL -> if (week.isEmpty) ScheduleSource.NONE else ScheduleSource.MANUAL
@@ -127,12 +131,13 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
         }
     }
     fun finish() {
-        val c = campus; val s = school
+        val pick = chosenSchool()
+        if (!SetupChoice.canFinish(pick != null, home != null)) return
         if (test) TestSetup.beforeDone(context)
         val sch = schedule()
         app.store.setProfile(Profile(
-            setupDone = true, schoolId = s?.id, campus = c?.label,
-            school = if (s != null && c != null) SavedPlace("${s.short} ${c.label}".trim(), c.lat, c.lon) else freeSchool ?: own.school,
+            setupDone = true, schoolId = pick?.schoolId, campus = pick?.campus,
+            school = pick?.place,
             home = home?.copy(stopIds = picked.toList()),
             homeStops = stops.filter { it.id in picked },
             schedule = sch, week = if (timetable == TimetableChoice.MANUAL) week else own.week,
@@ -173,10 +178,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 BigButton("Start") { step = 1 }
             }
             1 -> {
-                val s = school; val c = campus
-                val free = freeSchool ?: own.school.takeIf { s == null }
-                if (s != null && c != null) BigButton("Keep ${s.short} ${c.label}") { step = 2 }
-                else if (free != null) BigButton("Keep ${free.name}") { step = 2 }
+                SetupChoice.keepWords(chosenSchool())?.let { BigButton(it) { step = 2 } }
                 SchoolStep(app.schools, school, campus, onPlace = { p -> school = null; campus = null; freeSchool = p; step = 2 }) { a, b ->
                     school = a; campus = b; freeSchool = null; step = 2
                 }
@@ -247,14 +249,15 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
                 Text(if (test) "This is what a new student has now. Try it for real: trips, the board and the school alarm use this test setup until you go back to your own."
                     else "That's all it needs. Change any of it later in Settings.", color = DS.t.text)
                 Card {
-                    Summary("Your school", school?.let { s -> "${s.short} ${campus?.label ?: ""}".trim() } ?: "Not set") { step = 1 }
+                    Summary("Your school", SetupChoice.schoolWords(chosenSchool())) { step = 1 }
                     Summary("Your home", if (home != null) "Set · ${picked.size} stop${if (picked.size == 1) "" else "s"}" else "Not set") { step = 2 }
                     Summary("Timetable", timetableWords()) { step = 4 }
                     Summary("Mornings", "At school $early min early · wake $wake min before you leave · school alarm ${if (wakeOn && schedule() != ScheduleSource.NONE) "on" else "off"}") { step = 5 }
                     Summary("Help improve Haltewekker", nl.haltewekker.logs.ShareAsk.words(shareLogs, shareFixes)) { step = 7 }
                 }
-                BigButton("Done", enabled = school != null && home != null) { finish() }
-                if (school == null || home == null) Text("Your school and home are needed.", color = DS.t.warning)
+                val hasSchool = chosenSchool() != null
+                BigButton("Done", enabled = SetupChoice.canFinish(hasSchool, home != null)) { finish() }
+                SetupChoice.missingWords(hasSchool, home != null)?.let { Text(it, color = DS.t.warning) }
             }
         }
     }
