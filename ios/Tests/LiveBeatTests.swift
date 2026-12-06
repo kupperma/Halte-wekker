@@ -74,6 +74,16 @@ final class LiveBeatTests: XCTestCase {
         var later: LiveState = a
         later.t = a.t.addingTimeInterval(45)
         XCTAssertEqual(LiveBeat.key(a), LiveBeat.key(later), "time alone isn't a change")
+        // (2026-12-06) Listening now: a new song (or none) goes at once (LiveRules.key holds its title); seen again: no
+        var song: LiveState = a
+        song.music = LiveMusic(title: "Song A", artist: "Test", app: "Apple Music", url: nil, coverUrl: nil, at: "2026-12-06T21:30:00Z")
+        XCTAssertNotEqual(LiveBeat.key(a), LiveBeat.key(song), "a song started")
+        var next: LiveState = song
+        next.music?.title = "Song B"
+        XCTAssertNotEqual(LiveBeat.key(song), LiveBeat.key(next), "a new song")
+        var seen: LiveState = song
+        seen.music?.at = "2026-12-06T21:30:30Z"
+        XCTAssertEqual(LiveBeat.key(song), LiveBeat.key(seen), "the same song seen again isn't a change")
     }
 
     func test_bodyLeavesOutWhenWritten() {

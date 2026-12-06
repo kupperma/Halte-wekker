@@ -57,6 +57,9 @@ enum MusicShare {
     static let maxAge: TimeInterval = 600
     /// At most one look this often (s), on the ride's own network tick.
     static let lookEvery: TimeInterval = 30
+    /// (2026-12-06) Through Last.fm (Spotify): one look this often, only while you travel with sharing on. Apple Music
+    /// needs none: the Music app says when the song changes.
+    static let lookEveryLastfm: TimeInterval = 15
 
     enum Channel { case friends, link }
 
@@ -82,10 +85,10 @@ enum MusicShare {
     }
 
     /// Whether the next look is due (`last`: the last one).
-    static func lookDue(last: Date?, now: Date) -> Bool {
+    static func lookDue(last: Date?, now: Date, every: TimeInterval = lookEvery) -> Bool {
         guard let last else { return true }
         let gap: TimeInterval = now.timeIntervalSince(last)
-        return gap < 0 || gap >= lookEvery
+        return gap < 0 || gap >= every
     }
 
     /// "2027-01-15T07:59:30Z" (whole seconds, UTC).
