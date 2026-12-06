@@ -43,6 +43,9 @@ object MusicShare {
     const val MAX_AGE = 600.0
     /** At most one look this often (s), on the ride's own network tick. */
     const val LOOK_EVERY = 30.0
+    /** (2026-12-06) Through Last.fm (Spotify): one look this often, only while you travel with sharing on. A music app on
+     *  this phone needs none: its media session says when the song changes. */
+    const val LOOK_EVERY_LASTFM = 15.0
 
     enum class Channel { FRIENDS, LINK }
 
@@ -63,7 +66,7 @@ object MusicShare {
         return LiveMusic(title, artist.ifEmpty { null }, app.ifEmpty { null }, link(song.url), cover(song.coverUrl), iso(song.seen))
     }
 
-    fun lookDue(last: Double?, now: Double): Boolean = last == null || now < last || now - last >= LOOK_EVERY
+    fun lookDue(last: Double?, now: Double, every: Double = LOOK_EVERY): Boolean = last == null || now < last || now - last >= every
 
     /** "2027-01-15T07:59:30Z" (whole seconds, UTC). */
     fun iso(t: Double): String = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochSecond(floor(t).toLong()))
