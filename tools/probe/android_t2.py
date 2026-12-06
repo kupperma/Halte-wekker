@@ -25,13 +25,11 @@ sh("shell", "am", "start", "-W", "-n", PKG + "/nl.haltewekker.ui.MainActivity", 
 shot("1-dock")
 sh("shell", "input", "swipe", "540", "1900", "540", "900", "400"); time.sleep(5); shot("2-open-half")
 sh("shell", "input", "swipe", "540", "1500", "540", "300", "400"); time.sleep(8); shot("3-open-full")
-sh("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(2); shot("4-open-scrolled")
-sh("shell", "input", "swipe", "540", "700", "540", "1700", "400"); time.sleep(2)
 if tap(lambda t, d: re.fullmatch(r"\d+ steps?", t) is not None, "steps"):
     time.sleep(2); shot("5-steps-open")
     sh("shell", "input", "swipe", "540", "1700", "540", "800", "400"); time.sleep(2); shot("6-steps-scrolled")
     tap(lambda t, d: t.startswith("Buses from") or t.startswith("Trains from"), "board"); time.sleep(6); shot("7-board")
-    sh("shell", "input", "swipe", "540", "800", "540", "1900", "400"); time.sleep(2)
+    tap(lambda t, d: re.fullmatch(r"\d+ steps?", t) is not None, "steps closed"); time.sleep(2)
 xs = [(t, d, x, y) for t, d, x, y in nodes() if d.startswith("Leave ") and ", there " in d]
 if len(xs) > 1:
     t, d, x, y = xs[-1]; sh("shell", "input", "tap", str(x), str(y)); time.sleep(0.12); shot("8-swap-mid"); time.sleep(2); shot("9-swapped")
