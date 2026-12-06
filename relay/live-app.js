@@ -1,14 +1,16 @@
 // The live-trip page's script (served as /live/app.js by live.js). Kept as plain JavaScript in a String.raw, so it
 // reads as code: no backticks and no dollar-brace in it. It runs in the viewer's browser only.
 //
-// What it does: reads the link's token (path) and key (fragment, never sent anywhere), polls /live/v1/get every 15 s
+// What it does: reads the link's token (path) and key (fragment, never sent anywhere), polls /live/v1/get every 10 s
 // while the page is visible, decrypts the trip with WebCrypto and draws it: a dark map (MapLibre GL JS + OpenFreeMap,
 // when they load) with the ride's road, its stops, the destination and the vehicle gliding between updates, and a card
 // with who, where, the big arrival time, the legs and the whole trip as a timeline. Payload v1 (0.30 apps: one ride and
 // the trip's end) and v2 (the whole trip, see the friends spec "As built (relay 2026-11-27)") both draw. Messages to the
 // sharer are locked with the same key (AAD "hw-live-msg-v1\n" + token); their answers (AAD "hw-live-reply-v1\n" + token)
 // come with each poll. (2026-11-30) A ride the payload draws as a straight line gets its real road from
-// /live/v1/road (road.js); a song from Last.fm (music "fm") is asked from /music/v1/now every 30 s, the newer one wins.
+// /live/v1/road (road.js); a song from Last.fm (music "fm") is asked from /music/v1/now every 10 s, the newer one wins.
+// (2026-12-06) Was 15 s and 30 s: a new song took up to a minute to show here. A song the phone last saw 45 s or more ago
+// says so, faintly ("updated 50 s ago").
 // `window.HWLive` holds the pure parts, for relay/test-live.mjs.
 export const APP_JS = String.raw`(function () {
   "use strict";
@@ -166,7 +168,13 @@ export const APP_JS = String.raw`(function () {
       cover: host(m.coverUrl, function (h) { return h === "i.scdn.co" || /\.mzstatic\.com$/.test(h) || h === "lastfm.freetls.fastly.net"; }),
       // (2026-11-30) over 3 minutes since anyone saw it playing: "Last played", the bars still
       old: now - at > 180,
+      // (2026-12-06) seen 45 s or more ago (and not "Last played" yet): how long ago, faintly
+      ago: agoText(now - at),
     };
+  }
+  function agoText(s) {
+    if (!(s >= 45) || s > 180) return "";
+    return s < 90 ? "updated " + Math.round(s) + " s ago" : "updated " + Math.round(s / 60) + " min ago";
   }
 
   /// (2026-11-30) The sharer's Last.fm name when the song comes from there (payload v2 music "fm", with "fmApp"
@@ -474,6 +482,7 @@ export const APP_JS = String.raw`(function () {
       mu.hidden = false;
       $("lisText").textContent = m.music.old ? "Last played" : "Listening now";
       $("muTitle").textContent = m.music.title; $("muSub").textContent = m.music.sub;
+      var ag = $("muAge"); ag.hidden = !m.music.ago; ag.textContent = m.music.ago;
       var o = $("muOpen"); o.hidden = !m.music.url; if (m.music.url) o.href = m.music.url;
       var c = $("cover");
       if (m.music.cover && c.getAttribute && c.getAttribute("data-src") !== m.music.cover) {
@@ -980,7 +989,7 @@ export const APP_JS = String.raw`(function () {
       return r.ok ? r.json() : null;
     }).then(function (j) {
       if (j && typeof j === "object" && typeof j.at === "string") { polled = { user: f.user, app: f.app, body: j }; if (last && !over) redraw(false); }
-    }).catch(function () {}).then(function () { musicBusy = false; if (!over) musicTimer = setTimeout(askMusic, 30000); });
+    }).catch(function () {}).then(function () { musicBusy = false; if (!over) musicTimer = setTimeout(askMusic, 10000); });
   }
   function redraw(map) {
     model = view(prep(last, roads, polled, roadSeen), lastAt, Date.now() / 1000, lastBeat);
@@ -1020,7 +1029,7 @@ export const APP_JS = String.raw`(function () {
         seen = num(j.seen) || 0;
         takeReplies(j.replies);
         render(s && typeof s === "object" ? s : {}, j.at, j.hb);
-        next(15000);
+        next(10000);
       }, function () { if (keyKept) forget(); ended("This link’s key doesn’t fit. Ask for the link again.", "Can’t open", "warn"); });
     }).catch(function () {
       errors += 1;

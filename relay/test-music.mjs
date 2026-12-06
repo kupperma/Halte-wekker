@@ -62,18 +62,21 @@ async function local() {
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("Content-Type"), "application/json");
   assert.equal(r.headers.get("Access-Control-Allow-Origin"), "*");
+  // (2026-12-06) never cached on the way: a new song shows within the 5 s this Worker keeps it
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await r.json(), V.relay.spotify);
   assert.equal(asked.length, 1);
   assert.equal(asked[0], "https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=Test_1&limit=1&format=json&api_key=secret-key");
   // the key never goes back to the app
   r = await go("/music/v1/now?user=test_1&app=spotify");
   assert.ok(!(await r.text()).includes("secret-key"));
-  // 20 s per user (any case): Last.fm asked once
+  // 5 s per user (any case): Last.fm asked once
+  assert.equal(r.headers.get("Cache-Control"), "no-store", "a kept answer isn't cached either");
   assert.equal(asked.length, 1);
   r = await go("/music/v1/now?user=Test_1");
   assert.deepEqual(await r.json(), V.relay.other);
   assert.equal(asked.length, 2);
-  clock += 19_000;
+  clock += 4_000;
   await go("/music/v1/now?user=Test_1&app=spotify");
   assert.equal(asked.length, 2);
   clock += 2_000;
