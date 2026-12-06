@@ -19,6 +19,9 @@ struct HaltewekkerApp: App {
             AlarmResponder.shared.install()
             let recovered = SetupStore.recoverAtLaunch()
             _ = ProfileStore.shared
+            if UserDefaults.standard.bool(forKey: "probeReady"), !ProfileStore.shared.profile.setupDone {
+                ProfileStore.shared.replace(ProfileLogic.legacy(places: nil))      // PROBE ONLY: a set-up user
+            }
             _ = PlacesStore.shared
             _ = StopsStore.shared
             if recovered {
@@ -64,6 +67,29 @@ struct HaltewekkerApp: App {
                     Task { await TravelNotes.shared.tick() }
                 }
                 .onAppear {
+                    if UserDefaults.standard.bool(forKey: "probeDark") {     // PROBE ONLY
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            for sc in UIApplication.shared.connectedScenes { (sc as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = .dark } }
+                        }
+                    }
+                    if UserDefaults.standard.bool(forKey: "probeFriends") {  // PROBE ONLY: an account, the test friend, travelling
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                            let st = FriendStore.shared
+                            if !st.hasAccount { try? await st.create(name: "Sam") }
+                            if TestFriendBot.shared.account == nil { await TestFriendBot.shared.add() }
+                            for _ in 0..<10 {
+                                await st.sync(.now)
+                                if let r = st.book?.incoming.first { await st.accept(r.id) }
+                                if st.hasFriends { break }
+                                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            }
+                            st.answerTravel(show: true)
+                            FriendTimetables.shared.answer(share: true)
+                            if TestFriendBot.shared.trip == nil { await TestFriendBot.shared.pretendTravel() }
+                            await st.sync(.now)
+                        }
+                    }
                     Watchdog.shared.mark("drawing the first screen")
                     let t = trip
                     // The station video is silent and must never stop your music: after the first frame (a call to the
