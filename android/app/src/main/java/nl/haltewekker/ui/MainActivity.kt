@@ -220,7 +220,11 @@ private fun Root() {
         val buas = nl.haltewekker.profile.SavedPlace("BUas", 51.5860, 4.7930)
         kotlinx.coroutines.delay(2500)
         when {
-            k == "dock" -> TripDockStore.dock(context, t, "BUas", place = buas)
+            k == "dock" -> {
+                fun shift(x: nl.haltewekker.data.DoorTrip, s: Double) = nl.haltewekker.data.DoorTrip(x.rides.map { it.copy(tripId = it.tripId + "-" + s.toInt(),
+                    departure = it.departure + s, scheduledDeparture = it.scheduledDeparture + s, arrival = it.arrival + s, scheduledArrival = it.scheduledArrival + s) }, x.start + s, x.end + s)
+                TripDockStore.dock(context, t, "BUas", listOf(shift(t, -420.0), shift(t, 1800.0), shift(t, 3600.0)), place = buas)
+            }
             k == "ride" -> { RideService.start(context, t, "BUas", 0, null); kotlinx.coroutines.delay(1500); full = Full.RIDE }
             k == "change" -> { RideService.start(context, t, "BUas", 0, null); kotlinx.coroutines.delay(2500)
                 RideStore.update(context) { it.copy(index = 1, vehicleTripId = null) }; full = Full.RIDE }
