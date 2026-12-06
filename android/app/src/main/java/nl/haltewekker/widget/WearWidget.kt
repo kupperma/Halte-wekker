@@ -39,13 +39,13 @@ import kotlin.math.roundToInt
 class WearWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val p = goAsync()
-        NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } finally { p.finish() } }
+        NextLeaveStore.scope.launch { try { safeRefresh(context) } finally { p.finish() } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) {
             val p = goAsync()
-            NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } finally { p.finish() } }
+            NextLeaveStore.scope.launch { try { safeRefresh(context) } finally { p.finish() } }
             return
         }
         super.onReceive(context, intent)
@@ -58,7 +58,11 @@ class WearWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_TICK = "nl.haltewekker.widget.WEAR_TICK"
         /** (0.19.x) A ride or a docked trip came or went: Now (or not) on the widget at once. */
-        fun updateAll(context: Context) { NextLeaveStore.scope.launch { try { WearWidgetStore.refresh(context) } catch (_: Exception) {} } }
+        fun updateAll(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context) } }
+
+        /** (0.21.6) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        suspend fun safeRefresh(context: Context) =
+            WidgetSafe.guard(context, "Wear", { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, WearWidget::class.java)) }) { WearWidgetStore.refresh(context) }
     }
 }
 

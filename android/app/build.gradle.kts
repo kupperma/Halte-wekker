@@ -84,6 +84,8 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // (0.21.6) WidgetLayoutsTest inflates every widget's RemoteViews in Robolectric (API 26, 31, 34, 35)
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -114,4 +116,5 @@ dependencies {
     implementation(libs.camerax.view)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }
