@@ -10,7 +10,7 @@ def shot(name):
     p = f"{OUT}/{PATH}-{n[0]:02d}-{name}.png"
     with open(p, "wb") as f: f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
     print("shot", p, flush=True)
-def nodes():
+def nodes(again=True):
     sh("shell", "uiautomator", "dump", "/sdcard/ui.xml")
     x = sh("shell", "cat", "/sdcard/ui.xml")
     with open(f"{OUT}/{PATH}-last.xml", "w") as f: f.write(x)
@@ -18,6 +18,10 @@ def nodes():
     for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?enabled="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
         t, d, en, a, b, c, e = m.groups()
         out.append((html.unescape(t), html.unescape(d), en == "true", (int(a) + int(c)) // 2, (int(b) + int(e)) // 2))
+    # (the emulator's own "isn't responding" dialog: Wait)
+    if again and any("isn't responding" in o[0] for o in out):
+        w = next((o for o in out if o[0] == "Wait"), None)
+        if w: sh("shell", "input", "tap", str(w[3]), str(w[4])); print("dismissed an ANR dialog", flush=True); time.sleep(3); return nodes(False)
     return out
 def texts(): return [t for t, d, en, x, y in nodes() if t]
 def find(pred, scrolls=4):
