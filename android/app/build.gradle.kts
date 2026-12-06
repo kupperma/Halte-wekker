@@ -34,8 +34,8 @@ android {
         applicationId = "nl.haltewekker.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 69
-        versionName = "0.21.6"
+        versionCode = 70
+        versionName = "0.21.7"
         // phones: ARM only (the map's native library is 11 MB per ABI; x86 is emulators and a few Chromebooks)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -84,7 +84,7 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
-        // (0.21.6) WidgetLayoutsTest inflates every widget's RemoteViews in Robolectric (API 26, 31, 34, 35)
+        // (0.21.7) WidgetLayoutsTest inflates every widget's RemoteViews in Robolectric (API 26, 31, 34, 35)
         unitTests.isIncludeAndroidResources = true
     }
 }

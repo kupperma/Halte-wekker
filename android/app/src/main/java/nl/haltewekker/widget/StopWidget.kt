@@ -93,7 +93,7 @@ class StopWidget : AppWidgetProvider() {
         const val ACTION_TICK = "nl.haltewekker.widget.TICK"
         const val COUNT = 4
 
-        /** (0.21.6) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
         suspend fun safeRefresh(context: Context, id: Int, force: Boolean) =
             WidgetSafe.guard(context, "Stop", { intArrayOf(id) }) { StopWidgetStore.refresh(context, id, force) }
 

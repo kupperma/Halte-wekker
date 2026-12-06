@@ -11,7 +11,7 @@ import nl.haltewekker.R
 import nl.haltewekker.ui.MainActivity
 
 /**
- * (0.21.6) Every widget's safety net: when building its content throws, the widget shows "Open Haltewekker" (tap: the
+ * (0.21.7) Every widget's safety net: when building its content throws, the widget shows "Open Haltewekker" (tap: the
  * app) in place of the launcher's "Can't load widget", and one line goes to the log: which widget and the exception's
  * class and place, never its message (it could hold a stop, a place or a time).
  */

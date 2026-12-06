@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- (0.21.6) Every widget's safe fallback: when building its content throws, "Open Haltewekker" (tap: the app) in
+<!-- (0.21.7) Every widget's safe fallback: when building its content throws, "Open Haltewekker" (tap: the app) in
      place of the launcher's "Can't load widget". Only RemoteViews-safe classes (WidgetLayoutsTest inflates it). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/fallback_root"

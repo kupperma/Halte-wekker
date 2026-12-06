@@ -60,7 +60,7 @@ class NextLeaveWidget : AppWidgetProvider() {
 
         fun updateAll(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context, force = true) } }
 
-        /** (0.21.6) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
         suspend fun safeRefresh(context: Context, force: Boolean) =
             WidgetSafe.guard(context, "NextLeave", { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NextLeaveWidget::class.java)) }) { NextLeaveStore.refresh(context, force) }
     }

@@ -25,7 +25,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 /**
- * (0.21.6) Field bug: the What to wear widget showed the launcher's "Can't load widget" (a plain `<View>` spacer in
+ * (0.21.7) Field bug: the What to wear widget showed the launcher's "Can't load widget" (a plain `<View>` spacer in
  * widget_wear.xml: not a class RemoteViews may inflate). Every widget the manifest declares, and every widget_* layout,
  * is inflated here through RemoteViews.apply (the launcher's own path, with its class filter) and laid out at every
  * declared size, in light and dark, on API 26, 31, 34 and 35. Any RemoteViews error fails the test.

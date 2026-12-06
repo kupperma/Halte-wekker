@@ -60,7 +60,7 @@ class WearWidget : AppWidgetProvider() {
         /** (0.19.x) A ride or a docked trip came or went: Now (or not) on the widget at once. */
         fun updateAll(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context) } }
 
-        /** (0.21.6) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
+        /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
         suspend fun safeRefresh(context: Context) =
             WidgetSafe.guard(context, "Wear", { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, WearWidget::class.java)) }) { WearWidgetStore.refresh(context) }
     }
@@ -90,7 +90,7 @@ object WearWidgetStore {
         if (home == null || school == null) {
             v.setTextViewText(R.id.wear_lead, "What to wear")
             v.setTextViewText(R.id.wear_temp, "")
-            v.setViewVisibility(R.id.wear_temp, View.GONE)    // (0.21.6) else the empty 44 sp line hides the note at 2×1
+            v.setViewVisibility(R.id.wear_temp, View.GONE)    // (0.21.7) else the empty 44 sp line hides the note at 2×1
             v.setTextViewText(R.id.wear_feels, "Set your Home and School in the app.")
             ids.forEach { m.updateAppWidget(it, v) }
             return
