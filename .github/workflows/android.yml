@@ -39,7 +39,8 @@ jobs:
         run: |
           for i in 1 2 3; do
             if ./gradlew --no-daemon --quiet :app:dependencies --configuration releaseUnitTestRuntimeClasspath > /dev/null &&
-               ./gradlew --no-daemon --quiet :app:dependencies --configuration releaseRuntimeClasspath > /dev/null; then
+               ./gradlew --no-daemon --quiet :app:dependencies --configuration releaseRuntimeClasspath > /dev/null &&
+               ./gradlew --no-daemon --quiet :app:copyRobolectricJars > /dev/null; then
               exit 0
             fi
             echo "Try $i failed; again in 20 s."; sleep 20
