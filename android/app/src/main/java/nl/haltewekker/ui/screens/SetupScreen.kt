@@ -113,7 +113,7 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
     val titles = listOf("Welcome", "Your school", "Your home", "Stops near home", "Your timetable", "Mornings", "Allow the alarms", "Help improve Haltewekker", "All set")
     BackHandler(enabled = step > 0) { step -= 1 }
 
-    // (0.21.8) the school from any way of choosing it: the list, the map, or the one saved before (`SetupChoice`)
+    // (0.21.9) the school from any way of choosing it: the list, the map, or the one saved before (`SetupChoice`)
     fun chosenSchool(): SetupChoice.Pick? = SetupChoice.school(school, campus, freeSchool, own.school, own.schoolId, own.campus)
     fun schedule(): ScheduleSource = when (timetable) {
         TimetableChoice.CALENDARS, TimetableChoice.LINK -> ScheduleSource.CALENDARS
@@ -322,7 +322,7 @@ private fun SchoolStep(list: List<School>, school: School?, campus: School.Campu
     var places by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var pinning by remember { mutableStateOf(false) }
-    // (0.21.8) the map opens where you are, else around your home (a town's width), else on the whole country
+    // (0.21.9) the map opens where you are, else around your home (a town's width), else on the whole country
     if (pinning) PlacePinDialog("Your school", "your school", here ?: pinNear, { pinning = false }, startZoom = if (here == null && pinNear != null) 11.0 else null) { p ->
         onPlace(SavedPlace("School", p.lat, p.lon))
     }
@@ -400,7 +400,7 @@ private fun HomeStep(pinNear: GeoPoint?, onPick: (SavedPlace) -> Unit) {
     // (0.21.4) a new street the search doesn't know yet: a pin
     var pinning by remember { mutableStateOf(false) }
     QuietButton("Can\u2019t find it? Pick it on the map") { pinning = true }
-    // (0.21.8) the map opens where you are, else around your school (a town's width), else on the whole country
+    // (0.21.9) the map opens where you are, else around your school (a town's width), else on the whole country
     if (pinning) {
         val me = Locator.last(context)
         PlacePinDialog("Your home", "your home", me ?: pinNear, { pinning = false }, startZoom = if (me == null && pinNear != null) 11.0 else null) { p ->
