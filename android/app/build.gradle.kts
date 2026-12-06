@@ -34,8 +34,8 @@ android {
         applicationId = "nl.haltewekker.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 70
-        versionName = "0.21.7"
+        versionCode = 71
+        versionName = "0.21.8"
         // phones: ARM only (the map's native library is 11 MB per ABI; x86 is emulators and a few Chromebooks)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -90,6 +90,27 @@ android {
 }
 
 tasks.named("preBuild") { dependsOn(copySchools) }
+
+// (0.21.8) Robolectric's Android jars (WidgetLayoutsTest: API 26, 31, 34, 35) come through Gradle, cached and fetched
+// in CI's Dependencies step with its retries; the tests then run offline (Maven Central rate-limits the runners).
+// one configuration per jar: in one, Gradle would keep only the newest version
+val robolectricVersions = listOf("8.0.0_r4-robolectric-r1-i7", "12-robolectric-7732740-i7", "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7")
+val robolectricJars = robolectricVersions.mapIndexed { i, v ->
+    configurations.create("robolectricJar$i") { isTransitive = false }.also {
+        dependencies.add(it.name, "org.robolectric:android-all-instrumented:$v")
+    }
+}
+val robolectricDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Sync::class) {
+    robolectricJars.forEach { from(it) }
+    into(robolectricDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+}
 
 dependencies {
     implementation(libs.androidx.core.ktx)
