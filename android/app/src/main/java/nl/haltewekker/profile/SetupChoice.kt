@@ -1,7 +1,7 @@
 package nl.haltewekker.profile
 
 /**
- * (0.21.7) The school the setup has now, from whichever way it was chosen, and what Done still needs.
+ * (0.21.8) The school the setup has now, from whichever way it was chosen, and what Done still needs.
  *
  * 0.21.4 let a school come from the map (a place found by name, or a pin) besides the bundled list, but the summary
  * and Done still only looked at a school from the list: a school picked on the map, or one kept from before that isn't

@@ -107,7 +107,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         onBack()
     }
     BackHandler(enabled = !inSheet, onBack = back)
-    // (0.21.7) Plan to School without a school it can plan to (none saved, or no real spot): "Set your school", not
+    // (0.21.8) Plan to School without a school it can plan to (none saved, or no real spot): "Set your school", not
     // "No trips found" (a field case: a school that never counted in the setup)
     val school = profile.school
     if (!inSheet && place == null && start == Direction.TO_SCHOOL && !nl.haltewekker.profile.SetupChoice.usable(school)) {

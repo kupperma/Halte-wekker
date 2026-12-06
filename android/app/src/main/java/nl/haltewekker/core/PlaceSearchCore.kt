@@ -109,7 +109,7 @@ object PlaceSearchCore {
      * the best match first, then nearest to `near` (else those in the Netherlands first, then as answered), one per name and town before a second in the same
      * town (so every campus shows); at most `limit`.
      */
-    /** (0.21.7) A result outside the Netherlands (only told apart when there's no spot to sort by). */
+    /** (0.21.8) A result outside the Netherlands (only told apart when there's no spot to sort by). */
     fun abroad(c: Candidate): Boolean = c.country.isNotEmpty() && c.country != "NL"
 
     fun rank(q: String, list: List<Candidate>, near: GeoPoint?, aliases: List<List<String>>, limit: Int = LIMIT): List<Candidate> {
@@ -119,7 +119,7 @@ object PlaceSearchCore {
         val tiers = d.map { c -> qsets.minOf { tier(it, c) } }
         var keep = d.indices.filter { tiers[it] < 3 }
         if (keep.isEmpty()) keep = d.indices.toList()
-        // (0.21.7) no spot (no location, no home yet: the setup's school step): the Netherlands first, then as answered
+        // (0.21.8) no spot (no location, no home yet: the setup's school step): the Netherlands first, then as answered
         // (a field case: "Sint Lucas" listed six Belgian hospitals and stops before Sint Lucas Eindhoven)
         fun key(i: Int): Double = near?.let { metres(it.lat, it.lon, d[i].lat, d[i].lon) } ?: ((if (abroad(d[i])) 1e9 else 0.0) + i)
         val cmp = compareBy<Int>({ key(it) }, { it })
