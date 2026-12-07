@@ -374,6 +374,8 @@ private fun alternative(s: RideState, k: Int): String? {
     return "Next: the ${o.line} at ${Fmt.time(o.departure)} from ${nl.haltewekker.ride.ChangeChoices.fromWords(o.letter, o.stop)}, there at ${Fmt.time(o.arrival)}"
 }
 
+private data class Ahead(val name: String, val at: Double?, val lat: Double, val lon: Double)
+
 /** The leg you're on, in its panel: every stop still to come (the next 3, "N more stops ›", then yours), a tap making
  *  one your stop on the last leg, with Undo; the next one's minutes green when live and 10 or fewer. */
 @Composable
@@ -390,7 +392,6 @@ fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double) {
             DS.Toast(RideStops.setWords(r.toStop), onUndo = { RideService.send(context, RideService.ACTION_UNDO_STOP) }, seconds = 8.0)
         }
     }
-    data class Ahead(val name: String, val at: Double?, val lat: Double, val lon: Double)
     val ahead: List<Ahead> = if (legStops.size >= 2) legStops.dropLast(1).drop(1).filter { (it.arrival ?: it.departure ?: 0.0) > now }
         .map { Ahead(it.name, it.arrival ?: it.departure, it.point.lat, it.point.lon) }
         else listOfNotNull(s.nextStop?.takeIf { it != r.toStop }?.let { Ahead(it, null, 0.0, 0.0) })
