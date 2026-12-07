@@ -114,7 +114,8 @@ struct ChosenTripView: View {
         i.largeText = large
         i.here = here
         i.times = timeIds(best, now: now).count > 1
-        i.button = b.title == nil ? .none : b.kind == .wait ? .wait : .green
+        let kind: DockDetent.Button = b.kind == .wait ? DockDetent.Button.wait : DockDetent.Button.green
+        i.button = b.title == nil ? DockDetent.Button.none : kind
         i.look = look
         i.standing = go.standing != nil
         return DockDetent.fit(i)
