@@ -47,8 +47,20 @@ fun DSGallery(page: String) {
             "cards" -> Cards()
             "sheets" -> Sheets()
             "states" -> States()
+            "hereline" -> HereLines()
             else -> Docks()
         }
+    }
+}
+
+/** (0.21.12, H3) The trip line with you in each demo state (`HereLine.demo`). */
+@Composable
+private fun HereLines() {
+    val now = Math.floor(System.currentTimeMillis() / 60_000.0) * 60
+    for (s in nl.haltewekker.travel.HereLine.Demo.values()) {
+        val d = nl.haltewekker.travel.HereLine.demo(s, now) { nl.haltewekker.ui.Fmt.time(it) }
+        Label(s.key)
+        nl.haltewekker.ui.HereLineUi(d.legs, d.end, d.place, d.tight, d.next, onAnother = {})
     }
 }
 

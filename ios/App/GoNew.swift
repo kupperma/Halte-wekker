@@ -492,7 +492,32 @@ struct GoViewNew: View {
                         route: {
                             openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
-                        })
+                        },
+                        // (0.54.10, H3) at the stop: the whole trip as one line
+                        trip: t, place: goingHome ? "home" : destWord, tight: Risk.weakest(t)?.index, nextWay: nextWay(t),
+                        another: go.canFindAnother ? { l in withAnimation(DS.quick) { go.anotherWay(avoid: l.num) } } : nil)
+    }
+
+    /// (0.54.10, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
+    /// "Next: Bus 306 at 07:18, there 08:47".
+    private func nextWay(_ t: DoorTrip) -> String? {
+        guard let c = t.rides.first(where: { $0.cancelled || ($0.isTrain && ns.rail($0)?.cancelled == true) }) else { return nil }
+        let now = Date()
+        let pool: [DoorTrip] = go.others.filter { $0.first.departure > now }
+        let ways: [HereLine.Way] = pool.map { o in
+            HereLine.Way(id: o.id, arrive: o.end.timeIntervalSince1970, tight: Risk.weakest(o) != nil, rides: o.rides.map(\.tripId))
+        }
+        guard let id = HereLine.next(ways, avoid: c.tripId), let o = pool.first(where: { $0.id == id }) else { return nil }
+        let f: Ride = o.first
+        let n: String = DockLine.name(line: f.isTrain ? Transit.trainLabel(f.line) : f.line, isTrain: f.isTrain)
+        return HereLine.nextWords(name: n, leaves: Fmt.hhmm(f.departure), arrive: Fmt.hhmm(o.end))
+    }
+
+    /// (0.54.10, H3) At the stop the first ride leaves from (as the card says it: `StopLabel.isHere`).
+    private func atStop(_ t: DoorTrip) -> Bool {
+        let f: Ride = t.first
+        guard let a = f.fromLat, let o = f.fromLon, let h = go.here else { return false }
+        return StopLabel.isHere(metres: h.distance(from: CLLocation(latitude: a, longitude: o)), walkMinutes: f.walkBefore)
     }
 
     // MARK: from the stop (0.40)
@@ -642,8 +667,21 @@ struct GoViewNew: View {
                 }
             } else if let t = go.best, RoutePlan.from(t) != nil {
                 VStack(spacing: 6) {
-                    // (0.52.4, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
-                    DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) }
+                    if atStop(t) {
+                        // (0.54.10, H3) at the stop: the one green button, full width, radius 14 (not a pill)
+                        Button { go.startByHand(t) } label: {
+                            Text("I’m on it · start now").font(.system(size: 17, weight: .bold)).foregroundStyle(DS.onAccent)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .background(DS.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(DSPressStyle())
+                        .accessibilityHint("Only if it hasn’t noticed by itself that you’re on board. Starts the ride and its alarm.")
+                    } else {
+                        // (0.52.4, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
+                        DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) }
+                    }
                     // (0.43.5) keep looking with the phone locked, with its Live Activity
                     if go.lookingOff != nil {
                         HStack(spacing: 8) {
@@ -653,7 +691,8 @@ struct GoViewNew: View {
                         }
                     } else if BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
                         Button { go.keepLookingOff() } label: {
-                            Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong).foregroundStyle(DS.accentText)
+                            Label(BackgroundLook.buttonTitle, systemImage: "lock.iphone").font(DS.subStrong)
+                                .foregroundStyle(atStop(t) ? DS.secondary : DS.accentText)      // (H3: green only on the CTA)
                                 .frame(maxWidth: .infinity, minHeight: DS.hit).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

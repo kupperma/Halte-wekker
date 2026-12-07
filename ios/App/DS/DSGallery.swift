@@ -20,6 +20,7 @@ struct DSGallery: View {
                 case "cards": cards
                 case "sheets": sheets
                 case "states": states
+                case "hereline": hereLine
                 default: dock
                 }
             }
@@ -153,6 +154,22 @@ struct DSGallery: View {
             .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
     }
 
+    /// (0.54.10, H3) The trip line with you in each demo state: the design's trip (late bus, tight change), a late
+    /// train, a short train, a cancelled one with the next way, one that ends early, nothing known about how busy.
+    private var hereLine: some View {
+        let now: Double = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60
+        return VStack(alignment: .leading, spacing: DS.s24) {
+            ForEach(HereLine.Demo.allCases, id: \.self) { s in
+                let d: HereLine.DemoTrip = HereLine.demo(s, now: now, fmt: { Fmt.hhmm(Date(timeIntervalSince1970: $0)) })
+                VStack(alignment: .leading, spacing: DS.s8) {
+                    label(s.rawValue)
+                    HereLineView(legs: d.legs, end: d.end, place: d.place, tight: d.tight, next: d.next, onAnother: { _ in })
+                }
+                .dsCard()
+            }
+        }
+    }
+
     private func dockMain(_ title: String, _ lines: [DSWords.Leg], _ status: String, warn: Bool = false, fill: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             DSFlow(spacing: 6, lineSpacing: 3) {
@@ -193,3 +210,4 @@ struct DSGallery: View {
 #Preview("Sheets") { DSGallery(page: "sheets") }
 #Preview("States") { DSGallery(page: "states") }
 #Preview("Dock") { DSGallery(page: "dock") }
+#Preview("H3 line") { DSGallery(page: "hereline") }

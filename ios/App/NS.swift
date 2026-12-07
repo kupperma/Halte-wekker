@@ -151,6 +151,13 @@ final class NSStore: ObservableObject {
 
     func rail(_ r: Ride) -> RailInfo? { info[r.id] }
 
+    /// (0.54.10) NS's crowd forecast for this one train (1 quiet, 2 busy, 3 very busy; 0 not known), as `enrich` fetched
+    /// it (`rail` holds the trip's fullest train, on its first): the H3 line's "How busy" for each leg.
+    func crowdLevel(_ r: Ride) -> Int {
+        guard r.isTrain, !r.num.isEmpty else { return 0 }
+        return crowd[r.num] ?? crowd["be:" + r.num] ?? 0
+    }
+
     // MARK: talking to the relay
 
     private func fetch(_ path: String) async -> (json: Any?, status: Int) {

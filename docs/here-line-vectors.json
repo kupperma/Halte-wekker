@@ -1,0 +1,2700 @@
+{
+ "about": "H3 'Trip line with you': the at-stop card's whole trip as one proportional line (parts via DockLine.share: the stub where you stand, rides, the wait at each change, the walk at the end, the tick), the tap targets (each at least 44 wide), the part shown first (attention) and kept (selected), each ride's chip state and badge (cancelled, ends early, late +N, short), the badges over the line and the times under it (fixed text widths: badges chars*6.6+12, times chars*7; dropped when they collide), the part's details below the line (ride, change, walk; NS's notices, coaches and where to stand, how busy), the next way for a cancelled ride (SafePick over the ways without it), where a short train stops (platform letters), and when the wait is green. Times in seconds since 1970, shown as UTC HH:mm; sizes in points; compare to 0.01. Checked by ios/Tests/HereLineTests.swift and android HereLineTest.kt; written by a reference script.",
+ "constants": {
+  "lead": 8.0,
+  "gap": 2.0,
+  "tick": 3.0,
+  "minRide": 36.0,
+  "minChange": 14.0,
+  "minWalkEnd": 14.0,
+  "hit": 44.0,
+  "badgeChar": 6.6,
+  "badgePad": 12.0,
+  "timeChar": 7.0,
+  "labelGap": 4.0
+ },
+ "layouts": [
+  {
+   "name": "h3 design trip: late bus, tight change, IC, walk",
+   "width": 342.0,
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "tight": 1,
+   "parts": [
+    {
+     "kind": "lead",
+     "x": 0.0,
+     "w": 8.0
+    },
+    {
+     "kind": "ride",
+     "x": 10.0,
+     "w": 126.107,
+     "leg": 0
+    },
+    {
+     "kind": "change",
+     "x": 138.107,
+     "w": 26.75,
+     "leg": 1
+    },
+    {
+     "kind": "ride",
+     "x": 166.857,
+     "w": 107.0,
+     "leg": 1
+    },
+    {
+     "kind": "walkEnd",
+     "x": 275.857,
+     "w": 61.143
+    }
+   ],
+   "hits": [
+    {
+     "key": "ride:0",
+     "x": 0,
+     "w": 129.482
+    },
+    {
+     "key": "change:1",
+     "x": 129.482,
+     "w": 44.0
+    },
+    {
+     "key": "ride:1",
+     "x": 173.482,
+     "w": 101.375
+    },
+    {
+     "key": "walk",
+     "x": 274.857,
+     "w": 67.143
+    }
+   ],
+   "badges": [
+    {
+     "key": "ride:0",
+     "text": "+6",
+     "x": 60.454,
+     "w": 25.2,
+     "warn": true
+    },
+    {
+     "key": "change:1",
+     "text": "7 min",
+     "x": 128.982,
+     "w": 45.0,
+     "warn": true
+    }
+   ],
+   "times": [
+    {
+     "text": "07:09",
+     "x": 10.0,
+     "w": 35.0,
+     "late": true,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "07:49",
+     "x": 166.857,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "08:17",
+     "x": 258.357,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "08:33",
+     "x": 307.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": true
+    }
+   ],
+   "attention": "change:1"
+  },
+  {
+   "name": "one bus, no walk at the end",
+   "width": 342.0,
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713380,
+     "arrival": 1796715360,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    }
+   ],
+   "end": 1796715360,
+   "tight": null,
+   "parts": [
+    {
+     "kind": "lead",
+     "x": 0.0,
+     "w": 8.0
+    },
+    {
+     "kind": "ride",
+     "x": 10.0,
+     "w": 327.0,
+     "leg": 0
+    }
+   ],
+   "hits": [
+    {
+     "key": "ride:0",
+     "x": 0,
+     "w": 342.0
+    }
+   ],
+   "badges": [],
+   "times": [
+    {
+     "text": "07:03",
+     "x": 10.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "07:36",
+     "x": 307.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": true
+    }
+   ],
+   "attention": "ride:0"
+  },
+  {
+   "name": "three rides, a change of 0 min, cancelled IC",
+   "width": 300.0,
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713380,
+     "arrival": 1796715360,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": true,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tspr",
+     "fromStop": "Breda",
+     "toStop": "Breda Prinsenbeek",
+     "headsign": "",
+     "platform": "",
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796717820,
+     "arrival": 1796718180,
+     "scheduledDeparture": 1796717820,
+     "scheduledArrival": 1796718180,
+     "line": "SPR",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718210,
+   "tight": null,
+   "parts": [
+    {
+     "kind": "lead",
+     "x": 0.0,
+     "w": 8.0
+    },
+    {
+     "kind": "ride",
+     "x": 10.0,
+     "w": 101.23,
+     "leg": 0
+    },
+    {
+     "kind": "change",
+     "x": 113.23,
+     "w": 39.878,
+     "leg": 1
+    },
+    {
+     "kind": "ride",
+     "x": 155.108,
+     "w": 85.892,
+     "leg": 1
+    },
+    {
+     "kind": "change",
+     "x": 243.0,
+     "w": 14.0,
+     "leg": 2
+    },
+    {
+     "kind": "ride",
+     "x": 259.0,
+     "w": 36.0,
+     "leg": 2
+    }
+   ],
+   "hits": [
+    {
+     "key": "ride:0",
+     "x": 0,
+     "w": 111.169
+    },
+    {
+     "key": "change:1",
+     "x": 111.169,
+     "w": 44.0
+    },
+    {
+     "key": "ride:1",
+     "x": 155.169,
+     "w": 72.831
+    },
+    {
+     "key": "change:2",
+     "x": 228.0,
+     "w": 27.0
+    },
+    {
+     "key": "ride:2",
+     "x": 255.0,
+     "w": 45.0
+    }
+   ],
+   "badges": [
+    {
+     "key": "ride:1",
+     "text": "Cancelled",
+     "x": 162.354,
+     "w": 71.4,
+     "warn": true
+    }
+   ],
+   "times": [
+    {
+     "text": "07:03",
+     "x": 10.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "07:49",
+     "x": 155.108,
+     "w": 35.0,
+     "late": false,
+     "cancelled": true,
+     "arrive": false
+    },
+    {
+     "text": "08:23",
+     "x": 265.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": true
+    }
+   ],
+   "attention": "ride:1"
+  },
+  {
+   "name": "narrow: short train and ends early",
+   "width": 220.0,
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [
+      {
+       "kind": "shorter",
+       "text": "Shorter train, extra busy and may be full",
+       "warn": true,
+       "cut": "no"
+      }
+     ],
+     "cars": 3,
+     "standAt": "Stand by A–C",
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tspr",
+     "fromStop": "Breda",
+     "toStop": "Breda Prinsenbeek",
+     "headsign": "",
+     "platform": "",
+     "walkBefore": 0,
+     "notices": [
+      {
+       "kind": "endsEarly",
+       "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+       "warn": true,
+       "cut": "yes"
+      }
+     ],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796717820,
+     "arrival": 1796718180,
+     "scheduledDeparture": 1796717820,
+     "scheduledArrival": 1796718180,
+     "line": "SPR",
+     "isTrain": true
+    }
+   ],
+   "end": 1796719080,
+   "tight": null,
+   "parts": [
+    {
+     "kind": "lead",
+     "x": 0.0,
+     "w": 8.0
+    },
+    {
+     "kind": "ride",
+     "x": 10.0,
+     "w": 97.023,
+     "leg": 0
+    },
+    {
+     "kind": "change",
+     "x": 109.023,
+     "w": 14.0,
+     "leg": 1
+    },
+    {
+     "kind": "ride",
+     "x": 125.023,
+     "w": 36.0,
+     "leg": 1
+    },
+    {
+     "kind": "walkEnd",
+     "x": 163.023,
+     "w": 51.977
+    }
+   ],
+   "hits": [
+    {
+     "key": "ride:0",
+     "x": 0,
+     "w": 94.023
+    },
+    {
+     "key": "change:1",
+     "x": 94.023,
+     "w": 27.0
+    },
+    {
+     "key": "ride:1",
+     "x": 121.023,
+     "w": 44.0
+    },
+    {
+     "key": "walk",
+     "x": 165.023,
+     "w": 54.977
+    }
+   ],
+   "badges": [
+    {
+     "key": "ride:1",
+     "text": "Ends early",
+     "x": 104.023,
+     "w": 78.0,
+     "warn": true
+    }
+   ],
+   "times": [
+    {
+     "text": "07:49",
+     "x": 10.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "08:17",
+     "x": 125.023,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "08:38",
+     "x": 185.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": true
+    }
+   ],
+   "attention": "ride:1"
+  },
+  {
+   "name": "timetable only, walk of 1 min",
+   "width": 342.0,
+   "legs": [
+    {
+     "live": false,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713380,
+     "arrival": 1796715360,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": false,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796717880,
+   "tight": null,
+   "parts": [
+    {
+     "kind": "lead",
+     "x": 0.0,
+     "w": 8.0
+    },
+    {
+     "kind": "ride",
+     "x": 10.0,
+     "w": 136.905,
+     "leg": 0
+    },
+    {
+     "kind": "change",
+     "x": 148.905,
+     "w": 53.932,
+     "leg": 1
+    },
+    {
+     "kind": "ride",
+     "x": 204.838,
+     "w": 116.162,
+     "leg": 1
+    },
+    {
+     "kind": "walkEnd",
+     "x": 323.0,
+     "w": 14.0
+    }
+   ],
+   "hits": [
+    {
+     "key": "ride:0",
+     "x": 0,
+     "w": 147.905
+    },
+    {
+     "key": "change:1",
+     "x": 147.905,
+     "w": 55.932
+    },
+    {
+     "key": "ride:1",
+     "x": 203.838,
+     "w": 94.162
+    },
+    {
+     "key": "walk",
+     "x": 298.0,
+     "w": 44.0
+    }
+   ],
+   "badges": [],
+   "times": [
+    {
+     "text": "07:03",
+     "x": 10.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "07:49",
+     "x": 204.838,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": false
+    },
+    {
+     "text": "08:18",
+     "x": 307.0,
+     "w": 35.0,
+     "late": false,
+     "cancelled": false,
+     "arrive": true
+    }
+   ],
+   "attention": "ride:0"
+  }
+ ],
+ "chips": [
+  {
+   "name": "bus late",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "t305",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "Eindhoven Centraal",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": "busy",
+    "departure": 1796713740,
+    "arrival": 1796715720,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "state": "late",
+   "badge": "+6",
+   "delay": 6,
+   "short": false
+  },
+  {
+   "name": "bus on time",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "b",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": null,
+    "departure": 1796713380,
+    "arrival": 1796715360,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "state": "normal",
+   "badge": null,
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "bus early",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "b",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": null,
+    "departure": 1796713260,
+    "arrival": 1796715240,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "state": "normal",
+   "badge": null,
+   "delay": -2,
+   "short": false
+  },
+  {
+   "name": "train cancelled",
+   "leg": {
+    "live": true,
+    "cancelled": true,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "cancelled",
+   "badge": "Cancelled",
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "ends early, cut",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [
+     {
+      "kind": "endsEarly",
+      "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+      "warn": true,
+      "cut": "yes"
+     }
+    ],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "endsEarly",
+   "badge": "Ends early",
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "ends early at your stop",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [
+     {
+      "kind": "endsEarly",
+      "text": "Ends at Breda",
+      "warn": false,
+      "cut": "no"
+     }
+    ],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "normal",
+   "badge": null,
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "shorter notice, 3 cars",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [
+     {
+      "kind": "shorter",
+      "text": "Shorter train, extra busy and may be full",
+      "warn": true,
+      "cut": "no"
+     }
+    ],
+    "cars": 3,
+    "standAt": "Stand by A–C",
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "short",
+   "badge": "3 coaches",
+   "delay": 0,
+   "short": true
+  },
+  {
+   "name": "shorter notice, cars unknown",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [
+     {
+      "kind": "shorter",
+      "text": "Shorter train, extra busy and may be full",
+      "warn": true,
+      "cut": "no"
+     }
+    ],
+    "cars": null,
+    "standAt": "Stand by A–C",
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "short",
+   "badge": "Short",
+   "delay": 0,
+   "short": true
+  },
+  {
+   "name": "6 cars, no notice",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": 6,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "normal",
+   "badge": null,
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "4 cars, no notice",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": 4,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "short",
+   "badge": "4 coaches",
+   "delay": 0,
+   "short": true
+  },
+  {
+   "name": "train late",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716380,
+    "arrival": 1796718060,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "late",
+   "badge": "+4",
+   "delay": 4,
+   "short": false
+  },
+  {
+   "name": "cancelled and late",
+   "leg": {
+    "live": true,
+    "cancelled": true,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716680,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "state": "cancelled",
+   "badge": "Cancelled",
+   "delay": 0,
+   "short": false
+  },
+  {
+   "name": "timetable late",
+   "leg": {
+    "live": false,
+    "cancelled": false,
+    "tripId": "t305",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "Eindhoven Centraal",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": "busy",
+    "departure": 1796713740,
+    "arrival": 1796715720,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "state": "normal",
+   "badge": null,
+   "delay": 0,
+   "short": false
+  }
+ ],
+ "details": [
+  {
+   "name": "late bus",
+   "key": "ride:0",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": 1,
+   "next": null,
+   "detail": {
+    "tone": "bus",
+    "title": "Bus 305 → Eindhoven Centraal",
+    "titleWarn": false,
+    "sub": "07:09 · 6 min late · gets in about 07:42",
+    "lines": [
+     {
+      "text": "+6 min: leaves 07:09, not 07:03",
+      "warn": true
+     }
+    ],
+    "banner": null,
+    "load": {
+     "level": 2,
+     "word": "Busy",
+     "source": "By your answers"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "tight change after the late bus",
+   "key": "change:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": 1,
+   "next": null,
+   "detail": {
+    "tone": "tight",
+    "title": "Tight change at Eindhoven Centraal · 7 min",
+    "titleWarn": true,
+    "sub": "Was 13 min, the bus is 6 min late · 3 min walk · platform 4",
+    "lines": [],
+    "banner": null,
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "the IC, on time, platform 4, busy",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": 1,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "07:49 → 08:17 · on time",
+    "lines": [],
+    "banner": null,
+    "load": {
+     "level": 2,
+     "word": "Busy",
+     "source": "NS forecast"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "the walk at the end",
+   "key": "walk",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": 1,
+   "next": null,
+   "detail": {
+    "tone": "walk",
+    "title": "Walk 16 min to BUas",
+    "titleWarn": false,
+    "sub": "From Breda · arrive 08:33",
+    "lines": [],
+    "banner": null,
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "cancelled IC with the next way",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": true,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": "Next: Bus 306 at 07:18, there 08:47",
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "Was 07:49 → 08:17",
+    "lines": [],
+    "banner": "Cancelled",
+    "load": null,
+    "next": "Next: Bus 306 at 07:18, there 08:47"
+   }
+  },
+  {
+   "name": "cancelled IC, no next way",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": true,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "Was 07:49 → 08:17",
+    "lines": [],
+    "banner": "Cancelled",
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "short train with coaches and where to stand",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [
+      {
+       "kind": "shorter",
+       "text": "Shorter train, extra busy and may be full",
+       "warn": true,
+       "cut": "no"
+      }
+     ],
+     "cars": 3,
+     "standAt": "Stand by A–C",
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "07:49 → 08:17 · on time",
+    "lines": [
+     {
+      "text": "Shorter train, extra busy and may be full",
+      "warn": true
+     },
+     {
+      "text": "3 coaches · Stand by A–C",
+      "warn": true
+     }
+    ],
+    "banner": null,
+    "load": {
+     "level": 2,
+     "word": "Busy",
+     "source": "NS forecast"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "4 coaches, no notice, no letters",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": 4,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "07:49 → 08:17 · on time",
+    "lines": [
+     {
+      "text": "Short train · 4 coaches",
+      "warn": true
+     }
+    ],
+    "banner": null,
+    "load": {
+     "level": 2,
+     "word": "Busy",
+     "source": "NS forecast"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "ends early, cut",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [
+      {
+       "kind": "endsEarly",
+       "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+       "warn": true,
+       "cut": "yes"
+      }
+     ],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "07:49 → 08:17 · on time",
+    "lines": [
+     {
+      "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+      "warn": true
+     }
+    ],
+    "banner": null,
+    "load": {
+     "level": 2,
+     "word": "Busy",
+     "source": "NS forecast"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "timetable train, no forecast",
+   "key": "ride:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": false,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "train",
+    "title": "Intercity → Breda · platform 4",
+    "titleWarn": false,
+    "sub": "07:49 → 08:17 · timetable",
+    "lines": [],
+    "banner": null,
+    "load": {
+     "level": 0,
+     "word": "Not known",
+     "source": "No forecast for this train yet"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "bus, no answers",
+   "key": "ride:0",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713380,
+     "arrival": 1796715360,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    }
+   ],
+   "end": 1796715780,
+   "place": "Home",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "bus",
+    "title": "Bus 305 → Eindhoven Centraal",
+    "titleWarn": false,
+    "sub": "07:03 → 07:36 · on time",
+    "lines": [],
+    "banner": null,
+    "load": {
+     "level": 0,
+     "word": "Not known",
+     "source": "There’s no busyness forecast for buses"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "bus early",
+   "key": "ride:0",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713260,
+     "arrival": 1796715240,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    }
+   ],
+   "end": 1796715780,
+   "place": "Home",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "bus",
+    "title": "Bus 305 → Eindhoven Centraal",
+    "titleWarn": false,
+    "sub": "07:01 · 2 min early · gets in about 07:34",
+    "lines": [],
+    "banner": null,
+    "load": {
+     "level": 0,
+     "word": "Not known",
+     "source": "There’s no busyness forecast for buses"
+    },
+    "next": null
+   }
+  },
+  {
+   "name": "change, not tight, walk and platform",
+   "key": "change:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "b",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796713380,
+     "arrival": 1796715360,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "change",
+    "title": "Change at Eindhoven Centraal · 13 min",
+    "titleWarn": false,
+    "sub": "3 min walk · platform 4",
+    "lines": [],
+    "banner": null,
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "change, nothing to say",
+   "key": "change:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tspr",
+     "fromStop": "Breda",
+     "toStop": "Breda Prinsenbeek",
+     "headsign": "",
+     "platform": "",
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796717820,
+     "arrival": 1796718180,
+     "scheduledDeparture": 1796717820,
+     "scheduledArrival": 1796718180,
+     "line": "SPR",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718180,
+   "place": "Prinsenbeek",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "change",
+    "title": "Change at Breda · 0 min",
+    "titleWarn": false,
+    "sub": "From the Intercity to the Sprinter",
+    "lines": [],
+    "banner": null,
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "change, only a platform",
+   "key": "change:1",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tspr",
+     "fromStop": "Breda",
+     "toStop": "Breda Prinsenbeek",
+     "headsign": "",
+     "platform": "7a",
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": null,
+     "departure": 1796717820,
+     "arrival": 1796718180,
+     "scheduledDeparture": 1796717820,
+     "scheduledArrival": 1796718180,
+     "line": "SPR",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718180,
+   "place": "Prinsenbeek",
+   "tight": null,
+   "next": null,
+   "detail": {
+    "tone": "change",
+    "title": "Change at Breda · 0 min",
+    "titleWarn": false,
+    "sub": "Platform 7a",
+    "lines": [],
+    "banner": null,
+    "load": null,
+    "next": null
+   }
+  },
+  {
+   "name": "a key that is not on the line",
+   "key": "ride:5",
+   "legs": [
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "t305",
+     "fromStop": "Veghel, Busstation",
+     "toStop": "Eindhoven Centraal",
+     "headsign": "Eindhoven Centraal",
+     "platform": null,
+     "walkBefore": 0,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 0,
+     "bus": "busy",
+     "departure": 1796713740,
+     "arrival": 1796715720,
+     "scheduledDeparture": 1796713380,
+     "scheduledArrival": 1796715360,
+     "line": "305",
+     "isTrain": false
+    },
+    {
+     "live": true,
+     "cancelled": false,
+     "tripId": "tic",
+     "fromStop": "Eindhoven Centraal",
+     "toStop": "Breda",
+     "headsign": "Breda",
+     "platform": "4",
+     "walkBefore": 3,
+     "notices": [],
+     "cars": null,
+     "standAt": null,
+     "crowd": 2,
+     "bus": null,
+     "departure": 1796716140,
+     "arrival": 1796717820,
+     "scheduledDeparture": 1796716140,
+     "scheduledArrival": 1796717820,
+     "line": "IC",
+     "isTrain": true
+    }
+   ],
+   "end": 1796718780,
+   "place": "BUas",
+   "tight": null,
+   "next": null,
+   "detail": null
+  }
+ ],
+ "loads": [
+  {
+   "name": "train busy",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 2,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "load": {
+    "level": 2,
+    "word": "Busy",
+    "source": "NS forecast"
+   }
+  },
+  {
+   "name": "train very busy",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 3,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "load": {
+    "level": 3,
+    "word": "Very busy",
+    "source": "NS forecast"
+   }
+  },
+  {
+   "name": "train quiet",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 1,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "load": {
+    "level": 1,
+    "word": "Quiet",
+    "source": "NS forecast"
+   }
+  },
+  {
+   "name": "train no forecast",
+   "leg": {
+    "live": false,
+    "cancelled": false,
+    "tripId": "tic",
+    "fromStop": "Eindhoven Centraal",
+    "toStop": "Breda",
+    "headsign": "Breda",
+    "platform": "4",
+    "walkBefore": 3,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": null,
+    "departure": 1796716140,
+    "arrival": 1796717820,
+    "scheduledDeparture": 1796716140,
+    "scheduledArrival": 1796717820,
+    "line": "IC",
+    "isTrain": true
+   },
+   "load": {
+    "level": 0,
+    "word": "Not known",
+    "source": "No forecast for this train yet"
+   }
+  },
+  {
+   "name": "bus by your answers: busy",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "t305",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "Eindhoven Centraal",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": "busy",
+    "departure": 1796713740,
+    "arrival": 1796715720,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "load": {
+    "level": 2,
+    "word": "Busy",
+    "source": "By your answers"
+   }
+  },
+  {
+   "name": "bus full",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "t305",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "Eindhoven Centraal",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": "full",
+    "departure": 1796713740,
+    "arrival": 1796715720,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "load": {
+    "level": 3,
+    "word": "Full",
+    "source": "By your answers"
+   }
+  },
+  {
+   "name": "bus fine",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "t305",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "Eindhoven Centraal",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": "fine",
+    "departure": 1796713740,
+    "arrival": 1796715720,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "load": {
+    "level": 1,
+    "word": "Fine",
+    "source": "By your answers"
+   }
+  },
+  {
+   "name": "bus no answers",
+   "leg": {
+    "live": true,
+    "cancelled": false,
+    "tripId": "b",
+    "fromStop": "Veghel, Busstation",
+    "toStop": "Eindhoven Centraal",
+    "headsign": "",
+    "platform": null,
+    "walkBefore": 0,
+    "notices": [],
+    "cars": null,
+    "standAt": null,
+    "crowd": 0,
+    "bus": null,
+    "departure": 1796713380,
+    "arrival": 1796715360,
+    "scheduledDeparture": 1796713380,
+    "scheduledArrival": 1796715360,
+    "line": "305",
+    "isTrain": false
+   },
+   "load": {
+    "level": 0,
+    "word": "Not known",
+    "source": "There’s no busyness forecast for buses"
+   }
+  }
+ ],
+ "next": [
+  {
+   "name": "without the cancelled IC: the tight one loses to a safe one 6 min later",
+   "ways": [
+    {
+     "id": "a",
+     "arrive": 1796719380,
+     "tight": false,
+     "rides": [
+      "t305",
+      "tic"
+     ]
+    },
+    {
+     "id": "b",
+     "arrive": 1796719620,
+     "tight": true,
+     "rides": [
+      "t306",
+      "tic2"
+     ]
+    },
+    {
+     "id": "c",
+     "arrive": 1796719980,
+     "tight": false,
+     "rides": [
+      "t306",
+      "tic3"
+     ]
+    },
+    {
+     "id": "d",
+     "arrive": 1796721180,
+     "tight": false,
+     "rides": [
+      "t300"
+     ]
+    }
+   ],
+   "avoid": "tic",
+   "next": "c"
+  },
+  {
+   "name": "without the 306: the first",
+   "ways": [
+    {
+     "id": "a",
+     "arrive": 1796719380,
+     "tight": false,
+     "rides": [
+      "t305",
+      "tic"
+     ]
+    },
+    {
+     "id": "b",
+     "arrive": 1796719620,
+     "tight": true,
+     "rides": [
+      "t306",
+      "tic2"
+     ]
+    },
+    {
+     "id": "c",
+     "arrive": 1796719980,
+     "tight": false,
+     "rides": [
+      "t306",
+      "tic3"
+     ]
+    },
+    {
+     "id": "d",
+     "arrive": 1796721180,
+     "tight": false,
+     "rides": [
+      "t300"
+     ]
+    }
+   ],
+   "avoid": "t306",
+   "next": "a"
+  },
+  {
+   "name": "every way has it",
+   "ways": [
+    {
+     "id": "a",
+     "arrive": 1796719380,
+     "tight": false,
+     "rides": [
+      "t305",
+      "tic"
+     ]
+    }
+   ],
+   "avoid": "tic",
+   "next": null
+  },
+  {
+   "name": "only a tight one is left",
+   "ways": [
+    {
+     "id": "a",
+     "arrive": 1796719380,
+     "tight": false,
+     "rides": [
+      "t305",
+      "tic"
+     ]
+    },
+    {
+     "id": "b",
+     "arrive": 1796719620,
+     "tight": true,
+     "rides": [
+      "t306",
+      "tic2"
+     ]
+    }
+   ],
+   "avoid": "tic",
+   "next": "b"
+  },
+  {
+   "name": "nothing",
+   "ways": [],
+   "avoid": "x",
+   "next": null
+  }
+ ],
+ "standAt": [
+  {
+   "name": "front half",
+   "start": 0.05,
+   "end": 0.52,
+   "letters": [
+    [
+     "A",
+     0.1
+    ],
+    [
+     "B",
+     0.3
+    ],
+    [
+     "C",
+     0.5
+    ],
+    [
+     "D",
+     0.7
+    ],
+    [
+     "E",
+     0.9
+    ]
+   ],
+   "standAt": "Stand by A–C"
+  },
+  {
+   "name": "one letter",
+   "start": 0.62,
+   "end": 0.75,
+   "letters": [
+    [
+     "A",
+     0.1
+    ],
+    [
+     "B",
+     0.3
+    ],
+    [
+     "C",
+     0.5
+    ],
+    [
+     "D",
+     0.7
+    ],
+    [
+     "E",
+     0.9
+    ]
+   ],
+   "standAt": "Stand by D"
+  },
+  {
+   "name": "the whole platform",
+   "start": 0.0,
+   "end": 1.0,
+   "letters": [
+    [
+     "A",
+     0.1
+    ],
+    [
+     "B",
+     0.3
+    ],
+    [
+     "C",
+     0.5
+    ],
+    [
+     "D",
+     0.7
+    ],
+    [
+     "E",
+     0.9
+    ]
+   ],
+   "standAt": null
+  },
+  {
+   "name": "no letters",
+   "start": 0.1,
+   "end": 0.5,
+   "letters": [],
+   "standAt": null
+  },
+  {
+   "name": "a little either side",
+   "start": 0.36,
+   "end": 0.68,
+   "letters": [
+    [
+     "A",
+     0.1
+    ],
+    [
+     "B",
+     0.3
+    ],
+    [
+     "C",
+     0.5
+    ],
+    [
+     "D",
+     0.7
+    ],
+    [
+     "E",
+     0.9
+    ]
+   ],
+   "standAt": "Stand by C–D"
+  },
+  {
+   "name": "nothing",
+   "start": 0.5,
+   "end": 0.5,
+   "letters": [
+    [
+     "A",
+     0.1
+    ],
+    [
+     "B",
+     0.3
+    ],
+    [
+     "C",
+     0.5
+    ],
+    [
+     "D",
+     0.7
+    ],
+    [
+     "E",
+     0.9
+    ]
+   ],
+   "standAt": null
+  }
+ ],
+ "selected": [
+  {
+   "name": "kept while on the line",
+   "previous": "ride:1",
+   "keys": [
+    "ride:0",
+    "change:1",
+    "ride:1",
+    "walk"
+   ],
+   "attention": "change:1",
+   "selected": "ride:1"
+  },
+  {
+   "name": "gone: attention",
+   "previous": "ride:2",
+   "keys": [
+    "ride:0",
+    "change:1",
+    "ride:1"
+   ],
+   "attention": "change:1",
+   "selected": "change:1"
+  },
+  {
+   "name": "none before",
+   "previous": null,
+   "keys": [
+    "ride:0",
+    "walk"
+   ],
+   "attention": "ride:0",
+   "selected": "ride:0"
+  },
+  {
+   "name": "attention not on the line: the first",
+   "previous": null,
+   "keys": [
+    "ride:0"
+   ],
+   "attention": "change:1",
+   "selected": "ride:0"
+  }
+ ],
+ "wait": [
+  {
+   "minutes": 12,
+   "live": true,
+   "green": false
+  },
+  {
+   "minutes": 10,
+   "live": true,
+   "green": true
+  },
+  {
+   "minutes": 2,
+   "live": true,
+   "green": true
+  },
+  {
+   "minutes": 0,
+   "live": true,
+   "green": true
+  },
+  {
+   "minutes": -1,
+   "live": true,
+   "green": true
+  },
+  {
+   "minutes": 5,
+   "live": false,
+   "green": false
+  }
+ ],
+ "nextWords": [
+  {
+   "name": "Bus 306",
+   "leaves": "07:18",
+   "arrive": "08:47",
+   "words": "Next: Bus 306 at 07:18, there 08:47"
+  }
+ ]
+}

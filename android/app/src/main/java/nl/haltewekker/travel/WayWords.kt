@@ -26,6 +26,9 @@ object WayWords {
 
     fun tight(t: DoorTrip): Boolean = HabitStore.tight(t) || roomAt(t) != null
 
+    /** (0.21.12, H3) The tight change of `t` by the same rules as `tight` (the index of the ride after it), or null. */
+    fun tightAt(t: DoorTrip): Int? = ChangeFloor.tightAt(t) { i -> HabitStore.changeTally(t, i) } ?: roomAt(t)
+
     /** "Tight change at …: 2 min from the bus to the train", else "2 min to change at Eindhoven Centraal"; null: none. */
     fun tightWords(t: DoorTrip): String? {
         HabitStore.tightWords(t)?.let { return it }
