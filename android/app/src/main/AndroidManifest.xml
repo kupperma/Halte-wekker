@@ -31,6 +31,9 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="webcal" />
         </intent>
+        <!-- (0.21.12) Update on the new-version banner opens Obtainium, where it waits to be installed -->
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
     </queries>
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

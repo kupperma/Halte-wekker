@@ -367,6 +367,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             SchoolHomeCard(onDay = onDay, onSettings = onSettings)
             // (A6) works on your route, the last way home, your year in travel; "Help improve Haltewekker?" once
             HomeTravelCards(here, onYear)
+            // (0.21.12) a newer version: calm, closed with ×, among the cards (never a pop-up); not during a ride
+            if (ride == null) nl.haltewekker.ui.UpdateBanner()
             nl.haltewekker.ui.friends.ShareAskCard()
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
             Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap, © OpenStreetMap contributors.",

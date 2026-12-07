@@ -1012,7 +1012,8 @@ private struct AdvancedSettingsRows: View {
 
     private var about: some View {
         Section {
-            SettingsValueRow(title: "Haltewekker", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            // (0.54.10) the version, and the newest one (`UpdateStore`)
+            UpdateAboutRows()
                 .settingsAnchor("adv.about")
         } header: { Text("About") } footer: {
             Text("Open data: trips by Transitous (© OpenStreetMap contributors and open transit data), bus positions by OVapi, trains by NS and, in Belgium, iRail (NMBS/SNCB open data), weather by Open-Meteo, NS station list by Rijden de Treinen (CC BY 4.0).")
