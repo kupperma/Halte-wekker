@@ -53,7 +53,7 @@ import nl.haltewekker.ride.WaitWatch
 import nl.haltewekker.travel.PlanPick
 import nl.haltewekker.travel.TripDock
 import nl.haltewekker.travel.DockLine
-import nl.haltewekker.travel.DockWalkModel
+import nl.haltewekker.travel.DockWalker
 import nl.haltewekker.ui.ds.modeOf
 import nl.haltewekker.ui.ds.tokens
 import nl.haltewekker.ui.theme.DS
@@ -212,7 +212,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val asking = !d.planned && request != null && s in listOf(TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)
     // (0.21.11) at its stop also when a fresh position puts you there (a trip planned from home, you walked there)
     val askIn = remember(nearSeen, now, asking, standing, seen, away, riding, walkFix) {
-        boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalkModel.shared.near(f.from, Iso.now()), away, seen)
+        boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalker.shared.near(f.from, Iso.now()), away, seen)
     }
     val ask = when {
         !asking || riding || standing != null -> nl.haltewekker.travel.BoardAsk.Prompt.NONE
@@ -235,7 +235,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
         // (0.21.11, iOS 0.54.9) the walker from every fix heard (it redraws the dock); at the stop you board at it waits at
         // the end of the walk, the words and the ring are the stop's, and the button never says "Walk to …"
-        val walkNow = remember(now, t.id, walkFix) { DockWalkModel.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, d.departure) }
+        val walkNow = remember(now, t.id, walkFix) { DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, d.departure) }
         val shown = if (walkNow.waiting && (s == TripDock.State.WATCHING || s == TripDock.State.LEAVE_SOON)) TripDock.State.AT_STOP else s
         val p = DockLine.primary(s, ask, walkTo != null, hasNext = false, planned = false, atStop = walkNow.waiting)
         val line = f.line
@@ -464,21 +464,21 @@ private fun DockSongLine() {
     }
 }
 
-/** (0.21.11, iOS 0.54.9) Every fix the phone gets while the dock is up, into `DockWalkModel` (the newest known one at
+/** (0.21.11, iOS 0.54.9) Every fix the phone gets while the dock is up, into `DockWalker` (the newest known one at
  *  once, then the passive provider's: no position of its own is asked for), and the model's newest fix as state: a
  *  new position redraws the dock. */
 @Composable
-fun rememberDockFixes(): androidx.compose.runtime.State<DockWalkModel.Fix?> {
+fun rememberDockFixes(): androidx.compose.runtime.State<DockWalker.Fix?> {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         fun hear(l: android.location.Location) {
             if (l.hasAccuracy() && l.accuracy >= 100f) return
-            DockWalkModel.shared.seen(DockWalkModel.Fix(GeoPoint(l.latitude, l.longitude), l.time / 1000.0))
+            DockWalker.shared.seen(DockWalker.Fix(GeoPoint(l.latitude, l.longitude), l.time / 1000.0))
         }
         Locator.lastFix(context)?.let { hear(it) }
         Locator.passive(context).collect { hear(it) }
     }
-    return DockWalkModel.shared.fix.collectAsState()
+    return DockWalker.shared.fix.collectAsState()
 }
 
 /**
@@ -508,14 +508,14 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
     val next = if (s == TripDock.State.GONE) TripDockStore.next(d, now) else null
     val asking = !d.planned && request != null && s in listOf(TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)
     val askIn = remember(nearSeen, now, asking, standing, seen, away, riding, walkFix) {
-        boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalkModel.shared.near(f.from, Iso.now()), away, seen)
+        boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalker.shared.near(f.from, Iso.now()), away, seen)
     }
     val ask = if (!asking || riding || standing != null) nl.haltewekker.travel.BoardAsk.Prompt.NONE else nl.haltewekker.travel.BoardAsk.prompt(askIn)
     val fromAt = f.from
     val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
         nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
     // (0.21.11) at the stop you board at (the dock's walker says so): waiting, never "Walk to …"
-    val waiting = remember(now, t.id, walkFix) { DockWalkModel.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, d.departure).waiting }
+    val waiting = remember(now, t.id, walkFix) { DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, d.departure).waiting }
     val p = DockLine.primary(s, ask, walkTo != null, hasNext = next != null, planned = d.planned, atStop = waiting)
     val run: () -> Unit = {
         when (p) {

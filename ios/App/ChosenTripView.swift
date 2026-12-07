@@ -15,7 +15,7 @@ struct ChosenTripView: View {
     @EnvironmentObject var near: NearMe
     @ObservedObject private var nearby = DockNearby.shared
     /// (0.54.9) A new position redraws the page's next step (at the stop: waiting, never "Walk to …").
-    @ObservedObject private var walker = DockWalkModel.shared
+    @ObservedObject private var walker = DockWalker.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
 

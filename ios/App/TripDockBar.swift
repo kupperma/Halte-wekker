@@ -142,7 +142,7 @@ struct TripDockBar: View {
     @ObservedObject private var sheet = DockSheetStore.shared
     @ObservedObject private var sheets = DockSheets.shared
     /// (0.54.9) Each new position redraws the dock (the walker moves with it), on every way into the dock.
-    @ObservedObject private var walker = DockWalkModel.shared
+    @ObservedObject private var walker = DockWalker.shared
     /// (0.52.4) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
     var inPlaceHere = false
 
@@ -401,7 +401,7 @@ struct TripDockBar: View {
 
     /// (0.54.1) The walker: by how much of the distance to the first stop you've covered (the position the app already
     /// has; the start is the farthest seen for this trip), else by the clock; ready at the start before you leave.
-    /// (0.54.9) The newest fix the app has (`DockWalkModel`, it redraws the dock), not the watching's last one; at the
+    /// (0.54.9) The newest fix the app has (`DockWalker`, it redraws the dock), not the watching's last one; at the
     /// stop you board at, it waits there.
     private func walkNow(_ t: DoorTrip, now: Date) -> DockLine.Walk {
         let f: Ride = t.first
@@ -826,7 +826,7 @@ struct BusyAskCard: View {
     }
 }
 
-extension DockWalkModel {
+extension DockWalker {
     /// (0.54.9) A position from CoreLocation: only a usable one (an accuracy it gives, under 100 m).
     func seen(_ l: CLLocation) {
         guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < 100 else { return }

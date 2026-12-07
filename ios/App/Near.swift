@@ -94,7 +94,7 @@ final class NearMe: NSObject, ObservableObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let l = locations.last else { return }
         NoticeSweep.soon()
-        Task { @MainActor in self.position = l; self.error = nil; DockWalkModel.shared.seen(l); self.onPosition(l) }   // (0.54.9)
+        Task { @MainActor in self.position = l; self.error = nil; DockWalker.shared.seen(l); self.onPosition(l) }   // (0.54.9)
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in if self.position == nil { self.error = "Couldn’t find where you are right now." } }

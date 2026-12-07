@@ -7,10 +7,10 @@ import Foundation
 /// publishes it once it says something new; the dock observes this and redraws, and the walker glides to its new place.
 /// It asks for no position of its own (the GPS stays `GPSPolicy`'s). It also keeps where the walk started, per trip
 /// (`DockLine.walkStart`), so every dock and every way into it (the home's, a sheet's, Take on the results, the chosen
-/// trip page, after a restart) agree. Plain values (Foundation, Combine): tested in `DockWalkModelTests`.
+/// trip page, after a restart) agree. Plain values (Foundation, Combine): tested in `DockWalkerTests`.
 @MainActor
-final class DockWalkModel: ObservableObject {
-    static let shared = DockWalkModel()
+final class DockWalker: ObservableObject {
+    static let shared = DockWalker()
 
     /// A position: where, and when (seconds since 1970).
     struct Fix: Equatable, Sendable {
