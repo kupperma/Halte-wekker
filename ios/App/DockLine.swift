@@ -41,7 +41,8 @@ enum DockLine {
     static let walkShare = 0.2
     static let walkEndShare = 0.12
 
-    /// The parts across `width`: the walk to the first stop (when there is one), each ride, the walk at the end (when
+    /// The parts across `width`: the walk to the first stop (always, 0.54.9: even a walk of 0 minutes, so the walker
+    /// has somewhere to wait), each ride, the walk at the end (when
     /// there is one), a gap between each and before the tick. Each part as wide as it is long (the waits at a change
     /// are the small gaps), never under its shortest (the rest share what's left). (0.54.1) The first walk at least
     /// `walkShare` of the line, the walk at the end at most `walkEndShare`.
@@ -49,7 +50,7 @@ enum DockLine {
         guard let first = rides.first, let last = rides.last, width > 0 else { return [] }
         var kinds: [(Kind, Double, Double, Int?)] = []       // kind, seconds, start, ride
         let walk: Double = first.departure - leave
-        if walk >= minWalkSeconds { kinds.append((.walk, walk, leave, nil)) }
+        kinds.append((.walk, max(0, walk), leave, nil))
         for (k, r) in rides.enumerated() { kinds.append((.ride, max(0, r.arrival - r.departure), r.departure, k)) }
         let after: Double = end - last.arrival
         if after >= minWalkSeconds { kinds.append((.walkEnd, after, last.arrival, nil)) }
@@ -176,12 +177,38 @@ enum DockLine {
         let walked: Double
         let ready: Bool
         let byPlace: Bool
+        /// (0.54.9) At the stop you board at: the walker stands at the end of the walk, by the first chip, and waits
+        /// (no step bob).
+        var waiting: Bool = false
+    }
+
+    /// (0.54.9) Within this of the stop you board at, you are there (the walk is done, whatever the clock says).
+    static let atStopMetres = 60.0
+    /// (0.54.9) A walk of 0 minutes (the trip was planned from the stop) counts as there, unless a fresh position says
+    /// you are farther than this from it.
+    static let awayMetres = 120.0
+
+    /// (0.54.9) Field, 7 Dec: standing at Veghel, Busstation a minute before the 305, the walker sat at the start of the
+    /// walk (the clock said you hadn't left yet) and the button said "Walk to Veghel". You are at the stop you board at
+    /// once a fresh position is within `atStopMetres` of it, or when there is no walk to it (`walkSeconds` under
+    /// `minWalkSeconds`) and no fresh position puts you more than `awayMetres` away.
+    static func atBoardingStop(walkSeconds: Double, metres: Double?, fixAge: Double?) -> Bool {
+        let fresh: Double? = (fixAge ?? 0) <= freshFix ? metres : nil
+        if let m = fresh, m <= atStopMetres { return true }
+        guard walkSeconds < minWalkSeconds else { return false }
+        if let m = fresh { return m <= awayMetres }
+        return true
     }
 
     /// (0.54.1) The walk so far. With a fresh position and a start (`walkStart`): the share of the distance to the stop
     /// already covered; without one, the clock (`walked`). Before the leave time it sits at the start (`ready`), unless
     /// you have clearly set off already.
+    /// (0.54.9) At the stop you board at (`atBoardingStop`): the end of the walk, waiting.
     static func walk(now: Double, leave: Double, departure: Double, start: Double?, metres: Double?, fixAge: Double?) -> Walk {
+        if atBoardingStop(walkSeconds: departure - leave, metres: metres, fixAge: fixAge) {
+            let fresh: Bool = metres != nil && (fixAge ?? 0) <= freshFix
+            return Walk(walked: 1, ready: false, byPlace: fresh, waiting: true)
+        }
         guard departure > leave else { return Walk(walked: 1, ready: false, byPlace: false) }
         var place: Double? = nil
         var covered: Double = 0
@@ -258,16 +285,20 @@ enum DockLine {
     // MARK: the button
 
     /// The one primary button: walk to the stop, "Yes, I'm on it" (`BoardAsk` asks), the short list (in its place),
-    /// "I'm on the 305", take the next one, watch again; none.
-    enum Primary: String, Equatable, Sendable { case walk, board, pick, onIt, takeNext, watchAgain, none }
+    /// "I'm on the 305", take the next one, watch again; none. (0.54.9) `wait`: at the stop you board at, "Waiting for
+    /// the 305" (a quiet state, not a button: nothing to do yet), never "Walk to …".
+    enum Primary: String, Equatable, Sendable { case walk, board, pick, onIt, wait, takeNext, watchAgain, none }
 
-    static func primary(state: TripDock.State, ask: BoardAsk.Prompt, canWalk: Bool, hasNext: Bool, planned: Bool) -> Primary {
+    static func primary(state: TripDock.State, ask: BoardAsk.Prompt, canWalk: Bool, hasNext: Bool, planned: Bool,
+                        atStop: Bool = false) -> Primary {
         if planned { return .none }
         switch ask {
         case .confirm: return .board
         case .pick: return .pick
         case .nothing: break
         }
+        let waits: [TripDock.State] = [.picked, .watching, .leaveSoon, .atStop]
+        if atStop, waits.contains(state) { return .wait }
         switch state {
         case .picked, .watching, .leaveSoon: return canWalk ? .walk : .onIt
         case .atStop, .boarding: return .onIt
@@ -291,6 +322,9 @@ enum DockLine {
 
     /// "Walk to Veghel, Busstation · Stop C".
     static func walkTitle(_ stop: String, spot: String? = nil) -> String { "Walk to \(stopName(stop, spot: spot))" }
+
+    /// (0.54.9) At the stop: "Waiting for the 305", "Waiting for the Intercity".
+    static func waitTitle(line: String, isTrain: Bool) -> String { "Waiting for the \(BoardAsk.name(line: line, isTrain: isTrain))" }
 
     /// "Bus 305", "Intercity", "Sprinter", "Train ICD".
     static func name(line: String, isTrain: Bool) -> String {

@@ -1413,7 +1413,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
         NoticeSweep.soon()                                         // old notifications off the lock screen (once a minute)
-        Task { @MainActor in if !self.demo { self.handle(loc) } }
+        Task { @MainActor in if !self.demo { DockWalkModel.shared.seen(loc); self.handle(loc) } }      // (0.54.9) the dock's walker
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

@@ -1012,6 +1012,19 @@
     "kind": "none",
     "title": null
    }
+  },
+  {
+   "name": "taken, at the stop already (0.54.9): waiting, never the walk",
+   "docked": true,
+   "primary": "wait",
+   "time": "07:00",
+   "walkTitle": "Walk to Veghel, Busstation · Stop C",
+   "lineName": "305",
+   "nextTime": null,
+   "expect": {
+    "kind": "wait",
+    "title": "Waiting for the 305"
+   }
   }
  ]
 }

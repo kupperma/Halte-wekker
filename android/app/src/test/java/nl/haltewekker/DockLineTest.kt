@@ -56,6 +56,8 @@ class DockLineTest {
         assertEquals(num(c["minStartMetres"]), DockLine.MIN_START_METRES, 0.0)
         assertEquals(num(c["earlyShare"]), DockLine.EARLY_SHARE, 0.0)
         assertEquals(num(c["earlyMetres"]), DockLine.EARLY_METRES, 0.0)
+        assertEquals(num(c["atStopMetres"]), DockLine.AT_STOP_METRES, 0.0)
+        assertEquals(num(c["awayMetres"]), DockLine.AWAY_METRES, 0.0)
     }
 
     @Test fun layouts() {
@@ -132,6 +134,7 @@ class DockLineTest {
             assertEquals(n, num(c["walked"]), got.walked, 0.0001)
             assertEquals(n, bool(c["ready"]), got.ready)
             assertEquals(n, bool(c["byPlace"]), got.byPlace)
+            assertEquals(n, bool(c["waiting"]), got.waiting)
         }
         for (c in cases("walkStart")) {
             val n = str(c["name"])
@@ -177,9 +180,27 @@ class DockLineTest {
 
     @Test fun primary() {
         for (c in cases("primary")) {
-            val got = DockLine.primary(state(str(c["state"])), ask(str(c["ask"])), bool(c["canWalk"]), bool(c["hasNext"]), bool(c["planned"]))
+            val got = DockLine.primary(state(str(c["state"])), ask(str(c["ask"])), bool(c["canWalk"]), bool(c["hasNext"]), bool(c["planned"]), bool(c["atStop"]))
             assertEquals(c.toString(), str(c["primary"]), got.key)
         }
+    }
+
+    /** (0.21.11, iOS 0.54.9) At the stop you board at: a fresh position within 60 m, or a walk of 0 with nothing saying you're away. */
+    @Test fun atBoardingStop() {
+        for (c in cases("atBoardingStop"))
+            assertEquals(str(c["name"]), bool(c["atStop"]), DockLine.atBoardingStop(num(c["walkSeconds"]), opt(c["metres"]), opt(c["fixAge"])))
+    }
+
+    /** (0.21.11) Waiting at the stop on a walk of 0: the walk is still drawn, the walker stands at its end, by the chip. */
+    @Test fun waitingWalker() {
+        val w = v["waitingWalker"]!!.jsonObject
+        val l = cases("layouts").first { str(it["name"]) == str(w["layout"]) }
+        val ps = DockLine.parts(num(l["width"]), num(l["leave"]), rides(l["rides"]), num(l["end"]))
+        val x = DockLine.walkerX(ps, num(w["walked"]))!!
+        assertEquals(num(w["x"]), x, 0.01)
+        val chip = ps.first { it.kind == DockLine.Kind.RIDE }
+        assertEquals(num(w["chipX"]), chip.x, 0.01)
+        assertEquals(chip.x, x + DockLine.WALKER + DockLine.GAP, 0.01)
     }
 
     @Test fun words() {
@@ -195,6 +216,7 @@ class DockLineTest {
             assertEquals(str(c["name"]), DockLine.stopName(str(c["stop"]), spot))
             assertEquals(str(c["walk"]), DockLine.walkTitle(str(c["stop"]), spot))
         }
+        for (c in w["waitTitle"]!!.jsonArray.map { it.jsonObject }) assertEquals(str(c["title"]), DockLine.waitTitle(str(c["line"]), bool(c["isTrain"])))
         for (c in w["spoken"]!!.jsonArray.map { it.jsonObject }) {
             val rs = c["rides"]!!.jsonArray.map { it.jsonObject }.map { str(it["line"]) to bool(it["isTrain"]) }
             assertEquals(str(c["words"]), DockLine.spoken(c["walk"]!!.jsonPrimitive.int, str(c["stop"]), rs, str(c["firstTime"]), str(c["arrive"]), str(c["arriveTime"])))

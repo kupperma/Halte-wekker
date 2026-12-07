@@ -37,6 +37,8 @@ struct DockWait: View {
     var question: String? = nil
     let primaryTitle: String?
     var primaryIcon: String? = nil
+    /// (0.54.9) The primary is a state, not an action ("Waiting for the 305" at the stop): quiet, not a button.
+    var primaryQuiet = false
     let primary: () -> Void
     let menu: [MenuItem]
     let open: () -> Void
@@ -141,7 +143,21 @@ struct DockWait: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             }
             HStack(spacing: 10) {
-                if let p = primaryTitle {
+                if let p = primaryTitle, primaryQuiet {
+                    // (0.54.9) waiting at the stop: what's going on, in the quiet surface (green is only for a tap)
+                    HStack(spacing: 8) {
+                        if let i = primaryIcon { Image(systemName: i).font(.system(size: buttonSize, weight: .semibold)).accessibilityHidden(true) }
+                        Text(p).font(.system(size: buttonSize, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .foregroundStyle(DS.text)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(DS.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DS.divider, lineWidth: 1))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.updatesFrequently)
+                } else if let p = primaryTitle {
                     Button(action: primary) {
                         HStack(spacing: 8) {
                             if let i = primaryIcon { Image(systemName: i).font(.system(size: buttonSize, weight: .bold)).accessibilityHidden(true) }
@@ -279,6 +295,8 @@ struct DockLineView: View {
         }
     }
 
+    private func walking(_ w: DockLine.Walk) -> Bool { !w.ready && !w.waiting && !reduceMotion }
+
     @ViewBuilder private func walker(_ parts: [DockLine.Part], first: DockLine.Label?, showYou: Bool, labelTop: CGFloat, top: CGFloat, chipH: CGFloat) -> some View {
         let dep: Double = chips.first?.ride.departure ?? leave
         let w: DockLine.Walk = self.walk ?? DockLine.Walk(walked: DockLine.walked(now: now.timeIntervalSince1970, leave: leave, departure: dep),
@@ -287,20 +305,21 @@ struct DockLineView: View {
            let x = DockLine.walkerX(parts, walked: w.walked) {
             let r: CGFloat = CGFloat(DockLine.walker)
             ZStack {
-                // (0.54.1) ready, before you leave: a soft ring breathes out from the walker (a still ring with Reduce Motion)
-                if w.ready {
+                // (0.54.1) ready, before you leave: a soft ring breathes out from the walker (a still ring with Reduce Motion);
+                // (0.54.9) the same while it waits at the stop
+                if w.ready || w.waiting {
                     Circle().stroke(DS.text.opacity(0.35), lineWidth: 2)
                         .scaleEffect(breathe ? 1.45 : 1)
                         .opacity(breathe ? 0 : 1)
                         .animation(breathe ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : .default, value: breathe)
                 }
                 Circle().fill(DS.text).shadow(color: .black.opacity(0.5), radius: 4, y: 2)
-                Image(systemName: w.ready ? "figure.stand" : "figure.walk").font(.system(size: 14, weight: .bold)).foregroundStyle(DS.surface)
+                Image(systemName: w.ready || w.waiting ? "figure.stand" : "figure.walk").font(.system(size: 14, weight: .bold)).foregroundStyle(DS.surface)
             }
             .frame(width: 2 * r, height: 2 * r)
-            // the step bob only while walking
-            .offset(y: bob && !w.ready ? -3 : 0)
-            .animation(bob && !w.ready ? .easeInOut(duration: 0.3).repeatForever(autoreverses: true) : .default, value: bob && !w.ready)
+            // the step bob only while walking (not ready at the start, not waiting at the stop, not with Reduce Motion)
+            .offset(y: bob && walking(w) ? -3 : 0)
+            .animation(bob && walking(w) ? .easeInOut(duration: 0.3).repeatForever(autoreverses: true) : .default, value: bob && walking(w))
             .offset(x: CGFloat(x) - r, y: 0)
             .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: x)
             .accessibilityHidden(true)

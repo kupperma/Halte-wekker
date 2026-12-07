@@ -87,7 +87,8 @@ object DockWaitUi {
 fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave: Double, end: Double, endTime: String, now: Double,
              chips: List<DockWaitUi.Chip>, walk: DockLine.Walk?, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
              menu: List<DockWaitUi.Item>, onOpen: () -> Unit, onClear: () -> Unit, clearLabel: String,
-             modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null) {
+             modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null,
+             primaryQuiet: Boolean = false) {
     val c = DS.t
     val shape = RoundedCornerShape(26.dp)
     val big = LocalConfiguration.current.fontScale >= 1.3f
@@ -107,7 +108,16 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
         if (pick != null) pick() else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (question != null) Text(question, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (primaryTitle != null) {
+                if (primaryTitle != null && primaryQuiet) {
+                    // (0.21.11) waiting at the stop: what's going on, on the quiet surface (green is only for a tap)
+                    Row(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
+                        .border(1.dp, c.divider, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+                        .semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        DS.Symbol("clock", size = 17.dp, tint = c.text)
+                        Text(primaryTitle, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                } else if (primaryTitle != null) {
                     Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
                         .clickable(role = Role.Button, onClick = onPrimary).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                         Text(primaryTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
@@ -201,7 +211,7 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
     // the step bob only while walking; ready (before you leave): a soft ring breathes out from the walker
     val bobV = loop.animateFloat(0f, -3f, infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
     val breathV = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "ready").value
-    val bob = if (reduce || wk.ready) 0f else bobV
+    val bob = if (reduce || wk.ready || wk.waiting) 0f else bobV
     val breath = if (reduce) 0f else breathV
     Column(modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -239,8 +249,8 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
                 if (walk != null && wx != null) {
                     val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
                     val x by animateFloatAsState(wx.toFloat(), if (reduce) tween(0) else tween(800, easing = ease), label = "walker")
-                    if (wk.ready) {
-                        // (0.21.1) ready: a still ring with animations off
+                    if (wk.ready || wk.waiting) {
+                        // (0.21.1) ready: a still ring with animations off; (0.21.11) the same while it waits at the stop
                         val sc = 1f + 0.45f * breath
                         Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, 0.dp).size((2 * DockLine.WALKER).dp)
                             .graphicsLayer { scaleX = sc; scaleY = sc; alpha = 1f - breath }
@@ -248,7 +258,7 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
                     }
                     Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, bob.dp).size((2 * DockLine.WALKER).dp).shadow(4.dp, CircleShape)
                         .clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
-                        DS.Symbol(if (wk.ready) "figure.stand" else "figure.walk", size = 16.dp, tint = c.surface)
+                        DS.Symbol(if (wk.ready || wk.waiting) "figure.stand" else "figure.walk", size = 16.dp, tint = c.surface)
                     }
                     if (times.fits) {
                         val yw = w("you", labelStyle)

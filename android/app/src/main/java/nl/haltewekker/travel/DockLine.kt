@@ -39,7 +39,8 @@ object DockLine {
         data class K(val kind: Kind, val secs: Double, val start: Double, val ride: Int?)
         val ks = mutableListOf<K>()
         val walk = rides.first().departure - leave
-        if (walk >= MIN_WALK_SECONDS) ks.add(K(Kind.WALK, walk, leave, null))
+        // (0.21.11, iOS 0.54.9) the first walk always drawn, even 0 minutes: the walker has somewhere to wait
+        ks.add(K(Kind.WALK, max(0.0, walk), leave, null))
         rides.forEachIndexed { k, r -> ks.add(K(Kind.RIDE, max(0.0, r.arrival - r.departure), r.departure, k)) }
         val after = end - rides.last().arrival
         if (after >= MIN_WALK_SECONDS) ks.add(K(Kind.WALK_END, after, rides.last().arrival, null))
@@ -126,12 +127,29 @@ object DockLine {
 
     /** (0.21.1) Where the walker is: `walked` (0…1), `ready` (before the leave time, still at the start: the gentle idle),
      *  `byPlace` (from your position, not the clock). */
-    data class Walk(val walked: Double, val ready: Boolean, val byPlace: Boolean)
+    data class Walk(val walked: Double, val ready: Boolean, val byPlace: Boolean, val waiting: Boolean = false)
+
+    /** (0.21.11, iOS 0.54.9) Within this of the stop you board at, you are there (the walk is done, whatever the clock says). */
+    const val AT_STOP_METRES = 60.0
+    /** A walk of 0 minutes counts as there, unless a fresh position says you are farther than this from the stop. */
+    const val AWAY_METRES = 120.0
+
+    /** (0.21.11, iOS 0.54.9) Field, 7 Dec (Veghel, Busstation, a minute before the 305): the walker sat at the start and
+     *  the button said "Walk to …". At the stop you board at: a fresh position within `AT_STOP_METRES`, or no walk to it
+     *  (`walkSeconds` under `MIN_WALK_SECONDS`) and no fresh position over `AWAY_METRES` away. */
+    fun atBoardingStop(walkSeconds: Double, metres: Double?, fixAge: Double?): Boolean {
+        val fresh = if ((fixAge ?: 0.0) <= FRESH_FIX) metres else null
+        if (fresh != null && fresh <= AT_STOP_METRES) return true
+        if (walkSeconds >= MIN_WALK_SECONDS) return false
+        return fresh?.let { it <= AWAY_METRES } ?: true
+    }
 
     /** (0.21.1, iOS 0.54.1) The walk so far: with a fresh position and a start (`walkStart`), the share of the distance to
      *  the stop already covered; without one, the clock. Before the leave time it sits at the start (`ready`), unless
      *  you have clearly set off already. */
     fun walk(now: Double, leave: Double, departure: Double, start: Double?, metres: Double?, fixAge: Double?): Walk {
+        // (0.21.11) at the stop you board at: the end of the walk, waiting
+        if (atBoardingStop(departure - leave, metres, fixAge)) return Walk(1.0, false, metres != null && (fixAge ?: 0.0) <= FRESH_FIX, true)
         if (departure <= leave) return Walk(1.0, false, false)
         var place: Double? = null
         var covered = 0.0
@@ -192,12 +210,14 @@ object DockLine {
         return if (v < 60) "$v" to "min" else "${v / 60}:${"%02d".format(v % 60)}" to "h"
     }
 
-    enum class Primary(val key: String) { WALK("walk"), BOARD("board"), PICK("pick"), ON_IT("onIt"), TAKE_NEXT("takeNext"), WATCH_AGAIN("watchAgain"), NONE("none") }
+    /** (0.21.11) `WAIT`: at the stop you board at, "Waiting for the 305" (a quiet state, not a button), never "Walk to …". */
+    enum class Primary(val key: String) { WALK("walk"), BOARD("board"), PICK("pick"), ON_IT("onIt"), WAIT("wait"), TAKE_NEXT("takeNext"), WATCH_AGAIN("watchAgain"), NONE("none") }
 
-    fun primary(state: TripDock.State, ask: BoardAsk.Prompt, canWalk: Boolean, hasNext: Boolean, planned: Boolean): Primary {
+    fun primary(state: TripDock.State, ask: BoardAsk.Prompt, canWalk: Boolean, hasNext: Boolean, planned: Boolean, atStop: Boolean = false): Primary {
         if (planned) return Primary.NONE
         if (ask == BoardAsk.Prompt.CONFIRM) return Primary.BOARD
         if (ask == BoardAsk.Prompt.PICK) return Primary.PICK
+        if (atStop && state in listOf(TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)) return Primary.WAIT
         return when (state) {
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON -> if (canWalk) Primary.WALK else Primary.ON_IT
             TripDock.State.AT_STOP, TripDock.State.BOARDING -> Primary.ON_IT
@@ -219,6 +239,9 @@ object DockLine {
 
     /** "Walk to Veghel, Busstation · Stop C". */
     fun walkTitle(stop: String, spot: String? = null): String = "Walk to ${stopName(stop, spot)}"
+
+    /** (0.21.11) At the stop: "Waiting for the 305", "Waiting for the Intercity". */
+    fun waitTitle(line: String, isTrain: Boolean): String = "Waiting for the ${BoardAsk.name(line, isTrain)}"
 
     /** (0.21.1) Where to stand, from the planner's platform or stop letter: "Platform 4", "Stop C" (a short code only). */
     fun spot(isTrain: Boolean, platform: String?): String? {

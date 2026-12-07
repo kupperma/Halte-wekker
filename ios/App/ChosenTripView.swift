@@ -14,6 +14,8 @@ struct ChosenTripView: View {
     @EnvironmentObject var live: LiveStore
     @EnvironmentObject var near: NearMe
     @ObservedObject private var nearby = DockNearby.shared
+    /// (0.54.9) A new position redraws the page's next step (at the stop: waiting, never "Walk to …").
+    @ObservedObject private var walker = DockWalkModel.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -301,7 +303,15 @@ struct ChosenTripView: View {
             } else {
                 let b = ChosenTrip.button(docked: mine, primary: step.primary, time: Fmt.hhmm(shown.first.departure), walkTitle: step.walkTitle,
                                           lineName: step.lineName, nextTime: nil)
-                if let title = b.title {
+                if b.kind == .wait, let title = b.title {
+                    Label(title, systemImage: "clock")
+                        .font(.system(size: titleSize, weight: .semibold)).foregroundStyle(DS.text)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(DS.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DS.divider, lineWidth: 1))
+                        .accessibilityElement(children: .combine)
+                    plain("I’m on the \(step.lineName)") { step.run() }
+                } else if let title = b.title {
                     green(title, hint: b.kind == .take ? PlanPick.goHint(stop: Fmt.place(shown.last.toStop)) : nil) {
                         if b.kind == .take { take(shown, best: best) } else { step.run() }
                     }
@@ -387,7 +397,7 @@ struct ChosenTripView: View {
         b.docked = go.docked && [TripDock.State.watching, .boarding, .leaveSoon, .atStop].contains(s)
         b.standing = go.standing != nil
         b.stopMetres = away
-        b.atStop = s == .atStop
+        b.atStop = s == .atStop || walker.near(f.fromLat.flatMap { a in f.fromLon.map { GeoPoint(lat: a, lon: $0) } }, now: now.timeIntervalSince1970)
         b.seen = go.seen != nil || go.onBoard != nil
         b.moving = nearby.freshMoving(now: now)
         b.vehicles = nearby.freshVehicles(now: now)
@@ -400,18 +410,23 @@ struct ChosenTripView: View {
         var target: WalkTarget? = nil
         if go.standing == nil, f.walkBefore > 0, f.fromId != "onboard", let a = f.fromLat, let o = f.fromLon {
             let saved: Bool = go.asOf != nil
-            target = WalkTarget(name: Fmt.place(f.fromStop), lat: a, lon: o, rail: f.isTrain,
+            target = WalkTarget(name: DockLine.stopName(f.fromStop), lat: a, lon: o, rail: f.isTrain,
                                 catchText: saved ? nil : "the \(GoStore.what(f)) at \(Fmt.hhmm(f.departure))", leaves: saved ? nil : f.departure,
                                 spot: WalkTarget.spotOf(f, info))
         }
-        let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: target != nil, hasNext: false, planned: false)
+        // (0.54.9) at the stop you board at (the dock's walker says so): waiting, never "Walk to …"
+        let stop: GeoPoint? = f.fromLat.flatMap { a in f.fromLon.map { GeoPoint(lat: a, lon: $0) } }
+        let waiting: Bool = walker.walk(trip: t.id, stop: stop, now: now.timeIntervalSince1970, leave: t.start.timeIntervalSince1970,
+                                        departure: f.departure.timeIntervalSince1970).waiting
+        let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: target != nil, hasNext: false, planned: false,
+                                                   atStop: waiting)
         let seenNear: Bool = BoardAsk.ownNear(b)
         let walkTo: (WalkTarget) -> Void = walk
         let store: GoStore = go
         let run: () -> Void = {
             switch p {
             case .walk: if let w = target { walkTo(w) }
-            case .board, .onIt, .pick: store.startByHand(t, seen: seenNear)
+            case .board, .onIt, .pick, .wait: store.startByHand(t, seen: seenNear)
             case .watchAgain: store.again()
             default: break
             }

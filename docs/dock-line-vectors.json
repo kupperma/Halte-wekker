@@ -1,5 +1,5 @@
 {
- "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped; 0.54.1: placed by the distance covered when there is a fresh position, else the clock; 'ready' before the leave time; the first walk at least walkShare of the line, the walk at the end at most walkEndShare), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script.",
+ "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped; 0.54.1: placed by the distance covered when there is a fresh position, else the clock; 'ready' before the leave time; the first walk at least walkShare of the line, the walk at the end at most walkEndShare), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script. 0.54.9: the first walk is always drawn (at least its share, even 0 minutes); at the stop you board at (a fresh position within atStopMetres, or a walk of 0 with nothing putting you over awayMetres away) the walker waits at the end of the walk ('waiting') and the button is 'wait' ('Waiting for the 305'), never the walk.",
  "constants": {
   "gap": 4.0,
   "tick": 3.0,
@@ -15,7 +15,9 @@
   "freshFix": 120.0,
   "minStartMetres": 30.0,
   "earlyShare": 0.1,
-  "earlyMetres": 40.0
+  "earlyMetres": 40.0,
+  "atStopMetres": 60.0,
+  "awayMetres": 120.0
  },
  "layouts": [
   {
@@ -80,7 +82,7 @@
    ]
   },
   {
-   "name": "no walk, at the stop",
+   "name": "no walk, at the stop: the walk still gets its least width",
    "width": 346.0,
    "leave": 1796216700,
    "end": 1796218500,
@@ -94,9 +96,15 @@
    ],
    "parts": [
     {
-     "kind": "ride",
+     "kind": "walk",
      "x": 0.0,
-     "w": 339.0,
+     "w": 69.2,
+     "start": 1796216700
+    },
+    {
+     "kind": "ride",
+     "x": 73.2,
+     "w": 265.8,
      "start": 1796216700,
      "ride": 0
     }
@@ -243,6 +251,35 @@
      "x": 297.48,
      "w": 41.52,
      "start": 1796319000
+    }
+   ]
+  },
+  {
+   "name": "a 30 s walk (the planner's rounding): its least width",
+   "width": 346.0,
+   "leave": 1796216670,
+   "end": 1796218500,
+   "rides": [
+    {
+     "departure": 1796216700,
+     "arrival": 1796218500,
+     "label": "305",
+     "isTrain": false
+    }
+   ],
+   "parts": [
+    {
+     "kind": "walk",
+     "x": 0.0,
+     "w": 69.2,
+     "start": 1796216670
+    },
+    {
+     "kind": "ride",
+     "x": 73.2,
+     "w": 265.8,
+     "start": 1796216700,
+     "ride": 0
     }
    ]
   }
@@ -620,7 +657,7 @@
     "x": 55.2
    },
    {
-    "name": "no walk",
+    "name": "a line with no walk part (none is drawn now; walkerX still says nil)",
     "now": 1796216640,
     "parts": [
      {
@@ -872,7 +909,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "walk"
+   "primary": "walk",
+   "atStop": false
   },
   {
    "state": "leaveSoon",
@@ -880,7 +918,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "walk"
+   "primary": "walk",
+   "atStop": false
   },
   {
    "state": "picked",
@@ -888,7 +927,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "walk"
+   "primary": "walk",
+   "atStop": false
   },
   {
    "state": "watching",
@@ -896,7 +936,8 @@
    "canWalk": false,
    "hasNext": false,
    "planned": false,
-   "primary": "onIt"
+   "primary": "onIt",
+   "atStop": false
   },
   {
    "state": "atStop",
@@ -904,7 +945,8 @@
    "canWalk": false,
    "hasNext": false,
    "planned": false,
-   "primary": "board"
+   "primary": "board",
+   "atStop": false
   },
   {
    "state": "watching",
@@ -912,7 +954,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "board"
+   "primary": "board",
+   "atStop": false
   },
   {
    "state": "boarding",
@@ -920,7 +963,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "pick"
+   "primary": "pick",
+   "atStop": false
   },
   {
    "state": "atStop",
@@ -928,7 +972,8 @@
    "canWalk": false,
    "hasNext": false,
    "planned": false,
-   "primary": "onIt"
+   "primary": "onIt",
+   "atStop": false
   },
   {
    "state": "gone",
@@ -936,7 +981,8 @@
    "canWalk": true,
    "hasNext": true,
    "planned": false,
-   "primary": "takeNext"
+   "primary": "takeNext",
+   "atStop": false
   },
   {
    "state": "gone",
@@ -944,7 +990,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "none"
+   "primary": "none",
+   "atStop": false
   },
   {
    "state": "ended",
@@ -952,7 +999,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "watchAgain"
+   "primary": "watchAgain",
+   "atStop": false
   },
   {
    "state": "picked",
@@ -960,7 +1008,8 @@
    "canWalk": true,
    "hasNext": false,
    "planned": true,
-   "primary": "none"
+   "primary": "none",
+   "atStop": false
   },
   {
    "state": "riding",
@@ -968,6 +1017,79 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
+   "primary": "none",
+   "atStop": false
+  },
+  {
+   "state": "leaveSoon",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "wait"
+  },
+  {
+   "state": "watching",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "wait"
+  },
+  {
+   "state": "picked",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "wait"
+  },
+  {
+   "state": "atStop",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "wait"
+  },
+  {
+   "state": "leaveSoon",
+   "ask": "confirm",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "board"
+  },
+  {
+   "state": "leaveSoon",
+   "ask": "pick",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "pick"
+  },
+  {
+   "state": "boarding",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
+   "primary": "onIt"
+  },
+  {
+   "state": "gone",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "atStop": true,
    "primary": "none"
   }
  ],
@@ -1158,6 +1280,23 @@
     "name": "the stop",
     "walk": "Walk to the stop"
    }
+  ],
+  "waitTitle": [
+   {
+    "line": "305",
+    "isTrain": false,
+    "title": "Waiting for the 305"
+   },
+   {
+    "line": "IC",
+    "isTrain": true,
+    "title": "Waiting for the Intercity"
+   },
+   {
+    "line": "",
+    "isTrain": false,
+    "title": "Waiting for the bus"
+   }
   ]
  },
  "walk": [
@@ -1171,7 +1310,8 @@
    "fixAge": 10,
    "walked": 0,
    "ready": true,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "before leaving, no position: ready",
@@ -1183,7 +1323,8 @@
    "fixAge": null,
    "walked": 0,
    "ready": true,
-   "byPlace": false
+   "byPlace": false,
+   "waiting": false
   },
   {
    "name": "before leaving, already set off",
@@ -1195,7 +1336,8 @@
    "fixAge": 10,
    "walked": 0.25,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "before leaving, a few metres of GPS noise: still ready",
@@ -1207,7 +1349,8 @@
    "fixAge": 10,
    "walked": 0,
    "ready": true,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "walking, a third covered",
@@ -1219,7 +1362,8 @@
    "fixAge": 5,
    "walked": 0.333333,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "walking, ahead of the clock",
@@ -1231,7 +1375,8 @@
    "fixAge": 5,
    "walked": 0.75,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "walking, behind the clock",
@@ -1243,7 +1388,8 @@
    "fixAge": 5,
    "walked": 0.166667,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "walking, at the stop",
@@ -1255,7 +1401,8 @@
    "fixAge": 5,
    "walked": 1,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": true
   },
   {
    "name": "walking away from the stop: at the start",
@@ -1267,7 +1414,8 @@
    "fixAge": 5,
    "walked": 0,
    "ready": false,
-   "byPlace": true
+   "byPlace": true,
+   "waiting": false
   },
   {
    "name": "walking, no position: the clock",
@@ -1279,7 +1427,8 @@
    "fixAge": null,
    "walked": 0.5,
    "ready": false,
-   "byPlace": false
+   "byPlace": false,
+   "waiting": false
   },
   {
    "name": "walking, stale position: the clock",
@@ -1291,19 +1440,8 @@
    "fixAge": 300,
    "walked": 0.5,
    "ready": false,
-   "byPlace": false
-  },
-  {
-   "name": "start too close: the clock",
-   "now": 1796317680,
-   "leave": 1796317560,
-   "departure": 1796317800,
-   "start": 20,
-   "metres": 10,
-   "fixAge": 5,
-   "walked": 0.5,
-   "ready": false,
-   "byPlace": false
+   "byPlace": false,
+   "waiting": false
   },
   {
    "name": "no walk",
@@ -1315,7 +1453,112 @@
    "fixAge": 5,
    "walked": 1,
    "ready": false,
-   "byPlace": false
+   "byPlace": false,
+   "waiting": false
+  },
+  {
+   "name": "at the stop with walk 0 (planned from the stop), no position: waiting",
+   "now": 1796317680,
+   "leave": 1796317800,
+   "departure": 1796317800,
+   "start": null,
+   "metres": null,
+   "fixAge": null,
+   "walked": 1,
+   "ready": false,
+   "byPlace": false,
+   "waiting": true
+  },
+  {
+   "name": "at the stop with walk 0, 25 m away: waiting",
+   "now": 1796317680,
+   "leave": 1796317800,
+   "departure": 1796317800,
+   "start": 25,
+   "metres": 25,
+   "fixAge": 4,
+   "walked": 1,
+   "ready": false,
+   "byPlace": true,
+   "waiting": true
+  },
+  {
+   "name": "walk 0 but a fresh position 500 m away: not waiting",
+   "now": 1796317680,
+   "leave": 1796317800,
+   "departure": 1796317800,
+   "start": 500,
+   "metres": 500,
+   "fixAge": 4,
+   "walked": 1,
+   "ready": false,
+   "byPlace": false,
+   "waiting": false
+  },
+  {
+   "name": "at the stop with walk > 0, before the leave time (field, Veghel 7 Dec): waiting at the end",
+   "now": 1796317500,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 12,
+   "metres": 12,
+   "fixAge": 3,
+   "walked": 1,
+   "ready": false,
+   "byPlace": true,
+   "waiting": true
+  },
+  {
+   "name": "at the stop with walk > 0, walked there: waiting at the end",
+   "now": 1796317700,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 45,
+   "fixAge": 3,
+   "walked": 1,
+   "ready": false,
+   "byPlace": true,
+   "waiting": true
+  },
+  {
+   "name": "just outside the stop (70 m), walking: by distance",
+   "now": 1796317700,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1400,
+   "metres": 70,
+   "fixAge": 3,
+   "walked": 0.95,
+   "ready": false,
+   "byPlace": true,
+   "waiting": false
+  },
+  {
+   "name": "at the stop, but the position is stale: the clock",
+   "now": 1796317680,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 1200,
+   "metres": 10,
+   "fixAge": 300,
+   "walked": 0.5,
+   "ready": false,
+   "byPlace": false,
+   "waiting": false
+  },
+  {
+   "name": "walking halfway by distance (the clock says a quarter)",
+   "now": 1796317620,
+   "leave": 1796317560,
+   "departure": 1796317800,
+   "start": 800,
+   "metres": 400,
+   "fixAge": 5,
+   "walked": 0.5,
+   "ready": false,
+   "byPlace": true,
+   "waiting": false
   }
  ],
  "walkStart": [
@@ -1368,5 +1611,77 @@
    "timeWalked": 1.0,
    "start": 1000.0
   }
- ]
+ ],
+ "atBoardingStop": [
+  {
+   "name": "walk 0, no position",
+   "walkSeconds": 0,
+   "metres": null,
+   "fixAge": null,
+   "atStop": true
+  },
+  {
+   "name": "walk 0, 100 m",
+   "walkSeconds": 0,
+   "metres": 100,
+   "fixAge": 5,
+   "atStop": true
+  },
+  {
+   "name": "walk 0, 130 m",
+   "walkSeconds": 0,
+   "metres": 130,
+   "fixAge": 5,
+   "atStop": false
+  },
+  {
+   "name": "walk 0, 130 m but stale",
+   "walkSeconds": 0,
+   "metres": 130,
+   "fixAge": 600,
+   "atStop": true
+  },
+  {
+   "name": "walk 5 min, 60 m",
+   "walkSeconds": 300,
+   "metres": 60,
+   "fixAge": 5,
+   "atStop": true
+  },
+  {
+   "name": "walk 5 min, 61 m",
+   "walkSeconds": 300,
+   "metres": 61,
+   "fixAge": 5,
+   "atStop": false
+  },
+  {
+   "name": "walk 5 min, 10 m stale",
+   "walkSeconds": 300,
+   "metres": 10,
+   "fixAge": 121,
+   "atStop": false
+  },
+  {
+   "name": "walk 5 min, no position",
+   "walkSeconds": 300,
+   "metres": null,
+   "fixAge": null,
+   "atStop": false
+  },
+  {
+   "name": "walk 30 s, no position",
+   "walkSeconds": 30,
+   "metres": null,
+   "fixAge": null,
+   "atStop": true
+  }
+ ],
+ "waitingWalker": {
+  "name": "waiting at the stop on a walk of 0: the walker at the end of the walk, by the first chip",
+  "layout": "no walk, at the stop: the walk still gets its least width",
+  "walked": 1,
+  "x": 55.2,
+  "chipX": 73.2
+ }
 }

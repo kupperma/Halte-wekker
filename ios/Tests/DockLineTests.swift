@@ -62,6 +62,8 @@ final class DockLineTests: XCTestCase {
         XCTAssertEqual(DockLine.minStartMetres, Self.num(c["minStartMetres"]))
         XCTAssertEqual(DockLine.earlyShare, Self.num(c["earlyShare"]))
         XCTAssertEqual(DockLine.earlyMetres, Self.num(c["earlyMetres"]))
+        XCTAssertEqual(DockLine.atStopMetres, Self.num(c["atStopMetres"]))
+        XCTAssertEqual(DockLine.awayMetres, Self.num(c["awayMetres"]))
     }
 
     func test_layouts() throws {
@@ -151,6 +153,7 @@ final class DockLineTests: XCTestCase {
             XCTAssertEqual(got.walked, Self.num(c["walked"]), accuracy: 0.0001, n)
             XCTAssertEqual(got.ready, Self.bool(c["ready"]), n)
             XCTAssertEqual(got.byPlace, Self.bool(c["byPlace"]), n)
+            XCTAssertEqual(got.waiting, Self.bool(c["waiting"]), n)
         }
         for c in try cases("walkStart") {
             let n = Self.str(c["name"])
@@ -194,9 +197,29 @@ final class DockLineTests: XCTestCase {
     func test_primary() throws {
         for c in try cases("primary") {
             let got = DockLine.primary(state: Self.state(Self.str(c["state"])), ask: Self.ask(Self.str(c["ask"])), canWalk: Self.bool(c["canWalk"]),
-                                       hasNext: Self.bool(c["hasNext"]), planned: Self.bool(c["planned"]))
+                                       hasNext: Self.bool(c["hasNext"]), planned: Self.bool(c["planned"]), atStop: Self.bool(c["atStop"]))
             XCTAssertEqual(got.rawValue, Self.str(c["primary"]), "\(c)")
         }
+    }
+
+    /// (0.54.9) At the stop you board at: by a fresh position within 60 m, or a walk of 0 with nothing saying you're away.
+    func test_atBoardingStop() throws {
+        for c in try cases("atBoardingStop") {
+            XCTAssertEqual(DockLine.atBoardingStop(walkSeconds: Self.num(c["walkSeconds"]), metres: Self.opt(c["metres"]), fixAge: Self.opt(c["fixAge"])),
+                           Self.bool(c["atStop"]), Self.str(c["name"]))
+        }
+    }
+
+    /// (0.54.9) Waiting at the stop on a walk of 0: the walk is still drawn, and the walker stands at its end, by the chip.
+    func test_waitingWalker() throws {
+        let w = try XCTUnwrap(v["waitingWalker"] as? [String: Any])
+        let l = try XCTUnwrap(try cases("layouts").first { Self.str($0["name"]) == Self.str(w["layout"]) })
+        let ps = DockLine.parts(width: Self.num(l["width"]), leave: Self.num(l["leave"]), rides: Self.rides(l["rides"]), end: Self.num(l["end"]))
+        let x = try XCTUnwrap(DockLine.walkerX(ps, walked: Self.num(w["walked"])))
+        XCTAssertEqual(x, Self.num(w["x"]), accuracy: 0.01)
+        let chip = try XCTUnwrap(ps.first { $0.kind == .ride })
+        XCTAssertEqual(chip.x, Self.num(w["chipX"]), accuracy: 0.01)
+        XCTAssertEqual(x + DockLine.walker + DockLine.gap, chip.x, accuracy: 0.01)
     }
 
     func test_words() throws {
@@ -218,6 +241,9 @@ final class DockLineTests: XCTestCase {
             let spot: String? = c["spot"] as? String
             XCTAssertEqual(DockLine.stopName(Self.str(c["stop"]), spot: spot), Self.str(c["name"]))
             XCTAssertEqual(DockLine.walkTitle(Self.str(c["stop"]), spot: spot), Self.str(c["walk"]))
+        }
+        for c in w["waitTitle"] as? [[String: Any]] ?? [] {
+            XCTAssertEqual(DockLine.waitTitle(line: Self.str(c["line"]), isTrain: Self.bool(c["isTrain"])), Self.str(c["title"]))
         }
         for c in w["spoken"] as? [[String: Any]] ?? [] {
             let rs: [(line: String, isTrain: Bool)] = (c["rides"] as? [[String: Any]] ?? []).map { (line: Self.str($0["line"]), isTrain: Self.bool($0["isTrain"])) }

@@ -35,6 +35,18 @@ object Locator {
             .maxByOrNull { it.time }
     }
 
+    /** (0.21.11) The fixes the phone gets anyway (other requests, the ride's GPS): the passive provider, which never
+     *  turns the GPS on by itself. For the dock's walker. */
+    @SuppressLint("MissingPermission")
+    fun passive(context: Context): Flow<Location> = callbackFlow {
+        val lm = context.getSystemService(LocationManager::class.java)
+        val l = LocationListener { trySend(it) }
+        if (granted(context)) {
+            try { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 1000L, 0f, l, Looper.getMainLooper()) } catch (_: Exception) {}
+        }
+        awaitClose { lm.removeUpdates(l) }
+    }
+
     /** Fixes every `ms` (at least 25 m apart), GPS and network. */
     @SuppressLint("MissingPermission")
     fun updates(context: Context, ms: Long = 5000, metres: Float = 25f): Flow<Location> = callbackFlow {

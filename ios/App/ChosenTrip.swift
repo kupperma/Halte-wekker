@@ -125,7 +125,7 @@ enum ChosenTrip {
         }
     }
 
-    enum Button: String, Equatable, Sendable { case take, walk, board, onIt, takeNext, watchAgain, none }
+    enum Button: String, Equatable, Sendable { case take, walk, board, onIt, wait, takeNext, watchAgain, none }
 
     /// The one green button. A time you haven't taken: "Take the 21:33" (what Take does). The one you took: the dock's own
     /// next step (`DockLine.primary`): the walk to the stop, "Yes, I'm on it", "I'm on the 158", the next one, Watch
@@ -137,6 +137,8 @@ enum ChosenTrip {
         case .walk: return (.walk, walkTitle)
         case .board: return (.board, BoardAsk.yes)
         case .onIt, .pick: return (.onIt, "I’m on the \(lineName)")
+        // (0.54.9) at the stop: what's going on (not green), with "I'm on the 305" under it
+        case .wait: return (.wait, "Waiting for the \(lineName)")
         case .takeNext:
             if let n = nextTime { return (.takeNext, "Take the \(n)") }
             return (.none, nil)

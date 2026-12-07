@@ -189,7 +189,16 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 val (kind, label) = if (question != null && onYes != null) ChosenTrip.Button.ON_IT to "Yes, start"
                     else ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
                         step?.walkTitle ?: "", step?.lineName ?: "", step?.next?.let { Fmt.time(it.first.departure) })
-                if (label != null) Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
+                if (label != null && kind == ChosenTrip.Button.WAIT) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
+                        .border(1.dp, c.divider, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    }
+                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { step?.run?.invoke() },
+                        contentAlignment = Alignment.Center) {
+                        Text("I’m on the ${step?.lineName ?: ""}", color = c.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    }
+                } else if (label != null) Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
                     .clickable(role = Role.Button) {
                         when {
                             question != null && onYes != null -> onYes()

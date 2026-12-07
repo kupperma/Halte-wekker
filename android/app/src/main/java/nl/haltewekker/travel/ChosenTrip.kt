@@ -117,7 +117,7 @@ object ChosenTrip {
         else -> "· $duration · ${changes.size} changes"
     }
 
-    enum class Button(val key: String) { TAKE("take"), WALK("walk"), BOARD("board"), ON_IT("onIt"), TAKE_NEXT("takeNext"), WATCH_AGAIN("watchAgain"), NONE("none") }
+    enum class Button(val key: String) { TAKE("take"), WALK("walk"), BOARD("board"), ON_IT("onIt"), WAIT("wait"), TAKE_NEXT("takeNext"), WATCH_AGAIN("watchAgain"), NONE("none") }
 
     /**
      * The one green button. A time you haven't taken: "Take the 21:33" (what Take does). The one you took: the dock's
@@ -130,6 +130,8 @@ object ChosenTrip {
             DockLine.Primary.WALK -> Button.WALK to walkTitle
             DockLine.Primary.BOARD -> Button.BOARD to BoardAsk.YES
             DockLine.Primary.ON_IT, DockLine.Primary.PICK -> Button.ON_IT to "I’m on the $lineName"
+            // (0.21.11) at the stop: what's going on (not green), with "I'm on the 305" under it
+            DockLine.Primary.WAIT -> Button.WAIT to "Waiting for the $lineName"
             DockLine.Primary.TAKE_NEXT -> if (nextTime != null) Button.TAKE_NEXT to "Take the $nextTime" else Button.NONE to null
             DockLine.Primary.WATCH_AGAIN -> Button.WATCH_AGAIN to "Watch again"
             DockLine.Primary.NONE -> Button.NONE to null
