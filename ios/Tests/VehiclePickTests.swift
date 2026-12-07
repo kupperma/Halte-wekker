@@ -54,4 +54,47 @@ final class VehiclePickTests: XCTestCase {
         XCTAssertFalse(picked.contains { $0.id == 0 }, "the farthest of the 100 is left out")
         XCTAssertEqual(VehiclePick.nearest([V](), point: \.p, center: c, box: box).count, 0)
     }
+    /// 0.54.15, field case 7 Dec 2026 22:37: waiting at Veghel Busstation for the 305 of 22:49 (to Eindhoven), the map
+    /// zoomed in on the stop. OVapi had trip 404337374 (vehicle 3063) near Uden, 42 s old, but the stop's pin said "No
+    /// live position": the one you wait for was left out with the rest outside the box.
+    func test_focusKeptOutsideTheBox_veghel305() {
+        struct V { let id: String; let p: GeoPoint }
+        let tripId = "20261207_22:12_nl-OpenOV_404337374"
+        XCTAssertEqual(RealPositions.key(tripId), "404337374")
+        let veghel = GeoPoint(lat: 51.6158, lon: 5.5440)
+        let box = VehiclePick.Box(minLat: veghel.lat - 0.018, minLon: veghel.lon - 0.03, maxLat: veghel.lat + 0.018, maxLon: veghel.lon + 0.03)
+        let bus = V(id: tripId, p: GeoPoint(lat: 51.6531, lon: 5.6205))
+        let other = V(id: "x", p: GeoPoint(lat: 51.65, lon: 5.62))
+        let near = V(id: "n", p: GeoPoint(lat: 51.616, lon: 5.545))
+        XCTAssertFalse(VehiclePick.nearest([bus, near], point: \.p, center: veghel, box: box).contains { $0.id == tripId },
+                       "the old rule: the box alone")
+        let kept = VehiclePick.nearest([bus, other, near], point: \.p, center: veghel, box: box, isFocus: { $0.id == tripId })
+        XCTAssertEqual(kept.map(\.id), [tripId, "n"], "the one you wait for kept, the others still by the box")
+        // its fix is usable then (42 s old, today's service date)
+        let now = Date(timeIntervalSince1970: 1_796_679_660)        // 2026-12-07 21:41 UTC
+        let fix = GPSFix(lat: 51.6531, lon: 5.6205, bearing: nil, at: now.addingTimeInterval(-42), startDate: "20261207")
+        XCTAssertNotNil(RealPositions.usable(["404337374": fix], tripId: tripId, now: now))
+    }
+
+    func test_focusLimitStillHolds() {
+        struct V { let id: Int; let p: GeoPoint }
+        let c = GeoPoint(lat: 51.6, lon: 5.5)
+        let box = VehiclePick.Box(minLat: 51.5, minLon: 5.4, maxLat: 51.7, maxLon: 5.6)
+        let vs = (0..<100).map { V(id: $0, p: GeoPoint(lat: 51.6 + Double($0) * 0.0005, lon: 5.5)) } + [V(id: 999, p: GeoPoint(lat: 52.5, lon: 5.5))]
+        let picked = VehiclePick.nearest(vs, point: \.p, center: c, box: box, isFocus: { $0.id == 999 })
+        XCTAssertEqual(picked.count, VehiclePick.maxDrawn)
+        XCTAssertEqual(picked.first?.id, 999)
+    }
+
+    /// 0.54.15: the dock's vehicle is followed zoomed out too; never in the background or Low Power Mode.
+    func test_followsFocus() {
+        var g = on; g.zoom = 10
+        XCTAssertFalse(VehiclePick.followsFocus(g, docked: false))
+        XCTAssertTrue(VehiclePick.followsFocus(g, docked: true))
+        g.lowPower = true
+        XCTAssertFalse(VehiclePick.followsFocus(g, docked: true))
+        g = on; g.zoom = 10; g.active = false
+        XCTAssertFalse(VehiclePick.followsFocus(g, docked: true))
+        XCTAssertTrue(VehiclePick.followsFocus(on, docked: false))
+    }
 }

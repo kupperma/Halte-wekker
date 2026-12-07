@@ -181,7 +181,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     if (it.hasAccuracy()) it.accuracy.toDouble() else -1.0, if (it.hasSpeed()) it.speed.toDouble() else null)
             } }
             // (A8.1, iOS 0.40.3) the vehicle you wait for or ride: its whole trip every 30 s, placed (gliding) every second
-            launch { while (true) { model.refreshFocus(); delay(10_000) } }
+            launch { while (true) { model.refreshFocus(settings.realPositions); delay(10_000) } }
             launch { while (true) { model.stepFocus(settings.realPositions, settings.busPosition == "estimated"); delay(1_000) } }
             launch { while (true) { now = Iso.now(); model.refreshBoard(); model.refreshNext(); nl.haltewekker.travel.TimeToGo.check(context, model.next.value.firstOrNull(), Iso.now()); delay(20_000) } }
             launch {

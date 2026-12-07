@@ -650,6 +650,10 @@ struct NewHome: View {
     private var map: some View {
         let drawn: (stops: [Transit.NearStop], names: Bool) = region.map { mapStops.drawn(in: $0) } ?? (stops: [], names: false)
         let showV = VehiclePick.shows(vehicleGate) && region != nil && !planOpen
+        // (0.54.15) the trip in the dock: its vehicle followed and drawn at any zoom, off the screen too (its stop's pin
+        // said "No live position" for a bus 12 minutes away, outside the box drawn)
+        let followV = !planOpen && region != nil && VehiclePick.followsFocus(vehicleGate, docked: dockRide != nil)
+        let focusOnly = followV && !showV
         // (0.53.0) Plan: the picked way in its legs' colours, walks dotted; search: the way as one line, as before
         let legs: [PlanTripModel.RouteLeg] = planOpen ? plan.routeLegs(plan.pickedId, here: near.position) : []
         let route = !planOpen && searchOpen && plan.to != nil ? plan.route(plan.pickedId) : []
@@ -657,8 +661,9 @@ struct NewHome: View {
         let focus: (tripId: String, stop: CLLocationCoordinate2D?)? = waitingFor
         let fl: FriendsOnMap.Layer = friendsLayer
         // (the vehicles slide along their road every 2 s while there are any; else the map is redrawn only when it changes)
-        return TimelineView(.periodic(from: .now, by: showV && !vehicles.segs.isEmpty ? 2 : 3600)) { tl in
-            let moving: [LiveVehiclesModel.Moving] = showV ? region.map { vehicles.moving(at: tl.date, in: $0, focus: focus) } ?? [] : []
+        let tick: Bool = (showV && !vehicles.segs.isEmpty) || (followV && focus != nil)
+        return TimelineView(.periodic(from: .now, by: tick ? 2 : 3600)) { tl in
+            let moving: [LiveVehiclesModel.Moving] = followV ? region.map { vehicles.moving(at: tl.date, in: $0, focus: focus, focusOnly: focusOnly) } ?? [] : []
             Map(position: $camera) {
                 UserAnnotation()
                 ForEach(drawn.stops) { s in
@@ -731,9 +736,9 @@ struct NewHome: View {
             .onMapCameraChange(frequency: .onEnd) { ctx in cameraEnded(ctx) }
         }
         // their GPS positions while they're drawn (0.20.2); NS's too while the one you wait for or ride is a train (0.40.3)
-        .realPositions(showV, trains: showV && trainDrawn)
-        // (0.40.3) the one you wait for, by its whole trip
-        .task(id: showV ? focus?.tripId : nil) { await vehicles.follow(showV ? focus?.tripId : nil) }
+        .realPositions(followV, trains: followV && trainDrawn)
+        // (0.40.3) the one you wait for, by its whole trip (0.54.15: the dock's at any zoom)
+        .task(id: followV ? focus?.tripId : nil) { await vehicles.follow(followV ? focus?.tripId : nil) }
         // (0.52.4) the walk to the dock trip's stop, while the sheet shows it
         .task(id: dockWalkKey) { await dockWalk.update(from: dockShows.walk ? near.position : nil, to: dockShows.walk ? dockStop : nil) }
         .onChange(of: dockSheet.detent) { _, d in dockMoved(d) }
@@ -807,6 +812,7 @@ struct NewHome: View {
     /// (0.40.3) The one you wait for, or the one you ride, is a train: NS's positions are fetched for it.
     private var trainDrawn: Bool {
         if trip.phase != .idle { return trip.vehicle?.isTrain ?? false }
+        if let d = dockRide { return d.isTrain }        // (0.54.15) the dock's is the one followed
         return live.next.first?.first.isTrain ?? false
     }
 
