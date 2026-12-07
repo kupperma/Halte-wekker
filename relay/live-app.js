@@ -11,6 +11,10 @@
 // /live/v1/road (road.js); a song from Last.fm (music "fm") is asked from /music/v1/now every 10 s, the newer one wins.
 // (2026-12-06) Was 15 s and 30 s: a new song took up to a minute to show here. A song the phone last saw 45 s or more ago
 // says so, faintly ("updated 50 s ago").
+// (2026-12-07, W1) The map on top and the trip under it (beside it, 1 : 1.618, on a wide screen): the whole trip as its
+// stops (stopList; docs/live-stops-vectors.json), the haltes on the map (haltes), and what NS says about a train in the
+// app's words (notices; TrainNotice). Payload v2's additions for them (legs[i].stops, legs[i].notes, a stop's p) come
+// from newer apps; an older app's trip draws as before, with the ride you're on as its stops.
 // `window.HWLive` holds the pure parts, for relay/test-live.mjs.
 export const APP_JS = String.raw`(function () {
   "use strict";
@@ -241,6 +245,193 @@ export const APP_JS = String.raw`(function () {
     return o;
   }
 
+  // MARK: (2026-12-07) what NS says about a train, in the app's own words (TrainNotice.line, English; the same vectors,
+  // docs/train-notice-vectors.json), from payload v2's legs[i].notes: [{k: "cancelled" | "endsEarly" | "shorter" |
+  // "busy", st (where it ends), r (why, as NS said it), cut: "yes" | "may" | "no" (it ends before your stop)}]
+  var REASONS = [["defecte trein", "broken-down train"], ["defect materieel", "broken-down train"], ["seinstoring", "signal failure"],
+    ["wisselstoring", "points failure"], ["stroomstoring", "power failure"], ["storing", "a fault"],
+    ["aanrijding met een persoon", "a person hit by a train"], ["aanrijding", "a collision"], ["werkzaamheden", "engineering works"],
+    ["spoorwerkzaamheden", "engineering works"], ["defect spoor", "track damage"], ["weersomstandigheden", "the weather"],
+    ["personeelstekort", "staff shortage"], ["koperdiefstal", "cable theft"], ["inzet van hulpdiensten", "emergency services at work"],
+    ["een eerdere verstoring", "an earlier disruption"], ["eerdere verstoring", "an earlier disruption"], ["brand", "a fire"],
+    ["persoon op het spoor", "a person on the track"]];
+  function reasonWords(r) {
+    var l = String(r).toLowerCase().split("broken down").join("broken-down");
+    for (var i = 0; i < REASONS.length; i++) if (l === REASONS[i][0] || l === REASONS[i][1].toLowerCase()) return REASONS[i][1];
+    return r;
+  }
+  /// One notice as the app says it ({kind, station, reason, text}; exit: where you get off, "" for none; cut).
+  function noticeLine(n, exit, cut) {
+    if (n.kind === "cancelled") return "Cancelled";
+    if (n.kind === "shorter") return "Shorter train, extra busy and may be full";
+    if (n.kind === "busy") return "Extra busy";
+    if (n.kind !== "endsEarly") return n.text || "";
+    var head = "Ends at " + (n.station || "") + (n.reason ? " (" + reasonWords(n.reason) + ")" : "");
+    if (!exit) return head;
+    return cut === "yes" ? head + " — you need another train to " + exit : cut === "may" ? head + " — it may not get you to " + exit : head;
+  }
+  function noticeWarns(kind, cut) { return kind === "info" ? false : kind === "endsEarly" ? cut !== "no" : true; }
+  var NOTE_ORDER = { cancelled: 1, endsEarly: 2, shorter: 3, busy: 4 };
+  /// A leg's notices as shown: [{kind, text, warn}], cancelled first, one of each kind.
+  function notices(l) {
+    var a = l && Array.isArray(l.notes) ? l.notes : [], out = [], seen = {};
+    for (var i = 0; i < a.length && i < 8; i++) {
+      var n = a[i];
+      if (!n || typeof n !== "object" || !NOTE_ORDER[n.k] || seen[n.k]) continue;
+      var x = { kind: n.k, station: str(n.st, 40), reason: str(n.r, 60) }, cut = n.cut === "yes" || n.cut === "no" ? n.cut : "may";
+      if (x.kind === "endsEarly" && !x.station) continue;
+      seen[n.k] = 1;
+      out.push({ kind: x.kind, text: noticeLine(x, str(l.to, 40), cut), warn: noticeWarns(x.kind, cut) });
+    }
+    return out.sort(function (p, q) { return NOTE_ORDER[p.kind] - NOTE_ORDER[q.kind]; });
+  }
+
+  // MARK: (2026-12-07) the whole trip as a list of stops (pure): each ride's head (its line, how late, what NS says),
+  // the ride you're on split where you are ("N stops passed", folded; "now"; the stops to come; where you get off),
+  // a later ride's stops folded behind "Show N stops" (payload v2's legs[i].stops, from apps after 0.54.9 / 0.21.11;
+  // without them, one row from where to where), the changes between rides with their minutes and platforms, and the end.
+  // Rails: "#RRGGBB" a ride done, "#RRGGBB~" a ride to come, "dots" a walk or a change, "" none.
+  function legStops(g) {
+    return g && Array.isArray(g.stops) ? g.stops.filter(function (x) { return x && typeof x === "object" && str(x.name, 40); }).slice(0, 40) : [];
+  }
+  function walkMins(w) { return num(w.mins) || (num(w.arr) !== null && num(w.dep) !== null ? Math.max(1, Math.round((w.arr - w.dep) / 60)) : 0); }
+  function lateTag(n) { return num(n) !== null && n >= 1 ? "+" + Math.round(n) : ""; }
+  function stopLate(x) { return lateTag(num(x.t) !== null && num(x.p) !== null ? (x.t - x.p) / 60 : null); }
+  function arrPlat(l) { var p = str(l.arrPlatform, 8); return p ? (isTrain(l) ? "platform " + p : "stop " + p) : ""; }
+  function lrow(o) {
+    return { k: o.k, key: o.key || "", fold: o.fold || "", time: o.time || "", late: o.late || "", title: o.title || "", sub: o.sub || "",
+      tag: o.tag || "", right: o.right || "", green: !!o.green, warn: !!o.warn, dim: !!o.dim, strike: !!o.strike, pt: o.pt || "none",
+      col: o.col || "", chip: o.chip || "", rt: o.rt || "", rb: o.rb || "", alt: o.alt || null, n: o.n || 0 };
+  }
+  function stopList(legs, cur, st, s, stops, next, dest, end, now, stale, posWords) {
+    var rides = [], rows = [], arrived = st === "arrived", riding = st === "riding";
+    for (var i = 0; i < legs.length; i++) if (isRide(legs[i])) rides.push(i);
+    if (!rides.length) return null;
+    function tm(x) { return num(x) !== null ? hhmm(x) : ""; }
+    function soon(t) {
+      if (num(t) === null || arrived) return { right: "", green: false };
+      var m = Math.round((t - now) / 60);
+      // (green only for what's live and 10 minutes or less away)
+      return { right: m <= 0 ? "now" : "in " + m + " min", green: !stale && m <= 10 };
+    }
+    function R(c, done) { return c + (done ? "" : "~"); }
+    function name(x) { return str(x.name, 40); }
+    for (var j = 0; j < rides.length; j++) {
+      var li = rides[j], l = legs[li], col = colour(l), done = arrived || li < cur, here = !arrived && li === cur;
+      var ns = notices(l), cancelled = ns.some(function (n) { return n.kind === "cancelled"; });
+      var lt = here && num(s.late) !== null ? s.late : num(l.late);
+      var title = vtitle(l) + (str(l.to) ? " to " + str(l.to) : "");
+      var on = here && riding;
+      var below = done || on ? R(col, true) : "dots";
+      rows.push(lrow({ k: "head", key: "h" + li, chip: chipText(l), col: col, title: title, dim: done, strike: cancelled,
+        sub: join([done || on ? "" : plat(l), cancelled || done ? "" : lateWords(lt)]), warn: !done && !cancelled && lt >= 1, rt: "dots", rb: below }));
+      if (!done) ns.forEach(function (n) {
+        rows.push(lrow({ k: n.kind === "cancelled" ? "cancel" : "note", key: "n" + li + n.kind, title: n.text, warn: n.warn, rt: below, rb: below }));
+      });
+      var ls = here ? stops : legStops(l), lastK = ls.length - 1;
+      if (here) {
+        var nx = riding ? Math.max(0, Math.min(lastK, next)) : 0;
+        if (riding && nx > 0) {
+          var fk = "p" + li, passed = ls.slice(0, nx), names = passed.map(name);
+          rows.push(lrow({ k: "fold", key: fk, n: passed.length, title: plural(passed.length, "stop") + " passed", dim: true,
+            sub: names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : ""), right: "Show", pt: "passed", rt: R(col, true), rb: R(col, true),
+            alt: { title: "Hide passed stops", sub: "", right: "Hide" } }));
+          passed.forEach(function (x, k) {
+            rows.push(lrow({ k: "stop", key: "s" + li + "-" + k, fold: fk, time: tm(x.t), late: stopLate(x),
+              title: name(x), sub: k === 0 ? "got on" : "", pt: "passed", dim: true, rt: R(col, true), rb: R(col, true) }));
+          });
+        }
+        if (riding) {
+          var a = nx > 0 && ls.length ? name(ls[nx - 1]) : "", b = ls.length ? name(ls[nx]) : "";
+          rows.push(lrow({ k: "now", key: "now", time: "now", pt: "now", chip: chipText(l), col: col, title: cap("on " + vehicle(l)),
+            sub: join([a && b ? "between " + a + " and " + b : b ? "next " + b : "", posWords ? posWords + " ago" : ""]), rt: R(col, true), rb: R(col, false) }));
+        } else {
+          var p = plat(l);
+          rows.push(lrow({ k: "now", key: "now", time: "now", pt: "now", chip: chipText(l), col: col, rt: "dots", rb: R(col, false),
+            title: p ? "Waiting " + (isTrain(l) ? "on " : "at ") + p : (j === 0 ? "Waiting at " : "Changing at ") + (str(l.from) || "the stop"),
+            sub: vtitle(l) + " leaves " + (num(l.dep) !== null ? inMin(l.dep, now) : "soon") }));
+        }
+        var from = riding && ls.length > 1 ? nx : 0;
+        if (ls.length < 2) { ls = [{ name: str(l.to), t: riding && num(s.eta) !== null ? s.eta : l.arr }]; from = 0; }
+        for (var k = from; k < ls.length; k++) {
+          var x = ls[k], sn = soon(x.t);
+          if (k === ls.length - 1) {
+            var eta = riding && num(s.eta) !== null ? s.eta : num(x.t) !== null ? x.t : l.arr, se = soon(eta);
+            rows.push(lrow({ k: "stop", key: "s" + li + "-" + k, time: tm(eta), late: stopLate(x), title: name(x) || str(l.to), tag: "Get off", sub: arrPlat(l),
+              right: se.right, green: se.green, pt: "off", col: col, strike: cancelled, rt: R(col, false), rb: "dots" }));
+          } else {
+            rows.push(lrow({ k: "stop", key: "s" + li + "-" + k, time: tm(x.t), late: stopLate(x), title: name(x), tag: !riding && k === 0 ? "Get on" : "",
+              sub: !riding && k === 0 ? plat(l) : "", right: sn.right, green: sn.green, pt: "ring", strike: cancelled, rt: R(col, false), rb: R(col, false) }));
+          }
+        }
+      } else {
+        var dur = num(l.dep) !== null && num(l.arr) !== null && l.arr > l.dep ? Math.round((l.arr - l.dep) / 60) + " min" : "";
+        var span = (str(l.from) || "Start") + " → " + (str(l.to) || "the end");
+        if (!done && ls.length >= 2) {
+          var lf = "l" + li;
+          rows.push(lrow({ k: "fold", key: lf, n: ls.length, time: tm(l.dep), late: lateTag(lt), title: span, sub: dur, right: "Show " + plural(ls.length, "stop"),
+            pt: "ring", strike: cancelled, rt: "dots", rb: R(col, false), alt: { title: span, sub: dur, right: "Hide" } }));
+          ls.forEach(function (x, k2) {
+            var lst = k2 === ls.length - 1;
+            rows.push(lrow({ k: "stop", key: "s" + li + "-" + k2, fold: lf, time: tm(x.t), late: stopLate(x),
+              title: name(x), sub: k2 === 0 ? plat(l) : lst ? join(["get off", arrPlat(l)]) : "", pt: "ring", strike: cancelled, rt: R(col, false), rb: lst ? "dots" : R(col, false) }));
+          });
+        } else {
+          rows.push(lrow({ k: "stop", key: "r" + li, time: tm(l.dep), late: done ? "" : lateTag(lt), title: span, sub: done ? "" : join([plat(l), dur]),
+            pt: done ? "passed" : "ring", dim: done, strike: cancelled, rt: done ? R(col, true) : "dots", rb: done ? R(col, true) : "dots" }));
+        }
+      }
+      // the change to the next ride: its minutes (live), from which platform or stop to which, the walk
+      if (j + 1 < rides.length) {
+        var ni = rides[j + 1], n2 = legs[ni], w = null;
+        for (var q = li + 1; q < ni; q++) if (legs[q].mode === "walk") w = legs[q];
+        var arrT = on && num(s.eta) !== null ? s.eta : num(l.arr);
+        var gap = arrT !== null && num(n2.dep) !== null ? Math.round((n2.dep - arrT) / 60) : null, wm = w ? walkMins(w) : 0;
+        var fromP = arrPlat(l), toP = plat(n2), cdone = arrived || cur > ni || (cur === ni && riding);
+        var tight = !cdone && gap !== null && gap < Math.max(2, wm);
+        rows.push(lrow({ k: "change", key: "c" + li, time: gap !== null ? Math.max(0, gap) + " min" : "", title: cdone ? "Changed" : "Change", dim: cdone,
+          sub: join([fromP && toP ? fromP + " → " + toP : toP ? "to " + toP : "", wm ? "walk " + wm + " min" : "", tight ? "tight" : ""]), warn: tight,
+          pt: "change", rt: "dots", rb: "dots" }));
+      }
+    }
+    var lastL = legs[legs.length - 1], lastRide = legs[rides[rides.length - 1]];
+    var wEnd = lastL.mode === "walk" ? walkMins(lastL) : 0;
+    if (wEnd) rows.push(lrow({ k: "walk", key: "w", time: arrived ? "" : tm(lastRide.arr), title: "Walk " + wEnd + " min", pt: "walk", dim: arrived, rt: "dots", rb: "dots" }));
+    if (dest && (wEnd || dest !== str(lastRide.to))) {
+      rows.push(lrow({ k: "dest", key: "d", time: arrived ? tm(s.eta) : tm(end), title: dest, sub: arrived ? "arrived" : join(["arrives", wEnd ? wEnd + " min walk" : ""]),
+        pt: "dest", rt: "dots" }));
+    } else if (arrived) {
+      rows[rows.length - 1].sub = "arrived";
+    }
+    rows[0].rt = "";
+    rows[rows.length - 1].rb = "";
+    var first = num(legs[rides[0]].dep);
+    var sub = (arrived ? "Arrived" : stale ? "Times as last seen" : "Live times") + (first !== null && num(end) !== null ? " · " + tm(first) + " → " + tm(end) : "");
+    return { sub: sub, rows: rows };
+  }
+
+  /// (2026-12-07) The haltes on the map (pure): every stop of the rides the page knows, from the ride you're on on
+  /// (passed: small and dim; to come: white rings; where you get off: bigger, in the ride's colour). A later ride's
+  /// first stop is a change (the route's ring and badge). Named only for big stations (an intercity's stops, not a
+  /// sprinter's or a bus's); MapLibre leaves out a name that would overlap another.
+  function bigLine(l) { return isTrain(l) && !/^(SPR|SPRINTER|S\d|SNG)/.test(str(l.line, 20).toUpperCase()); }
+  function haltes(legs, cur, st, stops, next) {
+    var out = [], arrived = st === "arrived";
+    function ok(x) { return x && num(x.lat) !== null && num(x.lon) !== null && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180 && (Math.abs(x.lat) > 0.01 || Math.abs(x.lon) > 0.01); }
+    for (var i = 0; i < legs.length && out.length < 160; i++) {
+      var l = legs[i];
+      if (!isRide(l)) continue;
+      var here = i === cur && !arrived, ls = (i === cur ? stops : legStops(l)).filter(ok), big = bigLine(l), done = arrived || i < cur;
+      var nx = here && st === "riding" ? Math.max(0, Math.min(ls.length - 1, next)) : 0;
+      for (var k = 0; k < ls.length; k++) {
+        if (i > cur && k === 0 && !arrived) continue;
+        var x = ls[k], kind = done || (here && k < nx) ? "passed" : here && k === ls.length - 1 ? "off" : "ring";
+        out.push({ lon: x.lon, lat: x.lat, k: kind, big: big, col: colour(l), name: kind === "ring" && big ? str(x.name, 40) : "" });
+      }
+    }
+    return out;
+  }
+
   // MARK: the view: everything the page shows, from a state (pure)
   function view(s, relayAt, now, beatAt) {
     var n = str(s.name, 40) || "Your friend", st = stage(s);
@@ -324,6 +515,16 @@ export const APP_JS = String.raw`(function () {
       else m.legs.push({ kind: "ride", text: chipText(g), color: colour(g), state: state });
     }
     m.timeline = timeline(legs, cur, st, s, now, posWords, stops, next, late, dest, end);
+    // (2026-12-07) payload v2: the whole trip as its stops (the timeline stays for v1's)
+    m.list = v2 ? stopList(legs, cur, st, s, stops, next, dest, end, now, stale, posWords) : null;
+    // what NS says about the ride you're on (or wait for): in the note when it says nothing else
+    // (else about the next ride, while there's time to do something about it)
+    m.noteWarn = false;
+    [l, st === "riding" ? nextRide : null].some(function (g) {
+      var w = g && st !== "arrived" && v2 && !m.note ? notices(g).filter(function (x) { return x.warn; })[0] : null;
+      if (w) { m.note = vtitle(g) + ": " + w.text; m.noteWarn = true; }
+      return !!w;
+    });
     m.age = st === "arrived" ? null : stale ? { text: (age > 600 ? "last seen " + hhmm(t) + " · the phone may be out of reach" : "last seen " + hhmm(t)), grey: true }
       : { text: ago(age), grey: false };
     m.title = m.head + " · Haltewekker";
@@ -345,6 +546,24 @@ export const APP_JS = String.raw`(function () {
     m.map.arrived = st === "arrived";
     m.map.stops = stops.map(function (x, k) { return { lon: x.lon, lat: x.lat, done: st === "arrived" || k < next }; });
     if (!m.map.dest && stops.length) m.map.dest = { lon: stops[stops.length - 1].lon, lat: stops[stops.length - 1].lat, name: str(l.to) };
+    // (2026-12-07) the haltes, where you get off (named, with when), and when the trip ends
+    m.map.haltes = v2 ? haltes(legs, cur, st, stops, next) : [];
+    m.map.changes = (m.map.changes || []).map(function (c) { return { pt: c.pt, name: c.name }; });
+    m.map.off = null;
+    var offH = m.map.haltes.filter(function (x) { return x.k === "off"; })[0];
+    if (offH && st !== "arrived" && !(m.map.dest && Math.abs(m.map.dest.lon - offH.lon) < 1e-4 && Math.abs(m.map.dest.lat - offH.lat) < 1e-4)) {
+      m.map.off = { lon: offH.lon, lat: offH.lat, name: str(l.to) || str(stops[stops.length - 1].name, 40), sub: join([eta !== null ? "get off " + hhmm(eta) : "get off", nextRide ? "change" : ""]) };
+    }
+    if (m.map.dest && st !== "arrived" && end !== null && m.map.dest.name === dest) m.map.dest.time = hhmm(end);
+    // (a station named next to where you get off or where the trip ends is left to that label)
+    [m.map.off, m.map.dest].forEach(function (o) {
+      if (!o) return;
+      m.map.haltes.concat(m.map.changes.map(function (c) { return { lon: c.pt[0], lat: c.pt[1], ref: c, name: c.name }; })).forEach(function (h) {
+        if (h.name && Math.abs(h.lon - o.lon) < 0.02 && Math.abs(h.lat - o.lat) < 0.012) { h.name = ""; if (h.ref) h.ref.name = ""; }
+      });
+    });
+    // (a change where you get off is named once, by the get-off label)
+    if (m.map.off) m.map.changes.forEach(function (c) { if (Math.abs(c.pt[0] - m.map.off.lon) < 0.003 && Math.abs(c.pt[1] - m.map.off.lat) < 0.002) c.name = ""; });
     m.map.key = cur + "|" + str(l.line) + "|" + str(l.to);
     return m;
   }
@@ -356,7 +575,7 @@ export const APP_JS = String.raw`(function () {
   /// waiting or at a change (the walk to the stop starts there).
   function route(legs, cur, road, st, person) {
     var still = st === "waiting" || st === "change";
-    var out = { road: road, later: [], walks: [], rings: [], dest: null, all: [] };
+    var out = { road: road, later: [], walks: [], rings: [], changes: [], dest: null, all: [] };
     if (st === "arrived") { out.all = road.slice(); return out; }
     var end = null, gap = null, last = -1;
     function add(c) { for (var i = 0; i < c.length; i++) out.all.push(c[i]); }
@@ -376,6 +595,7 @@ export const APP_JS = String.raw`(function () {
         else out.walks.push([end, a]);
       }
       if (ride && (i > cur || still)) out.rings.push(a);
+      if (ride && i > cur) out.changes.push({ pt: a, name: str(g.from, 40) });
       if (!ride) out.walks.push(geo);
       else if (i > cur) out.later.push({ coords: geo, color: colour(g), dashed: geo.length === 2 });
       add(geo);
@@ -498,16 +718,17 @@ export const APP_JS = String.raw`(function () {
       var th = $("then"); th.hidden = !m.big.then;
       if (m.big.then) { $("thenPlace").textContent = m.big.then.place; $("thenTime").textContent = m.big.then.time; }
     } else b.hidden = true;
-    text("note", m.note);
+    text("note", m.note).className = m.noteWarn ? "note warn" : "note";
     var lg = $("legs"); lg.textContent = ""; lg.hidden = m.legs.length < 2;
     for (var i = 0; i < m.legs.length; i++) {
       var g = m.legs[i];
       if (i > 0) lg.appendChild(el("span", "", "→"));
-      if (g.kind === "ride") { var ch = el("span", "chip " + g.state, g.text); ch.style.background = g.color; lg.appendChild(ch); }
+      if (g.kind === "ride") { var ch = el("span", "chip " + g.state, g.text); ch.style.background = g.color; ch.style.color = ink(g.color); lg.appendChild(ch); }
       else lg.appendChild(el("span", g.state === "done" ? "done" : "", g.text));
     }
-    var tl = $("tl"); tl.textContent = ""; tl.hidden = !m.timeline.length;
-    for (var k = 0; k < m.timeline.length; k++) {
+    drawList(m.list);
+    var tl = $("tl"); tl.textContent = ""; tl.hidden = !m.timeline.length || !!m.list;
+    for (var k = 0; !m.list && k < m.timeline.length; k++) {
       var it = m.timeline[k], li = el("li", it.kind), body = el("div");
       li.appendChild(el("span", "tm", it.time)); li.appendChild(el("span", "pt"));
       body.appendChild(el("div", "ti", it.title)); if (it.sub) body.appendChild(el("div", "su", it.sub));
@@ -516,8 +737,113 @@ export const APP_JS = String.raw`(function () {
     drawMessages(m);
   }
 
+  // MARK: (2026-12-07) the stop list's rows. Drawn again only when they change (a fold keeps its place and the focus);
+  // a fold opens and closes in place.
+  /// The text colour on a line's colour: white or near-black, whichever reads better (WCAG contrast).
+  function ink(hex) {
+    var m = /^#?([0-9A-Fa-f]{6})$/.exec(hex || "");
+    if (!m) return "#fff";
+    var v = parseInt(m[1], 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    var L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0584) ? "#fff" : "#14171A";
+  }
+  var folds = {}, listSig = "";
+  function railEl(where, r) {
+    var e = el("span", "rail " + where);
+    if (!r) return e;
+    if (r === "dots") { e.className += " dots"; return e; }
+    var soon = r.charAt(r.length - 1) === "~";
+    e.style.borderLeftColor = soon ? r.slice(0, -1) : r;
+    if (soon) e.className += " soon";
+    return e;
+  }
+  function said(r) {
+    var what = r.k === "fold" ? "" : r.tag ? r.tag + " at " + r.title : r.k === "now" ? "Now: " + r.title : r.title;
+    return join([what, r.sub, r.time && r.time !== "now" ? r.time : "", r.late ? r.late.slice(1) + " min late" : "", r.right, r.strike ? "cancelled" : ""]).split(" · ").join(", ");
+  }
+  function foldWords(r, open) { var w = open && r.alt ? r.alt : r; return { title: w.title, sub: w.sub, right: w.right }; }
+  function foldAria(r, open, names) {
+    var what = r.n === 1 ? "the passed stop" : "the " + r.n + " passed stops";
+    if (r.key.charAt(0) === "p") return (open ? "Hide " : "Show ") + what + (!open && names ? ": " + names : "");
+    return (open ? "Hide the stops from " : "Show the " + r.n + " stops from ") + r.title.replace(" → ", " to ");
+  }
+  function rowEl(r, names) {
+    var li = el("li", "li"), inner = el("div", "lin"), fold = r.k === "fold";
+    li.setAttribute("data-fold", r.fold);
+    var ri = el(fold ? "button" : "div", "ri k-" + r.k + (r.dim ? " dim" : "") + (r.strike ? " strike" : "") + (r.warn ? " warn" : ""));
+    ri.appendChild(railEl("t", r.rt)); ri.appendChild(railEl("b", r.rb));
+    var tmE = el("span", "tm");
+    if (r.chip && r.k === "head") { var ch = el("span", "chip", r.chip); ch.style.background = r.col; ch.style.color = ink(r.col); tmE.appendChild(ch); }
+    else tmE.appendChild(el("span", "", r.time));
+    if (r.late) tmE.appendChild(el("span", "lt", r.late));
+    ri.appendChild(tmE);
+    ri.appendChild(el("span", "ptc"));
+    if (r.pt !== "none" && r.k !== "head") {
+      var pt = el("span", "pt pt-" + r.pt, r.pt === "now" ? r.chip : r.pt === "change" ? "⇄" : "");
+      if (r.pt === "now" || r.pt === "off") { pt.style.background = r.col; pt.style.color = ink(r.col); }
+      ri.appendChild(pt);
+    }
+    var bd = el("span", "bd"), ti = el("span", "ti"), su = el("span", "su" + (r.warn ? " warn" : ""));
+    if (r.k === "cancel") ti.appendChild(el("span", "ban", r.title)); else ti.textContent = r.title;
+    if (r.tag) su.appendChild(el("span", "tag", r.tag));
+    if (r.sub) su.appendChild(el("span", "", r.sub));
+    bd.appendChild(ti); bd.appendChild(su); ri.appendChild(bd);
+    var rt = el("span", "rt" + (r.green ? " go" : ""));
+    var rtx = el("span", "", r.right); rt.appendChild(rtx);
+    if (fold) rt.appendChild(el("span", "chev"));
+    ri.appendChild(rt);
+    if (fold) {
+      ri.type = "button";
+      ri.setAttribute("data-key", r.key);
+      ri.addEventListener("click", function () { folds[r.key] = !folds[r.key]; applyFolds(); });
+      ri._r = r; ri._names = names; ri._ti = ti; ri._su = su; ri._rt = rtx;
+    } else {
+      // (the row's words in one sentence for a screen reader; the columns are for the eye)
+      for (var c = 0; c < ri.children.length; c++) ri.children[c].setAttribute("aria-hidden", "true");
+      ri.appendChild(el("span", "vh", said(r)));
+    }
+    inner.appendChild(ri); li.appendChild(inner);
+    return li;
+  }
+  function applyFolds() {
+    var ol = $("sl");
+    for (var i = 0; i < ol.children.length; i++) {
+      var li = ol.children[i], f = li.getAttribute("data-fold"), ri = li.children[0] && li.children[0].children[0];
+      li.className = f && !folds[f] ? "li shut" : "li";
+      if (f) li.setAttribute("aria-hidden", folds[f] ? "false" : "true");
+      if (ri && ri._r) {
+        var open = !!folds[ri._r.key], w = foldWords(ri._r, open);
+        ri.className = "ri k-fold" + (ri._r.dim ? " dim" : "") + (ri._r.strike ? " strike" : "") + (open ? " open" : "");
+        ri._ti.textContent = w.title; ri._rt.textContent = w.right;
+        ri._su.textContent = w.sub;
+        ri.setAttribute("aria-expanded", open ? "true" : "false");
+        ri.setAttribute("aria-label", foldAria(ri._r, open, ri._names));
+      }
+    }
+  }
+  function drawList(L) {
+    var sec = $("stops"), ol = $("sl");
+    if (!L || !L.rows.length) { sec.hidden = true; if (listSig) { ol.textContent = ""; listSig = ""; } return; }
+    sec.hidden = false;
+    $("stopsSub").textContent = L.sub;
+    var sig = JSON.stringify(L.rows);
+    if (sig === listSig) return;
+    listSig = sig;
+    var focused = "";
+    try { focused = D.activeElement && D.activeElement.getAttribute ? D.activeElement.getAttribute("data-key") || "" : ""; } catch (e) {}
+    ol.textContent = "";
+    var names = {};
+    L.rows.forEach(function (r) { if (r.fold && r.k === "stop") (names[r.fold] = names[r.fold] || []).push(r.title); });
+    L.rows.forEach(function (r) {
+      var nm = names[r.key] || [];
+      ol.appendChild(rowEl(r, nm.length > 1 ? nm.slice(0, -1).join(", ") + " and " + nm[nm.length - 1] : nm.join("")));
+    });
+    applyFolds();
+    if (focused) { try { var b = ol.querySelector('[data-key="' + focused + '"]'); if (b) b.focus(); } catch (e) {} }
+  }
+
   function hideAll() {
-    ["sub", "big", "note", "legs", "tl", "msg", "sfoot", "music", "age"].forEach(function (id) { $(id).hidden = true; });
+    ["sub", "big", "note", "legs", "tl", "stops", "msg", "sfoot", "music", "age"].forEach(function (id) { $(id).hidden = true; });
     $("openApp").hidden = true;
   }
   function ended(t, badge, cls) {
@@ -620,8 +946,8 @@ export const APP_JS = String.raw`(function () {
   }
 
   // MARK: the map (only when MapLibre loaded and the browser can draw it)
-  var M = null, ready = false, vMark = null, dMark = null, pMark = null, shown = null, target = null, anim = 0, follow = true, framedKey = "", road = [], col = "#E0632E";
-  var SRC = ["walk", "later", "rest", "done", "stops", "rings"];
+  var M = null, ready = false, vMark = null, dMark = null, pMark = null, oMark = null, cMarks = [], cKey = "", shown = null, target = null, anim = 0, follow = true, framedKey = "", road = [], col = "#E0632E";
+  var SRC = ["walk", "later", "rest", "done", "rings", "haltes", "hlabels"];
   function fc(f) { return { type: "FeatureCollection", features: f || [] }; }
   function mapInit() {
     var ml = W.maplibregl;
@@ -642,10 +968,20 @@ export const APP_JS = String.raw`(function () {
         paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.6, "line-dasharray": [2, 2] } });
       M.addLayer({ id: "rest", type: "line", source: "rest", layout: round, paint: { "line-color": col, "line-width": 6, "line-opacity": 0.45 } });
       M.addLayer({ id: "done", type: "line", source: "done", layout: round, paint: { "line-color": col, "line-width": 6 } });
-      M.addLayer({ id: "stops", type: "circle", source: "stops", paint: { "circle-radius": 5, "circle-color": "#111316", "circle-stroke-width": 3,
-        "circle-stroke-color": col, "circle-stroke-opacity": ["case", ["get", "done"], 1, 0.45] } });
+      // (2026-12-07) the haltes: passed small and dim, to come white rings (an intercity's a little bigger), where you
+      // get off bigger in the ride's colour; the changes as big rings (with their badge, a marker)
       M.addLayer({ id: "rings", type: "circle", source: "rings", paint: { "circle-radius": 8, "circle-color": "#111316", "circle-stroke-width": 3,
         "circle-stroke-color": "#F2F4F5" } });
+      var K = ["get", "k"];
+      M.addLayer({ id: "haltes", type: "circle", source: "haltes", paint: {
+        "circle-radius": ["match", K, "passed", 3.5, "off", 10, ["case", ["get", "big"], 6, 5]],
+        "circle-color": ["match", K, "passed", "#6B7280", "off", ["get", "col"], "#111316"],
+        "circle-stroke-width": ["match", K, "passed", 1.5, "off", 3, ["case", ["get", "big"], 2.5, 2]],
+        "circle-stroke-color": ["match", K, "passed", "#111316", "#F2F4F5"] } });
+      // names: big stations and changes only, never one over another (MapLibre leaves those out)
+      M.addLayer({ id: "hlabels", type: "symbol", source: "hlabels", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"],
+        "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.1], "text-max-width": 10, "text-padding": 4 },
+        paint: { "text-color": "#F2F4F5", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0.6 } });
       ready = true;
       // (the credits folded to their (i), not over the card's top)
       try { var at = D.querySelector(".maplibregl-ctrl-attrib"); if (at) at.classList.remove("maplibregl-compact-show"); } catch (e) {}
@@ -667,6 +1003,8 @@ export const APP_JS = String.raw`(function () {
     if (vMark) { vMark.remove(); vMark = null; }
     if (dMark) { dMark.remove(); dMark = null; }
     if (pMark) { pMark.remove(); pMark = null; }
+    if (oMark) { oMark.remove(); oMark = null; }
+    cMarks.forEach(function (x) { x.remove(); }); cMarks = []; cKey = "";
     if (ready) SRC.forEach(function (id) { M.getSource(id).setData(fc()); });
   }
   function lineF(c, props) { return { type: "Feature", properties: props || {}, geometry: { type: "LineString", coordinates: c } }; }
@@ -677,11 +1015,9 @@ export const APP_JS = String.raw`(function () {
     M.getSource("done").setData(line(parts[0]));
     M.getSource("rest").setData(line(parts[1]));
   }
-  // (the part of the map the sheet doesn't cover)
+  // (2026-12-07) the map has its own place now: room for the button above and the card's rounded top below
   function padding() {
-    var wide = W.innerWidth >= 900, h = sheetShown();
-    var vh = W.innerHeight || 800;
-    return wide ? { top: 60, bottom: 60, left: 450, right: 60 } : { top: 80, bottom: Math.min(h, vh * 0.7) + 30, left: 40, right: 40 };
+    return W.innerWidth >= 900 ? { top: 60, bottom: 60, left: 60, right: 60 } : { top: 64, bottom: 48, left: 36, right: 36 };
   }
   function glide() {
     cancelAnimationFrame(anim);
@@ -710,10 +1046,14 @@ export const APP_JS = String.raw`(function () {
     if (ready) {
       if (col !== model.col) {
         col = model.col;
-        M.setPaintProperty("rest", "line-color", col); M.setPaintProperty("done", "line-color", col); M.setPaintProperty("stops", "circle-stroke-color", col);
+        M.setPaintProperty("rest", "line-color", col); M.setPaintProperty("done", "line-color", col);
       }
-      M.getSource("stops").setData(fc(mm.stops.map(function (x) {
-        return { type: "Feature", properties: { done: x.done }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } }; })));
+      var hs = mm.haltes || [];
+      M.getSource("haltes").setData(fc(hs.map(function (x) {
+        return { type: "Feature", properties: { k: x.k, big: x.big, col: x.col }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } }; })));
+      var names = hs.filter(function (x) { return x.name; }).map(function (x) { return { name: x.name, pt: [x.lon, x.lat] }; }).concat(mm.changes || []);
+      M.getSource("hlabels").setData(fc(names.filter(function (x) { return x.name; }).map(function (x) {
+        return { type: "Feature", properties: { name: x.name }, geometry: { type: "Point", coordinates: x.pt } }; })));
       M.getSource("later").setData(fc(mm.later.map(function (x) { return lineF(x.coords, { color: x.color, dashed: x.dashed }); })));
       M.getSource("walk").setData(fc(mm.walks.map(function (c) { return lineF(c); })));
       M.getSource("rings").setData(fc(mm.rings.map(function (c) { return { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } }; })));
@@ -725,8 +1065,26 @@ export const APP_JS = String.raw`(function () {
         dMark = new ml.Marker({ element: w }).setLngLat([mm.dest.lon, mm.dest.lat]).addTo(M);
       }
       dMark.setLngLat([mm.dest.lon, mm.dest.lat]);
-      dMark.getElement().lastChild.textContent = mm.dest.name;
+      var dl = dMark.getElement().lastChild;
+      dl.textContent = mm.dest.name;
+      if (mm.dest.time) dl.appendChild(el("small", "", mm.dest.time));
     } else if (dMark) { dMark.remove(); dMark = null; }
+    // where you get off: named, with when, on the dot's left
+    if (mm.off) {
+      if (!oMark) oMark = new ml.Marker({ element: el("div", "offl"), anchor: "right", offset: [-16, 0] }).setLngLat([mm.off.lon, mm.off.lat]).addTo(M);
+      oMark.setLngLat([mm.off.lon, mm.off.lat]);
+      var oe = oMark.getElement();
+      oe.textContent = mm.off.name; oe.appendChild(el("small", "", mm.off.sub));
+    } else if (oMark) { oMark.remove(); oMark = null; }
+    // a change: a small badge on its ring
+    var ck = JSON.stringify(mm.changes || []);
+    if (ck !== cKey) {
+      cKey = ck;
+      cMarks.forEach(function (x) { x.remove(); }); cMarks = [];
+      (mm.changes || []).forEach(function (c) {
+        cMarks.push(new ml.Marker({ element: el("div", "badge", "⇄"), anchor: "bottom-left", offset: [4, -6] }).setLngLat(c.pt).addTo(M));
+      });
+    }
     // the sharer (waiting, or at a change): a dot with their picture or initial
     if (mm.person) {
       if (!pMark) { var pw = el("div", "mew"); pw.appendChild(el("div", "me")); pMark = new ml.Marker({ element: pw }).setLngLat(mm.person.pos).addTo(M); }
@@ -735,7 +1093,7 @@ export const APP_JS = String.raw`(function () {
     } else if (pMark) { pMark.remove(); pMark = null; }
     if (mm.pos) {
       if (!vMark) { var vw = el("div", "mkw"); vw.appendChild(el("div", "mk")); vMark = new ml.Marker({ element: vw }).setLngLat(mm.pos).addTo(M); }
-      var e = vMark.getElement().firstChild; e.textContent = mm.label; e.className = mm.old ? "mk old" : "mk"; e.style.background = model.col;
+      var e = vMark.getElement().firstChild; e.textContent = mm.label; e.className = mm.old ? "mk old" : "mk"; e.style.background = model.col; e.style.color = ink(model.col);
       target = mm.pos;
       if (!shown || reduce || far(shown, target) || D.visibilityState === "hidden") { shown = target.slice(); vMark.setLngLat(shown); drawRoad(shown, mm); }
       else glide();
@@ -819,122 +1177,6 @@ export const APP_JS = String.raw`(function () {
     }).catch(function () { picV = 0; });
   }
 
-  // MARK: the sheet (phone): peek, half, full. The whole header drags it (a tap on it goes peek → half → full → peek);
-  // the body drags it too until it's full, then scrolls inside (and drags it down again from its top).
-  var snap = "peek", sheetY = 0, fullH = 0, resnap = function () {};
-  function vv() { var v = W.visualViewport; return v ? { h: v.height, top: v.offsetTop } : { h: W.innerHeight || 800, top: 0 }; }
-  function wide() { return (W.innerWidth || 0) >= 900; }
-  function snapH(n) {
-    var h = vv().h, card = $("card");
-    if (n === "full") return Math.round(h * 0.92);
-    if (n === "half") return Math.round(h * 0.55);
-    // (peek: the header and the big time, about a third)
-    var want = h * 0.35;
-    try {
-      var big = $("big"), head = $("shead"), top = card.getBoundingClientRect().top;
-      var showing = big && !big.hidden ? big : head;
-      var bottom = showing.getBoundingClientRect().bottom - top + 14;
-      if (bottom > 0) want = Math.max(want, bottom);
-    } catch (e) {}
-    return Math.round(Math.min(want, h * 0.55));
-  }
-  function sheetShown() { return wide() ? 0 : Math.max(0, fullH - sheetY); }
-  function place(y, drag) {
-    var card = $("card");
-    sheetY = y;
-    card.style.transform = "translateY(" + Math.round(y) + "px)";
-    D.documentElement.style.setProperty("--h", Math.round(Math.max(0, fullH - y)) + "px");
-    if (!drag) card.className = "sheet " + snap;
-  }
-  function setSnap(n) {
-    snap = n;
-    if (wide()) { $("card").className = "sheet " + n; return; }
-    if (n !== "full") { try { $("sbody").scrollTop = 0; } catch (e) {} }
-    place(fullH - snapH(n), false);
-  }
-  function layout() {
-    var v = vv(), kb = Math.max(0, (W.innerHeight || v.h) - v.h - v.top);
-    fullH = Math.round(v.h * 0.92);
-    D.documentElement.style.setProperty("--full", fullH + "px");
-    D.documentElement.style.setProperty("--kb", Math.round(kb) + "px");
-    if (!wide()) place(fullH - snapH(snap), false);
-  }
-  function setupSheet() {
-    var card = $("card"), head = $("shead"), body = $("sbody");
-    var t = null; // {y0, y, s0, at, v, mode: "" | "sheet" | "scroll", inBody}
-    resnap = function () { if (!t && !wide()) place(fullH - snapH(snap), false); };
-    var dragged = false;
-    function rubber(y) {
-      var top = fullH - snapH("full"), bottom = fullH - snapH("peek");
-      if (y < top) return top - Math.sqrt(top - y) * 4;
-      if (y > bottom) return bottom + Math.sqrt(y - bottom) * 4;
-      return y;
-    }
-    function start(y, inBody) { t = { y0: y, y: y, s0: sheetY, at: Date.now(), v: 0, mode: inBody ? "" : "sheet", inBody: inBody }; if (!inBody) card.className = "sheet drag " + snap; }
-    function move(y, ev) {
-      if (!t) return;
-      var now = Date.now(), dy = y - t.y0;
-      if (!t.mode) {
-        // (until it's full, or from the top of a full one going down, the page itself never scrolls)
-        if (ev && ev.cancelable && (snap !== "full" || (dy > 0 && body.scrollTop <= 0))) ev.preventDefault();
-        if (Math.abs(dy) < 6) return;
-        t.mode = snap !== "full" || (dy > 0 && body.scrollTop <= 0) ? "sheet" : "scroll";
-        if (t.mode === "sheet") { t.y0 = y; dy = 0; card.className = "sheet drag " + snap; }
-      }
-      if (t.mode !== "sheet") return;
-      if (ev && ev.cancelable) ev.preventDefault();
-      var dt = Math.max(1, now - t.at);
-      t.v = 0.7 * ((y - t.y) / dt) + 0.3 * t.v; t.y = y; t.at = now;
-      if (Math.abs(dy) > 4) dragged = true;
-      place(rubber(t.s0 + dy), true);
-    }
-    function end() {
-      if (!t) return;
-      var was = t; t = null;
-      if (was.mode !== "sheet") return;
-      if (!dragged) { card.className = "sheet " + snap; return; }
-      var order = ["full", "half", "peek"], ys = order.map(function (n) { return fullH - snapH(n); });
-      var best = 0;
-      for (var i = 1; i < ys.length; i++) if (Math.abs(ys[i] - sheetY) < Math.abs(ys[best] - sheetY)) best = i;
-      // a flick goes on to the next snap that way
-      if (Math.abs(was.v) > 0.45) {
-        var down = was.v > 0, pick = -1;
-        for (var k = 0; k < ys.length; k++) { if (down ? ys[k] > sheetY + 2 : ys[k] < sheetY - 2) { if (pick < 0 || (down ? ys[k] < ys[pick] : ys[k] > ys[pick])) pick = k; } }
-        if (pick >= 0) best = pick;
-      }
-      setSnap(order[best]);
-    }
-    function y(e) { return e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY; }
-    var opt = { passive: false };
-    head.addEventListener("touchstart", function (e) { dragged = false; start(y(e), false); }, { passive: true });
-    body.addEventListener("touchstart", function (e) { dragged = false; start(y(e), true); }, { passive: true });
-    [head, body].forEach(function (x) {
-      x.addEventListener("touchmove", function (e) { move(y(e), e); }, opt);
-      x.addEventListener("touchend", end); x.addEventListener("touchcancel", end);
-    });
-    // a mouse (or a pen) on the header
-    head.addEventListener("pointerdown", function (e) {
-      if (e.pointerType === "touch" || wide()) return;
-      dragged = false; start(e.clientY, false); try { head.setPointerCapture(e.pointerId); } catch (x) {}
-    });
-    head.addEventListener("pointermove", function (e) { if (e.pointerType !== "touch") move(e.clientY, null); });
-    head.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") end(); });
-    // a tap (or Enter on the handle): peek → half → full → peek
-    head.addEventListener("click", function (e) {
-      if (wide()) return;
-      if (dragged) { dragged = false; return; }
-      if (e && e.target && e.target.closest && e.target.closest("a")) return;
-      setSnap(snap === "peek" ? "half" : snap === "half" ? "full" : "peek");
-    });
-    // the message box: full, and above the keyboard
-    $("msgText").addEventListener("focus", function () { if (!wide()) setSnap("full"); });
-    var v = W.visualViewport;
-    if (v && v.addEventListener) { v.addEventListener("resize", layout); v.addEventListener("scroll", layout); }
-    if (W.addEventListener) W.addEventListener("resize", layout);
-    layout();
-    setSnap("peek");
-  }
-
   // MARK: (2026-11-30) the roads and the song the page asks for itself
   var roads = {}, roadSeen = {}, roadAsked = {}, polled = null, musicTimer = null, musicUser = "", musicBusy = false;
   /// The state as drawn: the newest song (the payload's or the relay's), the roads found.
@@ -1005,7 +1247,6 @@ export const APP_JS = String.raw`(function () {
     if (firstFeed && feed(s)) askMusic();
     model = view(prep(s, roads, polled, roadSeen), relayAt, Date.now() / 1000, lastBeat);
     drawCard(model);
-    try { resnap(); } catch (e) {}
     drawMap(model.map);
     loadPic(model.pic);
   }
@@ -1039,7 +1280,8 @@ export const APP_JS = String.raw`(function () {
   }
 
   W.HWLive = { framePoints: framePoints, view: view, decode: decode, split: split, keyFrom: keyFrom, music: music, timeline: timeline, route: route,
-    feed: feed, freshest: freshest, keepRoad: keepRoad, roadAsks: roadAsks, withRoads: withRoads, prep: prep };
+    feed: feed, freshest: freshest, keepRoad: keepRoad, roadAsks: roadAsks, withRoads: withRoads, prep: prep, notices: notices, noticeLine: noticeLine,
+    noticeWarns: noticeWarns, stopList: stopList, haltes: haltes, ink: ink };
   D.addEventListener("visibilitychange", function () { if (D.visibilityState === "visible" && key && !over) { poll(); askMusic(); } eqRun(); });
   var raw = keyText ? b64u(keyText) : null;
   if (!W.crypto || !crypto.subtle) { ended("This browser can’t open the trip. Try another browser.", "Can’t open", "warn"); return; }
@@ -1049,7 +1291,6 @@ export const APP_JS = String.raw`(function () {
     if (/iPhone|iPad|iPod|Android/.test(ua)) { var oa = $("openApp"); oa.href = "haltewekker://live/" + token + "#k=" + keyText; oa.hidden = false; }
   } catch (e) {}
   setupMessages();
-  try { setupSheet(); } catch (e) {}
   mapInit();
   crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]).then(function (k) {
     key = k; poll();
