@@ -1,0 +1,80 @@
+{
+  "about": "The update banner's rules (iOS UpdateCheck.swift, Android core/UpdateCheck.kt): version order, the newest Android release from GitHub's release list, the newest iOS version in source.json, when to ask, the banner and the About line. Times are seconds.",
+  "everySeconds": 21600,
+  "retrySeconds": 900,
+  "compare": [
+    { "a": "0.21.11", "b": "0.21.5", "want": 1 },
+    { "a": "0.21.5", "b": "0.21.11", "want": -1 },
+    { "a": "0.54.9", "b": "0.54.9", "want": 0 },
+    { "a": "0.54.10", "b": "0.54.9", "want": 1 },
+    { "a": "1.0", "b": "0.99.99", "want": 1 },
+    { "a": "0.21", "b": "0.21.0", "want": 0 },
+    { "a": "v0.21.12", "b": "0.21.11", "want": 1 },
+    { "a": "android-v0.21.12", "b": "0.21.12", "want": 0 },
+    { "a": "0.54.9 (201)", "b": "0.54.9", "want": 0 },
+    { "a": " 0.55.0 ", "b": "0.54.12", "want": 1 }
+  ],
+  "parse": [
+    { "s": "0.21.11", "want": [0, 21, 11] },
+    { "s": "ios-v0.54.9", "want": [0, 54, 9] },
+    { "s": "0.54.9-beta", "want": [0, 54, 9] },
+    { "s": "latest", "want": null },
+    { "s": "", "want": null },
+    { "s": "v", "want": null }
+  ],
+  "android": [
+    { "name": "the highest android-v release, not the newest created",
+      "releases": [
+        { "tag": "android-v0.21.11", "title": "Android app 0.21.11", "draft": false },
+        { "tag": "latest-ios", "title": "iPhone app (latest)", "draft": false },
+        { "tag": "latest-android", "title": "Android app (latest)", "draft": false },
+        { "tag": "ios-v0.54.9", "title": "iPhone app 0.54.9", "draft": false },
+        { "tag": "android-v0.21.9", "title": "Android app 0.21.9", "draft": false },
+        { "tag": "android-v0.21.10", "title": "Android app 0.21.10", "draft": false }
+      ],
+      "want": "0.21.11" },
+    { "name": "a test build (debug key) and a draft don't count",
+      "releases": [
+        { "tag": "android-v0.21.13", "title": "Android app 0.21.13 (test build)", "draft": false },
+        { "tag": "android-v0.21.14", "title": "Android app 0.21.14", "draft": true },
+        { "tag": "android-v0.21.12", "title": "Android app 0.21.12", "draft": false }
+      ],
+      "want": "0.21.12" },
+    { "name": "iPhone releases only: nothing",
+      "releases": [
+        { "tag": "ios-v0.54.9", "title": "iPhone app 0.54.9", "draft": false },
+        { "tag": "android-v0.99.0", "title": "iPhone app 0.99.0", "draft": false }
+      ],
+      "want": null },
+    { "name": "empty list", "releases": [], "want": null }
+  ],
+  "ios": [
+    { "name": "source.json's version", "source": { "apps": [{ "versions": [{ "version": "0.54.9", "buildVersion": "201" }] }] }, "want": "0.54.9" },
+    { "name": "the highest of several", "source": { "apps": [{ "versions": [{ "version": "0.54.8" }, { "version": "0.54.10" }, { "version": "0.54.9" }] }] }, "want": "0.54.10" },
+    { "name": "no apps", "source": { "apps": [] }, "want": null },
+    { "name": "not a source", "source": { "name": "x" }, "want": null }
+  ],
+  "shouldCheck": [
+    { "name": "never asked", "now": 100000, "lastOk": null, "lastTry": null, "busy": false, "want": true },
+    { "name": "asked 1 h ago", "now": 100000, "lastOk": 96400, "lastTry": 96400, "busy": false, "want": false },
+    { "name": "asked 6 h ago", "now": 100000, "lastOk": 78400, "lastTry": 78400, "busy": false, "want": true },
+    { "name": "a ride or an alarm: never", "now": 100000, "lastOk": null, "lastTry": null, "busy": true, "want": false },
+    { "name": "failed (offline) 5 min ago: wait", "now": 100000, "lastOk": 50000, "lastTry": 99700, "busy": false, "want": false },
+    { "name": "failed 15 min ago: once more", "now": 100000, "lastOk": 50000, "lastTry": 99100, "busy": false, "want": true },
+    { "name": "the clock went back: ask", "now": 100000, "lastOk": 200000, "lastTry": 200000, "busy": false, "want": true }
+  ],
+  "banner": [
+    { "name": "newer", "current": "0.21.5", "latest": "0.21.11", "dismissed": null, "want": "New version 0.21.11" },
+    { "name": "dismissed this one", "current": "0.21.5", "latest": "0.21.11", "dismissed": "0.21.11", "want": null },
+    { "name": "dismissed an older one", "current": "0.21.5", "latest": "0.21.12", "dismissed": "0.21.11", "want": "New version 0.21.12" },
+    { "name": "up to date", "current": "0.54.9", "latest": "0.54.9", "dismissed": null, "want": null },
+    { "name": "this build is newer than the release", "current": "0.54.10", "latest": "0.54.9", "dismissed": null, "want": null },
+    { "name": "not known yet", "current": "0.54.9", "latest": null, "dismissed": null, "want": null }
+  ],
+  "aboutLine": [
+    { "current": "0.21.5", "latest": "0.21.11", "want": "You're on 0.21.5 · newest 0.21.11" },
+    { "current": "0.54.9", "latest": "0.54.9", "want": "You're on 0.54.9 · the newest" },
+    { "current": "0.54.10", "latest": "0.54.9", "want": "You're on 0.54.10 · the newest" },
+    { "current": "0.54.9", "latest": null, "want": "You're on 0.54.9" }
+  ]
+}

@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-// (0.54.10, concept V2 "A tab per leg") Under the live part of the ride: a tab per leg (Bus 305 | IC | Bus 4) with its
+// (0.54.11, concept V2 "A tab per leg") Under the live part of the ride: a tab per leg (Bus 305 | IC | Bus 4) with its
 // live state, the selected leg's panel (its stops with times and platforms, what NS says about it, the change after it)
 // and the trip's arrival. The words and states come from `RideTabs` (pure, tested); this only draws them.
 // Colours: the bus orange and NS blue for trains (brand: NS's own blue, not the indigo); green only on the selected tab's
@@ -564,7 +564,7 @@ struct RideTabsSection<Current: View>: View {
     }
 }
 
-/// (0.54.10) The train tab in each state NS can put it in (late, short, cancelled, ends early), for a look by hand; the
+/// (0.54.11) The train tab in each state NS can put it in (late, short, cancelled, ends early), for a look by hand; the
 /// demo ride (Settings) has the same states on the real ride screen.
 struct RideTabsGallery: View {
     var body: some View {

@@ -18,7 +18,7 @@ struct RideViewNew: View {
     @State private var walkTo: WalkTarget?
     @State private var picking = false                  // the "I'm actually on…" sheet (0.20.5)
     @State private var stopsOpen = false                // (0.52.5) "N more stops ›" opened
-    @State private var sharing = false                  // (0.54.10) the live link's sheet, from the bottom bar
+    @State private var sharing = false                  // (0.54.11) the live link's sheet, from the bottom bar
     @ObservedObject private var live = LiveLinkStore.shared
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 96
     /// Make the ride smaller (0.26.1): to the home, the trip running on, with the ride bar to come back.
@@ -32,7 +32,7 @@ struct RideViewNew: View {
                     if trip.waitingToBoard { boarding } else { riding }
                     // Friends (0.26): who sees this trip, friends on board, your coach (only with friends)
                     RideFriendsCard()
-                    // (0.30) a live link for someone without the app (works without friends); (0.54.10) made from the
+                    // (0.30) a live link for someone without the app (works without friends); (0.54.11) made from the
                     // bottom bar, its card here once it's shared
                     if !trip.demo && (live.link != nil || trip.waitingToBoard) { LiveLinkCard() }
                 }
@@ -42,7 +42,7 @@ struct RideViewNew: View {
                 if trip.phase == .awake && !trip.waitingToBoard {
                     DSPrimaryButton(title: "I’m off, end this leg", icon: "figure.walk.departure") { trip.legDone() }
                 }
-                // (0.54.10, V2) Share a live link and Hold to end trip side by side, radius 14 (not pills)
+                // (0.54.11, V2) Share a live link and Hold to end trip side by side, radius 14 (not pills)
                 HStack(spacing: 10) {
                     if canShareLink {
                         Button { sharing = true } label: {
@@ -93,7 +93,7 @@ struct RideViewNew: View {
     /// "Home ⌄": the ride made smaller, the home in front (Friends from there), the trip running on.
     private func smallerRow(_ minimise: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            // (0.54.10, V2) on the left, radius 14, in the text colour (green is kept for the selected tab and live minutes)
+            // (0.54.11, V2) on the left, radius 14, in the text colour (green is kept for the selected tab and live minutes)
             Button(action: minimise) {
                 Label("Home", systemImage: "chevron.down")
                     .font(DS.subStrong).foregroundStyle(DS.text)
@@ -111,7 +111,7 @@ struct RideViewNew: View {
         .padding(.horizontal, DS.s16).padding(.top, DS.s8)
     }
 
-    /// (0.54.10) "Share a live link" goes in the bottom bar while there's none yet.
+    /// (0.54.11) "Share a live link" goes in the bottom bar while there's none yet.
     private var canShareLink: Bool { !trip.demo && !trip.waitingToBoard && live.link == nil && FriendTravelShare.running(trip) }
 
     private var legWord: String? { trip.legs.count > 1 ? "Leg \(trip.index + 1) of \(trip.legs.count)" : nil }
@@ -245,7 +245,7 @@ struct RideViewNew: View {
     private var rideKicker: String {
         let k = trip.vehicle == nil ? (trip.handLock != nil ? "By your location" : "Now riding")
             : trip.pickedByHand ? "You picked" : trip.choosing.count > 1 ? "Checking which bus" : "You’re on"
-        // (0.54.10) "Leg 1 of 3" is in the top row when there is one
+        // (0.54.11) "Leg 1 of 3" is in the top row when there is one
         return [minimise == nil ? legWord : nil, k].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -317,7 +317,7 @@ struct RideViewNew: View {
                    text: trip.ringAtStop ? "You’re awake. A chime when you’re there." : "You’re awake. Get your things ready.")
         }
         BuzzOnlyNote()                                      // (0.43.4) "No headphones: the alarm will only buzz"
-        // (0.54.10, V2) a tab per leg: its stops, what NS says, the change after it; the arrival under them
+        // (0.54.11, V2) a tab per leg: its stops, what NS says, the change after it; the arrival under them
         RideTabsSection { currentStops }
             .onChange(of: trip.index) { _, _ in stopsOpen = false }
         if let line = howKnown { Text(line).font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -408,7 +408,7 @@ struct RideViewNew: View {
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
     }
 
-    /// The leg you're on, in its tab's panel (0.54.10; 0.52.5's Stops ahead): every stop still to come, the next 3,
+    /// The leg you're on, in its tab's panel (0.54.11; 0.52.5's Stops ahead): every stop still to come, the next 3,
     /// "N more stops ›" (opens the rest), then yours; a tap on one makes it your stop (on the last leg), with Undo. When
     /// your own home stop isn't one of its stops, it says so. The next stop's minutes are green when live and 10 or fewer.
     @ViewBuilder private var currentStops: some View {

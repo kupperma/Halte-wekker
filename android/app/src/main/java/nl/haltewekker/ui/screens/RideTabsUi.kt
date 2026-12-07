@@ -75,7 +75,7 @@ import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.ui.theme.DSType
 import nl.haltewekker.ui.theme.Tokens
 
-// (0.21.12, iOS 0.54.10, concept V2 "A tab per leg") Under the ride's live part: a tab per leg (Bus 305 | IC | Bus 4) with
+// (0.21.13, iOS 0.54.11, concept V2 "A tab per leg") Under the ride's live part: a tab per leg (Bus 305 | IC | Bus 4) with
 // its live state, the selected leg's panel (its stops with times and platforms, what NS says, the change after it) and
 // the trip's arrival. Words and states from `RideTabs` (pure, tested). Colours: the bus orange and NS blue for trains
 // (NS's own blue, not the indigo); green only on the selected tab's marker and live minutes of 10 or fewer; the warning

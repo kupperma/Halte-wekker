@@ -1,5 +1,5 @@
 {
- "about": "Ride tabs (concept V2, iOS 0.54.10 / Android 0.21.12): legs to tabs, each tab's live state, the selected tab, the panel's notices, the change and the end. Times are seconds; clocks in the tests are UTC hh:mm (25200 = 07:00).",
+ "about": "Ride tabs (concept V2, iOS 0.54.11 / Android 0.21.13): legs to tabs, each tab's live state, the selected tab, the panel's notices, the change and the end. Times are seconds; clocks in the tests are UTC hh:mm (25200 = 07:00).",
  "selected": [
   {
    "current": 0,
