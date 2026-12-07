@@ -1,0 +1,99 @@
+{
+  "about": "The morning trip check (iOS MorningCheck.swift, Android school/MorningCheck.kt): once, 30 to 5 minutes before you leave for the school alarm's trip, the whole trip's live state; one notification only when something is wrong. Times are seconds after midnight (UTC in the tests); dep null: no live time. need: the minutes the change onto that ride needs (the existing change rules: the walk or your own change time, 5 from a bus to a train). cut: an early end's 'yes', 'may' or 'no'.",
+  "windowStart": 1800,
+  "windowEnd": 300,
+  "lateMinutes": 5,
+  "due": [
+    { "name": "40 min before: not yet", "now": 25200, "leave": 27600, "done": false, "want": false },
+    { "name": "25 min before", "now": 26100, "leave": 27600, "done": false, "want": true },
+    { "name": "30 min before", "now": 25800, "leave": 27600, "done": false, "want": true },
+    { "name": "6 min before", "now": 27240, "leave": 27600, "done": false, "want": true },
+    { "name": "4 min before: too late (Leave now says it)", "now": 27360, "leave": 27600, "done": false, "want": false },
+    { "name": "already checked today", "now": 26100, "leave": 27600, "done": true, "want": false }
+  ],
+  "decide": [
+    { "name": "all fine: nothing",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel, Busstation", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 25800, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 28980, "dep": 28980, "plannedArr": 31200, "need": 5 }
+      ],
+      "want": null },
+    { "name": "no live times at all: nothing",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": null, "plannedArr": 28320, "need": 0 }
+      ],
+      "want": null },
+    { "name": "the train is cancelled, with a way instead",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 24840, "dep": 24840, "plannedArr": 27420, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 27780, "dep": 27780, "plannedArr": 30000, "need": 5, "cancelled": true }
+      ],
+      "instead": { "label": "305", "train": false, "dep": 26580 },
+      "want": { "kind": "cancelled", "title": "IC 07:43 cancelled · take the 07:23 bus instead" } },
+    { "name": "cancelled, nothing instead found",
+      "rides": [
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 27780, "dep": 27780, "plannedArr": 30000, "need": 0, "cancelled": true }
+      ],
+      "want": { "kind": "cancelled", "title": "IC 07:43 cancelled · find another way in Haltewekker" } },
+    { "name": "the bus is late and the change too tight",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 26100, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 29100, "dep": 29100, "plannedArr": 31200, "need": 8 }
+      ],
+      "want": { "kind": "tight", "title": "305 +6: change in Eindhoven only 7 min" } },
+    { "name": "tight already in the plan: not news",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 25740, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 28500, "dep": 28500, "plannedArr": 31200, "need": 5 }
+      ],
+      "want": null },
+    { "name": "the bus so late the change is gone",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 26460, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 28980, "dep": 28980, "plannedArr": 31200, "need": 5 }
+      ],
+      "want": { "kind": "tight", "title": "305 +12: no time to change in Eindhoven" } },
+    { "name": "the train leaves late too: the change still works",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 26100, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 29100, "dep": 29700, "plannedArr": 31200, "need": 8 }
+      ],
+      "want": { "kind": "late", "title": "IC 08:05 runs 10 min late", "also": ["305 07:09 runs 6 min late"] } },
+    { "name": "a late bus, no change",
+      "rides": [
+        { "label": "306", "train": false, "from": "Veghel", "to": "Den Bosch", "plannedDep": 25740, "dep": 26160, "plannedArr": 28320, "need": 0 }
+      ],
+      "want": { "kind": "late", "title": "306 07:09 runs 7 min late" } },
+    { "name": "a bus 4 min late: fine",
+      "rides": [
+        { "label": "306", "train": false, "from": "Veghel", "to": "Den Bosch", "plannedDep": 25740, "dep": 25980, "plannedArr": 28320, "need": 0 }
+      ],
+      "want": null },
+    { "name": "the train ends early, before your stop",
+      "rides": [
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 33180, "dep": 33180, "plannedArr": 35400, "need": 0, "endsAt": "Tilburg", "cut": "yes" }
+      ],
+      "want": { "kind": "endsEarly", "title": "IC 09:13 ends at Tilburg · it won't get you to Breda" } },
+    { "name": "ends early, maybe before your stop",
+      "rides": [
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 33180, "dep": 33180, "plannedArr": 35400, "need": 0, "endsAt": "Tilburg", "cut": "may" }
+      ],
+      "want": { "kind": "endsEarly", "title": "IC 09:13 ends at Tilburg · it may not get you to Breda" } },
+    { "name": "ends early after your stop: fine",
+      "rides": [
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 33180, "dep": 33180, "plannedArr": 35400, "need": 0, "endsAt": "Roosendaal", "cut": "no" }
+      ],
+      "want": null },
+    { "name": "a shorter train",
+      "rides": [
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 27780, "dep": 27780, "plannedArr": 30000, "need": 0, "shorter": true }
+      ],
+      "want": { "kind": "shorter", "title": "IC 07:43 is a shorter train · it may be full" } },
+    { "name": "cancelled comes before a late bus, the rest after Also",
+      "rides": [
+        { "label": "305", "train": false, "from": "Veghel", "to": "Eindhoven Centraal", "plannedDep": 25740, "dep": 26100, "plannedArr": 28320, "need": 0 },
+        { "label": "IC", "train": true, "from": "Eindhoven Centraal", "to": "Breda", "plannedDep": 29100, "dep": 29100, "plannedArr": 31200, "need": 5, "cancelled": true }
+      ],
+      "want": { "kind": "cancelled", "title": "IC 08:05 cancelled · find another way in Haltewekker", "also": ["305 07:09 runs 6 min late"] } }
+  ]
+}

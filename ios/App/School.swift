@@ -460,6 +460,7 @@ final class SchoolAlarm: ObservableObject {
             LeaveNow.arm(day: n.day, trip: t, skip: leaveNowSkips)
         }
         await LeaveNow.recheck(skip: leaveNowSkips)
+        await MorningCheckStore.tick(skip: leaveNowSkips)          // (0.54.11) the morning trip check, once
         Self.scheduleBackground()
     }
 
@@ -525,6 +526,8 @@ final class SchoolAlarm: ObservableObject {
         var at: Date = Date().addingTimeInterval(50 * 60)
         // (0.42.18) a look at the live times a little before "Leave now" is due (as far as iOS allows)
         if let due = LeaveNow.load()?.fireAt.addingTimeInterval(-12 * 60), due > Date().addingTimeInterval(60), due < at { at = due }
+        // (0.54.11) and for the morning trip check, 25 minutes before you leave
+        if let due = MorningCheckStore.wakeAt, due > Date().addingTimeInterval(60), due < at { at = due }
         r.earliestBeginDate = at
         try? BGTaskScheduler.shared.submit(r)
     }
@@ -538,6 +541,7 @@ final class SchoolAlarm: ObservableObject {
         let linksChanged = await CalLinkStore.shared.refresh()
         await shared.refresh(force: linksChanged)
         await LeaveNow.recheck(skip: shared.leaveNowSkips)          // (0.42.18) its live times, even when nothing was planned
+        await MorningCheckStore.tick(skip: shared.leaveNowSkips)    // (0.54.11) the morning trip check, once
         // (0.36) works on your routes and the last way home, at most every 4 h / hourly
         await TravelNotes.shared.tick()
         // Friends (0.25): requests come in at this same wake-up too (nothing without an account)
