@@ -18,6 +18,8 @@ struct RideViewNew: View {
     @State private var walkTo: WalkTarget?
     @State private var picking = false                  // the "I'm actually on…" sheet (0.20.5)
     @State private var stopsOpen = false                // (0.52.5) "N more stops ›" opened
+    @State private var sharing = false                  // (0.54.10) the live link's sheet, from the bottom bar
+    @ObservedObject private var live = LiveLinkStore.shared
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 96
     /// Make the ride smaller (0.26.1): to the home, the trip running on, with the ride bar to come back.
     var minimise: (() -> Void)? = nil
@@ -30,8 +32,9 @@ struct RideViewNew: View {
                     if trip.waitingToBoard { boarding } else { riding }
                     // Friends (0.26): who sees this trip, friends on board, your coach (only with friends)
                     RideFriendsCard()
-                    // (0.30) a live link for someone without the app (works without friends)
-                    if !trip.demo { LiveLinkCard() }
+                    // (0.30) a live link for someone without the app (works without friends); (0.54.10) made from the
+                    // bottom bar, its card here once it's shared
+                    if !trip.demo && (live.link != nil || trip.waitingToBoard) { LiveLinkCard() }
                 }
                 .padding(.horizontal, DS.s16).padding(.top, DS.s8).padding(.bottom, DS.s16)
             }
@@ -39,7 +42,27 @@ struct RideViewNew: View {
                 if trip.phase == .awake && !trip.waitingToBoard {
                     DSPrimaryButton(title: "I’m off, end this leg", icon: "figure.walk.departure") { trip.legDone() }
                 }
-                DSHoldButton(title: "Hold to end trip", icon: "stop.circle", confirm: "End this trip?", confirmTitle: "End trip") { trip.endTrip(byHand: true) }
+                // (0.54.10, V2) Share a live link and Hold to end trip side by side, radius 14 (not pills)
+                HStack(spacing: 10) {
+                    if canShareLink {
+                        Button { sharing = true } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "link").font(.body.weight(.semibold))
+                                Text("Share a live link").font(DS.bodyStrong).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                            }
+                            .foregroundStyle(DS.text)
+                            .padding(.horizontal, DS.s12)
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .background(DS.surface, in: RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
+                            .contentShape(RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous))
+                        }
+                        .buttonStyle(DSPressStyle())
+                        .accessibilityHint("A web page with this trip’s live times, for someone without the app")
+                    }
+                    DSHoldButton(title: "Hold to end trip", icon: "stop.circle", fill: DS.surface, confirm: "End this trip?", confirmTitle: "End trip",
+                                 radius: RideTabsLook.buttonRadius, height: 54, holdFill: DS.warning.opacity(0.28), holdInk: DS.text) { trip.endTrip(byHand: true) }
+                }
             }
             .padding(.horizontal, DS.s16).padding(.top, 10).padding(.bottom, 6)
             .background(DS.page)
@@ -48,6 +71,7 @@ struct RideViewNew: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .fullScreenCover(item: $walkTo) { WalkGuideView(target: $0) { _ in walkTo = nil } }      // (0.42.4) Walk there: the arrows at once
         .sheet(isPresented: $picking) { RidePickSheet().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $sharing) { LiveLinkSheet() }
         .animation(DS.quick, value: trip.waitingToBoard)
         .onAppear {
             music.setFast(scene == .active)
@@ -68,21 +92,27 @@ struct RideViewNew: View {
 
     /// "Home ⌄": the ride made smaller, the home in front (Friends from there), the trip running on.
     private func smallerRow(_ minimise: @escaping () -> Void) -> some View {
-        HStack {
-            Spacer(minLength: 0)
+        HStack(spacing: 10) {
+            // (0.54.10, V2) on the left, radius 14, in the text colour (green is kept for the selected tab and live minutes)
             Button(action: minimise) {
                 Label("Home", systemImage: "chevron.down")
-                    .font(DS.subStrong).foregroundStyle(DS.accentText)
+                    .font(DS.subStrong).foregroundStyle(DS.text)
                     .padding(.horizontal, 14).frame(minHeight: DS.hit)
-                    .background(DS.surface, in: Capsule())
-                    .contentShape(Capsule())
+                    .background(DS.surface, in: RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
+                    .contentShape(RoundedRectangle(cornerRadius: RideTabsLook.buttonRadius, style: .continuous))
             }
             .buttonStyle(DSPressStyle())
             .accessibilityLabel("Make the ride smaller")
             .accessibilityHint("Opens the home screen. Your trip keeps running, with a bar at the bottom to come back.")
+            Spacer(minLength: 0)
+            if let w = legWord { Text(w).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary) }
         }
         .padding(.horizontal, DS.s16).padding(.top, DS.s8)
     }
+
+    /// (0.54.10) "Share a live link" goes in the bottom bar while there's none yet.
+    private var canShareLink: Bool { !trip.demo && !trip.waitingToBoard && live.link == nil && FriendTravelShare.running(trip) }
 
     private var legWord: String? { trip.legs.count > 1 ? "Leg \(trip.index + 1) of \(trip.legs.count)" : nil }
 
@@ -215,7 +245,8 @@ struct RideViewNew: View {
     private var rideKicker: String {
         let k = trip.vehicle == nil ? (trip.handLock != nil ? "By your location" : "Now riding")
             : trip.pickedByHand ? "You picked" : trip.choosing.count > 1 ? "Checking which bus" : "You’re on"
-        return [legWord, k].compactMap { $0 }.joined(separator: " · ")
+        // (0.54.10) "Leg 1 of 3" is in the top row when there is one
+        return [minimise == nil ? legWord : nil, k].compactMap { $0 }.joined(separator: " · ")
     }
 
     @ViewBuilder private var riding: some View {
@@ -286,11 +317,9 @@ struct RideViewNew: View {
                    text: trip.ringAtStop ? "You’re awake. A chime when you’re there." : "You’re awake. Get your things ready.")
         }
         BuzzOnlyNote()                                      // (0.43.4) "No headphones: the alarm will only buzz"
-        stopsAhead
-        changeAhead
-        if trip.next == nil, trip.legs.count > 1, let a = trip.arrival {
-            Text("\(trip.finalName) around \(Fmt.hhmm(a))").font(DS.subStrong).monospacedDigit().foregroundStyle(DS.secondary)
-        }
+        // (0.54.10, V2) a tab per leg: its stops, what NS says, the change after it; the arrival under them
+        RideTabsSection { currentStops }
+            .onChange(of: trip.index) { _, _ in stopsOpen = false }
         if let line = howKnown { Text(line).font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true) }
         if let song = music.song { DSSongCard(song: song) }
     }
@@ -305,7 +334,8 @@ struct RideViewNew: View {
             Group {
                 if let c {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(c.value).font(DS.hero(min(big, 128))).monospacedDigit().foregroundStyle(DS.text)
+                        Text(c.value).font(DS.hero(min(big, 128))).monospacedDigit()
+                            .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: trip.vehicle != nil && !trip.byTimetable) ? DS.accentText : DS.text)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .contentTransition(.numericText())
                         VStack(alignment: .leading, spacing: 2) {
@@ -327,13 +357,13 @@ struct RideViewNew: View {
                 let w = g.size.width
                 ZStack(alignment: .leading) {
                     Capsule().fill(DS.surface3).frame(height: 10)
-                    Capsule().fill(DS.mode(train: train)).frame(width: max(10, w * p), height: 10)
+                    Capsule().fill(RideTabsLook.fill(train: train)).frame(width: max(10, w * p), height: 10)
                     // (0.52.5) every stop still to come, by its time (it was the bigger ones only: a long empty bar)
                     ForEach(Array(barOf(now: now).dots.enumerated()), id: \.offset) { _, f in
                         Circle().fill(DS.surface).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, w * f - 3)))
                     }
-                    Image(systemName: train ? "tram.fill" : "bus.fill").font(.caption.weight(.bold)).foregroundStyle(DS.onAccent)
-                        .frame(width: 28, height: 28).background(DS.mode(train: train), in: Circle())
+                    Image(systemName: train ? "tram.fill" : "bus.fill").font(.caption.weight(.bold)).foregroundStyle(RideTabsLook.onChip)
+                        .frame(width: 28, height: 28).background(RideTabsLook.fill(train: train), in: Circle())
                         .overlay(Circle().stroke(DS.surface, lineWidth: 2.5))
                         .offset(x: min(w - 28, max(0, w * p - 14)))
                 }
@@ -348,7 +378,10 @@ struct RideViewNew: View {
                 Text(RideStops.gapWords(g.minutes)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
             }
         }
-        .dsPanel(padding: DS.s20)
+        .padding(DS.s20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.surface, in: RoundedRectangle(cornerRadius: RideTabsLook.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: RideTabsLook.cardRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
     }
 
     /// (0.52.5) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
@@ -375,47 +408,48 @@ struct RideViewNew: View {
         .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadiusSmall, style: .continuous))
     }
 
-    /// The stops still to come, then yours. (0.52.5) Every one of them: the next 3, "N more stops ›" (opens the rest),
-    /// then yours; a tap on one makes it your stop (on the last leg), with Undo. When your own home stop isn't one of
-    /// its stops, it says so.
-    @ViewBuilder private var stopsAhead: some View {
+    /// The leg you're on, in its tab's panel (0.54.10; 0.52.5's Stops ahead): every stop still to come, the next 3,
+    /// "N more stops ›" (opens the rest), then yours; a tap on one makes it your stop (on the last leg), with Undo. When
+    /// your own home stop isn't one of its stops, it says so. The next stop's minutes are green when live and 10 or fewer.
+    @ViewBuilder private var currentStops: some View {
         let now = Date()
         let all: [TripStop] = Array(trip.vehicleStops.dropFirst())
         let ahead: [TripStop] = all.dropLast().filter { ($0.arrival ?? .distantPast) > now && !isYourStop($0) }
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
-        if !ahead.isEmpty || trip.legTo != nil {
-            VStack(alignment: .leading, spacing: 0) {
-                DSHeader(title: "Stops ahead").padding(.bottom, 6)
-                if let n = trip.exitNote {
-                    DSNote(icon: "mappin.slash", tint: DS.secondary, text: n).padding(.bottom, 6)
+        let train: Bool = trip.vehicle?.isTrain ?? (trip.leg?.mode == .train)
+        let color: Color = RideTabsLook.fill(train: train)
+        let live: Bool = trip.vehicle != nil && !trip.byTimetable
+        if let n = trip.exitNote {
+            DSNote(icon: "mappin.slash", tint: DS.secondary, text: n).padding(.bottom, 6)
+        }
+        if let u = trip.yourStopUndo {
+            DS.Toast(text: RideStops.setWords(Fmt.stop(u.name)), undo: { trip.undoYourStop() }, seconds: 8, done: { trip.dropYourStopUndo() })
+                .id(u.name)
+                .padding(.bottom, 6)
+        }
+        ForEach(Array(ahead.prefix(l.rows).enumerated()), id: \.offset) { k, st in
+            stopRow(st, next: k == 0, color: color, live: live, now: now)
+        }
+        if l.more > 0 {
+            Button { withAnimation(DS.quick) { stopsOpen = true } } label: {
+                HStack(spacing: 12) {
+                    Rectangle().fill(color).frame(width: 4).padding(.horizontal, 5)
+                    Text(RideStops.moreWords(l.more)).font(DS.subStrong).foregroundStyle(DS.text)
+                    Spacer(minLength: 0)
                 }
-                if let u = trip.yourStopUndo {
-                    DS.Toast(text: RideStops.setWords(Fmt.stop(u.name)), undo: { trip.undoYourStop() }, seconds: 8, done: { trip.dropYourStopUndo() })
-                        .id(u.name)
-                        .padding(.bottom, 6)
-                }
-                ForEach(Array(ahead.prefix(l.rows).enumerated()), id: \.offset) { k, st in
-                    stopRow(Fmt.stop(st.name), st.arrival, next: k == 0, yours: false, stop: trip.canSetYourStop ? st : nil)
-                }
-                if l.more > 0 {
-                    Button { withAnimation(DS.quick) { stopsOpen = true } } label: {
-                        Text(RideStops.moreWords(l.more)).font(DS.subStrong).foregroundStyle(DS.accentText)
-                            .padding(.leading, 22)
-                            .frame(maxWidth: .infinity, minHeight: DS.hit, alignment: .leading).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(l.more) more stops")
-                    .accessibilityHint("Shows every stop before yours")
-                }
-                stopRow(trip.leg?.to.short ?? "Your stop", trip.legTo, next: false, yours: true, stop: nil)
-                // (0.42.11) "Exit on the left · platform 4"
-                if let d = door.line(for: trip.leg?.to.name) {
-                    Label(d, systemImage: "door.left.hand.open").font(DS.footnoteStrong).foregroundStyle(DS.accentText)
-                        .padding(.leading, 22).fixedSize(horizontal: false, vertical: true)
-                }
+                .frame(maxWidth: .infinity, minHeight: DS.hit).contentShape(Rectangle())
             }
-            .dsPanel()
-            .onChange(of: trip.index) { _, _ in stopsOpen = false }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(l.more) more stops")
+            .accessibilityHint("Shows every stop before yours")
+        }
+        let off: String = ["get off", trip.arrivePlatform.map { train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.legTo.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
+                    strong: true, end: true, first: ahead.isEmpty, last: true, color: color)
+        // (0.42.11) "Exit on the left · platform 4"
+        if let d = door.line(for: trip.leg?.to.name) {
+            Label(d, systemImage: "door.left.hand.open").font(DS.footnoteStrong).foregroundStyle(DS.text)
+                .padding(.leading, 26).padding(.bottom, 4).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -427,63 +461,18 @@ struct RideViewNew: View {
         return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
     }
 
-    /// One stop; `stop`: a tap makes it your stop.
-    @ViewBuilder private func stopRow(_ name: String, _ time: Date?, next: Bool, yours: Bool, stop: TripStop?) -> some View {
-        if let stop {
-            Button { withAnimation(DS.quick) { trip.setYourStop(stop) } } label: { stopLine(name, time, next: next, yours: yours).contentShape(Rectangle()) }
+    /// One stop still to come; on the last leg a tap makes it your stop.
+    @ViewBuilder private func stopRow(_ st: TripStop, next: Bool, color: Color, live: Bool, now: Date) -> some View {
+        let mins: Int? = st.arrival.map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
+        let tag = mins.map { RideTabs.nextTag(minutes: $0, live: live) }
+        let row = RideRailRow(name: Fmt.stop(st.name), time: st.arrival.map { Fmt.hhmm($0) }, tag: next ? tag?.text : nil,
+                              tagColor: tag?.green == true ? DS.accentText : DS.secondary, strong: next, first: next, color: color)
+        if trip.canSetYourStop {
+            Button { withAnimation(DS.quick) { trip.setYourStop(st) } } label: { row.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Makes it your stop")
         } else {
-            stopLine(name, time, next: next, yours: yours)
-        }
-    }
-
-    private func stopLine(_ name: String, _ time: Date?, next: Bool, yours: Bool) -> some View {
-        HStack(spacing: DS.s12) {
-            Circle().fill(yours ? DS.accent : next ? DS.text : DS.surface3).frame(width: 10, height: 10)
-                .overlay(Circle().stroke(yours || next ? .clear : DS.legQuiet, lineWidth: 1.5))
-            Text(name).font(yours || next ? DS.bodyStrong : DS.body).foregroundStyle(DS.text).lineLimit(2)
-            if next { Text("next").font(DS.footnoteStrong).foregroundStyle(DS.accentText) }
-            if yours { Text("your stop").font(DS.footnoteStrong).foregroundStyle(DS.accentText) }
-            Spacer(minLength: 4)
-            if let time { Text(Fmt.hhmm(time)).font(DS.calloutStrong).monospacedDigit().foregroundStyle(DS.text) }
-        }
-        .frame(minHeight: DS.hit)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The change ahead: the next one, and the room to make it (more after a slow bus).
-    @ViewBuilder private var changeAhead: some View {
-        if let n = trip.next, trip.index + 1 < trip.legs.count {
-            let at = trip.legs[trip.index + 1].from.short
-            let arrive = trip.legTo ?? trip.legArrival
-            let ch = arrive.map { RideAhead.change(arrive: $0, leaves: n.departure, walk: n.walkBefore, isTrain: trip.vehicle?.isTrain ?? false,
-                                                   grade: trip.rideGradeNow, at: at) }
-            VStack(alignment: .leading, spacing: DS.s8) {
-                DSHeader(title: "Then", sub: trip.arrival.map { "\(trip.finalName) around \(Fmt.hhmm($0))" })
-                HStack(spacing: 10) {
-                    DSLinePill(line: n.isTrain ? Transit.trainLabel(n.line) : n.line, train: n.isTrain)
-                    Text("\(n.isTrain ? n.name : "Bus \(n.line)") at \(Fmt.hhmm(n.departure))").font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .combine)
-                // (0.42.11) getting off for it: which side
-                if let d = door.line(for: trip.leg?.to.name) {
-                    Label("Get off at \(trip.leg?.to.short ?? at): \(d.prefix(1).lowercased())\(d.dropFirst())", systemImage: "door.left.hand.open")
-                        .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if let g = trip.changeGuide {
-                    // (0.39) the platforms, the walk, the minutes; missed: the one you make instead, one tap to switch
-                    ChangeGuideRows(guide: g, at: at)
-                } else if let ch {
-                    Label(ch.text, systemImage: ch.tight ? "exclamationmark.triangle.fill" : "arrow.triangle.swap")
-                        .font(DS.subStrong).monospacedDigit().foregroundStyle(ch.tight ? DS.warning : DS.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("From \(at)").font(DS.sub).foregroundStyle(DS.secondary)
-                }
-            }
-            .dsPanel()
+            row
         }
     }
 

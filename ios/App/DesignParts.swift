@@ -14,8 +14,16 @@ struct DSHoldButton: View {
     /// VoiceOver's action asks this first ("End this trip?"), with `confirmTitle` as the button; nil: it acts at once.
     var confirm: String? = nil
     var confirmTitle = "End"
+    /// (0.54.10) A rounded rectangle of this radius instead of the capsule (the ride's V2 bottom bar: 14).
+    var radius: CGFloat? = nil
+    var height: CGFloat = DS.cta
+    /// (0.54.10) What fills while you hold it, and the label over that fill (default: the accent, white).
+    var holdFill: Color? = nil
+    var holdInk: Color? = nil
     let action: () -> Void
     @State private var progress: CGFloat = 0
+
+    private var shape: AnyShape { radius.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .continuous)) } ?? AnyShape(Capsule()) }
     @State private var asking = false
 
     private var actionName: String { title.hasPrefix("Hold to ") ? String(title.dropFirst(8)).capitalizedFirst : title }
@@ -27,7 +35,7 @@ struct DSHoldButton: View {
         }
         .foregroundStyle(color)
         .padding(.horizontal, DS.s16)
-        .frame(maxWidth: .infinity, minHeight: DS.cta)
+        .frame(maxWidth: .infinity, minHeight: height)
     }
 
     var body: some View {
@@ -37,18 +45,18 @@ struct DSHoldButton: View {
             .overlay(alignment: .leading) {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        DS.accent
-                        label(DS.onAccent).frame(width: g.size.width)
+                        holdFill ?? DS.accent
+                        label(holdInk ?? DS.onAccent).frame(width: g.size.width)
                     }
                     .frame(width: g.size.width * progress, alignment: .leading)
                     .clipped()
                 }
                 .allowsHitTesting(false)
             }
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(DS.divider, lineWidth: 1))
+            .clipShape(shape)
+            .overlay(shape.stroke(DS.divider, lineWidth: 1))
             .scaleEffect(progress > 0 ? 0.98 : 1)
-            .contentShape(Capsule())
+            .contentShape(shape)
             .onLongPressGesture(minimumDuration: seconds, perform: { progress = 0; action() }, onPressingChanged: { p in
                 withAnimation(p ? .linear(duration: seconds) : DS.quick) { progress = p ? 1 : 0 }
             })

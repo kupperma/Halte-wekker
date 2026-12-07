@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.sp
 import nl.haltewekker.ui.theme.DSType
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,13 +95,17 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(DS.t.page).safeDrawingPadding()) {
     // "Home ⌄": the ride made smaller (iOS 0.26.1), it goes on in the bar over the tabs
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-        Row(Modifier.heightIn(min = DS.hit).clip(CircleShape).background(DS.t.surface).clickable(role = Role.Button, onClick = onBack)
+    // (0.21.12, V2) on the left, radius 14, in the text colour; "Leg 1 of 3" on the right
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val homeShape = RoundedCornerShape(RideTabsLook.buttonRadius)
+        Row(Modifier.heightIn(min = DS.hit).clip(homeShape).background(DS.t.surface).border(1.dp, DS.t.divider, homeShape).clickable(role = Role.Button, onClick = onBack)
             .semantics(mergeDescendants = true) { contentDescription = "Make the ride smaller" }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DS.Symbol("chevron.down", size = 16.dp, tint = DS.t.accentText)
-            Text("Home", color = DS.t.accentText, style = DSType.subStrong)
+            DS.Symbol("chevron.down", size = 16.dp, tint = DS.t.text)
+            Text("Home", color = DS.t.text, style = DSType.subStrong)
         }
+        Spacer(Modifier.weight(1f))
+        if (s.trip.rides.size > 1 && s.phase != Phase.FINISHED) Text("Leg ${s.index + 1} of ${s.trip.rides.size}", color = DS.t.secondary, style = DSType.footnote)
     }
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -150,7 +158,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         } }
         if (leg != null && s.phase != Phase.FINISHED) {
             // the kicker and the title: "Leg 1 of 2 · You're on", the line and where it really goes
-            val legWord = if (s.trip.rides.size > 1) "Leg ${s.index + 1} of ${s.trip.rides.size}" else null
+            val legWord: String? = null          // (0.21.12) "Leg 1 of 3" is in the top row
             val kicker = when (s.vehicleSource) {
                 VehicleSource.NONE -> "Now riding"
                 VehicleSource.BY_HAND -> "You picked"
@@ -190,14 +198,18 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
                     val big = if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
                     val unit = if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
-                    Text(big, color = DS.t.text, style = DSType.number.copy(fontSize = 72.sp, lineHeight = 76.sp), maxLines = 1)
+                    // (0.21.12, V2) green only for live minutes of 10 or fewer
+                    val liveNow = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
+                    val green = nl.haltewekker.ride.RideTabs.greenMinutes(if (mins != null && s.phase != Phase.ALARM) mins else null, liveNow)
+                    Text(big, color = if (green) DS.t.accentText else DS.t.text, style = DSType.number.copy(fontSize = 72.sp, lineHeight = 76.sp), maxLines = 1)
                     Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("$unit to ${leg.toStop}", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
                         if (eta != null) Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
                 // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
-                StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null)
+                StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null,
+                    fill = RideTabsLook.fill(leg.isTrain))
             }
             // how far, how fast (iOS `stats`)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {
@@ -229,18 +241,6 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 Note(nl.haltewekker.ride.RingRule.BUZZ_ONLY_TEXT)
                 QuietButton(nl.haltewekker.ride.RingRule.LOUD_THIS_RIDE_TITLE) { RideService.send(context, RideService.ACTION_LOUD_RIDE) }
             }
-            // the stops ahead: the next one, then yours (iOS `stopsAhead`), when the leg's every stop isn't known
-            if (!(legStops.size >= 2 || s.exitNote != null)) Panel {
-                Text("Stops ahead", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
-                s.nextStop?.takeIf { it != leg.toStop }?.let { n ->
-                    StopAhead(n, s.delayMin?.let { d -> if (d >= 1) "$d min late" else if (d <= -1) "${-d} min early" else "on time" }, next = true, yours = false)
-                }
-                StopAhead(leg.toStop, eta?.let { Fmt.time(it) }, next = false, yours = true)
-                s.doorSide?.let { d -> Row(Modifier.padding(start = 22.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DS.Symbol("door.left.hand.open", size = 14.dp, tint = DS.t.accentText)
-                    Text(d, color = DS.t.accentText, style = DSType.footnoteStrong)
-                } }
-            }
             // (0.19.9, iOS 0.20.5) "I'm actually on…": the buses and trains around you, one tap
             val asking = s.vehicleTripId == null || s.choosing.size > 1
             Text(if (asking) "Which one are you on?" else "Not this one?",
@@ -248,11 +248,12 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
             // (A7) student OV, rain on the walk and OV-fiets where the last train gets in, for what's left of the trip
             TripNotes(nl.haltewekker.data.DoorTrip(s.trip.rides.drop(s.index), leg.departure, s.trip.end), emptyList(), now)
-            // (0.19.1, iOS 0.52.1) NS: a train still to come ends early, is shorter, … (the current one too, before you're on)
-            nl.haltewekker.ui.TrainNoticeLines(s.trip.rides.drop(if (s.vehicleTripId != null) s.index + 1 else s.index))
+            // (0.19.1, iOS 0.52.1) NS: before you're on, what it says about the train you wait for (on board: in its tab)
+            if (s.vehicleTripId == null) nl.haltewekker.ui.TrainNoticeLines(listOf(leg))
         }
-        // (0.19.9, iOS 0.52.5) every stop ahead: the next 3, "N more stops ›", yours; tap one to make it yours
-        if (leg != null && s.phase != Phase.FINISHED && (legStops.size >= 2 || s.exitNote != null)) StopsAheadCard(s, legStops, now)
+        // (0.21.12, iOS 0.54.10, V2) a tab per leg: its stops (the one you're on: every stop ahead, tap to make it yours), what
+        // NS says, the change after it; the arrival under them
+        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now) { CurrentStops(s, legStops, now) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
@@ -291,11 +292,6 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 s.changeLowGPS -> "Waiting for the next one: rough location to save battery, the best GPS again before it leaves."
                 else -> "Long way to go: GPS every 25 s to save battery, the best again well before your stop."
             }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-        // the change ahead (iOS "Then"): the next one, its line and time, then the rest of the trip
-        if (s.index + 1 < s.trip.rides.size) Panel {
-            Header("Then", s.trip.rides.lastOrNull()?.let { "${s.destination} around ${Fmt.time(it.arrival)}" })
-            s.trip.rides.drop(s.index + 1).forEach { LegRow(it) }
-        }
         // A3: friends on this ride, the one-time question, the coach picker
         if (s.phase != Phase.FINISHED) nl.haltewekker.ui.friends.RideFriendsCard(s)
         // A4: ask a friend to wait, delays on your rides, the live link (also without friends)
@@ -303,8 +299,25 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         if (s.lastFixAt == null && s.phase == Phase.SLEEPING) Note("No GPS yet. The backup alarm still rings by time before your stop.")
     }
     // the bottom: Hold to end the trip, always in reach (iOS keeps it under the scroll)
-    if (s.phase != Phase.FINISHED) Box(Modifier.fillMaxWidth().background(DS.t.page).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 6.dp)) {
-        HoldButton("Hold to end trip") { RideService.send(context, RideService.ACTION_END); onBack() }
+    // (0.21.12, V2) Share a live link beside it while there's none yet; radius 14, not pills
+    if (s.phase != Phase.FINISHED) Row(Modifier.fillMaxWidth().background(DS.t.page).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val link by nl.haltewekker.friends.LiveLinkStore.link.collectAsState()
+        val making by nl.haltewekker.friends.LiveLinkStore.making.collectAsState()
+        val scope = rememberCoroutineScope()
+        val shape = RoundedCornerShape(RideTabsLook.buttonRadius)
+        if (link == null && nl.haltewekker.friends.LiveLinkStore.defaultName.isNotBlank()) {
+            Row(Modifier.weight(1f).height(54.dp).clip(shape).background(DS.t.surface).border(1.dp, DS.t.divider, shape)
+                .clickable(role = Role.Button) {
+                    if (!making) scope.launch { nl.haltewekker.friends.LiveLinkStore.make(nl.haltewekker.friends.LiveLinkStore.defaultName)?.let { nl.haltewekker.ui.friends.shareLiveLink(context, it) } }
+                }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                DS.Symbol("link", size = 18.dp, tint = DS.t.text)
+                Spacer(Modifier.width(8.dp))
+                Text(if (making) "Making the link…" else "Share a live link", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
+            }
+        }
+        HoldButton("Hold to end trip", modifier = Modifier.weight(1f), shape = shape, height = 54.dp, surface = DS.t.surface,
+            holdFill = DS.t.warning.copy(alpha = 0.28f), holdInk = DS.t.text) { RideService.send(context, RideService.ACTION_END); onBack() }
     }
     }
 }

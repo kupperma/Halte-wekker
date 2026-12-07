@@ -1,0 +1,2639 @@
+{
+ "about": "Ride tabs (concept V2, iOS 0.54.10 / Android 0.21.12): legs to tabs, each tab's live state, the selected tab, the panel's notices, the change and the end. Times are seconds; clocks in the tests are UTC hh:mm (25200 = 07:00).",
+ "selected": [
+  {
+   "current": 0,
+   "count": 3,
+   "picked": null,
+   "pickedOn": null,
+   "want": 0,
+   "name": "nothing picked: the current leg"
+  },
+  {
+   "current": 0,
+   "count": 3,
+   "picked": 2,
+   "pickedOn": 0,
+   "want": 2,
+   "name": "picked on this leg"
+  },
+  {
+   "current": 1,
+   "count": 3,
+   "picked": 2,
+   "pickedOn": 0,
+   "want": 1,
+   "name": "the trip moved on: back to the current leg"
+  },
+  {
+   "current": 1,
+   "count": 3,
+   "picked": 0,
+   "pickedOn": 1,
+   "want": 0,
+   "name": "a done leg picked on this leg"
+  },
+  {
+   "current": 5,
+   "count": 3,
+   "picked": null,
+   "pickedOn": null,
+   "want": 2,
+   "name": "current past the end: the last"
+  },
+  {
+   "current": 0,
+   "count": 3,
+   "picked": 7,
+   "pickedOn": 0,
+   "want": 0,
+   "name": "picked out of range"
+  },
+  {
+   "current": 0,
+   "count": 0,
+   "picked": null,
+   "pickedOn": null,
+   "want": 0,
+   "name": "no legs"
+  }
+ ],
+ "late": [
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": true,
+   "want": 0,
+   "name": "on time"
+  },
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 27000,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": true,
+   "want": 3,
+   "name": "current: by its arrival"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": 3,
+   "name": "to come: by its departure"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": false,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": 0,
+   "name": "not live: never late"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": null,
+    "schedDep": null,
+    "arr": 29760,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": 2,
+   "name": "to come, no departure: by its arrival"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27660,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": -2,
+   "name": "early"
+  }
+ ],
+ "tabs": [
+  {
+   "name": "normal",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": false,
+     "line": "4",
+     "name": "Bus 4",
+     "from": "Breda Station",
+     "to": "Nassausingel",
+     "dep": 30120,
+     "schedDep": 30120,
+     "arr": 30600,
+     "schedArr": 30600,
+     "live": false,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "D",
+     "arrPlatform": null,
+     "walkBefore": 3,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:43",
+     "state": "on time",
+     "tone": "ok",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, at 07:43, on time"
+    },
+    {
+     "chip": "4",
+     "at": "08:22",
+     "state": "timetable",
+     "tone": "muted",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 4, at 08:22, timetable"
+    }
+   ]
+  },
+  {
+   "name": "late IC, the IC picked",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27960,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": false,
+     "line": "4",
+     "name": "Bus 4",
+     "from": "Breda Station",
+     "to": "Nassausingel",
+     "dep": 30120,
+     "schedDep": 30120,
+     "arr": 30600,
+     "schedArr": 30600,
+     "live": false,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "D",
+     "arrPlatform": null,
+     "walkBefore": 3,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 1,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:46",
+     "state": "+3",
+     "tone": "late",
+     "struck": false,
+     "selected": true,
+     "aria": "Intercity, at 07:46, +3"
+    },
+    {
+     "chip": "4",
+     "at": "08:22",
+     "state": "timetable",
+     "tone": "muted",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 4, at 08:22, timetable"
+    }
+   ]
+  },
+  {
+   "name": "cancelled IC",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": true,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": false,
+     "line": "4",
+     "name": "Bus 4",
+     "from": "Breda Station",
+     "to": "Nassausingel",
+     "dep": 30120,
+     "schedDep": 30120,
+     "arr": 30600,
+     "schedArr": 30600,
+     "live": false,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "D",
+     "arrPlatform": null,
+     "walkBefore": 3,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:43",
+     "state": "Cancelled",
+     "tone": "warn",
+     "struck": true,
+     "selected": false,
+     "aria": "Intercity, at 07:43, Cancelled"
+    },
+    {
+     "chip": "4",
+     "at": "08:22",
+     "state": "timetable",
+     "tone": "muted",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 4, at 08:22, timetable"
+    }
+   ]
+  },
+  {
+   "name": "cancelled by NS's words",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [
+      {
+       "kind": "cancelled",
+       "text": "Cancelled",
+       "warn": true
+      }
+     ],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:43",
+     "state": "Cancelled",
+     "tone": "warn",
+     "struck": true,
+     "selected": false,
+     "aria": "Intercity, at 07:43, Cancelled"
+    }
+   ]
+  },
+  {
+   "name": "ends early before your stop, and late",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27960,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [
+      {
+       "kind": "endsEarly",
+       "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+       "warn": true
+      }
+     ],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:46",
+     "state": "Ends early",
+     "tone": "warn",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, at 07:46, Ends early"
+    }
+   ]
+  },
+  {
+   "name": "ends early after your stop: not said",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [
+      {
+       "kind": "endsEarly",
+       "text": "Ends at Roosendaal",
+       "warn": false
+      }
+     ],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:43",
+     "state": "on time",
+     "tone": "ok",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, at 07:43, on time"
+    }
+   ]
+  },
+  {
+   "name": "short train by its size",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": "Short train · 4 carriages · 302 seats",
+     "sizeWarn": true,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:43",
+     "state": "Short train",
+     "tone": "warn",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, at 07:43, Short train"
+    }
+   ]
+  },
+  {
+   "name": "late beats short",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27960,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [
+      {
+       "kind": "shorter",
+       "text": "Shorter train, extra busy and may be full",
+       "warn": true
+      }
+     ],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "IC",
+     "at": "07:46",
+     "state": "+3",
+     "tone": "late",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, at 07:46, +3"
+    }
+   ]
+  },
+  {
+   "name": "on the IC: the bus done, the IC live",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "IC",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": 27780,
+     "schedDep": 27780,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": false,
+     "line": "4",
+     "name": "Bus 4",
+     "from": "Breda Station",
+     "to": "Nassausingel",
+     "dep": 30120,
+     "schedDep": 30120,
+     "arr": 30600,
+     "schedArr": 30600,
+     "live": false,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "D",
+     "arrPlatform": null,
+     "walkBefore": 3,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 1,
+   "selected": 1,
+   "want": [
+    {
+     "chip": "305",
+     "at": "07:00",
+     "state": "done",
+     "tone": "done",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 305, at 07:00, done"
+    },
+    {
+     "chip": "IC",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Intercity, riding now, live"
+    },
+    {
+     "chip": "4",
+     "at": "08:22",
+     "state": "timetable",
+     "tone": "muted",
+     "struck": false,
+     "selected": false,
+     "aria": "Bus 4, at 08:22, timetable"
+    }
+   ]
+  },
+  {
+   "name": "current, not followed live, late by its arrival",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 27000,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "+3",
+     "tone": "late",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, +3"
+    }
+   ]
+  },
+  {
+   "name": "no line, no time",
+   "legs": [
+    {
+     "train": false,
+     "line": "305",
+     "name": "Bus 305",
+     "from": "Uden",
+     "to": "Eindhoven Centraal",
+     "dep": 25200,
+     "schedDep": 25200,
+     "arr": 26820,
+     "schedArr": 26820,
+     "live": true,
+     "tracked": true,
+     "cancelled": false,
+     "depPlatform": null,
+     "arrPlatform": "K",
+     "walkBefore": 0,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    },
+    {
+     "train": true,
+     "line": "",
+     "name": "Intercity",
+     "from": "Eindhoven Centraal",
+     "to": "Breda",
+     "dep": null,
+     "schedDep": null,
+     "arr": 29640,
+     "schedArr": 29640,
+     "live": false,
+     "tracked": false,
+     "cancelled": false,
+     "depPlatform": "5",
+     "arrPlatform": "7",
+     "walkBefore": 4,
+     "notices": [],
+     "sizeText": null,
+     "sizeWarn": false,
+     "stand": null,
+     "alternative": null,
+     "tightAfter": false
+    }
+   ],
+   "current": 0,
+   "selected": 0,
+   "want": [
+    {
+     "chip": "305",
+     "at": "now",
+     "state": "live",
+     "tone": "live",
+     "struck": false,
+     "selected": true,
+     "aria": "Bus 305, riding now, live"
+    },
+    {
+     "chip": "Train",
+     "at": "–",
+     "state": "timetable",
+     "tone": "muted",
+     "struck": false,
+     "selected": false,
+     "aria": "Intercity, time not known, timetable"
+    }
+   ]
+  }
+ ],
+ "sub": [
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 0,
+   "current": 0,
+   "now": 25560,
+   "gps": 8,
+   "want": "Uden → Eindhoven Centraal · GPS ±8 m"
+  },
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 0,
+   "current": 0,
+   "now": 25560,
+   "gps": null,
+   "want": "Uden → Eindhoven Centraal"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 1,
+   "current": 0,
+   "now": 25560,
+   "gps": 8,
+   "want": "leaves in 37 min · NS live times"
+  },
+  {
+   "leg": {
+    "train": false,
+    "line": "4",
+    "name": "Bus 4",
+    "from": "Breda Station",
+    "to": "Nassausingel",
+    "dep": 30120,
+    "schedDep": 30120,
+    "arr": 30600,
+    "schedArr": 30600,
+    "live": false,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "D",
+    "arrPlatform": null,
+    "walkBefore": 3,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 2,
+   "current": 0,
+   "now": 25560,
+   "gps": 8,
+   "want": "leaves in 76 min · times from the timetable"
+  },
+  {
+   "leg": {
+    "train": false,
+    "line": "4",
+    "name": "Bus 4",
+    "from": "Breda Station",
+    "to": "Nassausingel",
+    "dep": 30120,
+    "schedDep": 30120,
+    "arr": 30600,
+    "schedArr": 30600,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "D",
+    "arrPlatform": null,
+    "walkBefore": 3,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 2,
+   "current": 0,
+   "now": 25560,
+   "gps": 8,
+   "want": "leaves in 76 min · live times"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": true,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 1,
+   "current": 0,
+   "now": 25560,
+   "gps": 8,
+   "want": "Eindhoven Centraal → Breda"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 1,
+   "current": 0,
+   "now": 27760,
+   "gps": 8,
+   "want": "Eindhoven Centraal → Breda · NS live times"
+  },
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "index": 0,
+   "current": 1,
+   "now": 27760,
+   "gps": 8,
+   "want": "Uden → Eindhoven Centraal"
+  }
+ ],
+ "title": [
+  {
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": "Bus 305 to Eindhoven Centraal"
+  },
+  {
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": "Intercity to Breda"
+  }
+ ],
+ "banners": [
+  {
+   "name": "nothing",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": []
+  },
+  {
+   "name": "cancelled, with the next way",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": true,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": "Next: Intercity at 08:13 from platform 5",
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "cancelled",
+     "title": "Cancelled",
+     "detail": "Next: Intercity at 08:13 from platform 5",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "cancelled bus, no next way",
+   "leg": {
+    "train": false,
+    "line": "4",
+    "name": "Bus 4",
+    "from": "Breda Station",
+    "to": "Nassausingel",
+    "dep": 30120,
+    "schedDep": 30120,
+    "arr": 30600,
+    "schedArr": 30600,
+    "live": false,
+    "tracked": false,
+    "cancelled": true,
+    "depPlatform": "D",
+    "arrPlatform": null,
+    "walkBefore": 3,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "cancelled",
+     "title": "Cancelled",
+     "detail": "This bus doesn’t run. Find another way on the trip page.",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "late, to come",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "late",
+     "title": "+3 min",
+     "detail": "Leaves at 07:46 (was 07:43)",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "late, on it",
+   "leg": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 27000,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": true,
+   "want": [
+    {
+     "kind": "late",
+     "title": "+3 min",
+     "detail": "There at 07:30 (was 07:27)",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "short: NS's size, its words, where to stand",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [
+     {
+      "kind": "shorter",
+      "text": "Shorter train, extra busy and may be full",
+      "warn": true
+     }
+    ],
+    "sizeText": "Short train · 4 carriages · 302 seats",
+    "sizeWarn": true,
+    "stand": "Stand at B–C",
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "short",
+     "title": "Short train · 4 carriages · 302 seats",
+     "detail": "Shorter train, extra busy and may be full · Stand at B–C",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "short: NS's words only",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [
+     {
+      "kind": "shorter",
+      "text": "Shorter train, extra busy and may be full",
+      "warn": true
+     }
+    ],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "short",
+     "title": "Shorter train, extra busy and may be full",
+     "detail": null,
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "short: size and where to stand",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": "Shortened · 3 carriages",
+    "sizeWarn": true,
+    "stand": "Stand at A–B",
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "short",
+     "title": "Shortened · 3 carriages",
+     "detail": "Stand at A–B",
+     "warn": true
+    }
+   ]
+  },
+  {
+   "name": "ends early, late, busy, info in that order",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [
+     {
+      "kind": "endsEarly",
+      "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+      "warn": true
+     },
+     {
+      "kind": "busy",
+      "text": "Extra busy",
+      "warn": true
+     },
+     {
+      "kind": "info",
+      "text": "Check in at the gates",
+      "warn": false
+     }
+    ],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "endsEarly",
+     "title": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+     "detail": null,
+     "warn": true
+    },
+    {
+     "kind": "late",
+     "title": "+3 min",
+     "detail": "Leaves at 07:46 (was 07:43)",
+     "warn": true
+    },
+    {
+     "kind": "busy",
+     "title": "Extra busy",
+     "detail": null,
+     "warn": true
+    },
+    {
+     "kind": "info",
+     "title": "Check in at the gates",
+     "detail": null,
+     "warn": false
+    }
+   ]
+  },
+  {
+   "name": "cancelled hides the rest",
+   "leg": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27960,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": true,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [
+     {
+      "kind": "endsEarly",
+      "text": "Ends at Tilburg (broken-down train) — you need another train to Breda",
+      "warn": true
+     }
+    ],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "current": false,
+   "want": [
+    {
+     "kind": "cancelled",
+     "title": "Cancelled",
+     "detail": "This train doesn’t run. Find another way on the trip page.",
+     "warn": true
+    }
+   ]
+  }
+ ],
+ "change": [
+  {
+   "name": "bus to IC",
+   "a": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 16,
+    "text": "Change 16 min · K → 5 · 4 min walk",
+    "warn": false
+   }
+  },
+  {
+   "name": "IC to bus",
+   "a": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": false,
+    "line": "4",
+    "name": "Bus 4",
+    "from": "Breda Station",
+    "to": "Nassausingel",
+    "dep": 30120,
+    "schedDep": 30120,
+    "arr": 30600,
+    "schedArr": 30600,
+    "live": false,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "D",
+    "arrPlatform": null,
+    "walkBefore": 3,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 8,
+    "text": "Change 8 min · 7 → D · 3 min walk",
+    "warn": false
+   }
+  },
+  {
+   "name": "tight by the rule",
+   "a": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29820,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": true
+   },
+   "b": {
+    "train": false,
+    "line": "4",
+    "name": "Bus 4",
+    "from": "Breda Station",
+    "to": "Nassausingel",
+    "dep": 30120,
+    "schedDep": 30120,
+    "arr": 30600,
+    "schedArr": 30600,
+    "live": false,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "D",
+    "arrPlatform": null,
+    "walkBefore": 3,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 5,
+    "text": "Change 5 min · 7 → D · 3 min walk",
+    "warn": true
+   }
+  },
+  {
+   "name": "it leaves before you're there",
+   "a": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 27900,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": -2,
+    "text": "It leaves before you’re there · K → 5 · 4 min walk",
+    "warn": true
+   }
+  },
+  {
+   "name": "onto a cancelled one",
+   "a": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": true,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 16,
+    "text": "Change 16 min · K → 5 · 4 min walk",
+    "warn": true
+   }
+  },
+  {
+   "name": "same platform, no walk",
+   "a": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "5",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 29940,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 5,
+    "text": "Change 5 min · same platform 5",
+    "warn": false
+   }
+  },
+  {
+   "name": "no arrival known",
+   "a": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": null,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": null
+  },
+  {
+   "name": "partial minute down",
+   "a": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26850,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "b": {
+    "train": true,
+    "line": "IC",
+    "name": "Intercity",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 27780,
+    "schedDep": 27780,
+    "arr": 29640,
+    "schedArr": 29640,
+    "live": true,
+    "tracked": false,
+    "cancelled": false,
+    "depPlatform": "5",
+    "arrPlatform": "7",
+    "walkBefore": 4,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "want": {
+    "minutes": 15,
+    "text": "Change 15 min · K → 5 · 4 min walk",
+    "warn": false
+   }
+  }
+ ],
+ "platforms": [
+  {
+   "a": "K",
+   "b": "5",
+   "want": "K → 5"
+  },
+  {
+   "a": null,
+   "b": "5",
+   "want": "to 5"
+  },
+  {
+   "a": "7",
+   "b": null,
+   "want": "from 7"
+  },
+  {
+   "a": " ",
+   "b": null,
+   "want": null
+  },
+  {
+   "a": "5",
+   "b": "5",
+   "want": "same platform 5"
+  },
+  {
+   "a": null,
+   "b": null,
+   "want": null
+  }
+ ],
+ "end": [
+  {
+   "walk": 3,
+   "place": "BUas",
+   "at": 30780,
+   "want": "Walk 3 min to BUas · there at 08:33"
+  },
+  {
+   "walk": 0,
+   "place": "BUas",
+   "at": 30780,
+   "want": "There at 08:33"
+  },
+  {
+   "walk": 2,
+   "place": "Home",
+   "at": null,
+   "want": "Walk 2 min to Home"
+  },
+  {
+   "walk": 0,
+   "place": "Home",
+   "at": null,
+   "want": "Home"
+  }
+ ],
+ "nextTag": [
+  {
+   "minutes": 2,
+   "live": true,
+   "want": "next · in 2 min",
+   "green": true
+  },
+  {
+   "minutes": 12,
+   "live": true,
+   "want": "next · in 12 min",
+   "green": false
+  },
+  {
+   "minutes": 3,
+   "live": false,
+   "want": "next · in 3 min",
+   "green": false
+  },
+  {
+   "minutes": 0,
+   "live": true,
+   "want": "now",
+   "green": true
+  },
+  {
+   "minutes": 10,
+   "live": true,
+   "want": "next · in 10 min",
+   "green": true
+  }
+ ],
+ "greenMinutes": [
+  {
+   "minutes": 10,
+   "live": true,
+   "want": true
+  },
+  {
+   "minutes": 11,
+   "live": true,
+   "want": false
+  },
+  {
+   "minutes": 5,
+   "live": false,
+   "want": false
+  },
+  {
+   "minutes": null,
+   "live": true,
+   "want": false
+  }
+ ],
+ "stand": [
+  {
+   "start": 0.3,
+   "end": 0.6,
+   "letters": [
+    {
+     "letter": "A",
+     "x": 0.1
+    },
+    {
+     "letter": "B",
+     "x": 0.35
+    },
+    {
+     "letter": "C",
+     "x": 0.55
+    },
+    {
+     "letter": "D",
+     "x": 0.8
+    }
+   ],
+   "want": "Stand at B–C"
+  },
+  {
+   "start": 0.0,
+   "end": 0.2,
+   "letters": [
+    {
+     "letter": "B",
+     "x": 0.35
+    },
+    {
+     "letter": "A",
+     "x": 0.1
+    }
+   ],
+   "want": "Stand at A"
+  },
+  {
+   "start": 0.0,
+   "end": 1.0,
+   "letters": [],
+   "want": null
+  },
+  {
+   "start": 0.4,
+   "end": 0.45,
+   "letters": [
+    {
+     "letter": "A",
+     "x": 0.1
+    },
+    {
+     "letter": "B",
+     "x": 0.9
+    }
+   ],
+   "want": null
+  },
+  {
+   "start": 0.5,
+   "end": 0.7,
+   "letters": [
+    {
+     "letter": "C",
+     "x": 0.72
+    }
+   ],
+   "want": "Stand at C"
+  }
+ ],
+ "demo": [
+  {
+   "state": "normal",
+   "first": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "now": 25200,
+   "want": {
+    "count": 3,
+    "icState": "on time",
+    "banners": [],
+    "changeWarn": false
+   }
+  },
+  {
+   "state": "late",
+   "first": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "now": 25200,
+   "want": {
+    "count": 3,
+    "icState": "+3",
+    "banners": [
+     "late"
+    ],
+    "changeWarn": true
+   }
+  },
+  {
+   "state": "short",
+   "first": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "now": 25200,
+   "want": {
+    "count": 3,
+    "icState": "Short train",
+    "banners": [
+     "short"
+    ],
+    "changeWarn": false
+   }
+  },
+  {
+   "state": "cancelled",
+   "first": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "now": 25200,
+   "want": {
+    "count": 3,
+    "icState": "Cancelled",
+    "banners": [
+     "cancelled"
+    ],
+    "changeWarn": false,
+    "detail": "Next: Intercity at 08:13 from platform 5"
+   }
+  },
+  {
+   "state": "endsEarly",
+   "first": {
+    "train": false,
+    "line": "305",
+    "name": "Bus 305",
+    "from": "Uden",
+    "to": "Eindhoven Centraal",
+    "dep": 25200,
+    "schedDep": 25200,
+    "arr": 26820,
+    "schedArr": 26820,
+    "live": true,
+    "tracked": true,
+    "cancelled": false,
+    "depPlatform": null,
+    "arrPlatform": "K",
+    "walkBefore": 0,
+    "notices": [],
+    "sizeText": null,
+    "sizeWarn": false,
+    "stand": null,
+    "alternative": null,
+    "tightAfter": false
+   },
+   "now": 25200,
+   "want": {
+    "count": 3,
+    "icState": "Ends early",
+    "banners": [
+     "endsEarly"
+    ],
+    "changeWarn": false
+   }
+  }
+ ]
+}
