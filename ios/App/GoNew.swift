@@ -480,6 +480,11 @@ struct GoViewNew: View {
         // (0.40) your own walk, with 2 minutes spare: "6 min walk · leave in 4 min (2 min spare)"
         let ws: WalkPlan.Shown = WalkPlan.mine(f, metres: walkMetres)
         let leaveBy: Date? = f.walkBefore > 0 ? WalkPlan.leave(t.start, ws) : nil
+        // (0.54.10, H3) "Find another way" on a cancelled or cut-short train, while it can still plan again
+        let g: GoStore = go
+        let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil
+        let tightAt: Int? = Risk.weakest(t)?.index
+        let arriveWord: String = goingHome ? "home" : destWord
         return GoToCard(ride: f, info: f.isTrain ? ns.rail(f) : nil, stop: stop, here: go.here, walkMetres: walkMetres,
                         findWalk: inPlace != nil,
                         leaveBy: leaveBy, saved: saved,
@@ -494,8 +499,7 @@ struct GoViewNew: View {
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                         },
                         // (0.54.10, H3) at the stop: the whole trip as one line
-                        trip: t, place: goingHome ? "home" : destWord, tight: Risk.weakest(t)?.index, nextWay: nextWay(t),
-                        another: go.canFindAnother ? { l in withAnimation(DS.quick) { go.anotherWay(avoid: l.num) } } : nil)
+                        trip: t, place: arriveWord, tight: tightAt, nextWay: nextWay(t), another: another)
     }
 
     /// (0.54.10, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
