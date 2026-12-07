@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * (0.21.13, iOS 0.54.11 `HereLine`, concept H3 "Trip line with you") The at-stop card's whole trip as one proportional
+ * (0.21.14, iOS 0.54.12 `HereLine`, concept H3 "Trip line with you") The at-stop card's whole trip as one proportional
  * line: a short stub where you stand (the blue "you" dot), each ride a chip as wide as it is long (bus orange, NS trains
  * blue), the wait at each change dotted (orange when it is the tight one, by `WayWords`' rules), the walk at the end
  * dotted white, a tick where you arrive, the times under it. A tap on a part shows that part below the line: the ride

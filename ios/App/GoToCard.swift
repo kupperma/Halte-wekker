@@ -34,7 +34,7 @@ struct GoToCard: View {
     var walk: (() -> Void)? = nil
     var onMap: (() -> Void)? = nil
     var route: (() -> Void)? = nil
-    /// (0.54.11, H3 "Trip line with you") At the stop: the whole trip as one line under the wait (`HereLineView`), with
+    /// (0.54.12, H3 "Trip line with you") At the stop: the whole trip as one line under the wait (`HereLineView`), with
     /// where you arrive (`arriveAt`), the tight change (`tight`: the ride after it, `Risk.weakest`), the next way for a
     /// cancelled ride (`nextWay`), and "Find another way" (`another`). Nil: the ride only, as before.
     var trip: DoorTrip? = nil
@@ -44,7 +44,7 @@ struct GoToCard: View {
     var another: ((HereLine.Leg) -> Void)? = nil
     @ScaledMetric(relativeTo: .title) private var bigSize: CGFloat = 32
     @State private var found: Double?
-    /// (0.54.11) The trains' sizes for the line (coaches, where to stand).
+    /// (0.54.12) The trains' sizes for the line (coaches, where to stand).
     @State private var sizes: [String: TrainSize] = [:]
 
     private var kind: StopLabel.Kind { StopLabel.kind(isTrain: ride.isTrain, line: ride.line) }
@@ -79,7 +79,7 @@ struct GoToCard: View {
         VStack(alignment: .leading, spacing: DS.s12) {
             summary(here: atStop)
             if let t = line {
-                // (0.54.11, H3) the whole trip, NS's word on each train and how busy it is in the part you tap
+                // (0.54.12, H3) the whole trip, NS's word on each train and how busy it is in the part you tap
                 HereLineView(legs: HereLegs.make(t, ns: NSStore.shared, sizes: sizes), end: t.end.timeIntervalSince1970,
                              place: arriveAt.isEmpty ? Fmt.place(t.last.toStop) : arriveAt, tight: tight, next: nextWay, onAnother: another)
                     .task(id: t.id) {
@@ -138,7 +138,7 @@ struct GoToCard: View {
     private func words(_ w: StopLabel.Where, here: Bool) -> some View {
         VStack(alignment: .leading, spacing: DS.s12) {
             VStack(alignment: .leading, spacing: 4) {
-                // (0.54.11, H3) "YOU'RE HERE" grey with the blue "you" dot: green is for the one button
+                // (0.54.12, H3) "YOU'RE HERE" grey with the blue "you" dot: green is for the one button
                 HStack(spacing: 6) {
                     if here { Circle().fill(HereLineView.you).frame(width: 8, height: 8).accessibilityHidden(true) }
                     Text(here ? "YOU’RE HERE" : "GO TO").font(DS.caption).tracking(1.2).foregroundStyle(DS.secondary)
@@ -218,7 +218,7 @@ struct GoToCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// "Waiting for Bus 305 · in 2 min": (0.54.11, H3) the minutes green once it's live and 10 minutes or less away.
+    /// "Waiting for Bus 305 · in 2 min": (0.54.12, H3) the minutes green once it's live and 10 minutes or less away.
     private func waitText(_ m: Int) -> Text {
         let all: String = StopLabel.waiting(vehicle, minutes: m)
         let head: String = "Waiting for \(vehicle) · "
