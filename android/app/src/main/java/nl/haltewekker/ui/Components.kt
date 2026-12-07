@@ -137,11 +137,14 @@ fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Uni
 
 /** Hold to confirm, so a sleepy tap doesn't end things (iOS `DSHoldButton`): the accent fills while you hold. */
 @Composable
-fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
+fun HoldButton(title: String, seconds: Float = 1f, modifier: Modifier = Modifier,
+               /** (0.21.14) The ride's V2 bottom bar: radius 14, 54 high, the surface, the warning wash while held. */
+               shape: androidx.compose.ui.graphics.Shape = CircleShape, height: androidx.compose.ui.unit.Dp = DS.cta,
+               surface: Color? = null, holdFill: Color? = null, holdInk: Color? = null, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().height(DS.cta).clip(CircleShape).background(DS.t.surface3)
-        .border(1.dp, DS.t.divider, CircleShape)
+    Box(modifier.fillMaxWidth().height(height).clip(shape).background(surface ?: DS.t.surface3)
+        .border(1.dp, DS.t.divider, shape)
         .semantics { role = Role.Button; onClick(label = title) { onDone(); true } }
         .pointerInput(Unit) {
             awaitEachGesture {
@@ -156,8 +159,8 @@ fun HoldButton(title: String, seconds: Float = 1f, onDone: () -> Unit) {
             }
         }, contentAlignment = Alignment.CenterStart) {
         // (0.20.0) the fill is the button's own height: in a bounded column (the ride's bottom) it no longer grows to fill it
-        Box(Modifier.height(DS.cta).fillMaxWidth(progress.value).background(DS.t.accent))
-        Text(title, Modifier.fillMaxWidth(), color = if (progress.value > 0.5f) Color.White else DS.t.text,
+        Box(Modifier.height(height).fillMaxWidth(progress.value).background(holdFill ?: DS.t.accent))
+        Text(title, Modifier.fillMaxWidth(), color = if (progress.value > 0.5f) holdInk ?: Color.White else DS.t.text,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }

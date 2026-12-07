@@ -133,6 +133,7 @@ object SchoolAlarm {
     fun rearm(c: Context) {
         load(c)
         LeaveNow.rearm(c)                                   // (0.10.14)
+        MorningCheckStore.rearm(c)                          // (0.21.13)
         val now = Iso.now()
         if (!_config.value.on) return
         for (p in _week.value) {
@@ -210,6 +211,7 @@ object SchoolAlarm {
         Works.early(c, next(now)?.takeIf { it.alarmSet }?.alarm)
         // (0.10.14, iOS 0.42.18) "Leave now" for the next school day's ride
         _week.value.firstOrNull { (it.leave ?: 0.0) > now && !it.rang(now) && it.trip != null }?.let { p -> LeaveNow.arm(c, p.day, p.trip!!) }
+        MorningCheckStore.tick(c)                           // (0.21.13) the morning trip check, once, when it's time
         nl.haltewekker.widget.NextLeaveWidget.updateAll(c)       // (its be-there time may have moved)
     }
 

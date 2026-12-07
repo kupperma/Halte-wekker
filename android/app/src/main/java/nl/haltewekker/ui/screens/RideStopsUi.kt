@@ -86,12 +86,12 @@ fun legStops(s: RideState, stops: List<TripStop>): List<TripStop> {
 
 /** The ride's bar: done in the line's colour, (0.19.9) every stop still to come a dot by its time, a long run said. */
 @Composable
-fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?) {
+fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?, fill: androidx.compose.ui.graphics.Color? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp).semantics { contentDescription = "Trip ${(progress * 100).toInt()} percent done" }) {
             val w = maxWidth
             Box(Modifier.fillMaxWidth().height(10.dp).align(Alignment.CenterStart).background(DS.t.surface3, CircleShape))
-            Box(Modifier.width(w * progress.coerceIn(0.03, 1.0).toFloat()).height(10.dp).align(Alignment.CenterStart).background(DS.t.kind(kind), CircleShape))
+            Box(Modifier.width(w * progress.coerceIn(0.03, 1.0).toFloat()).height(10.dp).align(Alignment.CenterStart).background(fill ?: DS.t.kind(kind), CircleShape))
             bar?.dots?.forEach { f ->
                 Box(Modifier.offset(x = (w - 6.dp) * f.toFloat()).size(6.dp).align(Alignment.CenterStart).background(DS.t.surface, CircleShape))
             }

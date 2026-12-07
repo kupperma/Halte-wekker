@@ -70,7 +70,7 @@ fun DS.Button(
     tint: Color? = null, fill: Color? = null, onClick: () -> Unit,
 ) {
     if (hold != null && kind != ButtonKind.ROUND) {
-        Box(modifier.semantics { contentDescription = DSWords.hold(title) }) { HoldButton(title, hold, onClick) }
+        Box(modifier.semantics { contentDescription = DSWords.hold(title) }) { HoldButton(title, hold, onDone = onClick) }
         return
     }
     val c = this.t

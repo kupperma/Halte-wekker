@@ -641,6 +641,8 @@ struct NewHome: View {
             TravelYearBanner(year: y) { TabStore.shared.openYou("year") }
                 .transition(.opacity)
         }
+        // (0.54.10) a newer version: calm, closed with ×, in the cards (never a pop-up)
+        if trip.phase == .idle { UpdateBanner() }
     }
 
     // MARK: map

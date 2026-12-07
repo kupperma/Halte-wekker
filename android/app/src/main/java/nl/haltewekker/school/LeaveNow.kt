@@ -92,6 +92,7 @@ object LeaveNow {
         val walk = max(0, ((f.departure - leave) / 60).roundToInt())
         val o = LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, trip.end, f.live, f.cancelled, walk, f.tripId, f.fromId)
         val at = LeaveCore.pushAt(o.departure, o.walk, buffer(c))
+        MorningCheckStore.arm(c, day, trip, at)            // (0.21.13) the whole trip, looked at once before
         val now = now()
         if (at <= now + 30 || f.cancelled) return
         if (SchoolAlarm.leaveNowSkips(c, day, at)) { cancel(c, "already on the way or the day is off"); return }
@@ -154,9 +155,13 @@ object LeaveNow {
 /** "Leave now"'s own wake-up (a few minutes before, and at the time). */
 class LeaveReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != LeaveNow.ACTION) return
+        // (0.21.13) also the morning trip check's wake-up (`MorningCheckStore`)
+        val morning = intent.action == MorningCheckStore.ACTION
+        if (intent.action != LeaveNow.ACTION && !morning) return
         val r = goAsync()
-        scope.launch { try { LeaveNow.fire(context.applicationContext) } finally { r.finish() } }
+        scope.launch {
+            try { if (morning) MorningCheckStore.tick(context.applicationContext) else LeaveNow.fire(context.applicationContext) } finally { r.finish() }
+        }
     }
 
     companion object { private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO) }

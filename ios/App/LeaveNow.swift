@@ -67,6 +67,7 @@ enum LeaveNow {
                                  departure: f.departure, scheduled: f.scheduledDeparture, arrival: trip.end, live: f.live,
                                  cancelled: f.cancelled, walk: walk, tripId: f.tripId)
         let at: Date = LeaveCore.pushAt(departure: o.departure, walk: o.walk, buffer: buffer)
+        MorningCheckStore.arm(day: day, trip: trip, leave: at)         // (0.54.11) the whole trip, looked at once before
         let now = Date()
         guard at > now.addingTimeInterval(30), !f.cancelled else { return }
         if skip(day, at) { cancel(why: "already on the way or the day is off"); return }

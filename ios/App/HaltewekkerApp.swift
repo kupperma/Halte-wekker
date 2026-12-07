@@ -62,6 +62,8 @@ struct HaltewekkerApp: App {
                     LogShareStore.shared.tick()
                     // (0.36) works on your routes (at most every 4 h), the last way home (hourly, evenings away)
                     Task { await TravelNotes.shared.tick() }
+                    // (0.54.10) a newer version? at most every 6 h, never during a ride or an alarm
+                    UpdateStore.shared.tick(busy: trip.phase != .idle)
                 }
                 .onAppear {
                     Watchdog.shared.mark("drawing the first screen")
@@ -88,6 +90,7 @@ struct HaltewekkerApp: App {
                     LogShareStore.shared.attach(t)
                     Task { await NoticeLog.shared.collectDelivered() }
                     Morning.shared.checkAfterAlarm()
+                    UpdateStore.shared.tick(busy: t.phase != .idle)        // (0.54.10) a newer version?
                     // (Recomp is parked on the claude/parked-recomp branch since 0.52: its data stays on the phone,
                     // untouched)
                 }
