@@ -28,6 +28,11 @@ struct LiveLeg: Codable, Equatable {
     /// (0.42.10) This leg's own road, encoded as the state's `shape`: the next two rides' (≤ 80 points), else where it goes
     /// from and to (two points); the current ride's only when the state has no road or stops of its own.
     var shape: String? = nil
+    /// (relay 2026-12-07) A later ride's stops, where you get on to where you get off (the next `legStops` rides): the
+    /// page lists them behind "Show N stops" and draws them on the map. An older page ignores them.
+    var stops: [LiveStop]? = nil
+    /// (relay 2026-12-07) What NS says about this train (`TrainNotice`): the page says it in the app's words.
+    var notes: [LiveNote]? = nil
 }
 
 /// A stop of the leg you're on (from where you got on to where you get off).
@@ -36,6 +41,17 @@ struct LiveStop: Codable, Equatable {
     var lat: Double
     var lon: Double
     var t: Int? = nil
+    /// (relay 2026-12-07) Its planned time, when the live one (`t`) is a minute or more off it: the page shows "+N".
+    var p: Int? = nil
+}
+
+/// (relay 2026-12-07) One thing NS says about a train: "cancelled", "endsEarly" (at `st`, because of `r`; `cut`: "yes"
+/// it ends before your stop, "may", "no"), "shorter", "busy". The page words it as `TrainNotice.line` does.
+struct LiveNote: Codable, Equatable {
+    var k: String
+    var st: String? = nil
+    var r: String? = nil
+    var cut: String? = nil
 }
 
 /// "Listening now" (`MusicShare`): what you listen to, shown on the page while it’s under 10 minutes old.
@@ -81,6 +97,9 @@ enum LiveTripV2 {
         var fromPt: GeoPoint? = nil
         var toPt: GeoPoint? = nil
         var road: [GeoPoint] = []
+        /// (relay 2026-12-07) Its stops (a later ride's: sent for the next `legStops`), and what NS says about it.
+        var stops: [StopIn] = []
+        var notes: [LiveNote] = []
     }
 
     struct StopIn: Equatable {
@@ -88,6 +107,44 @@ enum LiveTripV2 {
         var lat: Double
         var lon: Double
         var t: Double? = nil
+        /// (relay 2026-12-07) The planned time.
+        var p: Double? = nil
+    }
+
+    /// (relay 2026-12-07) A later ride's stops at most, for the next this many rides.
+    static let maxLegStops = 30
+    static let legStops = 3
+    static let noteKinds: [String] = ["cancelled", "endsEarly", "shorter", "busy"]
+
+    /// A stop as sent: its planned time only when it's a minute or more off the live one.
+    static func stop(_ x: StopIn) -> LiveStop {
+        var o = LiveStop(name: clean(x.name, 40), lat: r5(x.lat), lon: r5(x.lon), t: whole(x.t))
+        if let t = x.t, let p = x.p, abs(t - p) >= 60 { o.p = whole(p) }
+        return o
+    }
+
+    /// The notes as sent: known kinds only, one of each, in `noteKinds`' order; an early end needs its station.
+    static func notes(_ list: [LiveNote]) -> [LiveNote]? {
+        var out: [LiveNote] = []
+        for k in noteKinds {
+            guard let n = list.first(where: { $0.k == k && (k != "endsEarly" || !clean($0.st, 40).isEmpty) }) else { continue }
+            var o = LiveNote(k: k)
+            if k == "endsEarly" {
+                o.st = clean(n.st, 40)
+                let r: String = clean(n.r, 60)
+                o.r = r.isEmpty ? nil : r
+                o.cut = ["yes", "may", "no"].contains(n.cut ?? "") ? n.cut : "may"
+            }
+            out.append(o)
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// A later ride's stops: at most `maxLegStops` (the first ones and the last).
+    static func legStopsOut(_ list: [StopIn]) -> [LiveStop]? {
+        guard list.count >= 2 else { return nil }
+        let src: [StopIn] = list.count > maxLegStops ? Array(list.prefix(maxLegStops - 1)) + [list[list.count - 1]] : list
+        return src.map(stop)
     }
 
     struct Vehicle: Equatable {
@@ -270,10 +327,11 @@ enum LiveTripV2 {
             if l.deck == "upper" || l.deck == "lower" { o.deck = l.deck }
             if mode != "walk", let late = l.late { o.late = max(0, min(600, late)) }
             if mode == "walk", let m = l.mins { o.mins = max(0, min(120, m)) }
+            if mode != "walk" { o.notes = notes(l.notes) }
             return o
         }
         let src: [StopIn] = t.stops.count > maxStops ? Array(t.stops.prefix(maxStops - 1)) + [t.stops[t.stops.count - 1]] : t.stops
-        let stops: [LiveStop] = src.map { LiveStop(name: clean($0.name, 40), lat: r5($0.lat), lon: r5($0.lon), t: whole($0.t)) }
+        let stops: [LiveStop] = src.map(stop)
         let n: Double = now.timeIntervalSince1970
         var s: LiveState = base
         s.v = 2
@@ -314,6 +372,13 @@ enum LiveTripV2 {
         let own: Bool = s.shape != nil || s.stops != nil
         var straight: [String?] = Array(repeating: nil, count: legs.count)
         var full: [String?] = Array(repeating: nil, count: legs.count)
+        // (relay 2026-12-07) the next rides' stops (after the one you're on)
+        var lstops: [[LiveStop]?] = Array(repeating: nil, count: legs.count)
+        var withStops: Int = 0
+        for i in legs.indices where i > cur && legs[i].mode != "walk" && withStops < legStops {
+            lstops[i] = legStopsOut(t.legs[i].stops)
+            withStops += 1
+        }
         var rides: Int = 0
         for i in legs.indices {
             let l: LegIn = t.legs[i]
@@ -332,12 +397,17 @@ enum LiveTripV2 {
             x.legs = legs.indices.map { (i: Int) -> LiveLeg in
                 var g: LiveLeg = legs[i]
                 g.shape = full[i] ?? straight[i]
+                g.stops = lstops[i]
                 return g
             }
             return x
         }
         if !legs.isEmpty { s = withShapes() }
-        // over the budget: the farthest leg's road first, then the rest of the legs' roads, the road, the stops
+        // over the budget: the farthest ride's stops first, then the farthest leg's road, the rest of the legs' roads, the road, the stops
+        for i in legs.indices.reversed() {
+            if bytes(s) <= budget { break }
+            if lstops[i] != nil { lstops[i] = nil; s = withShapes() }
+        }
         for i in legs.indices.reversed() {
             if bytes(s) <= budget { break }
             if full[i] != nil { full[i] = nil; s = withShapes() }

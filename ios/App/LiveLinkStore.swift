@@ -233,6 +233,7 @@ final class LiveLinkStore: ObservableObject {
     private func v2Trip(_ t: TripManager, now: Date) -> LiveTripV2.Trip {
         let planned: [PlannedRide] = t.route?.planned ?? []
         let share = FriendTravelShare.shared
+        let rides: [Ride] = t.upcoming.map(\.trip.first)
         var legs: [LiveTripV2.LegIn] = []
         var curTrip: String? = nil
         for (k, l) in t.legs.enumerated() {
@@ -266,6 +267,16 @@ final class LiveLinkStore: ObservableObject {
                 x.deck = c.seat?.deck
             }
             if let id = tripId { x.num = share.numbers[id] }
+            // (relay 2026-12-07) a later ride's stops (the saved copy of its ride, cut to your part, with planned times),
+            // how late it is when live, and what NS says about a train
+            if k > t.index, let id = tripId, let r = RideCacheStore.shared.saved(id), r.stops.count >= 2,
+               let a = RideCache.stop(near: GeoPoint(l.from.coordinate), in: r),
+               let b = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r, after: a), b > a {
+                x.stops = r.stops[a...b].map { Self.stopIn($0, planned: true) }
+            }
+            let ride: Ride? = tripId.flatMap { id in rides.first { $0.tripId == id } }
+            if k != t.index, let r = ride, r.live { x.late = max(0, r.delay) }
+            if k >= t.index { x.notes = notes(p, leg: l, cancelled: ride?.cancelled ?? false) }
             legs.append(x)
         }
         var trip = LiveTripV2.Trip(legs: legs, leg: t.index)
@@ -273,7 +284,8 @@ final class LiveLinkStore: ObservableObject {
             let a: Int = RideCache.stop(near: GeoPoint(leg.from.coordinate), in: r) ?? 0
             let b: Int = RideCache.stop(near: GeoPoint(leg.to.coordinate), in: r, after: a) ?? (r.stops.count - 1)
             if b > a {
-                trip.stops = r.stops[a...b].map { LiveTripV2.StopIn(name: $0.name, lat: $0.lat, lon: $0.lon, t: ($0.arrival ?? $0.departure)?.timeIntervalSince1970) }
+                let live: Bool = r.live
+                trip.stops = r.stops[a...b].map { Self.stopIn($0, planned: live) }
                 trip.shape = r.shape
             }
         } else if !t.vehicleStops.isEmpty {
@@ -287,6 +299,41 @@ final class LiveLinkStore: ObservableObject {
         // (listening now) the song, when you share it with live links
         trip.music = MusicShareStore.shared.forLink(travelling: FriendTravelShare.running(t) && !t.demo)
         return trip
+    }
+
+    /// A saved ride's stop as `LiveTripV2` takes it; `planned`: with its timetable time (the page shows "+N" off it).
+    private static func stopIn(_ x: SavedRide.Stop, planned: Bool) -> LiveTripV2.StopIn {
+        let t: Double? = (x.arrival ?? x.departure)?.timeIntervalSince1970
+        let p: Double? = planned ? x.scheduled?.timeIntervalSince1970 : nil
+        return LiveTripV2.StopIn(name: x.name, lat: x.lat, lon: x.lon, t: t, p: p)
+    }
+
+    /// (relay 2026-12-07) What NS says about a train ride of the trip, for the page (`LiveNote`): cancelled, where it ends
+    /// early (and whether before your stop), shorter, busy. Asks for the station's board now and then (NSStore keeps it).
+    private var notesAsked: [String: Date] = [:]
+    private func notes(_ p: PlannedRide?, leg l: Leg, cancelled: Bool) -> [LiveNote] {
+        var out: [LiveNote] = cancelled ? [LiveNote(k: "cancelled")] : []
+        guard let p, p.isTrain, let code = NSStore.railCode(l.from) else { return out }
+        let ns = NSStore.shared
+        if Date().timeIntervalSince(notesAsked[code] ?? .distantPast) > 120 {
+            notesAsked[code] = Date()
+            Task { @MainActor in _ = await ns.board(code) }
+        }
+        for n in ns.notices(code: code, num: p.num, planned: p.scheduled ?? p.departure) {
+            switch n.kind {
+            case .cancelled, .shorter, .busy:
+                out.append(LiveNote(k: n.kind.rawValue))
+            case .endsEarly:
+                guard let st = n.station else { continue }
+                let stops: [String]? = ns.stopNames[p.tripId]
+                if stops == nil { ns.wantStops(p.tripId) }
+                let cut: TrainNotice.Cut = TrainNotice.cut(endsAt: st, exit: l.to.name, stops: stops, from: l.from.name)
+                out.append(LiveNote(k: "endsEarly", st: st, r: n.reason, cut: cut.rawValue))
+            case .warning, .info:
+                continue
+            }
+        }
+        return out
     }
 
     // MARK: making, stopping

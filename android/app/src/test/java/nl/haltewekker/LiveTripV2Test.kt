@@ -295,4 +295,60 @@ class LiveTripV2Test {
         assertTrue(!nl.haltewekker.friends.LiveFace.due(st, "", 70.0, 100.0))
         assertTrue(nl.haltewekker.friends.LiveFace.due(st, "", 40.0, 100.0))
     }
+
+    // MARK: (relay 2026-12-07) a later ride's stops, what NS says, a stop's planned time: docs/live-stops-vectors.json "payload"
+
+    private val stopsVec: JsonObject by lazy {
+        val f = listOf("../../docs/live-stops-vectors.json", "../docs/live-stops-vectors.json", "docs/live-stops-vectors.json").map(::File).first { it.exists() }
+        Json.parseToJsonElement(f.readText()).jsonObject["payload"]!!.jsonObject
+    }
+
+    private fun stopsIn(x: kotlinx.serialization.json.JsonElement?): List<LiveTripV2.StopIn> =
+        (x as? JsonArray)?.map { it.jsonObject }?.map { LiveTripV2.StopIn(it.s("name")!!, it.d("lat")!!, it.d("lon")!!, it.d("t"), it.d("p")) } ?: emptyList()
+
+    @Test fun stopsNotesPlannedAsTheVector() {
+        val v = stopsVec
+        val now = v.d("now")!!
+        val notesSer = kotlinx.serialization.builtins.ListSerializer(nl.haltewekker.friends.LiveNote.serializer())
+        val stopsSer = kotlinx.serialization.builtins.ListSerializer(nl.haltewekker.friends.LiveStop.serializer())
+        val legs = v["legs"]!!.jsonArray.map { it.jsonObject }.map { l ->
+            LiveTripV2.LegIn(l.s("mode")!!, line = l.s("line"), num = l.s("num"), from = l.s("from")!!, to = l.s("to")!!, dep = l.d("dep"), arr = l.d("arr"),
+                mins = l.i("mins"), stops = stopsIn(l["stops"]),
+                notes = l["notes"]?.let { FriendJson.json.decodeFromJsonElement(notesSer, it) } ?: emptyList())
+        }
+        val base = LiveState(name = "Sam", state = "riding", mode = "bus", t = now)
+        val s = LiveTripV2.build(base, LiveTripV2.Trip(legs, v.i("leg")!!, stopsIn(v["stops"])), now)
+        val e = v["expect"]!!.jsonObject
+        assertEquals(FriendJson.json.decodeFromJsonElement(stopsSer, e["stops"]!!), s.stops)
+        val legNotes = e["legNotes"]!!.jsonArray.map { x -> if (x is JsonArray) FriendJson.json.decodeFromJsonElement(notesSer, x) else null }
+        assertEquals(legNotes, s.legs!!.map { it.notes })
+        val legStops = e["legStops"]!!.jsonArray.map { x -> if (x is JsonArray) FriendJson.json.decodeFromJsonElement(stopsSer, x) else null }
+        assertEquals(legStops, s.legs!!.map { it.stops })
+        // an older page reads it as before: the new fields are only added, and absent when there's nothing to say
+        val plain = LiveTripV2.build(base, LiveTripV2.Trip(legs.map { it.copy(stops = emptyList(), notes = emptyList()) }, 0), now)
+        assertTrue(plain.legs!!.all { it.stops == null && it.notes == null })
+    }
+
+    @Test fun fromTheRideLaterStopsAndNotes() {
+        val now = 1_800_000_000.0
+        val bus = Ride("b305", "305", "305", false, now - 300, now - 300, now + 900, now + 900, "Veghel, Busstation", "s:v", "Eindhoven Centraal",
+            fromLat = 51.6, fromLon = 5.5, toLat = 51.45, toLon = 5.48)
+        val ic = Ride("ic", "IC", "Intercity", true, now + 1560, now + 1500, now + 3900, now + 3840, "Eindhoven Centraal", "s:e", "Breda", live = true,
+            cancelled = true, walkBefore = 4, num = "3512", fromLat = 51.45, fromLon = 5.48, toLat = 51.6, toLon = 4.78)
+        val trip = DoorTrip(listOf(bus, ic), now - 600, now + 4100)
+        val later = SavedRide("ic", "IC", "Breda", true, true, "RAIL", now, listOf(
+            SavedRide.Stop("Eindhoven Centraal", 51.45, 5.48, now + 1560, now + 1560, now + 1500),
+            SavedRide.Stop("Tilburg", 51.56, 5.08, now + 2600, now + 2600, now + 2580),
+            SavedRide.Stop("Breda", 51.6, 4.78, now + 3900, now + 3900, now + 3840),
+        ), emptyList())
+        val t = LiveTripV2.fromRide(trip, 0, "", null, null, null, null, null, now, later = { id -> later.takeIf { id == "ic" } },
+            notes = { _, r -> if (r.isTrain) listOf(nl.haltewekker.friends.LiveNote("endsEarly", "Tilburg", null, "yes")) else emptyList() })
+        assertEquals(emptyList<LiveTripV2.StopIn>(), t.legs[0].stops)
+        assertEquals(listOf("Eindhoven Centraal", "Tilburg", "Breda"), t.legs[2].stops.map { it.name })
+        assertEquals(now + 1500, t.legs[2].stops[0].p!!, 0.0)
+        assertEquals(listOf("cancelled", "endsEarly"), t.legs[2].notes.map { it.k })
+        assertEquals(1, t.legs[2].late)
+        val s = LiveTripV2.build(LiveState(name = "Sam", state = "riding", mode = "bus", t = now), t, now)
+        assertEquals(listOf((now + 1500).toLong(), null, (now + 3840).toLong()), s.legs!![2].stops!!.map { it.p })
+    }
 }

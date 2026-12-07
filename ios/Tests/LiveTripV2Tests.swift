@@ -352,4 +352,60 @@ final class LiveTripV2Tests: XCTestCase {
         XCTAssertFalse(LiveFace.due(stamp, sent: "", lastTry: Date(timeIntervalSince1970: 70), now: at))
         XCTAssertTrue(LiveFace.due(stamp, sent: "", lastTry: Date(timeIntervalSince1970: 40), now: at))
     }
+
+    // MARK: (relay 2026-12-07) a later ride's stops, what NS says, a stop's planned time: docs/live-stops-vectors.json "payload"
+
+    private func stopsIn(_ x: Any?) -> [LiveTripV2.StopIn] {
+        let rows: [[String: Any]] = x as? [[String: Any]] ?? []
+        return rows.map { r in
+            let name: String = r["name"] as? String ?? ""
+            let lat: Double = r["lat"] as? Double ?? 0
+            let lon: Double = r["lon"] as? Double ?? 0
+            return LiveTripV2.StopIn(name: name, lat: lat, lon: lon, t: r["t"] as? Double, p: r["p"] as? Double)
+        }
+    }
+
+    private func decoded<T: Decodable>(_ x: Any?, as: T.Type) throws -> T {
+        let d: Data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(x), options: [.fragmentsAllowed])
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+
+    func test_stopsNotesPlannedAsTheVector() throws {
+        let url = Bundle(for: Self.self).url(forResource: "live-stops-vectors", withExtension: "json")
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../docs/live-stops-vectors.json")
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let v: [String: Any] = try XCTUnwrap(all["payload"] as? [String: Any])
+        let now: Double = try XCTUnwrap(v["now"] as? Double)
+        let rows: [[String: Any]] = try XCTUnwrap(v["legs"] as? [[String: Any]])
+        var legs: [LiveTripV2.LegIn] = []
+        for l in rows {
+            var x = LiveTripV2.LegIn(mode: l["mode"] as? String ?? "", from: l["from"] as? String ?? "", to: l["to"] as? String ?? "")
+            x.line = l["line"] as? String
+            x.num = l["num"] as? String
+            x.dep = l["dep"] as? Double
+            x.arr = l["arr"] as? Double
+            x.mins = l["mins"] as? Int
+            x.stops = stopsIn(l["stops"])
+            let notes: [LiveNote]? = l["notes"] == nil ? nil : try decoded(l["notes"], as: [LiveNote].self)
+            x.notes = notes ?? []
+            legs.append(x)
+        }
+        let trip = LiveTripV2.Trip(legs: legs, leg: v["leg"] as? Int ?? 0, stops: stopsIn(v["stops"]))
+        let base = LiveState(name: "Sam", state: "riding", mode: "bus", t: Date(timeIntervalSince1970: now))
+        let s: LiveState = LiveTripV2.build(base, trip, now: Date(timeIntervalSince1970: now))
+        let e: [String: Any] = try XCTUnwrap(v["expect"] as? [String: Any])
+        XCTAssertEqual(s.stops, try decoded(e["stops"], as: [LiveStop].self))
+        let legsOut: [LiveLeg] = s.legs ?? []
+        XCTAssertEqual(legsOut.map(\.notes), try decoded(e["legNotes"], as: [[LiveNote]?].self))
+        XCTAssertEqual(legsOut.map(\.stops), try decoded(e["legStops"], as: [[LiveStop]?].self))
+        // an older page reads it as before: the new fields are only added, and absent when there's nothing to say
+        let bare: [LiveTripV2.LegIn] = legs.map { (x: LiveTripV2.LegIn) -> LiveTripV2.LegIn in
+            var l: LiveTripV2.LegIn = x
+            l.stops = []
+            l.notes = []
+            return l
+        }
+        let plain: LiveState = LiveTripV2.build(base, LiveTripV2.Trip(legs: bare, leg: 0), now: Date(timeIntervalSince1970: now))
+        XCTAssertTrue((plain.legs ?? []).allSatisfy { $0.stops == nil && $0.notes == nil })
+    }
 }
