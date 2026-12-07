@@ -15,6 +15,7 @@ import nl.haltewekker.data.Transit
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.data.VehicleSegment
+import nl.haltewekker.live.FocusPick
 import nl.haltewekker.live.LiveFeeds
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.map.MapDot
@@ -244,7 +245,10 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
 
     /** The vehicle you wait for (the next trip's first ride) or ride, placed; its stop for the pin. */
     data class Focus(val ride: nl.haltewekker.data.Ride, val placed: nl.haltewekker.live.WaitVehicle.Placed, val color: Int,
-                     val label: String, val stop: GeoPoint?, val onBoard: Boolean)
+                     val label: String, val stop: GeoPoint?, val onBoard: Boolean,
+                     /** (0.21.18) why it has no live position (`LiveReason`), while it isn't drawn by its own GPS */
+                     val reason: String? = null)
+    private val reasons = HashMap<String, nl.haltewekker.live.LiveReason?>()
     private val _focus = MutableStateFlow<Focus?>(null)
     val focus: StateFlow<Focus?> = _focus
     private val placer = nl.haltewekker.live.WaitVehicle()
@@ -262,15 +266,22 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val id = r.vehicleTripId ?: return null
             return leg.copy(tripId = id, line = r.vehicleLine ?: leg.line) to (r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
         }
-        val f = _next.value.firstOrNull()?.first ?: return null
-        if (f.cancelled || f.departure < now - 60 || f.departure > now + 3600) return null
+        // (0.21.17) the trip in the dock first: the one it watches is the one followed (`FocusPick`)
+        val dk = nl.haltewekker.ui.TripDockStore.docked.value?.takeIf { !it.planned }?.trip?.first?.takeIf { it.fromId != "onboard" }
+        val f = FocusPick.waitingFor(dk, _next.value.firstOrNull()?.first, { it.departure }, { it.cancelled }, now) ?: return null
         return f to false
     }
 
     /** Its whole trip (`/v5/trip`) every 30 s while it's shown, not only the map's pieces of it. */
-    suspend fun refreshFocus() {
+    suspend fun refreshFocus(realPositions: Boolean = true) {
         val now = Iso.now()
         val (ride, _) = focusRide(now) ?: run { focusTrip = null; focusTripId = null; _focus.value = null; return }
+        // (0.21.17) its positions whatever the map's zoom (the map's own vehicles fetch them only zoomed in); each feed
+        // at most every 30 s with its ETag, as before
+        val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        if (FocusPick.fetchFeed(realPositions, true, pm?.isPowerSaveMode == true)) {
+            if (ride.isTrain) LiveFeeds.trainFixes() else LiveFeeds.busFixes()
+        }
         if (ride.tripId == focusTripId && now - focusTripAt < 30) return
         val t = Transit.trip(ride.tripId, maxAge = 25.0)
         if (t != null || ride.tripId != focusTripId) { focusTrip = t; focusTripId = ride.tripId; focusTripAt = now }
@@ -295,7 +306,32 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
                     LiveFeeds.buses.fixes, LiveFeeds.trains, now)
             }
         val label = if (train) TransitParse.trainLabel(ride.name.ifEmpty { ride.line }) else ride.line
-        _focus.value = Focus(ride, placed, Tokens.light.kind(ride.kind).toArgb(), label, if (onBoard) null else (ride.from ?: mine?.let { t.stops[it].point }), onBoard)
+        val why = if (onBoard) null else reason(ride, t, train, placed.shown.source, realPositions, now)
+        _focus.value = Focus(ride, placed, Tokens.light.kind(ride.kind).toArgb(), label, if (onBoard) null else (ride.from ?: mine?.let { t.stops[it].point }), onBoard,
+            why?.text(train))
+    }
+
+    /** (0.21.18) Why it has no live position (nil: drawn by its own GPS), logged each time it changes. */
+    private fun reason(ride: nl.haltewekker.data.Ride, t: TransitParse.LiveTrip, train: Boolean, src: nl.haltewekker.live.RealFirst.Source,
+                       realPositions: Boolean, now: Double): nl.haltewekker.live.LiveReason? {
+        val live = src == nl.haltewekker.live.RealFirst.Source.GPS || src == nl.haltewekker.live.RealFirst.Source.ON_BOARD
+        val why = if (live) null else {
+            val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+            val key = RealPositions.key(ride.tripId)
+            val rail = train && key == null
+            val inFeed = key != null || (train && !nl.haltewekker.core.Country.belgianTrip(ride.tripId))
+            val h = if (rail) LiveFeeds.trainHealth() else LiveFeeds.busHealth()
+            val first = t.stops.firstOrNull()?.let { it.departure ?: it.arrival } ?: RealPositions.startTime(ride.tripId)?.first
+            nl.haltewekker.live.LiveReason.pick(nl.haltewekker.live.LiveReason.Input(realPositions && pm?.isPowerSaveMode != true, inFeed,
+                h.failures, h.okAt?.let { now - it }, h.feedAt?.let { now - it }, first, now))
+        }
+        if (reasons[ride.tripId] != why || !reasons.containsKey(ride.tripId)) {
+            if (reasons.size > 50) reasons.clear()
+            reasons[ride.tripId] = why
+            nl.haltewekker.logs.FieldLog.match("live reason · ${ride.line}·${ride.tripId.takeLast(4)} · " +
+                (why?.let { "${it.logText} · \"${it.text(train)}\"" } ?: "live again"))
+        }
+        return why
     }
 
     private fun stopDots(): List<MapDot> = _stops.value.map { MapDot("stop:${it.id}", GeoPoint(it.lat, it.lon), 0xFF5B636B.toInt(), "", "stop") }

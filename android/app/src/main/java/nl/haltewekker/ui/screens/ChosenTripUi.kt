@@ -93,7 +93,7 @@ import nl.haltewekker.ui.ds.Symbol
 class ChosenQuiet(val title: String, val action: () -> Unit)
 
 /**
- * (0.21.17, iOS 0.54.15) The open dock's height for the chosen trip page: "medium" (half up) or "large" (all the way).
+ * (0.21.19, iOS 0.54.17) The open dock's height for the chosen trip page: "medium" (half up) or "large" (all the way).
  * `OpenDockSheet` provides it; elsewhere the page is all the way up.
  */
 val LocalDockDetent = androidx.compose.runtime.compositionLocalOf { "large" }
@@ -118,7 +118,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
     val detent = LocalDockDetent.current
     val density = LocalDensity.current
     val window = androidx.compose.ui.platform.LocalView.current
-    // (0.21.17, field: half up, the page was laid out for all the way up and its button sat below the edge) the part of
+    // (0.21.19, field: half up, the page was laid out for all the way up and its button sat below the edge) the part of
     // the page on screen now: half up, dragged, or all the way. The sheet keeps its full height; the page fits what shows.
     var top by remember { mutableStateOf<Float?>(null) }
     val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
@@ -162,7 +162,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                // (0.21.17) half up: the same hero made small, the ring (170 / 1.618) beside the times and the lines
+                // (0.21.19) half up: the same hero made small, the ring (170 / 1.618) beside the times and the lines
                 if (fit.row) {
                     HeroRow(shown, dockedShown, step, now, fit, here, if (kind == ChosenTrip.Button.WAIT) label else null, reduce)
                 } else {
@@ -196,7 +196,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 }
                 }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // (0.21.17, H3) half up at the stop: the trip line with you under the small hero (all the way up it is the hero)
+                    // (0.21.19, H3) half up at the stop: the trip line with you under the small hero (all the way up it is the hero)
                     AnimatedVisibility(fit.row && fit.here, enter = fadeIn(show), exit = fadeOut(show)) {
                         nl.haltewekker.ui.HereCard(shown, trips, now, if (home) "home" else destName, onPick)
                     }
@@ -223,7 +223,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     AnimatedVisibility(fit.steps, enter = fadeIn(show) + expandVertically(), exit = fadeOut(show) + shrinkVertically()) {
                         StepsCard(shown, trips, destination, destName, home, reduce, onSwitch)
                     }
-                    // (0.21.17) NS's word on the trip's trains (the trip line says it at the stop)
+                    // (0.21.19) NS's word on the trip's trains (the trip line says it at the stop)
                     if (fit.details && !here) TrainNoticeLines(shown.rides)
                     // no room by the button: the look with the screen off here, a scroll away
                     if (!fit.lookPinned && question == null) quiet?.let { q -> PlainButton(q.title, q.action) }
@@ -236,7 +236,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 if (question != null) Text(question, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(), style = TextStyle(fontFeatureSettings = "tnum"))
                 if (label != null && kind == ChosenTrip.Button.WAIT && fit.waitInline) {
-                    // (0.21.17) half up on a small phone: the wait is said in the hero, the button stays
+                    // (0.21.19) half up on a small phone: the wait is said in the hero, the button stays
                     PlainButton("I’m on the ${step?.lineName ?: ""}") { step?.run?.invoke() }
                 } else if (label != null && kind == ChosenTrip.Button.WAIT) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
@@ -283,7 +283,7 @@ private fun Legs(t: DoorTrip, center: Boolean) {
 }
 
 /**
- * (0.21.17, iOS 0.54.15) Half up: the hero made small. The ring (170 / 1.618) beside the times and the lines; at the
+ * (0.21.19, iOS 0.54.17) Half up: the hero made small. The ring (170 / 1.618) beside the times and the lines; at the
  * stop "You're here · Stop C"; with no room for the grey wait slab, "Waiting for the 305" here instead.
  */
 @Composable
@@ -347,7 +347,7 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
         }
         // the number keeps the ring's size at any text size (the words around it say the rest)
         val d = LocalDensity.current
-        // (0.21.17) the half dock's smaller ring: the number with it (40 at the large-text ring, as before)
+        // (0.21.19) the half dock's smaller ring: the number with it (40 at the large-text ring, as before)
         val numSp = with(d) { (if (small) minOf(40f, size.value * 0.33f).dp else 54.dp).toSp() }
         val wordSp = with(d) { (if (size < 110.dp) 12.dp else 13.dp).toSp() }
         val wordLh = with(d) { 16.dp.toSp() }

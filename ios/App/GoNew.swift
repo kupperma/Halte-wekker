@@ -30,7 +30,7 @@ struct GoViewNew: View {
     var body: some View {
         NavigationStack(path: screens) {
             Group {
-                // (0.55.0, concept T2 "Leave-in hero") the trip, opened all the way: the chosen trip page. (0.54.15, field:
+                // (0.55.0, concept T2 "Leave-in hero") the trip, opened all the way: the chosen trip page. (0.54.17, field:
                 // half open it still showed the old Go to card) medium too: the same page made small (`DockDetent`)
                 if showsChosen { chosenPage } else if inPlace != nil { inPlacePage } else { tripPage }
             }
@@ -504,7 +504,7 @@ struct GoViewNew: View {
 
     /// (0.54.14, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
     /// "Next: Bus 306 at 07:18, there 08:47".
-    /// (0.54.15) The chosen trip page's trip line asks it too.
+    /// (0.54.17) The chosen trip page's trip line asks it too.
     @MainActor static func nextWay(_ t: DoorTrip, go: GoStore, ns: NSStore) -> String? {
         guard let c = t.rides.first(where: { $0.cancelled || ($0.isTrain && ns.rail($0)?.cancelled == true) }) else { return nil }
         let now = Date()

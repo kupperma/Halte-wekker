@@ -1818,8 +1818,8 @@ struct GoMap: View {
                             Image(systemName: "figure.stand").font(.system(size: 11, weight: .bold))
                             Text(saved ? r.line : "\(r.line) · \(Fmt.hhmm(r.departure))").font(DS.footnoteStrong).monospacedDigit()
                         }
-                        if noPosition(now) {
-                            Text("No live position").font(DS.footnote)
+                        if let why = liveReason(now) {
+                            Text(why).font(DS.footnote).lineLimit(1)
                         }
                     }
                     .foregroundStyle(ink).padding(.horizontal, 8).padding(.vertical, 5)
@@ -1859,10 +1859,18 @@ struct GoMap: View {
         }
     }
 
-    /// (0.40.3) Its trip is in but there's nothing to draw it by (no fix, the road before your stop not known).
-    private func noPosition(_ now: Date) -> Bool {
-        guard let t = trip, let m = mine, let r = ride else { return false }
-        return marker(t, mine: m, ride: r, now: now).shown.source == .none
+    /// (0.54.16) Why it has no live position (`LiveReason`), while its trip is in and it isn't drawn by its own GPS (by
+    /// its times, or not at all); logged when it changes. Nil: drawn by its GPS (or you're on it).
+    private func liveReason(_ now: Date) -> String? {
+        guard let t = trip, let m = mine, let r = ride else { return nil }
+        let src: RealFirst.Source = marker(t, mine: m, ride: r, now: now).shown.source
+        let store: RealPositionsStore = RealPositionsStore.shared
+        var why: LiveReason? = nil
+        if src != .gps && src != .onBoard {
+            why = store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: t.departure(0), now: now)
+        }
+        store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
+        return why?.text(train: r.isTrain)
     }
 
     /// (0.40.3) Where to draw the one you're waiting for: where it really is (`RealFirst`, its own GPS, a little moved

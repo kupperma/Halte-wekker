@@ -138,11 +138,11 @@ final class DockWalkModel: ObservableObject {
     }
 }
 
-/// (0.52.4) The dock trip's stop on the home map: a person waiting, its line and time, "No live position" while its
-/// vehicle isn't drawn (as the open trip's map drew it).
+/// (0.52.4) The dock trip's stop on the home map: a person waiting, its line and time, and (0.54.16) why there's no
+/// live position while its vehicle isn't drawn by its own GPS (`LiveReason`: "No GPS from this bus").
 struct DockStopPin: View {
     let ride: Ride
-    let noPosition: Bool
+    let reason: String?
     var body: some View {
         let ink: Color = DS.mode(train: ride.isTrain, line: ride.line)
         VStack(spacing: 0) {
@@ -151,7 +151,7 @@ struct DockStopPin: View {
                     Image(systemName: "figure.stand").font(.system(size: 11, weight: .bold))
                     Text("\(ride.line) · \(Fmt.hhmm(ride.departure))").font(DS.footnoteStrong).monospacedDigit()
                 }
-                if noPosition { Text("No live position").font(DS.footnote) }
+                if let reason { Text(reason).font(DS.footnote).lineLimit(1) }
             }
             .foregroundStyle(ink).padding(.horizontal, 8).padding(.vertical, 5)
             .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.pillRadius))
@@ -161,7 +161,7 @@ struct DockStopPin: View {
         }
         .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Your stop: \(ride.line) at \(Fmt.hhmm(ride.departure))\(noPosition ? ", no live position" : "")")
+        .accessibilityLabel("Your stop: \(ride.line) at \(Fmt.hhmm(ride.departure))\(reason.map { ", \($0)" } ?? "")")
     }
 }
 
@@ -275,6 +275,14 @@ struct NewHome: View {
     @State private var friendsReturn: PlanReturn?          // where the map was before Friends framed the faces
     @State private var friendsMoved = false
     @State private var mapSize: CGSize = .zero
+    /// (0.54.16) Where the map and what covers it are on screen (global points), for centring in the part left free
+    /// (`MapCenter`): the map, the part inside the safe area (the tab bar and the dock or its sheet below it), the lowest
+    /// edge of the search and chips, the highest of the cards at the bottom.
+    @State private var mapFrame: CGRect = .zero
+    @State private var safeFrame: CGRect = .zero
+    @State private var topCoverY: CGFloat?
+    @State private var bottomCoverY: CGFloat?
+    @State private var cardCoverY: CGFloat?             // (the tapped vehicle's card, in the cards' place)
     @ObservedObject private var travelLog = TravelLogStore.shared      // (0.35) the December card
     @ObservedObject private var actions = AppActions.shared             // (0.37) the widget's tap, Siri's Wake me at a stop
     @EnvironmentObject var stopsStore: StopsStore
@@ -352,9 +360,18 @@ struct NewHome: View {
             map.ignoresSafeArea()
                 .background(GeometryReader { g in
                     Color.clear
-                        .onAppear { mapSize = g.size }
+                        .onAppear { mapSize = g.size; mapFrame = g.frame(in: .global) }
                         .onChange(of: g.size) { _, n in mapSize = n }
+                        .onChange(of: g.frame(in: .global)) { _, f in mapFrame = f }
                 })
+            // (0.54.16) the part inside the safe area: under the status bar, above the tab bar and the dock (its sheet)
+            GeometryReader { g in
+                Color.clear
+                    .onAppear { safeFrame = g.frame(in: .global) }
+                    .onChange(of: g.frame(in: .global)) { _, f in safeFrame = f }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
             if friends.showing {
                 // (0.40.2) Friends half up over the map: only the map and its faces above it (the home's buttons
                 // come back when it closes)
@@ -382,6 +399,7 @@ struct NewHome: View {
                         }
                         .padding(.horizontal, DS.edge)
                         .padding(.top, 6)
+                        .coverEdge($topCoverY, bottom: false)
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
@@ -396,8 +414,11 @@ struct NewHome: View {
                         // (0.52.5) a tapped bus or train: its small card in the bottom cards' place (never over them)
                         if let c = vehicleCard {
                             vehicleCardView(c).padding(.bottom, DS.s8)
+                                .coverEdge($cardCoverY, bottom: true)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                        } else if dockSlot == nil { bottomCards.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        } else if dockSlot == nil {
+                            bottomCards.coverEdge($bottomCoverY, bottom: true).transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
                     }
                     .offset(y: dockSlot == nil ? AroundSheet.rubber(Double(sheetDrag), detent: sheetState.detent) : 0)
                 }
@@ -650,6 +671,10 @@ struct NewHome: View {
     private var map: some View {
         let drawn: (stops: [Transit.NearStop], names: Bool) = region.map { mapStops.drawn(in: $0) } ?? (stops: [], names: false)
         let showV = VehiclePick.shows(vehicleGate) && region != nil && !planOpen
+        // (0.54.15) the trip in the dock: its vehicle followed and drawn at any zoom, off the screen too (its stop's pin
+        // said "No live position" for a bus 12 minutes away, outside the box drawn)
+        let followV = !planOpen && region != nil && VehiclePick.followsFocus(vehicleGate, docked: dockRide != nil)
+        let focusOnly = followV && !showV
         // (0.53.0) Plan: the picked way in its legs' colours, walks dotted; search: the way as one line, as before
         let legs: [PlanTripModel.RouteLeg] = planOpen ? plan.routeLegs(plan.pickedId, here: near.position) : []
         let route = !planOpen && searchOpen && plan.to != nil ? plan.route(plan.pickedId) : []
@@ -657,8 +682,9 @@ struct NewHome: View {
         let focus: (tripId: String, stop: CLLocationCoordinate2D?)? = waitingFor
         let fl: FriendsOnMap.Layer = friendsLayer
         // (the vehicles slide along their road every 2 s while there are any; else the map is redrawn only when it changes)
-        return TimelineView(.periodic(from: .now, by: showV && !vehicles.segs.isEmpty ? 2 : 3600)) { tl in
-            let moving: [LiveVehiclesModel.Moving] = showV ? region.map { vehicles.moving(at: tl.date, in: $0, focus: focus) } ?? [] : []
+        let tick: Bool = (showV && !vehicles.segs.isEmpty) || (followV && focus != nil)
+        return TimelineView(.periodic(from: .now, by: tick ? 2 : 3600)) { tl in
+            let moving: [LiveVehiclesModel.Moving] = followV ? region.map { vehicles.moving(at: tl.date, in: $0, focus: focus, focusOnly: focusOnly) } ?? [] : []
             Map(position: $camera) {
                 UserAnnotation()
                 ForEach(drawn.stops) { s in
@@ -704,7 +730,7 @@ struct NewHome: View {
                 }
                 if let r = dockRide, let st = dockStop, dockShows.stop {
                     Annotation("", coordinate: st, anchor: .bottom) {
-                        DockStopPin(ride: r, noPosition: DockSheet.noPosition(vehicleDrawn: moving.contains { $0.id == r.tripId }, tripKnown: true))
+                        DockStopPin(ride: r, reason: dockReason(r, moving: moving, now: tl.date))
                     }
                     .annotationTitles(.hidden)
                 }
@@ -729,14 +755,39 @@ struct NewHome: View {
             .mapStyle(mapStyle.style)
             .mapControls { MapCompass() }
             .onMapCameraChange(frequency: .onEnd) { ctx in cameraEnded(ctx) }
+            // (0.54.16) follow-me, recenter and framing centre in the part the search, chips, cards, dock and tab bar
+            // leave free (`MapCenter`), moving with them as they come and go
+            .safeAreaPadding(.top, CGFloat(freeInsets.top))
+            .safeAreaPadding(.bottom, CGFloat(freeInsets.bottom))
+            .animation(DS.move, value: freeInsets)
         }
         // their GPS positions while they're drawn (0.20.2); NS's too while the one you wait for or ride is a train (0.40.3)
-        .realPositions(showV, trains: showV && trainDrawn)
-        // (0.40.3) the one you wait for, by its whole trip
-        .task(id: showV ? focus?.tripId : nil) { await vehicles.follow(showV ? focus?.tripId : nil) }
+        .realPositions(followV, trains: followV && trainDrawn)
+        // (0.40.3) the one you wait for, by its whole trip (0.54.15: the dock's at any zoom)
+        .task(id: followV ? focus?.tripId : nil) { await vehicles.follow(followV ? focus?.tripId : nil) }
         // (0.52.4) the walk to the dock trip's stop, while the sheet shows it
         .task(id: dockWalkKey) { await dockWalk.update(from: dockShows.walk ? near.position : nil, to: dockShows.walk ? dockStop : nil) }
         .onChange(of: dockSheet.detent) { _, d in dockMoved(d) }
+    }
+
+    /// (0.54.16) Why the dock trip's vehicle has no live position (nil: drawn by its own GPS), logged when it changes.
+    private func dockReason(_ r: Ride, moving: [LiveVehiclesModel.Moving], now: Date) -> String? {
+        let live: Bool = moving.contains { $0.id == r.tripId && $0.gpsAt != nil }
+        let store: RealPositionsStore = RealPositionsStore.shared
+        let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: vehicles.firstDeparture(r.tripId), now: now)
+        store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
+        return why?.text(train: r.isTrain)
+    }
+
+    /// (0.54.16) The insets that leave the free part of the map (`MapCenter`): not under Plan, search or Friends (they
+    /// frame the map themselves, `PlanMapFit`).
+    private var freeInsets: MapCenter.Insets {
+        guard !planOpen, !searchOpen, !friends.showing, mapFrame.height > 1 else { return .zero }
+        let safeTop: Double? = safeFrame.height > 1 ? Double(safeFrame.minY) : nil
+        let safeBottom: Double? = safeFrame.height > 1 ? Double(safeFrame.maxY) : nil
+        let tops: [Double] = [safeTop, topCoverY.map { Double($0) }].compactMap { $0 }
+        let bottoms: [Double] = [safeBottom, bottomCoverY.map { Double($0) }, cardCoverY.map { Double($0) }].compactMap { $0 }
+        return MapCenter.insets(mapTop: Double(mapFrame.minY), mapBottom: Double(mapFrame.maxY), topCover: tops.max(), bottomCover: bottoms.min())
     }
 
     private var dockShows: DockSheet.Shows { DockSheet.map(dockSlot == nil ? .dock : dockSheet.detent) }
@@ -770,9 +821,9 @@ struct NewHome: View {
         let la = pts.map(\.latitude), lo = pts.map(\.longitude)
         let span = max(0.004, (la.max()! - la.min()!) * 1.5)
         let spanLon = max(0.004, (lo.max()! - lo.min()!) * 1.5)
-        // the sheet covers the lower 38 % (and the tab bar): the points in the part above it (the middle a fifth lower)
-        let total = span * 2.2
-        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2 - total * 0.2, longitude: (lo.max()! + lo.min()!) / 2)
+        // (0.54.16) the sheet's and tab bar's part is the map's safe area now (`freeInsets`): framed in the part above it
+        let total = span * 1.4
+        let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2, longitude: (lo.max()! + lo.min()!) / 2)
         setFollowing(false)
         withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: mid, span: MKCoordinateSpan(latitudeDelta: total, longitudeDelta: spanLon * 1.2))) }
     }
@@ -807,6 +858,7 @@ struct NewHome: View {
     /// (0.40.3) The one you wait for, or the one you ride, is a train: NS's positions are fetched for it.
     private var trainDrawn: Bool {
         if trip.phase != .idle { return trip.vehicle?.isTrain ?? false }
+        if let d = dockRide { return d.isTrain }        // (0.54.15) the dock's is the one followed
         return live.next.first?.first.isTrain ?? false
     }
 
@@ -1909,4 +1961,25 @@ struct NudgeCard: View {
         .dsCard()
         .overlay(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous).stroke(DS.accent, lineWidth: 2))
     }
+}
+
+/// (0.54.16) Reports where an overlay's edge is on screen (global points), for `MapCenter`: its bottom edge (`bottom`
+/// false: an overlay at the top) or its top edge; nil once it's gone.
+private struct CoverEdge: ViewModifier {
+    @Binding var edge: CGFloat?
+    let bottom: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(GeometryReader { g in
+                let f: CGRect = g.frame(in: .global)
+                Color.clear
+                    .onAppear { edge = bottom ? f.minY : f.maxY }
+                    .onChange(of: f) { _, n in edge = bottom ? n.minY : n.maxY }
+            })
+            .onDisappear { edge = nil }
+    }
+}
+
+private extension View {
+    func coverEdge(_ edge: Binding<CGFloat?>, bottom: Bool) -> some View { modifier(CoverEdge(edge: edge, bottom: bottom)) }
 }

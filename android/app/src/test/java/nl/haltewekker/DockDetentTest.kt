@@ -18,7 +18,7 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.roundToLong
 
-/** (0.21.17) iOS `DockDetentTests` (0.54.15): the T2 chosen trip page at each height of the open dock; docs/dock-detent-vectors.json. */
+/** (0.21.19) iOS `DockDetentTests` (0.54.17): the T2 chosen trip page at each height of the open dock; docs/dock-detent-vectors.json. */
 class DockDetentTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/dock-detent-vectors.json", "../docs/dock-detent-vectors.json", "docs/dock-detent-vectors.json").map(::File).first { it.exists() }

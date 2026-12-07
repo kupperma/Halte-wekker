@@ -1,0 +1,117 @@
+{
+ "about": "(iOS 0.54.16, Android 0.21.18) The map centres you, recenters and frames in the part left free between what covers its top (status bar, search, place chips) and its bottom (tab bar, dock or trip sheet, \"Finding your trip…\", the stop card). Points, y down: `mapTop`/`mapBottom` the map's edges, `topCover` the lowest edge covering the top, `bottomCover` the highest edge covering the bottom (null: none). `want` the insets: each cover's reach into the map plus `gap`; when they'd leave less than `minFree` of the map free they give way, each by its share; rounded to whole points (half up).",
+ "gap": 8,
+ "minFree": 0.2,
+ "cases": [
+  {
+   "name": "home, the dock and tab bar under the map; search and chips on top",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 162,
+   "bottomCover": 650,
+   "want": {
+    "top": 170,
+    "bottom": 202
+   }
+  },
+  {
+   "name": "the dock opened to medium (38.2 %)",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 162,
+   "bottomCover": 522,
+   "want": {
+    "top": 170,
+    "bottom": 330
+   }
+  },
+  {
+   "name": "the dock opened large: the free band kept at a fifth",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": null,
+   "bottomCover": 101,
+   "want": {
+    "top": 0,
+    "bottom": 675
+   }
+  },
+  {
+   "name": "\"Finding your trip…\" bar appears over the dock",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 162,
+   "bottomCover": 590,
+   "want": {
+    "top": 170,
+    "bottom": 262
+   }
+  },
+  {
+   "name": "nothing over the map",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": null,
+   "bottomCover": null,
+   "want": {
+    "top": 0,
+    "bottom": 0
+   }
+  },
+  {
+   "name": "only the status bar on top",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 59,
+   "bottomCover": null,
+   "want": {
+    "top": 67,
+    "bottom": 0
+   }
+  },
+  {
+   "name": "covers outside the map are ignored",
+   "mapTop": 100,
+   "mapBottom": 700,
+   "topCover": 80,
+   "bottomCover": 720,
+   "want": {
+    "top": 0,
+    "bottom": 0
+   }
+  },
+  {
+   "name": "ride map: the ride sheet over the lower half",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 59,
+   "bottomCover": 420,
+   "want": {
+    "top": 67,
+    "bottom": 432
+   }
+  },
+  {
+   "name": "an empty map",
+   "mapTop": 0,
+   "mapBottom": 0,
+   "topCover": 10,
+   "bottomCover": 20,
+   "want": {
+    "top": 0,
+    "bottom": 0
+   }
+  },
+  {
+   "name": "a tall search and a tall sheet: both give way, each by its share",
+   "mapTop": 0,
+   "mapBottom": 844,
+   "topCover": 300,
+   "bottomCover": 250,
+   "want": {
+    "top": 229,
+    "bottom": 447
+   }
+  }
+ ]
+}

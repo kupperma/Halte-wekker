@@ -35,6 +35,8 @@ final class RealPositionsStore: ObservableObject {
         var lastOK: Date?               // the last answer (new positions, or "nothing new")
     }
     private var buses = Feed(), trains = Feed()
+    private var busFeedAt: Date?                        // (0.54.16) the bus feed's own time, last answer
+    private var reasons: [String: LiveReason] = [:]     // (0.54.16) the reason last logged per trip
 
     private var demand: [UUID: Bool] = [:]              // on screen: token → it draws trains too
     private var matcherBuses = Date.distantPast         // the matcher looked: fetch until then
@@ -142,6 +144,30 @@ final class RealPositionsStore: ObservableObject {
         guard let f = fixes[k] else { return RealPositions.noMatchReason(tripId, key: k, now: now) }
         let age: Int = Int(now.timeIntervalSince(f.at).rounded())
         return age > Int(RealPositions.fresh) ? "fix \(age) s old" : nil
+    }
+
+    /// (0.54.16) Why a trip you wait for has no live position (`LiveReason`): asked only while it isn't drawn by its GPS.
+    /// `firstDeparture`: when it leaves its first stop (live, else as planned).
+    func liveReason(for tripId: String, isTrain: Bool, firstDeparture: Date?, now: Date = Date()) -> LiveReason {
+        let on: Bool = Self.enabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        let rail: Bool = isTrain && RealPositions.key(tripId) == nil
+        let inFeed: Bool = RealPositions.key(tripId) != nil || (isTrain && !Country.belgianTrip(tripId))
+        let f: Feed = rail ? trains : buses
+        let feedAge: TimeInterval? = rail ? nil : busFeedAt.map { now.timeIntervalSince($0) }
+        let x = LiveReason.Input(on: on, inFeed: inFeed, failures: f.failures, lastOKAge: f.lastOK.map { now.timeIntervalSince($0) },
+                                 feedAge: feedAge, firstDeparture: firstDeparture, now: now)
+        return LiveReason.pick(x)
+    }
+
+    /// (0.54.16) The reason shown on its stop's pin, in the log once each time it changes:
+    /// "live reason · 305·7374 · not started · \"Not on the road yet · live once it leaves\"".
+    func noteReason(_ r: LiveReason?, tripId: String, line: String, isTrain: Bool) {
+        guard reasons[tripId] != r else { return }
+        if reasons.count > 50 { reasons = [:] }
+        reasons[tripId] = r
+        let vehicle: String = "\(line)·\(tripId.suffix(4))"
+        let what: String = r.map { "\($0.logText) · \"\($0.text(train: isTrain))\"" } ?? "live again"
+        FieldLog.shared.add(.match, "live reason · \(vehicle) · \(what)")
     }
 
     /// A vehicle's own GPS for the matcher: a fix of at most `RealPositions.matchFresh`, and the one before it. A
@@ -266,6 +292,7 @@ final class RealPositionsStore: ObservableObject {
             guard !feed.fixes.isEmpty else { failed(&buses, status: status, error: nil); return }
             previous = RealPositions.previous(old: fixes, previous: previous, new: feed.fixes)
             fixes = feed.fixes
+            busFeedAt = feed.timestamp
             buses.etag = http?.value(forHTTPHeaderField: "ETag")
             succeeded(&buses, RealPositions.fetchLine(status: 200, bytes: data.count, vehicles: feed.fixes.count, parseMs: ms, next: RealPositions.every), kind: "200")
         } catch {

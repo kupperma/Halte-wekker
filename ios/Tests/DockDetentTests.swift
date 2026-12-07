@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.54.15) The T2 chosen trip page at each height of the dock against docs/dock-detent-vectors.json (Android checks the
+/// (0.54.17) The T2 chosen trip page at each height of the dock against docs/dock-detent-vectors.json (Android checks the
 /// same: `DockDetentTest`).
 final class DockDetentTests: XCTestCase {
     private var v: [String: Any] = [:]

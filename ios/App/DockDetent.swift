@@ -1,6 +1,6 @@
 import Foundation
 
-/// (0.54.15, Android 0.21.17) The T2 chosen trip page at each height of the dock (field: half open, it still showed the
+/// (0.54.17, Android 0.21.19) The T2 chosen trip page at each height of the dock (field: half open, it still showed the
 /// old "Go to Stop C" card). Medium is the same page made small: the ring scaled down by the golden ratio (170 / 1.618)
 /// beside the times and the lines, and the one button. The rest comes in as the room allows (dragged up, a tall phone):
 /// keep looking with the screen off by the button, then the other times, then the steps. At the stop the trip line with

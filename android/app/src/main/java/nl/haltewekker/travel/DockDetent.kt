@@ -3,7 +3,7 @@ package nl.haltewekker.travel
 import kotlin.math.max
 
 /**
- * (0.21.17, iOS 0.54.15 `DockDetent.swift`) The T2 chosen trip page at each height of the open dock (field: half open,
+ * (0.21.19, iOS 0.54.17 `DockDetent.swift`) The T2 chosen trip page at each height of the open dock (field: half open,
  * the page was laid out for all the way up, its button below the edge). Half is the same page made small: the ring
  * scaled down by the golden ratio (170 / 1.618) beside the times and the lines, and the one button. The rest comes in as
  * the room allows (dragged up, a tall phone): keep looking with the screen off by the button, then the other times, then

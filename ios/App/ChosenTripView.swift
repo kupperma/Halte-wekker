@@ -30,7 +30,7 @@ struct ChosenTripView: View {
     let menu: [Entry]
     let close: () -> Void
     let walk: (WalkTarget) -> Void
-    /// (0.54.15) The dock's height when it is open in place (nil: the sheet over the tabs, all the way up). Medium is the
+    /// (0.54.17) The dock's height when it is open in place (nil: the sheet over the tabs, all the way up). Medium is the
     /// same page made small (`DockDetent`): field, half open it still showed the old Go to card.
     var detent: DockSheet.Detent? = nil
     /// Its route, live (the page pushes it inside the sheet).
@@ -41,7 +41,7 @@ struct ChosenTripView: View {
     @State private var open = false
     @State private var fade: Double = 1
     @State private var between: [String: [String]] = [:]
-    /// (0.54.15, H3) The trains' sizes for the trip line with you (coaches, where to stand).
+    /// (0.54.17, H3) The trains' sizes for the trip line with you (coaches, where to stand).
     @State private var sizes: [String: TrainSize] = [:]
     @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 17
     @ScaledMetric(relativeTo: .title) private var timesSize: CGFloat = 26
@@ -101,13 +101,13 @@ struct ChosenTripView: View {
             }
             bottom(best, shown: shown, step: step, b: b, quiet: fit.lookPinned ? quiet : nil, waitInline: fit.waitInline)
         }
-        // (0.54.15) between the heights and while it's dragged: the sections come and go with a short ease (none with
+        // (0.54.17) between the heights and while it's dragged: the sections come and go with a short ease (none with
         // Reduce Motion)
         .animation(reduce ? nil : ease, value: fit)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
-    /// (0.54.15) What fits at this height (`DockDetent`): medium the page made small, large all of it.
+    /// (0.54.17) What fits at this height (`DockDetent`): medium the page made small, large all of it.
     private func fitNow(height: CGFloat, here: Bool, best: DoorTrip, now: Date, button b: (kind: ChosenTrip.Button, title: String?),
                         look: Bool) -> DockDetent.Fit {
         var i = DockDetent.Input(detent: (detent ?? .large) == .large ? "large" : "medium", height: Double(height))
@@ -185,7 +185,7 @@ struct ChosenTripView: View {
         .padding(.horizontal, DS.edge).padding(.top, 22).padding(.bottom, 4)
     }
 
-    /// (0.54.15) Medium: the same hero made small, the ring (170 / 1.618) beside the times and the lines. At the stop it
+    /// (0.54.17) Medium: the same hero made small, the ring (170 / 1.618) beside the times and the lines. At the stop it
     /// says so ("You're here · Stop C"); with no room for the grey wait slab, "Waiting for the 305" is here instead.
     private func heroRow(_ t: DoorTrip, mine: Bool, step: Step, now: Date, fit: DockDetent.Fit, wait: String?) -> some View {
         let target: Double = mine ? DockLine.ringTarget(state: step.state, leave: t.start.timeIntervalSince1970, departure: t.first.departure.timeIntervalSince1970)
@@ -221,7 +221,7 @@ struct ChosenTripView: View {
         .padding(.horizontal, DS.edge).padding(.top, 8).padding(.bottom, 4)
     }
 
-    /// (0.54.15, H3 "Trip line with you", as the at-stop card had it in 0.54.14) The whole trip as one line, NS's word on
+    /// (0.54.17, H3 "Trip line with you", as the at-stop card had it in 0.54.14) The whole trip as one line, NS's word on
     /// each train and how busy it is in the part you tap; "Find another way" on a cancelled or cut-short train.
     private func hereLine(_ t: DoorTrip) -> some View {
         let g: GoStore = go
@@ -240,7 +240,7 @@ struct ChosenTripView: View {
             }
     }
 
-    /// (0.54.15) What the old card said under the ride: NS's notices (the trip line says them at the stop), Its route
+    /// (0.54.17) What the old card said under the ride: NS's notices (the trip line says them at the stop), Its route
     /// (live), the student fare. Neutral words: green is the button's.
     private func details(_ t: DoorTrip, here: Bool) -> some View {
         let f: Ride = t.first
@@ -441,7 +441,7 @@ struct ChosenTripView: View {
                 plain("No") { go.standingNo() }
             } else {
                 if b.kind == .wait, waitInline {
-                    // (0.54.15) medium on a small phone: the wait is said in the hero, the button stays
+                    // (0.54.17) medium on a small phone: the wait is said in the hero, the button stays
                     plain("I’m on the \(step.lineName)") { step.run() }
                 } else if b.kind == .wait, let title = b.title {
                     Label(title, systemImage: "clock")
@@ -507,7 +507,7 @@ struct ChosenTripView: View {
         let primary: DockLine.Primary
         let walkTitle: String
         let lineName: String
-        /// (0.54.15) At the stop you board at (the at-stop card's "You're here"), and its words ("Stop C", the stop's name).
+        /// (0.54.17) At the stop you board at (the at-stop card's "You're here"), and its words ("Stop C", the stop's name).
         var here: Bool = false
         var stopWords: String = ""
         let run: () -> Void
@@ -604,7 +604,7 @@ struct HeroRing: View {
             VStack(spacing: 0) {
                 Text(atStop ? "leaves in" : "leave in").font(.system(size: wordSize)).foregroundStyle(DS.secondary)
                 // the number keeps the ring's size at any text size (the words around it say the rest)
-                // (0.54.15) the medium dock's smaller ring: the number with it (40 at the large-text ring, as before)
+                // (0.54.17) the medium dock's smaller ring: the number with it (40 at the large-text ring, as before)
                 Text(text.number).font(.system(size: small ? min(40, size * 0.33) : 54, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(text.unit).font(.system(size: wordSize)).foregroundStyle(DS.secondary)

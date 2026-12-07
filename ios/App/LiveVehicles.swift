@@ -29,6 +29,12 @@ final class LiveVehiclesModel: ObservableObject {
         }
     }
 
+    /// (0.54.16) When the one you wait for leaves its first stop: by its whole trip's live times, else as its id says.
+    func firstDeparture(_ tripId: String) -> Date? {
+        if let ft = focusTrip, ft.id == tripId, let d = ft.trip.departure(0) { return d }
+        return RealPositions.startTime(tripId)?.at
+    }
+
     /// Your stop on the whole trip: the one nearest `stop` within 150 m (of several, the first still to come).
     private static func mine(_ t: LiveTrip, near stop: CLLocationCoordinate2D?, now: Date) -> Int? {
         guard let c = stop else { return nil }
@@ -107,9 +113,12 @@ final class LiveVehiclesModel: ObservableObject {
     /// `VehiclePick.maxDrawn` to the middle of the region.
     /// `focus` (0.40.1): the one you wait for, and your stop: where its GPS and its live times together put it
     /// (`GPSPlacer.fused`), gliding there.
-    func moving(at t: Date, in region: MKCoordinateRegion, focus: (tripId: String, stop: CLLocationCoordinate2D?)? = nil) -> [Moving] {
+    /// `focusOnly` (0.54.15): only the one you wait for (the map zoomed out past the others, a trip in the dock). It's
+    /// kept whatever the box (`VehiclePick.nearest(isFocus:)`): off the screen isn't "no live position".
+    func moving(at t: Date, in region: MKCoordinateRegion, focus: (tripId: String, stop: CLLocationCoordinate2D?)? = nil,
+                focusOnly: Bool = false) -> [Moving] {
         var out: [String: Moving] = [:]
-        for s in segs.sorted(by: { $0.departure < $1.departure }) {
+        for s in segs.sorted(by: { $0.departure < $1.departure }) where !focusOnly {
             guard out[s.tripId] == nil || (s.departure <= t && t <= s.arrival), let p = s.position(at: t) else { continue }
             let ahead = s.position(at: t.addingTimeInterval(8))
             let bearing = ahead.flatMap { a -> Double? in
@@ -119,7 +128,7 @@ final class LiveVehiclesModel: ObservableObject {
             out[s.tripId] = Moving(id: s.tripId, line: s.line, isTrain: s.isTrain, mode: s.mode, coordinate: p, bearing: bearing, to: s.toName)
         }
         // where their GPS says, when there's a fresh fix on their road (0.20.2)
-        for id in gps.trips where id != focus?.tripId {
+        for id in gps.trips where id != focus?.tripId && !focusOnly {
             guard let g = gps.place(id, now: t) else { continue }
             let s = g.piece
             out[id] = Moving(id: id, line: s.line, isTrain: s.isTrain, mode: s.mode, coordinate: g.coordinate, bearing: g.bearing,
@@ -144,7 +153,9 @@ final class LiveVehiclesModel: ObservableObject {
                                   minLon: region.center.longitude - region.span.longitudeDelta * 0.6,
                                   maxLat: region.center.latitude + region.span.latitudeDelta * 0.6,
                                   maxLon: region.center.longitude + region.span.longitudeDelta * 0.6)
-        return VehiclePick.nearest(Array(out.values), point: { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) }, center: c, box: box)
+        let focusId: String? = focus?.tripId
+        return VehiclePick.nearest(Array(out.values), point: { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) }, center: c, box: box,
+                                   isFocus: { $0.id == focusId })
     }
 }
 

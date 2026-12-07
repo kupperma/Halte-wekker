@@ -1,5 +1,5 @@
 {
- "about": "(iOS 0.54.15, Android 0.21.17) The T2 chosen trip page at each height of the dock (`DockDetent.fit`). `input.height`: the page's height in pt/dp (the sheet less its grabber; medium is 38.2 % of the screen). Medium: the ring scaled down (170/1.618) beside the times and lines, and the button; then as room allows the look with the screen off by the button, the other times, the steps. At the stop the trip line with you (`here`) is always on, before the times. `constants`: the page's height estimates.",
+ "about": "(iOS 0.54.17, Android 0.21.19) The T2 chosen trip page at each height of the dock (`DockDetent.fit`). `input.height`: the page's height in pt/dp (the sheet less its grabber; medium is 38.2 % of the screen). Medium: the ring scaled down (170/1.618) beside the times and lines, and the button; then as room allows the look with the screen off by the button, the other times, the steps. At the stop the trip line with you (`here`) is always on, before the times. `constants`: the page's height estimates.",
  "constants": {
   "ringCompact": 105,
   "ringCompactLarge": 88,

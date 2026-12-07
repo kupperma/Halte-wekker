@@ -44,4 +44,22 @@ enum VehiclePick {
         }
         return Array(inside.map { ($0, Geo.metres(center, point($0))) }.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0))
     }
+
+    /// (0.54.15) The ones to draw, and the one you wait for (`isFocus`) whatever the box: 12 minutes away it's off the
+    /// screen, but it still has a live position (the stop's pin said "No live position" for a bus near Uden, 7 km from
+    /// the Veghel stop the map was zoomed in on).
+    static func nearest<V>(_ vs: [V], point: (V) -> GeoPoint, center: GeoPoint, box: Box, limit: Int = maxDrawn,
+                           isFocus: (V) -> Bool) -> [V] {
+        let focus: [V] = vs.filter(isFocus)
+        let rest: [V] = vs.filter { !isFocus($0) }
+        let room: Int = max(0, limit - focus.count)
+        return focus + nearest(rest, point: point, center: center, box: box, limit: room)
+    }
+
+    /// (0.54.15) The one you wait for (the trip in the dock) is followed (its whole trip, its GPS) at any zoom, while the
+    /// app is in front and not in Low Power Mode; the others only while vehicles are drawn (`shows`).
+    static func followsFocus(_ g: Gate, docked: Bool) -> Bool {
+        if shows(g) { return true }
+        return docked && g.active && !g.lowPower
+    }
 }
