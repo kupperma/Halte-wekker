@@ -214,11 +214,17 @@ struct TripDockBar: View {
             GoViewNew(inPlace: sheet.detent)
         }
         .frame(height: max(200, h - (sheet.drag > 0 ? sheet.drag : sheet.drag * 0.3)))
-        // (0.55.0, T2) all the way up it is the chosen trip page, on its own surface
-        .background(sheet.detent == .large && go.best != nil ? DS.surface : DS.page,
+        // (0.55.0, T2) all the way up it is the chosen trip page, on its own surface; (0.54.15) half open too
+        .background(sheet.detent == .large && go.best != nil || chosenInPlace ? DS.surface : DS.page,
                     in: UnevenRoundedRectangle(topLeadingRadius: DS.dockRadius, topTrailingRadius: DS.dockRadius, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// (0.54.15) Medium shows the chosen trip page as large does (`GoViewNew.showsChosen`): a trip, not arrived, not on board.
+    private var chosenInPlace: Bool {
+        guard let b = go.best, !go.arrived else { return false }
+        return b.first.fromId != "onboard"
     }
 
     /// (0.52.4) Opening in place from another tab or a sheet: the Trips tab first (its map is the one under it).

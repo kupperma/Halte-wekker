@@ -30,8 +30,9 @@ struct GoViewNew: View {
     var body: some View {
         NavigationStack(path: screens) {
             Group {
-                // (0.55.0, concept T2 "Leave-in hero") the trip, opened all the way: the chosen trip page
-                if showsChosen && inPlace != .medium { chosenPage } else if inPlace != nil { inPlacePage } else { tripPage }
+                // (0.55.0, concept T2 "Leave-in hero") the trip, opened all the way: the chosen trip page. (0.54.15, field:
+                // half open it still showed the old Go to card) medium too: the same page made small (`DockDetent`)
+                if showsChosen { chosenPage } else if inPlace != nil { inPlacePage } else { tripPage }
             }
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { page($0) }
@@ -151,11 +152,7 @@ struct GoViewNew: View {
             if inPlace == .large { topBar(close: false).padding(.bottom, DS.s8) }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: DS.s12) {
-                    if inPlace == .medium, let t = go.best, !go.arrived, t.first.fromId != "onboard" {
-                        goToCard(t)
-                    } else {
-                        content
-                    }
+                    content
                 }
                 // (0.54.0) the last card scrolls fully clear of the button floating over it
                 .padding(.horizontal, DS.edge).padding(.top, 2).padding(.bottom, DS.s12 + footHeight)
@@ -196,7 +193,10 @@ struct GoViewNew: View {
         entries.append(ChosenTripView.Entry(title: "Somewhere else…", icon: "magnifyingglass") { push("elsewhere") })
         return ChosenTripView(title: "To \(destWord)", menu: entries, close: {
             if inPlace != nil { DockSheetStore.shared.reset() } else { withAnimation(.easeInOut(duration: 0.35)) { GoStore.back(go) } }
-        }, walk: { walkTo = $0 })
+        }, walk: { walkTo = $0 }, detent: inPlace, route: { f in
+            openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
+                                        stopName: f.fromStop, time: f.departure, rail: f.isTrain))
+        })
         .background(DS.surface.ignoresSafeArea())
     }
 
@@ -499,12 +499,13 @@ struct GoViewNew: View {
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                         },
                         // (0.54.14, H3) at the stop: the whole trip as one line
-                        trip: t, arriveAt: arriveWord, tight: tightAt, nextWay: nextWay(t), another: another)
+                        trip: t, arriveAt: arriveWord, tight: tightAt, nextWay: Self.nextWay(t, go: go, ns: ns), another: another)
     }
 
     /// (0.54.14, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
     /// "Next: Bus 306 at 07:18, there 08:47".
-    private func nextWay(_ t: DoorTrip) -> String? {
+    /// (0.54.15) The chosen trip page's trip line asks it too.
+    @MainActor static func nextWay(_ t: DoorTrip, go: GoStore, ns: NSStore) -> String? {
         guard let c = t.rides.first(where: { $0.cancelled || ($0.isTrain && ns.rail($0)?.cancelled == true) }) else { return nil }
         let now = Date()
         let pool: [DoorTrip] = go.others.filter { $0.first.departure > now }

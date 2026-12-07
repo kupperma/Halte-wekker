@@ -8,6 +8,8 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +61,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,15 +80,23 @@ import androidx.compose.ui.unit.sp
 import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.data.Transit
 import nl.haltewekker.travel.ChosenTrip
+import nl.haltewekker.travel.DockDetent
 import nl.haltewekker.travel.DockLine
 import nl.haltewekker.ui.DockStep
 import nl.haltewekker.ui.Fmt
 import nl.haltewekker.ui.RidePill
+import nl.haltewekker.ui.TrainNoticeLines
 import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.ui.ds.Symbol
 
 /** (0.22.0) The page's bottom: the standing bus question (Yes / No), or the background look. */
 class ChosenQuiet(val title: String, val action: () -> Unit)
+
+/**
+ * (0.21.17, iOS 0.54.15) The open dock's height for the chosen trip page: "medium" (half up) or "large" (all the way).
+ * `OpenDockSheet` provides it; elsewhere the page is all the way up.
+ */
+val LocalDockDetent = androidx.compose.runtime.compositionLocalOf { "large" }
 
 /**
  * (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") The chosen trip: the dock opened all the way. "To Sint Lucas ⌄" (the
@@ -102,11 +115,34 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
     val c = DS.t
     val reduce = reduceMotion()
     val large = LocalConfiguration.current.fontScale >= 1.3f
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.surface)) {
-        val pageH = maxHeight
-        Column(Modifier.fillMaxSize()) {
-            // 1. the close chevron and where to: the switcher is a tap on the title
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    val detent = LocalDockDetent.current
+    val density = LocalDensity.current
+    val window = androidx.compose.ui.platform.LocalView.current
+    // (0.21.17, field: half up, the page was laid out for all the way up and its button sat below the edge) the part of
+    // the page on screen now: half up, dragged, or all the way. The sheet keeps its full height; the page fits what shows.
+    var top by remember { mutableStateOf<Float?>(null) }
+    val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.surface)
+        .onGloballyPositioned { top = it.positionInWindow().y }) {
+        val full = maxHeight
+        val seen = top?.let { t -> with(density) { (window.rootView.height - t).coerceAtLeast(0f).toDp() } }
+        val pageH = if (seen != null && seen < full) seen else full
+        val dockedShown = shown.id == dockedId
+        val here = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP ||
+            step.state == nl.haltewekker.travel.TripDock.State.BOARDING || step.primary == DockLine.Primary.WAIT) && shown.rides.isNotEmpty()
+        val timeIds = ChosenTrip.times(anchor.id, trips.map { ChosenTrip.Time(it.id, it.first.departure, it.rides.map { r -> r.line }) }, now)
+        val (kind, label) = if (question != null && onYes != null) ChosenTrip.Button.ON_IT to "Yes, start"
+            else ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
+                step?.walkTitle ?: "", step?.lineName ?: "", step?.next?.let { Fmt.time(it.first.departure) })
+        val fit = DockDetent.fit(DockDetent.Input(detent = detent, height = (pageH - with(density) { navBottom.toDp() }).value.toDouble(),
+            largeText = large, here = here, times = timeIds.size > 1,
+            button = if (label == null) DockDetent.Button.NONE else if (kind == ChosenTrip.Button.WAIT) DockDetent.Button.WAIT else DockDetent.Button.GREEN,
+            look = quiet != null && question == null, standing = question != null))
+        val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+        val show = if (reduce) tween<Float>(0) else tween(300, easing = ease)
+        Column(Modifier.fillMaxWidth().height(pageH).align(Alignment.TopCenter)) {
+            // 1. the close chevron and where to: the switcher is a tap on the title (all the way up: half up, the grabber)
+            if (fit.header) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface2).clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
                     .semantics { contentDescription = "Close. It keeps watching, in the dock." }, contentAlignment = Alignment.Center) {
@@ -126,6 +162,10 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // (0.21.17) half up: the same hero made small, the ring (170 / 1.618) beside the times and the lines
+                if (fit.row) {
+                    HeroRow(shown, dockedShown, step, now, fit, here, if (kind == ChosenTrip.Button.WAIT) label else null, reduce)
+                } else {
                 // 2. the hero: the golden ratio's smaller part of the page (at large text: as tall as it needs)
                 // a swap fades and slides in (250 ms); a new answer for the same ride (its live time) doesn't
                 val fade = remember { Animatable(1f) }
@@ -140,34 +180,30 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     .graphicsLayer { alpha = fade.value; translationY = if (reduce) 0f else (1f - fade.value) * slide }
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val dockedShown = shown.id == dockedId
                     val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, shown.start, shown.first.departure) else shown.start
                     val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
                     val mins = DockLine.minutes(target, now)
                     // (0.21.16, H3 "Trip line with you") at the stop you board at: "YOU'RE HERE", the ride you wait for and
                     // the whole trip as one line, in place of the ring (the button below stays the dock's: "Waiting for the 305")
-                    val here = atStop || (dockedShown && step?.primary == DockLine.Primary.WAIT)
-                    if (here && shown.rides.isNotEmpty()) {
+                    if (here) {
                         nl.haltewekker.ui.HereCard(shown, trips, now, if (home) "home" else destName, onPick)
                     } else {
                     HeroRing(mins, atStop, ChosenTrip.ringSize(large).dp, reduce)
                     Text("${Fmt.time(shown.first.departure)} → ${Fmt.time(shown.end)}", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
                         style = TextStyle(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        shown.rides.forEachIndexed { k, r ->
-                            if (k > 0) Text("›", color = c.secondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {})
-                            RidePill(r)
-                        }
-                        Text(ChosenTrip.summary(Fmt.minutes(shown.totalMinutes), shown.changes), color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center,
-                            style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.align(Alignment.CenterVertically))
-                    }
+                    Legs(shown, center = true)
                     }
                 }
+                }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // (0.21.17, H3) half up at the stop: the trip line with you under the small hero (all the way up it is the hero)
+                    AnimatedVisibility(fit.row && fit.here, enter = fadeIn(show), exit = fadeOut(show)) {
+                        nl.haltewekker.ui.HereCard(shown, trips, now, if (home) "home" else destName, onPick)
+                    }
                     // 3. the other times: the one before, this one, the one after (the same lines), never a fourth
-                    val ids = ChosenTrip.times(anchor.id, trips.map { ChosenTrip.Time(it.id, it.first.departure, it.rides.map { r -> r.line }) }, now)
-                    val times = ids.mapNotNull { id -> trips.firstOrNull { it.id == id } }
-                    if (times.size > 1) FlowRow(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = "Other times" },
+                    val times = timeIds.mapNotNull { id -> trips.firstOrNull { it.id == id } }
+                    AnimatedVisibility(fit.times && times.size > 1, enter = fadeIn(show) + expandVertically(), exit = fadeOut(show) + shrinkVertically()) {
+                    FlowRow(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = "Other times" },
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         times.forEach { t ->
                             val on = t.id == shown.id
@@ -182,8 +218,15 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                             }
                         }
                     }
+                    }
                     // 4. the steps, folded away
-                    StepsCard(shown, trips, destination, destName, home, reduce, onSwitch)
+                    AnimatedVisibility(fit.steps, enter = fadeIn(show) + expandVertically(), exit = fadeOut(show) + shrinkVertically()) {
+                        StepsCard(shown, trips, destination, destName, home, reduce, onSwitch)
+                    }
+                    // (0.21.17) NS's word on the trip's trains (the trip line says it at the stop)
+                    if (fit.details && !here) TrainNoticeLines(shown.rides)
+                    // no room by the button: the look with the screen off here, a scroll away
+                    if (!fit.lookPinned && question == null) quiet?.let { q -> PlainButton(q.title, q.action) }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -192,11 +235,10 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (question != null) Text(question, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(), style = TextStyle(fontFeatureSettings = "tnum"))
-                val dockedShown = shown.id == dockedId
-                val (kind, label) = if (question != null && onYes != null) ChosenTrip.Button.ON_IT to "Yes, start"
-                    else ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
-                        step?.walkTitle ?: "", step?.lineName ?: "", step?.next?.let { Fmt.time(it.first.departure) })
-                if (label != null && kind == ChosenTrip.Button.WAIT) {
+                if (label != null && kind == ChosenTrip.Button.WAIT && fit.waitInline) {
+                    // (0.21.17) half up on a small phone: the wait is said in the hero, the button stays
+                    PlainButton("I’m on the ${step?.lineName ?: ""}") { step?.run?.invoke() }
+                } else if (label != null && kind == ChosenTrip.Button.WAIT) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
                         .border(1.dp, c.divider, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                         Text(label, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -216,15 +258,69 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     Text(label, color = nl.haltewekker.ui.theme.Tokens.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                         style = TextStyle(fontFeatureSettings = "tnum"))
                 }
-                val plain = if (question != null && onNo != null) ChosenQuiet("No", onNo) else quiet
-                plain?.let { q ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = q.action),
-                        contentAlignment = Alignment.Center) {
-                        Text(q.title, color = c.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
-                    }
-                }
+                val plain = if (question != null && onNo != null) ChosenQuiet("No", onNo) else quiet?.takeIf { fit.lookPinned }
+                plain?.let { q -> PlainButton(q.title, q.action) }
             }
         }
+    }
+}
+
+/** The lines as chips with the summary after them ("158 › SPR · 1 h 32 · change at Den Bosch"). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Legs(t: DoorTrip, center: Boolean) {
+    val c = DS.t
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        t.rides.forEachIndexed { k, r ->
+            if (k > 0) Text("›", color = c.secondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {})
+            RidePill(r)
+        }
+        Text(ChosenTrip.summary(Fmt.minutes(t.totalMinutes), t.changes), color = c.secondary, fontSize = 14.sp,
+            textAlign = if (center) TextAlign.Center else TextAlign.Start,
+            style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.align(Alignment.CenterVertically))
+    }
+}
+
+/**
+ * (0.21.17, iOS 0.54.15) Half up: the hero made small. The ring (170 / 1.618) beside the times and the lines; at the
+ * stop "You're here · Stop C"; with no room for the grey wait slab, "Waiting for the 305" here instead.
+ */
+@Composable
+private fun HeroRow(t: DoorTrip, dockedShown: Boolean, step: DockStep?, now: Double, fit: DockDetent.Fit, here: Boolean, wait: String?,
+                    reduce: Boolean) {
+    val c = DS.t
+    val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, t.start, t.first.departure) else t.start
+    val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
+    val mins = DockLine.minutes(target, now)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        HeroRing(mins, atStop, fit.ring.dp, reduce)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (here) Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(nl.haltewekker.ui.HereBlue))
+                val f = t.first
+                val spot = DockLine.spot(f.isTrain, f.platform) ?: DockLine.stopName(f.fromStop)
+                Text("YOU’RE HERE · ${spot.uppercase()}", color = c.secondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+            }
+            if (fit.waitInline && wait != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DS.Symbol("clock", size = 16.dp, tint = c.text)
+                Text(wait, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
+            Legs(t, center = false)
+        }
+    }
+}
+
+/** The plain button under the green one: neutral words, a full touch target. */
+@Composable
+private fun PlainButton(title: String, action: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = action),
+        contentAlignment = Alignment.Center) {
+        Text(title, color = DS.t.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -251,8 +347,9 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
         }
         // the number keeps the ring's size at any text size (the words around it say the rest)
         val d = LocalDensity.current
-        val numSp = with(d) { (if (small) 40.dp else 54.dp).toSp() }
-        val wordSp = with(d) { 13.dp.toSp() }
+        // (0.21.17) the half dock's smaller ring: the number with it (40 at the large-text ring, as before)
+        val numSp = with(d) { (if (small) minOf(40f, size.value * 0.33f).dp else 54.dp).toSp() }
+        val wordSp = with(d) { (if (size < 110.dp) 12.dp else 13.dp).toSp() }
         val wordLh = with(d) { 16.dp.toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
             Text(if (atStop) "leaves in" else "leave in", color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)

@@ -1,0 +1,374 @@
+{
+ "about": "(iOS 0.54.15, Android 0.21.17) The T2 chosen trip page at each height of the dock (`DockDetent.fit`). `input.height`: the page's height in pt/dp (the sheet less its grabber; medium is 38.2 % of the screen). Medium: the ring scaled down (170/1.618) beside the times and lines, and the button; then as room allows the look with the screen off by the button, the other times, the steps. At the stop the trip line with you (`here`) is always on, before the times. `constants`: the page's height estimates.",
+ "constants": {
+  "ringCompact": 105,
+  "ringCompactLarge": 88,
+  "ringSize": 170,
+  "ringSizeLarge": 120,
+  "largeTextScale": 1.3,
+  "header": 48,
+  "heroRowPad": 20,
+  "heroRowWords": 86,
+  "times": 56,
+  "steps": 64,
+  "hereLine": 132,
+  "cta": 54,
+  "plain": 44,
+  "gap": 6,
+  "bottomPad": 14,
+  "question": 24
+ },
+ "fit": [
+  {
+   "name": "iPhone SE medium (667 x 0.382 - 44): ring, times, lines and Take; the rest a scroll away",
+   "input": {
+    "detent": "medium",
+    "height": 210.8,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone SE medium at the stop, waiting: the wait moves into the hero, I'm on the 305 by itself, the trip line under it",
+   "input": {
+    "detent": "medium",
+    "height": 210.8,
+    "here": true,
+    "times": true,
+    "button": "wait",
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": true,
+    "lookPinned": false,
+    "here": true,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone mini medium (812): the look with the screen off fits by the button",
+   "input": {
+    "detent": "medium",
+    "height": 266.2,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone mini medium at the stop: the grey wait and I'm on the 305 fit",
+   "input": {
+    "detent": "medium",
+    "height": 266.2,
+    "here": true,
+    "times": true,
+    "button": "wait",
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": true,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone 15 medium (852)",
+   "input": {
+    "detent": "medium",
+    "height": 281.5,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone Pro Max medium (932): the other times too",
+   "input": {
+    "detent": "medium",
+    "height": 312.0,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": true,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone Pro Max medium at the stop: the trip line comes before the other times",
+   "input": {
+    "detent": "medium",
+    "height": 312.0,
+    "here": true,
+    "times": true,
+    "button": "wait",
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": true,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone SE dragged up to 420: times and steps come in",
+   "input": {
+    "detent": "medium",
+    "height": 420,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": true,
+    "steps": true,
+    "details": true
+   }
+  },
+  {
+   "name": "iPhone SE dragged up to 330: times, no steps",
+   "input": {
+    "detent": "medium",
+    "height": 330,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": true,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "standing with you: the question, Yes, start and No stay; nothing else fits",
+   "input": {
+    "detent": "medium",
+    "height": 210.8,
+    "standing": true,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "large text on a small phone: the smaller ring, nothing extra",
+   "input": {
+    "detent": "medium",
+    "height": 210.8,
+    "largeText": true,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 88,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "no button (it ended): room for the look",
+   "input": {
+    "detent": "medium",
+    "height": 210.8,
+    "button": "none",
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "one time only: no times row however tall",
+   "input": {
+    "detent": "medium",
+    "height": 500,
+    "times": false,
+    "look": false
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": true,
+    "details": true
+   }
+  },
+  {
+   "name": "Android half on a small phone (300 dp)",
+   "input": {
+    "detent": "medium",
+    "height": 300,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": false,
+    "times": true,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "not a detent of the page (the dock): as medium",
+   "input": {
+    "detent": "dock",
+    "height": 210.8,
+    "times": true,
+    "look": true
+   },
+   "want": {
+    "header": false,
+    "row": true,
+    "ring": 105,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": false,
+    "details": true
+   }
+  },
+  {
+   "name": "large: the whole page, header and the big ring",
+   "input": {
+    "detent": "large",
+    "height": 700,
+    "here": true,
+    "times": true,
+    "button": "wait",
+    "look": true
+   },
+   "want": {
+    "header": true,
+    "row": false,
+    "ring": 170,
+    "waitInline": false,
+    "lookPinned": true,
+    "here": true,
+    "times": true,
+    "steps": true,
+    "details": true
+   }
+  },
+  {
+   "name": "large with large text: the ring at 120",
+   "input": {
+    "detent": "large",
+    "height": 700,
+    "largeText": true,
+    "times": false,
+    "look": false
+   },
+   "want": {
+    "header": true,
+    "row": false,
+    "ring": 120,
+    "waitInline": false,
+    "lookPinned": false,
+    "here": false,
+    "times": false,
+    "steps": true,
+    "details": true
+   }
+  }
+ ]
+}

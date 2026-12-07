@@ -30,12 +30,19 @@ struct ChosenTripView: View {
     let menu: [Entry]
     let close: () -> Void
     let walk: (WalkTarget) -> Void
+    /// (0.54.15) The dock's height when it is open in place (nil: the sheet over the tabs, all the way up). Medium is the
+    /// same page made small (`DockDetent`): field, half open it still showed the old Go to card.
+    var detent: DockSheet.Detent? = nil
+    /// Its route, live (the page pushes it inside the sheet).
+    var route: (Ride) -> Void = { _ in }
 
     /// The time shown in the hero, by its first ride (nil: the one you have).
     @State private var picked: String?
     @State private var open = false
     @State private var fade: Double = 1
     @State private var between: [String: [String]] = [:]
+    /// (0.54.15, H3) The trains' sizes for the trip line with you (coaches, where to stand).
+    @State private var sizes: [String: TrainSize] = [:]
     @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 17
     @ScaledMetric(relativeTo: .title) private var timesSize: CGFloat = 26
     @ScaledMetric(relativeTo: .subheadline) private var chipSize: CGFloat = 15
@@ -62,26 +69,72 @@ struct ChosenTripView: View {
         let shown: DoorTrip = pool.first { $0.first.tripId == picked } ?? best
         let mine: Bool = go.docked && shown.first.tripId == best.first.tripId
         let step: Step = dockStep(best, now: now)
+        let b = button(shown, mine: mine, step: step)
+        let quiet: (title: String, run: () -> Void)? = look(mine: mine, step: step)
+        let fit: DockDetent.Fit = fitNow(height: height, here: mine && step.here, best: best, now: now, button: b, look: quiet != nil)
+        let ease: Animation = .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
         VStack(spacing: 0) {
-            header
+            if fit.header { header.transition(.opacity) }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: DS.s12) {
-                    hero(shown, mine: mine, step: step, now: now)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: large ? 0 : height * ChosenTrip.heroShare, alignment: .top)
-                        .opacity(fade)
-                        .offset(y: reduce ? 0 : (1 - fade) * 8)
+                    Group {
+                        if fit.row {
+                            heroRow(shown, mine: mine, step: step, now: now, fit: fit, wait: b.kind == .wait ? b.title : nil)
+                        } else {
+                            hero(shown, mine: mine, step: step, now: now)
+                                .frame(minHeight: large ? 0 : height * ChosenTrip.heroShare, alignment: .top)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .opacity(fade)
+                    .offset(y: reduce ? 0 : (1 - fade) * 8)
                     VStack(spacing: DS.s12) {
-                        timesRow(best, shown: shown, now: now)
-                        stepsCard(shown)
+                        if fit.here && shown.first.tripId == best.first.tripId { hereLine(shown).transition(.opacity) }
+                        if fit.times { timesRow(best, shown: shown, now: now).transition(.opacity) }
+                        if fit.steps { stepsCard(shown).transition(.opacity) }
+                        if fit.details { details(shown, here: fit.here && shown.first.tripId == best.first.tripId) }
+                        if !fit.lookPinned, let q = quiet { plain(q.title, action: q.run) }
                     }
                     .padding(.horizontal, DS.edge)
                 }
                 .padding(.bottom, DS.s12)
             }
-            bottom(best, shown: shown, mine: mine, step: step)
+            bottom(best, shown: shown, step: step, b: b, quiet: fit.lookPinned ? quiet : nil, waitInline: fit.waitInline)
         }
+        // (0.54.15) between the heights and while it's dragged: the sections come and go with a short ease (none with
+        // Reduce Motion)
+        .animation(reduce ? nil : ease, value: fit)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// (0.54.15) What fits at this height (`DockDetent`): medium the page made small, large all of it.
+    private func fitNow(height: CGFloat, here: Bool, best: DoorTrip, now: Date, button b: (kind: ChosenTrip.Button, title: String?),
+                        look: Bool) -> DockDetent.Fit {
+        var i = DockDetent.Input(detent: (detent ?? .large) == .large ? "large" : "medium", height: Double(height))
+        i.largeText = large
+        i.here = here
+        i.times = timeIds(best, now: now).count > 1
+        i.button = b.title == nil ? .none : b.kind == .wait ? .wait : .green
+        i.look = look
+        i.standing = go.standing != nil
+        return DockDetent.fit(i)
+    }
+
+    /// The one button (`ChosenTrip.button`): Take, or the dock's next step once taken.
+    private func button(_ shown: DoorTrip, mine: Bool, step: Step) -> (kind: ChosenTrip.Button, title: String?) {
+        ChosenTrip.button(docked: mine, primary: step.primary, time: Fmt.hhmm(shown.first.departure), walkTitle: step.walkTitle,
+                          lineName: step.lineName, nextTime: nil)
+    }
+
+    /// The plain button for the look with the screen off, when it's offered.
+    private func look(mine: Bool, step: Step) -> (title: String, run: () -> Void)? {
+        guard go.standing == nil else { return nil }
+        let g: GoStore = go
+        if go.lookingOff != nil { return ("Stop looking with the screen off", { g.stopLookingOff() }) }
+        if mine, step.state != .picked, BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
+            return (BackgroundLook.buttonTitle, { g.keepLookingOff() })
+        }
+        return nil
     }
 
     // MARK: 1. the header
@@ -131,7 +184,84 @@ struct ChosenTripView: View {
         .padding(.horizontal, DS.edge).padding(.top, 22).padding(.bottom, 4)
     }
 
-    private func legs(_ t: DoorTrip) -> some View {
+    /// (0.54.15) Medium: the same hero made small, the ring (170 / 1.618) beside the times and the lines. At the stop it
+    /// says so ("You're here · Stop C"); with no room for the grey wait slab, "Waiting for the 305" is here instead.
+    private func heroRow(_ t: DoorTrip, mine: Bool, step: Step, now: Date, fit: DockDetent.Fit, wait: String?) -> some View {
+        let target: Double = mine ? DockLine.ringTarget(state: step.state, leave: t.start.timeIntervalSince1970, departure: t.first.departure.timeIntervalSince1970)
+            : t.start.timeIntervalSince1970
+        let atStop: Bool = mine && (step.state == .atStop || step.state == .boarding)
+        let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
+        let ring = HeroRing(minutes: mins, atStop: atStop, size: CGFloat(fit.ring), reduce: reduce, wordSize: min(wordSize, 12))
+        let words = VStack(alignment: .leading, spacing: 6) {
+            if mine && step.here {
+                HStack(spacing: 6) {
+                    Circle().fill(HereLineView.you).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text("YOU’RE HERE · \(step.stopWords)").font(DS.caption).tracking(1.0).foregroundStyle(DS.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if fit.waitInline, let wait {
+                Label(wait, systemImage: "clock").font(.system(size: chipSize, weight: .semibold)).foregroundStyle(DS.text)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))")
+                .font(.system(size: timesSize * 0.85, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            legs(t, leading: true)
+        }
+        return Group {
+            if large {
+                VStack(spacing: 10) { ring; words.frame(maxWidth: .infinity, alignment: .leading) }
+            } else {
+                HStack(alignment: .center, spacing: DS.s16) { ring; words; Spacer(minLength: 0) }
+            }
+        }
+        .padding(.horizontal, DS.edge).padding(.top, 8).padding(.bottom, 4)
+    }
+
+    /// (0.54.15, H3 "Trip line with you", as the at-stop card had it in 0.54.14) The whole trip as one line, NS's word on
+    /// each train and how busy it is in the part you tap; "Find another way" on a cancelled or cut-short train.
+    private func hereLine(_ t: DoorTrip) -> some View {
+        let g: GoStore = go
+        let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil
+        let home: Bool = go.dest == .home && live.custom == nil
+        return HereLineView(legs: HereLegs.make(t, ns: NSStore.shared, sizes: sizes), end: t.end.timeIntervalSince1970,
+                            place: home ? "home" : go.dest.short, tight: Risk.weakest(t)?.index,
+                            next: GoViewNew.nextWay(t, go: go, ns: ns), onAnother: another)
+            .padding(DS.s12)
+            .background(DS.surface2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.divider, lineWidth: 1))
+            .task(id: t.id) {
+                // the same NS calls the lists make (boards, crowd forecast, sizes), on the background lane
+                await NSStore.shared.enrich([(trip: t, from: HereLegs.anywhere, to: HereLegs.anywhere)])
+                sizes = await HereLegs.sizes(t, ns: NSStore.shared)
+            }
+    }
+
+    /// (0.54.15) What the old card said under the ride: NS's notices (the trip line says them at the stop), Its route
+    /// (live), the student fare. Neutral words: green is the button's.
+    private func details(_ t: DoorTrip, here: Bool) -> some View {
+        let f: Ride = t.first
+        return VStack(alignment: .leading, spacing: DS.s8) {
+            if !here { TrainNoticeLines(rides: t.rides) }
+            Button { route(f) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.footnote.weight(.semibold))
+                    Text("Its route").font(DS.subStrong)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                }
+                .foregroundStyle(DS.text)
+                .frame(minHeight: DS.hit).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Its whole route, live")
+            StudentFareLine(rides: [f])
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func legs(_ t: DoorTrip, leading: Bool = false) -> some View {
         let words: String = ChosenTrip.summary(duration: Self.duration(t), changes: t.changes)
         let pills = HStack(spacing: 6) {
             ForEach(Array(t.rides.enumerated()), id: \.offset) { k, r in
@@ -142,7 +272,10 @@ struct ChosenTripView: View {
         let text = Text(words).font(.system(size: bodySize)).monospacedDigit().foregroundStyle(DS.secondary)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { pills; text.fixedSize() }
-            VStack(spacing: 6) { pills; text.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: leading ? .leading : .center, spacing: 6) {
+                pills
+                text.multilineTextAlignment(leading ? .leading : .center).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -155,11 +288,15 @@ struct ChosenTripView: View {
 
     // MARK: 3. the other times
 
-    @ViewBuilder private func timesRow(_ best: DoorTrip, shown: DoorTrip, now: Date) -> some View {
+    private func timeIds(_ best: DoorTrip, now: Date) -> [String] {
         let all: [ChosenTrip.Time] = pool.map { t in
             ChosenTrip.Time(id: t.first.tripId, departure: t.first.departure.timeIntervalSince1970, lines: t.rides.map(\.line))
         }
-        let ids: [String] = ChosenTrip.times(anchor: best.first.tripId, all: all, now: now.timeIntervalSince1970)
+        return ChosenTrip.times(anchor: best.first.tripId, all: all, now: now.timeIntervalSince1970)
+    }
+
+    @ViewBuilder private func timesRow(_ best: DoorTrip, shown: DoorTrip, now: Date) -> some View {
+        let ids: [String] = timeIds(best, now: now)
         let times: [DoorTrip] = ids.compactMap { id in pool.first { $0.first.tripId == id } }
         if times.count > 1 {
             HStack(spacing: 8) {
@@ -291,7 +428,8 @@ struct ChosenTripView: View {
 
     // MARK: 5. the bottom
 
-    @ViewBuilder private func bottom(_ best: DoorTrip, shown: DoorTrip, mine: Bool, step: Step) -> some View {
+    @ViewBuilder private func bottom(_ best: DoorTrip, shown: DoorTrip, step: Step, b: (kind: ChosenTrip.Button, title: String?),
+                                     quiet: (title: String, run: () -> Void)?, waitInline: Bool) -> some View {
         VStack(spacing: 6) {
             if let st = go.standing {
                 let f: Ride = st.first
@@ -301,9 +439,10 @@ struct ChosenTripView: View {
                 green("Yes, start", hint: "Starts the ride on it now") { go.standingYes() }
                 plain("No") { go.standingNo() }
             } else {
-                let b = ChosenTrip.button(docked: mine, primary: step.primary, time: Fmt.hhmm(shown.first.departure), walkTitle: step.walkTitle,
-                                          lineName: step.lineName, nextTime: nil)
-                if b.kind == .wait, let title = b.title {
+                if b.kind == .wait, waitInline {
+                    // (0.54.15) medium on a small phone: the wait is said in the hero, the button stays
+                    plain("I’m on the \(step.lineName)") { step.run() }
+                } else if b.kind == .wait, let title = b.title {
                     Label(title, systemImage: "clock")
                         .font(.system(size: titleSize, weight: .semibold)).foregroundStyle(DS.text)
                         .frame(maxWidth: .infinity, minHeight: 54)
@@ -316,11 +455,7 @@ struct ChosenTripView: View {
                         if b.kind == .take { take(shown, best: best) } else { step.run() }
                     }
                 }
-                if go.lookingOff != nil {
-                    plain("Stop looking with the screen off") { go.stopLookingOff() }
-                } else if mine, step.state != .picked, BackgroundLook.offers(watching: go.watching, riding: trip.phase != .idle, looking: false) {
-                    plain(BackgroundLook.buttonTitle) { go.keepLookingOff() }
-                }
+                if let q = quiet { plain(q.title, action: q.run) }
             }
         }
         .padding(.horizontal, DS.edge).padding(.top, DS.s8).padding(.bottom, 6)
@@ -371,6 +506,9 @@ struct ChosenTripView: View {
         let primary: DockLine.Primary
         let walkTitle: String
         let lineName: String
+        /// (0.54.15) At the stop you board at (the at-stop card's "You're here"), and its words ("Stop C", the stop's name).
+        var here: Bool = false
+        var stopWords: String = ""
         let run: () -> Void
     }
 
@@ -431,8 +569,9 @@ struct ChosenTripView: View {
             default: break
             }
         }
+        let here: Bool = go.standing == nil && f.fromId != "onboard" && (s == .atStop || s == .boarding || p == .wait)
         return Step(state: s, primary: p, walkTitle: DockLine.walkTitle(stopName, spot: at.chip),
-                    lineName: BoardAsk.name(line: line, isTrain: f.isTrain), run: run)
+                    lineName: BoardAsk.name(line: line, isTrain: f.isTrain), here: here, stopWords: at.chip ?? stopName, run: run)
     }
 }
 
@@ -464,7 +603,8 @@ struct HeroRing: View {
             VStack(spacing: 0) {
                 Text(atStop ? "leaves in" : "leave in").font(.system(size: wordSize)).foregroundStyle(DS.secondary)
                 // the number keeps the ring's size at any text size (the words around it say the rest)
-                Text(text.number).font(.system(size: small ? 40 : 54, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
+                // (0.54.15) the medium dock's smaller ring: the number with it (40 at the large-text ring, as before)
+                Text(text.number).font(.system(size: small ? min(40, size * 0.33) : 54, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(text.unit).font(.system(size: wordSize)).foregroundStyle(DS.secondary)
             }

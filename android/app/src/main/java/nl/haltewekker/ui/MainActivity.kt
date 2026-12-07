@@ -466,8 +466,12 @@ private fun OpenDockSheet(d: TripDockStore.Docked, onClose: () -> Unit, onStart:
             nl.haltewekker.ui.screens.PlanScreen(null, canStart = true, place = d.place, onBack = close, onStart = onStart,
                 docked = d.trip, onDocked = close, inSheet = true)
         }
-        if (owner != null) androidx.compose.runtime.CompositionLocalProvider(
-            androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides owner) { plan() }
-        else plan()
+        // (0.21.17, iOS 0.54.15) half up the chosen trip page is the same page made small (`DockDetent`); all the way up, all of it
+        val detent = if (state.targetValue == androidx.compose.material3.SheetValue.Expanded) "large" else "medium"
+        androidx.compose.runtime.CompositionLocalProvider(nl.haltewekker.ui.screens.LocalDockDetent provides detent) {
+            if (owner != null) androidx.compose.runtime.CompositionLocalProvider(
+                androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides owner) { plan() }
+            else plan()
+        }
     }
 }
