@@ -176,7 +176,8 @@ struct ChosenTripView: View {
         let atStop: Bool = mine && (step.state == .atStop || step.state == .boarding)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         return VStack(spacing: 14) {
-            HeroRing(minutes: mins, atStop: atStop, size: CGFloat(ChosenTrip.ringSize(largeText: large)), reduce: reduce, wordSize: wordSize)
+            HeroRing(minutes: mins, atStop: atStop, size: CGFloat(ChosenTrip.ringSize(largeText: large)), reduce: reduce, wordSize: wordSize,
+                     time: Fmt.hhmm(Date(timeIntervalSince1970: target)))
             Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))")
                 .font(.system(size: timesSize, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -192,7 +193,8 @@ struct ChosenTripView: View {
             : t.start.timeIntervalSince1970
         let atStop: Bool = mine && (step.state == .atStop || step.state == .boarding)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
-        let ring = HeroRing(minutes: mins, atStop: atStop, size: CGFloat(fit.ring), reduce: reduce, wordSize: min(wordSize, 12))
+        let ring = HeroRing(minutes: mins, atStop: atStop, size: CGFloat(fit.ring), reduce: reduce, wordSize: min(wordSize, 12),
+                            time: Fmt.hhmm(Date(timeIntervalSince1970: target)))
         let words = VStack(alignment: .leading, spacing: 6) {
             if mine && step.here {
                 HStack(spacing: 6) {
@@ -446,6 +448,7 @@ struct ChosenTripView: View {
                 } else if b.kind == .wait, let title = b.title {
                     Label(title, systemImage: "clock")
                         .font(.system(size: titleSize, weight: .semibold)).foregroundStyle(DS.text)
+                        .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, DS.edge)
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .background(DS.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DS.divider, lineWidth: 1))
@@ -465,8 +468,9 @@ struct ChosenTripView: View {
     /// The one green button: radius 14, not a pill.
     private func green(_ title: String, hint: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
+            // (0.54.18, field: the walk wrapped to two lines) one line, always (`DockLine.ctaMax`)
             Text(title).font(.system(size: titleSize, weight: .bold)).monospacedDigit().foregroundStyle(DS.onAccent)
-                .multilineTextAlignment(.center).lineLimit(3)
+                .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, DS.edge).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .background(DS.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -584,36 +588,45 @@ struct HeroRing: View {
     let size: CGFloat
     let reduce: Bool
     let wordSize: CGFloat
+    /// (0.54.18) The clock time it counts to: over three hours the ring says it ("05:39", "leave at"), empty.
+    var time: String = ""
 
     var body: some View {
         let ring: ChosenTrip.Ring = ChosenTrip.ring(minutes)
+        let face: DockLine.Face = DockLine.face(minutes, atStop: atStop, time: time)
+        let fill: Double = face.far ? 0 : ring.progress
         let color: Color = ring.tone == .now ? DS.warning : ring.tone == .soon ? DS.accentText : DS.secondary
-        let text = DockLine.ringText(minutes)
         let small: Bool = size < 150
         let line: CGFloat = small ? 10 : 12
         let inset: CGFloat = size * 11 / 170
         let ease: Animation = .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6)
         return ZStack {
             Circle().stroke(DS.surface3, lineWidth: line).padding(inset)
-            Circle().trim(from: 0, to: ring.progress)
+            Circle().trim(from: 0, to: fill)
                 .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(inset)
-                .animation(reduce ? nil : ease, value: ring.progress)
+                .animation(reduce ? nil : ease, value: fill)
                 .animation(reduce ? nil : .easeInOut(duration: 0.3), value: ring.tone)
             VStack(spacing: 0) {
-                Text(atStop ? "leaves in" : "leave in").font(.system(size: wordSize)).foregroundStyle(DS.secondary)
+                if let top = face.top {
+                    Text(top).font(.system(size: wordSize)).foregroundStyle(DS.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
                 // the number keeps the ring's size at any text size (the words around it say the rest)
                 // (0.54.17) the medium dock's smaller ring: the number with it (40 at the large-text ring, as before)
-                Text(text.number).font(.system(size: small ? min(40, size * 0.33) : 54, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                Text(text.unit).font(.system(size: wordSize)).foregroundStyle(DS.secondary)
+                // (0.54.18, field: "5:41" ran into the stroke) "1 h 20" and "05:39" scale down to the width inside it
+                Text(face.number).font(.system(size: small ? min(40, size * 0.33) : 54, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
+                    .lineLimit(1).minimumScaleFactor(0.35).allowsTightening(true)
+                if !face.unit.isEmpty {
+                    Text(face.unit).font(.system(size: wordSize)).foregroundStyle(DS.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
             }
-            .padding(inset + line)
+            // the width inside the stroke, a little less for its curve
+            .frame(maxWidth: max(20, (size - 2 * (inset + line)) * 0.86))
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DockLine.ringSpoken(minutes, atStop: atStop))
+        .accessibilityLabel(DockLine.ringSpoken(minutes, atStop: atStop, time: time))
         .accessibilityAddTraits(.updatesFrequently)
     }
 }

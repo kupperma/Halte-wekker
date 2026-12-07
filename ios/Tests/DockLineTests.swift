@@ -194,6 +194,23 @@ final class DockLineTests: XCTestCase {
         }
     }
 
+    /// (0.54.18, field: "5:41" over "h" ran into the ring) the ring's words; far off, the time itself, empty.
+    func test_ringFace() throws {
+        for c in try cases("ringFace") {
+            let n = Self.str(c["name"])
+            let m: Int = (c["minutes"] as? NSNumber)?.intValue ?? 0
+            let f = DockLine.face(m, atStop: Self.bool(c["atStop"]), time: Self.str(c["time"]))
+            XCTAssertEqual(f, DockLine.Face(top: c["top"] as? String, number: Self.str(c["number"]), unit: Self.str(c["unit"]), far: Self.bool(c["far"])), n)
+            XCTAssertEqual(DockLine.faceProgress(m), Self.num(c["progress"]), accuracy: 0.0001, n)
+        }
+        let k = try XCTUnwrap(v["constants"] as? [String: Any])
+        XCTAssertEqual((k["ringFar"] as? NSNumber)?.intValue, DockLine.ringFar)
+        XCTAssertEqual((k["ctaMax"] as? NSNumber)?.intValue, DockLine.ctaMax)
+        for c in (v["words"] as? [String: Any])?["stopName"] as? [[String: Any]] ?? [] {
+            XCTAssertLessThanOrEqual(Self.str(c["walk"]).count, DockLine.ctaMax, Self.str(c["walk"]))
+        }
+    }
+
     func test_primary() throws {
         for c in try cases("primary") {
             let got = DockLine.primary(state: Self.state(Self.str(c["state"])), ask: Self.ask(Self.str(c["ask"])), canWalk: Self.bool(c["canWalk"]),
@@ -229,13 +246,14 @@ final class DockLineTests: XCTestCase {
         }
         for c in w["subs"] as? [[String: Any]] ?? [] {
             XCTAssertEqual(DockLine.sub(state: Self.state(Self.str(c["state"])), leave: Self.str(c["leave"]), stop: Self.str(c["stop"]),
-                                        arrive: Self.str(c["arrive"]), time: Self.str(c["time"])), Self.str(c["sub"]))
+                                        arrive: Self.str(c["arrive"]), time: Self.str(c["time"]), from: c["from"] as? String), Self.str(c["sub"]))
         }
         for c in w["arrive"] as? [[String: Any]] ?? [] {
             XCTAssertEqual(DockLine.arriveWord(home: Self.bool(c["home"]), place: Self.str(c["place"])), Self.str(c["word"]))
         }
         for c in w["ringSpoken"] as? [[String: Any]] ?? [] {
-            XCTAssertEqual(DockLine.ringSpoken((c["minutes"] as? NSNumber)?.intValue ?? 0, atStop: Self.bool(c["atStop"])), Self.str(c["words"]))
+            XCTAssertEqual(DockLine.ringSpoken((c["minutes"] as? NSNumber)?.intValue ?? 0, atStop: Self.bool(c["atStop"]), time: c["time"] as? String),
+                           Self.str(c["words"]))
         }
         for c in w["stopName"] as? [[String: Any]] ?? [] {
             let spot: String? = c["spot"] as? String

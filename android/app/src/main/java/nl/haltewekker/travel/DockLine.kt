@@ -206,9 +206,25 @@ object DockLine {
     fun tone(m: Int): Tone = if (m <= 5) Tone.NOW else if (m <= 10) Tone.SOON else Tone.QUIET
 
     fun ringText(m: Int): Pair<String, String> {
+        // (0.21.20, iOS 0.54.18, field: "5:41" over "h" ran into the ring's stroke) an hour or more: "1 h 05", no word
         val v = max(0, m)
-        return if (v < 60) "$v" to "min" else "${v / 60}:${"%02d".format(v % 60)}" to "h"
+        return if (v < 60) "$v" to "min" else "${v / 60} h ${"%02d".format(v % 60)}" to ""
     }
+
+    /** (0.21.20) Over this many minutes to go the ring doesn't count down: it says when ("05:39", "leave at"), grey, empty. */
+    const val RING_FAR = 180
+
+    /** What the ring says: the word over the number (null: none), the number, the word under it; `far`: the time itself. */
+    data class Face(val top: String?, val number: String, val unit: String, val far: Boolean)
+
+    fun face(m: Int, atStop: Boolean, time: String): Face {
+        if (m > RING_FAR) return Face(null, time, if (atStop) "leaves at" else "leave at", true)
+        val (n, u) = ringText(m)
+        return Face(if (atStop) "leaves in" else "leave in", n, u, false)
+    }
+
+    /** How full the ring is: by the minutes, empty when it says the time (`RING_FAR`). */
+    fun faceProgress(m: Int): Double = if (m > RING_FAR) 0.0 else progress(m)
 
     /** (0.21.11) `WAIT`: at the stop you board at, "Waiting for the 305" (a quiet state, not a button), never "Walk to …". */
     enum class Primary(val key: String) { WALK("walk"), BOARD("board"), PICK("pick"), ON_IT("onIt"), WAIT("wait"), TAKE_NEXT("takeNext"), WATCH_AGAIN("watchAgain"), NONE("none") }
@@ -219,7 +235,9 @@ object DockLine {
         if (ask == BoardAsk.Prompt.PICK) return Primary.PICK
         if (atStop && state in listOf(TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)) return Primary.WAIT
         return when (state) {
-            TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON -> if (canWalk) Primary.WALK else Primary.ON_IT
+            // (0.21.20, field: "Walk to …" hours before) no green step until it's about time to leave (`TripDock.WATCH_WINDOW`)
+            TripDock.State.PICKED -> Primary.NONE
+            TripDock.State.WATCHING, TripDock.State.LEAVE_SOON -> if (canWalk) Primary.WALK else Primary.ON_IT
             TripDock.State.AT_STOP, TripDock.State.BOARDING -> Primary.ON_IT
             TripDock.State.GONE -> if (hasNext) Primary.TAKE_NEXT else Primary.NONE
             TripDock.State.ENDED -> Primary.WATCH_AGAIN
@@ -238,7 +256,25 @@ object DockLine {
     }
 
     /** "Walk to Veghel, Busstation · Stop C". */
-    fun walkTitle(stop: String, spot: String? = null): String = "Walk to ${stopName(stop, spot)}"
+    /** (0.21.20) The longest the one button says, so it never wraps (the stop's full name is in the words above it). */
+    const val CTA_MAX = 28
+
+    /**
+     * The walk on the one button, one line: "Walk to Stop C" where to stand is known, else the stop ("Walk to Veghel
+     * Busstation"), its own part when the town makes it too long ("Walk to Centraal Station"), else "Walk to the stop".
+     */
+    fun walkTitle(stop: String, spot: String? = null): String {
+        val sp = spot?.trim().orEmpty()
+        if (sp.isNotEmpty()) return fitWalk(sp)
+        val n = stop.trim()
+        if (n.isEmpty()) return "Walk to the stop"
+        val whole = "Walk to " + n.replace(", ", " ").replace(",", " ")
+        if (whole.length <= CTA_MAX) return whole
+        val last = n.split(",").last().trim()
+        return if (last.isNotEmpty()) fitWalk(last) else "Walk to the stop"
+    }
+
+    private fun fitWalk(place: String): String = "Walk to $place".let { if (it.length <= CTA_MAX) it else "Walk to the stop" }
 
     /** (0.21.11) At the stop: "Waiting for the 305", "Waiting for the Intercity". */
     fun waitTitle(line: String, isTrain: Boolean): String = "Waiting for the ${BoardAsk.name(line, isTrain)}"
@@ -259,16 +295,19 @@ object DockLine {
 
     fun arriveWord(home: Boolean, place: String): String = if (home || place.isEmpty()) "home" else place
 
-    fun sub(state: TripDock.State, leave: String, stop: String, arrive: String, time: String): String {
+    /** `from`: (0.21.20) the stop's full name while the button says only "Walk to Stop C". */
+    fun sub(state: TripDock.State, leave: String, stop: String, arrive: String, time: String, from: String? = null): String {
         val end = "$arrive $time"
         return when (state) {
             TripDock.State.AT_STOP -> "At $stop · $end"
             TripDock.State.BOARDING -> "Checking you’re on it · $end"
-            else -> "$leave · $end"
+            else -> if (from.isNullOrEmpty()) "$leave · $end" else "$leave · $end · from $from"
         }
     }
 
-    fun ringSpoken(m: Int, atStop: Boolean): String {
+    fun ringSpoken(m: Int, atStop: Boolean, time: String? = null): String {
+        // (0.21.20) far off the ring says the time: so does TalkBack
+        if (m > RING_FAR && time != null) return if (atStop) "Leaves at $time" else "Leave at $time"
         val unit = if (m == 1) "minute" else "minutes"
         return if (atStop) { if (m <= 0) "Leaves now" else "Leaves in $m $unit" } else { if (m <= 0) "Leave now" else "Leave in $m $unit" }
     }

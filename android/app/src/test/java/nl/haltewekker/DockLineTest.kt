@@ -178,6 +178,22 @@ class DockLineTest {
         }
     }
 
+    /** (0.21.20, iOS 0.54.18, field: "5:41" over "h" ran into the ring) the ring's words; far off, the time itself, empty. */
+    @Test fun ringFace() {
+        for (c in cases("ringFace")) {
+            val n = str(c["name"])
+            val m = c["minutes"]!!.jsonPrimitive.int
+            val top = c["top"]?.let { if (it is JsonNull) null else str(it) }
+            assertEquals(n, DockLine.Face(top, str(c["number"]), str(c["unit"]), bool(c["far"])), DockLine.face(m, bool(c["atStop"]), str(c["time"])))
+            assertEquals(n, num(c["progress"]), DockLine.faceProgress(m), 0.0001)
+        }
+        val k = v["constants"]!!.jsonObject
+        assertEquals(k["ringFar"]!!.jsonPrimitive.int, DockLine.RING_FAR)
+        assertEquals(k["ctaMax"]!!.jsonPrimitive.int, DockLine.CTA_MAX)
+        for (c in v["words"]!!.jsonObject["stopName"]!!.jsonArray.map { it.jsonObject })
+            org.junit.Assert.assertTrue(str(c["walk"]), str(c["walk"]).length <= DockLine.CTA_MAX)
+    }
+
     @Test fun primary() {
         for (c in cases("primary")) {
             val got = DockLine.primary(state(str(c["state"])), ask(str(c["ask"])), bool(c["canWalk"]), bool(c["hasNext"]), bool(c["planned"]), bool(c["atStop"]))
@@ -207,10 +223,11 @@ class DockLineTest {
         val w = v["words"]!!.jsonObject
         for (c in w["titles"]!!.jsonArray.map { it.jsonObject }) assertEquals(str(c["title"]), DockLine.title(str(c["line"]), bool(c["isTrain"]), str(c["time"])))
         for (c in w["subs"]!!.jsonArray.map { it.jsonObject })
-            assertEquals(str(c["sub"]), DockLine.sub(state(str(c["state"])), str(c["leave"]), str(c["stop"]), str(c["arrive"]), str(c["time"])))
+            assertEquals(str(c["sub"]), DockLine.sub(state(str(c["state"])), str(c["leave"]), str(c["stop"]), str(c["arrive"]), str(c["time"]),
+                c["from"]?.let { if (it is JsonNull) null else str(it) }))
         for (c in w["arrive"]!!.jsonArray.map { it.jsonObject }) assertEquals(str(c["word"]), DockLine.arriveWord(bool(c["home"]), str(c["place"])))
         for (c in w["ringSpoken"]!!.jsonArray.map { it.jsonObject })
-            assertEquals(str(c["words"]), DockLine.ringSpoken(c["minutes"]!!.jsonPrimitive.int, bool(c["atStop"])))
+            assertEquals(str(c["words"]), DockLine.ringSpoken(c["minutes"]!!.jsonPrimitive.int, bool(c["atStop"]), c["time"]?.let { if (it is JsonNull) null else str(it) }))
         for (c in w["stopName"]!!.jsonArray.map { it.jsonObject }) {
             val spot = c["spot"]?.let { if (it is JsonNull) null else str(it) }
             assertEquals(str(c["name"]), DockLine.stopName(str(c["stop"]), spot))

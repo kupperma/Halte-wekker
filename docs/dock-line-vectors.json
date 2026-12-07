@@ -1,5 +1,5 @@
 {
- "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped; 0.54.1: placed by the distance covered when there is a fresh position, else the clock; 'ready' before the leave time; the first walk at least walkShare of the line, the walk at the end at most walkEndShare), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script. 0.54.9: the first walk is always drawn (at least its share, even 0 minutes); at the stop you board at (a fresh position within atStopMetres, or a walk of 0 with nothing putting you over awayMetres away) the walker waits at the end of the walk ('waiting') and the button is 'wait' ('Waiting for the 305'), never the walk.",
+ "about": "D6 trip dock (line with countdown ring): the proportional line (parts), chip words (centred, dropped when they don't fit), the times under the line (and when they collide: a list), the walker (only on the walk, clamped; 0.54.1: placed by the distance covered when there is a fresh position, else the clock; 'ready' before the leave time; the first walk at least walkShare of the line, the walk at the end at most walkEndShare), 'you' under the walker (clamped to the walk, hidden near the first ride's time), the ring (minutes, progress, colour, text), the primary button, and the words. Times in seconds since 1970 (T = 14:05 local, 3 Dec 2026); sizes in points; compare to 0.01. Checked by ios/Tests/DockLineTests.swift and android DockLineTest.kt; written by a reference script. 0.54.9: the first walk is always drawn (at least its share, even 0 minutes); at the stop you board at (a fresh position within atStopMetres, or a walk of 0 with nothing putting you over awayMetres away) the walker waits at the end of the walk ('waiting') and the button is 'wait' ('Waiting for the 305'), never the walk. (0.54.18 / Android 0.21.20) `ringFace`: the ring's words; over `ringFar` minutes it says the time, empty. `stopName.walk`: the one button's walk, one line (at most `ctaMax`). `primary` picked (more than 15 min to leaving): no step.",
  "constants": {
   "gap": 4.0,
   "tick": 3.0,
@@ -17,7 +17,9 @@
   "earlyShare": 0.1,
   "earlyMetres": 40.0,
   "atStopMetres": 60.0,
-  "awayMetres": 120.0
+  "awayMetres": 120.0,
+  "ringFar": 180,
+  "ctaMax": 28
  },
  "layouts": [
   {
@@ -876,8 +878,8 @@
    "minutes": 65,
    "progress": 1.0,
    "tone": "quiet",
-   "number": "1:05",
-   "unit": "h"
+   "number": "1 h 05",
+   "unit": ""
   }
  ],
  "ringTargets": [
@@ -927,7 +929,7 @@
    "canWalk": true,
    "hasNext": false,
    "planned": false,
-   "primary": "walk",
+   "primary": "none",
    "atStop": false
   },
   {
@@ -1091,6 +1093,33 @@
    "planned": false,
    "atStop": true,
    "primary": "none"
+  },
+  {
+   "state": "picked",
+   "ask": "none",
+   "canWalk": false,
+   "hasNext": false,
+   "planned": false,
+   "primary": "none",
+   "atStop": false
+  },
+  {
+   "state": "picked",
+   "ask": "confirm",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "board",
+   "atStop": false
+  },
+  {
+   "state": "picked",
+   "ask": "none",
+   "canWalk": true,
+   "hasNext": false,
+   "planned": false,
+   "primary": "wait",
+   "atStop": true
   }
  ],
  "words": {
@@ -1150,6 +1179,24 @@
     "arrive": "home",
     "time": "15:34",
     "sub": "Checking you’re on it · home 15:34"
+   },
+   {
+    "state": "watching",
+    "leave": "Leave in 12 min",
+    "stop": "Veghel, Busstation",
+    "arrive": "Eindhoven",
+    "time": "06:21",
+    "from": "Veghel, Busstation · Stop C",
+    "sub": "Leave in 12 min · Eindhoven 06:21 · from Veghel, Busstation · Stop C"
+   },
+   {
+    "state": "atStop",
+    "leave": "Leave now",
+    "stop": "Veghel, Busstation",
+    "arrive": "Eindhoven",
+    "time": "06:21",
+    "from": "Veghel, Busstation · Stop C",
+    "sub": "At Veghel, Busstation · Eindhoven 06:21"
    }
   ],
   "arrive": [
@@ -1189,6 +1236,29 @@
     "minutes": 3,
     "atStop": true,
     "words": "Leaves in 3 minutes"
+   },
+   {
+    "minutes": 250,
+    "atStop": false,
+    "time": "05:39",
+    "words": "Leave at 05:39"
+   },
+   {
+    "minutes": 250,
+    "atStop": true,
+    "time": "05:48",
+    "words": "Leaves at 05:48"
+   },
+   {
+    "minutes": 181,
+    "atStop": false,
+    "words": "Leave in 181 minutes"
+   },
+   {
+    "minutes": 180,
+    "atStop": false,
+    "time": "05:39",
+    "words": "Leave in 180 minutes"
    }
   ],
   "spoken": [
@@ -1248,37 +1318,67 @@
     "stop": "Veghel, Busstation",
     "spot": null,
     "name": "Veghel, Busstation",
-    "walk": "Walk to Veghel, Busstation"
+    "walk": "Walk to Veghel Busstation"
    },
    {
     "stop": "Veghel, Busstation",
     "spot": "Stop C",
     "name": "Veghel, Busstation · Stop C",
-    "walk": "Walk to Veghel, Busstation · Stop C"
+    "walk": "Walk to Stop C"
    },
    {
     "stop": "  Eindhoven Centraal ",
     "spot": "Platform 4",
     "name": "Eindhoven Centraal · Platform 4",
-    "walk": "Walk to Eindhoven Centraal · Platform 4"
+    "walk": "Walk to Platform 4"
    },
    {
     "stop": "Breda, Bolkenplein",
     "spot": "  ",
     "name": "Breda, Bolkenplein",
-    "walk": "Walk to Breda, Bolkenplein"
+    "walk": "Walk to Breda Bolkenplein"
    },
    {
     "stop": "Tilburg, Stop B",
     "spot": "Stop B",
     "name": "Tilburg, Stop B",
-    "walk": "Walk to Tilburg, Stop B"
+    "walk": "Walk to Stop B"
    },
    {
     "stop": "",
     "spot": null,
     "name": "the stop",
     "walk": "Walk to the stop"
+   },
+   {
+    "stop": "'s-Hertogenbosch, Centraal Station",
+    "spot": null,
+    "name": "'s-Hertogenbosch, Centraal Station",
+    "walk": "Walk to Centraal Station"
+   },
+   {
+    "stop": "Eindhoven, Centraal Station Neckerspoel",
+    "spot": null,
+    "name": "Eindhoven, Centraal Station Neckerspoel",
+    "walk": "Walk to the stop"
+   },
+   {
+    "stop": "Sint-Michielsgestel, Theresialyceum",
+    "spot": null,
+    "name": "Sint-Michielsgestel, Theresialyceum",
+    "walk": "Walk to Theresialyceum"
+   },
+   {
+    "stop": "Eindhoven Centraal",
+    "spot": "Platform 4",
+    "name": "Eindhoven Centraal · Platform 4",
+    "walk": "Walk to Platform 4"
+   },
+   {
+    "stop": "Veghel",
+    "spot": null,
+    "name": "Veghel",
+    "walk": "Walk to Veghel"
    }
   ],
   "waitTitle": [
@@ -1683,5 +1783,73 @@
   "walked": 1,
   "x": 55.2,
   "chipX": 73.2
- }
+ },
+ "ringFace": [
+  {
+   "name": "under an hour",
+   "minutes": 19,
+   "atStop": false,
+   "time": "05:39",
+   "top": "leave in",
+   "number": "19",
+   "unit": "min",
+   "far": false,
+   "progress": 0.633333
+  },
+  {
+   "name": "at the stop",
+   "minutes": 3,
+   "atStop": true,
+   "time": "05:48",
+   "top": "leaves in",
+   "number": "3",
+   "unit": "min",
+   "far": false,
+   "progress": 0.1
+  },
+  {
+   "name": "an hour and 20",
+   "minutes": 80,
+   "atStop": false,
+   "time": "05:39",
+   "top": "leave in",
+   "number": "1 h 20",
+   "unit": "",
+   "far": false,
+   "progress": 1.0
+  },
+  {
+   "name": "three hours: still counts",
+   "minutes": 180,
+   "atStop": false,
+   "time": "05:39",
+   "top": "leave in",
+   "number": "3 h 00",
+   "unit": "",
+   "far": false,
+   "progress": 1.0
+  },
+  {
+   "name": "field: 5 h 41 to go says the time, grey and empty",
+   "minutes": 341,
+   "atStop": false,
+   "time": "05:39",
+   "top": null,
+   "number": "05:39",
+   "unit": "leave at",
+   "far": true,
+   "progress": 0.0
+  },
+  {
+   "name": "far, at the stop",
+   "minutes": 200,
+   "atStop": true,
+   "time": "05:48",
+   "top": null,
+   "number": "05:48",
+   "unit": "leaves at",
+   "far": true,
+   "progress": 0.0
+  }
+ ]
 }

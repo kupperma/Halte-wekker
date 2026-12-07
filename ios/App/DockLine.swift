@@ -275,12 +275,35 @@ enum DockLine {
     enum Tone: String, Equatable, Sendable { case quiet, soon, now }
     static func tone(_ m: Int) -> Tone { m <= 5 ? .now : m <= 10 ? .soon : .quiet }
 
-    /// The number in the ring and the word under it: "15" "min"; an hour or more "1:05" "h".
+    /// The number in the ring and the word under it: "15" "min"; an hour or more "1 h 05" (no word under it). (0.54.18,
+    /// field: "1:05" with "h" under it ran into the ring's stroke)
     static func ringText(_ m: Int) -> (number: String, unit: String) {
         let v: Int = max(0, m)
         if v < 60 { return ("\(v)", "min") }
-        return ("\(v / 60):\(String(format: "%02d", v % 60))", "h")
+        return ("\(v / 60) h \(String(format: "%02d", v % 60))", "")
     }
+
+    /// (0.54.18) Over this many minutes to go the ring doesn't count down: it says when ("05:39", "leave at"), grey, empty.
+    static let ringFar = 180
+
+    /// What the ring says: the word over the number (nil: none), the number, the word under it; `far`: the time itself.
+    struct Face: Equatable, Sendable {
+        let top: String?
+        let number: String
+        let unit: String
+        let far: Bool
+    }
+
+    /// "leave in / 15 / min", "leave in / 1 h 20", and over three hours "05:39 / leave at" (at the stop: "leaves …").
+    /// `time`: the clock time it counts to.
+    static func face(_ m: Int, atStop: Bool, time: String) -> Face {
+        if m > ringFar { return Face(top: nil, number: time, unit: atStop ? "leaves at" : "leave at", far: true) }
+        let t = ringText(m)
+        return Face(top: atStop ? "leaves in" : "leave in", number: t.number, unit: t.unit, far: false)
+    }
+
+    /// How full the ring is: by the minutes, empty when it says the time (`ringFar`).
+    static func faceProgress(_ m: Int) -> Double { m > ringFar ? 0 : progress(m) }
 
     // MARK: the button
 
@@ -300,7 +323,9 @@ enum DockLine {
         let waits: [TripDock.State] = [.picked, .watching, .leaveSoon, .atStop]
         if atStop, waits.contains(state) { return .wait }
         switch state {
-        case .picked, .watching, .leaveSoon: return canWalk ? .walk : .onIt
+        // (0.54.18, field: "Walk to …" hours before) no green step until it's about time to leave (`TripDock.watchWindow`)
+        case .picked: return .none
+        case .watching, .leaveSoon: return canWalk ? .walk : .onIt
         case .atStop, .boarding: return .onIt
         case .gone: return hasNext ? .takeNext : .none
         case .ended: return .watchAgain
@@ -321,7 +346,27 @@ enum DockLine {
     }
 
     /// "Walk to Veghel, Busstation · Stop C".
-    static func walkTitle(_ stop: String, spot: String? = nil) -> String { "Walk to \(stopName(stop, spot: spot))" }
+    /// (0.54.18) The longest the one button says, so it never wraps (the stop's full name is in the words above it).
+    static let ctaMax = 28
+
+    /// The walk on the one button, one line: "Walk to Stop C" where to stand is known, else the stop ("Walk to Veghel
+    /// Busstation"), its own part when the town makes it too long ("Walk to Centraal Station"), else "Walk to the stop".
+    static func walkTitle(_ stop: String, spot: String? = nil) -> String {
+        if let sp = spot?.trimmingCharacters(in: .whitespacesAndNewlines), !sp.isEmpty { return fitWalk(sp) }
+        let n: String = stop.trimmingCharacters(in: .whitespacesAndNewlines)
+        if n.isEmpty { return "Walk to the stop" }
+        let whole: String = "Walk to " + n.replacingOccurrences(of: ", ", with: " ").replacingOccurrences(of: ",", with: " ")
+        if whole.count <= ctaMax { return whole }
+        if let last = n.split(separator: ",").last.map({ $0.trimmingCharacters(in: .whitespaces) }), !last.isEmpty {
+            return fitWalk(last)
+        }
+        return "Walk to the stop"
+    }
+
+    private static func fitWalk(_ place: String) -> String {
+        let w: String = "Walk to \(place)"
+        return w.count <= ctaMax ? w : "Walk to the stop"
+    }
 
     /// (0.54.9) At the stop: "Waiting for the 305", "Waiting for the Intercity".
     static func waitTitle(line: String, isTrain: Bool) -> String { "Waiting for the \(BoardAsk.name(line: line, isTrain: isTrain))" }
@@ -346,17 +391,22 @@ enum DockLine {
     static func arriveWord(home: Bool, place: String) -> String { home || place.isEmpty ? "home" : place }
 
     /// The second line: "Leave in 15 min · home 15:34"; at the stop "At Bolkenplein · home 15:34".
-    static func sub(state: TripDock.State, leave: String, stop: String, arrive: String, time: String) -> String {
+    /// `from`: (0.54.18) the stop's full name while the button says only "Walk to Stop C".
+    static func sub(state: TripDock.State, leave: String, stop: String, arrive: String, time: String, from: String? = nil) -> String {
         let end: String = "\(arrive) \(time)"
         switch state {
         case .atStop: return "At \(stop) · \(end)"
         case .boarding: return "Checking you’re on it · \(end)"
-        default: return "\(leave) · \(end)"
+        default:
+            guard let f = from, !f.isEmpty else { return "\(leave) · \(end)" }
+            return "\(leave) · \(end) · from \(f)"
         }
     }
 
     /// The ring for a screen reader: "Leave in 15 minutes", "Leave now"; at the stop it counts to the departure.
-    static func ringSpoken(_ m: Int, atStop: Bool) -> String {
+    static func ringSpoken(_ m: Int, atStop: Bool, time: String? = nil) -> String {
+        // (0.54.18) far off the ring says the time: so does VoiceOver
+        if m > ringFar, let t = time { return atStop ? "Leaves at \(t)" : "Leave at \(t)" }
         let unit: String = m == 1 ? "minute" : "minutes"
         if atStop { return m <= 0 ? "Leaves now" : "Leaves in \(m) \(unit)" }
         return m <= 0 ? "Leave now" : "Leave in \(m) \(unit)"

@@ -352,7 +352,11 @@ struct TripDockBar: View {
                                                  track: StopLabel.clean(info?.track) ?? f.platform,
                                                  planned: StopLabel.clean(info?.plannedTrack) ?? f.plannedPlatform)
         let stopName: String = DockLine.stopName(at.place.isEmpty ? f.fromStop : at.place)
-        let sub: String = DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end))
+        // (0.54.18) the button says only "Walk to Stop C": the stop's full name is in the words above it
+        let walkWords: Bool = DockLine.primary(state: s, ask: ask, canWalk: go.standing == nil && walkTarget(t) != nil, hasNext: false,
+                                               planned: false, atStop: walkState.waiting) == .walk
+        let sub: String = DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end),
+                                       from: walkWords ? DockLine.stopName(stopName, spot: at.chip) : nil)
         let chips: [DockWait.Chip] = t.rides.map { r in
             let l: String = r.isTrain ? Transit.trainLabel(r.line) : r.line
             let m: DSWords.Mode = DS.chipMode(train: r.isTrain, line: l)
@@ -383,7 +387,8 @@ struct TripDockBar: View {
             default: return nil
             }
         }()
-        DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop),
+        DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop, time: Fmt.hhmm(Date(timeIntervalSince1970: target))),
+                 ringTime: Fmt.hhmm(Date(timeIntervalSince1970: target)), ringAtStop: atStop,
                  title: DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep)), sub: sub,
                  leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, endTime: Fmt.hhmm(t.end), now: now,
                  chips: chips, walk: walkState, lineLabel: spoken,

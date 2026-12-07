@@ -23,6 +23,9 @@ struct DockWait: View {
 
     let minutes: Int
     let ringLabel: String
+    /// (0.54.18) The clock time the ring counts to, and whether that's the departure (at the stop): far off it says it.
+    var ringTime: String = ""
+    var ringAtStop = false
     let title: String
     let sub: String
     let leave: Double
@@ -107,19 +110,24 @@ struct DockWait: View {
     }
 
     private var ring: some View {
-        let t = DockLine.ringText(minutes)
+        // (0.54.18, field: "5:41" over "h" ran into the stroke) the words always fit inside it: the minutes, "1 h 20", or
+        // far off the time ("05:39", "leave at"), the ring empty
+        let t = DockLine.face(minutes, atStop: ringAtStop, time: ringTime)
         return ZStack {
             Circle().stroke(DS.surface3, lineWidth: 6).padding(5)
-            Circle().trim(from: 0, to: DockLine.progress(minutes))
+            Circle().trim(from: 0, to: DockLine.faceProgress(minutes))
                 .stroke(ringColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90)).padding(5)
                 .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6), value: minutes)
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 Text(t.number).font(.system(size: 20, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
-                    .minimumScaleFactor(0.6).lineLimit(1)
-                Text(t.unit).font(.system(size: 10)).foregroundStyle(DS.secondary)
+                    .minimumScaleFactor(0.4).lineLimit(1).allowsTightening(true)
+                if !t.unit.isEmpty {
+                    Text(t.unit).font(.system(size: 10)).foregroundStyle(DS.secondary).minimumScaleFactor(0.7).lineLimit(1)
+                }
             }
-            .padding(.horizontal, 8)
+            // inside the stroke: the ring's 60 less its 5 padding and 6 stroke each side, a little more for the curve
+            .frame(maxWidth: 34)
         }
         .frame(width: 60, height: 60)
         // the small pop each minute (not with Reduce Motion)
@@ -147,8 +155,8 @@ struct DockWait: View {
                     // (0.54.9) waiting at the stop: what's going on, in the quiet surface (green is only for a tap)
                     HStack(spacing: 8) {
                         if let i = primaryIcon { Image(systemName: i).font(.system(size: buttonSize, weight: .semibold)).accessibilityHidden(true) }
-                        Text(p).font(.system(size: buttonSize, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
-                            .minimumScaleFactor(0.85)
+                        Text(p).font(.system(size: buttonSize, weight: .semibold)).lineLimit(1).multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(DS.text)
                     .padding(.horizontal, 12)
@@ -161,8 +169,8 @@ struct DockWait: View {
                     Button(action: primary) {
                         HStack(spacing: 8) {
                             if let i = primaryIcon { Image(systemName: i).font(.system(size: buttonSize, weight: .bold)).accessibilityHidden(true) }
-                            Text(p).font(.system(size: buttonSize, weight: .bold)).lineLimit(2).multilineTextAlignment(.center)
-                                .minimumScaleFactor(0.85)
+                            Text(p).font(.system(size: buttonSize, weight: .bold)).lineLimit(1).multilineTextAlignment(.center)
+                                .minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(DS.onAccent)
                         .padding(.horizontal, 12)

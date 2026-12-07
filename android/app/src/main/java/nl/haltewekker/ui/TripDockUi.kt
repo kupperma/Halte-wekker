@@ -261,14 +261,19 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         val showExtra = standing != null || lookingOff != null || t.rides.any { it.isTrain }
         // (0.21.1, iOS 0.54.1) the stop by its own name, where to stand on the button; the walker by the distance covered
         val stopName = DockLine.stopName(f.fromStop)
-        DockWait(mins, DockLine.ringSpoken(mins, shown == TripDock.State.AT_STOP || shown == TripDock.State.BOARDING),
+        val ringAt = shown == TripDock.State.AT_STOP || shown == TripDock.State.BOARDING
+        val ringTime = Fmt.time(DockLine.ringTarget(shown, t.start, d.departure))
+        val spot = DockLine.spot(f.isTrain, f.platform)
+        DockWait(mins, DockLine.ringSpoken(mins, ringAt, ringTime),
             DockLine.title(line, f.isTrain, Fmt.time(f.departure)),
-            DockLine.sub(shown, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), stopName, arrive, Fmt.time(t.end)),
+            // (0.21.20) the button says only "Walk to Stop C": the stop's full name is in the words above it
+            DockLine.sub(shown, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), stopName, arrive, Fmt.time(t.end),
+                if (p == DockLine.Primary.WALK) DockLine.stopName(f.fromStop, spot) else null),
             t.start, t.end, Fmt.time(t.end), now, chips, walkNow,
             DockLine.spoken(f.walkBefore, stopName, t.rides.map { it.line to it.isTrain }, Fmt.time(f.departure), arrive, Fmt.time(t.end)),
             question = if (p == DockLine.Primary.BOARD) nl.haltewekker.travel.BoardAsk.question(line, f.isTrain) else null,
             primaryTitle = when (p) {
-                DockLine.Primary.WALK -> DockLine.walkTitle(stopName, DockLine.spot(f.isTrain, f.platform))
+                DockLine.Primary.WALK -> DockLine.walkTitle(stopName, spot)
                 DockLine.Primary.BOARD -> nl.haltewekker.travel.BoardAsk.YES
                 DockLine.Primary.ON_IT -> "I’m on the ${nl.haltewekker.travel.BoardAsk.name(line, f.isTrain)}"
                 DockLine.Primary.WAIT -> DockLine.waitTitle(line, f.isTrain)
@@ -283,6 +288,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                 }
             },
             menu = menu, onOpen = onOpen, onClear = { TripDockStore.clearByHand(context, s) }, clearLabel = "Clear this trip. This stops the watching.",
+            ringTime = ringTime, ringAtStop = ringAt,
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
                 .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
             extra = if (showExtra) ({

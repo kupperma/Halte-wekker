@@ -88,7 +88,7 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
              chips: List<DockWaitUi.Chip>, walk: DockLine.Walk?, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
              menu: List<DockWaitUi.Item>, onOpen: () -> Unit, onClear: () -> Unit, clearLabel: String,
              modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null,
-             primaryQuiet: Boolean = false) {
+             primaryQuiet: Boolean = false, ringTime: String = "", ringAtStop: Boolean = false) {
     val c = DS.t
     val shape = RoundedCornerShape(26.dp)
     val big = LocalConfiguration.current.fontScale >= 1.3f
@@ -96,10 +96,10 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Opens the whole trip", onClick = onOpen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (big) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Ring(minutes, ringLabel); Words(title, sub) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub) }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Ring(minutes, ringLabel); Words(title, sub, Modifier.weight(1f))
+                    Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub, Modifier.weight(1f))
                 }
             }
             DockLineRow(leave, end, endTime, now, chips, walk, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = lineLabel })
@@ -115,12 +115,13 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
                         .semantics(mergeDescendants = true) {},
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                         DS.Symbol("clock", size = 17.dp, tint = c.text)
-                        Text(primaryTitle, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
+                        // (0.21.20, field: the button wrapped to two lines) one line, always
+                        FitLine(primaryTitle, c.text, FontWeight.SemiBold, 17.sp, Modifier.weight(1f, fill = false))
                     }
                 } else if (primaryTitle != null) {
                     Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(c.accent)
                         .clickable(role = Role.Button, onClick = onPrimary).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(primaryTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
+                        FitLine(primaryTitle, Color.White, FontWeight.Bold, 17.sp, Modifier.fillMaxWidth())
                     }
                 } else Box(Modifier.weight(1f))
                 if (menu.isNotEmpty()) {
@@ -158,19 +159,41 @@ private fun Words(title: String, sub: String, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * (0.21.20, iOS `minimumScaleFactor`) One line that shrinks to the width it has (down to `minScale`), never wraps: the
+ * ring's number inside its stroke, the one button's words.
+ */
 @Composable
-private fun Ring(minutes: Int, label: String) {
+internal fun FitLine(text: String, color: Color, weight: FontWeight, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier,
+                     minScale: Float = 0.7f, lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val m = androidx.compose.ui.text.rememberTextMeasurer()
+        val limit = constraints.maxWidth
+        val base = TextStyle(fontWeight = weight, fontFeatureSettings = "tnum", textAlign = TextAlign.Center)
+        var scale = 1f
+        if (limit < androidx.compose.ui.unit.Constraints.Infinity) {
+            while (scale > minScale && m.measure(text, base.copy(fontSize = size * scale), maxLines = 1, softWrap = false).size.width > limit) scale -= 0.05f
+        }
+        Text(text, color = color, style = base.copy(fontSize = size * scale, lineHeight = if (lineHeight != androidx.compose.ui.unit.TextUnit.Unspecified) lineHeight * scale else lineHeight),
+            maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Ring(minutes: Int, label: String, time: String = "", atStop: Boolean = false) {
     val c = DS.t
     val reduce = reduceMotion()
     val color = when (DockLine.tone(minutes)) { DockLine.Tone.QUIET -> c.secondary; DockLine.Tone.SOON -> c.accentText; DockLine.Tone.NOW -> c.warning }
     val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-    val p by animateFloatAsState(DockLine.progress(minutes).toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
+    // (0.21.20, field: "5:41" over "h" ran into the stroke) the words always fit inside it: the minutes, "1 h 20", or far
+    // off the time ("05:39", "leave at"), the ring empty
+    val face = DockLine.face(minutes, atStop, time)
+    val p by animateFloatAsState(DockLine.faceProgress(minutes).toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
     // the small pop each minute (not with animations off)
     val pop = remember { Animatable(1f) }
     LaunchedEffect(minutes) {
         if (!reduce) pop.animateTo(1f, keyframes { durationMillis = 350; 1.1f at 140; 1f at 350 })
     }
-    val (num, unit) = DockLine.ringText(minutes)
     // the ring is 60 dp at every text size: its number keeps its size (as on iOS), the words beside it grow
     val d = LocalDensity.current
     val numSp = with(d) { 20.dp.toSp() }; val unitSp = with(d) { 10.dp.toSp() }; val unitLh = with(d) { 11.dp.toSp() }
@@ -181,10 +204,9 @@ private fun Ring(minutes: Int, label: String) {
             drawArc(c.surface3, 0f, 360f, false, tl, sz, style = Stroke(sw))
             drawArc(color, -90f, 360f * p, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
-            Text(num, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = numSp, maxLines = 1, lineHeight = numSp,
-                style = TextStyle(fontFeatureSettings = "tnum"))
-            Text(unit, color = c.secondary, fontSize = unitSp, lineHeight = unitLh)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(34.dp).clearAndSetSemantics {}) {
+            FitLine(face.number, c.text, FontWeight.ExtraBold, numSp, Modifier.fillMaxWidth(), minScale = 0.35f, lineHeight = numSp)
+            if (face.unit.isNotEmpty()) FitLine(face.unit, c.secondary, FontWeight.Normal, unitSp, Modifier.fillMaxWidth(), minScale = 0.6f, lineHeight = unitLh)
         }
     }
 }

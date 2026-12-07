@@ -188,7 +188,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     if (here) {
                         nl.haltewekker.ui.HereCard(shown, trips, now, if (home) "home" else destName, onPick)
                     } else {
-                    HeroRing(mins, atStop, ChosenTrip.ringSize(large).dp, reduce)
+                    HeroRing(mins, atStop, ChosenTrip.ringSize(large).dp, reduce, Fmt.time(target))
                     Text("${Fmt.time(shown.first.departure)} → ${Fmt.time(shown.end)}", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
                         style = TextStyle(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
                     Legs(shown, center = true)
@@ -241,7 +241,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 } else if (label != null && kind == ChosenTrip.Button.WAIT) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
                         .border(1.dp, c.divider, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(label, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        nl.haltewekker.ui.FitLine(label, c.text, FontWeight.SemiBold, 17.sp, Modifier.fillMaxWidth())
                     }
                     Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { step?.run?.invoke() },
                         contentAlignment = Alignment.Center) {
@@ -255,8 +255,8 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                             else -> step?.run?.invoke()
                         }
                     }.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(label, color = nl.haltewekker.ui.theme.Tokens.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                        style = TextStyle(fontFeatureSettings = "tnum"))
+                    // (0.21.20, field: the walk wrapped to two lines) one line, always (`DockLine.CTA_MAX`)
+                    nl.haltewekker.ui.FitLine(label, nl.haltewekker.ui.theme.Tokens.onAccent, FontWeight.Bold, 17.sp, Modifier.fillMaxWidth())
                 }
                 val plain = if (question != null && onNo != null) ChosenQuiet("No", onNo) else quiet?.takeIf { fit.lookPinned }
                 plain?.let { q -> PlainButton(q.title, q.action) }
@@ -295,7 +295,7 @@ private fun HeroRow(t: DoorTrip, dockedShown: Boolean, step: DockStep?, now: Dou
     val mins = DockLine.minutes(target, now)
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        HeroRing(mins, atStop, fit.ring.dp, reduce)
+        HeroRing(mins, atStop, fit.ring.dp, reduce, Fmt.time(target))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (here) Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -326,15 +326,16 @@ private fun PlainButton(title: String, action: () -> Unit) {
 
 /** The ring: grey above 10 min, green at 10 or less, orange at 5 or less; full at an hour. "leave in / 19 / min". */
 @Composable
-private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.unit.Dp, reduce: Boolean) {
+private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.unit.Dp, reduce: Boolean, time: String = "") {
     val c = DS.t
     val ring = ChosenTrip.ring(minutes)
     val color by animateColorAsState(when (ring.tone) { ChosenTrip.Tone.QUIET -> c.secondary; ChosenTrip.Tone.SOON -> c.accentText; ChosenTrip.Tone.NOW -> c.warning },
         if (reduce) tween(0) else tween(300), label = "ringColour")
     val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-    val p by animateFloatAsState(ring.progress.toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
-    val (num, unit) = DockLine.ringText(minutes)
-    val spoken = DockLine.ringSpoken(minutes, atStop)
+    // (0.21.20, field: "5:41" ran into the stroke) the minutes, "1 h 20", or far off the time ("05:39", "leave at"), empty
+    val face = DockLine.face(minutes, atStop, time)
+    val p by animateFloatAsState(if (face.far) 0f else ring.progress.toFloat(), if (reduce) tween(0) else tween(600, easing = ease), label = "ring")
+    val spoken = DockLine.ringSpoken(minutes, atStop, time)
     val small = size < 150.dp
     Box(Modifier.size(size).semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
@@ -351,11 +352,12 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
         val numSp = with(d) { (if (small) minOf(40f, size.value * 0.33f).dp else 54.dp).toSp() }
         val wordSp = with(d) { (if (size < 110.dp) 12.dp else 13.dp).toSp() }
         val wordLh = with(d) { 16.dp.toSp() }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
-            Text(if (atStop) "leaves in" else "leave in", color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
-            Text(num, color = c.text, fontSize = numSp, lineHeight = numSp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                style = TextStyle(fontFeatureSettings = "tnum"))
-            Text(unit, color = c.secondary, fontSize = wordSp, lineHeight = wordLh, maxLines = 1)
+        // the width inside the stroke, a little less for its curve
+        val inner = size * (2 * 74f / 170f) * 0.8f
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(inner).clearAndSetSemantics {}) {
+            face.top?.let { nl.haltewekker.ui.FitLine(it, c.secondary, FontWeight.Normal, wordSp, Modifier.fillMaxWidth(), lineHeight = wordLh) }
+            nl.haltewekker.ui.FitLine(face.number, c.text, FontWeight.ExtraBold, numSp, Modifier.fillMaxWidth(), minScale = 0.35f, lineHeight = numSp)
+            if (face.unit.isNotEmpty()) nl.haltewekker.ui.FitLine(face.unit, c.secondary, FontWeight.Normal, wordSp, Modifier.fillMaxWidth(), lineHeight = wordLh)
         }
     }
 }
