@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
+import nl.haltewekker.data.Ride
 import nl.haltewekker.ride.SavedRide
 import kotlin.math.abs
 import kotlin.math.floor
@@ -39,11 +40,20 @@ data class LiveLeg(
     /** (0.10.8) This leg's own road, encoded as the state's `shape`: the next two rides' (≤ 80 points), else where it
      *  goes from and to (two points); the current ride's only when the state has no road or stops of its own. */
     val shape: String? = null,
+    /** (relay 2026-12-07) A later ride's stops (the next three rides after the one you're on), and what NS says about it. */
+    val stops: List<LiveStop>? = null,
+    val notes: List<LiveNote>? = null,
 )
 
-/** A stop of the leg you're on (from where you got on to where you get off). */
+/** A stop of the leg you're on (from where you got on to where you get off). `p` (relay 2026-12-07): its planned time,
+ *  when the live one (`t`) is a minute or more off it; the page shows "+N". */
 @Serializable
-data class LiveStop(val name: String, val lat: Double, val lon: Double, val t: Long? = null)
+data class LiveStop(val name: String, val lat: Double, val lon: Double, val t: Long? = null, val p: Long? = null)
+
+/** (relay 2026-12-07) One thing NS says about a train: "cancelled", "endsEarly" (at `st`, because of `r`; `cut`: "yes" it
+ *  ends before your stop, "may", "no"), "shorter", "busy". The page words it as `TrainNotice.line` does. */
+@Serializable
+data class LiveNote(val k: String, val st: String? = null, val r: String? = null, val cut: String? = null)
 
 /** (reserved for "listening now") What you listen to: shown on the page when it's under 10 minutes old. */
 @Serializable
@@ -69,8 +79,41 @@ object LiveTripV2 {
         val coach: Int? = null, val deck: String? = null, val late: Int? = null, val mins: Int? = null,
         /** (0.10.8) Where it starts and ends, and its vehicle's whole road when saved (cut here to this leg). */
         val fromPt: GeoPoint? = null, val toPt: GeoPoint? = null, val road: List<GeoPoint> = emptyList(),
+        /** (relay 2026-12-07) Its stops (a later ride's: sent for the next `LEG_STOPS`), and what NS says about it. */
+        val stops: List<StopIn> = emptyList(), val notes: List<LiveNote> = emptyList(),
     )
-    data class StopIn(val name: String, val lat: Double, val lon: Double, val t: Double? = null)
+    /** `p` (relay 2026-12-07): the planned time. */
+    data class StopIn(val name: String, val lat: Double, val lon: Double, val t: Double? = null, val p: Double? = null)
+
+    /** (relay 2026-12-07) A later ride's stops at most, for the next this many rides. */
+    const val MAX_LEG_STOPS = 30
+    const val LEG_STOPS = 3
+    val noteKinds = listOf("cancelled", "endsEarly", "shorter", "busy")
+
+    /** A stop as sent: its planned time only when it's a minute or more off the live one. */
+    fun stop(x: StopIn): LiveStop {
+        val t = x.t?.let { floor(it).toLong() }
+        val p = if (x.t != null && x.p != null && abs(x.t - x.p) >= 60) floor(x.p).toLong() else null
+        return LiveStop(clean(x.name, 40), r5(x.lat), r5(x.lon), t, p)
+    }
+
+    /** The notes as sent: known kinds only, one of each, in `noteKinds`' order; an early end needs its station. */
+    fun notes(list: List<LiveNote>): List<LiveNote>? {
+        val out = ArrayList<LiveNote>()
+        for (k in noteKinds) {
+            val n = list.firstOrNull { it.k == k && (k != "endsEarly" || clean(it.st, 40).isNotEmpty()) } ?: continue
+            out.add(if (k != "endsEarly") LiveNote(k) else LiveNote(k, clean(n.st, 40), clean(n.r, 60).ifEmpty { null },
+                if (n.cut in listOf("yes", "may", "no")) n.cut else "may"))
+        }
+        return out.ifEmpty { null }
+    }
+
+    /** A later ride's stops: at most `MAX_LEG_STOPS` (the first ones and the last). */
+    fun legStopsOut(list: List<StopIn>): List<LiveStop>? {
+        if (list.size < 2) return null
+        val src = if (list.size > MAX_LEG_STOPS) list.take(MAX_LEG_STOPS - 1) + list.last() else list
+        return src.map { stop(it) }
+    }
     data class Vehicle(val lat: Double, val lon: Double, val at: Double)
     data class Trip(
         val legs: List<LegIn>,
@@ -200,10 +243,11 @@ object LiveTripV2 {
                 coach = l.coach?.takeIf { it in 1..30 }, deck = l.deck?.takeIf { it == "upper" || it == "lower" },
                 late = if (mode != "walk") l.late?.let { max(0, min(600, it)) } else null,
                 mins = if (mode == "walk") l.mins?.let { max(0, min(120, it)) } else null,
+                notes = if (mode != "walk") notes(l.notes) else null,
             )
         }
         val src = if (t.stops.size > MAX_STOPS) t.stops.take(MAX_STOPS - 1) + t.stops.last() else t.stops
-        val stops = src.map { LiveStop(clean(it.name, 40), r5(it.lat), r5(it.lon), it.t?.let { x -> floor(x).toLong() }) }
+        val stops = src.map { stop(it) }
         val next = if (stops.isEmpty()) null else if (base.state == "waiting") 0
         else stops.indexOfFirst { it.t != null && it.t > now }.let { if (it < 0) stops.size - 1 else it }
         val pos = t.vehicle?.let { LiveState.Position(r5(it.lat), r5(it.lon), floor(it.at), "gps") } ?: base.pos?.copy(src = "phone")
@@ -224,6 +268,14 @@ object LiveTripV2 {
         val own = s.shape != null || s.stops != null
         val straight = arrayOfNulls<String>(legs.size)
         val full = arrayOfNulls<String>(legs.size)
+        // (relay 2026-12-07) the next rides' stops (after the one you're on)
+        val lstops = arrayOfNulls<List<LiveStop>>(legs.size)
+        var withStops = 0
+        for (i in legs.indices) {
+            if (i <= cur || legs[i].mode == "walk" || withStops >= LEG_STOPS) continue
+            lstops[i] = legStopsOut(t.legs[i].stops)
+            withStops++
+        }
         var rides = 0
         for (i in legs.indices) {
             val l = t.legs[i]
@@ -238,9 +290,13 @@ object LiveTripV2 {
                 rides++
             }
         }
-        fun withShapes(): LiveState = s.copy(legs = legs.mapIndexed { i, l -> l.copy(shape = full[i] ?: straight[i]) })
+        fun withShapes(): LiveState = s.copy(legs = legs.mapIndexed { i, l -> l.copy(shape = full[i] ?: straight[i], stops = lstops[i]) })
         if (legs.isNotEmpty()) s = withShapes()
-        // over the budget: the farthest leg's road first, then the rest of the legs' roads, the road, the stops
+        // over the budget: the farthest ride's stops first, then the farthest leg's road, the rest of the legs' roads, the road, the stops
+        for (i in legs.indices.reversed()) {
+            if (bytes(s) <= BUDGET) break
+            if (lstops[i] != null) { lstops[i] = null; s = withShapes() }
+        }
         for (i in legs.indices.reversed()) {
             if (bytes(s) <= BUDGET) break
             if (full[i] != null) { full[i] = null; s = withShapes() }
@@ -261,6 +317,7 @@ object LiveTripV2 {
         trip: DoorTrip, index: Int, destination: String, legArrival: Double?, saved: SavedRide?, vehicle: Vehicle?,
         coach: Pair<String, TravelState.Coach>?, face: String?, now: Double, music: LiveMusic? = null,
         roads: (String) -> List<GeoPoint>? = { null }, pic: Int? = null,
+        later: (String) -> SavedRide? = { null }, notes: (Int, Ride) -> List<LiveNote> = { _, _ -> emptyList() },
     ): Trip {
         val legs = ArrayList<LegIn>()
         var cur = 0
@@ -276,7 +333,9 @@ object LiveTripV2 {
             legs.add(LegIn(mode, line = if (r.isTrain) TransitLabel.train(r.line, r.name) else r.line, num = r.num.ifEmpty { null }, from = r.fromStop, to = r.toStop,
                 dep = r.departure, arr = if (k == index) legArrival ?: r.arrival else r.arrival, depPlatform = r.platform ?: r.plannedPlatform,
                 coach = c?.n, deck = c?.seat?.deck, late = if (r.live) r.delay else null,
-                fromPt = r.from, toPt = r.to, road = if (k >= index) roads(r.tripId) ?: emptyList() else emptyList()))
+                fromPt = r.from, toPt = r.to, road = if (k >= index) roads(r.tripId) ?: emptyList() else emptyList(),
+                stops = if (k > index) later(r.tripId)?.let { cut(it, r, planned = true) } ?: emptyList() else emptyList(),
+                notes = if (k < index) emptyList() else (if (r.cancelled) listOf(LiveNote("cancelled")) else emptyList()) + notes(k, r)))
         }
         val last = trip.rides.last()
         if (trip.walkAfter > 0) legs.add(LegIn("walk", from = last.toStop, to = destination.ifEmpty { last.toStop }, dep = last.arrival, arr = trip.end, mins = trip.walkAfter))
@@ -288,11 +347,27 @@ object LiveTripV2 {
             val a = leg.fromLat?.let { la -> leg.fromLon?.let { lo -> nl.haltewekker.ride.RideCache.stop(GeoPoint(la, lo), saved) } } ?: 0
             val b = leg.toLat?.let { la -> leg.toLon?.let { lo -> nl.haltewekker.ride.RideCache.stop(GeoPoint(la, lo), saved, after = a) } } ?: (all.size - 1)
             if (b > a) {
-                stops = all.subList(a, b + 1).map { StopIn(it.name, it.lat, it.lon, it.arrival ?: it.departure) }
+                stops = all.subList(a, b + 1).map { stopIn(it, saved.live) }
                 shape = saved.shape
             }
         }
         return Trip(legs, cur, stops, shape, vehicle, face, true, music, pic)
+    }
+
+    /** A saved ride's stop as `build` takes it; `planned`: with its timetable time (the page shows "+N" off it). */
+    private fun stopIn(x: SavedRide.Stop, planned: Boolean) = StopIn(x.name, x.lat, x.lon, x.arrival ?: x.departure, if (planned) x.scheduled else null)
+
+    /** (relay 2026-12-07) A later ride's saved stops, cut to where you get on and off (none when either isn't found). */
+    private fun cut(saved: SavedRide, r: Ride, planned: Boolean): List<StopIn>? {
+        if (saved.stops.size < 2) return null
+        val fa = r.fromLat ?: return null
+        val fo = r.fromLon ?: return null
+        val ta = r.toLat ?: return null
+        val to = r.toLon ?: return null
+        val a = nl.haltewekker.ride.RideCache.stop(GeoPoint(fa, fo), saved) ?: return null
+        val b = nl.haltewekker.ride.RideCache.stop(GeoPoint(ta, to), saved, after = a) ?: return null
+        if (b <= a) return null
+        return saved.stops.subList(a, b + 1).map { stopIn(it, planned) }
     }
 
     /** A friends account's colour for its initial (the app's own: the same six, picked by the account). */

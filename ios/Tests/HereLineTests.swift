@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.54.13) H3 "Trip line with you": the at-stop card's trip line, its tap targets, chips, badges, times, the part shown
+/// (0.54.14) H3 "Trip line with you": the at-stop card's trip line, its tap targets, chips, badges, times, the part shown
 /// below it, how busy, the next way and where a short train stops, against docs/here-line-vectors.json (Android checks
 /// the same).
 final class HereLineTests: XCTestCase {

@@ -322,9 +322,31 @@ object LiveLinkStore {
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
             val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, s.legArrival, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
                 coach, LiveTripV2.face(FriendStore.myAccount), now, MusicShareStore.forLink(running(s)),
-                roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 })
+                roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 },
+                later = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now) }, notes = { _, r -> notes(r) })
             LiveTripV2.build(base, trip, now)
         } catch (_: Exception) { base }
+    }
+
+    /** (relay 2026-12-07) What NS says about a train ride of the trip, for the page (`LiveNote`): cancelled, where it ends
+     *  early (and whether before your stop), shorter, busy. Asks for the station's board (`TrainNoticeStore` keeps it). */
+    private fun notes(r: nl.haltewekker.data.Ride): List<LiveNote> {
+        if (!r.isTrain || !::ctx.isInitialized) return emptyList()
+        val code = nl.haltewekker.ride.TrainNoticeStore.code(ctx, r) ?: return emptyList()
+        scope.launch { try { nl.haltewekker.ride.TrainNoticeStore.board(code) } catch (_: Exception) {} }
+        val list = nl.haltewekker.ride.TrainNoticeStore.notices(nl.haltewekker.ride.TrainNoticeStore.rows.value, code, r.num, r.scheduledDeparture)
+        return list.mapNotNull { n ->
+            when (n.kind) {
+                nl.haltewekker.ride.TrainNotice.Kind.CANCELLED, nl.haltewekker.ride.TrainNotice.Kind.SHORTER,
+                nl.haltewekker.ride.TrainNotice.Kind.BUSY -> LiveNote(n.kind.key)
+                nl.haltewekker.ride.TrainNotice.Kind.ENDS_EARLY -> n.station?.let { st ->
+                    val stops = nl.haltewekker.ride.TrainNoticeStore.stops.value[r.tripId]
+                    if (stops == null) scope.launch { try { nl.haltewekker.ride.TrainNoticeStore.stopsOf(r.tripId) } catch (_: Exception) {} }
+                    LiveNote("endsEarly", st, n.reason, nl.haltewekker.ride.TrainNotice.cut(st, r.toStop, stops, r.fromStop).key)
+                }
+                else -> null
+            }
+        }
     }
 
     /** Makes a link for this trip and posts its first state; null: no trip runs, or the relay couldn't be reached. */

@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// (0.54.13, concept H3 "Trip line with you") The at-stop card's whole trip as one line (`HereLine`): the blue "you" dot
+/// (0.54.14, concept H3 "Trip line with you") The at-stop card's whole trip as one line (`HereLine`): the blue "you" dot
 /// at the start, each ride a chip as wide as it is long (bus orange, NS trains blue: `DS.sprinter`), the wait at a change
 /// dotted (orange when tight, with its minutes over it, pulsing once), the walk at the end dotted white, the tick where
 /// you arrive, the times under it (a late ride's new time in orange). A tap on a part shows it in the panel below the
@@ -247,7 +247,7 @@ struct HereLineView: View {
     }
 }
 
-/// (0.54.13) The H3 line's legs from a trip: its rides as they are now (live times, cancelled), what NS says about each
+/// (0.54.14) The H3 line's legs from a trip: its rides as they are now (live times, cancelled), what NS says about each
 /// train (`NSStore.noticeLines`), its coaches and where it stops (`NSStore.trainSize`), NS's crowd forecast per train
 /// (`NSStore.crowdLevel`) and a bus by your own answers (`BusyStore`). No new sources: the same relay calls, on the
 /// background lane.

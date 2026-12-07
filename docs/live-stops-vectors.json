@@ -2273,5 +2273,227 @@
     "changes": []
    }
   }
- ]
+ ],
+ "payload": {
+  "about": "The apps' side (LiveTripV2.build, iOS and Android): a later ride's stops (legs[i].stops, the next 3 rides after the one you're on, at most 30 each), what NS says (legs[i].notes: known kinds once each, cancelled, endsEarly, shorter, busy; an early end needs its station, its cut is yes, may or no), and a stop's planned time p only when a minute or more off its t. Older pages ignore all three.",
+  "now": 1800000000,
+  "leg": 0,
+  "legs": [
+   {
+    "mode": "bus",
+    "line": "305",
+    "from": "Veghel, Busstation",
+    "to": "Eindhoven Centraal",
+    "dep": 1799999640,
+    "arr": 1800000960,
+    "notes": [
+     {
+      "k": "shorter"
+     }
+    ]
+   },
+   {
+    "mode": "walk",
+    "from": "Eindhoven Centraal",
+    "to": "Eindhoven Centraal",
+    "dep": 1800000960,
+    "arr": 1800001200,
+    "mins": 4
+   },
+   {
+    "mode": "train",
+    "line": "IC",
+    "num": "3512",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dep": 1800001500,
+    "arr": 1800003840,
+    "stops": [
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4433012,
+      "lon": 5.4795,
+      "t": 1800001500,
+      "p": 1800001440
+     },
+     {
+      "name": "Tilburg",
+      "lat": 51.5606,
+      "lon": 5.0836,
+      "t": 1800002580,
+      "p": 1800002550
+     },
+     {
+      "name": "Breda",
+      "lat": 51.5955,
+      "lon": 4.78,
+      "t": 1800003840
+     }
+    ],
+    "notes": [
+     {
+      "k": "busy"
+     },
+     {
+      "k": "endsEarly"
+     },
+     {
+      "k": "endsEarly",
+      "st": "Tilburg",
+      "r": "defecte trein",
+      "cut": "yes"
+     },
+     {
+      "k": "x"
+     },
+     {
+      "k": "shorter"
+     },
+     {
+      "k": "cancelled"
+     },
+     {
+      "k": "busy"
+     }
+    ]
+   },
+   {
+    "mode": "bus",
+    "line": "4",
+    "from": "Breda, Centraal Station",
+    "to": "Breda, Nassausingel",
+    "dep": 1800004440,
+    "arr": 1800004920,
+    "stops": [
+     {
+      "name": "Breda, Centraal Station",
+      "lat": 51.5948,
+      "lon": 4.7791,
+      "t": 1800004440
+     },
+     {
+      "name": "Breda, Nassausingel",
+      "lat": 51.5843,
+      "lon": 4.7802,
+      "t": 1800004920
+     }
+    ],
+    "notes": [
+     {
+      "k": "endsEarly",
+      "st": "",
+      "cut": "yes"
+     }
+    ]
+   },
+   {
+    "mode": "walk",
+    "from": "Breda, Nassausingel",
+    "to": "BUas",
+    "dep": 1800004920,
+    "arr": 1800005100,
+    "mins": 3
+   }
+  ],
+  "stops": [
+   {
+    "name": "Veghel, Busstation",
+    "lat": 51.6167,
+    "lon": 5.5486,
+    "t": 1799999640,
+    "p": 1799999280
+   },
+   {
+    "name": "Eindhoven Centraal",
+    "lat": 51.4425,
+    "lon": 5.4788,
+    "t": 1800000960,
+    "p": 1800000960
+   }
+  ],
+  "expect": {
+   "stops": [
+    {
+     "lat": 51.6167,
+     "lon": 5.5486,
+     "name": "Veghel, Busstation",
+     "p": 1799999280,
+     "t": 1799999640
+    },
+    {
+     "lat": 51.4425,
+     "lon": 5.4788,
+     "name": "Eindhoven Centraal",
+     "t": 1800000960
+    }
+   ],
+   "legNotes": [
+    [
+     {
+      "k": "shorter"
+     }
+    ],
+    null,
+    [
+     {
+      "k": "cancelled"
+     },
+     {
+      "cut": "yes",
+      "k": "endsEarly",
+      "r": "defecte trein",
+      "st": "Tilburg"
+     },
+     {
+      "k": "shorter"
+     },
+     {
+      "k": "busy"
+     }
+    ],
+    null,
+    null
+   ],
+   "legStops": [
+    null,
+    null,
+    [
+     {
+      "lat": 51.4433,
+      "lon": 5.4795,
+      "name": "Eindhoven Centraal",
+      "p": 1800001440,
+      "t": 1800001500
+     },
+     {
+      "lat": 51.5606,
+      "lon": 5.0836,
+      "name": "Tilburg",
+      "t": 1800002580
+     },
+     {
+      "lat": 51.5955,
+      "lon": 4.78,
+      "name": "Breda",
+      "t": 1800003840
+     }
+    ],
+    [
+     {
+      "lat": 51.5948,
+      "lon": 4.7791,
+      "name": "Breda, Centraal Station",
+      "t": 1800004440
+     },
+     {
+      "lat": 51.5843,
+      "lon": 4.7802,
+      "name": "Breda, Nassausingel",
+      "t": 1800004920
+     }
+    ],
+    null
+   ]
+  }
+ }
 }

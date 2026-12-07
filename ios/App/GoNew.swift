@@ -480,7 +480,7 @@ struct GoViewNew: View {
         // (0.40) your own walk, with 2 minutes spare: "6 min walk · leave in 4 min (2 min spare)"
         let ws: WalkPlan.Shown = WalkPlan.mine(f, metres: walkMetres)
         let leaveBy: Date? = f.walkBefore > 0 ? WalkPlan.leave(t.start, ws) : nil
-        // (0.54.13, H3) "Find another way" on a cancelled or cut-short train, while it can still plan again
+        // (0.54.14, H3) "Find another way" on a cancelled or cut-short train, while it can still plan again
         let g: GoStore = go
         let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil
         let tightAt: Int? = Risk.weakest(t)?.index
@@ -498,11 +498,11 @@ struct GoViewNew: View {
                             openRoute(LiveTrackTarget(tripId: f.tripId, line: f.line, headsign: f.headsign.isEmpty ? Fmt.place(f.toStop) : f.headsign,
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                         },
-                        // (0.54.13, H3) at the stop: the whole trip as one line
+                        // (0.54.14, H3) at the stop: the whole trip as one line
                         trip: t, arriveAt: arriveWord, tight: tightAt, nextWay: nextWay(t), another: another)
     }
 
-    /// (0.54.13, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
+    /// (0.54.14, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
     /// "Next: Bus 306 at 07:18, there 08:47".
     private func nextWay(_ t: DoorTrip) -> String? {
         guard let c = t.rides.first(where: { $0.cancelled || ($0.isTrain && ns.rail($0)?.cancelled == true) }) else { return nil }
@@ -517,7 +517,7 @@ struct GoViewNew: View {
         return HereLine.nextWords(name: n, leaves: Fmt.hhmm(f.departure), arrive: Fmt.hhmm(o.end))
     }
 
-    /// (0.54.13, H3) At the stop the first ride leaves from (as the card says it: `StopLabel.isHere`).
+    /// (0.54.14, H3) At the stop the first ride leaves from (as the card says it: `StopLabel.isHere`).
     private func atStop(_ t: DoorTrip) -> Bool {
         let f: Ride = t.first
         guard let a = f.fromLat, let o = f.fromLon, let h = go.here else { return false }
@@ -672,7 +672,7 @@ struct GoViewNew: View {
             } else if let t = go.best, RoutePlan.from(t) != nil {
                 VStack(spacing: 6) {
                     if atStop(t) {
-                        // (0.54.13, H3) at the stop: the one green button, full width, radius 14 (not a pill)
+                        // (0.54.14, H3) at the stop: the one green button, full width, radius 14 (not a pill)
                         Button { go.startByHand(t) } label: {
                             Text("I’m on it · start now").font(.system(size: 17, weight: .bold)).foregroundStyle(DS.onAccent)
                                 .lineLimit(1).minimumScaleFactor(0.8)
