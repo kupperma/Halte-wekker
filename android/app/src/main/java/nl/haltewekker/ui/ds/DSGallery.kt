@@ -53,7 +53,7 @@ fun DSGallery(page: String) {
     }
 }
 
-/** (0.21.12, H3) The trip line with you in each demo state (`HereLine.demo`). */
+/** (0.21.13, H3) The trip line with you in each demo state (`HereLine.demo`). */
 @Composable
 private fun HereLines() {
     val now = Math.floor(System.currentTimeMillis() / 60_000.0) * 60

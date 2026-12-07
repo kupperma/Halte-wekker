@@ -22,7 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.21.12) iOS `HereLineTests` (0.54.10): H3 "Trip line with you"; docs/here-line-vectors.json. */
+/** (0.21.13) iOS `HereLineTests` (0.54.11): H3 "Trip line with you"; docs/here-line-vectors.json. */
 class HereLineTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/here-line-vectors.json", "../docs/here-line-vectors.json", "docs/here-line-vectors.json").map(::File).first { it.exists() }

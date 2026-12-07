@@ -154,7 +154,7 @@ struct DSGallery: View {
             .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
     }
 
-    /// (0.54.10, H3) The trip line with you in each demo state: the design's trip (late bus, tight change), a late
+    /// (0.54.11, H3) The trip line with you in each demo state: the design's trip (late bus, tight change), a late
     /// train, a short train, a cancelled one with the next way, one that ends early, nothing known about how busy.
     private var hereLine: some View {
         let now: Double = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60

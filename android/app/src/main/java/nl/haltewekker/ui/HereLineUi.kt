@@ -83,13 +83,13 @@ import nl.haltewekker.ui.theme.HWTokens
 import nl.haltewekker.ui.theme.Tokens
 import nl.haltewekker.ui.theme.tokenColor
 
-/** (0.21.12, H3) The "you" dot's blue: the map's own blue for where you are (Jakob's law). */
+/** (0.21.13, H3) The "you" dot's blue: the map's own blue for where you are (Jakob's law). */
 val HereBlue = Color(0xFF0A84FF)
 
 private val tnum = TextStyle(fontFeatureSettings = "tnum")
 
 /**
- * (0.21.12, iOS 0.54.10 `HereLineView`, concept H3 "Trip line with you") The whole trip as one line (`HereLine`): the
+ * (0.21.13, iOS 0.54.11 `HereLineView`, concept H3 "Trip line with you") The whole trip as one line (`HereLine`): the
  * blue "you" dot at the start, each ride a chip as wide as it is long (bus orange, NS trains blue), the wait at a change
  * dotted (orange when tight, its minutes over it, pulsing once), the walk at the end dotted white, the tick where you
  * arrive, the times under it. A tap on a part shows it in the panel below (a 250 ms fade and slide): the ride with what
@@ -261,7 +261,7 @@ private fun HerePanel(d: HereLine.Detail, another: HereLine.Leg?, onAnother: ((H
 }
 
 /**
- * (0.21.12, H3) The legs of a trip for the line: the rides as they are now, what NS says about each train
+ * (0.21.13, H3) The legs of a trip for the line: the rides as they are now, what NS says about each train
  * (`TrainNoticeStore`), its coaches and where it stops (`NSTrains.drawing`), NS's crowd forecast (`TrainCrowd`), a bus by
  * your own answers (`BusyStore`). The same relay calls the lists make (no new sources), after the card is drawn.
  */
@@ -315,7 +315,7 @@ fun hereNext(t: DoorTrip, ways: List<DoorTrip>, now: Double): Pair<String, DoorT
 }
 
 /**
- * (0.21.12, iOS 0.54.10 `GoToCard` at the stop, H3) "YOU'RE HERE" in grey with the blue dot, where you stand big
+ * (0.21.13, iOS 0.54.11 `GoToCard` at the stop, H3) "YOU'RE HERE" in grey with the blue dot, where you stand big
  * ("Stop C", "Platform 4") and the stop under it, the ride you wait for (its line, where it goes, its time and how late),
  * "Waiting for Bus 305 · in 2 min" (the minutes green once live and 10 or less), then the whole trip as one line
  * (`HereLineUi`). "Find another way" on a cancelled or cut-short train picks the first way without it (`onPick`).

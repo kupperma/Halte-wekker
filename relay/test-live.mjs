@@ -472,7 +472,29 @@ assert.equal(page.els.muTitle.textContent, "Night Song");
 assert.equal(page.els.muOpen.hidden, false);
 assert.equal(page.els.cover.children[0].src, "https://i.scdn.co/image/xyz");
 assert.equal(page.els.legs.hidden, false);
-assert.equal(page.els.tl.children.length, 7);
+// (2026-12-07) v2: the stop list, not the timeline
+assert.equal(page.els.tl.hidden, true);
+assert.equal(page.els.stops.hidden, false);
+{
+  const rows = page.els.sl.children;
+  const kinds = rows.map((li) => li.children[0].children[0].className.split(" ")[1]);
+  assert.deepEqual(kinds.slice(0, 4), ["k-head", "k-fold", "k-stop", "k-now"]);
+  const fold = rows[1].children[0].children[0];
+  assert.equal(fold.tagName, "button");
+  assert.equal(fold.getAttribute("aria-expanded"), "false");
+  assert.match(fold.getAttribute("aria-label"), /^Show the passed stop: Veghel, Busstation$/);
+  assert.equal(rows[2].className, "li shut", "the passed stop folded");
+  fold.click();
+  assert.equal(rows[2].className, "li", "opened in place");
+  assert.equal(fold.getAttribute("aria-expanded"), "true");
+  assert.equal(fold.className, "ri k-fold dim open");
+  fold.click();
+  assert.equal(rows[2].className, "li shut");
+  // every row that isn't a button says itself in one sentence
+  const said = rows[5].children[0].children[0].children.at(-1);
+  assert.equal(said.className, "vh");
+  assert.match(said.textContent, /Son/);
+}
 assert.equal(page.els.msg.hidden, false);
 assert.equal(page.els.msgHead.textContent, "Send Sam a message");
 assert.equal(page.els.chips.children.length, 4);
@@ -621,7 +643,7 @@ if (!LIVE) {
   assert.deepEqual(v.map.walks[0], [[5.47901, 51.44306], [5.4795, 51.4428]], "the walk to the platform, still to come");
   assert.deepEqual(v.map.rings[0], [5.4795, 51.4428]);
   assert.deepEqual(v.map.later.map((x) => x.dashed), [true]);
-  assert.deepEqual(v.map.dest, { lon: 4.802, lat: 51.5695, name: "Campus" });
+  assert.deepEqual(v.map.dest, { lon: 4.802, lat: 51.5695, name: "Campus", time: hhmm(now + 5400) }, "(2026-12-07) with when the trip ends");
   // riding: the phone's fix is inside the vehicle (its pill), no person dot
   v = Vw(trip({ pos: { lat: 51.55, lon: 5.45, at: now - 12, src: "phone" } }), now, now);
   assert.equal(v.map.person, null);
@@ -631,24 +653,27 @@ if (!LIVE) {
   assert.equal(Vw(trip({ pic: 3 }), now, now).pic, 3);
 }
 
-// MARK: the page's layout: a sheet whose header is the drag area; the music strip inside the card, under the name
+// MARK: (2026-12-07, W1) the page's layout: the map on top, the trip under it (a page that scrolls, the message box at
+// its bottom); wide, the trip beside the map at 1 : 1.618. The music strip under the name; the stop list before the messages.
 {
   const card = html.slice(html.indexOf('<main id="card"'), html.indexOf("</main>"));
-  const head = card.slice(card.indexOf('<div id="shead"'), card.indexOf('<div id="sbody"'));
-  assert.ok(head.includes('id="grab"') && head.includes('id="head"') && head.includes('id="face"'), "handle and name row drag the sheet");
-  assert.ok(card.indexOf('id="music"') > card.indexOf('id="sbody"'), "the music strip is in the card's body");
-  assert.ok(card.indexOf('id="music"') < card.indexOf('id="big"'), "under the name, above the big time");
-  assert.ok(card.includes('id="sfoot"') && card.indexOf('id="msgText"') > card.indexOf('id="sfoot"'), "the message box at the sheet's bottom");
-  // nothing floats over the map but the (i), "Open in Haltewekker" and "⌖"; all below the browser's own bar
-  const fixed = [...html.matchAll(/(?:^|[}\n])([.#][\w-]+)\{[^}]*position:fixed/g)].map((m) => m[1]);
-  assert.deepEqual(fixed.sort(), ["#map", ".ghost", ".pill", ".sheet"]);
-  assert.match(html, /\.pill\{position:fixed;top:max\(14px,calc\(env\(safe-area-inset-top\) \+ 10px\)\)/);
-  assert.match(html, /\.maplibregl-ctrl-top-left\{top:max\(14px,calc\(env\(safe-area-inset-top\) \+ 10px\)\)/);
-  assert.match(html, /body\{position:fixed;inset:0;/);
-  assert.match(html, /\.shead\{[^}]*min-height:56px[^}]*touch-action:none/);
-  assert.match(html, /\.sheet\.full \.sbody\{overflow-y:auto;touch-action:pan-y/);
-  assert.match(html, /92dvh/);
-  assert.match(script, /visualViewport/);
+  assert.ok(html.indexOf('id="mapblk"') < html.indexOf('<main id="card"'), "the map first");
+  const mapblk = html.slice(html.indexOf('<div id="mapblk"'), html.indexOf('<main id="card"'));
+  assert.ok(mapblk.includes('id="map"') && mapblk.includes('id="openApp"') && mapblk.includes('id="recentre"'), "the map's buttons on the map");
+  assert.ok(card.indexOf('id="music"') > card.indexOf('id="head"'), "the music strip under the name");
+  assert.ok(card.indexOf('id="music"') < card.indexOf('id="big"'), "above the big time");
+  assert.ok(card.indexOf('id="stops"') > card.indexOf('id="legs"') && card.indexOf('id="stops"') < card.indexOf('id="msg"'), "the stop list under the legs");
+  assert.ok(card.includes('id="sfoot"') && card.indexOf('id="msgText"') > card.indexOf('id="sfoot"'), "the message box at the bottom");
+  assert.match(html, /\.sfoot\{position:sticky;bottom:0/);
+  assert.doesNotMatch(html, /position:fixed/, "nothing fixed: the page scrolls");
+  assert.match(html, /grid-template-columns:minmax\(360px,1fr\) minmax\(0,1\.618fr\)/, "wide: 1 : 1.618");
+  assert.match(html, /\.mapblk\{position:relative;height:max\(260px,38\.2vh\)/, "phone: the map 1 of 2.618");
+  assert.match(html, /prefers-reduced-motion:reduce/);
+  // 44 px targets: the chips, the send button, the inputs, the fold rows (48)
+  assert.match(html, /\.chips button,\.send,\.pill,\.ghost\{[^}]*min-height:44px/);
+  assert.match(html, /button\.ri\{min-height:48px/);
+  assert.match(html, /\.open\{[^}]*min-height:44px/);
+  assert.doesNotMatch(script, /innerHTML/, "text only ever as text");
 }
 
 // MARK: the sharer's picture (locked with the link's key; its own AAD)
@@ -774,6 +799,51 @@ if (vec) {
     console.log("live links: the shared change vector and the picture open and draw");
   }
   console.log("live links: the shared test vector opens and draws");
+}
+
+// MARK: (2026-12-07) the stop list and the haltes (docs/live-stops-vectors.json), and what NS says in the app's words
+// (docs/train-notice-vectors.json's English lines, as TrainNotice.line)
+{
+  const sv = JSON.parse(readFileSync(new URL("../docs/live-stops-vectors.json", import.meta.url), "utf8"));
+  const tz = process.env.TZ;
+  process.env.TZ = sv.tz;
+  for (const c of sv.cases) {
+    const v = Vw(c.state, c.state.t, c.now);
+    assert.equal(v.list.sub, c.expect.sub, c.name);
+    assert.deepEqual(v.list.rows.map((r) => sv.rowFields.map((f) => r[f])), c.expect.rows, c.name);
+    assert.equal(v.note, c.expect.note, c.name);
+    assert.deepEqual(v.map.haltes.map((h) => [h.k, h.name]), c.expect.haltes, c.name);
+    assert.equal(v.map.off && v.map.off.sub, c.expect.off, c.name);
+    assert.deepEqual(v.map.changes.map((x) => x.name), c.expect.changes, c.name);
+    // green only for what's live and 10 minutes or less away
+    for (const r of v.list.rows) if (r.green) assert.ok(/^in ([0-9]|10) min$|^now$/.test(r.right), c.name + ": " + r.right);
+  }
+  process.env.TZ = tz === undefined ? "" : tz;
+  if (tz === undefined) delete process.env.TZ;
+  // stale: nothing green
+  const s0 = sv.cases[0];
+  assert.ok(!Vw({ ...s0.state, t: s0.now - 400 }, s0.now - 400, s0.now).list.rows.some((r) => r.green), "stale: no green");
+  assert.match(Vw({ ...s0.state, t: s0.now - 400 }, s0.now - 400, s0.now).list.sub, /^Times as last seen/);
+  // v1: no list (its timeline as before)
+  assert.equal(Vw(state, now, now).list, null);
+  // bad notes are left out; one of each kind; cancelled first
+  const ns = plain(H.notices({ to: "Breda", notes: [{ k: "busy" }, { k: "endsEarly" }, { k: "x" }, null, "a", { k: "busy" }, { k: "cancelled" }] }));
+  assert.deepEqual(ns.map((x) => x.kind), ["cancelled", "busy"]);
+  const tv = JSON.parse(readFileSync(new URL("../docs/train-notice-vectors.json", import.meta.url), "utf8"));
+  let n = 0;
+  for (const l of tv.lines) {
+    if (l.dutch) continue;
+    const got = H.noticeLine({ kind: l.kind, station: l.station, reason: l.reason, text: l.text }, l.exit || "", l.cut);
+    assert.equal(got, l.expect, l.kind + " " + l.cut);
+    assert.equal(H.noticeWarns(l.kind, l.cut), l.warns, l.kind + " warns");
+    n++;
+  }
+  assert.ok(n >= 6);
+  // the ink on a line's colour reads (bus orange: dark; intercity indigo: white)
+  assert.equal(H.ink("#E0632E"), "#14171A");
+  assert.equal(H.ink("#3B44B0"), "#fff");
+  // the page draws it: the list, folded; a fold opens in place
+  console.log("live links: the stop list, the haltes and what NS says");
 }
 
 if (LIVE) {
