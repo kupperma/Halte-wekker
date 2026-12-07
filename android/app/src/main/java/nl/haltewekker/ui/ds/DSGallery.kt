@@ -48,12 +48,14 @@ fun DSGallery(page: String) {
             "sheets" -> Sheets()
             "states" -> States()
             "hereline" -> HereLines()
+            // (0.21.14) the ride's train tab in each state NS can put it in: late, short, cancelled, ends early
+            "ridetabs" -> nl.haltewekker.ride.RideTabs.Demo.values().forEach { nl.haltewekker.ui.screens.RideTabsDemo(it) }
             else -> Docks()
         }
     }
 }
 
-/** (0.21.14, H3) The trip line with you in each demo state (`HereLine.demo`). */
+/** (0.21.15, H3) The trip line with you in each demo state (`HereLine.demo`). */
 @Composable
 private fun HereLines() {
     val now = Math.floor(System.currentTimeMillis() / 60_000.0) * 60

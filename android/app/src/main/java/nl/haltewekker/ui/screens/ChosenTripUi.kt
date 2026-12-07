@@ -144,7 +144,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, shown.start, shown.first.departure) else shown.start
                     val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
                     val mins = DockLine.minutes(target, now)
-                    // (0.21.14, H3 "Trip line with you") at the stop you board at: "YOU'RE HERE", the ride you wait for and
+                    // (0.21.15, H3 "Trip line with you") at the stop you board at: "YOU'RE HERE", the ride you wait for and
                     // the whole trip as one line, in place of the ring (the button below stays the dock's: "Waiting for the 305")
                     val here = atStop || (dockedShown && step?.primary == DockLine.Primary.WAIT)
                     if (here && shown.rides.isNotEmpty()) {
