@@ -1,6 +1,6 @@
 import XCTest
 
-/// (0.54.11) The ride screen's tab per leg (`RideTabs`, concept V2) against docs/ride-tabs-vectors.json (Android checks
+/// (0.54.12) The ride screen's tab per leg (`RideTabs`, concept V2) against docs/ride-tabs-vectors.json (Android checks
 /// the same): legs to tabs, each tab's state, which tab is selected, the panel's notices, the change and the end.
 final class RideTabsTests: XCTestCase {
     private var v: [String: Any] = [:]

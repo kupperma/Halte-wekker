@@ -138,7 +138,7 @@ fun QuietButton(title: String, modifier: Modifier = Modifier, onClick: () -> Uni
 /** Hold to confirm, so a sleepy tap doesn't end things (iOS `DSHoldButton`): the accent fills while you hold. */
 @Composable
 fun HoldButton(title: String, seconds: Float = 1f, modifier: Modifier = Modifier,
-               /** (0.21.13) The ride's V2 bottom bar: radius 14, 54 high, the surface, the warning wash while held. */
+               /** (0.21.14) The ride's V2 bottom bar: radius 14, 54 high, the surface, the warning wash while held. */
                shape: androidx.compose.ui.graphics.Shape = CircleShape, height: androidx.compose.ui.unit.Dp = DS.cta,
                surface: Color? = null, holdFill: Color? = null, holdInk: Color? = null, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }

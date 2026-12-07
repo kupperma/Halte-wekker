@@ -3,7 +3,7 @@ package nl.haltewekker.ride
 import kotlin.math.floor
 
 /**
- * (0.21.13, iOS 0.54.11 `RideTabs`, concept V2 "A tab per leg") The ride screen's legs as tabs: Bus 305 | IC | Bus 4, each
+ * (0.21.14, iOS 0.54.12 `RideTabs`, concept V2 "A tab per leg") The ride screen's legs as tabs: Bus 305 | IC | Bus 4, each
  * with its live state under it (live / on time / +2 / timetable, or what NS says: Cancelled, Ends early, Short train),
  * the selected one's panel with that leg's notices (`TrainNotice` words), the change after it (minutes, platform A → B,
  * orange when tight by the change rule, passed in as `tightAfter`) and the trip's final arrival. The current leg's tab is

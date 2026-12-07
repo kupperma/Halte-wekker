@@ -14,10 +14,10 @@ struct DSHoldButton: View {
     /// VoiceOver's action asks this first ("End this trip?"), with `confirmTitle` as the button; nil: it acts at once.
     var confirm: String? = nil
     var confirmTitle = "End"
-    /// (0.54.11) A rounded rectangle of this radius instead of the capsule (the ride's V2 bottom bar: 14).
+    /// (0.54.12) A rounded rectangle of this radius instead of the capsule (the ride's V2 bottom bar: 14).
     var radius: CGFloat? = nil
     var height: CGFloat = DS.cta
-    /// (0.54.11) What fills while you hold it, and the label over that fill (default: the accent, white).
+    /// (0.54.12) What fills while you hold it, and the label over that fill (default: the accent, white).
     var holdFill: Color? = nil
     var holdInk: Color? = nil
     let action: () -> Void

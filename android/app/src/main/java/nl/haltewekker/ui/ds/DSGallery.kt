@@ -47,7 +47,7 @@ fun DSGallery(page: String) {
             "cards" -> Cards()
             "sheets" -> Sheets()
             "states" -> States()
-            // (0.21.13) the ride's train tab in each state NS can put it in: late, short, cancelled, ends early
+            // (0.21.14) the ride's train tab in each state NS can put it in: late, short, cancelled, ends early
             "ridetabs" -> nl.haltewekker.ride.RideTabs.Demo.values().forEach { nl.haltewekker.ui.screens.RideTabsDemo(it) }
             else -> Docks()
         }

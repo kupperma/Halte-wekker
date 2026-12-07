@@ -19,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** (0.21.13) iOS `RideTabsTests` (0.54.11): the ride screen's tab per leg, against docs/ride-tabs-vectors.json. */
+/** (0.21.14) iOS `RideTabsTests` (0.54.12): the ride screen's tab per leg, against docs/ride-tabs-vectors.json. */
 class RideTabsTest {
     private val v: JsonObject by lazy {
         val f = listOf("../../docs/ride-tabs-vectors.json", "../docs/ride-tabs-vectors.json", "docs/ride-tabs-vectors.json").map(::File).first { it.exists() }
