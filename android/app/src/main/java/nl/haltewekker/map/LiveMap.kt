@@ -91,6 +91,10 @@ fun LiveMap(
     onTap: ((String) -> Unit)? = null,
     /** (0.19.2, iOS 0.52.2) Follow `me`: the map keeps you in the middle; a pan or pinch by hand calls `onHandMove`. */
     follow: Boolean = false,
+    /** (0.21.18, iOS 0.54.16 `MapCenter`) px the overlays cover at the top and bottom: follow-me, recenter and framing
+     *  centre in the part left free (the map's padding), eased as they change. 0, 0: the whole map (and `cover`). */
+    padTop: Double = 0.0,
+    padBottom: Double = 0.0,
     onHandMove: () -> Unit = {},
     onBounds: (GeoPoint, GeoPoint, Double) -> Unit,
 ) {
@@ -214,6 +218,11 @@ fun LiveMap(
         val c = centre ?: return@LaunchedEffect
         if (!centred) { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.lat, c.lon), 14.5)); centred = true }
     }
+    // (0.21.18) the free part: the camera's padding, eased (the target, you when following, sits in its middle)
+    LaunchedEffect(map, padTop, padBottom) {
+        val m = map ?: return@LaunchedEffect
+        try { m.animateCamera(CameraUpdateFactory.paddingTo(0.0, padTop, 0.0, padBottom), 300) } catch (_: Exception) {}
+    }
     // (0.19.2) following you: on each fix, the map eases to you (at the zoom you left it, or the home's first zoom)
     LaunchedEffect(map, me, follow) {
         val m = map ?: return@LaunchedEffect
@@ -224,13 +233,19 @@ fun LiveMap(
         centred = true
     }
     // (iOS 0.40.0 / 0.40.2) framed on what a sheet shows, in the part it leaves free; back where it was when it closes
-    val key = frame.joinToString(";") { "%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon) } + "|" + (cover * 100).toInt() + "|" + frameMode
+    val padded = padTop > 0.5 || padBottom > 0.5
+    val key = frame.joinToString(";") { "%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon) } + "|" + (cover * 100).toInt() + "|" + frameMode +
+        "|" + (padTop / 24).toInt() + "|" + (padBottom / 24).toInt()
     LaunchedEffect(map, key, size) {
         val m = map ?: return@LaunchedEffect
         if (size.width <= 1 || size.height <= 1) return@LaunchedEffect
         val pts = frame.filter(MapFrame::valid)
         if (pts.isEmpty()) {
-            saved[0]?.let { try { m.easeCamera(CameraUpdateFactory.newCameraPosition(it), 350) } catch (_: Exception) {} }
+            saved[0]?.let { try {
+                // (0.21.18) back where it was, with the padding of now
+                val back = CameraPosition.Builder(it).padding(0.0, padTop, 0.0, padBottom).build()
+                m.easeCamera(CameraUpdateFactory.newCameraPosition(back), 350)
+            } catch (_: Exception) {} }
             saved[0] = null
             return@LaunchedEffect
         }
@@ -240,6 +255,14 @@ fun LiveMap(
             if (pts.all { vis.contains(LatLng(it.lat, it.lon)) && it.lat >= free }) return@LaunchedEffect
         }
         if (saved[0] == null) saved[0] = m.cameraPosition
+        if (padded) {
+            // (0.21.18) in the free part between the overlays: the points' box fitted inside the padding
+            val freeH = maxOf(1.0, size.height - padTop - padBottom)
+            val r = MapFrame.fit(pts, freeH / size.width, 0.0) ?: return@LaunchedEffect
+            val b = LatLngBounds.from(minOf(85.0, r.north), minOf(180.0, r.east), maxOf(-85.0, r.south), maxOf(-180.0, r.west))
+            try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, 0, padTop.toInt(), 0, padBottom.toInt()), 350) } catch (_: Exception) {}
+            return@LaunchedEffect
+        }
         val r = MapFrame.fit(pts, size.height.toDouble() / size.width, cover) ?: return@LaunchedEffect
         val b = LatLngBounds.from(minOf(85.0, r.north), minOf(180.0, r.east), maxOf(-85.0, r.south), maxOf(-180.0, r.west))
         try { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, 0), 350) } catch (_: Exception) {}

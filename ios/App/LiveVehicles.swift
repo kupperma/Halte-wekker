@@ -29,6 +29,12 @@ final class LiveVehiclesModel: ObservableObject {
         }
     }
 
+    /// (0.54.16) When the one you wait for leaves its first stop: by its whole trip's live times, else as its id says.
+    func firstDeparture(_ tripId: String) -> Date? {
+        if let ft = focusTrip, ft.id == tripId, let d = ft.trip.departure(0) { return d }
+        return RealPositions.startTime(tripId)?.at
+    }
+
     /// Your stop on the whole trip: the one nearest `stop` within 150 m (of several, the first still to come).
     private static func mine(_ t: LiveTrip, near stop: CLLocationCoordinate2D?, now: Date) -> Int? {
         guard let c = stop else { return nil }

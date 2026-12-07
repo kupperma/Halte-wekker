@@ -1,6 +1,8 @@
 package nl.haltewekker.ui.screens
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -203,7 +205,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
         searchOpen -> search.pins()
         sheet || f == null || f.stop == null -> emptyList()
         else -> listOf(nl.haltewekker.map.MapPin("mystop", f.stop, "${f.label} · ${Fmt.time(f.ride.departure)}", f.color,
-            sub = if (f.placed.shown.source == nl.haltewekker.live.RealFirst.Source.NONE) "No live position" else ""))
+            sub = f.reason ?: ""))
     }
     val fl = friendsLayer.takeIf { friendsOpen }
     // (0.17.0, iOS 0.50.0, overhaul 3.4) Friends is a tab of its own: with friends, their faces stay on this map
@@ -217,9 +219,26 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(DS.t.page)) {
     val full = maxHeight
     val sheetH = sheetState.height(full)
+    // (0.21.18, iOS 0.54.16 `MapCenter`) where the map and what covers it are (px in the window): follow-me, recenter
+    // and framing centre in the part the search and chips at the top and the card or a vehicle's card at the bottom
+    // leave free (the map's padding)
+    var mapEdges by remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
+    var topCover by remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    var sheetTop by remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    var cardTop by remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    val pxPerDp = androidx.compose.ui.platform.LocalDensity.current.density
+    val free = run {
+        val e = mapEdges
+        if (e == null || searchOpen || fl != null || sheet) nl.haltewekker.core.MapCenter.Insets.ZERO
+        else nl.haltewekker.core.MapCenter.insets(e.first.toDouble(), e.second.toDouble(), topCover?.toDouble(),
+            listOfNotNull(sheetTop, if (vehicleCard != null) cardTop else null).minOrNull()?.toDouble(), gap = nl.haltewekker.core.MapCenter.GAP * pxPerDp)
+    }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            LiveMap(Modifier.fillMaxSize(), centre = here ?: profile.home?.point, me = here, dots = if (friendsOpen) emptyList() else dots,
+        Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
+            val y = c.positionInWindow().y
+            mapEdges = y to (y + c.size.height)
+        }) {
+            LiveMap(Modifier.fillMaxSize(), padTop = free.top, padBottom = free.bottom, centre = here ?: profile.home?.point, me = here, dots = if (friendsOpen) emptyList() else dots,
                 focus = focusDots, pins = pins, lines = if (searchOpen) search.lines() else emptyList(),
                 faces = fl?.pins ?: if (searchOpen) emptyList() else homeFaces, pictures = friendPictures, stops = fl?.stops ?: emptyList(),
                 frame = when { fl != null -> fl.frame; searchOpen -> search.frame(); else -> emptyList() },
@@ -235,7 +254,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
             // (0.19.9, iOS 0.52.5) the tapped bus or train's card, over the map's foot (the follow button waits)
             vehicleCard?.let { id ->
-                VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(bottom = sheetH).padding(12.dp), onStart = onStart) { vehicleCard = null }
+                VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(bottom = sheetH).padding(12.dp)
+                    .onGloballyPositioned { cardTop = it.positionInWindow().y }, onStart = onStart) { vehicleCard = null }
             }
             if (!sheet) {
             // (0.13.0, iOS 0.46.0) with the tabs, Settings is the You tab and Friends its own tab: their buttons went
@@ -248,7 +268,8 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             nl.haltewekker.ui.friends.FriendsHomeButton(Modifier.statusBarsPadding().padding(top = 8.dp, end = 60.dp).align(Alignment.TopEnd), onFriends)
             }
             // (A8.1, iOS 0.40.0) search over this map; (0.19.5) a neutral search bar and your places, each with its ETA
-            HomeTop(Modifier.statusBarsPadding().padding(top = 8.dp, start = DS.edge, end = if (tabs) DS.edge else 112.dp).align(Alignment.TopStart),
+            HomeTop(Modifier.statusBarsPadding().padding(top = 8.dp, start = DS.edge, end = if (tabs) DS.edge else 112.dp).align(Alignment.TopStart)
+                .onGloballyPositioned { topCover = it.positionInWindow().y + it.size.height },
                 here = here, onSearch = { search.q = ""; search.place = null; searchOpen = true; searchUp = false }, onPlace = { onPlanTo(it) })
             // (0.20.0, iOS's home) the round map buttons on the right, under the search bar and chips: what to wear, follow me
             Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 128.dp, end = DS.edge), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,6 +295,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
         }
     }
         if (!sheet) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetH)
+            .onGloballyPositioned { sheetTop = it.positionInWindow().y }
             .shadow(12.dp, RoundedCornerShape(topStart = DS.sheetRadius, topEnd = DS.sheetRadius))
             .clip(RoundedCornerShape(topStart = DS.sheetRadius, topEnd = DS.sheetRadius)).background(DS.t.page)) {
             // the grabber: drag the card up or down; a tap folds it (iOS 0.52.2)
@@ -380,7 +402,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     }
 }
 
-/** (A8.1, iOS 0.40.3) where the bus or train you wait for is: "Bus 306 · GPS 40 s · Arriving", "No live position". */
+/** (A8.1, iOS 0.40.3) where the bus or train you wait for is: "Bus 306 · GPS 40 s · Arriving", "No GPS from this bus". */
 @Composable
 private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
     if (f == null || f.onBoard || f.ride.tripId != trip.first.tripId) return
@@ -392,7 +414,8 @@ private fun FocusLine(f: HomeModel.Focus?, trip: DoorTrip) {
         nl.haltewekker.live.RealFirst.Here.AtStop -> "It’s at your stop"
         null -> null
     }
-    val tag = if (s.source == nl.haltewekker.live.RealFirst.Source.NONE) "No live position" else f.placed.tag.replaceFirstChar { it.uppercase() }
+    // (0.21.18) why there's no live position, not just that there's none (`LiveReason`)
+    val tag = if (s.source == nl.haltewekker.live.RealFirst.Source.NONE) (f.reason ?: "No live position") else f.placed.tag.replaceFirstChar { it.uppercase() }
     Text(listOfNotNull(what, tag, where).joinToString(" · "), color = if (where != null) DS.t.accentText else DS.t.secondary,
         style = MaterialTheme.typography.bodySmall)
 }

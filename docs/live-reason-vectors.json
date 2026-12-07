@@ -1,0 +1,163 @@
+{
+ "about": "(iOS 0.54.16, Android 0.21.18) Why the bus or train you wait for has no live position, on its stop's pin (asked only while it isn't drawn by its own GPS). Each case: `on` (positions fetched: the switch on, not Low Power Mode), `inFeed` (the trip can be in a feed: OpenOV trip id, or a Dutch train's number), `failures` (failed fetches in a row), `lastOKAge` (s since the last good answer, null: none), `feedAge` (s since the feed's own time, null: unknown), `firstDepartureIn` (s from now when it leaves its first stop, null: unknown), `train`; `want` the reason and `text` the words. Down: failing with no good answer for more than `downAfter` s, or the feed's time more than `staleAfter` s old.",
+ "downAfter": 90,
+ "staleAfter": 300,
+ "cases": [
+  {
+   "name": "veghel 305 at 22:37: run began 22:12, feed fine, no vehicle",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": 40,
+   "firstDepartureIn": -1500,
+   "train": false,
+   "want": "noGPS",
+   "text": "No GPS from this bus"
+  },
+  {
+   "name": "not left its first stop yet",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": 40,
+   "firstDepartureIn": 600,
+   "train": false,
+   "want": "notStarted",
+   "text": "Not on the road yet · live once it leaves"
+  },
+  {
+   "name": "leaves its first stop right now",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": 40,
+   "firstDepartureIn": 0,
+   "train": false,
+   "want": "noGPS",
+   "text": "No GPS from this bus"
+  },
+  {
+   "name": "first departure unknown",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": 40,
+   "firstDepartureIn": null,
+   "train": false,
+   "want": "noGPS",
+   "text": "No GPS from this bus"
+  },
+  {
+   "name": "feed failing for 2 minutes",
+   "on": true,
+   "inFeed": true,
+   "failures": 3,
+   "lastOKAge": 130,
+   "feedAge": 160,
+   "firstDepartureIn": -600,
+   "train": false,
+   "want": "feedDown",
+   "text": "Live feed down"
+  },
+  {
+   "name": "one failure, last good answer 40 s ago: not down yet",
+   "on": true,
+   "inFeed": true,
+   "failures": 1,
+   "lastOKAge": 40,
+   "feedAge": 70,
+   "firstDepartureIn": -600,
+   "train": false,
+   "want": "noGPS",
+   "text": "No GPS from this bus"
+  },
+  {
+   "name": "failing and never answered",
+   "on": true,
+   "inFeed": true,
+   "failures": 2,
+   "lastOKAge": null,
+   "feedAge": null,
+   "firstDepartureIn": 600,
+   "train": false,
+   "want": "feedDown",
+   "text": "Live feed down"
+  },
+  {
+   "name": "answers, but its own time is 6 minutes old",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 10,
+   "feedAge": 360,
+   "firstDepartureIn": -600,
+   "train": false,
+   "want": "feedDown",
+   "text": "Live feed down"
+  },
+  {
+   "name": "starting up: not asked yet",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": null,
+   "feedAge": null,
+   "firstDepartureIn": 600,
+   "train": false,
+   "want": "notStarted",
+   "text": "Not on the road yet · live once it leaves"
+  },
+  {
+   "name": "a trip no feed carries (not OpenOV)",
+   "on": true,
+   "inFeed": false,
+   "failures": 0,
+   "lastOKAge": 10,
+   "feedAge": 40,
+   "firstDepartureIn": -600,
+   "train": false,
+   "want": "notGPS",
+   "text": "Not a GPS bus"
+  },
+  {
+   "name": "a Belgian train",
+   "on": true,
+   "inFeed": false,
+   "failures": 3,
+   "lastOKAge": null,
+   "feedAge": null,
+   "firstDepartureIn": -600,
+   "train": true,
+   "want": "notGPS",
+   "text": "Not a GPS train"
+  },
+  {
+   "name": "a Dutch train, NS has no position",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 10,
+   "feedAge": null,
+   "firstDepartureIn": -600,
+   "train": true,
+   "want": "noGPS",
+   "text": "No GPS from this train"
+  },
+  {
+   "name": "the switch off or Low Power Mode",
+   "on": false,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": null,
+   "feedAge": null,
+   "firstDepartureIn": -600,
+   "train": false,
+   "want": "off",
+   "text": "Live positions off"
+  }
+ ]
+}
