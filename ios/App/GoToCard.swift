@@ -35,10 +35,10 @@ struct GoToCard: View {
     var onMap: (() -> Void)? = nil
     var route: (() -> Void)? = nil
     /// (0.54.10, H3 "Trip line with you") At the stop: the whole trip as one line under the wait (`HereLineView`), with
-    /// where you arrive (`place`), the tight change (`tight`: the ride after it, `Risk.weakest`), the next way for a
+    /// where you arrive (`arriveAt`), the tight change (`tight`: the ride after it, `Risk.weakest`), the next way for a
     /// cancelled ride (`nextWay`), and "Find another way" (`another`). Nil: the ride only, as before.
     var trip: DoorTrip? = nil
-    var place: String = ""
+    var arriveAt: String = ""
     var tight: Int? = nil
     var nextWay: String? = nil
     var another: ((HereLine.Leg) -> Void)? = nil
@@ -81,7 +81,7 @@ struct GoToCard: View {
             if let t = line {
                 // (0.54.10, H3) the whole trip, NS's word on each train and how busy it is in the part you tap
                 HereLineView(legs: HereLegs.make(t, ns: NSStore.shared, sizes: sizes), end: t.end.timeIntervalSince1970,
-                             place: place.isEmpty ? Fmt.place(t.last.toStop) : place, tight: tight, next: nextWay, onAnother: another)
+                             place: arriveAt.isEmpty ? Fmt.place(t.last.toStop) : arriveAt, tight: tight, next: nextWay, onAnother: another)
                     .task(id: t.id) {
                         // the same NS calls the lists make (boards, crowd forecast, sizes), on the background lane
                         await NSStore.shared.enrich([(trip: t, from: HereLegs.anywhere, to: HereLegs.anywhere)])

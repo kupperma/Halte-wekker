@@ -499,7 +499,7 @@ struct GoViewNew: View {
                                                         stopName: f.fromStop, time: f.departure, rail: f.isTrain))
                         },
                         // (0.54.10, H3) at the stop: the whole trip as one line
-                        trip: t, place: arriveWord, tight: tightAt, nextWay: nextWay(t), another: another)
+                        trip: t, arriveAt: arriveWord, tight: tightAt, nextWay: nextWay(t), another: another)
     }
 
     /// (0.54.10, H3) A cancelled ride's next way, when the app already has one (`go.others`, picked by `SafePick`):
