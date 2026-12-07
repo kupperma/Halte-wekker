@@ -1,0 +1,2277 @@
+{
+ "about": "(relay 2026-12-07) The live page's stop list (relay/live-app.js stopList, through view) and its haltes on the map, from payload v2 with the addition of 2026-12-07: legs[i].stops (a later ride's stops: name, lat, lon, t, p), legs[i].notes (what NS says: k cancelled | endsEarly | shorter | busy, st, r, cut) and a stop's p (its planned time, when the live one differs). Times are Europe/Amsterdam. A row: [kind, time, late, title, sub, tag, right, green, point, fold, struck, warn]. A halte: [kind, name]. Checked by relay/test-live.mjs.",
+ "tz": "Europe/Amsterdam",
+ "rowFields": [
+  "k",
+  "time",
+  "late",
+  "title",
+  "sub",
+  "tag",
+  "right",
+  "green",
+  "pt",
+  "fold",
+  "strike",
+  "warn"
+ ],
+ "cases": [
+  {
+   "name": "riding bus 305, 6 min late, two stops passed; the IC (shorter) and bus 4 with their stops; walk to BUas",
+   "now": 1796624340,
+   "state": {
+    "v": 2,
+    "name": "Noa",
+    "state": "riding",
+    "mode": "bus",
+    "line": "305",
+    "from": "Veghel, Busstation",
+    "to": "Eindhoven Centraal",
+    "dest": "BUas",
+    "eta": 1796625180,
+    "end": 1796628780,
+    "late": 6,
+    "t": 1796624328,
+    "inbox": true,
+    "pos": {
+     "lat": 51.53,
+     "lon": 5.47,
+     "at": 1796624328,
+     "src": "gps"
+    },
+    "leg": 0,
+    "legs": [
+     {
+      "mode": "bus",
+      "line": "305",
+      "color": "E0632E",
+      "from": "Veghel, Busstation",
+      "to": "Eindhoven Centraal",
+      "dep": 1796623740,
+      "arr": 1796625180,
+      "arrPlatform": "K",
+      "late": 6,
+      "shape": "kk`zHwuz`@v_a@fsL"
+     },
+     {
+      "mode": "walk",
+      "from": "Eindhoven Centraal",
+      "to": "Eindhoven Centraal",
+      "dep": 1796625180,
+      "arr": 1796625420,
+      "mins": 4,
+      "shape": "sj~xHoam`@_DkC"
+     },
+     {
+      "mode": "train",
+      "line": "IC",
+      "num": "3512",
+      "color": "3B44B0",
+      "from": "Eindhoven Centraal",
+      "to": "Breda",
+      "dep": 1796625780,
+      "arr": 1796627640,
+      "depPlatform": "5",
+      "arrPlatform": "3",
+      "stops": [
+       {
+        "name": "Eindhoven Centraal",
+        "lat": 51.4433,
+        "lon": 5.4795,
+        "t": 1796625780
+       },
+       {
+        "name": "Tilburg",
+        "lat": 51.5606,
+        "lon": 5.0836,
+        "t": 1796626860
+       },
+       {
+        "name": "Breda",
+        "lat": 51.5955,
+        "lon": 4.78,
+        "t": 1796627640
+       }
+      ],
+      "notes": [
+       {
+        "k": "shorter"
+       }
+      ],
+      "shape": "so~xH{em`@gv\\zrgC"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda",
+      "to": "Breda",
+      "dep": 1796627640,
+      "arr": 1796628000,
+      "mins": 6,
+      "shape": "{f|yH_rd\\jCrD"
+     },
+     {
+      "mode": "bus",
+      "line": "4",
+      "color": "E0632E",
+      "from": "Breda, Centraal Station",
+      "to": "Breda, Nassausingel",
+      "dep": 1796628120,
+      "arr": 1796628600,
+      "depPlatform": "F",
+      "stops": [
+       {
+        "name": "Breda, Centraal Station",
+        "lat": 51.5948,
+        "lon": 4.7791,
+        "t": 1796628120
+       },
+       {
+        "name": "Breda, Nassausingel",
+        "lat": 51.5843,
+        "lon": 4.7802,
+        "t": 1796628600
+       }
+      ],
+      "shape": "ob|yHkld\\r`A{E"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda, Nassausingel",
+      "to": "BUas",
+      "dep": 1796628600,
+      "arr": 1796628780,
+      "mins": 3,
+      "shape": "{`zyHgsd\\gOnU"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Veghel, Busstation",
+      "lat": 51.6167,
+      "lon": 5.5486,
+      "t": 1796623740,
+      "p": 1796623380
+     },
+     {
+      "name": "Afrit A50",
+      "lat": 51.59,
+      "lon": 5.52,
+      "t": 1796624040,
+      "p": 1796623680
+     },
+     {
+      "name": "TU Eindhoven",
+      "lat": 51.4486,
+      "lon": 5.4907,
+      "t": 1796624820,
+      "p": 1796624460
+     },
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4425,
+      "lon": 5.4788,
+      "t": 1796625180,
+      "p": 1796624820
+     }
+    ],
+    "next": 2,
+    "shape": "kk`zHwuz`@zeDvqDvrZbvDbe@jiA"
+   },
+   "expect": {
+    "sub": "Live times · 07:09 → 08:33",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "Bus 305 to Eindhoven Centraal",
+      "6 min late",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "fold",
+      "",
+      "",
+      "2 stops passed",
+      "Veghel, Busstation, Afrit A50",
+      "",
+      "Show",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:09",
+      "+6",
+      "Veghel, Busstation",
+      "got on",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:14",
+      "+6",
+      "Afrit A50",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "now",
+      "now",
+      "",
+      "On bus 305",
+      "between Afrit A50 and TU Eindhoven · GPS 12 s ago",
+      "",
+      "",
+      false,
+      "now",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:27",
+      "+6",
+      "TU Eindhoven",
+      "",
+      "",
+      "in 8 min",
+      true,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:33",
+      "+6",
+      "Eindhoven Centraal",
+      "stop K",
+      "Get off",
+      "in 14 min",
+      false,
+      "off",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "10 min",
+      "",
+      "Change",
+      "stop K → platform 5 · walk 4 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "IC 3512 to Breda",
+      "platform 5",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "note",
+      "",
+      "",
+      "Shorter train, extra busy and may be full",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "fold",
+      "07:43",
+      "",
+      "Eindhoven Centraal → Breda",
+      "31 min",
+      "",
+      "Show 3 stops",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:43",
+      "",
+      "Eindhoven Centraal",
+      "platform 5",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:01",
+      "",
+      "Tilburg",
+      "",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:14",
+      "",
+      "Breda",
+      "get off · platform 3",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      false,
+      false
+     ],
+     [
+      "change",
+      "8 min",
+      "",
+      "Change",
+      "platform 3 → stop F · walk 6 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "Bus 4 to Breda, Nassausingel",
+      "stop F",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "fold",
+      "08:22",
+      "",
+      "Breda, Centraal Station → Breda, Nassausingel",
+      "8 min",
+      "",
+      "Show 2 stops",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:22",
+      "",
+      "Breda, Centraal Station",
+      "stop F",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:30",
+      "",
+      "Breda, Nassausingel",
+      "get off",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "walk",
+      "08:30",
+      "",
+      "Walk 3 min",
+      "",
+      "",
+      "",
+      false,
+      "walk",
+      "",
+      false,
+      false
+     ],
+     [
+      "dest",
+      "08:33",
+      "",
+      "BUas",
+      "arrives · 3 min walk",
+      "",
+      "",
+      false,
+      "dest",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "IC 3512: Shorter train, extra busy and may be full",
+    "haltes": [
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "off",
+      ""
+     ],
+     [
+      "ring",
+      "Tilburg"
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ]
+    ],
+    "off": "get off 07:33 · change",
+    "changes": [
+     "",
+     ""
+    ]
+   }
+  },
+  {
+   "name": "an app before the payload addition: no later stops, no notes, no planned times",
+   "now": 1796624340,
+   "state": {
+    "v": 2,
+    "name": "Noa",
+    "state": "riding",
+    "mode": "bus",
+    "line": "305",
+    "from": "Veghel, Busstation",
+    "to": "Eindhoven Centraal",
+    "dest": "BUas",
+    "eta": 1796625180,
+    "end": 1796628780,
+    "late": 6,
+    "t": 1796624328,
+    "inbox": true,
+    "pos": {
+     "lat": 51.53,
+     "lon": 5.47,
+     "at": 1796624328,
+     "src": "gps"
+    },
+    "leg": 0,
+    "legs": [
+     {
+      "mode": "bus",
+      "line": "305",
+      "color": "E0632E",
+      "from": "Veghel, Busstation",
+      "to": "Eindhoven Centraal",
+      "dep": 1796623740,
+      "arr": 1796625180,
+      "arrPlatform": "K",
+      "late": 6,
+      "shape": "kk`zHwuz`@v_a@fsL"
+     },
+     {
+      "mode": "walk",
+      "from": "Eindhoven Centraal",
+      "to": "Eindhoven Centraal",
+      "dep": 1796625180,
+      "arr": 1796625420,
+      "mins": 4,
+      "shape": "sj~xHoam`@_DkC"
+     },
+     {
+      "mode": "train",
+      "line": "IC",
+      "num": "3512",
+      "color": "3B44B0",
+      "from": "Eindhoven Centraal",
+      "to": "Breda",
+      "dep": 1796625780,
+      "arr": 1796627640,
+      "depPlatform": "5",
+      "arrPlatform": "3",
+      "shape": "so~xH{em`@gv\\zrgC"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda",
+      "to": "Breda",
+      "dep": 1796627640,
+      "arr": 1796628000,
+      "mins": 6,
+      "shape": "{f|yH_rd\\jCrD"
+     },
+     {
+      "mode": "bus",
+      "line": "4",
+      "color": "E0632E",
+      "from": "Breda, Centraal Station",
+      "to": "Breda, Nassausingel",
+      "dep": 1796628120,
+      "arr": 1796628600,
+      "depPlatform": "F",
+      "shape": "ob|yHkld\\r`A{E"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda, Nassausingel",
+      "to": "BUas",
+      "dep": 1796628600,
+      "arr": 1796628780,
+      "mins": 3,
+      "shape": "{`zyHgsd\\gOnU"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Veghel, Busstation",
+      "lat": 51.6167,
+      "lon": 5.5486,
+      "t": 1796623740
+     },
+     {
+      "name": "Afrit A50",
+      "lat": 51.59,
+      "lon": 5.52,
+      "t": 1796624040
+     },
+     {
+      "name": "TU Eindhoven",
+      "lat": 51.4486,
+      "lon": 5.4907,
+      "t": 1796624820
+     },
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4425,
+      "lon": 5.4788,
+      "t": 1796625180
+     }
+    ],
+    "next": 2,
+    "shape": "kk`zHwuz`@zeDvqDvrZbvDbe@jiA"
+   },
+   "expect": {
+    "sub": "Live times · 07:09 → 08:33",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "Bus 305 to Eindhoven Centraal",
+      "6 min late",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "fold",
+      "",
+      "",
+      "2 stops passed",
+      "Veghel, Busstation, Afrit A50",
+      "",
+      "Show",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:09",
+      "",
+      "Veghel, Busstation",
+      "got on",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:14",
+      "",
+      "Afrit A50",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "now",
+      "now",
+      "",
+      "On bus 305",
+      "between Afrit A50 and TU Eindhoven · GPS 12 s ago",
+      "",
+      "",
+      false,
+      "now",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:27",
+      "",
+      "TU Eindhoven",
+      "",
+      "",
+      "in 8 min",
+      true,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:33",
+      "",
+      "Eindhoven Centraal",
+      "stop K",
+      "Get off",
+      "in 14 min",
+      false,
+      "off",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "10 min",
+      "",
+      "Change",
+      "stop K → platform 5 · walk 4 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "IC 3512 to Breda",
+      "platform 5",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:43",
+      "",
+      "Eindhoven Centraal → Breda",
+      "platform 5 · 31 min",
+      "",
+      "",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "8 min",
+      "",
+      "Change",
+      "platform 3 → stop F · walk 6 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "Bus 4 to Breda, Nassausingel",
+      "stop F",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:22",
+      "",
+      "Breda, Centraal Station → Breda, Nassausingel",
+      "stop F · 8 min",
+      "",
+      "",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "walk",
+      "08:30",
+      "",
+      "Walk 3 min",
+      "",
+      "",
+      "",
+      false,
+      "walk",
+      "",
+      false,
+      false
+     ],
+     [
+      "dest",
+      "08:33",
+      "",
+      "BUas",
+      "arrives · 3 min walk",
+      "",
+      "",
+      false,
+      "dest",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "",
+    "haltes": [
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "off",
+      ""
+     ]
+    ],
+    "off": "get off 07:33 · change",
+    "changes": [
+     "",
+     ""
+    ]
+   }
+  },
+  {
+   "name": "the IC is cancelled and the next ends early, before Breda",
+   "now": 1796624340,
+   "state": {
+    "v": 2,
+    "name": "Noa",
+    "state": "riding",
+    "mode": "bus",
+    "line": "305",
+    "from": "Veghel, Busstation",
+    "to": "Eindhoven Centraal",
+    "dest": "BUas",
+    "eta": 1796625180,
+    "end": 1796628780,
+    "late": 6,
+    "t": 1796624328,
+    "inbox": true,
+    "pos": {
+     "lat": 51.53,
+     "lon": 5.47,
+     "at": 1796624328,
+     "src": "gps"
+    },
+    "leg": 0,
+    "legs": [
+     {
+      "mode": "bus",
+      "line": "305",
+      "color": "E0632E",
+      "from": "Veghel, Busstation",
+      "to": "Eindhoven Centraal",
+      "dep": 1796623740,
+      "arr": 1796625180,
+      "arrPlatform": "K",
+      "late": 6,
+      "shape": "kk`zHwuz`@v_a@fsL"
+     },
+     {
+      "mode": "walk",
+      "from": "Eindhoven Centraal",
+      "to": "Eindhoven Centraal",
+      "dep": 1796625180,
+      "arr": 1796625420,
+      "mins": 4,
+      "shape": "sj~xHoam`@_DkC"
+     },
+     {
+      "mode": "train",
+      "line": "IC",
+      "num": "3512",
+      "color": "3B44B0",
+      "from": "Eindhoven Centraal",
+      "to": "Breda",
+      "dep": 1796625780,
+      "arr": 1796627640,
+      "depPlatform": "5",
+      "arrPlatform": "3",
+      "stops": [
+       {
+        "name": "Eindhoven Centraal",
+        "lat": 51.4433,
+        "lon": 5.4795,
+        "t": 1796625780
+       },
+       {
+        "name": "Tilburg",
+        "lat": 51.5606,
+        "lon": 5.0836,
+        "t": 1796626860
+       },
+       {
+        "name": "Breda",
+        "lat": 51.5955,
+        "lon": 4.78,
+        "t": 1796627640
+       }
+      ],
+      "notes": [
+       {
+        "k": "endsEarly",
+        "st": "Tilburg",
+        "r": "defecte trein",
+        "cut": "yes"
+       },
+       {
+        "k": "cancelled"
+       }
+      ],
+      "shape": "so~xH{em`@gv\\zrgC"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda",
+      "to": "Breda",
+      "dep": 1796627640,
+      "arr": 1796628000,
+      "mins": 6,
+      "shape": "{f|yH_rd\\jCrD"
+     },
+     {
+      "mode": "bus",
+      "line": "4",
+      "color": "E0632E",
+      "from": "Breda, Centraal Station",
+      "to": "Breda, Nassausingel",
+      "dep": 1796628120,
+      "arr": 1796628600,
+      "depPlatform": "F",
+      "stops": [
+       {
+        "name": "Breda, Centraal Station",
+        "lat": 51.5948,
+        "lon": 4.7791,
+        "t": 1796628120
+       },
+       {
+        "name": "Breda, Nassausingel",
+        "lat": 51.5843,
+        "lon": 4.7802,
+        "t": 1796628600
+       }
+      ],
+      "shape": "ob|yHkld\\r`A{E"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda, Nassausingel",
+      "to": "BUas",
+      "dep": 1796628600,
+      "arr": 1796628780,
+      "mins": 3,
+      "shape": "{`zyHgsd\\gOnU"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Veghel, Busstation",
+      "lat": 51.6167,
+      "lon": 5.5486,
+      "t": 1796623740,
+      "p": 1796623380
+     },
+     {
+      "name": "Afrit A50",
+      "lat": 51.59,
+      "lon": 5.52,
+      "t": 1796624040,
+      "p": 1796623680
+     },
+     {
+      "name": "TU Eindhoven",
+      "lat": 51.4486,
+      "lon": 5.4907,
+      "t": 1796624820,
+      "p": 1796624460
+     },
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4425,
+      "lon": 5.4788,
+      "t": 1796625180,
+      "p": 1796624820
+     }
+    ],
+    "next": 2,
+    "shape": "kk`zHwuz`@zeDvqDvrZbvDbe@jiA"
+   },
+   "expect": {
+    "sub": "Live times · 07:09 → 08:33",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "Bus 305 to Eindhoven Centraal",
+      "6 min late",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "fold",
+      "",
+      "",
+      "2 stops passed",
+      "Veghel, Busstation, Afrit A50",
+      "",
+      "Show",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:09",
+      "+6",
+      "Veghel, Busstation",
+      "got on",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:14",
+      "+6",
+      "Afrit A50",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "now",
+      "now",
+      "",
+      "On bus 305",
+      "between Afrit A50 and TU Eindhoven · GPS 12 s ago",
+      "",
+      "",
+      false,
+      "now",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:27",
+      "+6",
+      "TU Eindhoven",
+      "",
+      "",
+      "in 8 min",
+      true,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:33",
+      "+6",
+      "Eindhoven Centraal",
+      "stop K",
+      "Get off",
+      "in 14 min",
+      false,
+      "off",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "10 min",
+      "",
+      "Change",
+      "stop K → platform 5 · walk 4 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "IC 3512 to Breda",
+      "platform 5",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      true,
+      false
+     ],
+     [
+      "cancel",
+      "",
+      "",
+      "Cancelled",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "note",
+      "",
+      "",
+      "Ends at Tilburg (broken-down train) — you need another train to Breda",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "fold",
+      "07:43",
+      "",
+      "Eindhoven Centraal → Breda",
+      "31 min",
+      "",
+      "Show 3 stops",
+      false,
+      "ring",
+      "",
+      true,
+      false
+     ],
+     [
+      "stop",
+      "07:43",
+      "",
+      "Eindhoven Centraal",
+      "platform 5",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      true,
+      false
+     ],
+     [
+      "stop",
+      "08:01",
+      "",
+      "Tilburg",
+      "",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      true,
+      false
+     ],
+     [
+      "stop",
+      "08:14",
+      "",
+      "Breda",
+      "get off · platform 3",
+      "",
+      "",
+      false,
+      "ring",
+      "l2",
+      true,
+      false
+     ],
+     [
+      "change",
+      "8 min",
+      "",
+      "Change",
+      "platform 3 → stop F · walk 6 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "Bus 4 to Breda, Nassausingel",
+      "stop F",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "fold",
+      "08:22",
+      "",
+      "Breda, Centraal Station → Breda, Nassausingel",
+      "8 min",
+      "",
+      "Show 2 stops",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:22",
+      "",
+      "Breda, Centraal Station",
+      "stop F",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:30",
+      "",
+      "Breda, Nassausingel",
+      "get off",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "walk",
+      "08:30",
+      "",
+      "Walk 3 min",
+      "",
+      "",
+      "",
+      false,
+      "walk",
+      "",
+      false,
+      false
+     ],
+     [
+      "dest",
+      "08:33",
+      "",
+      "BUas",
+      "arrives · 3 min walk",
+      "",
+      "",
+      false,
+      "dest",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "IC 3512: Cancelled",
+    "haltes": [
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "off",
+      ""
+     ],
+     [
+      "ring",
+      "Tilburg"
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ]
+    ],
+    "off": "get off 07:33 · change",
+    "changes": [
+     "",
+     ""
+    ]
+   }
+  },
+  {
+   "name": "waiting on platform 5 for the IC, 2 min late, at the change",
+   "now": 1796625480,
+   "state": {
+    "v": 2,
+    "name": "Noa",
+    "state": "change",
+    "mode": "train",
+    "line": "IC",
+    "from": "Eindhoven Centraal",
+    "to": "Breda",
+    "dest": "BUas",
+    "eta": 1796627760,
+    "end": 1796628780,
+    "late": 2,
+    "t": 1796625480,
+    "inbox": true,
+    "leg": 2,
+    "legs": [
+     {
+      "mode": "bus",
+      "line": "305",
+      "color": "E0632E",
+      "from": "Veghel, Busstation",
+      "to": "Eindhoven Centraal",
+      "dep": 1796623740,
+      "arr": 1796625180,
+      "arrPlatform": "K",
+      "late": 6,
+      "shape": "kk`zHwuz`@v_a@fsL"
+     },
+     {
+      "mode": "walk",
+      "from": "Eindhoven Centraal",
+      "to": "Eindhoven Centraal",
+      "dep": 1796625180,
+      "arr": 1796625420,
+      "mins": 4,
+      "shape": "sj~xHoam`@_DkC"
+     },
+     {
+      "mode": "train",
+      "line": "IC",
+      "num": "3512",
+      "color": "3B44B0",
+      "from": "Eindhoven Centraal",
+      "to": "Breda",
+      "dep": 1796625900,
+      "arr": 1796627760,
+      "depPlatform": "5",
+      "arrPlatform": "3",
+      "stops": [
+       {
+        "name": "Eindhoven Centraal",
+        "lat": 51.4433,
+        "lon": 5.4795,
+        "t": 1796625780
+       },
+       {
+        "name": "Tilburg",
+        "lat": 51.5606,
+        "lon": 5.0836,
+        "t": 1796626860
+       },
+       {
+        "name": "Breda",
+        "lat": 51.5955,
+        "lon": 4.78,
+        "t": 1796627640
+       }
+      ],
+      "notes": [
+       {
+        "k": "shorter"
+       }
+      ],
+      "shape": "so~xH{em`@gv\\zrgC",
+      "late": 2
+     },
+     {
+      "mode": "walk",
+      "from": "Breda",
+      "to": "Breda",
+      "dep": 1796627640,
+      "arr": 1796628000,
+      "mins": 6,
+      "shape": "{f|yH_rd\\jCrD"
+     },
+     {
+      "mode": "bus",
+      "line": "4",
+      "color": "E0632E",
+      "from": "Breda, Centraal Station",
+      "to": "Breda, Nassausingel",
+      "dep": 1796628120,
+      "arr": 1796628600,
+      "depPlatform": "F",
+      "stops": [
+       {
+        "name": "Breda, Centraal Station",
+        "lat": 51.5948,
+        "lon": 4.7791,
+        "t": 1796628120
+       },
+       {
+        "name": "Breda, Nassausingel",
+        "lat": 51.5843,
+        "lon": 4.7802,
+        "t": 1796628600
+       }
+      ],
+      "shape": "ob|yHkld\\r`A{E"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda, Nassausingel",
+      "to": "BUas",
+      "dep": 1796628600,
+      "arr": 1796628780,
+      "mins": 3,
+      "shape": "{`zyHgsd\\gOnU"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4433,
+      "lon": 5.4795,
+      "t": 1796625900,
+      "p": 1796625780
+     },
+     {
+      "name": "Tilburg",
+      "lat": 51.5606,
+      "lon": 5.0836,
+      "t": 1796626980,
+      "p": 1796626860
+     },
+     {
+      "name": "Breda",
+      "lat": 51.5955,
+      "lon": 4.78,
+      "t": 1796627760,
+      "p": 1796627640
+     }
+    ],
+    "next": 0,
+    "shape": "kk`zHwuz`@zeDvqDvrZbvDbe@jiA",
+    "dep": 1796625900
+   },
+   "expect": {
+    "sub": "Live times · 07:09 → 08:33",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "Bus 305 to Eindhoven Centraal",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:09",
+      "",
+      "Veghel, Busstation → Eindhoven Centraal",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "12 min",
+      "",
+      "Change",
+      "stop K → platform 5 · walk 4 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "IC 3512 to Breda",
+      "platform 5 · 2 min late",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "note",
+      "",
+      "",
+      "Shorter train, extra busy and may be full",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      true
+     ],
+     [
+      "now",
+      "now",
+      "",
+      "Waiting on platform 5",
+      "IC 3512 leaves in 7 min",
+      "",
+      "",
+      false,
+      "now",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:45",
+      "+2",
+      "Eindhoven Centraal",
+      "platform 5",
+      "Get on",
+      "in 7 min",
+      true,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:03",
+      "+2",
+      "Tilburg",
+      "",
+      "",
+      "in 25 min",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:16",
+      "+2",
+      "Breda",
+      "platform 3",
+      "Get off",
+      "in 38 min",
+      false,
+      "off",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "6 min",
+      "",
+      "Change",
+      "platform 3 → stop F · walk 6 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "Bus 4 to Breda, Nassausingel",
+      "stop F",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "fold",
+      "08:22",
+      "",
+      "Breda, Centraal Station → Breda, Nassausingel",
+      "8 min",
+      "",
+      "Show 2 stops",
+      false,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:22",
+      "",
+      "Breda, Centraal Station",
+      "stop F",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:30",
+      "",
+      "Breda, Nassausingel",
+      "get off",
+      "",
+      "",
+      false,
+      "ring",
+      "l4",
+      false,
+      false
+     ],
+     [
+      "walk",
+      "08:30",
+      "",
+      "Walk 3 min",
+      "",
+      "",
+      "",
+      false,
+      "walk",
+      "",
+      false,
+      false
+     ],
+     [
+      "dest",
+      "08:33",
+      "",
+      "BUas",
+      "arrives · 3 min walk",
+      "",
+      "",
+      false,
+      "dest",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "Waiting on platform 5 · IC 3512 leaves in 7 min",
+    "haltes": [
+     [
+      "ring",
+      "Eindhoven Centraal"
+     ],
+     [
+      "ring",
+      "Tilburg"
+     ],
+     [
+      "off",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ]
+    ],
+    "off": "get off 08:16 · change",
+    "changes": [
+     ""
+    ]
+   }
+  },
+  {
+   "name": "arrived",
+   "now": 1796628900,
+   "state": {
+    "v": 2,
+    "name": "Noa",
+    "state": "arrived",
+    "mode": "bus",
+    "line": "305",
+    "from": "Veghel, Busstation",
+    "to": "BUas",
+    "dest": "BUas",
+    "eta": 1796628840,
+    "end": 1796628780,
+    "late": 6,
+    "t": 1796628840,
+    "inbox": true,
+    "leg": 5,
+    "legs": [
+     {
+      "mode": "bus",
+      "line": "305",
+      "color": "E0632E",
+      "from": "Veghel, Busstation",
+      "to": "Eindhoven Centraal",
+      "dep": 1796623740,
+      "arr": 1796625180,
+      "arrPlatform": "K",
+      "late": 6,
+      "shape": "kk`zHwuz`@v_a@fsL"
+     },
+     {
+      "mode": "walk",
+      "from": "Eindhoven Centraal",
+      "to": "Eindhoven Centraal",
+      "dep": 1796625180,
+      "arr": 1796625420,
+      "mins": 4,
+      "shape": "sj~xHoam`@_DkC"
+     },
+     {
+      "mode": "train",
+      "line": "IC",
+      "num": "3512",
+      "color": "3B44B0",
+      "from": "Eindhoven Centraal",
+      "to": "Breda",
+      "dep": 1796625780,
+      "arr": 1796627640,
+      "depPlatform": "5",
+      "arrPlatform": "3",
+      "stops": [
+       {
+        "name": "Eindhoven Centraal",
+        "lat": 51.4433,
+        "lon": 5.4795,
+        "t": 1796625780
+       },
+       {
+        "name": "Tilburg",
+        "lat": 51.5606,
+        "lon": 5.0836,
+        "t": 1796626860
+       },
+       {
+        "name": "Breda",
+        "lat": 51.5955,
+        "lon": 4.78,
+        "t": 1796627640
+       }
+      ],
+      "notes": [
+       {
+        "k": "shorter"
+       }
+      ],
+      "shape": "so~xH{em`@gv\\zrgC"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda",
+      "to": "Breda",
+      "dep": 1796627640,
+      "arr": 1796628000,
+      "mins": 6,
+      "shape": "{f|yH_rd\\jCrD"
+     },
+     {
+      "mode": "bus",
+      "line": "4",
+      "color": "E0632E",
+      "from": "Breda, Centraal Station",
+      "to": "Breda, Nassausingel",
+      "dep": 1796628120,
+      "arr": 1796628600,
+      "depPlatform": "F",
+      "stops": [
+       {
+        "name": "Breda, Centraal Station",
+        "lat": 51.5948,
+        "lon": 4.7791,
+        "t": 1796628120
+       },
+       {
+        "name": "Breda, Nassausingel",
+        "lat": 51.5843,
+        "lon": 4.7802,
+        "t": 1796628600
+       }
+      ],
+      "shape": "ob|yHkld\\r`A{E"
+     },
+     {
+      "mode": "walk",
+      "from": "Breda, Nassausingel",
+      "to": "BUas",
+      "dep": 1796628600,
+      "arr": 1796628780,
+      "mins": 3,
+      "shape": "{`zyHgsd\\gOnU"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Veghel, Busstation",
+      "lat": 51.6167,
+      "lon": 5.5486,
+      "t": 1796623740,
+      "p": 1796623380
+     },
+     {
+      "name": "Afrit A50",
+      "lat": 51.59,
+      "lon": 5.52,
+      "t": 1796624040,
+      "p": 1796623680
+     },
+     {
+      "name": "TU Eindhoven",
+      "lat": 51.4486,
+      "lon": 5.4907,
+      "t": 1796624820,
+      "p": 1796624460
+     },
+     {
+      "name": "Eindhoven Centraal",
+      "lat": 51.4425,
+      "lon": 5.4788,
+      "t": 1796625180,
+      "p": 1796624820
+     }
+    ],
+    "next": 2,
+    "shape": "kk`zHwuz`@zeDvqDvrZbvDbe@jiA"
+   },
+   "expect": {
+    "sub": "Arrived · 07:09 → 08:33",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "Bus 305 to Eindhoven Centraal",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:09",
+      "",
+      "Veghel, Busstation → Eindhoven Centraal",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "10 min",
+      "",
+      "Changed",
+      "stop K → platform 5 · walk 4 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "IC 3512 to Breda",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:43",
+      "",
+      "Eindhoven Centraal → Breda",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "change",
+      "8 min",
+      "",
+      "Changed",
+      "platform 3 → stop F · walk 6 min",
+      "",
+      "",
+      false,
+      "change",
+      "",
+      false,
+      false
+     ],
+     [
+      "head",
+      "",
+      "",
+      "Bus 4 to Breda, Nassausingel",
+      "",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "08:22",
+      "",
+      "Breda, Centraal Station → Breda, Nassausingel",
+      "",
+      "",
+      "",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "walk",
+      "",
+      "",
+      "Walk 3 min",
+      "",
+      "",
+      "",
+      false,
+      "walk",
+      "",
+      false,
+      false
+     ],
+     [
+      "dest",
+      "08:34",
+      "",
+      "BUas",
+      "arrived",
+      "",
+      "",
+      false,
+      "dest",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "The live trip has ended. The link stops working soon.",
+    "haltes": [
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ],
+     [
+      "passed",
+      ""
+     ]
+    ],
+    "off": null,
+    "changes": []
+   }
+  },
+  {
+   "name": "a train trip of one ride, no walk at the end (sprinter: no station names on the map)",
+   "now": 1796624340,
+   "state": {
+    "v": 2,
+    "name": "Sam",
+    "state": "riding",
+    "mode": "train",
+    "line": "SPR",
+    "to": "Tilburg Universiteit",
+    "eta": 1796625000,
+    "late": 0,
+    "t": 1796624340,
+    "leg": 0,
+    "next": 1,
+    "legs": [
+     {
+      "mode": "train",
+      "line": "SPR",
+      "num": "6612",
+      "color": "0A93B5",
+      "from": "Tilburg",
+      "to": "Tilburg Universiteit",
+      "dep": 1796624100,
+      "arr": 1796625000,
+      "arrPlatform": "1"
+     }
+    ],
+    "stops": [
+     {
+      "name": "Tilburg",
+      "lat": 51.5606,
+      "lon": 5.0836,
+      "t": 1796624100
+     },
+     {
+      "name": "Tilburg Reeshof",
+      "lat": 51.57,
+      "lon": 5,
+      "t": 1796624520
+     },
+     {
+      "name": "Tilburg Universiteit",
+      "lat": 51.5649,
+      "lon": 5.0526,
+      "t": 1796625000
+     }
+    ]
+   },
+   "expect": {
+    "sub": "Live times · 07:15 → 07:30",
+    "rows": [
+     [
+      "head",
+      "",
+      "",
+      "SPR 6612 to Tilburg Universiteit",
+      "on time",
+      "",
+      "",
+      false,
+      "none",
+      "",
+      false,
+      false
+     ],
+     [
+      "fold",
+      "",
+      "",
+      "1 stop passed",
+      "Tilburg",
+      "",
+      "Show",
+      false,
+      "passed",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:15",
+      "",
+      "Tilburg",
+      "got on",
+      "",
+      "",
+      false,
+      "passed",
+      "p0",
+      false,
+      false
+     ],
+     [
+      "now",
+      "now",
+      "",
+      "On the SPR 6612",
+      "between Tilburg and Tilburg Reeshof",
+      "",
+      "",
+      false,
+      "now",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:22",
+      "",
+      "Tilburg Reeshof",
+      "",
+      "",
+      "in 3 min",
+      true,
+      "ring",
+      "",
+      false,
+      false
+     ],
+     [
+      "stop",
+      "07:30",
+      "",
+      "Tilburg Universiteit",
+      "platform 1",
+      "Get off",
+      "in 11 min",
+      false,
+      "off",
+      "",
+      false,
+      false
+     ]
+    ],
+    "note": "",
+    "haltes": [
+     [
+      "passed",
+      ""
+     ],
+     [
+      "ring",
+      ""
+     ],
+     [
+      "off",
+      ""
+     ]
+    ],
+    "off": null,
+    "changes": []
+   }
+  }
+ ]
+}
