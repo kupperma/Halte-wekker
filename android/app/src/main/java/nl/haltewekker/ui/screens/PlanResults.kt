@@ -69,6 +69,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import nl.haltewekker.travel.ResultsPaging
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -164,11 +168,14 @@ fun chartRoute(t: DoorTrip?, me: GeoPoint?, to: GeoPoint?): List<MapLine> {
     val out = mutableListOf<MapLine>()
     val walk = 0xFFA3ABB3.toInt()
     var prev: GeoPoint? = me
-    for (r in t.rides) {
+    // (0.21.22) each ride on its road: the planner's own leg shapes, kept beside the trip (`TransitParse.routes`)
+    val roads = nl.haltewekker.data.TransitParse.routes[t.id]?.filter { !it.walk }
+    for ((i, r) in t.rides.withIndex()) {
         val a = if (r.fromLat != null && r.fromLon != null) GeoPoint(r.fromLat, r.fromLon) else null
         val b = if (r.toLat != null && r.toLon != null) GeoPoint(r.toLat, r.toLon) else null
         if (prev != null && a != null) out.add(MapLine(listOf(prev, a), walk, walk = true))
-        if (a != null && b != null) out.add(MapLine(listOf(a, b), (if (r.isTrain) ResultsInk.train else ResultsInk.bus).toArgb(), opacity = 1.0))
+        val road = roads?.takeIf { it.size == t.rides.size }?.get(i)?.points
+        if (a != null && b != null) out.add(MapLine(road ?: listOf(a, b), (if (r.isTrain) ResultsInk.train else ResultsInk.bus).toArgb(), opacity = 1.0))
         prev = b ?: prev
     }
     if (prev != null && to != null) out.add(MapLine(listOf(prev, to), walk, walk = true))
@@ -204,10 +211,11 @@ fun PlanResults(
     title: String, destName: String, home: Boolean, place: GeoPoint?, me: GeoPoint?,
     trips: List<DoorTrip>, answer: List<DoorTrip>, selected: String?, onSelect: (String) -> Unit,
     now: Double, loading: Boolean, loadingMore: Boolean, error: String?, anchor: Double?, arriveBy: Boolean,
-    onMore: (Double) -> Unit, onBack: () -> Unit, onWhen: () -> Unit, menu: List<Pair<String, () -> Unit>>,
+    onMore: (Double, Boolean) -> Unit, onBack: () -> Unit, onWhen: () -> Unit, menu: List<Pair<String, () -> Unit>>,
     onTake: (DoorTrip) -> Unit, dark: Boolean, loadedUntil: Double? = null,
     show: nl.haltewekker.travel.TripLoad.Show = nl.haltewekker.travel.TripLoad.Show.FRESH, staleAt: Double? = null,
-    onRetry: () -> Unit = {}, onBoard: (() -> Unit)? = null, extra: @Composable () -> Unit,
+    onRetry: () -> Unit = {}, onBoard: (() -> Unit)? = null, moreEnd: Boolean = false, moreFailed: Boolean = false,
+    extra: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -237,8 +245,9 @@ fun PlanResults(
     LaunchedEffect(lo) { if (start < lo) start = lo }
     // more trips as the window nears the last one loaded
     val more by rememberUpdatedState(onMore)
-    LaunchedEffect(start, lastDep, loadingMore) {
-        if (!loadingMore && lastDep != null && ResultsChart.needsMore(start, lastDep)) more(lastDep)
+    // (0.21.22) never again by itself after a page that didn't come (Later asks again), nor after the last one today
+    LaunchedEffect(start, lastDep, loadingMore, moreFailed, moreEnd) {
+        if (!loadingMore && !moreFailed && !moreEnd && lastDep != null && ResultsChart.needsMore(start, lastDep)) more(lastDep, false)
     }
     val rows = ResultsChart.rows(chart, start, now, bestId)
     // every window change: said politely (TalkBack)
@@ -248,6 +257,25 @@ fun PlanResults(
         said = start
     }
     val step = { by: Int -> start = ResultsChart.step(start, by, lo, hi) }
+    // (0.21.22, `ResultsPaging`) Later: half an hour on; at the end, the next page (and on once it's in); grey only when
+    // there's nothing more today
+    val laterState = ResultsPaging.later(start, hi, loadingMore || loading, moreEnd, moreFailed)
+    var pendingLater by remember { mutableStateOf(false) }
+    val later: () -> Unit = {
+        when (ResultsPaging.tap(laterState)) {
+            ResultsPaging.Action.STEP -> step(1)
+            ResultsPaging.Action.ASK -> { pendingLater = true; lastDep?.let { more(it, true) } }
+            ResultsPaging.Action.WAIT -> pendingLater = true
+            ResultsPaging.Action.NONE -> {}
+        }
+    }
+    LaunchedEffect(hi, loadingMore) {
+        if (!pendingLater) return@LaunchedEffect
+        if (ResultsPaging.stepAfterLoad(start, hi, pendingLater)) { pendingLater = false; start = ResultsChart.step(start, 1, lo, hi) }
+        else if (!loadingMore) pendingLater = false
+    }
+    // dragged on past the last half hour (later): as Later
+    val pull: () -> Unit = { if (!pendingLater && ResultsPaging.tap(laterState).let { it == ResultsPaging.Action.ASK || it == ResultsPaging.Action.WAIT }) later() }
     var live by remember { mutableDoubleStateOf(start) }      // the view while dragging (the chip and the bubble)
 
     Box(Modifier.fillMaxSize().background(ResultsInk.solid)) {
@@ -269,12 +297,12 @@ fun PlanResults(
             if (big) {
                 Spacer(Modifier.height(8.dp))
                 BigList(rows, chart, now, off, pickId, bestId, bw, start, lo, hi, step, onSelect, glass, Modifier.weight(1f),
-                    ResultsChart.laterHint(start >= hi, loadingMore || loading))
+                    ResultsPaging.hint(laterState), laterState, later)
             } else {
                 Spacer(Modifier.weight(0.6f))
                 ChartCard(rows, now, off, origin, start, lo, hi, live = { live = it }, onStart = { start = it }, pickId, bestId, bw,
                     reduce, loadingMore || (loading && trips.isEmpty()), lastDep, step, onSelect, { pick?.let(onTake) }, glass,
-                    hint = ResultsChart.laterHint(start >= hi, loadingMore || loading))
+                    hint = ResultsPaging.hint(laterState), laterState = laterState, onLater = later, onPull = pull)
                 Spacer(Modifier.weight(0.4f))
             }
             }
@@ -386,7 +414,7 @@ private class SnapFling(val decay: androidx.compose.animation.core.DecayAnimatio
 private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, origin: Double, start: Double, lo: Double, hi: Double,
                       live: (Double) -> Unit, onStart: (Double) -> Unit, pickId: String?, bestId: String?, bw: String, reduce: Boolean,
                       loadingMore: Boolean, loadedUntil: Double?, step: (Int) -> Unit, onSelect: (String) -> Unit, onTake: () -> Unit, glass: Color,
-                      hint: String) {
+                      hint: String, laterState: ResultsPaging.Later, onLater: () -> Unit, onPull: () -> Unit) {
     val density = LocalDensity.current
     val view = LocalView.current
     val measurer = rememberTextMeasurer()
@@ -447,12 +475,12 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                 val pickIdx = rows.indexOfFirst { it.id == pickId }
 
                 // the window: one adjustable element (TalkBack scroll actions step half an hour), Earlier/Later/Take
-                val actions = listOf(CustomAccessibilityAction("Earlier") { step(-1); true }, CustomAccessibilityAction("Later") { step(1); true },
+                val actions = listOf(CustomAccessibilityAction("Earlier") { step(-1); true }, CustomAccessibilityAction("Later") { onLater(); true },
                     CustomAccessibilityAction("Take") { onTake(); true })
                 Box(Modifier.fillMaxSize().clearAndSetSemantics {
                     contentDescription = "Trips over time. " + ResultsChart.announcement(start, rows.size, off)
                     horizontalScrollAxisRange = ScrollAxisRange({ (start - lo).toFloat() }, { (hi - lo).toFloat() })
-                    scrollBy { x, _ -> step(if (x > 0) 1 else -1); true }
+                    scrollBy { x, _ -> if (x > 0) onLater() else step(-1); true }
                     customActions = actions
                 }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
                     drawContent()
@@ -463,7 +491,25 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                     // the selected row's band, behind the bars (never over them, never a ring)
                     if (pickIdx >= 0) Box(Modifier.fillMaxWidth().height(44.dp).offset(y = 26.dp + 44.dp * pickIdx)
                         .clip(RoundedCornerShape(10.dp)).background(ResultsInk.band))
-                    Box(Modifier.fillMaxSize().horizontalScroll(scroll, flingBehavior = fling)) {
+                    // (0.21.22) a drag on past the end (the scroll can't take it): the next page, as Later
+                    val pullNow by rememberUpdatedState(onPull)
+                    val pullConn = remember(density) {
+                        object : NestedScrollConnection {
+                            var pulled = 0f
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                if (source == NestedScrollSource.UserInput && available.x < 0f) {
+                                    pulled -= available.x
+                                    if (ResultsPaging.pulledPast((pulled / density.density).toDouble(), 0.0)) { pulled = 0f; pullNow() }
+                                } else if (available.x > 0f || consumed.x != 0f) pulled = 0f
+                                return Offset.Zero
+                            }
+                            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                                pulled = 0f
+                                return androidx.compose.ui.unit.Velocity.Zero
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().nestedScroll(pullConn).horizontalScroll(scroll, flingBehavior = fling)) {
                         Canvas(Modifier.width(contentW).fillMaxHeight().pointerInput(rows, now) {
                             detectTapGestures { o ->
                                 val i = ((o.y - 26.dp.toPx()) / 44.dp.toPx()).toInt()
@@ -579,9 +625,23 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             StepButton("‹ Earlier", start > lo) { step(-1) }
             // (0.20.2) at the last trip loaded it says why Later can't move (and TalkBack reads it then)
-            Text(hint, color = ResultsInk.secondary, fontSize = 12.sp, maxLines = 1,
-                modifier = if (start >= hi) Modifier else Modifier.clearAndSetSemantics { })
-            StepButton("Later ›", start < hi) { step(1) }
+            Text(hint, color = ResultsInk.secondary, fontSize = 12.sp, maxLines = 1, modifier = (if (start >= hi) Modifier else Modifier.clearAndSetSemantics { }).weight(1f, fill = false).padding(horizontal = 4.dp))
+            LaterButton(laterState, onLater)
+        }
+    }
+}
+
+/** (0.21.22) Later: a small spinner while its page comes, grey only when there's nothing more today. */
+@Composable
+private fun LaterButton(l: ResultsPaging.Later, onClick: () -> Unit) {
+    val on = ResultsPaging.laterOn(l)
+    Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = on, onClick = onClick).padding(horizontal = 8.dp)
+        .semantics { contentDescription = if (l == ResultsPaging.Later.END) "Later. " + ResultsPaging.hint(l) else if (l == ResultsPaging.Later.LOADING) "Later. Loading" else "Later" },
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(if (l == ResultsPaging.Later.LOADING) "Later" else "Later ›", color = if (on) ResultsInk.text else ResultsInk.off, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (l == ResultsPaging.Later.LOADING) {
+            Spacer(Modifier.width(6.dp))
+            CircularProgressIndicator(Modifier.size(12.dp), color = ResultsInk.text, strokeWidth = 1.5.dp)
         }
     }
 }
@@ -598,14 +658,14 @@ private fun StepButton(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun BigList(rows: List<ResultsChart.Trip>, all: List<ResultsChart.Trip>, now: Double, off: Int, pickId: String?, bestId: String?, bw: String,
                     start: Double, lo: Double, hi: Double, step: (Int) -> Unit, onSelect: (String) -> Unit, glass: Color, modifier: Modifier,
-                    hint: String) {
+                    hint: String, laterState: ResultsPaging.Later, onLater: () -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(glass)
         .border(1.dp, ResultsInk.hairline, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepButton("‹ Earlier", start > lo) { step(-1) }
             Spacer(Modifier.weight(1f))
-            StepButton("Later ›", start < hi) { step(1) }
+            LaterButton(laterState, onLater)
         }
         rows.forEach { tr ->
             val ok = ResultsChart.catchable(tr, now)

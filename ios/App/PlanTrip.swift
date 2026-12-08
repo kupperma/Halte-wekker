@@ -50,6 +50,14 @@ final class PlanTripModel: ObservableObject {
     @Published private(set) var more: [DoorTrip] = []
     @Published private(set) var moreLoading = false
     private var moreAsked: Double?
+    /// (0.54.20, `ResultsPaging`) The last departure a page brought (the next is asked after it), whether the planner has
+    /// nothing more today, and whether the last page didn't come (Later then asks again).
+    @Published private(set) var pageCursor: Double?
+    @Published private(set) var moreEnd = false
+    @Published private(set) var moreFailed = false
+    /// (0.54.20) The ride shapes of the picked way (its vehicles' roads between your stops), by ride id.
+    @Published private(set) var shapes: [String: [CLLocationCoordinate2D]] = [:]
+    private var shapeAsked = Set<String>()
     /// (0.53.2) The other ways (`TripVariety`): the planner's best by way of the last stop of each other line at your
     /// first stop that heads your way (the 306 via Den Bosch next to its 305s via Eindhoven), at the first answer's
     /// time and again with each later batch.
@@ -86,6 +94,7 @@ final class PlanTripModel: ObservableObject {
         round += 1; options = []; labels = [:]; error = nil; loading = false; focused = nil; suggested = nil; show = .fresh; staleAt = nil
         picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
         more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
+        pageCursor = nil; moreEnd = false; moreFailed = false
     }
 
     // MARK: the pick (0.43.5)
@@ -117,6 +126,9 @@ final class PlanTripModel: ObservableObject {
     /// (0.53.2) The last departure of the planner's own answers (the other ways don't count: the next batch is asked
     /// after this one, so no 305 in between is skipped).
     var loadedUntil: Double? { (options + more).map { $0.first.departure.timeIntervalSince1970 }.max() }
+
+    /// (0.54.20) Where the next page starts (`ResultsPaging.askFrom`): a page whose trips were all dropped moves it too.
+    var pageFrom: Double? { ResultsPaging.askFrom(loadedUntil: loadedUntil, cursor: pageCursor) }
 
     /// (0.53.2) The other ways at `at` (`TripVariety`): where the lines at the best trip's first stop end, the stops
     /// that head your way and that the answer's first rides don't already go to; then the planner by way of each.
@@ -161,28 +173,55 @@ final class PlanTripModel: ObservableObject {
         alt += kept.filter { seen.insert($0.id).inserted }
     }
 
-    /// (0.53.0) The next trips after `after` (the last one loaded), once per last one; a newer question drops them.
-    func loadMore(after: Double, here: CLLocation?) async {
-        guard moreAsked != after, let t = to, trainDay == nil, let a = place(from, here: here), let b = place(t, here: here) else { return }
+    /// (0.53.0) The next trips after `after` (`pageFrom`), once per page; a newer question drops them.
+    /// (0.54.20, `ResultsPaging`) A page that doesn't come is asked again only when you tap Later (`retry`), never by
+    /// itself; one with nothing left today ends it ("No more trips today"); trips are kept up to 04:00 only.
+    func loadMore(after: Double, here: CLLocation?, retry: Bool = false) async {
+        guard !moreEnd, retry || moreAsked != after, !moreLoading, let t = to, trainDay == nil,
+              let a = place(from, here: here), let b = place(t, here: here) else { return }
         moreAsked = after
         let mine = round
         moreLoading = true
+        moreFailed = false
         let m = modes
-        // (you're waiting for them on screen: the urgent lane, as the first answer)
-        let found = await Transit.$urgent.withValue(true) { () async -> [DoorTrip] in
-            await Transit.plan(from: a, to: b, modes: m, at: Date(timeIntervalSince1970: after + 60), count: 6, maxTransfers: 4, arriveBy: false)
+        let at = Date(timeIntervalSince1970: ResultsPaging.nextAt(after))
+        // (you're waiting for them on screen: the urgent lane, as the first answer; shared to the minute, rate limited)
+        let got = await Transit.$urgent.withValue(true) { () async -> (trips: [DoorTrip], failed: Bool) in
+            await Transit.planChecked(from: a, to: b, modes: m, at: at, count: 6, maxTransfers: 4, arriveBy: false)
         }
         guard mine == round else { moreAsked = nil; return }
         let now = Date()
-        let kept: [DoorTrip] = found.filter { t in
-            LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.start, cancelled: t.first.cancelled), now: now)
+        let off: Int = ResultsChart.offset(now.timeIntervalSince1970)
+        let page = ResultsPaging.outcome(after: after, departs: got.trips.map { $0.first.departure.timeIntervalSince1970 }, failed: got.failed, off: off)
+        let kept: [DoorTrip] = got.trips.filter { t in
+            t.first.departure.timeIntervalSince1970 < page.keepBefore
+                && LiveKeep.keep(LiveKeep.Way(departure: t.first.departure, scheduled: t.first.scheduledDeparture, start: t.start, cancelled: t.first.cancelled), now: now)
         }
         let useful: [String] = PlanCompare.useful(kept.map(Self.option)).map(\.id)
         let have = Set((options + more).map(\.id))
         more += kept.filter { useful.contains($0.id) && !have.contains($0.id) }
+        pageCursor = max(pageCursor ?? page.cursor, page.cursor)
+        moreEnd = page.end
+        moreFailed = page.failed
         moreLoading = false
-        // (0.53.2) the other ways at the same time
-        await askVias(a: a, b: b, at: Date(timeIntervalSince1970: after + 60), m: m, arriveBy: false)
+        FieldLog.shared.add(.net, "plan later page · from \(Fmt.hhmm(Date(timeIntervalSince1970: after))) · \(got.trips.count) trips, \(more.count) later in all" + (page.failed ? " · failed" : "") + (page.end ? " · no more today" : ""))
+        // (0.53.2) the other ways at the same time (the extra lane, silent when it fails)
+        if !page.failed && !page.end { await askVias(a: a, b: b, at: at, m: m, arriveBy: false) }
+    }
+
+    /// (0.54.20) The picked way's rides on their roads: each ride's vehicle trip (`/v5/trip`, shared and remembered,
+    /// on the extra lane after everything on screen), cut between where you get on and off (`RideShape.slice`).
+    func loadShapes(_ id: String?) async {
+        guard let t = trip(id) else { return }
+        for r in t.rides where !shapeAsked.contains(r.id) && !r.tripId.isEmpty {
+            guard let fa = r.fromLat, let fo = r.fromLon, let ta = r.toLat, let tl = r.toLon else { continue }
+            shapeAsked.insert(r.id)
+            let live: LiveTrip? = await Transit.$extra.withValue(true) { () async -> LiveTrip? in await Transit.liveTrip(r.tripId) }
+            guard let path = live?.path, path.count >= 2 else { shapeAsked.remove(r.id); continue }
+            let cut: [RideShape.P] = RideShape.slice(path.map { RideShape.P(lat: $0.latitude, lon: $0.longitude) },
+                                                     from: RideShape.P(lat: fa, lon: fo), to: RideShape.P(lat: ta, lon: tl))
+            if cut.count > 2 { shapes[r.id] = cut.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) } }
+        }
     }
 
     /// What Go starts: the pick, else the fastest.
@@ -240,6 +279,7 @@ final class PlanTripModel: ObservableObject {
         let wasFastest: Bool = picked == nil || picked == suggested
         options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
         more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []; show = .fresh; staleAt = nil
+        pageCursor = nil; moreEnd = false; moreFailed = false
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             options = []; labels = [:]; loading = false
             error = "Haltewekker doesn’t know where you are yet. Turn on location, or pick where you start."
@@ -376,7 +416,8 @@ final class PlanTripModel: ObservableObject {
             let a: CLLocationCoordinate2D? = r.fromLat.flatMap { la in r.fromLon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } }
             let b: CLLocationCoordinate2D? = r.toLat.flatMap { la in r.toLon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } }
             if let p = prev, let a { out.append(RouteLeg(id: out.count, coords: [p, a], kind: .walk)) }
-            if let a, let b { out.append(RouteLeg(id: out.count, coords: [a, b], kind: r.isTrain ? .train : .bus)) }
+            // (0.54.20) on its road when its shape is in (`loadShapes`), else stop to stop
+            if let a, let b { out.append(RouteLeg(id: out.count, coords: shapes[r.id] ?? [a, b], kind: r.isTrain ? .train : .bus)) }
             prev = b ?? prev
         }
         if let p = prev, let end = to.flatMap({ place($0, here: here) })?.coordinate {

@@ -1,0 +1,542 @@
+{
+ "about": "Later on Plan's results chart (ResultsPaging, iOS 0.54.20 / Android 0.21.22): the next page of trips after the last one shown, Later's state, its words and what a tap does; RideShape's slice of a vehicle's road between two stops (iOS). Times in seconds since 1970, offset 3600 (CET). Field case: 8 Dec 2026 08:37, Veghel to Eindhoven, last trip loaded 09:19.",
+ "offset": 3600,
+ "nextAt": [
+  {
+   "cursor": 1796717940,
+   "want": 1796718000
+  }
+ ],
+ "askFrom": [
+  {
+   "name": "both: the later",
+   "loadedUntil": 1796717940,
+   "cursor": 1796719740,
+   "want": 1796719740
+  },
+  {
+   "name": "cursor behind",
+   "loadedUntil": 1796717940,
+   "cursor": 1796716800,
+   "want": 1796717940
+  },
+  {
+   "name": "no page yet",
+   "loadedUntil": 1796717940,
+   "cursor": null,
+   "want": 1796717940
+  },
+  {
+   "name": "only a cursor",
+   "loadedUntil": null,
+   "cursor": 1796719740,
+   "want": 1796719740
+  },
+  {
+   "name": "nothing",
+   "loadedUntil": null,
+   "cursor": null,
+   "want": null
+  }
+ ],
+ "dayEnd": [
+  {
+   "name": "morning",
+   "t": 1796715420,
+   "want": 1796785200
+  },
+  {
+   "name": "late evening",
+   "t": 1796769600,
+   "want": 1796785200
+  },
+  {
+   "name": "night bus after midnight",
+   "t": 1796776200,
+   "want": 1796785200
+  },
+  {
+   "name": "exactly 04:00",
+   "t": 1796785200,
+   "want": 1796871600
+  },
+  {
+   "name": "just after 04:00",
+   "t": 1796785260,
+   "want": 1796871600
+  }
+ ],
+ "outcome": [
+  {
+   "name": "field: the next 305s",
+   "after": 1796717940,
+   "departs": [
+    1796718840,
+    1796719260,
+    1796719740,
+    1796720640
+   ],
+   "failed": false,
+   "want": {
+    "cursor": 1796720640,
+    "keepBefore": 1796785200,
+    "end": false,
+    "failed": false
+   }
+  },
+  {
+   "name": "failed: Later stays live to retry",
+   "after": 1796717940,
+   "departs": [],
+   "failed": true,
+   "want": {
+    "cursor": 1796717940,
+    "keepBefore": 1796785200,
+    "end": false,
+    "failed": true
+   }
+  },
+  {
+   "name": "answered with nothing: no more today",
+   "after": 1796769600,
+   "departs": [],
+   "failed": false,
+   "want": {
+    "cursor": 1796769600,
+    "keepBefore": 1796785200,
+    "end": true,
+    "failed": false
+   }
+  },
+  {
+   "name": "only tomorrow's: no more today",
+   "after": 1796769600,
+   "departs": [
+    1796790720,
+    1796792520
+   ],
+   "failed": false,
+   "want": {
+    "cursor": 1796769600,
+    "keepBefore": 1796785200,
+    "end": true,
+    "failed": false
+   }
+  },
+  {
+   "name": "tonight's last and tomorrow's: up to tonight's",
+   "after": 1796767800,
+   "departs": [
+    1796770080,
+    1796790720
+   ],
+   "failed": false,
+   "want": {
+    "cursor": 1796770080,
+    "keepBefore": 1796785200,
+    "end": false,
+    "failed": false
+   }
+  },
+  {
+   "name": "night bus after midnight is today's",
+   "after": 1796773200,
+   "departs": [
+    1796776200
+   ],
+   "failed": false,
+   "want": {
+    "cursor": 1796776200,
+    "keepBefore": 1796785200,
+    "end": false,
+    "failed": false
+   }
+  },
+  {
+   "name": "earlier ones don't move it",
+   "after": 1796717940,
+   "departs": [
+    1796717400,
+    1796717940
+   ],
+   "failed": false,
+   "want": {
+    "cursor": 1796717940,
+    "keepBefore": 1796785200,
+    "end": true,
+    "failed": false
+   }
+  }
+ ],
+ "later": [
+  {
+   "name": "field: at the end, nothing on its way",
+   "start": 1796715000,
+   "hi": 1796715000,
+   "loading": false,
+   "end": false,
+   "failed": false,
+   "want": "load"
+  },
+  {
+   "name": "more loaded: move",
+   "start": 1796715000,
+   "hi": 1796716800,
+   "loading": false,
+   "end": false,
+   "failed": false,
+   "want": "move"
+  },
+  {
+   "name": "more loaded while loading: move",
+   "start": 1796715000,
+   "hi": 1796716800,
+   "loading": true,
+   "end": false,
+   "failed": false,
+   "want": "move"
+  },
+  {
+   "name": "at the end, loading",
+   "start": 1796715000,
+   "hi": 1796715000,
+   "loading": true,
+   "end": false,
+   "failed": false,
+   "want": "loading"
+  },
+  {
+   "name": "at the end, failed",
+   "start": 1796715000,
+   "hi": 1796715000,
+   "loading": false,
+   "end": false,
+   "failed": true,
+   "want": "retry"
+  },
+  {
+   "name": "at the end, nothing today",
+   "start": 1796765400,
+   "hi": 1796765400,
+   "loading": false,
+   "end": true,
+   "failed": false,
+   "want": "end"
+  },
+  {
+   "name": "end but more still loaded: move",
+   "start": 1796763600,
+   "hi": 1796765400,
+   "loading": false,
+   "end": true,
+   "failed": false,
+   "want": "move"
+  },
+  {
+   "name": "loading beats end",
+   "start": 1796765400,
+   "hi": 1796765400,
+   "loading": true,
+   "end": true,
+   "failed": false,
+   "want": "loading"
+  }
+ ],
+ "words": [
+  {
+   "later": "move",
+   "hint": "← drag left for later",
+   "on": true,
+   "tap": "step"
+  },
+  {
+   "later": "load",
+   "hint": "Tap Later for the next trips",
+   "on": true,
+   "tap": "ask"
+  },
+  {
+   "later": "loading",
+   "hint": "Loading later trips…",
+   "on": true,
+   "tap": "wait"
+  },
+  {
+   "later": "retry",
+   "hint": "Couldn’t load later trips · tap Later",
+   "on": true,
+   "tap": "ask"
+  },
+  {
+   "later": "end",
+   "hint": "No more trips today",
+   "on": false,
+   "tap": "none"
+  }
+ ],
+ "pulledPast": [
+  {
+   "offset": 500,
+   "maxOffset": 500,
+   "want": false
+  },
+  {
+   "offset": 524,
+   "maxOffset": 500,
+   "want": false
+  },
+  {
+   "offset": 525,
+   "maxOffset": 500,
+   "want": true
+  },
+  {
+   "offset": 560,
+   "maxOffset": 500,
+   "want": true
+  },
+  {
+   "offset": 0,
+   "maxOffset": 0,
+   "want": false
+  },
+  {
+   "offset": 30,
+   "maxOffset": 0,
+   "want": true
+  }
+ ],
+ "stepAfterLoad": [
+  {
+   "start": 1796715000,
+   "hi": 1796716800,
+   "pending": true,
+   "want": true
+  },
+  {
+   "start": 1796715000,
+   "hi": 1796716800,
+   "pending": false,
+   "want": false
+  },
+  {
+   "start": 1796715000,
+   "hi": 1796715000,
+   "pending": true,
+   "want": false
+  }
+ ],
+ "slice": [
+  {
+   "name": "between the stops along the road",
+   "path": [
+    [
+     51.616,
+     5.545
+    ],
+    [
+     51.61,
+     5.53
+    ],
+    [
+     51.59,
+     5.51
+    ],
+    [
+     51.55,
+     5.5
+    ],
+    [
+     51.5,
+     5.49
+    ],
+    [
+     51.46,
+     5.48
+    ],
+    [
+     51.443,
+     5.479
+    ],
+    [
+     51.44,
+     5.47
+    ]
+   ],
+   "from": [
+    51.6101,
+    5.5302
+   ],
+   "to": [
+    51.4431,
+    5.4789
+   ],
+   "want": [
+    [
+     51.6101,
+     5.5302
+    ],
+    [
+     51.61,
+     5.53
+    ],
+    [
+     51.59,
+     5.51
+    ],
+    [
+     51.55,
+     5.5
+    ],
+    [
+     51.5,
+     5.49
+    ],
+    [
+     51.46,
+     5.48
+    ],
+    [
+     51.443,
+     5.479
+    ],
+    [
+     51.4431,
+     5.4789
+    ]
+   ]
+  },
+  {
+   "name": "no shape: straight",
+   "path": [],
+   "from": [
+    51.61,
+    5.53
+   ],
+   "to": [
+    51.44,
+    5.47
+   ],
+   "want": [
+    [
+     51.61,
+     5.53
+    ],
+    [
+     51.44,
+     5.47
+    ]
+   ]
+  },
+  {
+   "name": "a stop far from the shape: straight",
+   "path": [
+    [
+     51.616,
+     5.545
+    ],
+    [
+     51.61,
+     5.53
+    ],
+    [
+     51.59,
+     5.51
+    ],
+    [
+     51.55,
+     5.5
+    ],
+    [
+     51.5,
+     5.49
+    ],
+    [
+     51.46,
+     5.48
+    ],
+    [
+     51.443,
+     5.479
+    ],
+    [
+     51.44,
+     5.47
+    ]
+   ],
+   "from": [
+    51.7,
+    5.6
+   ],
+   "to": [
+    51.4431,
+    5.4789
+   ],
+   "want": [
+    [
+     51.7,
+     5.6
+    ],
+    [
+     51.4431,
+     5.4789
+    ]
+   ]
+  },
+  {
+   "name": "getting off before getting on: straight",
+   "path": [
+    [
+     51.616,
+     5.545
+    ],
+    [
+     51.61,
+     5.53
+    ],
+    [
+     51.59,
+     5.51
+    ],
+    [
+     51.55,
+     5.5
+    ],
+    [
+     51.5,
+     5.49
+    ],
+    [
+     51.46,
+     5.48
+    ],
+    [
+     51.443,
+     5.479
+    ],
+    [
+     51.44,
+     5.47
+    ]
+   ],
+   "from": [
+    51.4431,
+    5.4789
+   ],
+   "to": [
+    51.6101,
+    5.5302
+   ],
+   "want": [
+    [
+     51.4431,
+     5.4789
+    ],
+    [
+     51.6101,
+     5.5302
+    ]
+   ]
+  }
+ ]
+}

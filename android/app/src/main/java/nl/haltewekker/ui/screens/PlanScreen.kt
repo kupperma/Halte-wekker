@@ -171,6 +171,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var more by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
     var moreLoading by remember { mutableStateOf(false) }
     var moreAsked by remember { mutableStateOf<Double?>(null) }
+    // (0.21.22, iOS 0.54.20 `ResultsPaging`) the last departure a page brought (the next is asked after it), nothing more
+    // today, the last page didn't come (Later asks again: `moreTry`)
+    var pageCursor by remember { mutableStateOf<Double?>(null) }
+    var moreEnd by remember { mutableStateOf(false) }
+    var moreFailed by remember { mutableStateOf(false) }
+    var moreTry by remember { mutableIntStateOf(0) }
     // (0.20.2, iOS 0.53.2 `TripVariety`) the other ways: the planner's best by way of the last stop of each other line at
     // your first stop that heads your way (the 306 via Den Bosch next to its 305s via Eindhoven); null: not asked yet
     var alt by remember { mutableStateOf<List<DoorTrip>>(emptyList()) }
@@ -182,6 +188,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null) return@LaunchedEffect
         more = emptyList(); moreAsked = null; alt = emptyList(); vias = null
+        pageCursor = null; moreEnd = false; moreFailed = false; moreLoading = false
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val here = Locator.last(context)
@@ -293,19 +300,32 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         alt = alt + viaTrips(from, d, at, arriveBy)
     }
 
-    // (0.19.6, iOS 0.53.0) later trips for the chart, asked once per last trip loaded
-    LaunchedEffect(moreAsked) {
+    // (0.19.6, iOS 0.53.0) later trips for the chart, asked once per page (`ResultsPaging`, 0.21.22: from the last
+    // departure a page brought; one that doesn't come is asked again only from Later; nothing left today ends it)
+    LaunchedEffect(moreAsked, moreTry) {
         val u = moreAsked ?: return@LaunchedEffect
         val d = dest ?: return@LaunchedEffect
+        if (moreEnd) return@LaunchedEffect
         val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
         moreLoading = true
-        val got = try {
-            TransitParse.keepUseful(Transit.plan("${from.lat},${from.lon}", d.planId, u + 60, count = 6), Iso.now(), 6, tight = nl.haltewekker.travel.HabitStore::tight)
-        } catch (_: Exception) { emptyList() }
-        more = (more + got).distinctBy { it.id }
-        moreLoading = false
-        // (0.20.2) the other ways at the same time
-        alt = alt + viaTrips(from, d, u + 60, false)
+        moreFailed = false
+        val at = nl.haltewekker.travel.ResultsPaging.nextAt(u)
+        try {
+            val checked = try { Transit.planChecked("${from.lat},${from.lon}", d.planId, at, count = 6) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Transit.Checked(emptyList(), true) }
+            val off = java.util.TimeZone.getDefault().getOffset((u * 1000).toLong()) / 1000
+            val page = nl.haltewekker.travel.ResultsPaging.outcome(u, checked.trips.map { it.first.departure }, checked.failed, off)
+            val got = TransitParse.keepUseful(checked.trips.filter { it.first.departure < page.keepBefore }, Iso.now(), 6, tight = nl.haltewekker.travel.HabitStore::tight)
+            more = (more + got).distinctBy { it.id }
+            pageCursor = maxOf(pageCursor ?: page.cursor, page.cursor)
+            moreEnd = page.end
+            moreFailed = page.failed
+            nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET, "plan later page · from ${nl.haltewekker.travel.ResultsChart.hhmm(u, off)} · ${checked.trips.size} trips, ${more.size} later in all" +
+                (if (page.failed) " · failed" else "") + (if (page.end) " · no more today" else ""))
+            moreLoading = false
+            // (0.20.2) the other ways at the same time
+            if (!page.failed && !page.end) alt = alt + viaTrips(from, d, at, false)
+        } finally { moreLoading = false }
     }
     // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
     // around you and the open dock stay as they were
@@ -330,8 +350,10 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     if (s != null) nl.haltewekker.ui.MainActivity.stop.value = nl.haltewekker.widget.StopBoardCore.Stop(s.id, s.name, lat = s.lat, lon = s.lon, rail = s.rail)
                 }
             } },
-            anchor = whenAt, arriveBy = arriveBy, onMore = { u -> if (moreAsked != u) moreAsked = u },
-            loadedUntil = (trips + more).maxOfOrNull { it.first.departure },
+            anchor = whenAt, arriveBy = arriveBy,
+            onMore = { u, retry -> if (retry) { moreAsked = u; moreTry++ } else if (moreAsked != u) moreAsked = u },
+            loadedUntil = nl.haltewekker.travel.ResultsPaging.askFrom((trips + more).maxOfOrNull { it.first.departure }, pageCursor),
+            moreEnd = moreEnd, moreFailed = moreFailed,
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
             // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step
                 onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) selected = pick.id else onStart(pick, dc.name) },

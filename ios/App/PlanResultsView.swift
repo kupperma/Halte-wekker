@@ -110,6 +110,9 @@ struct PlanResultsView: View {
     @State private var lastMid: Double?
     @State private var opened = false
     @State private var pulse = false
+    /// (0.54.20) Later was tapped (or the chart pulled past its end) while the next page was on its way: it moves once
+    /// the page is in.
+    @State private var pendingLater = false
 
     private var solid: Bool { reduceTransparency || contrast == .increased }
     private var big: Bool { typeSize >= .accessibility1 }
@@ -118,7 +121,8 @@ struct PlanResultsView: View {
     private var all: [ResultsChart.Trip] { model.chartTrips.map(ResultsChart.trip) }
     private var lo: Double { max(origin, ResultsChart.minStart(now: nowT, off: off)) }
     /// (the planner's own answers only: the other ways don't move where the next batch starts)
-    private var lastDep: Double? { model.loadedUntil }
+    /// (0.54.20) where the next page starts (`ResultsPaging.askFrom`: a page whose trips were all dropped moves it too)
+    private var lastDep: Double? { model.pageFrom }
     /// (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
     private var hi: Double { max(max(lo, start0), ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
     private var bestId: String? { ResultsChart.best(model.options.map(ResultsChart.trip), now: nowT, fastest: model.suggested) }
@@ -168,9 +172,23 @@ struct PlanResultsView: View {
             }
         }
         .task(id: moreKey) {
-            guard let l = lastDep, ResultsChart.needsMore(start: startT, loadedUntil: l), !model.moreLoading else { return }
+            // (0.54.20) never again by itself after a page that didn't come (Later asks again), nor after the last one today
+            guard let l = lastDep, ResultsChart.needsMore(start: startT, loadedUntil: l), !model.moreLoading,
+                  !model.moreFailed, !model.moreEnd else { return }
             await model.loadMore(after: l, here: near.position)
         }
+        // (0.54.20) a Later that waited for its page: on half an hour once it's in; nothing came, it stops waiting
+        .onChange(of: "\(hi)|\(model.moreLoading)") { _, _ in
+            guard pendingLater else { return }
+            if ResultsPaging.stepAfterLoad(start: startT, hi: hi, pending: pendingLater) {
+                pendingLater = false
+                step(1)
+            } else if !model.moreLoading {
+                pendingLater = false
+            }
+        }
+        // (0.54.20) the picked way on its roads (the extra lane, after the trips)
+        .task(id: model.pickedId) { await model.loadShapes(model.pickedId) }
         .onChange(of: startT) { old, new in
             guard old != new else { return }
             let n: Int = ResultsChart.rows(all, start: new, now: nowT, best: bestId).count
@@ -184,7 +202,42 @@ struct PlanResultsView: View {
         let a = anchor
         return "\(a.0 ?? 0)|\(a.1)"
     }
-    private var moreKey: String { "\(startT)|\(lastDep ?? 0)|\(model.moreLoading)" }
+    private var moreKey: String { "\(startT)|\(lastDep ?? 0)|\(model.moreLoading)|\(model.moreFailed)|\(model.moreEnd)" }
+
+    /// (0.54.20) What Later does now (`ResultsPaging.later`).
+    private var laterState: ResultsPaging.Later {
+        ResultsPaging.later(start: startT, hi: hi, loading: model.moreLoading || model.loading, end: model.moreEnd, failed: model.moreFailed)
+    }
+
+    /// (0.54.20) Later: half an hour on; at the end, the next page (and on once it's in); nothing more today, nothing.
+    private func later() {
+        switch ResultsPaging.tap(laterState) {
+        case .step: step(1)
+        case .ask:
+            pendingLater = true
+            guard let l = lastDep else { return }
+            Task { await model.loadMore(after: l, here: near.position, retry: true) }
+        case .wait: pendingLater = true
+        case .none: break
+        }
+    }
+
+    /// (0.54.20) Later as a button: a small spinner while its page comes, grey only when there's nothing more today.
+    private var laterButton: some View {
+        let l: ResultsPaging.Later = laterState
+        let on: Bool = ResultsPaging.laterOn(l)
+        return Button(action: later) {
+            HStack(spacing: 6) {
+                Text(l == .loading ? "Later" : "Later \u{203A}").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(on ? ResultsInk.text : ResultsInk.off)
+                if l == .loading { ProgressView().controlSize(.mini).tint(ResultsInk.text) }
+            }
+            .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!on)
+        .accessibilityLabel("Later")
+        .accessibilityValue(l == .loading ? "Loading" : (l == .end ? ResultsPaging.hint(.end) : ""))
+    }
 
     nonisolated private static func openOrigin() -> Double {
         let n: Double = Date().timeIntervalSince1970
@@ -355,10 +408,10 @@ struct PlanResultsView: View {
                 stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
                 Spacer(minLength: 4)
                 // (0.53.2) at the last trip loaded it says why Later can't move
-                Text(ResultsChart.laterHint(atEnd: atEnd, loading: model.moreLoading || model.loading)).font(.system(size: 12)).foregroundStyle(ResultsInk.secondary)
+                Text(ResultsPaging.hint(laterState)).font(.system(size: 12)).foregroundStyle(ResultsInk.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8).accessibilityHidden(!atEnd)
                 Spacer(minLength: 4)
-                stepButton("Later \u{203A}", on: startT < hi) { step(1) }
+                laterButton
             }
             .padding(.top, 6)
             }
@@ -478,6 +531,12 @@ struct PlanResultsView: View {
             if c.now { nowTicks += 1 } else if c.hours > 0 { hourTicks += 1 }
         }
         lastMid = mid
+        // (0.54.20) dragged on past the last half hour (later): the next page, and on once it's in
+        let maxX: Double = (hi - origin) * scaleNow(Double(w))
+        if !pendingLater, ResultsPaging.pulledPast(offset: Double(x), maxOffset: maxX) {
+            let a: ResultsPaging.Action = ResultsPaging.tap(laterState)
+            if a == .ask || a == .wait { later() }
+        }
     }
 
     private func edgeGlows(moving: Bool, later: Bool, height h: CGFloat) -> some View {
@@ -645,10 +704,10 @@ struct PlanResultsView: View {
             Color.clear.frame(width: w, height: 26)
                 .accessibilityElement()
                 .accessibilityLabel("Trips over time")
-                .accessibilityValue(atEnd ? said + ". " + ResultsChart.laterHint(atEnd: true, loading: model.moreLoading || model.loading) : said)
+                .accessibilityValue(atEnd ? said + ". " + ResultsPaging.hint(laterState) : said)
                 .accessibilityAdjustableAction { d in
                     switch d {
-                    case .increment: step(1)
+                    case .increment: later()
                     case .decrement: step(-1)
                     @unknown default: break
                     }
@@ -671,7 +730,7 @@ struct PlanResultsView: View {
 
     @ViewBuilder private var a11yActions: some View {
         Button("Earlier") { step(-1) }
-        Button("Later") { step(1) }
+        Button("Later") { later() }
         if let t = model.trip(pickId), takeTitle(t) != nil { Button("Take") { take(t) } }
     }
 
@@ -689,21 +748,21 @@ struct PlanResultsView: View {
                 HStack {
                     stepButton("\u{2039} Earlier", on: startT > lo) { step(-1) }
                     Spacer(minLength: 0)
-                    stepButton("Later \u{203A}", on: startT < hi) { step(1) }
+                    laterButton
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Trips over time")
                 .accessibilityValue(ResultsChart.announcement(start: startT, count: rows.count, off: off))
                 .accessibilityAdjustableAction { d in
                     switch d {
-                    case .increment: step(1)
+                    case .increment: later()
                     case .decrement: step(-1)
                     @unknown default: break
                     }
                 }
                 ForEach(rows) { t in bigRow(t) }
                 if atEnd {
-                    Text(ResultsChart.laterHint(atEnd: true, loading: model.moreLoading || model.loading)).font(DS.sub).foregroundStyle(ResultsInk.secondary)
+                    Text(ResultsPaging.hint(laterState)).font(DS.sub).foregroundStyle(ResultsInk.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if rows.isEmpty {
