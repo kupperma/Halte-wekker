@@ -324,7 +324,7 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val first = t.stops.firstOrNull()?.let { it.departure ?: it.arrival } ?: RealPositions.startTime(ride.tripId)?.first
             nl.haltewekker.live.LiveReason.pick(nl.haltewekker.live.LiveReason.Input(realPositions && pm?.isPowerSaveMode != true, inFeed,
                 h.failures, h.okAt?.let { now - it }, h.feedAt?.let { now - it }, first, now,
-                // (0.21.23) it starts at your stop: by its whole trip, else its first departure is the one you take here
+                // (0.21.24) it starts at your stop: by its whole trip, else its first departure is the one you take here
                 firstIsMine || (first != null && kotlin.math.abs(first - ride.departure) < 60)))
         }
         if (reasons[ride.tripId] != why || !reasons.containsKey(ride.tripId)) {

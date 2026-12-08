@@ -320,7 +320,7 @@ object LiveLinkStore {
             val fix = if (s.vehicleTripId == null) null else nl.haltewekker.live.RealPositions.usable(nl.haltewekker.live.LiveFeeds.buses.fixes, tripId, now)
                 ?: num.toIntOrNull()?.let { nl.haltewekker.live.LiveFeeds.trains[it] }?.let { nl.haltewekker.live.RealPositions.usable(it, tripId, now) }
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
-            val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, s.legArrival, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
+            val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, s.shownArrival, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
                 coach, LiveTripV2.face(FriendStore.myAccount), now, MusicShareStore.forLink(running(s)),
                 roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 },
                 later = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now) }, notes = { _, r -> notes(r) })

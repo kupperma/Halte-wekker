@@ -94,7 +94,7 @@ fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable 
     )
 }
 
-/** The line pill: "306" on the bus orange, "IC" and "SPR" on NS blue (0.21.23). (0.11.0: the DS line chip, dark text on the
+/** The line pill: "306" on the bus orange, "IC" and "SPR" on NS blue (0.21.24). (0.11.0: the DS line chip, dark text on the
  *  bus and the train.) */
 @Composable
 fun LinePill(line: String, kind: VehicleKind, modifier: Modifier = Modifier) {

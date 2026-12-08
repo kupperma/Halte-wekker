@@ -146,7 +146,7 @@ struct DockStopPin: View {
     var body: some View {
         let ink: Color = DS.mode(train: ride.isTrain, line: ride.line)
         VStack(spacing: 0) {
-            // (0.54.21) the words in the text colour (AA on the surface: NS blue is 3.6:1 there), the kind's colour on the
+            // (0.54.22) the words in the text colour (AA on the surface: NS blue is 3.6:1 there), the kind's colour on the
             // edge, the point and the dot
             VStack(spacing: 1) {
                 HStack(spacing: 5) {
@@ -777,7 +777,7 @@ struct NewHome: View {
         let live: Bool = moving.contains { $0.id == r.tripId && $0.gpsAt != nil }
         let store: RealPositionsStore = RealPositionsStore.shared
         let first: Date? = vehicles.firstDeparture(r.tripId)
-        // (0.54.21) it starts at your stop: by its whole trip, else its first departure is the one you take here
+        // (0.54.22) it starts at your stop: by its whole trip, else its first departure is the one you take here
         var here: Bool = vehicles.startsAt(r.tripId, stop: dockStop)
         if !here, let f = first { here = abs(f.timeIntervalSince(r.departure)) < 60 }
         let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, now: now)
@@ -1842,7 +1842,7 @@ struct NewHome: View {
         return FriendsOnMap.faces()
     }
 
-    /// (0.53.0) A leg's line on the map: the bus orange, the train NS blue (0.54.21), a walk dotted grey.
+    /// (0.53.0) A leg's line on the map: the bus orange, the train NS blue (0.54.22), a walk dotted grey.
     static func legInk(_ k: PlanTripModel.RouteLeg.Kind) -> Color {
         switch k {
         case .bus: return ResultsInk.bus

@@ -39,7 +39,7 @@ data class Tokens(
 ) {
     companion object {
         val bus = tokenColor(HWTokens.bus.fill)
-        /** (0.21.23) Every NS train, intercity and sprinter alike: NS blue #0A93B5, the one train token
+        /** (0.21.24) Every NS train, intercity and sprinter alike: NS blue #0A93B5, the one train token
          *  (`HWTokens.train`). The intercity was indigo; NS's own blue is what people know trains by. */
         val train = tokenColor(HWTokens.train.fill)
         val onAccent = tokenColor(HWTokens.light.onAccent)
@@ -64,7 +64,7 @@ data class Tokens(
         val dark = of(HWTokens.dark, true)
     }
 
-    /** The pill colour for a kind of vehicle (set C1: the bus orange, every train NS blue, 0.21.23). */
+    /** The pill colour for a kind of vehicle (set C1: the bus orange, every train NS blue, 0.21.24). */
     fun kind(k: VehicleKind): Color = when (k) {
         VehicleKind.BUS -> bus
         VehicleKind.TRAM, VehicleKind.METRO -> tram

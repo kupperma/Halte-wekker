@@ -4,7 +4,7 @@ import Foundation
 /// release in GitHub's release list, the newest iPhone version in the SideStore source (source.json), when to ask (at
 /// most every hour, a failed ask again after 15 min, never during a ride or an alarm), the banner's words and the About
 /// line.
-/// (0.54.21) Field case 8 Dec: the banner said "New version 0.54.18" at 10:26 while 0.54.20 had been out since 09:20.
+/// (0.54.22) Field case 8 Dec: the banner said "New version 0.54.18" at 10:26 while 0.54.20 had been out since 09:20.
 /// The file was right (GitHub replaces the release asset, so its ETag and CDN copy are new); the phone had asked
 /// before 0.54.19 and the 6 h wait kept it from asking again. Now an hour (an unchanged file is a 304 without a body),
 /// the newest version known is kept (`keep`), an ETag is sent only with the version it belongs to (`sendETag`), and
@@ -75,7 +75,7 @@ enum UpdateCheck {
         return iosLatest(source: d)
     }
 
-    /// (0.54.21) The version to keep after an answer: the newest of what was known and what came (a CDN's older copy
+    /// (0.54.22) The version to keep after an answer: the newest of what was known and what came (a CDN's older copy
     /// never takes the banner back).
     static func keep(known: String?, got: String?) -> String? {
         guard let got, parse(got) != nil else { return known }
@@ -83,7 +83,7 @@ enum UpdateCheck {
         return compare(got, known) >= 0 ? got : known
     }
 
-    /// (0.54.21) The ETag to send: only with the version it was answered with (a "not modified" for a version the
+    /// (0.54.22) The ETag to send: only with the version it was answered with (a "not modified" for a version the
     /// phone doesn't hold would keep it on nothing, or on an older one).
     static func sendETag(etag: String?, latest: String?) -> String? {
         guard let etag, !etag.isEmpty, let latest, parse(latest) != nil else { return nil }
@@ -91,7 +91,7 @@ enum UpdateCheck {
     }
 
     /// Ask now? Not during a ride or an alarm (`busy`); else when the last answer is 6 h old (or from the future: the
-    /// clock went back) and the last try, if it failed, 15 min old. (0.54.21: an hour, was 6 h.)
+    /// clock went back) and the last try, if it failed, 15 min old. (0.54.22: an hour, was 6 h.)
     static func shouldCheck(now: TimeInterval, lastOk: TimeInterval?, lastTry: TimeInterval?, busy: Bool) -> Bool {
         if busy { return false }
         if let ok = lastOk, ok <= now, now - ok < every { return false }

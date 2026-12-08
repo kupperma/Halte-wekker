@@ -252,7 +252,7 @@ struct RideViewNew: View {
     @ViewBuilder private var riding: some View {
         let v = trip.vehicle
         let to = trip.leg?.to.short ?? ""
-        let eta = trip.legArrival ?? trip.legTo
+        let eta = trip.shownArrival                     // (0.54.21) reconciled with the distance left (`RideEta`)
         if let w = trip.wrongBus { WrongBusCard(alert: w) }        // (0.39.1)
         if let s = trip.stillOnAsk { StillOnCard(v: s) }
         if let b = trip.betterOffer { BetterStopCard(offer: b) }      // (0.42.11)
@@ -329,17 +329,18 @@ struct RideViewNew: View {
         let c = RideAhead.countdown(eta: eta, metres: trip.distance, now: now)
         let p = min(1, max(0, trip.progress(at: now)))
         let thereAt = eta.flatMap { c?.unit == "min" ? ", there at \(Fmt.hhmm($0))" : nil } ?? ""
-        let spoken = c.map { "\($0.spoken) to \(to)\(thereAt)" } ?? "Finding how far it is to \(to)"
+        let spoken = c.map { $0.unit.isEmpty ? "\($0.spoken) at \(to)" : "\($0.spoken) to \(to)\(thereAt)" } ?? "Finding how far it is to \(to)"
         return VStack(alignment: .leading, spacing: DS.s12) {
             Group {
                 if let c {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(c.value).font(DS.hero(min(big, 128))).monospacedDigit()
+                        // (0.54.21) "Arriving" (never 0 min) is a word: a smaller size, so it fits beside its line
+                        Text(c.value).font(DS.hero(c.unit.isEmpty ? min(big, 72) : min(big, 128))).monospacedDigit()
                             .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: trip.vehicle != nil && !trip.byTimetable) ? DS.accentText : DS.text)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .contentTransition(.numericText())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(c.unit) to \(to)").font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2)
+                            Text(c.unit.isEmpty ? "at \(to)" : "\(c.unit) to \(to)").font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2)
                             if let eta, c.unit == "min" { Text("there at \(Fmt.hhmm(eta))").font(DS.sub).monospacedDigit().foregroundStyle(DS.secondary) }
                         }
                     }
@@ -388,7 +389,12 @@ struct RideViewNew: View {
     private func barOf(now: Date) -> RideStops.Bar {
         guard let a = trip.legFrom, let b = trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }
         let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
-        return RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
+        let bar = RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
+        // (0.54.21) the bar goes by the distance along the road: its stops too, where it has them
+        guard trip.routeProgress != nil else { return bar }
+        let p: Double = trip.progress(at: now)
+        let dots: [Double] = trip.vehicleStops.dropFirst().dropLast().compactMap { trip.roadFraction($0.coordinate) }.filter { $0 > p }
+        return RideStops.Bar(dots: dots, gaps: bar.gaps)
     }
 
     /// Small, under it: how far, how fast, the next stop.
@@ -444,7 +450,7 @@ struct RideViewNew: View {
             .accessibilityHint("Shows every stop before yours")
         }
         let off: String = ["get off", trip.arrivePlatform.map { train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
-        RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.legTo.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
+        RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.shownArrival.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
                     strong: true, end: true, first: ahead.isEmpty, last: true, color: color)
         // (0.42.11) "Exit on the left · platform 4"
         if let d = door.line(for: trip.leg?.to.name) {
@@ -648,6 +654,54 @@ struct AlarmViewNew: View {
                 .background(alarmFill)
         }
         .background(alarmFill.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+}
+
+/// (0.54.21) The wake-up while you're clearly awake (the app in front): no alarm, a strong haptic and this card. One
+/// thing to do, Got it (it stops the wake-up for this stop); not tapped within a minute, the alarm rings as usual.
+/// The calm page with the warning colour only on its icon: attention without the alarm's full red (that one means it
+/// rings).
+struct GentleArriveView: View {
+    @EnvironmentObject var trip: TripManager
+    @ObservedObject private var door = DoorSideStore.shared
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 40
+
+    var body: some View {
+        let stop: String = trip.leg?.to.short ?? "your stop"
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.s16) {
+                Image(systemName: "bell.badge.fill").font(.system(size: 40, weight: .bold))
+                    .foregroundStyle(DS.warning)
+                    .symbolEffect(.bounce, options: .nonRepeating)
+                    .padding(.top, DS.s24)
+                    .accessibilityHidden(true)
+                Text(ArrivalAlert.cardTitle(stop: stop)).font(DS.hero(min(big, 56))).foregroundStyle(DS.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: DS.s8) {
+                    if let a = trip.shownArrival {
+                        Text("There at \(Fmt.hhmm(a)) · \(Fmt.distance(trip.distance ?? 0)) to go").font(DS.body).monospacedDigit()
+                            .foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("\(Fmt.distance(trip.distance ?? 0)) to go").font(DS.body).monospacedDigit().foregroundStyle(DS.secondary)
+                    }
+                    if let d = door.line(for: trip.leg?.to.name) {
+                        Text(d).font(DS.bodyStrong).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("No alarm while you’re on your phone. Not tapped within a minute, it rings as usual.")
+                        .font(DS.footnote).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, DS.s20).padding(.bottom, DS.s16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom) {
+            DSPrimaryButton(title: ArrivalAlert.gotIt, icon: "checkmark") { trip.stopAlarm() }
+                .padding(.horizontal, DS.s20).padding(.top, DS.s8).padding(.bottom, DS.s8)
+                .background(DS.page)
+        }
+        .background(DS.page.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }

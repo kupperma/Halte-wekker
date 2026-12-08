@@ -10,25 +10,25 @@ import kotlinx.serialization.json.booleanOrNull
  * (0.21.12, iOS 0.54.10 `UpdateCheck.swift`) The update banner's rules: which version is newer, the newest Android
  * release in GitHub's release list, the newest iPhone version in the SideStore source (source.json), when to ask (at
  * most every hour, a failed ask again after 15 min, never during a ride or an alarm), the banner's words and the About
- * line. (0.21.23, iOS 0.54.21) Field case 8 Dec: the iPhone's banner said 0.54.18 while 0.54.20 was out; the 6 h wait
+ * line. (0.21.24, iOS 0.54.22) Field case 8 Dec: the iPhone's banner said 0.54.18 while 0.54.20 was out; the 6 h wait
  * kept it from asking again. Now an hour (an unchanged list is a 304 without a body), the newest version known is kept
  * (`keep`), an ETag is sent only with the version it belongs to (`sendETag`), and Update asks again at once. Plain values; tested in `UpdateCheckTest` against docs/update-check-vectors.json (iOS checks the same file).
  */
 object UpdateCheck {
     /** Asked at most this often (seconds), when the app comes to the front. */
     const val EVERY = 3600.0
-    /** (0.21.23) Where Update leads without Obtainium: the release that's always the newest (not one by number, which
+    /** (0.21.24) Where Update leads without Obtainium: the release that's always the newest (not one by number, which
      *  is the version last known). */
     const val ANDROID_PAGE = "https://github.com/kupperma/Halte-wekker/releases/tag/latest-android"
 
-    /** (0.21.23) The version to keep after an answer: the newest of what was known and what came. */
+    /** (0.21.24) The version to keep after an answer: the newest of what was known and what came. */
     fun keep(known: String?, got: String?): String? {
         if (got == null || parse(got) == null) return known
         if (known == null || parse(known) == null) return got
         return if (compare(got, known) >= 0) got else known
     }
 
-    /** (0.21.23) The ETag to send: only with the version it was answered with. */
+    /** (0.21.24) The ETag to send: only with the version it was answered with. */
     fun sendETag(etag: String?, latest: String?): String? =
         if (etag.isNullOrEmpty() || latest == null || parse(latest) == null) null else etag
     /** A failed ask (offline, a server error) is tried again after this. */

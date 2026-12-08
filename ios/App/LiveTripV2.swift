@@ -189,7 +189,7 @@ enum LiveTripV2 {
 
     static func r5(_ x: Double) -> Double { Double(q(x)) / 1e5 }
 
-    /// A line's colour by kind (the app's own: bus orange, every NS train NS blue (0.54.21: `HWTokens.train`), tram purple).
+    /// A line's colour by kind (the app's own: bus orange, every NS train NS blue (0.54.22: `HWTokens.train`), tram purple).
     static func color(_ mode: String, _ line: String?) -> String? {
         switch mode {
         case "walk": return nil

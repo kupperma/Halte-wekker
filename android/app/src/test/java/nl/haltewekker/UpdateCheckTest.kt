@@ -30,7 +30,7 @@ class UpdateCheckTest {
         assertEquals(v.s("androidPage"), UpdateCheck.ANDROID_PAGE)
     }
 
-    /** (0.21.23) the newest known is kept, the ETag only with its version. */
+    /** (0.21.24) the newest known is kept, the ETag only with its version. */
     @Test fun keep() {
         for (c in cases("keep")) assertEquals(c.s("name"), c.s("want"), UpdateCheck.keep(c.s("known"), c.s("got")))
     }

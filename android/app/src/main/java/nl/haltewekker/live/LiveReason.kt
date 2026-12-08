@@ -10,7 +10,7 @@ enum class LiveReason(val raw: String, val logText: String) {
     NOT_GPS("notGPS", "not a gps vehicle"),
     FEED_DOWN("feedDown", "feed down"),
     NOT_STARTED("notStarted", "not started"),
-    /** (0.21.23) its run begins at your stop and hasn't yet (the IC of 10:43 at Eindhoven: NS has no position for a
+    /** (0.21.24) its run begins at your stop and hasn't yet (the IC of 10:43 at Eindhoven: NS has no position for a
      *  train before it runs under its own number). */
     STARTS_HERE("startsHere", "starts here"),
     NO_GPS("noGPS", "no gps");

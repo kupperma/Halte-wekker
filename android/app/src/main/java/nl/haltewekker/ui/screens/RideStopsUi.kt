@@ -126,7 +126,7 @@ fun StopsAheadCard(s: RideState, leg: List<TripStop>, now: Double) {
         }
         if (more > 0) Text(RideStops.moreWords(more), Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button) { open = true }
             .padding(start = 22.dp, top = 12.dp, bottom = 12.dp), color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
-        StopLine(r.toStop, s.legArrival ?: r.arrival, next = false, yours = true, onTap = null)
+        StopLine(r.toStop, s.shownArrival ?: r.arrival, next = false, yours = true, onTap = null)
     }
 }
 

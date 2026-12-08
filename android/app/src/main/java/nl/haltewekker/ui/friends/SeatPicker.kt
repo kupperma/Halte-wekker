@@ -105,7 +105,7 @@ private fun FirstClassBadge(size: Dp = 14.dp) {
     }
 }
 
-/** The line's colour (every NS train NS blue, 0.21.23). */
+/** The line's colour (every NS train NS blue, 0.21.24). */
 @Composable
 fun trainColour(line: String?): Color = DS.t.kind(VehicleKind.of("", line ?: "", true))
 

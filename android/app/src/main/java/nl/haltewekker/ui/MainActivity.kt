@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         nl.haltewekker.friends.FriendChats.foreground = true
+        nl.haltewekker.ride.RideStore.appInFront = true             // (0.21.23) the wake-up is the card in the app
         nl.haltewekker.logs.BatteryLogStore.scene(true, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.LogShareStore.tick()          // (A4) shared ride logs: at most once an hour
     }
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         nl.haltewekker.friends.FriendChats.foreground = false
+        nl.haltewekker.ride.RideStore.appInFront = false
         nl.haltewekker.logs.BatteryLogStore.scene(false, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.BatteryLogStore.flush()
     }
@@ -134,7 +136,7 @@ class MainActivity : ComponentActivity() {
             val links = nl.haltewekker.school.CalLinkStore.refresh(this)
             SchoolAlarm.refresh(this, force = links)
         }
-        // (0.21.12) a newer version? at most every hour (0.21.23), never during a ride or an alarm
+        // (0.21.12) a newer version? at most every hour (0.21.24), never during a ride or an alarm
         val busy = nl.haltewekker.ride.RideStore.state.value != null || nl.haltewekker.school.WakeService.ringing.value != null
         (application as App).launch { nl.haltewekker.data.UpdateStore.tick(applicationContext, busy) }
         // A3: the app to the front checks the relay (at most every 20 s)

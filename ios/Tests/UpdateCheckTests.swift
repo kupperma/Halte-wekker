@@ -73,7 +73,7 @@ final class UpdateCheckTests: XCTestCase {
         }
     }
 
-    /// (0.54.21) the banner said 0.54.18 while 0.54.20 was out: the newest known is kept, the ETag only with its version.
+    /// (0.54.22) the banner said 0.54.18 while 0.54.20 was out: the newest known is kept, the ETag only with its version.
     func test_keep() throws {
         for c in try cases("keep") {
             XCTAssertEqual(UpdateCheck.keep(known: c["known"] as? String, got: c["got"] as? String), c["want"] as? String, c["name"] as? String ?? "")

@@ -141,7 +141,7 @@ object ResultsInk {
     val warn = Color(0xFFFF8A5C)           // a tight change
     val go = Color(0xFF0E7A55)             // the one green button
     val bus = Color(0xFFE0632E); val onBus = Color(0xFF14171A)
-    // (0.21.23) every NS train NS blue, the one train token (was indigo): 4.6:1 on the glass, dark text on it
+    // (0.21.24) every NS train NS blue, the one train token (was indigo): 4.6:1 on the glass, dark text on it
     val train = nl.haltewekker.ui.theme.tokenColor(nl.haltewekker.ui.theme.HWTokens.train.fill)
     val onTrain = nl.haltewekker.ui.theme.tokenColor(nl.haltewekker.ui.theme.HWTokens.train.text)
     val chip = Color(0xCC24282D)           // rgba(36,40,45,.8)

@@ -35,7 +35,7 @@ final class LiveVehiclesModel: ObservableObject {
         return RealPositions.startTime(tripId)?.at
     }
 
-    /// (0.54.21) The one you wait for starts at your stop (its whole trip's first stop is the one nearest `stop`): the IC
+    /// (0.54.22) The one you wait for starts at your stop (its whole trip's first stop is the one nearest `stop`): the IC
     /// of 10:43 from Eindhoven, which NS has no position for until it runs. False while its trip isn't in.
     func startsAt(_ tripId: String, stop: CLLocationCoordinate2D?) -> Bool {
         guard let ft = focusTrip, ft.id == tripId else { return false }

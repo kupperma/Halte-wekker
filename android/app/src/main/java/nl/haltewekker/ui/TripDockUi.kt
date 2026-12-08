@@ -427,7 +427,7 @@ fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: 
     val vehicle = r.vehicleLine?.let { if (leg?.isTrain == true) it else "Bus $it" }
     val wake = nl.haltewekker.ride.RideBar.wake(r.phase, r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
     val title = nl.haltewekker.ride.RideBar.title(vehicle, leg?.toStop ?: r.destination)
-    val detail = nl.haltewekker.ride.RideBar.detail(nl.haltewekker.ride.RideBar.countdown(r.legArrival, r.distance, now), r.index, r.trip.rides.size)
+    val detail = nl.haltewekker.ride.RideBar.detail(nl.haltewekker.ride.RideBar.countdown(r.shownArrival, r.distance, now), r.index, r.trip.rides.size)
     val wakeText = nl.haltewekker.ride.RideBar.wakeText(wake, ringAtStop)
     DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },

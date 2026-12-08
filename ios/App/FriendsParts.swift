@@ -12,7 +12,7 @@ struct FriendAvatar: View {
     var picture: Data? = nil
     var size: CGFloat = 44
 
-    // (0.54.21) a friend's own colour, the same six as `LiveTripV2.face` (not the train token: it's who, not what)
+    // (0.54.22) a friend's own colour, the same six as `LiveTripV2.face` (not the train token: it's who, not what)
     private static let colours: [Color] = [DS.accent, Color(hex: 0x3B44B0), Color(hex: 0x0A93B5), DS.bus, DS.tram, DS.ferry]
 
     private var colour: Color {

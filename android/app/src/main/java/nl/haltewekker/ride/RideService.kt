@@ -182,6 +182,14 @@ class RideService : Service() {
     private var lastSpeedFix: Fix? = null
     private var wakeRoute: List<GeoPoint> = emptyList()
     private var wakeLive: Pair<Double, Double>? = null          // (arrival, asked at)
+    // (0.21.23, iOS 0.54.21 `RideEta`) the time at your stop against the distance left: its steady state, the samples of
+    // the distance along the road (for its recent moving speed), whose leg they are; the stops of its trip
+    private var etaSteady = RideEta.Steady()
+    private var etaSamples = ArrayList<RideEta.Sample>()
+    private var etaKey = ""
+    private var etaStops: List<GeoPoint> = emptyList()
+    // (0.21.23, iOS 0.54.21 `ArrivalAlert`) the gentle wake-up's watch (every 5 s)
+    private var alertJob: Job? = null
     // (A6, iOS 0.34) dead reckoning: the newest good fix (≤ 100 m), and where the reckoning started on the route
     private var lastGood: Fix? = null
     private var reckonFrom: Pair<Double, Double>? = null        // (metres along, at)
@@ -428,6 +436,9 @@ class RideService : Service() {
             }
         }
         noteSpeed(fix)
+        if (fix.accuracy >= 0 && fix.accuracy < WakeRules.GOOD_ACCURACY) reconcileEta(fix.p, now)   // (0.21.23) the time shown
+        // (0.21.23) a gentle wake-up not acknowledged by the final distance rings as usual (`ArrivalAlert`)
+        if (s.phase == Phase.ALARM && s.alert.gentle) checkAlert()
         // (A6, iOS 0.33) the distance rule as it always was; by time also the time rule, whichever comes first
         // (`WakeRule`). (0.9.1, iOS 0.42.3 `ShortLeg`) within 20 s of the leg's start either one wakes it silently; a
         // short leg never rings (a quiet "Get off at the next stop" instead); nothing rings in a leg's first minute, a
@@ -598,11 +609,13 @@ class RideService : Service() {
                     }
                     if (w != null) {
                         wakeRoute = w.route
+                        etaStops = w.trip?.stops?.map { it.point } ?: etaStops
                         wakeLive = w.arrival?.takeIf { w.live && !w.saved }?.let { it to Iso.now() }
                         // (0.10.20, iOS 0.42.25) a stop passed: "started by itself" and the like are old
                         val was = RideStore.state.value?.nextStop
                         if (was != null && w.nextStop != null && w.nextStop != was) Notifications.drop(this, NoticeExpiry.Moment.STOP_PASSED)
                         RideStore.update(this) { it.copy(eta = w.arrival ?: it.eta, nextStop = w.nextStop, delayMin = w.delayMin) }
+                        reconcileEta(fixes.lastOrNull()?.p, now)        // (0.21.23) a new prediction against the distance left
                         wakeBeforeAt = w.beforeAt
                         if (!w.saved && w.trip != null) doorLook(w.trip, leg)
                         checkGetReady(w, now)
@@ -626,13 +639,28 @@ class RideService : Service() {
     private fun ring(why: String, fire: WakeRule.Fire? = null) {
         val s = RideStore.state.value ?: return
         if (s.phase != Phase.SLEEPING) return
+        // (0.21.23, iOS 0.54.21 `ArrivalAlert`) a stop you acknowledged never rings again on this trip
+        val key = s.leg?.to?.let { ArrivalAlert.stopKey(it.lat, it.lon) }
+        if (key != null && key in s.ackedStops) {
+            rideLogOnce("acked|$key", 120.0, "alert · not again: acknowledged for this stop · $why")
+            RideStore.update(this) { it.copy(phase = Phase.AWAKE) }
+            notifyRide(force = true)
+            return
+        }
+        // how loud by whether you're clearly awake: the app in front, the card; unlocked, a notification; locked, the alarm
+        val a = ArrivalAlert.Input(alertScreen(), gentleWhenAwake = true, acked = false, metres = s.distance, startedMetres = s.distance)
+        val level = ArrivalAlert.decide(a)
+        FieldLog.ride(ArrivalAlert.why(a, level) + " · " + why)
+        alertJob?.cancel(); alertJob = null
+        if (level.gentle) { gentleRing(why, fire, level); return }
         val st = app.store.settings.value
         // (0.10.25, iOS 0.43.4 `RingRule`) no headphones: vibration only, unless "Out loud this ride"
         val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
         val leg = s.leg
         FieldLog.ride(FieldFormat.rideRing(why, s.distance, Iso.now() - s.legStart, s.legStartMetres ?: startMetres(s)))
         val minutes = (fire as? WakeRule.Fire.Time)?.minutes
-        RideStore.update(this) { it.copy(phase = Phase.ALARM, quiet = quiet, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false, ringMinutes = minutes, rangAt = Iso.now(), againSent = false, wakeNoted = false) }
+        RideStore.update(this) { it.copy(phase = Phase.ALARM, quiet = quiet, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false, ringMinutes = minutes, rangAt = Iso.now(), againSent = false, wakeNoted = false,
+            alertLevel = ArrivalAlert.Level.FULL.raw, alertSince = null) }
         stopReckon()
         cancelBackup()
         requestLocation(RideGPS.intervalMs(false))
@@ -643,6 +671,129 @@ class RideService : Service() {
         RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.alarm(this, it, backup = why.startsWith("backup")), WristNotice.ALARM_ID) }
         scope.launch { delay((WristNotice.AGAIN_AFTER * 1000).toLong() + 500); ringAgain() }
         notifyRide(force = true)
+    }
+
+    /**
+     * (0.21.23, iOS 0.54.21 `ArrivalAlert`) You're clearly awake: no alarm. The app in front, a strong buzz and the card
+     * ("Get off at … · next stop", Got it); unlocked with the app behind, a notification with its normal sound. Watched
+     * every 5 s (and on each fix): not acknowledged in time, by the final distance, or locked meanwhile, it rings as usual.
+     */
+    private fun gentleRing(why: String, fire: WakeRule.Fire?, level: ArrivalAlert.Level) {
+        val s = RideStore.state.value ?: return
+        val st = app.store.settings.value
+        val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
+        FieldLog.ride(FieldFormat.rideRing("$why, ${level.title}: no alarm, as usual if not acknowledged in ${ArrivalAlert.ESCALATE_AFTER.toInt()} s",
+            s.distance, Iso.now() - s.legStart, s.legStartMetres ?: startMetres(s)))
+        val minutes = (fire as? WakeRule.Fire.Time)?.minutes
+        RideStore.update(this) { it.copy(phase = Phase.ALARM, quiet = quiet, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false, ringMinutes = minutes,
+            rangAt = Iso.now(), againSent = true, wakeNoted = false, alertLevel = level.raw, alertSince = Iso.now(), alertStartMetres = s.distance) }
+        stopReckon()
+        cancelBackup()
+        requestLocation(RideGPS.intervalMs(false))
+        if (level == ArrivalAlert.Level.IN_APP) strongBuzz() else RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.gentle(this, it), WristNotice.ALARM_ID) }
+        alertJob = scope.launch { while (isActive) { delay(5_000); if (!checkAlert()) break } }
+        notifyRide(force = true)
+    }
+
+    /** (0.21.23) The gentle wake-up as things are now (`ArrivalAlert.decide`). False: nothing to watch any more. */
+    private fun checkAlert(): Boolean {
+        val s = RideStore.state.value ?: return false
+        val cur = s.alert
+        if (!cur.gentle || s.phase != Phase.ALARM) return false
+        val a = ArrivalAlert.Input(alertScreen(), true, false, cur, s.alertSince?.let { Iso.now() - it }, s.distance, s.alertStartMetres)
+        val next = ArrivalAlert.decide(a)
+        if (next == cur) return true
+        FieldLog.ride(ArrivalAlert.why(a, next) + " (was ${cur.title})")
+        if (next == ArrivalAlert.Level.FULL) { escalate(); return false }
+        RideStore.update(this) { it.copy(alertLevel = next.raw) }
+        if (next == ArrivalAlert.Level.NOTIFY) RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.gentle(this, it), WristNotice.ALARM_ID) }
+        notifyRide(force = true)
+        return true
+    }
+
+    /** (0.21.23) The gentle one wasn't acknowledged: the alarm as usual (the sound by the headphone rules), its repeat after 30 s. */
+    private fun escalate() {
+        alertJob = null
+        val s = RideStore.state.value ?: return
+        val st = app.store.settings.value
+        val leg = s.leg
+        val quiet = RingRule.quiet(st.headphonesOnly, AudioRoute.privateOutput(this), s.loudThisRide)
+        FieldLog.ride(FieldFormat.rideRing("not acknowledged: rings as usual" + if (quiet) ", no headphones: vibration only" else "",
+            s.distance, Iso.now() - s.legStart, s.legStartMetres ?: startMetres(s)))
+        RideStore.update(this) { it.copy(alertLevel = ArrivalAlert.Level.FULL.raw, quiet = quiet, rangAt = Iso.now(), againSent = false) }
+        AlarmPlayer.ring(this, if (st.announce && leg != null) WakeRules.announcement(leg.toStop, leg.isTrain, true) else null, quiet,
+            loudLater = WakeRules.loudLater(quiet, st.outLoudLater))
+        RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.alarm(this, it), WristNotice.ALARM_ID) }
+        scope.launch { delay((WristNotice.AGAIN_AFTER * 1000).toLong() + 500); ringAgain() }
+        notifyRide(force = true)
+    }
+
+    /** (0.21.23) The app in front; the screen on and unlocked with it behind; or locked (or the screen off). */
+    private fun alertScreen(): ArrivalAlert.Screen {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        val unlocked = (pm?.isInteractive ?: false) && !(km?.isKeyguardLocked ?: true)
+        return when {
+            !unlocked -> ArrivalAlert.Screen.LOCKED
+            RideStore.appInFront -> ArrivalAlert.Screen.FOREGROUND
+            else -> ArrivalAlert.Screen.UNLOCKED
+        }
+    }
+
+    /** (0.21.23) A strong buzz in the app, three pulses. */
+    private fun strongBuzz() {
+        try {
+            val v = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+                else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+            v?.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 220, 120, 320), -1))
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * (0.21.23, iOS 0.54.21 `RideEta`) The time at your stop reconciled with the distance left from `here`: the
+     * prediction (`eta`) stays as it came (the alarm and the backup go by it as before); what's shown is the later one
+     * once the prediction is clearly impossible (`shownEta`), logged with both. Also how far along by the road.
+     */
+    private fun reconcileEta(here: GeoPoint?, now: Double) {
+        val s = RideStore.state.value ?: return
+        val key = "${s.index}|${s.vehicleTripId ?: ""}"
+        if (key != etaKey) { etaKey = key; etaSteady = RideEta.Steady(); etaSamples.clear() }
+        val to = s.leg?.to
+        if (s.vehicleTripId == null || to == null || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE || s.phase == Phase.ALARM)) {
+            if (s.shownEta != null || s.routeProgress != null) RideStore.update(this) { it.copy(shownEta = null, routeProgress = null) }
+            return
+        }
+        val route = wakeRoute.takeIf { it.size >= 2 }
+        val pr = if (route != null && here != null) Geo.project(here, route)?.takeIf { it.crossTrack <= RouteLeft.OFF_ROUTE } else null
+        val total = route?.let { Geo.length(it) }
+        val along = if (pr != null && total != null) maxOf(0.0, total - pr.along) else null
+        val remaining = along ?: s.distance
+        val progress = RideEta.progress(along, total)
+        if (remaining != null) {
+            if (etaSamples.lastOrNull()?.let { now - it.t >= 5 } != false) etaSamples.add(RideEta.Sample(now, remaining))
+            etaSamples.removeAll { now - it.t > RideEta.SPEED_WINDOW + 60 }
+        }
+        val predicted = s.legArrival
+        val gps = s.speed?.takeIf { it > RideEta.MOVING_FROM }
+        val speed = RideEta.speed(etaSamples, now) ?: gps
+        val left = if (route != null && pr != null && total != null) etaStops.count { p ->
+            val q = Geo.project(p, route)
+            q != null && q.crossTrack <= 100 && q.along > pr.along + 30 && q.along < total - 50
+        } else 0
+        val soonest = remaining?.let { now + RideEta.soonest(it, speed, left, s.leg?.isTrain == true) }
+        val shown = etaSteady.update(predicted, soonest)
+        val next = if (etaSteady.overrides) shown else null
+        val was = s.shownEta
+        if (next != was || progress != s.routeProgress) RideStore.update(this) { it.copy(shownEta = next, routeProgress = progress) }
+        if (next != null && next != was && predicted != null && remaining != null) {
+            FieldLog.ride(RideEta.log(Notifications.time(next), Notifications.time(predicted), remaining, speed, left))
+            scheduleBackup()
+            notifyRide(force = true)
+        } else if (next == null && was != null) {
+            FieldLog.ride("eta · the prediction again" + (predicted?.let { " (${Notifications.time(it)})" } ?: ""))
+            scheduleBackup()
+            notifyRide(force = true)
+        }
     }
 
     /** (A7, iOS 0.37.1) the one repeat, 30 s after it rang while it still rings ("Still ringing: …"). */
@@ -661,6 +812,13 @@ class RideService : Service() {
         Notifications.cancelTag(this, WristNotice.AGAIN_ID, Notifications.ALARM_ID)
         val s = RideStore.state.value ?: return
         if (s.phase != Phase.ALARM) return
+        // (0.21.23, iOS 0.54.21) acknowledged (Got it, Stop alarm, the notification opened or swiped away): nothing rings
+        // again for this stop
+        alertJob?.cancel(); alertJob = null
+        val key = s.leg?.to?.let { ArrivalAlert.stopKey(it.lat, it.lon) }
+        FieldLog.ride("alert · acknowledged (${s.alert.title}): nothing rings again for this stop")
+        RideStore.update(this) { it.copy(alertLevel = ArrivalAlert.Level.NONE.raw, alertSince = null,
+            ackedStops = if (key == null || key in it.ackedStops) it.ackedStops else it.ackedStops + key) }
         noteWakeOutcome(s, stopped = true)
         if (app.store.settings.value.ringAtStop) RideStore.update(this) { it.copy(phase = Phase.AWAKE) } else legDone("alarm stopped")
         notifyRide(force = true)
@@ -730,7 +888,7 @@ class RideService : Service() {
         if (s.index + 1 < s.trip.rides.size) {
             RideStore.update(this) {
                 it.copy(index = it.index + 1, phase = Phase.SLEEPING, legStart = now, vehicleTripId = null, vehicleLine = null,
-                    vehicleSource = VehicleSource.NONE, eta = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
+                    vehicleSource = VehicleSource.NONE, eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
                     ringMinutes = null, reckoning = false, changeArrived = now, changeFromVehicle = s.vehicleTripId, quietLeg = false, legStartMetres = null,
                     headsign = null, stayOnTo = null, better = null)
             }
@@ -834,7 +992,7 @@ class RideService : Service() {
         val s = RideStore.state.value
         val now = Iso.now()
         val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}"
-        val key = "${ActivityCadence.minute(s?.legArrival)}|${s?.nextStop}|${s?.delayMin}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
+        val key = "${ActivityCadence.minute(s?.shownArrival)}|${s?.nextStop}|${s?.delayMin}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
         val look = "${s?.distance?.let { WakeRules.distanceText(it) }}"
         val near = ActivityCadence.near(s?.legArrival?.let { it - now }, s?.phase != Phase.SLEEPING)
         val change = if (force || s?.phase != lastPhase) ActivityCadence.Change.SAY
@@ -1118,6 +1276,7 @@ class RideService : Service() {
         val to = leg.to ?: return
         val d = Geo.metres(at, to)
         RideStore.update(this) { it.copy(distance = d) }
+        reconcileEta(at, now)                               // (0.21.23)
         // (0.9.1, iOS 0.42.3) not in the leg's first minute; a short leg wakes quietly (`LegAlarm.reckoned`)
         if (s.phase == Phase.SLEEPING && now - s.legStart >= ShortLeg.NO_RING_FOR) {
             val i = wakeInput(s, d, maxOf(0.0, end - e.metres), pace, now) ?: return
@@ -1668,7 +1827,7 @@ class RideService : Service() {
             Notifications.cancelTag(this, WristNotice.AGAIN_ID, Notifications.ALARM_ID)
         }
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = newRides, end = end ?: it.trip.end),
-            wakeKm = kms, eta = null, distance = null, stayOnTo = name, better = null, doorSide = null, doorKey = null,
+            wakeKm = kms, eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, stayOnTo = name, better = null, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) Phase.SLEEPING else it.phase,
             quietLeg = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) false else it.quietLeg, legStartMetres = null, rangAt = null) }
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
@@ -1707,7 +1866,7 @@ class RideService : Service() {
             FieldLog.ride("home · off at ${t.last.toStop} ${Notifications.time(t.last.arrival)} (your stop) instead of ${last.toStop} ${Notifications.time(last.arrival)} · on the way")
             if (lastLeg) {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end),
-                    eta = null, distance = null, better = null, doorSide = null, doorKey = null,
+                    eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
                     phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
                 etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
                 legClosest = null; awayLooked = false; wakeBeforeAt = null
@@ -1727,7 +1886,7 @@ class RideService : Service() {
     /** The last leg's stop changes to `r` (its time `at`): the wake-up goes by it, as the home stop's look does. */
     private fun moveLastStop(r: nl.haltewekker.data.Ride, end: Double) {
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + r, end = end),
-            eta = null, distance = null, better = null, doorSide = null, doorKey = null,
+            eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
         legClosest = null; awayLooked = false; wakeBeforeAt = null
@@ -1969,8 +2128,11 @@ class RideService : Service() {
         val on = app.store.settings.value.backupAlarm
         // (0.10.25, iOS 0.43.4) before the arrival as before; that time gone already (a late start, a leg near its end),
         // 3 minutes after the arrival (`RingRule.backupAt`), so a leg with a wake-up always has one
-        val at = WakeRules.backupAt(s.legArrival, leg.isTrain, s.wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, s.legArrival, s.legStart, now, wakeUp = !s.quietLeg)
+        // (0.21.23, iOS 0.54.21) by the time reconciled with the distance left (`shownArrival`): never sooner than the
+        // prediction (8 December iOS's rang by a stale 10:09 with the bus still 2.9 km out)
+        val arr = s.shownArrival
+        val at = WakeRules.backupAt(arr, leg.isTrain, s.wakeMetres, now, on)
+            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arr, s.legStart, now, wakeUp = !s.quietLeg)
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at

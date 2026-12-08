@@ -9,7 +9,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
     case notGPS         // a trip no feed carries (not OpenOV's, no NS train number)
     case feedDown       // the feed fails, or what it gives is old
     case notStarted     // its run hasn't begun, and the feed has no vehicle for it
-    case startsHere     // (0.54.21) its run begins at your stop and hasn't yet: nothing to be live about
+    case startsHere     // (0.54.22) its run begins at your stop and hasn't yet: nothing to be live about
     case noGPS          // its run has begun, and the feed has no vehicle for it
 
     /// s: a failing feed counts as down once its last good answer is this old (it's asked every 30 s)…
@@ -25,7 +25,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         var feedAge: TimeInterval?      // s since the feed's own time (nil: not known)
         var firstDeparture: Date?       // when it leaves its first stop (live, else as planned)
         var now: Date
-        /// (0.54.21) Its first stop is your stop (the IC of 10:43 at Eindhoven, which starts there: NS has no position
+        /// (0.54.22) Its first stop is your stop (the IC of 10:43 at Eindhoven, which starts there: NS has no position
         /// for a train before it runs under its own number).
         var startsAtYourStop: Bool = false
     }

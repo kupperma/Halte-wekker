@@ -12,7 +12,7 @@ import nl.haltewekker.core.UpdateCheck
 
 /**
  * (0.21.12, iOS 0.54.10 `UpdateStore`) Is there a newer Haltewekker? Field logs showed every phone on an old version, so
- * people kept reporting bugs that were already fixed. Asked when the app comes to the front, at most every hour (0.21.23)
+ * people kept reporting bugs that were already fixed. Asked when the app comes to the front, at most every hour (0.21.24)
  * (`UpdateCheck.shouldCheck`), after the first screen's own requests, never during a ride or an alarm; quiet when
  * offline. It reads the public release list Obtainium reads (GitHub's API, no sign-in) with its ETag, so an unchanged
  * list is a 304 without a body (and doesn't count against GitHub's limit). The iPhone's releases share the list:
@@ -72,7 +72,7 @@ object UpdateStore {
         }
     }
 
-    /** One ask: the release list with its ETag (only with the version it came with, 0.21.23). */
+    /** One ask: the release list with its ETag (only with the version it came with, 0.21.24). */
     private suspend fun check(c: Context) {
         val p = prefs(c)
         val a = Net.get(RELEASES, etag = UpdateCheck.sendETag(p.getString(ETAG, null), _latest.value))
@@ -94,7 +94,7 @@ object UpdateStore {
         prefs(c).edit().putString(OK, (System.currentTimeMillis() / 1000.0).toString()).apply()
     }
 
-    /** Update: Obtainium, where the new version waits with its Update button; without it, (0.21.23) the release that's
+    /** Update: Obtainium, where the new version waits with its Update button; without it, (0.21.24) the release that's
      *  always the newest (latest-android), not the one by the number last known. Then a fresh ask (`recheck`). */
     fun open(c: Context) {
         val pm = c.packageManager
@@ -105,13 +105,13 @@ object UpdateStore {
         try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.ANDROID_PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
     }
 
-    /** (0.21.23) Update tapped: Obtainium or the newest release (`open`), and a fresh ask meanwhile. */
+    /** (0.21.24) Update tapped: Obtainium or the newest release (`open`), and a fresh ask meanwhile. */
     fun update(c: Context) {
         open(c)
         (c.applicationContext as? nl.haltewekker.App)?.launch { recheck(c.applicationContext) }
     }
 
-    /** (0.21.23) Update was tapped: ask again now (not waiting for the hour), so the banner says the newest. Never throws. */
+    /** (0.21.24) Update was tapped: ask again now (not waiting for the hour), so the banner says the newest. Never throws. */
     suspend fun recheck(c: Context) {
         load(c)
         if (running) return

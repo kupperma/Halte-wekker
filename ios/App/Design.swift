@@ -42,7 +42,7 @@ enum DS {
     static let toastAction = token(\.toastAction)
 
     // line chips, by mode (0.44.0: from the token file; dark text on the bus and the sprinter, 5.1:1 and 5.0:1)
-    /// (0.54.21) Every NS train, intercity and sprinter alike: NS blue #0A93B5, the one train token (`HWTokens.train`).
+    /// (0.54.22) Every NS train, intercity and sprinter alike: NS blue #0A93B5, the one train token (`HWTokens.train`).
     /// The intercity was indigo; NS's own blue is what people know trains by (brand), and one colour per kind keeps the
     /// pins, chips, chart and stops bar telling bus from train at a glance.
     static let train = modeFill(HWTokens.train)

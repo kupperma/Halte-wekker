@@ -59,7 +59,7 @@
     { "name": "never asked", "now": 100000, "lastOk": null, "lastTry": null, "busy": false, "want": true },
     { "name": "asked 30 min ago: wait", "now": 100000, "lastOk": 98200, "lastTry": 98200, "busy": false, "want": false },
     { "name": "asked 59 min ago: wait", "now": 100000, "lastOk": 96460, "lastTry": 96460, "busy": false, "want": false },
-    { "name": "asked 1 h ago (0.54.21: was 6 h): ask", "now": 100000, "lastOk": 96400, "lastTry": 96400, "busy": false, "want": true },
+    { "name": "asked 1 h ago (0.54.22: was 6 h): ask", "now": 100000, "lastOk": 96400, "lastTry": 96400, "busy": false, "want": true },
     { "name": "field 8 Dec: asked at 01:00 for 0.54.18, back in front at 10:26 (9 h): ask", "now": 100000, "lastOk": 67600, "lastTry": 67600, "busy": false, "want": true },
     { "name": "asked 6 h ago", "now": 100000, "lastOk": 78400, "lastTry": 78400, "busy": false, "want": true },
     { "name": "a ride or an alarm: never", "now": 100000, "lastOk": null, "lastTry": null, "busy": true, "want": false },

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// (0.54.10) Is there a newer Haltewekker? Field logs showed every phone on an old version, so people kept reporting
-/// bugs that were already fixed. Asked when the app comes to the front, at most every hour (0.54.21; `UpdateCheck.shouldCheck`),
+/// bugs that were already fixed. Asked when the app comes to the front, at most every hour (0.54.22; `UpdateCheck.shouldCheck`),
 /// on the background lane, never during a ride or an alarm; quiet when offline. It reads the same public file
 /// SideStore and AltStore read (latest-ios/source.json on the GitHub release), no sign-in, with its ETag so an
 /// unchanged file comes back as a 304 without a body. The home's banner and You › About read `latest`.
@@ -43,7 +43,7 @@ final class UpdateStore: ObservableObject {
         d.set(latest, forKey: K.dismissed)
     }
 
-    /// Update: the install page, whose iPhone part links the release that's always the newest (latest-ios), and (0.54.21)
+    /// Update: the install page, whose iPhone part links the release that's always the newest (latest-ios), and (0.54.22)
     /// a fresh ask at once, so the banner and About say that version too.
     func openUpdate() {
         UIApplication.shared.open(Self.updateURL)
@@ -71,7 +71,7 @@ final class UpdateStore: ObservableObject {
 
     private func fetch() async {
         var r = URLRequest(url: Self.sourceURL, cachePolicy: .reloadIgnoringLocalCacheData)
-        // (0.54.21) the ETag only with the version it came with
+        // (0.54.22) the ETag only with the version it came with
         if let e = UpdateCheck.sendETag(etag: d.string(forKey: K.etag), latest: latest) { r.setValue(e, forHTTPHeaderField: "If-None-Match") }
         let box = HeaderBox()
         let send: Net.Send = { req in

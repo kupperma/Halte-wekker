@@ -10,7 +10,7 @@ enum DSCore {
     /// Late, cancelled, a tight change, "Wake up".
     static let warning: UInt32 = HWTokens.light.warning
     static let warningDark: UInt32 = HWTokens.dark.warning
-    /// Line pills, glyphs and drawings, by kind (set C1, 0.20.4): the bus orange, every NS train in NS blue (0.54.21:
+    /// Line pills, glyphs and drawings, by kind (set C1, 0.20.4): the bus orange, every NS train in NS blue (0.54.22:
     /// the intercity was indigo; one train token, `HWTokens.train`); each with a slightly darker shade (the drawings'
     /// doors) and a slightly lighter one (their stripe and nose). (0.44.0, from design/tokens.json) Dark text on the bus
     /// and the train (5.1:1, 5.0:1), white on the tram: `LiveLook.pillText`.
