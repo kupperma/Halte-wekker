@@ -137,4 +137,11 @@ object ChosenTrip {
             DockLine.Primary.NONE -> Button.NONE to null
         }
     }
+
+    /** (0.21.25, iOS 0.54.23) Where an in-app notice shows while the page is up: the top, in the page, or not drawn (the
+     *  page says it already). Android's notices are the system's own; kept the same as iOS for the shared vectors. */
+    enum class NoticeSpot(val raw: String) { TOP("top"), INLINE("inline"), HIDDEN("hidden") }
+
+    fun noticeSpot(kind: String, pageUp: Boolean): NoticeSpot =
+        if (!pageUp) NoticeSpot.TOP else if (kind == "go" || kind == "ok") NoticeSpot.HIDDEN else NoticeSpot.INLINE
 }

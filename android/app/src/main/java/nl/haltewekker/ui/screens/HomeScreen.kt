@@ -234,6 +234,11 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             listOfNotNull(sheetTop, if (vehicleCard != null) cardTop else null).minOrNull()?.toDouble(), gap = nl.haltewekker.core.MapCenter.GAP * pxPerDp)
     }
     Column(Modifier.fillMaxSize()) {
+        // (0.21.25, iOS 0.54.23 `MapCameraPolicy`) while the search or Friends frame the map, follow-me waits (it pulled
+        // the map back to you at the route's zoom) and a hand on that map leaves the home's following as it was: back
+        // on the home it follows you again at street zoom, or the map is where you had it
+        val frameNow = when { fl != null -> fl.frame; searchOpen -> search.frame(); else -> emptyList() }
+        val frameId = if (fl == null && searchOpen) search.shown()?.id else null
         Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { c ->
             val y = c.positionInWindow().y
             mapEdges = y to (y + c.size.height)
@@ -241,7 +246,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             LiveMap(Modifier.fillMaxSize(), padTop = free.top, padBottom = free.bottom, centre = here ?: profile.home?.point, me = here, dots = if (friendsOpen) emptyList() else dots,
                 focus = focusDots, pins = pins, lines = if (searchOpen) search.lines() else emptyList(),
                 faces = fl?.pins ?: if (searchOpen) emptyList() else homeFaces, pictures = friendPictures, stops = fl?.stops ?: emptyList(),
-                frame = when { fl != null -> fl.frame; searchOpen -> search.frame(); else -> emptyList() },
+                frame = frameNow, frameId = frameId,
                 frameMode = if (searchOpen) nl.haltewekker.map.FrameMode.IF_OUTSIDE else nl.haltewekker.map.FrameMode.FIT,
                 cover = fl?.cover ?: if (searchOpen) (if (searchUp) 0.92 else 0.5) else if (sheet) 0.0 else (sheetH / full).toDouble(), dark = dark, accent = DS.t.accent.toArgb(),
                 onTap = { id ->
@@ -251,7 +256,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         // (0.19.9, iOS 0.52.5) a bus or train: its small card, "I'm on this one"
                         !id.startsWith("stop:") && id != "ghost" && !searchOpen -> vehicleCard = id.removePrefix("focus:")
                     }
-                }, follow = following && !sheet, onHandMove = { following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
+                }, follow = following && !sheet && frameNow.isEmpty(), onHandMove = { if (frameNow.isEmpty()) following = false }) { sw, ne, z -> model.setBounds(sw, ne, z) }
             // (0.19.9, iOS 0.52.5) the tapped bus or train's card, over the map's foot (the follow button waits)
             vehicleCard?.let { id ->
                 VehicleCardOver(id, model, ride == null, Modifier.align(Alignment.BottomCenter).padding(bottom = sheetH).padding(12.dp)

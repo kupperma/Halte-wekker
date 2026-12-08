@@ -25,6 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.friends.MapFrame
 import org.maplibre.android.MapLibre
+import nl.haltewekker.core.MapCameraPolicy as CamPolicy
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -85,6 +86,9 @@ fun LiveMap(
     stops: List<MapStop> = emptyList(),
     frame: List<GeoPoint> = emptyList(),
     frameMode: FrameMode = FrameMode.FIT,
+    /** (0.21.25, iOS 0.54.23 `MapCameraPolicy`) what `frame` shows (a trip's id): framed once when it comes, again only
+     *  for another id; new points for the same id (its road arriving) never move the map. null: framed on each change. */
+    frameId: String? = null,
     cover: Double = 0.0,
     dark: Boolean = false,
     accent: Int = 0xFF0E7A55.toInt(),
@@ -108,6 +112,12 @@ fun LiveMap(
     var centred by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val saved = remember { arrayOfNulls<CameraPosition>(1) }
+    // (0.21.25, `MapCameraPolicy`) a hand moved the map since the frame came; the id framed; where a way back is going
+    // (saved as "the camera before" if a new frame comes meanwhile); whether it followed you last time
+    val gestured = remember { booleanArrayOf(false) }
+    val framedId = remember { arrayOfNulls<String>(1) }
+    val restoringTo = remember { arrayOfNulls<CameraPosition>(1) }
+    val lastFollow = remember { booleanArrayOf(false) }
     val density = context.resources.displayMetrics.density
     val view = remember {
         MapLibre.getInstance(context)
@@ -175,7 +185,12 @@ fun LiveMap(
                     style = s
                 }
                 m.addOnCameraMoveStartedListener { r ->
-                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) handMove()
+                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        if (!gestured[0]) CamPolicy.log("hand", "gesture", CamPolicy.Action.NONE)
+                        gestured[0] = true
+                        restoringTo[0] = null
+                        handMove()
+                    }
                 }
                 m.addOnCameraIdleListener {
                     val b = m.projection.visibleRegion.latLngBounds
@@ -219,42 +234,79 @@ fun LiveMap(
         if (!centred) { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.lat, c.lon), 14.5)); centred = true }
     }
     // (0.21.18) the free part: the camera's padding, eased (the target, you when following, sits in its middle)
-    LaunchedEffect(map, padTop, padBottom) {
+    // (0.21.25, `MapCameraPolicy`) once the overlays settle, and only while it follows you: a free map never moves
+    // because the card, the dock or the chips came or went (framing and the way back give the padding themselves)
+    LaunchedEffect(map, padTop, padBottom, follow) {
         val m = map ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((CamPolicy.INSET_DEBOUNCE * 1000).toLong())
+        val d = CamPolicy.decide(CamPolicy.Input(
+            if (follow) CamPolicy.Mode.FOLLOWING else CamPolicy.Mode.HOME,
+            CamPolicy.Event.INSET_CHANGED))
+        if (d.action != CamPolicy.Action.FOLLOW) return@LaunchedEffect
+        if (restoringTo[0] != null) return@LaunchedEffect      // (the way back brings its own padding)
         try { m.animateCamera(CameraUpdateFactory.paddingTo(0.0, padTop, 0.0, padBottom), 300) } catch (_: Exception) {}
     }
     // (0.19.2) following you: on each fix, the map eases to you (at the zoom you left it, or the home's first zoom)
+    // (0.21.25) turned on (recenter): at street zoom, so a map left over the whole country comes back to your street
     LaunchedEffect(map, me, follow) {
         val m = map ?: return@LaunchedEffect
+        val turnedOn = follow && !lastFollow[0]
+        lastFollow[0] = follow
         val c = me ?: return@LaunchedEffect
         if (!follow) return@LaunchedEffect
-        val z = if (centred) m.cameraPosition.zoom else 14.5
-        try { m.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.lat, c.lon), z), 600) } catch (_: Exception) {}
+        val z = if (!centred) 14.5 else if (turnedOn) CamPolicy.streetZoom(m.cameraPosition.zoom) else m.cameraPosition.zoom
+        if (turnedOn) { gestured[0] = false; CamPolicy.log("you", "follow", CamPolicy.Action.FOLLOW_STREET) }
+        val to = CameraPosition.Builder().target(LatLng(c.lat, c.lon)).zoom(z).padding(0.0, padTop, 0.0, padBottom).build()
+        try { m.easeCamera(CameraUpdateFactory.newCameraPosition(to), 600) } catch (_: Exception) {}
         centred = true
     }
     // (iOS 0.40.0 / 0.40.2) framed on what a sheet shows, in the part it leaves free; back where it was when it closes
     val padded = padTop > 0.5 || padBottom > 0.5
-    val key = frame.joinToString(";") { "%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon) } + "|" + (cover * 100).toInt() + "|" + frameMode +
-        "|" + (padTop / 24).toInt() + "|" + (padBottom / 24).toInt()
+    // (0.21.25, field iOS 8 Dec: a second jump as the cards came in, a route's road arriving framed it again) framed by
+    // what it shows, not by the overlays' heights (they never move a framed map)
+    val pointsKey = frame.joinToString(";") { "%.4f,%.4f".format(java.util.Locale.ROOT, it.lat, it.lon) }
+    val key = (if (frame.isEmpty()) "" else frameId ?: pointsKey) + "|" + frameMode
     LaunchedEffect(map, key, size) {
         val m = map ?: return@LaunchedEffect
         if (size.width <= 1 || size.height <= 1) return@LaunchedEffect
         val pts = frame.filter(MapFrame::valid)
         if (pts.isEmpty()) {
-            saved[0]?.let { try {
-                // (0.21.18) back where it was, with the padding of now
-                val back = CameraPosition.Builder(it).padding(0.0, padTop, 0.0, padBottom).build()
-                m.easeCamera(CameraUpdateFactory.newCameraPosition(back), 350)
-            } catch (_: Exception) {} }
+            val back = saved[0]
             saved[0] = null
+            framedId[0] = null
+            if (back == null) return@LaunchedEffect
+            // (0.21.25) leaving: follow-me at street zoom if it follows you (the zoom it had), else where it was
+            val d = CamPolicy.decide(CamPolicy.Input(CamPolicy.Mode.RESULTS, CamPolicy.Event.LEAVE, gestured[0], true, hadPrevious = true, previousFollowing = follow && me != null))
+            gestured[0] = d.gestured
+            CamPolicy.log("frame", "leave", d.action)
+            val to = if (d.action == CamPolicy.Action.FOLLOW_STREET && me != null)
+                CameraPosition.Builder().target(LatLng(me.lat, me.lon)).zoom(CamPolicy.streetZoom(back.zoom)).padding(0.0, padTop, 0.0, padBottom).build()
+            else CameraPosition.Builder(back).padding(0.0, padTop, 0.0, padBottom).build()
+            restoringTo[0] = to
+            try { m.easeCamera(CameraUpdateFactory.newCameraPosition(to), 350) } catch (_: Exception) {}
+            kotlinx.coroutines.delay((CamPolicy.HAND_OVER * 1000).toLong())
+            if (restoringTo[0] === to) restoringTo[0] = null
             return@LaunchedEffect
         }
+        if (saved[0] == null) {
+            // entering: the camera before is saved once (a way back still under way: where it is going)
+            saved[0] = restoringTo[0] ?: m.cameraPosition
+            restoringTo[0] = null
+            gestured[0] = false
+            framedId[0] = null
+            CamPolicy.log("frame", "enter", CamPolicy.Action.SAVE)
+        }
+        val ev = if (frameId != null && framedId[0] != null && framedId[0] != frameId) CamPolicy.Event.PICK_CHANGED else CamPolicy.Event.ROUTE_ARRIVED
+        val d = CamPolicy.decide(CamPolicy.Input(CamPolicy.Mode.RESULTS, ev, gestured[0], framed = frameId != null && framedId[0] == frameId))
+        gestured[0] = d.gestured
+        if (d.action != CamPolicy.Action.FRAME) return@LaunchedEffect
+        framedId[0] = frameId
         if (frameMode == FrameMode.IF_OUTSIDE) {
             val vis = m.projection.visibleRegion.latLngBounds
             val free = vis.latitudeNorth - (vis.latitudeNorth - vis.latitudeSouth) * (1 - cover)
             if (pts.all { vis.contains(LatLng(it.lat, it.lon)) && it.lat >= free }) return@LaunchedEffect
         }
-        if (saved[0] == null) saved[0] = m.cameraPosition
+        CamPolicy.log("frame", if (ev == CamPolicy.Event.PICK_CHANGED) "picked" else "route known", d.action)
         if (padded) {
             // (0.21.18) in the free part between the overlays: the points' box fitted inside the padding
             val freeH = maxOf(1.0, size.height - padTop - padBottom)

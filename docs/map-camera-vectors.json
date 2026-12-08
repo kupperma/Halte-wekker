@@ -1,0 +1,7466 @@
+{
+ "about": "The home map's camera policy (iOS MapCameraPolicy, Android core/MapCameraPolicy): state + event -> action. Field 8 Dec 2026 (0.54.22): results jumped twice and back on the home the map stayed at the plan's zoom. Written by a reference script; checked by ios/Tests/MapCameraPolicyTests.swift and android MapCameraPolicyTest.kt.",
+ "constants": {
+  "streetMin": 250.0,
+  "streetMax": 4000.0,
+  "streetDefault": 1400.0,
+  "streetZoomMin": 13.0,
+  "streetZoomMax": 17.5,
+  "streetZoomDefault": 14.5,
+  "insetDebounce": 0.3,
+  "handOver": 0.7,
+  "logEvery": 10.0
+ },
+ "cases": [
+  {
+   "name": "field 8 Dec: results open, the route known, cards still coming: framed once",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "field 8 Dec: the cards grew after the framing: no second jump",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "field 8 Dec: the ride's road (0.54.20) arrived after the framing: not framed again",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "field 8 Dec: back to home, it followed you: follow-me at street zoom",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "back to home, the map was free: the camera you had",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "a hand on the results map: the route is not framed by itself",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "another option picked by hand after a pan: framed",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following, the dock grew: recentred by follow-me",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "free map, the cards came: the camera stays",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following, a pan: following stops",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "recenter after a pan: following at street zoom",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "the dock opened (plan): saved",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home enter g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home leave g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home gesture g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home gesture g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home insetChanged g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home insetChanged g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home routeArrived g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home routeArrived g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home pickChanged g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home pickChanged g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home recenter g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home recenter g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g0 f0 p0 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g0 f0 p0 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g0 f0 p1 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g0 f0 p1 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g0 f1 p0 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g0 f1 p0 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g0 f1 p1 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g0 f1 p1 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g1 f0 p0 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g1 f0 p0 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g1 f0 p1 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g1 f0 p1 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "home fix g1 f1 p0 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g1 f1 p0 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g1 f1 p1 pf0",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "home fix g1 f1 p1 pf1",
+   "mode": "home",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following enter g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following enter g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following leave g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following gesture g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following gesture g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "stopFollowing",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following insetChanged g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following insetChanged g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following routeArrived g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following routeArrived g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following pickChanged g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following pickChanged g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following recenter g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following recenter g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g0 f0 p0 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g0 f0 p0 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g0 f0 p1 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g0 f0 p1 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g0 f1 p0 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g0 f1 p0 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g0 f1 p1 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g0 f1 p1 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g1 f0 p0 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g1 f0 p0 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g1 f0 p1 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g1 f0 p1 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "following fix g1 f1 p0 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g1 f1 p0 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g1 f1 p1 pf0",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "following fix g1 f1 p1 pf1",
+   "mode": "following",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "follow",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results enter g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results enter g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results leave g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results gesture g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results gesture g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results insetChanged g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results insetChanged g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results routeArrived g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results routeArrived g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results routeArrived g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results routeArrived g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results routeArrived g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results pickChanged g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results recenter g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results recenter g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g0 f0 p0 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g0 f0 p0 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g0 f0 p1 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g0 f0 p1 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g0 f1 p0 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g0 f1 p0 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g0 f1 p1 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g0 f1 p1 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g1 f0 p0 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g1 f0 p0 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g1 f0 p1 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g1 f0 p1 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "results fix g1 f1 p0 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g1 f1 p0 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g1 f1 p1 pf0",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "results fix g1 f1 p1 pf1",
+   "mode": "results",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan enter g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan enter g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "enter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "save",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "restore",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan leave g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "leave",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan gesture g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan gesture g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "gesture",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan insetChanged g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "insetChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan routeArrived g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "routeArrived",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan pickChanged g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "pickChanged",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "frame",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan recenter g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan recenter g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "recenter",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "followStreet",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g0 f0 p0 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g0 f0 p0 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g0 f0 p1 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g0 f0 p1 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g0 f1 p0 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g0 f1 p0 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g0 f1 p1 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g0 f1 p1 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": false,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": false,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g1 f0 p0 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g1 f0 p0 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g1 f0 p1 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g1 f0 p1 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": false,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": false
+   }
+  },
+  {
+   "name": "plan fix g1 f1 p0 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g1 f1 p0 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": false,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g1 f1 p1 pf0",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": false,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  },
+  {
+   "name": "plan fix g1 f1 p1 pf1",
+   "mode": "plan",
+   "event": "fix",
+   "gestured": true,
+   "framed": true,
+   "hadPrevious": true,
+   "previousFollowing": true,
+   "expect": {
+    "action": "none",
+    "gestured": true,
+    "framed": true
+   }
+  }
+ ],
+ "streetDistance": [
+  {
+   "previous": null,
+   "expect": 1400.0
+  },
+  {
+   "previous": 0.0,
+   "expect": 1400.0
+  },
+  {
+   "previous": -5.0,
+   "expect": 1400.0
+  },
+  {
+   "previous": 120.0,
+   "expect": 250.0
+  },
+  {
+   "previous": 250.0,
+   "expect": 250.0
+  },
+  {
+   "previous": 900.0,
+   "expect": 900.0
+  },
+  {
+   "previous": 1400.0,
+   "expect": 1400.0
+  },
+  {
+   "previous": 4000.0,
+   "expect": 4000.0
+  },
+  {
+   "previous": 250000.0,
+   "expect": 4000.0
+  }
+ ],
+ "streetZoom": [
+  {
+   "previous": null,
+   "expect": 14.5
+  },
+  {
+   "previous": 0.0,
+   "expect": 14.5
+  },
+  {
+   "previous": 7.2,
+   "expect": 13.0
+  },
+  {
+   "previous": 12.9,
+   "expect": 13.0
+  },
+  {
+   "previous": 13.0,
+   "expect": 13.0
+  },
+  {
+   "previous": 15.25,
+   "expect": 15.25
+  },
+  {
+   "previous": 17.5,
+   "expect": 17.5
+  },
+  {
+   "previous": 19.0,
+   "expect": 17.5
+  }
+ ],
+ "logDue": [
+  {
+   "name": "first",
+   "key": "a",
+   "lastKey": null,
+   "lastAt": null,
+   "now": 100.0,
+   "expect": true
+  },
+  {
+   "name": "same within 10 s",
+   "key": "a",
+   "lastKey": "a",
+   "lastAt": 95.0,
+   "now": 100.0,
+   "expect": false
+  },
+  {
+   "name": "same after 10 s",
+   "key": "a",
+   "lastKey": "a",
+   "lastAt": 90.0,
+   "now": 100.0,
+   "expect": true
+  },
+  {
+   "name": "different at once",
+   "key": "b",
+   "lastKey": "a",
+   "lastAt": 99.5,
+   "now": 100.0,
+   "expect": true
+  }
+ ],
+ "logLine": [
+  {
+   "who": "plan",
+   "why": "route arrived",
+   "action": "frame",
+   "expect": "map camera · plan · route arrived · frame"
+  }
+ ]
+}

@@ -101,4 +101,12 @@ class ChosenTripTest {
             assertEquals(str(c["name"]), optStr(e["title"]), title)
         }
     }
+
+    /** (0.21.25, iOS 0.54.23) The in-app notice never covers the page's header and ring. */
+    @Test fun noticeSpot() {
+        for (e in v["noticeSpot"]!!.jsonArray) {
+            val c = e.jsonObject
+            assertEquals(str(c["kind"]), str(c["expect"]), ChosenTrip.noticeSpot(str(c["kind"]), c["pageUp"]!!.jsonPrimitive.booleanOrNull ?: false).raw)
+        }
+    }
 }

@@ -161,7 +161,10 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            // (0.21.25, iOS 0.54.23, field: the ring cut off under the header) all the way up the hero is fixed under the
+            // header, as T2 has it: only the times, the steps and the rest scroll (at large text all of it does)
+            val pinned = !fit.row && !large
+            val hero: @Composable () -> Unit = {
                 // (0.21.19) half up: the same hero made small, the ring (170 / 1.618) beside the times and the lines
                 if (fit.row) {
                     HeroRow(shown, dockedShown, step, now, fit, here, if (kind == ChosenTrip.Button.WAIT) label else null, reduce)
@@ -195,6 +198,10 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     }
                 }
                 }
+            }
+            if (pinned) hero()
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (!pinned) hero()
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // (0.21.19, H3) half up at the stop: the trip line with you under the small hero (all the way up it is the hero)
                     AnimatedVisibility(fit.row && fit.here, enter = fadeIn(show), exit = fadeOut(show)) {
@@ -367,7 +374,8 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
 private fun StepsCard(t: DoorTrip, trips: List<DoorTrip>, destination: String, destName: String, home: Boolean, reduce: Boolean,
                       onSwitch: (DoorTrip) -> Unit) {
     val c = DS.t
-    var open by rememberSaveable { mutableStateOf(false) }
+    // (0.21.25) folded for each trip shown
+    var open by rememberSaveable(t.id) { mutableStateOf(false) }
     val steps = ChosenTrip.steps(t.start, t.end, t.rides.map {
         ChosenTrip.Ride(it.line, it.isTrain, it.departure, it.arrival, it.fromStop, it.toStop, it.platform, it.walkBefore)
     }, destName, home, t.walkAfter)

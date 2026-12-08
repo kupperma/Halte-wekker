@@ -285,7 +285,7 @@ fun PlanResults(
         val lines = remember(pick, me, place) { chartRoute(pick, me, place) }
         val frame = remember(pick?.id) { chartFrame(pick, me) }
         LiveMap(Modifier.fillMaxSize(), centre = me ?: place, me = me, dots = emptyList(), lines = lines,
-            frame = frame, cover = if (big) 0.82 else 0.62, dark = dark, onBounds = { _, _, _ -> })
+            frame = frame, frameId = pick?.id, cover = if (big) 0.82 else 0.62, dark = dark, onBounds = { _, _, _ -> })
         Column(Modifier.fillMaxSize()) {
             Top(title, { ResultsChart.rangeText(live, off) }, loading, onBack, onWhen, menu)
             // (0.21.2, iOS 0.54.2 `TripLoad`) nothing to draw: what happened and what to do, never a bare axis

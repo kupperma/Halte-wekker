@@ -16,6 +16,8 @@ struct ChosenTripView: View {
     @ObservedObject private var nearby = DockNearby.shared
     /// (0.54.9) A new position redraws the page's next step (at the stop: waiting, never "Walk to …").
     @ObservedObject private var walker = DockWalker.shared
+    /// (0.54.23) An in-app notice while the page is up: in the page, never a banner over its header and ring.
+    @ObservedObject private var notices = Notices.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -60,34 +62,59 @@ struct ChosenTripView: View {
             }
         }
         .background(DS.surface)
-        .onChange(of: go.best?.first.tripId) { _, _ in picked = nil }
+        .onChange(of: go.best?.first.tripId) { _, _ in picked = nil; open = false }
+        // (0.54.23, T2) the steps start folded; the page tells the root it's up (the notice banner then stays off it)
+        .onAppear { open = false; ChosenPageUp.shared.up = pageUp }
+        .onChange(of: detent) { _, _ in ChosenPageUp.shared.up = pageUp }
+        .onDisappear { ChosenPageUp.shared.up = false }
     }
+
+    /// All the way up (the sheet over the tabs, or the dock opened large): its top is where a banner would go.
+    private var pageUp: Bool { detent == nil || detent == .large }
 
     private var pool: [DoorTrip] { [go.best].compactMap { $0 } + go.others }
 
+    /// (0.54.23, field: no other times) the other times of the same lines come from every way of the answer, not only
+    /// the five soonest (those are mostly other lines).
+    private var timePool: [DoorTrip] {
+        var seen = Set<String>()
+        return (pool + go.sameWays).filter { seen.insert($0.first.tripId).inserted }
+    }
+
     @ViewBuilder private func page(_ best: DoorTrip, height: CGFloat, now: Date) -> some View {
-        let shown: DoorTrip = pool.first { $0.first.tripId == picked } ?? best
+        let shown: DoorTrip = timePool.first { $0.first.tripId == picked } ?? best
         let mine: Bool = go.docked && shown.first.tripId == best.first.tripId
         let step: Step = dockStep(best, now: now)
         let b = button(shown, mine: mine, step: step)
         let quiet: (title: String, run: () -> Void)? = look(mine: mine, step: step)
         let fit: DockDetent.Fit = fitNow(height: height, here: mine && step.here, best: best, now: now, button: b, look: quiet != nil)
         let ease: Animation = .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
+        // (0.54.23, field: the ring cut off under the header, its number a white stub) all the way up the hero is fixed
+        // under the header, as T2 has it: only the times, the steps and the rest scroll (at large text all of it does)
+        let pinned: Bool = !fit.row && !large
+        let heroView = Group {
+            if fit.row {
+                heroRow(shown, mine: mine, step: step, now: now, fit: fit, wait: b.kind == .wait ? b.title : nil)
+            } else {
+                hero(shown, mine: mine, step: step, now: now)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .opacity(fade)
+        .offset(y: reduce ? 0 : (1 - fade) * 8)
         VStack(spacing: 0) {
             if fit.header { header.transition(.opacity) }
+            if pageUp, let n = notices.current, ChosenTrip.noticeSpot(kind: n.kind, pageUp: true) == .inline {
+                NoticeBannerNew(notice: n) { notices.dismiss() }
+                    .padding(.horizontal, DS.edge).padding(.top, DS.s8)
+                    .transition(.opacity)
+            }
+            if pinned { heroView.fixedSize(horizontal: false, vertical: true) }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: DS.s12) {
-                    Group {
-                        if fit.row {
-                            heroRow(shown, mine: mine, step: step, now: now, fit: fit, wait: b.kind == .wait ? b.title : nil)
-                        } else {
-                            hero(shown, mine: mine, step: step, now: now)
-                                .frame(minHeight: large ? 0 : height * ChosenTrip.heroShare, alignment: .top)
-                        }
+                    if !pinned {
+                        heroView.frame(minHeight: large || fit.row ? 0 : height * ChosenTrip.heroShare, alignment: .top)
                     }
-                    .frame(maxWidth: .infinity)
-                    .opacity(fade)
-                    .offset(y: reduce ? 0 : (1 - fade) * 8)
                     VStack(spacing: DS.s12) {
                         if fit.here && shown.first.tripId == best.first.tripId { hereLine(shown).transition(.opacity) }
                         if fit.times { timesRow(best, shown: shown, now: now).transition(.opacity) }
@@ -99,6 +126,7 @@ struct ChosenTripView: View {
                 }
                 .padding(.bottom, DS.s12)
             }
+            .scrollBounceBehavior(.basedOnSize)
             bottom(best, shown: shown, step: step, b: b, quiet: fit.lookPinned ? quiet : nil, waitInline: fit.waitInline)
         }
         // (0.54.17) between the heights and while it's dragged: the sections come and go with a short ease (none with
@@ -292,7 +320,7 @@ struct ChosenTripView: View {
     // MARK: 3. the other times
 
     private func timeIds(_ best: DoorTrip, now: Date) -> [String] {
-        let all: [ChosenTrip.Time] = pool.map { t in
+        let all: [ChosenTrip.Time] = timePool.map { t in
             ChosenTrip.Time(id: t.first.tripId, departure: t.first.departure.timeIntervalSince1970, lines: t.rides.map(\.line))
         }
         return ChosenTrip.times(anchor: best.first.tripId, all: all, now: now.timeIntervalSince1970)
@@ -300,7 +328,7 @@ struct ChosenTripView: View {
 
     @ViewBuilder private func timesRow(_ best: DoorTrip, shown: DoorTrip, now: Date) -> some View {
         let ids: [String] = timeIds(best, now: now)
-        let times: [DoorTrip] = ids.compactMap { id in pool.first { $0.first.tripId == id } }
+        let times: [DoorTrip] = ids.compactMap { id in timePool.first { $0.first.tripId == id } }
         if times.count > 1 {
             HStack(spacing: 8) {
                 ForEach(times, id: \.first.tripId) { t in
@@ -629,4 +657,11 @@ struct HeroRing: View {
         .accessibilityLabel(DockLine.ringSpoken(minutes, atStop: atStop, time: time))
         .accessibilityAddTraits(.updatesFrequently)
     }
+}
+
+/// (0.54.23) The chosen trip page is up all the way: the root draws no notice banner over it (`ChosenTrip.noticeSpot`).
+@MainActor
+final class ChosenPageUp: ObservableObject {
+    static let shared = ChosenPageUp()
+    @Published var up = false
 }

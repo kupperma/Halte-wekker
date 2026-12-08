@@ -315,6 +315,14 @@ struct NewHome: View {
     @StateObject private var dockWalk = DockWalkModel()
     @State private var dockReturn: PlanReturn?
     @State private var planReturn: PlanReturn?             // where the map was before Plan fitted a route
+    // (0.54.23, `MapCameraPolicy`) a hand moved the map since results or a plan began; their route framed already;
+    // the way back under way (saved as "the camera before" if another chip is tapped meanwhile); the insets applied
+    @State private var camGestured = false
+    @State private var camFramed = false
+    @State private var restoring: PlanReturn?
+    @State private var handOver: Task<Void, Never>?
+    @State private var appliedInsets: MapCenter.Insets = .zero
+    @MainActor private static var camLog: (key: String, at: Double)?
     // tapping the map (0.20.1)
     @State private var stopTap: Transit.NearStop?
     @State private var vehicleTap: VehicleTap?
@@ -329,6 +337,11 @@ struct NewHome: View {
     @MainActor private static let locator = CLLocationManager()
 
     private struct PlanReturn { let following: Bool; let camera: MapCamera? }
+
+    /// (0.54.23, field: the home's search and chips showed see-through over the results' header) one clean swap
+    /// between the home's top, the search and Plan: the old one goes first, then the new one comes, never both at once.
+    static let swap: AnyTransition = .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.1)),
+                                                 removal: .opacity.animation(.easeIn(duration: 0.1)))
 
     enum HomeSheet: String, Identifiable {
         case settings, weather, addPlace, demo, year
@@ -381,14 +394,14 @@ struct NewHome: View {
             } else if planOpen {
                 PlanTripOverlay(model: plan, pickOnOpen: planFromSearch, close: closePlan)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    .transition(.opacity)
+                    .transition(Self.swap)
             } else if searchOpen {
                 // (0.53.0) search over this map: the map dimmed, the From/To card, the next trip, your places
                 SearchStartView(model: plan, hits: $searchHits, next: searchNext, nextPlace: live.destination(trip.direction),
                                 nextName: placeName(live.destination(trip.direction)), take: searchTake, morePlan: { searchToPlan() }, openResults: { searchToResults() },
                                 close: { searchOpen = false })
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-                    .transition(.opacity)
+                    .transition(Self.swap)
             } else {
                 VStack(spacing: 0) {
                     // (0.54.0, field) with the trip dock opened large there's no room left above it: the search and the
@@ -427,7 +440,7 @@ struct NewHome: View {
                 .animation(DS.move, value: dockSlot == nil)
                 .animation(DS.move, value: vehicleCard?.id)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .transition(.opacity)
+                .transition(Self.swap)
             }
             if let t = trip.toast { toast(t) }
         }
@@ -492,14 +505,20 @@ struct NewHome: View {
         .onChange(of: cardIds) { _, _ in idsChangedAt = Date() }
         .onChange(of: live.updated) { _, u in if u != nil { warmedUp = true } }
         // (0.43.5) the way you picked (a tap: not a swipe), fitted between Plan's panels; again once they've settled
-        .onChange(of: plan.pickedId) { _, _ in
-            if planOpen { fitRoute() } else if searchOpen { showRouteIfHidden() }
+        // (0.54.23, field: an empty sheet, a jump, a second jump as the cards came in) framed once, when the route is
+        // known and Plan's panels have settled (`MapCameraPolicy`); again only for an option picked by hand
+        .onChange(of: plan.pickedId) { _, id in
+            if id == nil { camFramed = false }          // (a new question: its route is framed when it's known)
+            if !planOpen && searchOpen { showRouteIfHidden() }
+        }
+        .onChange(of: plan.picked) { _, p in
+            if planOpen, p != nil { planFrame(.pickChanged) }
         }
         .task(id: planFitKey) {
-            guard planOpen, plan.pickedId != nil else { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard planOpen, plan.pickedId != nil, !camFramed else { return }
+            try? await Task.sleep(nanoseconds: UInt64(MapCameraPolicy.insetDebounce * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            fitRoute()
+            planFrame(.routeArrived)
         }
         .onChange(of: searchOpen) { _, open in if !open { searchClosed() } }
         .onChange(of: goStore.isOpen) { _, open in if open { planOpen = false; dayOpen = false; weekOpen = false } }
@@ -531,7 +550,7 @@ struct NewHome: View {
         .sheet(item: $wakeAt) { WakeAtStopNew(preset: $0).tripDockInset() }
         .onChange(of: camera) { _, c in
             // MapKit says a hand moved it
-            if following && c.positionedByUser { setFollowing(false) }
+            if c.positionedByUser { handGesture() }
             // (0.53.0) panning the map: the card steps down to its one-line pill, for more map (solid, never see-through)
             if c.positionedByUser && dockSlot == nil && sheetState.detent != .collapsed {
                 withAnimation(DS.move) { sheetState = AroundSheet.State(detent: .collapsed, restore: sheetState.detent) }
@@ -759,9 +778,21 @@ struct NewHome: View {
             .onMapCameraChange(frequency: .onEnd) { ctx in cameraEnded(ctx) }
             // (0.54.16) follow-me, recenter and framing centre in the part the search, chips, cards, dock and tab bar
             // leave free (`MapCenter`), moving with them as they come and go
-            .safeAreaPadding(.top, CGFloat(freeInsets.top))
-            .safeAreaPadding(.bottom, CGFloat(freeInsets.bottom))
-            .animation(DS.move, value: freeInsets)
+            // (0.54.23) applied once they settle (`MapCameraPolicy.insetDebounce`), eased only while it follows you: a
+            // free map never moves because the cards, the dock or the chips came or went
+            .safeAreaPadding(.top, CGFloat(appliedInsets.top))
+            .safeAreaPadding(.bottom, CGFloat(appliedInsets.bottom))
+            .animation(following ? DS.move : nil, value: appliedInsets)
+        }
+        .task(id: freeInsets) {
+            guard freeInsets != appliedInsets else { return }
+            // (the first ones, and none under Plan, search or Friends, which frame the map themselves: at once)
+            if appliedInsets == .zero || freeInsets == .zero { appliedInsets = freeInsets; return }
+            try? await Task.sleep(nanoseconds: UInt64(MapCameraPolicy.insetDebounce * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            let d = MapCameraPolicy.decide(.init(mode: following ? .following : .home, event: .insetChanged))
+            if d.action != .none { logCamera("insets", "changed", d.action) }
+            appliedInsets = freeInsets
         }
         // their GPS positions while they're drawn (0.20.2); NS's too while the one you wait for or ride is a train (0.40.3)
         .realPositions(followV, trains: followV && trainDrawn)
@@ -808,11 +839,11 @@ struct NewHome: View {
     /// (`DockSheet.map`); back to the dock, the map as it was before (following you if it was).
     private func dockMoved(_ d: DockSheet.Detent) {
         if DockSheet.map(d).frame {
-            if dockReturn == nil { dockReturn = PlanReturn(following: following, camera: lastCamera) }
+            if dockReturn == nil { dockReturn = restoring ?? PlanReturn(following: following, camera: lastCamera); camGestured = false }
             frameDock()
         } else if d == .dock, let back = dockReturn {
             dockReturn = nil
-            if back.following { resumeFollowing() } else if let c = back.camera { withAnimation(DS.move) { camera = .camera(c) } }
+            goBack(back, who: "dock")
         }
     }
 
@@ -830,7 +861,11 @@ struct NewHome: View {
         // (0.54.16) the sheet's and tab bar's part is the map's safe area now (`freeInsets`): framed in the part above it
         let total = span * 1.4
         let mid = CLLocationCoordinate2D(latitude: (la.max()! + la.min()!) / 2, longitude: (lo.max()! + lo.min()!) / 2)
+        // (0.54.23) a hand on the map since: it stays where the hand left it
+        guard !camGestured else { logCamera("dock", "frame", .none); return }
+        stopHandOver()
         setFollowing(false)
+        logCamera("dock", "frame", .frame)
         withAnimation(DS.move) { camera = .region(MKCoordinateRegion(center: mid, span: MKCoordinateSpan(latitudeDelta: total, longitudeDelta: spanLon * 1.2))) }
     }
 
@@ -1066,14 +1101,18 @@ struct NewHome: View {
 
     /// Follow me: on, the map keeps you in the middle; tapped again (or the map moved by hand), it stays where it is.
     private var followButton: some View {
-        let on = following && !trip.locationDenied
+        let on = (following || restoring?.following == true) && !trip.locationDenied
         return Button {
             if on {
+                stopHandOver()
                 setFollowing(false)
                 if let c = lastCamera { camera = .camera(c) }       // (stays where it is, no longer tracking you)
             } else {
-                setFollowing(true)
-                withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
+                // (0.54.23) recenter: on you at street zoom (from a map left over Brabant it stayed over Brabant)
+                let d = MapCameraPolicy.decide(.init(mode: .home, event: .recenter, gestured: camGestured))
+                camGestured = d.gestured
+                logCamera("you", "recenter", d.action)
+                followAtStreet(lastCamera?.distance)
             }
         } label: {
             Image(systemName: on ? "location.fill" : "location")
@@ -1100,8 +1139,109 @@ struct NewHome: View {
     /// (0.52.3) Follow you again (a long gap, a ride), unless Plan, search or Friends have the map, or it already does.
     private func resumeFollowing() {
         guard !following, !planOpen, !searchOpen, !friends.showing else { return }
+        logCamera("home", "follow again", .follow)
         setFollowing(true)
         withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
+    }
+
+    // MARK: (0.54.23) the camera's one rule (`MapCameraPolicy`): who moves it, and why (logged, throttled)
+
+    private func logCamera(_ who: String, _ why: String, _ a: MapCameraPolicy.Action) {
+        let key: String = "\(who)|\(why)|\(a.rawValue)"
+        let now: Double = Date().timeIntervalSince1970
+        guard MapCameraPolicy.logDue(key: key, lastKey: Self.camLog?.key, lastAt: Self.camLog?.at, now: now) else { return }
+        Self.camLog = (key: key, at: now)
+        FieldLog.shared.add(.match, MapCameraPolicy.logLine(who: who, why: why, action: a))
+    }
+
+    /// A hand moved the map: following stops, and results or a plan no longer frame by themselves (until a pick or
+    /// recenter); a way back under way stops where the hand took it.
+    private func handGesture() {
+        let mode: MapCameraPolicy.Mode = following ? .following : (planOpen || searchOpen || dockReturn != nil ? .results : .home)
+        let d = MapCameraPolicy.decide(.init(mode: mode, event: .gesture, gestured: camGestured, framed: camFramed))
+        if !camGestured || d.action != .none { logCamera("hand", "gesture", d.action) }
+        camGestured = d.gestured
+        stopHandOver()
+        if d.action == .stopFollowing { setFollowing(false) }
+    }
+
+    private func stopHandOver() {
+        handOver?.cancel()
+        handOver = nil
+        restoring = nil
+    }
+
+    /// Follow you again at street zoom: one fly to you at the zoom you had (within a street's range), then follow-me
+    /// takes over at that zoom (MapKit's follow keeps the zoom it finds: from the plan's framing it stayed zoomed out).
+    private func followAtStreet(_ previous: Double?) {
+        stopHandOver()
+        let fixes: [CLLocation] = [near.position, trip.lastFix, Self.locator.location].compactMap { $0 }
+        guard !trip.locationDenied, let me = fixes.max(by: { $0.timestamp < $1.timestamp }) else {
+            setFollowing(true)
+            withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
+            return
+        }
+        let to = MapCamera(centerCoordinate: me.coordinate, distance: MapCameraPolicy.streetDistance(previous), heading: 0, pitch: 0)
+        restoring = PlanReturn(following: true, camera: to)
+        setFollowing(false)
+        withAnimation(DS.move) { camera = .camera(to) }
+        handOver = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(MapCameraPolicy.handOver * 1_000_000_000))
+            guard !Task.isCancelled, restoring != nil else { return }
+            restoring = nil
+            handOver = nil
+            guard !planOpen, !searchOpen, !friends.showing else { return }
+            setFollowing(true)
+            camera = .userLocation(followsHeading: false, fallback: .camera(to))
+        }
+    }
+
+    /// Leaving results, a plan, the search's way or the opened dock: the home camera back (`MapCameraPolicy` leave).
+    private func goBack(_ back: PlanReturn?, who: String) {
+        appliedInsets = freeInsets           // (the home's insets at once, so the way back lands in its free part)
+        let d = MapCameraPolicy.decide(.init(mode: .results, event: .leave, gestured: camGestured, framed: camFramed,
+                                             hadPrevious: back?.camera != nil, previousFollowing: back?.following ?? following))
+        camGestured = d.gestured
+        camFramed = d.framed
+        logCamera(who, "leave", d.action)
+        switch d.action {
+        case .followStreet:
+            followAtStreet(back?.camera?.distance)
+        case .restore:
+            guard let c = back?.camera else { return }
+            stopHandOver()
+            setFollowing(false)
+            restoring = back
+            withAnimation(DS.move) { camera = .camera(c) }
+            handOver = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(MapCameraPolicy.handOver * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                restoring = nil
+                handOver = nil
+            }
+        default:
+            break
+        }
+    }
+
+    /// Results or a plan begin: the home camera saved once (a way back still under way is what's saved).
+    private func enterResults(_ who: String) {
+        let d = MapCameraPolicy.decide(.init(mode: .home, event: .enter))
+        logCamera(who, "enter", d.action)
+        planReturn = restoring ?? PlanReturn(following: following, camera: lastCamera)
+        stopHandOver()
+        camGestured = d.gestured
+        camFramed = d.framed
+    }
+
+    /// The route of the results: framed once when it's known (`routeArrived`), again only for a pick by hand.
+    private func planFrame(_ e: MapCameraPolicy.Event) {
+        let d = MapCameraPolicy.decide(.init(mode: .results, event: e, gestured: camGestured, framed: camFramed))
+        camGestured = d.gestured
+        camFramed = d.framed
+        guard d.action == .frame else { return }
+        logCamera("plan", e == .pickChanged ? "picked" : "route known", d.action)
+        fitRoute()
     }
 
     /// (0.52.3) While a ride or a docked trip is under way, the home map follows you (`HomeFollow.atStart`).
@@ -1137,6 +1277,8 @@ struct NewHome: View {
             // (a zoom is judged only once the map has been on you: not MapKit's own first fly to where you are)
             if MapFollow.handMoved(following: true, settling: settling, centreToUser: you, viewMetres: view,
                                    span: r.span.latitudeDelta, baseline: followLocked ? followSpan : nil) {
+                logCamera("hand", "moved while following", .stopFollowing)
+                camGestured = true
                 setFollowing(false)
                 camera = .camera(ctx.camera)
             } else if let d = you, d <= max(80, view * 0.2) {
@@ -1154,6 +1296,8 @@ struct NewHome: View {
 
     /// Centre the map on something you tapped (above the sheet that opens): following stops.
     private func centre(on c: CLLocationCoordinate2D) {
+        logCamera("tap", "centre on it", .frame)
+        stopHandOver()
         setFollowing(false)
         let span = MapTap.span(current: region?.span.latitudeDelta)
         let ratio = region.map { min(3, max(0.3, $0.span.longitudeDelta / max(1e-9, $0.span.latitudeDelta))) } ?? 1
@@ -1319,7 +1463,7 @@ struct NewHome: View {
 
     /// Where the map was before Plan, to go back to after.
     private func rememberForPlan() {
-        if !planOpen { planReturn = PlanReturn(following: following, camera: lastCamera) }
+        if !planOpen { enterResults("plan") }
     }
 
     private func toast(_ t: String) -> some View {
@@ -1718,7 +1862,8 @@ struct NewHome: View {
 
     /// (0.53.0) A place picked in the search: the results, Plan's own (with it as To, from your location, leaving now).
     private func searchToResults() {
-        rememberForPlan()
+        // (0.54.23) the search moved the map already: the camera before it is the one kept, not the search's way
+        if searchMoved { camFramed = false; camGestured = false } else { rememberForPlan() }
         searchMoved = false
         planFromSearch = false
         withAnimation(DS.quick) {
@@ -1779,12 +1924,7 @@ struct NewHome: View {
             searchMoved = false
             let back = planReturn
             planReturn = nil
-            if back?.following == true {
-                setFollowing(true)
-                withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
-            } else if let c = back?.camera {
-                withAnimation(DS.move) { camera = .camera(c) }
-            }
+            goBack(back, who: "search")
         }
     }
 
@@ -1819,15 +1959,10 @@ struct NewHome: View {
     private func closePlan() {
         withAnimation(DS.quick) { planOpen = false }
         plan.clear()
-        // the map back as it was before Plan (following you only if it was)
+        // the map back as it was before Plan (following you only if it was), at the zoom it had (`MapCameraPolicy`)
         let back = planReturn
         planReturn = nil
-        if back?.following ?? following {
-            setFollowing(true)
-            withAnimation(DS.move) { camera = .userLocation(followsHeading: false, fallback: camera) }
-        } else if let c = back?.camera {
-            withAnimation(DS.move) { camera = .camera(c) }
-        }
+        goBack(back, who: "plan")
     }
 
     // MARK: Friends over the map (0.40.2)

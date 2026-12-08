@@ -10,6 +10,7 @@ struct RootView: View {
     /// (0.47.0) The planned trip, open from its dock.
     @State private var plannedOpen = false
     @ObservedObject private var notices = Notices.shared
+    @ObservedObject private var chosenPage = ChosenPageUp.shared
     @ObservedObject private var busyAsk = BusyStore.shared
     @ObservedObject private var morning = Morning.shared
     @State private var browsing = false         // at a change: looking at the map and the boards for a bit
@@ -223,7 +224,9 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: morning.showing)
         // notifications pop up inside the app too, while it's open
         .overlay(alignment: .top) {
-            if let n = notices.current {
+            // (0.54.23, field: "Time to go" over the chosen trip page's header and ring) not over the page all the way up:
+            // it shows in the page instead, or not at all when the page says it already
+            if let n = notices.current, ChosenTrip.noticeSpot(kind: n.kind, pageUp: chosenPage.up) == .top {
                 NoticeBannerNew(notice: n) { notices.dismiss() }
                 .padding(.horizontal, 10).padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))

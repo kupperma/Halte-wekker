@@ -37,6 +37,9 @@ final class GoStore: ObservableObject {
     /// then closes it (`OpenTrip.onClose`): no trip you didn't pick is left in the dock. Taking one ends the looking.
     @Published private(set) var browsing = false
     @Published private(set) var others: [DoorTrip] = []
+    /// (0.54.23) Every way of the last answer, for the chosen trip page's other times of the same lines (`others` keeps
+    /// the five soonest, which are mostly other lines). Shown only: nothing watches it.
+    @Published private(set) var sameWays: [DoorTrip] = []
     /// The ride you chose in Plan (0.20.2): shown and watched as your trip instead of the fastest, found again in each
     /// answer by its rides' trip ids; something faster is only a note. Nil: it picks the fastest, as before (also once
     /// your choice is gone: cancelled, left, or missing from the answers).
@@ -292,7 +295,7 @@ final class GoStore: ObservableObject {
     private func begin(_ d: Place) {
         loop?.cancel(); detect?.cancel()
         dest = d
-        best = nil; others = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
+        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
         firstOnly = false; asOf = nil; emptyLooks = 0
         unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchedFirst = nil; extrasKept = []
         told = [:]; toldEnd = nil; toldGo = []; missed = nil
@@ -781,7 +784,7 @@ final class GoStore: ObservableObject {
            let la = cur.first.fromLat, let lo = cur.first.fromLon,
            loc.distance(from: CLLocation(latitude: la, longitude: lo)) < 200, (trip?.currentSpeed ?? 0) < 2.5 {
             overdue = true
-            others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId })
+            others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
             error = nil
             updated = now
             return
@@ -795,7 +798,7 @@ final class GoStore: ObservableObject {
             let left = cur.first.departure.timeIntervalSince(now)
             if left > 60, m > 60, m * 1.3 / 1.7 <= left {
                 hurry = (Int(m), Int(left / 60))
-                others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId })
+                others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
                 error = nil
                 updated = now
                 return
@@ -846,7 +849,7 @@ final class GoStore: ObservableObject {
         }
         let prev = best
         best = p
-        others = Self.nextOnes(ok.filter { $0.first.tripId != p.first.tripId })
+        others = Self.nextOnes(ok.filter { $0.first.tripId != p.first.tripId }); sameWays = ok
         error = nil
         if quiet { return }
         if watchedFirst == nil { watchedFirst = p.first.departure }
@@ -1573,7 +1576,7 @@ final class GoStore: ObservableObject {
         isOpen = true
         dest = RoleSnapshot.corridor != nil ? .breda : .school     // (off the corridor: your school, 0.24)
         asOf = nil
-        best = nil; others = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
+        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
         here = loc ?? trip?.lastFix
         watching = true
         demoTask = Task { [weak self] in await self?.runDemo() }

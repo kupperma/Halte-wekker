@@ -31,6 +31,14 @@ final class ChosenTripTests: XCTestCase {
         XCTAssertEqual(Self.int(c["now"]), ChosenTrip.nowAt)
     }
 
+    /// (0.54.23) The in-app notice never covers the page's header and ring.
+    func testNoticeSpot() throws {
+        for c in try cases("noticeSpot") {
+            let got = ChosenTrip.noticeSpot(kind: Self.str(c["kind"]), pageUp: c["pageUp"] as? Bool ?? false)
+            XCTAssertEqual(got.rawValue, Self.str(c["expect"]), Self.str(c["kind"]))
+        }
+    }
+
     func testRing() throws {
         for c in try cases("ring") {
             let m: Int = Self.int(c["minutes"])

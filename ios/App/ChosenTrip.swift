@@ -146,4 +146,16 @@ enum ChosenTrip {
         case .none: return (.none, nil)
         }
     }
+
+    // MARK: (0.54.23) the in-app notice while the page is up
+
+    /// Where an in-app notice shows: the banner at the top, in the page under its header, or not drawn (the page says
+    /// it already: "Time to go" is the ring and the walk button, "You're on it" the dock). Field, 8 Dec 2026: "Time to
+    /// go" covered the header and the top of the ring. The sound and the notices list keep it either way.
+    enum NoticeSpot: String, Equatable, Sendable { case top, inline, hidden }
+
+    static func noticeSpot(kind: String, pageUp: Bool) -> NoticeSpot {
+        guard pageUp else { return .top }
+        return kind == "go" || kind == "ok" ? .hidden : .inline
+    }
 }

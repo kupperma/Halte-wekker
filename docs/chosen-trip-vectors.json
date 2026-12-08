@@ -1,5 +1,5 @@
 {
- "about": "T2 'Leave-in hero', the chosen trip page: the ring (colour key and progress out of 60 min), the three other times (previous, chosen, next of the same lines; never more than three; gone ones dropped, the chosen one always kept), the steps (walk, ride, change, walk, arrive), the stops in between a ride's two ends, the summary under the times, the steps title and the one green button. Times in seconds since 1970; compare to 0.001. Written by a reference script; checked by ios/Tests/ChosenTripTests.swift and android ChosenTripTest.kt.",
+ "about": "T2 'Leave-in hero', the chosen trip page: the ring (colour key and progress out of 60 min), the three other times (previous, chosen, next of the same lines; never more than three; gone ones dropped, the chosen one always kept), the steps (walk, ride, change, walk, arrive), the stops in between a ride's two ends, the summary under the times, the steps title and the one green button. Times in seconds since 1970; compare to 0.001. Written by a reference script; checked by ios/Tests/ChosenTripTests.swift and android ChosenTripTest.kt. (0.54.23) noticeSpot: an in-app notice while the page is up is in the page (or not drawn when the page says it already), never a banner over its header and ring.",
  "constants": {
   "ringFull": 60,
   "ringSize": 170.0,
@@ -1025,6 +1025,68 @@
     "kind": "wait",
     "title": "Waiting for the 305"
    }
+  }
+ ],
+ "noticeSpot": [
+  {
+   "kind": "go",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "go",
+   "pageUp": true,
+   "expect": "hidden"
+  },
+  {
+   "kind": "ok",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "ok",
+   "pageUp": true,
+   "expect": "hidden"
+  },
+  {
+   "kind": "late",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "late",
+   "pageUp": true,
+   "expect": "inline"
+  },
+  {
+   "kind": "cancelled",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "cancelled",
+   "pageUp": true,
+   "expect": "inline"
+  },
+  {
+   "kind": "faster",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "faster",
+   "pageUp": true,
+   "expect": "inline"
+  },
+  {
+   "kind": "info",
+   "pageUp": false,
+   "expect": "top"
+  },
+  {
+   "kind": "info",
+   "pageUp": true,
+   "expect": "inline"
   }
  ]
 }
