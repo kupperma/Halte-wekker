@@ -205,8 +205,7 @@ struct ArtPalette {
     static func of(_ k: VehicleKind) -> ArtPalette {
         switch k {
         case .bus: return ArtPalette(body: Color(hex: DSCore.bus), light: Color(hex: DSCore.busLight), door: Color(hex: DSCore.busDoor))
-        case .sprinter: return ArtPalette(body: Color(hex: DSCore.sprinter), light: Color(hex: DSCore.sprinterLight), door: Color(hex: DSCore.sprinterDoor))
-        default: return ArtPalette(body: Color(hex: DSCore.intercity), light: Color(hex: DSCore.intercityLight), door: Color(hex: DSCore.intercityDoor))
+        default: return ArtPalette(body: Color(hex: DSCore.train), light: Color(hex: DSCore.trainLight), door: Color(hex: DSCore.trainDoor))
         }
     }
 }

@@ -54,7 +54,9 @@ class TokensTest {
         }
         // the contrast fix: dark text on the bus and sprinter chips
         assertEquals(0x14171AL, HWTokens.bus.text)
-        assertEquals(0x14171AL, HWTokens.sprinter.text)
+        assertEquals(0x14171AL, HWTokens.train.text)
+        // (0.21.23) one train token: NS blue for every NS train (the intercity was indigo)
+        assertEquals(0x0A93B5L, HWTokens.train.fill)
     }
 
     @Test fun type_space_radius_elevation_motion_icon_match() {

@@ -1,6 +1,7 @@
 {
   "about": "The update banner's rules (iOS UpdateCheck.swift, Android core/UpdateCheck.kt): version order, the newest Android release from GitHub's release list, the newest iOS version in source.json, when to ask, the banner and the About line. Times are seconds.",
-  "everySeconds": 21600,
+  "everySeconds": 3600,
+  "androidPage": "https://github.com/kupperma/Halte-wekker/releases/tag/latest-android",
   "retrySeconds": 900,
   "compare": [
     { "a": "0.21.11", "b": "0.21.5", "want": 1 },
@@ -56,7 +57,10 @@
   ],
   "shouldCheck": [
     { "name": "never asked", "now": 100000, "lastOk": null, "lastTry": null, "busy": false, "want": true },
-    { "name": "asked 1 h ago", "now": 100000, "lastOk": 96400, "lastTry": 96400, "busy": false, "want": false },
+    { "name": "asked 30 min ago: wait", "now": 100000, "lastOk": 98200, "lastTry": 98200, "busy": false, "want": false },
+    { "name": "asked 59 min ago: wait", "now": 100000, "lastOk": 96460, "lastTry": 96460, "busy": false, "want": false },
+    { "name": "asked 1 h ago (0.54.21: was 6 h): ask", "now": 100000, "lastOk": 96400, "lastTry": 96400, "busy": false, "want": true },
+    { "name": "field 8 Dec: asked at 01:00 for 0.54.18, back in front at 10:26 (9 h): ask", "now": 100000, "lastOk": 67600, "lastTry": 67600, "busy": false, "want": true },
     { "name": "asked 6 h ago", "now": 100000, "lastOk": 78400, "lastTry": 78400, "busy": false, "want": true },
     { "name": "a ride or an alarm: never", "now": 100000, "lastOk": null, "lastTry": null, "busy": true, "want": false },
     { "name": "failed (offline) 5 min ago: wait", "now": 100000, "lastOk": 50000, "lastTry": 99700, "busy": false, "want": false },
@@ -70,6 +74,21 @@
     { "name": "up to date", "current": "0.54.9", "latest": "0.54.9", "dismissed": null, "want": null },
     { "name": "this build is newer than the release", "current": "0.54.10", "latest": "0.54.9", "dismissed": null, "want": null },
     { "name": "not known yet", "current": "0.54.9", "latest": null, "dismissed": null, "want": null }
+  ],
+  "keep": [
+    { "name": "a newer answer", "known": "0.54.18", "got": "0.54.20", "want": "0.54.20" },
+    { "name": "an older copy (a CDN) never takes it back", "known": "0.54.20", "got": "0.54.18", "want": "0.54.20" },
+    { "name": "the same", "known": "0.54.20", "got": "0.54.20", "want": "0.54.20" },
+    { "name": "first answer", "known": null, "got": "0.54.20", "want": "0.54.20" },
+    { "name": "no version in the answer", "known": "0.54.18", "got": null, "want": "0.54.18" },
+    { "name": "an answer that doesn't read", "known": "0.54.18", "got": "latest", "want": "0.54.18" },
+    { "name": "nothing at all", "known": null, "got": null, "want": null }
+  ],
+  "sendETag": [
+    { "name": "with the version it came with", "etag": "\"0x8DF55042DF931B0\"", "latest": "0.54.20", "want": "\"0x8DF55042DF931B0\"" },
+    { "name": "no version held: ask for the whole file", "etag": "\"0x8DF55042DF931B0\"", "latest": null, "want": null },
+    { "name": "no ETag", "etag": null, "latest": "0.54.20", "want": null },
+    { "name": "an empty ETag", "etag": "", "latest": "0.54.20", "want": null }
   ],
   "aboutLine": [
     { "current": "0.21.5", "latest": "0.21.11", "want": "You're on 0.21.5 · newest 0.21.11" },

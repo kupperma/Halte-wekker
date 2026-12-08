@@ -35,6 +35,13 @@ final class LiveVehiclesModel: ObservableObject {
         return RealPositions.startTime(tripId)?.at
     }
 
+    /// (0.54.21) The one you wait for starts at your stop (its whole trip's first stop is the one nearest `stop`): the IC
+    /// of 10:43 from Eindhoven, which NS has no position for until it runs. False while its trip isn't in.
+    func startsAt(_ tripId: String, stop: CLLocationCoordinate2D?) -> Bool {
+        guard let ft = focusTrip, ft.id == tripId else { return false }
+        return Self.mine(ft.trip, near: stop, now: Date()) == 0
+    }
+
     /// Your stop on the whole trip: the one nearest `stop` within 150 m (of several, the first still to come).
     private static func mine(_ t: LiveTrip, near stop: CLLocationCoordinate2D?, now: Date) -> Int? {
         guard let c = stop else { return nil }

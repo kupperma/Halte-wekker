@@ -78,14 +78,14 @@ import nl.haltewekker.ui.theme.Tokens
 // (0.21.14, iOS 0.54.12, concept V2 "A tab per leg") Under the ride's live part: a tab per leg (Bus 305 | IC | Bus 4) with
 // its live state, the selected leg's panel (its stops with times and platforms, what NS says, the change after it) and
 // the trip's arrival. Words and states from `RideTabs` (pure, tested). Colours: the bus orange and NS blue for trains
-// (NS's own blue, not the indigo); green only on the selected tab's marker and live minutes of 10 or fewer; the warning
+// (NS's own blue, the train token); green only on the selected tab's marker and live minutes of 10 or fewer; the warning
 // orange for late, short, cancelled and a tight change.
 
 object RideTabsLook {
     val cardRadius = 18.dp
     val buttonRadius = 14.dp
     val trackPad = 4.dp
-    val train: Color get() = Tokens.sprinter            // NS blue #0A93B5
+    val train: Color get() = Tokens.train               // NS blue #0A93B5
     val bus: Color get() = Tokens.bus
     val onChip = Color(0xFF14171A)
     fun fill(train: Boolean) = if (train) this.train else bus

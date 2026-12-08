@@ -196,7 +196,7 @@ class LiveTripV2Test {
         assertEquals(1800000960.0, s.eta!!, 0.0)
         assertEquals("E0632E", LiveTripV2.color("bus", "305"))
         assertEquals("0A93B5", LiveTripV2.color("train", "SPR"))
-        assertEquals("3B44B0", LiveTripV2.color("train", "IC"))
+        assertEquals("0A93B5", LiveTripV2.color("train", "IC"))
         assertNull(LiveTripV2.color("walk", null))
     }
 

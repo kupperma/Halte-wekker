@@ -37,15 +37,14 @@ fun DS.modeOf(k: VehicleKind): DSWords.Mode = when (k) {
 
 fun DS.tokens(m: DSWords.Mode): HWTokens.Mode = when (m) {
     DSWords.Mode.BUS -> HWTokens.bus
-    DSWords.Mode.INTERCITY -> HWTokens.intercity
-    DSWords.Mode.SPRINTER -> HWTokens.sprinter
+    DSWords.Mode.INTERCITY, DSWords.Mode.SPRINTER -> HWTokens.train
     DSWords.Mode.TRAM -> HWTokens.tram
     DSWords.Mode.FERRY -> HWTokens.ferry
 }
 
 /**
- * LineChip(line, mode, size, state): "306" on the bus orange, "IC" on indigo. Filled when live, an outline when planned,
- * grey and struck through when cancelled. Dark text on the bus and the sprinter (5.1:1, 5.0:1), white on the rest. It
+ * LineChip(line, mode, size, state): "306" on the bus orange, "IC" on NS blue. Filled when live, an outline when planned,
+ * grey and struck through when cancelled. Dark text on the bus and the train (5.1:1, 5.0:1), white on the rest. It
  * never shrinks below its number (one line, no ellipsis: at large text the row around it wraps).
  */
 @Composable

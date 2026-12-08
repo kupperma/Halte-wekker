@@ -16,8 +16,7 @@ object HWTokens {
     /** A mode chip: its fill (light, dark) and the text on it. */
     data class Mode(val fill: Long, val fillDark: Long, val text: Long)
     val bus = Mode(0xE0632EL, 0xE0632EL, 0x14171AL)
-    val intercity = Mode(0x3B44B0L, 0x3B44B0L, 0xFFFFFFL)
-    val sprinter = Mode(0x0A93B5L, 0x0A93B5L, 0x14171AL)
+    val train = Mode(0x0A93B5L, 0x0A93B5L, 0x14171AL)
     val tram = Mode(0x6B3FA0L, 0x7A55B0L, 0xFFFFFFL)
     val ferry = Mode(0x1C6E8CL, 0x2A7898L, 0xFFFFFFL)
 
@@ -100,7 +99,7 @@ object HWTokens {
             else -> null
         }
     }
-    val modes = mapOf("bus" to bus, "intercity" to intercity, "sprinter" to sprinter, "tram" to tram, "ferry" to ferry)
+    val modes = mapOf("bus" to bus, "train" to train, "tram" to tram, "ferry" to ferry)
     val types = mapOf("largeTitle" to type_largeTitle, "title" to type_title, "headline" to type_headline, "body" to type_body, "bodyStrong" to type_bodyStrong, "sub" to type_sub, "subStrong" to type_subStrong, "footnote" to type_footnote, "footnoteStrong" to type_footnoteStrong, "caption" to type_caption, "number" to type_number)
     val spaces = mapOf("s4" to space_s4, "s8" to space_s8, "s12" to space_s12, "s16" to space_s16, "s20" to space_s20, "s24" to space_s24, "s32" to space_s32, "edge" to space_edge, "hit" to space_hit, "cta" to space_cta)
     val radii = mapOf("card" to radius_card, "group" to radius_group, "dock" to radius_dock, "field" to radius_field, "pill" to radius_pill, "sheet" to radius_sheet)

@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 /// (0.54.14, concept H3 "Trip line with you") The at-stop card's whole trip as one line (`HereLine`): the blue "you" dot
-/// at the start, each ride a chip as wide as it is long (bus orange, NS trains blue: `DS.sprinter`), the wait at a change
+/// at the start, each ride a chip as wide as it is long (bus orange, NS trains blue: `DS.train`), the wait at a change
 /// dotted (orange when tight, with its minutes over it, pulsing once), the walk at the end dotted white, the tick where
 /// you arrive, the times under it (a late ride's new time in orange). A tap on a part shows it in the panel below the
 /// line (a 250 ms fade and slide): the ride with what NS says (late, cancelled with the next way, short with its coaches
@@ -29,8 +29,8 @@ struct HereLineView: View {
 
     private static func fmt(_ t: Double) -> String { Fmt.hhmm(Date(timeIntervalSince1970: t)) }
 
-    private func fill(_ l: HereLine.Leg) -> Color { l.isTrain ? DS.sprinter : DS.mode(train: false, line: l.line) }
-    private func ink(_ l: HereLine.Leg) -> Color { l.isTrain ? Color(hex: HWTokens.sprinter.text) : DS.onMode(train: false, line: l.line) }
+    private func fill(_ l: HereLine.Leg) -> Color { l.isTrain ? DS.train : DS.mode(train: false, line: l.line) }
+    private func ink(_ l: HereLine.Leg) -> Color { l.isTrain ? Color(hex: HWTokens.train.text) : DS.onMode(train: false, line: l.line) }
 
     var body: some View {
         let w: Double = Double(width)
@@ -171,7 +171,7 @@ struct HereLineView: View {
     private func tone(_ d: HereLine.Detail) -> Color {
         switch d.tone {
         case .bus: return DS.bus
-        case .train: return DS.sprinter
+        case .train: return DS.train
         case .tight: return DS.warning
         case .change: return DS.legQuiet
         case .walk: return DS.text

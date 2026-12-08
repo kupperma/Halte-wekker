@@ -64,7 +64,7 @@ struct HaltewekkerApp: App {
                     LogShareStore.shared.tick()
                     // (0.36) works on your routes (at most every 4 h), the last way home (hourly, evenings away)
                     Task { await TravelNotes.shared.tick() }
-                    // (0.54.10) a newer version? at most every 6 h, never during a ride or an alarm
+                    // (0.54.10) a newer version? at most every hour (0.54.21), never during a ride or an alarm
                     UpdateStore.shared.tick(busy: trip.phase != .idle)
                 }
                 .onAppear {

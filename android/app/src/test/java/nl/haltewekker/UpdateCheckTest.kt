@@ -27,6 +27,16 @@ class UpdateCheckTest {
     @Test fun constants() {
         assertEquals(v.dn("everySeconds")!!, UpdateCheck.EVERY, 0.0)
         assertEquals(v.dn("retrySeconds")!!, UpdateCheck.RETRY, 0.0)
+        assertEquals(v.s("androidPage"), UpdateCheck.ANDROID_PAGE)
+    }
+
+    /** (0.21.23) the newest known is kept, the ETag only with its version. */
+    @Test fun keep() {
+        for (c in cases("keep")) assertEquals(c.s("name"), c.s("want"), UpdateCheck.keep(c.s("known"), c.s("got")))
+    }
+
+    @Test fun sendETag() {
+        for (c in cases("sendETag")) assertEquals(c.s("name"), c.s("want"), UpdateCheck.sendETag(c.s("etag"), c.s("latest")))
     }
 
     @Test fun compare() {

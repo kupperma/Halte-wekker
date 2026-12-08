@@ -26,7 +26,8 @@ final class LiveReasonTests: XCTestCase {
                                      failures: (c["failures"] as? NSNumber)?.intValue ?? 0,
                                      lastOKAge: (c["lastOKAge"] as? NSNumber)?.doubleValue,
                                      feedAge: (c["feedAge"] as? NSNumber)?.doubleValue,
-                                     firstDeparture: dep, now: now)
+                                     firstDeparture: dep, now: now,
+                                     startsAtYourStop: c["startsHere"] as? Bool ?? false)
             let got: LiveReason = LiveReason.pick(x)
             XCTAssertEqual(got.rawValue, c["want"] as? String, name)
             XCTAssertEqual(got.text(train: c["train"] as? Bool ?? false), c["text"] as? String, name)

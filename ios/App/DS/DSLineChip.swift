@@ -7,7 +7,7 @@ extension DS {
     /// How a widget draws it: full colour, tinted (an outline in the tint) or clear (a white outline).
     enum ChipWidget: String, CaseIterable { case full, tinted, clear }
 
-    /// LineChip(line, mode, size, state): "306" on the bus orange, "IC" on indigo. Filled when live, an outline when
+    /// LineChip(line, mode, size, state): "306" on the bus orange, "IC" on NS blue. Filled when live, an outline when
     /// planned, grey and struck through when cancelled. Dark text on the bus and the sprinter (5.1:1, 5.0:1), white on
     /// the rest. It never shrinks below its number: at large text the row around it wraps.
     struct LineChip: View {

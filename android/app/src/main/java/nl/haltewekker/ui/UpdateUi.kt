@@ -48,7 +48,7 @@ fun UpdateBanner() {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DS.Symbol("arrow.clockwise", size = 22.dp, tint = DS.t.accentText)
         Text(words, Modifier.weight(1f).padding(vertical = 10.dp), color = DS.t.text, style = DSType.subStrong.merge(tabular))
-        Box(Modifier.sizeIn(minWidth = DS.hit, minHeight = DS.hit).clickable(role = Role.Button) { UpdateStore.open(c) }
+        Box(Modifier.sizeIn(minWidth = DS.hit, minHeight = DS.hit).clickable(role = Role.Button) { UpdateStore.update(c) }
             .semantics { contentDescription = "Update to $latest" }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             Text("Update", color = DS.t.accentText, style = DSType.subStrong)
         }
@@ -66,5 +66,5 @@ fun UpdateAboutLine() {
     val latest by UpdateStore.latest.collectAsState()
     Text(UpdateCheck.aboutLine(UpdateStore.current, latest), color = DS.t.text, style = DSType.sub.merge(tabular))
     val l = latest
-    if (l != null && UpdateCheck.newer(l, UpdateStore.current)) QuietButton("Update to $l") { UpdateStore.open(c) }
+    if (l != null && UpdateCheck.newer(l, UpdateStore.current)) QuietButton("Update to $l") { UpdateStore.update(c) }
 }

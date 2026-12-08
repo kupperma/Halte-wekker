@@ -1,5 +1,5 @@
 {
- "about": "(iOS 0.54.16, Android 0.21.18) Why the bus or train you wait for has no live position, on its stop's pin (asked only while it isn't drawn by its own GPS). Each case: `on` (positions fetched: the switch on, not Low Power Mode), `inFeed` (the trip can be in a feed: OpenOV trip id, or a Dutch train's number), `failures` (failed fetches in a row), `lastOKAge` (s since the last good answer, null: none), `feedAge` (s since the feed's own time, null: unknown), `firstDepartureIn` (s from now when it leaves its first stop, null: unknown), `train`; `want` the reason and `text` the words. Down: failing with no good answer for more than `downAfter` s, or the feed's time more than `staleAfter` s old.",
+ "about": "(iOS 0.54.16, Android 0.21.18) Why the bus or train you wait for has no live position, on its stop's pin (asked only while it isn't drawn by its own GPS). Each case: `on` (positions fetched: the switch on, not Low Power Mode), `inFeed` (the trip can be in a feed: OpenOV trip id, or a Dutch train's number), `failures` (failed fetches in a row), `lastOKAge` (s since the last good answer, null: none), `feedAge` (s since the feed's own time, null: unknown), `firstDepartureIn` (s from now when it leaves its first stop, null: unknown), `train`, `startsHere` (0.54.21 / 0.21.23, optional, false when left out: its first stop is your stop, so before it leaves it's \"Starts here\"); `want` the reason and `text` the words. Down: failing with no good answer for more than `downAfter` s, or the feed's time more than `staleAfter` s old.",
  "downAfter": 90,
  "staleAfter": 300,
  "cases": [
@@ -158,6 +158,84 @@
    "train": false,
    "want": "off",
    "text": "Live positions off"
+  },
+  {
+   "name": "IC 1134 of 10:43 at Eindhoven, 17 min before: it starts there, NS has no position for it yet",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": null,
+   "firstDepartureIn": 1020,
+   "train": true,
+   "startsHere": true,
+   "want": "startsHere",
+   "text": "Starts here · live once it leaves"
+  },
+  {
+   "name": "a bus that starts at your stop, 5 min to go",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": 40,
+   "firstDepartureIn": 300,
+   "train": false,
+   "startsHere": true,
+   "want": "startsHere",
+   "text": "Starts here · live once it leaves"
+  },
+  {
+   "name": "starts at your stop and should have left: no GPS from it",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": null,
+   "firstDepartureIn": -120,
+   "train": true,
+   "startsHere": true,
+   "want": "noGPS",
+   "text": "No GPS from this train"
+  },
+  {
+   "name": "starts at your stop, but the feed is down: say the feed",
+   "on": true,
+   "inFeed": true,
+   "failures": 3,
+   "lastOKAge": 400,
+   "feedAge": null,
+   "firstDepartureIn": 600,
+   "train": true,
+   "startsHere": true,
+   "want": "feedDown",
+   "text": "Live feed down"
+  },
+  {
+   "name": "starts at your stop, positions off: say they're off",
+   "on": false,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": null,
+   "firstDepartureIn": 600,
+   "train": true,
+   "startsHere": true,
+   "want": "off",
+   "text": "Live positions off"
+  },
+  {
+   "name": "a train still on its way to its first stop elsewhere: not on the road yet",
+   "on": true,
+   "inFeed": true,
+   "failures": 0,
+   "lastOKAge": 12,
+   "feedAge": null,
+   "firstDepartureIn": 600,
+   "train": true,
+   "startsHere": false,
+   "want": "notStarted",
+   "text": "Not on the road yet · live once it leaves"
   }
  ]
 }

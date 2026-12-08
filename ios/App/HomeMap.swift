@@ -146,6 +146,8 @@ struct DockStopPin: View {
     var body: some View {
         let ink: Color = DS.mode(train: ride.isTrain, line: ride.line)
         VStack(spacing: 0) {
+            // (0.54.21) the words in the text colour (AA on the surface: NS blue is 3.6:1 there), the kind's colour on the
+            // edge, the point and the dot
             VStack(spacing: 1) {
                 HStack(spacing: 5) {
                     Image(systemName: "figure.stand").font(.system(size: 11, weight: .bold))
@@ -153,7 +155,7 @@ struct DockStopPin: View {
                 }
                 if let reason { Text(reason).font(DS.footnote).lineLimit(1) }
             }
-            .foregroundStyle(ink).padding(.horizontal, 8).padding(.vertical, 5)
+            .foregroundStyle(DS.text).padding(.horizontal, 8).padding(.vertical, 5)
             .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.pillRadius))
             .overlay(RoundedRectangle(cornerRadius: DS.pillRadius).stroke(ink, lineWidth: 2))
             Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(ink).rotationEffect(.degrees(180)).offset(y: -2)
@@ -774,7 +776,11 @@ struct NewHome: View {
     private func dockReason(_ r: Ride, moving: [LiveVehiclesModel.Moving], now: Date) -> String? {
         let live: Bool = moving.contains { $0.id == r.tripId && $0.gpsAt != nil }
         let store: RealPositionsStore = RealPositionsStore.shared
-        let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: vehicles.firstDeparture(r.tripId), now: now)
+        let first: Date? = vehicles.firstDeparture(r.tripId)
+        // (0.54.21) it starts at your stop: by its whole trip, else its first departure is the one you take here
+        var here: Bool = vehicles.startsAt(r.tripId, stop: dockStop)
+        if !here, let f = first { here = abs(f.timeIntervalSince(r.departure)) < 60 }
+        let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, now: now)
         store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
         return why?.text(train: r.isTrain)
     }
@@ -1836,7 +1842,7 @@ struct NewHome: View {
         return FriendsOnMap.faces()
     }
 
-    /// (0.53.0) A leg's line on the map: the bus orange, the IC indigo, a walk dotted grey.
+    /// (0.53.0) A leg's line on the map: the bus orange, the train NS blue (0.54.21), a walk dotted grey.
     static func legInk(_ k: PlanTripModel.RouteLeg.Kind) -> Color {
         switch k {
         case .bus: return ResultsInk.bus

@@ -42,7 +42,9 @@ final class TokensTests: XCTestCase {
         }
         // the contrast fix: dark text on the bus and sprinter chips
         XCTAssertEqual(HWTokens.bus.text, 0x14171A)
-        XCTAssertEqual(HWTokens.sprinter.text, 0x14171A)
+        XCTAssertEqual(HWTokens.train.text, 0x14171A)
+        // (0.54.21) one train token: NS blue for every NS train (the intercity was indigo)
+        XCTAssertEqual(HWTokens.train.fill, 0x0A93B5)
     }
 
     func test_type_space_radius_elevation_motion_icon_match() throws {

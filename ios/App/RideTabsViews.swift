@@ -4,7 +4,7 @@ import SwiftUI
 // (0.54.12, concept V2 "A tab per leg") Under the live part of the ride: a tab per leg (Bus 305 | IC | Bus 4) with its
 // live state, the selected leg's panel (its stops with times and platforms, what NS says about it, the change after it)
 // and the trip's arrival. The words and states come from `RideTabs` (pure, tested); this only draws them.
-// Colours: the bus orange and NS blue for trains (brand: NS's own blue, not the indigo); green only on the selected tab's
+// Colours: the bus orange and NS blue for trains (brand: NS's own blue, the train token); green only on the selected tab's
 // marker and on live minutes of 10 or fewer; orange (the warning) for late, short, cancelled and a tight change.
 
 enum RideTabsLook {
@@ -13,7 +13,7 @@ enum RideTabsLook {
     /// The tab track's padding: the selected tab's radius is 14 − 4 (inner radius = outer − padding).
     static let trackPad: CGFloat = 4
     static let bus = Color(hex: HWTokens.bus.fill)
-    static let train = Color(hex: HWTokens.sprinter.fill)       // NS blue #0A93B5
+    static let train = Color(hex: HWTokens.train.fill)          // NS blue #0A93B5
     static let onChip = Color(hex: HWTokens.bus.text)            // dark text on both (5.1:1, 5.0:1)
     static func fill(train t: Bool) -> Color { t ? train : bus }
 

@@ -202,7 +202,7 @@ final class LiveTripV2Tests: XCTestCase {
         XCTAssertEqual(s.state, "riding")
         XCTAssertEqual(LiveTripV2.color("bus", "305"), "E0632E")
         XCTAssertEqual(LiveTripV2.color("train", "SPR"), "0A93B5")
-        XCTAssertEqual(LiveTripV2.color("train", "IC"), "3B44B0")
+        XCTAssertEqual(LiveTripV2.color("train", "IC"), "0A93B5")
         XCTAssertNil(LiveTripV2.color("walk", nil))
         XCTAssertEqual(LiveTripV2.face(nil), "0E7A55")
     }

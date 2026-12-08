@@ -22,7 +22,8 @@ enum ResultsInk {
     static let go = Color(hex: 0x0E7A55)            // the one green button
     static let bus = Color(hex: 0xE0632E)
     static let onBus = Color(hex: 0x14171A)
-    static let train = Color(hex: 0x5A64D6)         // the IC, light enough for 3:1 on the glass
+    static let train = Color(hex: HWTokens.train.fill)  // (0.54.21) every NS train NS blue (was indigo): 4.6:1 on the glass
+    static let onTrain = Color(hex: HWTokens.train.text)
     static let chip = Color(hex: 0x24282D, alpha: 0.8)
     static let tickFull = Color(hex: 0x33383E)
     static let tickHalf = Color(hex: 0x2C3137)
@@ -30,7 +31,7 @@ enum ResultsInk {
     static let glow = Color(hex: 0xECEEF0, alpha: 0.12)
     static let skeleton = Color(hex: 0xECEEF0, alpha: 0.08)
     static func ride(_ mode: String) -> Color { mode == "train" ? train : bus }
-    static func onRide(_ mode: String) -> Color { mode == "train" ? .white : onBus }
+    static func onRide(_ mode: String) -> Color { mode == "train" ? onTrain : onBus }
 }
 
 extension ResultsChart {

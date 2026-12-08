@@ -306,14 +306,14 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
                     LiveFeeds.buses.fixes, LiveFeeds.trains, now)
             }
         val label = if (train) TransitParse.trainLabel(ride.name.ifEmpty { ride.line }) else ride.line
-        val why = if (onBoard) null else reason(ride, t, train, placed.shown.source, realPositions, now)
+        val why = if (onBoard) null else reason(ride, t, train, placed.shown.source, realPositions, now, mine == 0)
         _focus.value = Focus(ride, placed, Tokens.light.kind(ride.kind).toArgb(), label, if (onBoard) null else (ride.from ?: mine?.let { t.stops[it].point }), onBoard,
             why?.text(train))
     }
 
     /** (0.21.18) Why it has no live position (nil: drawn by its own GPS), logged each time it changes. */
     private fun reason(ride: nl.haltewekker.data.Ride, t: TransitParse.LiveTrip, train: Boolean, src: nl.haltewekker.live.RealFirst.Source,
-                       realPositions: Boolean, now: Double): nl.haltewekker.live.LiveReason? {
+                       realPositions: Boolean, now: Double, firstIsMine: Boolean = false): nl.haltewekker.live.LiveReason? {
         val live = src == nl.haltewekker.live.RealFirst.Source.GPS || src == nl.haltewekker.live.RealFirst.Source.ON_BOARD
         val why = if (live) null else {
             val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
@@ -323,7 +323,9 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val h = if (rail) LiveFeeds.trainHealth() else LiveFeeds.busHealth()
             val first = t.stops.firstOrNull()?.let { it.departure ?: it.arrival } ?: RealPositions.startTime(ride.tripId)?.first
             nl.haltewekker.live.LiveReason.pick(nl.haltewekker.live.LiveReason.Input(realPositions && pm?.isPowerSaveMode != true, inFeed,
-                h.failures, h.okAt?.let { now - it }, h.feedAt?.let { now - it }, first, now))
+                h.failures, h.okAt?.let { now - it }, h.feedAt?.let { now - it }, first, now,
+                // (0.21.23) it starts at your stop: by its whole trip, else its first departure is the one you take here
+                firstIsMine || (first != null && kotlin.math.abs(first - ride.departure) < 60)))
         }
         if (reasons[ride.tripId] != why || !reasons.containsKey(ride.tripId)) {
             if (reasons.size > 50) reasons.clear()

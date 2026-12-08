@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
             val links = nl.haltewekker.school.CalLinkStore.refresh(this)
             SchoolAlarm.refresh(this, force = links)
         }
-        // (0.21.12) a newer version? at most every 6 h, never during a ride or an alarm
+        // (0.21.12) a newer version? at most every hour (0.21.23), never during a ride or an alarm
         val busy = nl.haltewekker.ride.RideStore.state.value != null || nl.haltewekker.school.WakeService.ringing.value != null
         (application as App).launch { nl.haltewekker.data.UpdateStore.tick(applicationContext, busy) }
         // A3: the app to the front checks the relay (at most every 20 s)

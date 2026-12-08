@@ -9,6 +9,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
     case notGPS         // a trip no feed carries (not OpenOV's, no NS train number)
     case feedDown       // the feed fails, or what it gives is old
     case notStarted     // its run hasn't begun, and the feed has no vehicle for it
+    case startsHere     // (0.54.21) its run begins at your stop and hasn't yet: nothing to be live about
     case noGPS          // its run has begun, and the feed has no vehicle for it
 
     /// s: a failing feed counts as down once its last good answer is this old (it's asked every 30 s)…
@@ -24,6 +25,9 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         var feedAge: TimeInterval?      // s since the feed's own time (nil: not known)
         var firstDeparture: Date?       // when it leaves its first stop (live, else as planned)
         var now: Date
+        /// (0.54.21) Its first stop is your stop (the IC of 10:43 at Eindhoven, which starts there: NS has no position
+        /// for a train before it runs under its own number).
+        var startsAtYourStop: Bool = false
     }
 
     /// The reason to show (only asked while it isn't drawn by its own GPS).
@@ -33,7 +37,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         let failing: Bool = x.failures > 0 && (x.lastOKAge.map { $0 > downAfter } ?? true)
         let stale: Bool = x.feedAge.map { $0 > staleAfter } ?? false
         if failing || stale { return .feedDown }
-        if let d = x.firstDeparture, d > x.now { return .notStarted }
+        if let d = x.firstDeparture, d > x.now { return x.startsAtYourStop ? .startsHere : .notStarted }
         return .noGPS
     }
 
@@ -44,6 +48,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         case .notGPS: return train ? "Not a GPS train" : "Not a GPS bus"
         case .feedDown: return "Live feed down"
         case .notStarted: return "Not on the road yet · live once it leaves"
+        case .startsHere: return "Starts here · live once it leaves"
         case .noGPS: return train ? "No GPS from this train" : "No GPS from this bus"
         }
     }
@@ -55,6 +60,7 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         case .notGPS: return "not a gps vehicle"
         case .feedDown: return "feed down"
         case .notStarted: return "not started"
+        case .startsHere: return "starts here"
         case .noGPS: return "no gps"
         }
     }

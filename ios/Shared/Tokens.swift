@@ -33,8 +33,7 @@ enum HWTokens {
     /// A mode chip: its fill (light, dark) and the text on it.
     struct Mode: Equatable { let fill: UInt32; let fillDark: UInt32; let text: UInt32 }
     static let bus = Mode(fill: 0xE0632E, fillDark: 0xE0632E, text: 0x14171A)
-    static let intercity = Mode(fill: 0x3B44B0, fillDark: 0x3B44B0, text: 0xFFFFFF)
-    static let sprinter = Mode(fill: 0x0A93B5, fillDark: 0x0A93B5, text: 0x14171A)
+    static let train = Mode(fill: 0x0A93B5, fillDark: 0x0A93B5, text: 0x14171A)
     static let tram = Mode(fill: 0x6B3FA0, fillDark: 0x7A55B0, text: 0xFFFFFF)
     static let ferry = Mode(fill: 0x1C6E8C, fillDark: 0x2A7898, text: 0xFFFFFF)
 
@@ -117,7 +116,7 @@ enum HWTokens {
         default: return nil
         }
     }
-    static let modes: [String: Mode] = ["bus": bus, "intercity": intercity, "sprinter": sprinter, "tram": tram, "ferry": ferry]
+    static let modes: [String: Mode] = ["bus": bus, "train": train, "tram": tram, "ferry": ferry]
     static let types: [String: TypeStyle] = ["largeTitle": type_largeTitle, "title": type_title, "headline": type_headline, "body": type_body, "bodyStrong": type_bodyStrong, "sub": type_sub, "subStrong": type_subStrong, "footnote": type_footnote, "footnoteStrong": type_footnoteStrong, "caption": type_caption, "number": type_number]
     static let spaces: [String: Double] = ["s4": space_s4, "s8": space_s8, "s12": space_s12, "s16": space_s16, "s20": space_s20, "s24": space_s24, "s32": space_s32, "edge": space_edge, "hit": space_hit, "cta": space_cta]
     static let radii: [String: Double] = ["card": radius_card, "group": radius_group, "dock": radius_dock, "field": radius_field, "pill": radius_pill, "sheet": radius_sheet]

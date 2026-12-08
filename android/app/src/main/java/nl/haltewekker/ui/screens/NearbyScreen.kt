@@ -374,7 +374,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
         // (0.20.0, iOS's stop sheet) the stop's tile in its mode's colour, its name (title), "Bus stop" or "Station" and the walk
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             androidx.compose.foundation.layout.Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (s.group.rail) nl.haltewekker.ui.theme.Tokens.intercity else nl.haltewekker.ui.theme.Tokens.bus),
+                .background(if (s.group.rail) nl.haltewekker.ui.theme.Tokens.train else nl.haltewekker.ui.theme.Tokens.bus),
                 contentAlignment = Alignment.Center) {
                 DS.Symbol(if (s.group.rail) "tram.fill" else "bus.fill", size = 24.dp, tint = androidx.compose.ui.graphics.Color.White)
             }

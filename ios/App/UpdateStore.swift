@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// (0.54.10) Is there a newer Haltewekker? Field logs showed every phone on an old version, so people kept reporting
-/// bugs that were already fixed. Asked when the app comes to the front, at most every 6 h (`UpdateCheck.shouldCheck`),
+/// bugs that were already fixed. Asked when the app comes to the front, at most every hour (0.54.21; `UpdateCheck.shouldCheck`),
 /// on the background lane, never during a ride or an alarm; quiet when offline. It reads the same public file
 /// SideStore and AltStore read (latest-ios/source.json on the GitHub release), no sign-in, with its ETag so an
 /// unchanged file comes back as a 304 without a body. The home's banner and You › About read `latest`.
@@ -43,7 +43,15 @@ final class UpdateStore: ObservableObject {
         d.set(latest, forKey: K.dismissed)
     }
 
-    func openUpdate() { UIApplication.shared.open(Self.updateURL) }
+    /// Update: the install page, whose iPhone part links the release that's always the newest (latest-ios), and (0.54.21)
+    /// a fresh ask at once, so the banner and About say that version too.
+    func openUpdate() {
+        UIApplication.shared.open(Self.updateURL)
+        guard !running else { return }
+        running = true
+        d.set(Date().timeIntervalSince1970, forKey: K.tried)
+        Task { await fetch(); running = false }
+    }
 
     /// The app came to the front: ask, if it's time and nothing is riding or ringing.
     func tick(busy: Bool) {
@@ -63,7 +71,8 @@ final class UpdateStore: ObservableObject {
 
     private func fetch() async {
         var r = URLRequest(url: Self.sourceURL, cachePolicy: .reloadIgnoringLocalCacheData)
-        if let e = d.string(forKey: K.etag) { r.setValue(e, forHTTPHeaderField: "If-None-Match") }
+        // (0.54.21) the ETag only with the version it came with
+        if let e = UpdateCheck.sendETag(etag: d.string(forKey: K.etag), latest: latest) { r.setValue(e, forHTTPHeaderField: "If-None-Match") }
         let box = HeaderBox()
         let send: Net.Send = { req in
             let (data, resp) = try await Net.session(for: .background).data(for: req)
@@ -75,7 +84,8 @@ final class UpdateStore: ObservableObject {
             d.set(Date().timeIntervalSince1970, forKey: K.ok)
             return
         }
-        guard (200..<300).contains(a.status), let v = UpdateCheck.iosLatest(json: a.data) else { return }
+        guard (200..<300).contains(a.status), let got = UpdateCheck.iosLatest(json: a.data),
+              let v = UpdateCheck.keep(known: latest, got: got) else { return }
         d.set(Date().timeIntervalSince1970, forKey: K.ok)
         if let e = box.etag { d.set(e, forKey: K.etag) }
         d.set(v, forKey: K.latest)

@@ -144,8 +144,8 @@ private fun HereLineDrawing(parts: List<HereLine.Part>, legs: List<HereLine.Leg>
             HereLine.Kind.WALK_END -> Dotted(c.text, p, o)
             HereLine.Kind.RIDE -> {
                 val l = legs.getOrNull(p.leg ?: -1) ?: return@forEach
-                val fill = if (l.isTrain) Tokens.sprinter else Tokens.bus
-                val ink = tokenColor(if (l.isTrain) HWTokens.sprinter.text else HWTokens.bus.text)
+                val fill = if (l.isTrain) Tokens.train else Tokens.bus
+                val ink = tokenColor(if (l.isTrain) HWTokens.train.text else HWTokens.bus.text)
                 val fits = l.label.length * 7.5 + 2 * DockLine.CHIP_PAD <= p.w
                 Box(Modifier.offset(p.x.dp, 24.dp).size(p.w.dp, 22.dp).alpha(if (l.cancelled) (if (on) 0.55f else 0.35f) else o)
                     .clip(RoundedCornerShape(6.dp)).background(fill), contentAlignment = Alignment.Center) {
@@ -213,7 +213,7 @@ fun HereCrowd(level: Int) {
 private fun HerePanel(d: HereLine.Detail, another: HereLine.Leg?, onAnother: ((HereLine.Leg) -> Unit)?) {
     val c = DS.t
     val tone = when (d.tone) {
-        HereLine.Tone.BUS -> Tokens.bus; HereLine.Tone.TRAIN -> Tokens.sprinter; HereLine.Tone.TIGHT -> c.warning
+        HereLine.Tone.BUS -> Tokens.bus; HereLine.Tone.TRAIN -> Tokens.train; HereLine.Tone.TIGHT -> c.warning
         HereLine.Tone.CHANGE -> c.legQuiet; HereLine.Tone.WALK -> c.text
     }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 62.dp).clip(RoundedCornerShape(16.dp)).background(c.surface2)

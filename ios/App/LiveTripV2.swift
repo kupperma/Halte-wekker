@@ -189,14 +189,11 @@ enum LiveTripV2 {
 
     static func r5(_ x: Double) -> Double { Double(q(x)) / 1e5 }
 
-    /// A line's colour by kind (the app's own: bus orange, intercity indigo, sprinter cyan, tram purple).
+    /// A line's colour by kind (the app's own: bus orange, every NS train NS blue (0.54.21: `HWTokens.train`), tram purple).
     static func color(_ mode: String, _ line: String?) -> String? {
-        let l: String = (line ?? "").trimmingCharacters(in: .whitespaces).uppercased()
         switch mode {
         case "walk": return nil
-        case "train":
-            let sprinter: Bool = l.hasPrefix("SPR") || l.hasPrefix("SNG") || l.range(of: "^S[0-9]", options: .regularExpression) != nil
-            return sprinter ? "0A93B5" : "3B44B0"
+        case "train": return String(format: "%06X", HWTokens.train.fill)
         case "tram", "metro": return "7A55B0"
         case "ferry": return "2A7898"
         default: return "E0632E"

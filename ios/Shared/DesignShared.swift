@@ -10,19 +10,16 @@ enum DSCore {
     /// Late, cancelled, a tight change, "Wake up".
     static let warning: UInt32 = HWTokens.light.warning
     static let warningDark: UInt32 = HWTokens.dark.warning
-    /// Line pills, glyphs and drawings, by kind (set C1, 0.20.4): the bus orange, the intercity indigo, the sprinter
-    /// cyan; each with a slightly darker shade (the drawings' doors) and a slightly lighter one (their stripe and nose).
-    /// A train it can't tell more about takes the intercity's. (0.44.0, from design/tokens.json) Dark text on the bus
-    /// and the sprinter (5.1:1, 5.0:1), white on the intercity (8.0:1) and the tram: `LiveLook.pillText`.
+    /// Line pills, glyphs and drawings, by kind (set C1, 0.20.4): the bus orange, every NS train in NS blue (0.54.21:
+    /// the intercity was indigo; one train token, `HWTokens.train`); each with a slightly darker shade (the drawings'
+    /// doors) and a slightly lighter one (their stripe and nose). (0.44.0, from design/tokens.json) Dark text on the bus
+    /// and the train (5.1:1, 5.0:1), white on the tram: `LiveLook.pillText`.
     static let bus: UInt32 = HWTokens.bus.fill
     static let busLight: UInt32 = 0xE4794B
     static let busDoor: UInt32 = 0xC55728
-    static let intercity: UInt32 = HWTokens.intercity.fill
-    static let intercityLight: UInt32 = 0x565EBB
-    static let intercityDoor: UInt32 = 0x343C9B
-    static let sprinter: UInt32 = HWTokens.sprinter.fill
-    static let sprinterLight: UInt32 = 0x2CA2BF
-    static let sprinterDoor: UInt32 = 0x09819F
+    static let train: UInt32 = HWTokens.train.fill
+    static let trainLight: UInt32 = 0x2CA2BF
+    static let trainDoor: UInt32 = 0x09819F
     static let tram: UInt32 = HWTokens.tram.fill
     static let tramDark: UInt32 = HWTokens.tram.fillDark
 }
@@ -49,24 +46,22 @@ struct LiveLook {
     static let islandLook = LiveLook(dark: true, island: true)
     static func of(_ scheme: ColorScheme) -> LiveLook { scheme == .dark ? .darkLook : .light }
 
-    /// A line pill's fill, and the vehicle glyph's colour: orange for a bus, indigo for an intercity (and a train it
-    /// can't tell more about), cyan for a sprinter, purple for a tram or metro.
+    /// A line pill's fill, and the vehicle glyph's colour: orange for a bus, NS blue for any train, purple for a tram
+    /// or metro.
     func pill(_ k: VehicleKind) -> Color {
         switch k {
         case .bus: return Color(hex: DSCore.bus)
         case .tram, .metro: return Color(hex: dark ? DSCore.tramDark : DSCore.tram)
-        case .ic, .train: return Color(hex: DSCore.intercity)
-        case .sprinter: return Color(hex: DSCore.sprinter)
+        case .ic, .train, .sprinter: return Color(hex: DSCore.train)
         }
     }
     func glyph(_ k: VehicleKind) -> Color { pill(k) }
-    /// (0.44.0) The text on a line pill: dark on the bus orange and the sprinter cyan, white on the rest (AA on each).
+    /// (0.44.0) The text on a line pill: dark on the bus orange and the train's NS blue, white on the rest (AA on each).
     func pillText(_ k: VehicleKind) -> Color {
         switch k {
         case .bus: return Color(hex: HWTokens.bus.text)
-        case .sprinter: return Color(hex: HWTokens.sprinter.text)
+        case .ic, .train, .sprinter: return Color(hex: HWTokens.train.text)
         case .tram, .metro: return Color(hex: HWTokens.tram.text)
-        case .ic, .train: return Color(hex: HWTokens.intercity.text)
         }
     }
 }

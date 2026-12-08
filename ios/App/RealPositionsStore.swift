@@ -148,14 +148,15 @@ final class RealPositionsStore: ObservableObject {
 
     /// (0.54.16) Why a trip you wait for has no live position (`LiveReason`): asked only while it isn't drawn by its GPS.
     /// `firstDeparture`: when it leaves its first stop (live, else as planned).
-    func liveReason(for tripId: String, isTrain: Bool, firstDeparture: Date?, now: Date = Date()) -> LiveReason {
+    /// `startsHere` (0.54.21): its first stop is your stop ("Starts here · live once it leaves").
+    func liveReason(for tripId: String, isTrain: Bool, firstDeparture: Date?, startsHere: Bool = false, now: Date = Date()) -> LiveReason {
         let on: Bool = Self.enabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
         let rail: Bool = isTrain && RealPositions.key(tripId) == nil
         let inFeed: Bool = RealPositions.key(tripId) != nil || (isTrain && !Country.belgianTrip(tripId))
         let f: Feed = rail ? trains : buses
         let feedAge: TimeInterval? = rail ? nil : busFeedAt.map { now.timeIntervalSince($0) }
         let x = LiveReason.Input(on: on, inFeed: inFeed, failures: f.failures, lastOKAge: f.lastOK.map { now.timeIntervalSince($0) },
-                                 feedAge: feedAge, firstDeparture: firstDeparture, now: now)
+                                 feedAge: feedAge, firstDeparture: firstDeparture, now: now, startsAtYourStop: startsHere)
         return LiveReason.pick(x)
     }
 

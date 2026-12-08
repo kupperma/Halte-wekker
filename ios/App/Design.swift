@@ -42,9 +42,10 @@ enum DS {
     static let toastAction = token(\.toastAction)
 
     // line chips, by mode (0.44.0: from the token file; dark text on the bus and the sprinter, 5.1:1 and 5.0:1)
-    /// A train: the intercity's indigo (a sprinter's is `sprinter`; `mode` picks by the line).
-    static let train = modeFill(HWTokens.intercity)
-    static let sprinter = modeFill(HWTokens.sprinter)
+    /// (0.54.21) Every NS train, intercity and sprinter alike: NS blue #0A93B5, the one train token (`HWTokens.train`).
+    /// The intercity was indigo; NS's own blue is what people know trains by (brand), and one colour per kind keeps the
+    /// pins, chips, chart and stops bar telling bus from train at a glance.
+    static let train = modeFill(HWTokens.train)
     static let bus = modeFill(HWTokens.bus)
     static let tram = modeFill(HWTokens.tram)
     static let ferry = modeFill(HWTokens.ferry)
@@ -56,14 +57,14 @@ enum DS {
     /// The walk and wait parts of a leg bar (a shape, ≥ 3:1 on the card: 3.2:1 light, 3.5:1 dark).
     static let legQuiet = token(\.legQuiet)
 
-    /// The pill colour for a line: a bus, a train (a sprinter cyan, else indigo, by its line: `VehicleKind`), or (by
-    /// the live data's mode name) tram, metro or ferry.
+    /// The pill colour for a line: a bus, a train (NS blue, any train), or (by the live data's mode name) tram, metro
+    /// or ferry.
     static func mode(train: Bool, mode: String = "", line: String = "") -> Color {
         let m = mode.uppercased()
         if m.contains("TRAM") || m.contains("SUBWAY") || m.contains("METRO") { return tram }
         if m.contains("FERRY") { return ferry }
         guard train else { return bus }
-        return VehicleKind.of(mode: "RAIL", line: line, isTrain: true) == .sprinter ? sprinter : DS.train
+        return DS.train
     }
 
     /// (0.44.0) The token mode for a line (the same choice as `mode`).
@@ -77,8 +78,7 @@ enum DS {
     static func tokens(_ m: DSWords.Mode) -> HWTokens.Mode {
         switch m {
         case .bus: return HWTokens.bus
-        case .intercity: return HWTokens.intercity
-        case .sprinter: return HWTokens.sprinter
+        case .intercity, .sprinter: return HWTokens.train
         case .tram: return HWTokens.tram
         case .ferry: return HWTokens.ferry
         }

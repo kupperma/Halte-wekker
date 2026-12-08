@@ -37,7 +37,8 @@ class LiveReasonTest {
             val c = e.jsonObject
             val name = c["name"]!!.jsonPrimitive.content
             val x = LiveReason.Input(c["on"]!!.jsonPrimitive.boolean, c["inFeed"]!!.jsonPrimitive.boolean, c["failures"]!!.jsonPrimitive.int,
-                num(c, "lastOKAge"), num(c, "feedAge"), num(c, "firstDepartureIn")?.let { now + it }, now)
+                num(c, "lastOKAge"), num(c, "feedAge"), num(c, "firstDepartureIn")?.let { now + it }, now,
+                c["startsHere"]?.jsonPrimitive?.boolean ?: false)
             val got = LiveReason.pick(x)
             assertEquals(name, c["want"]!!.jsonPrimitive.content, got.raw)
             assertEquals(name, c["text"]!!.jsonPrimitive.content, got.text(c["train"]!!.jsonPrimitive.boolean))

@@ -73,7 +73,7 @@ import nl.haltewekker.ui.theme.Tokens
 // Friends (A5, iOS 0.31 "Map first"): the sheet over the map (a handle to pull it up or down), a friend's card in its
 // row, its tiles, "‹ Friends", and the test friend's tag, card and controls (iOS `TestFriendViews.swift`).
 
-/** A travelling friend's vehicle colour (Intercity indigo, Sprinter cyan, bus orange, as the line pills). */
+/** A travelling friend's vehicle colour (every train NS blue, bus orange, as the line pills). */
 fun ringColour(s: TravelState): Color = Tokens.light.kind(VehicleKind.of(if (s.isTrain) "" else s.mode, s.line ?: "", s.isTrain))
 
 /**

@@ -142,12 +142,12 @@ object LiveTripV2 {
     fun q(x: Double): Long = (sign(x) * floor(abs(x) * 1e5 + 0.5)).toLong()
     fun r5(x: Double): Double = q(x) / 1e5
 
-    /** A line's colour by kind (the app's own: bus orange, intercity indigo, sprinter cyan, tram purple). */
+    /** A line's colour by kind (the app's own: bus orange, every NS train NS blue (0.21.23: `HWTokens.train`), tram purple). */
+    @Suppress("UNUSED_PARAMETER")
     fun color(mode: String, line: String?): String? {
-        val l = (line ?: "").trim().uppercase()
         return when (mode) {
             "walk" -> null
-            "train" -> if (l.startsWith("SPR") || l.startsWith("SNG") || Regex("^S\\d").containsMatchIn(l)) "0A93B5" else "3B44B0"
+            "train" -> "%06X".format(nl.haltewekker.ui.theme.HWTokens.train.fill)
             "tram", "metro" -> "7A55B0"
             "ferry" -> "2A7898"
             else -> "E0632E"

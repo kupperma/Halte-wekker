@@ -94,8 +94,8 @@ fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable 
     )
 }
 
-/** The line pill: "306" on the bus orange, "IC" on indigo, "SPR" on cyan. (0.11.0: the DS line chip, dark text on the
- *  bus and the sprinter.) */
+/** The line pill: "306" on the bus orange, "IC" and "SPR" on NS blue (0.21.23). (0.11.0: the DS line chip, dark text on the
+ *  bus and the train.) */
 @Composable
 fun LinePill(line: String, kind: VehicleKind, modifier: Modifier = Modifier) {
     val label = if (kind == VehicleKind.BUS && line.length <= 4) line else line.take(6)

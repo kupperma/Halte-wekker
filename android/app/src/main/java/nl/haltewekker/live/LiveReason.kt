@@ -10,10 +10,13 @@ enum class LiveReason(val raw: String, val logText: String) {
     NOT_GPS("notGPS", "not a gps vehicle"),
     FEED_DOWN("feedDown", "feed down"),
     NOT_STARTED("notStarted", "not started"),
+    /** (0.21.23) its run begins at your stop and hasn't yet (the IC of 10:43 at Eindhoven: NS has no position for a
+     *  train before it runs under its own number). */
+    STARTS_HERE("startsHere", "starts here"),
     NO_GPS("noGPS", "no gps");
 
     data class Input(val on: Boolean, val inFeed: Boolean, val failures: Int, val lastOKAge: Double?, val feedAge: Double?,
-                     val firstDeparture: Double?, val now: Double)
+                     val firstDeparture: Double?, val now: Double, val startsAtYourStop: Boolean = false)
 
     /** The pin's words. */
     fun text(train: Boolean): String = when (this) {
@@ -21,6 +24,7 @@ enum class LiveReason(val raw: String, val logText: String) {
         NOT_GPS -> if (train) "Not a GPS train" else "Not a GPS bus"
         FEED_DOWN -> "Live feed down"
         NOT_STARTED -> "Not on the road yet · live once it leaves"
+        STARTS_HERE -> "Starts here · live once it leaves"
         NO_GPS -> if (train) "No GPS from this train" else "No GPS from this bus"
     }
 
@@ -38,7 +42,7 @@ enum class LiveReason(val raw: String, val logText: String) {
             val stale = x.feedAge?.let { it > STALE_AFTER } ?: false
             if (failing || stale) return FEED_DOWN
             val d = x.firstDeparture
-            if (d != null && d > x.now) return NOT_STARTED
+            if (d != null && d > x.now) return if (x.startsAtYourStop) STARTS_HERE else NOT_STARTED
             return NO_GPS
         }
     }

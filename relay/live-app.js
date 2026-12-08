@@ -97,8 +97,8 @@ export const APP_JS = String.raw`(function () {
   function chipText(l) { return str(l.line, 8) || (isTrain(l) ? "Train" : cap(str(l.mode, 8) || "bus")); }
   function colour(l) {
     if (l && /^[0-9A-Fa-f]{6}$/.test(l.color || "")) return "#" + l.color;
-    var m = l ? l.mode : "bus", line = str(l && l.line, 20).toUpperCase();
-    if (m === "train") return /^(SPR|SPRINTER|S\d|SNG)/.test(line) ? "#0A93B5" : "#3B44B0";
+    var m = l ? l.mode : "bus";
+    if (m === "train") return "#0A93B5";      // every NS train NS blue (iOS 0.54.21, Android 0.21.23: the train token)
     if (m === "tram" || m === "metro") return "#7A55B0";
     if (m === "ferry") return "#2A7898";
     return "#E0632E";
