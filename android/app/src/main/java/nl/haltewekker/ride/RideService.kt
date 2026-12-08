@@ -787,9 +787,11 @@ class RideService : Service() {
         if (next != was || progress != s.routeProgress) RideStore.update(this) { it.copy(shownEta = next, routeProgress = progress) }
         if (next != null && next != was && predicted != null && remaining != null) {
             FieldLog.ride(RideEta.log(Notifications.time(next), Notifications.time(predicted), remaining, speed, left))
+            scheduleBackup()
             notifyRide(force = true)
         } else if (next == null && was != null) {
             FieldLog.ride("eta · the prediction again" + (predicted?.let { " (${Notifications.time(it)})" } ?: ""))
+            scheduleBackup()
             notifyRide(force = true)
         }
     }
@@ -2126,8 +2128,11 @@ class RideService : Service() {
         val on = app.store.settings.value.backupAlarm
         // (0.10.25, iOS 0.43.4) before the arrival as before; that time gone already (a late start, a leg near its end),
         // 3 minutes after the arrival (`RingRule.backupAt`), so a leg with a wake-up always has one
-        val at = WakeRules.backupAt(s.legArrival, leg.isTrain, s.wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, s.legArrival, s.legStart, now, wakeUp = !s.quietLeg)
+        // (0.21.23, iOS 0.54.21) by the time reconciled with the distance left (`shownArrival`): never sooner than the
+        // prediction (8 December iOS's rang by a stale 10:09 with the bus still 2.9 km out)
+        val arr = s.shownArrival
+        val at = WakeRules.backupAt(arr, leg.isTrain, s.wakeMetres, now, on)
+            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arr, s.legStart, now, wakeUp = !s.quietLeg)
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at

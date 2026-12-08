@@ -58,7 +58,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var legTo: Date? { didSet { if legTo != oldValue { syncBackup() } } }
     /// (0.54.21) The time at your stop the screens show: the prediction (`legArrival`/`legTo`), or later when the distance
     /// left makes it clearly impossible (`RideEta`). Only what's shown: the alarm, the backup and GPS keep their own.
-    @Published private(set) var rideEta: Date?
+    /// (8 December: the backup "3 min after the arrival" rang by the stale 10:09 at 10:12, 2.9 km out: it goes by this.)
+    @Published private(set) var rideEta: Date? { didSet { if rideEta != oldValue { syncBackup() } } }
     /// (0.54.21) How far along this leg you are by the distance along its road (0…1); nil: not known.
     @Published private(set) var routeProgress: Double?
     /// The time at your stop as every screen shows it: the ride screen, its stop row and card, the dock, the lock
@@ -1972,7 +1973,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func syncBackup() {
         guard backupOnArrival, !backupHold else { return }
         let wakeUp: Bool = phase == .sleeping && !quietLeg && leg != nil
-        let to: Date? = RingRule.backupAt(.atArrival, arrival: legTo ?? legArrival, legStart: legStart, now: Date(), wakeUp: wakeUp)
+        // (0.54.21) by the time reconciled with the distance left: never sooner than the prediction, later only once the
+        // prediction is clearly impossible (8 December it rang 3 min after a stale 10:09, the bus still 2.9 km out)
+        let to: Date? = RingRule.backupAt(.atArrival, arrival: rideEta ?? legTo ?? legArrival, legStart: legStart, now: Date(), wakeUp: wakeUp)
         guard RingRule.backupMoves(was: backupAt, to: to) || (to != nil && backupSoundSet != backupSoundNow) else { return }
         backupTask?.cancel(); backupTask = nil; backupAt = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["backup"])
