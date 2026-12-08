@@ -8,8 +8,9 @@ final class RideAheadTests: XCTestCase {
         XCTAssertEqual(RideAhead.countdown(eta: at(12.4), metres: 9000, now: now)?.value, "12")
         XCTAssertEqual(RideAhead.countdown(eta: at(12.4), metres: 9000, now: now)?.unit, "min")
         XCTAssertEqual(RideAhead.countdown(eta: at(1), metres: nil, now: now)?.spoken, "1 minute")
-        // just past its time: still 0 min, not the distance
-        XCTAssertEqual(RideAhead.countdown(eta: at(-1), metres: 300, now: now)?.value, "0")
+        // (0.54.21) just past its time near the stop: "Arriving", never 0; further out never 0 (8 December)
+        XCTAssertEqual(RideAhead.countdown(eta: at(-1), metres: 300, now: now)?.value, "Arriving")
+        XCTAssertEqual(RideAhead.countdown(eta: at(-1), metres: 4200, now: now)?.value, "1")
     }
 
     func testCountdownFallsBackToTheDistance() {

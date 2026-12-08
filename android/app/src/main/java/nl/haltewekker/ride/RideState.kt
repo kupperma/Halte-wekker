@@ -111,7 +111,20 @@ data class RideState(
      *  before you tapped another one (its name, for "Your stop: … · Undo"). */
     val exitNote: String? = null,
     val stopUndo: String? = null,
+    /** (0.21.23, iOS 0.54.21 `RideEta`) the time at your stop shown when the prediction is clearly impossible by the
+     *  distance left (null: the prediction), and how far along this leg by its road (0…1). */
+    val shownEta: Double? = null,
+    val routeProgress: Double? = null,
+    /** (0.21.23, iOS 0.54.21 `ArrivalAlert`) the wake-up's level ("none", "inApp", "notify", "full"), since when gentle,
+     *  from how far; the stops a wake-up was acknowledged for on this trip (nothing rings again for them). */
+    val alertLevel: String = "none",
+    val alertSince: Double? = null,
+    val alertStartMetres: Double? = null,
+    val ackedStops: List<String> = emptyList(),
 ) {
+    /** (0.21.23) The time at your stop as every screen shows it (ride screen, stop row, card, dock, notification, live link). */
+    val shownArrival: Double? get() = shownEta ?: legArrival
+    val alert: ArrivalAlert.Level get() = ArrivalAlert.Level.entries.firstOrNull { it.raw == alertLevel } ?: ArrivalAlert.Level.NONE
     /** (0.10.25, iOS 0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate. */
     fun buzzOnly(headphonesOnly: Boolean, outLoudLater: Boolean): Boolean =
         RingRule.buzzOnly(phase == Phase.SLEEPING && !quietLeg && leg != null, headphonesOnly, headphonesIn, loudThisRide, outLoudLater)
@@ -162,6 +175,8 @@ object RideStore {
     private const val KEY = "ride.v1"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _state = MutableStateFlow<RideState?>(null)
+    /** (0.21.23) The app is in front (MainActivity started): the wake-up is the card in the app, not the alarm. */
+    @Volatile var appInFront: Boolean = false
     val state: StateFlow<RideState?> = _state
     private var loaded = false
 

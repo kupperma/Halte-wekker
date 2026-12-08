@@ -110,7 +110,17 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (s.phase) {
-            Phase.ALARM -> Panel {
+            // (0.21.23, iOS 0.54.21 `ArrivalAlert`) you're clearly awake: the calm card with Got it, no alarm
+            Phase.ALARM -> if (s.alert.gentle) Panel {
+                DS.Symbol("bell.badge.fill", size = 32.dp, tint = DS.t.warning)
+                Text(nl.haltewekker.ride.ArrivalAlert.cardTitle(leg?.toStop ?: "your stop"), style = DSType.largeTitle, color = DS.t.text,
+                    modifier = Modifier.semantics { heading() })
+                Text(listOfNotNull(s.shownArrival?.let { "There at ${Fmt.time(it)}" }, "${Fmt.metres(s.distance ?: s.wakeMetres)} to go").joinToString(" · "),
+                    color = DS.t.secondary, style = DSType.body)
+                s.doorSide?.let { Text(it, color = DS.t.text, style = DSType.bodyStrong) }
+                Text("No alarm while you’re on your phone. Not tapped within a minute, it rings as usual.", color = DS.t.secondary, style = DSType.footnote)
+                BigButton(nl.haltewekker.ride.ArrivalAlert.GOT_IT) { RideService.send(context, RideService.ACTION_STOP_ALARM) }
+            } else Panel {
                 Text("Wake up", style = DSType.largeTitle, color = DS.t.warning)
                 Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(s.distance ?: s.wakeMetres)}.", color = DS.t.text, style = DSType.body)
                 if (s.quiet) Text("No headphones: it only vibrates, until you stop it.", color = DS.t.secondary, style = DSType.footnote)
@@ -188,23 +198,31 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 VehicleSource.BY_TIMES -> "On ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}, by its times."
             } + if (s.choosing.size > 1) " Checking: ${s.choosing.joinToString(" or ")}…" else "", color = DS.t.secondary, style = DSType.sub)
             // the one big thing: how long to your stop, and how far along you are
-            val eta = s.legArrival
-            val mins = eta?.let { kotlin.math.ceil((it - now) / 60).toInt().coerceAtLeast(0) }
+            // (0.21.23, iOS 0.54.21 `RideEta`) the time reconciled with the distance left; never 0 min while far
+            // ("Arriving" near the stop); the bar by the distance along the road (8 December: 0 min, a full bar, 4.2 km out)
+            val eta = s.shownArrival
+            val cd = nl.haltewekker.ride.RideBar.countdown(eta, s.distance, now)
+            val mins = cd?.takeIf { it.unit == "min" }?.value?.toIntOrNull()
+            val arriving = cd != null && cd.unit.isEmpty()
             val start = legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
-            val end = s.legArrival ?: legStops.lastOrNull()?.arrival ?: leg.arrival
-            val p = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
+            val end = eta ?: legStops.lastOrNull()?.arrival ?: leg.arrival
+            val byTime = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
+            val legSpan = leg.from?.let { f -> leg.to?.let { t -> nl.haltewekker.core.Geo.metres(f, t) } }
+            val byDistance = s.distance?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
+            val p = s.routeProgress ?: byDistance ?: byTime
             Panel(padding = 20) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    val big = if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
-                    val unit = if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
+                    val big = if (arriving && s.phase != Phase.ALARM) "Arriving" else if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
+                    val unit = if (arriving && s.phase != Phase.ALARM) "at" else if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
                     // (0.21.14, V2) green only for live minutes of 10 or fewer
                     val liveNow = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
                     val green = nl.haltewekker.ride.RideTabs.greenMinutes(if (mins != null && s.phase != Phase.ALARM) mins else null, liveNow)
-                    Text(big, color = if (green) DS.t.accentText else DS.t.text, style = DSType.number.copy(fontSize = 72.sp, lineHeight = 76.sp), maxLines = 1)
+                    Text(big, color = if (green) DS.t.accentText else DS.t.text,
+                        style = DSType.number.copy(fontSize = if (big == "Arriving") 40.sp else 72.sp, lineHeight = if (big == "Arriving") 44.sp else 76.sp), maxLines = 1)
                     Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("$unit to ${leg.toStop}", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
-                        if (eta != null) Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
+                        Text(if (unit == "at") "at ${leg.toStop}" else "$unit to ${leg.toStop}", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
+                        if (eta != null && unit == "min") Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
                 // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)

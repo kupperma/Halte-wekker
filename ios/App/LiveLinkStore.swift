@@ -220,7 +220,7 @@ final class LiveLinkStore: ObservableObject {
             dep = first?.departure ?? planned?.departure
             if let f = first, f.live { late = max(0, f.delay) }
         } else if let v = t.vehicle, let r = rides.first(where: { $0.tripId == v.tripId }) {
-            late = LiveRules.late(live: t.legTo ?? t.legArrival, scheduled: r.scheduledArrival)
+            late = LiveRules.late(live: t.shownArrival, scheduled: r.scheduledArrival)
         }
         let now = Date()
         let base: LiveState = LiveRules.state(tr, name: l.name, dep: dep, late: late, now: now)
@@ -248,7 +248,7 @@ final class LiveLinkStore: ObservableObject {
                     tripId = v.tripId
                 }
                 x.dep = (t.legFrom ?? p?.departure)?.timeIntervalSince1970
-                x.arr = (t.legArrival ?? t.legTo)?.timeIntervalSince1970
+                x.arr = t.shownArrival?.timeIntervalSince1970
                 curTrip = tripId
             } else {
                 x.dep = p?.departure.timeIntervalSince1970

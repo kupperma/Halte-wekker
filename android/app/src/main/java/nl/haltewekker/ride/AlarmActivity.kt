@@ -48,7 +48,7 @@ class AlarmActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Wake up", color = Color(0xFFFF8A5C), fontSize = 48.sp, fontWeight = FontWeight.Bold)
                     Text(leg?.toStop ?: "Your stop", color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    Text("in about ${Fmt.metres(s?.distance ?: s?.wakeMetres ?: 0.0)}" + (s?.legArrival?.let { " · ${Fmt.time(it)}" } ?: ""),
+                    Text("in about ${Fmt.metres(s?.distance ?: s?.wakeMetres ?: 0.0)}" + (s?.shownArrival?.let { " · ${Fmt.time(it)}" } ?: ""),
                         color = Color(0xFFA3ABB3), textAlign = TextAlign.Center)
                     if (s?.quiet == true) Text("No headphones: vibrating only, until you stop it.", color = Color(0xFFA3ABB3), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(24.dp))

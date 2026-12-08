@@ -38,6 +38,7 @@ enum RideBar {
         if let n = next, !n.isEmpty, !yours { parts.append("Next stop \(n)") }
         if let c = countdown {
             if c.unit == "min", let a = arrive { parts.append("arrive \(a) (\(c.value) min)") }
+            else if c.unit.isEmpty { parts.append("\(c.value) at your stop") }
             else { parts.append("\(c.value) \(c.unit) to your stop") }
         }
         return parts.joined(separator: " · ")
@@ -46,7 +47,7 @@ enum RideBar {
     /// What VoiceOver reads for the bar.
     static func spoken(title: String, next: String?, yours: Bool, countdown: RideAhead.Countdown?, wake: String) -> String {
         var parts: [String] = [title]
-        if let c = countdown { parts.append("\(c.spoken) to go") }
+        if let c = countdown { parts.append(c.unit.isEmpty ? c.spoken : "\(c.spoken) to go") }
         if let n = next, !n.isEmpty, !yours { parts.append("next stop \(n)") }
         parts.append(wake)
         return parts.joined(separator: ", ")

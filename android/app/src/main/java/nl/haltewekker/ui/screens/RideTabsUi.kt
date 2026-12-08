@@ -338,7 +338,7 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
     var l = RideTabs.LegIn(r.isTrain, line, name, r.fromStop, r.toStop, walkBefore = if (k == 0) 0 else r.walkBefore, depPlatform = r.platform ?: r.plannedPlatform)
     if (cur) {
         val tracked = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
-        val arr = s.legArrival ?: r.arrival
+        val arr = s.shownArrival ?: r.arrival
         // late by the vehicle's own delay (the one you're on), never by another bus's plan
         val d = s.delayMin
         l = l.copy(dep = r.departure, arr = arr, live = tracked, tracked = tracked, schedArr = d?.let { arr - it * 60.0 })
@@ -408,7 +408,7 @@ fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double) {
         Box(Modifier.padding(start = 5.dp, end = 5.dp).width(4.dp).height(DS.hit).background(color))
         Text(RideStops.moreWords(more), color = DS.t.text, style = DSType.subStrong)
     }
-    RideRailRow(r.toStop, (s.legArrival ?: r.arrival).let { Fmt.time(it) }, color, sub = "get off", tag = "your stop", tagColor = DS.t.text,
+    RideRailRow(r.toStop, (s.shownArrival ?: r.arrival).let { Fmt.time(it) }, color, sub = "get off", tag = "your stop", tagColor = DS.t.text,
         strong = true, end = true, first = ahead.isEmpty(), last = true)
     s.doorSide?.let { d ->
         Row(Modifier.padding(start = 26.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

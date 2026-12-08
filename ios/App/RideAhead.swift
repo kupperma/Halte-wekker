@@ -11,10 +11,14 @@ enum RideAhead {
     }
 
     /// The minutes to your stop while its time is known (and not more than two minutes past); else the distance; else
-    /// nothing yet.
+    /// nothing yet. (0.54.21) Never 0 minutes: within `RideEta.arrivingMetres` of the stop (or no distance known) it says
+    /// "Arriving"; further out at least 1 minute (8 December: 0 min with 4.2 km to go).
     static func countdown(eta: Date?, metres: Double?, now: Date) -> Countdown? {
         if let eta, eta > now.addingTimeInterval(-120) {
-            let m = max(0, Int((eta.timeIntervalSince(now) / 60).rounded()))
+            var m = max(0, Int((eta.timeIntervalSince(now) / 60).rounded()))
+            if m == 0 {
+                if let d = metres, d > RideEta.arrivingMetres { m = 1 } else { return arriving }
+            }
             return Countdown(value: "\(m)", unit: "min", spoken: "\(m) minute\(m == 1 ? "" : "s")")
         }
         guard let d = metres else { return nil }
@@ -25,6 +29,9 @@ enum RideAhead {
         let km = String(format: "%.1f", d / 1000)
         return Countdown(value: km, unit: "km", spoken: "\(km) kilometres")
     }
+
+    /// (0.54.21) At the stop, in place of 0 minutes.
+    static let arriving = Countdown(value: "Arriving", unit: "", spoken: "Arriving")
 
     // MARK: the stops ahead
 

@@ -115,7 +115,9 @@ struct RootView: View {
             switch trip.phase {
             // (0.52.0) one look: the idle home and the change while you look around are always the tabs
             case .idle: DS.page.ignoresSafeArea()
-            case .alarm: AlarmViewNew()
+            case .alarm:
+                // (0.54.21) a gentle wake-up (you're awake): the calm card with Got it; ringing: the alarm
+                if trip.alertLevel.gentle { GentleArriveView() } else { AlarmViewNew() }
             case .transfer, .finished:
                 ArrivalViewNew(browse: { withAnimation(.easeInOut(duration: 0.3)) { browsing = true } })
             default: rideScreen

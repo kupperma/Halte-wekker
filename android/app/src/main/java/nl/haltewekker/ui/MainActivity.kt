@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         nl.haltewekker.friends.FriendChats.foreground = true
+        nl.haltewekker.ride.RideStore.appInFront = true             // (0.21.23) the wake-up is the card in the app
         nl.haltewekker.logs.BatteryLogStore.scene(true, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.LogShareStore.tick()          // (A4) shared ride logs: at most once an hour
     }
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         nl.haltewekker.friends.FriendChats.foreground = false
+        nl.haltewekker.ride.RideStore.appInFront = false
         nl.haltewekker.logs.BatteryLogStore.scene(false, nl.haltewekker.ride.RideStore.state.value != null)
         nl.haltewekker.logs.BatteryLogStore.flush()
     }

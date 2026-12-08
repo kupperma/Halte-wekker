@@ -187,7 +187,7 @@ object FriendTravelShare {
             from = spot(leg.fromStop, leg.fromLat, leg.fromLon),
             to = spot(leg.toStop, leg.toLat, leg.toLon),
             dest = dest,
-            eta = s.legArrival?.let { Math.floor(it) },
+            eta = s.shownArrival?.let { Math.floor(it) },
             end = Math.floor(s.trip.end),
             pos = pos,
             leg = s.index + 1,

@@ -1,0 +1,183 @@
+{
+ "escalateAfter": 60.0,
+ "finalMetres": 450.0,
+ "cases": [
+  {
+   "name": "app in front: haptic and the card, no alarm",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "metres": 2000,
+   "want": "inApp"
+  },
+  {
+   "name": "unlocked, app behind: a notification",
+   "screen": "unlocked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "metres": 2000,
+   "want": "notify"
+  },
+  {
+   "name": "locked: the full alarm as today",
+   "screen": "locked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "metres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "setting off: always the full alarm",
+   "screen": "foreground",
+   "gentleWhenAwake": false,
+   "acked": false,
+   "metres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "in app, 30 s on: still the card",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 30,
+   "metres": 1700,
+   "startedMetres": 2000,
+   "want": "inApp"
+  },
+  {
+   "name": "in app, 60 s unacknowledged: full",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 60,
+   "metres": 1500,
+   "startedMetres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "notification, 59 s: still gentle",
+   "screen": "unlocked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "notify",
+   "since": 59,
+   "metres": 1500,
+   "startedMetres": 2000,
+   "want": "notify"
+  },
+  {
+   "name": "notification, at the final distance: full",
+   "screen": "unlocked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "notify",
+   "since": 40,
+   "metres": 440,
+   "startedMetres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "began inside the final distance: no blast at once",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 5,
+   "metres": 380,
+   "startedMetres": 420,
+   "want": "inApp"
+  },
+  {
+   "name": "began inside the final distance, 60 s: full",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 60,
+   "metres": 200,
+   "startedMetres": 420,
+   "want": "full"
+  },
+  {
+   "name": "in app, then locked: full",
+   "screen": "locked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 10,
+   "metres": 1900,
+   "startedMetres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "in app, then the app behind: a notification",
+   "screen": "unlocked",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "inApp",
+   "since": 10,
+   "metres": 1900,
+   "startedMetres": 2000,
+   "want": "notify"
+  },
+  {
+   "name": "notification, then the app in front: never weaker",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "notify",
+   "since": 10,
+   "metres": 1900,
+   "startedMetres": 2000,
+   "want": "notify"
+  },
+  {
+   "name": "full stays full, also unlocked",
+   "screen": "foreground",
+   "gentleWhenAwake": true,
+   "acked": false,
+   "current": "full",
+   "since": 70,
+   "metres": 1000,
+   "startedMetres": 2000,
+   "want": "full"
+  },
+  {
+   "name": "acknowledged: nothing",
+   "screen": "locked",
+   "gentleWhenAwake": true,
+   "acked": true,
+   "current": "full",
+   "since": 70,
+   "metres": 300,
+   "startedMetres": 2000,
+   "want": "none"
+  },
+  {
+   "name": "acknowledged, re-planned, near again: nothing",
+   "screen": "unlocked",
+   "gentleWhenAwake": false,
+   "acked": true,
+   "metres": 1900,
+   "want": "none"
+  }
+ ],
+ "stopKey": [
+  {
+   "lat": 51.4433,
+   "lon": 5.4794,
+   "want": "51.443,5.479"
+  },
+  {
+   "lat": 51.44361,
+   "lon": 5.47962,
+   "want": "51.444,5.480"
+  }
+ ],
+ "cardTitle": {
+  "stop": "Eindhoven CS",
+  "want": "Get off at Eindhoven CS · next stop"
+ }
+}

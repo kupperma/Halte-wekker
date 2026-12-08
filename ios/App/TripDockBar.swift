@@ -646,7 +646,7 @@ struct DockRide: View {
     var body: some View {
         let v: Vehicle? = trip.vehicle
         let to: String = trip.leg?.to.short ?? ""
-        let eta: Date? = trip.legArrival ?? trip.legTo
+        let eta: Date? = trip.shownArrival               // (0.54.21)
         let c: RideAhead.Countdown? = trip.waitingToBoard ? nil : RideAhead.countdown(eta: eta, metres: trip.distance, now: now)
         let next: TripStop? = trip.waitingToBoard ? nil : trip.nextStop
         let yours: Bool = next.map { isYourStop($0) } ?? false

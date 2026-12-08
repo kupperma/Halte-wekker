@@ -211,7 +211,7 @@ final class FriendTravelShare: ObservableObject {
                 s.eta = n.arrival
             }
         } else {
-            s.eta = t.legArrival ?? t.legTo
+            s.eta = t.shownArrival
             if let v = t.vehicle {
                 s.mode = v.isTrain ? "train" : "bus"
                 s.line = v.isTrain ? Transit.trainLabel(v.line) : v.line

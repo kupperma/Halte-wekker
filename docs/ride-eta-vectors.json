@@ -1,0 +1,385 @@
+{
+ "busFloor": 8.333333333333334,
+ "trainFloor": 16.666666666666668,
+ "busCap": 22.22222222222222,
+ "trainCap": 44.44444444444444,
+ "cityMetres": 3000.0,
+ "busCity": 9.722222222222221,
+ "trainCity": 22.22222222222222,
+ "busDwell": 15.0,
+ "trainDwell": 30.0,
+ "atStop": 50.0,
+ "arrivingMetres": 300.0,
+ "showFrom": 90.0,
+ "showUntil": 30.0,
+ "deadBand": 45.0,
+ "speedWindow": 300.0,
+ "movingFrom": 2.0,
+ "speedMinMoving": 60.0,
+ "soonest": [
+  {
+   "name": "field 8 Dec: 4.2 km left, 23 km/h, 3 stops",
+   "remaining": 4200,
+   "speed": 6.388888888888888,
+   "stopsLeft": 3,
+   "isTrain": false,
+   "want": 549.0
+  },
+  {
+   "name": "at the stop",
+   "remaining": 40,
+   "speed": 5,
+   "stopsLeft": 2,
+   "isTrain": false,
+   "want": 0.0
+  },
+  {
+   "name": "highway then town",
+   "remaining": 12000,
+   "speed": 20.833333333333332,
+   "stopsLeft": 4,
+   "isTrain": false,
+   "want": 800.571429
+  },
+  {
+   "name": "no speed yet: the floor",
+   "remaining": 2000,
+   "speed": null,
+   "stopsLeft": 1,
+   "isTrain": false,
+   "want": 255.0
+  },
+  {
+   "name": "over the cap",
+   "remaining": 9000,
+   "speed": 33.333333333333336,
+   "stopsLeft": 0,
+   "isTrain": false,
+   "want": 578.571429
+  },
+  {
+   "name": "train",
+   "remaining": 20000,
+   "speed": 30.555555555555554,
+   "stopsLeft": 1,
+   "isTrain": true,
+   "want": 721.363636
+  }
+ ],
+ "field": {
+  "predicted": 1796724540.0,
+  "now": 1796724600.0,
+  "remaining": 4200,
+  "speed": 6.388888888888888,
+  "stopsLeft": 3,
+  "isTrain": false,
+  "wantAtLeast": 1796725020.0,
+  "wantAtMost": 1796725200.0,
+  "want": 1796725149.0
+ },
+ "speed": [
+  {
+   "name": "steady 8 m/s for 2 min",
+   "samples": [
+    {
+     "t": 0,
+     "remaining": 3000
+    },
+    {
+     "t": 30,
+     "remaining": 2760
+    },
+    {
+     "t": 60,
+     "remaining": 2520
+    },
+    {
+     "t": 90,
+     "remaining": 2280
+    },
+    {
+     "t": 120,
+     "remaining": 2040
+    }
+   ],
+   "now": 120,
+   "want": 8.0
+  },
+  {
+   "name": "a stop at a light doesn't count",
+   "samples": [
+    {
+     "t": 0,
+     "remaining": 3000
+    },
+    {
+     "t": 30,
+     "remaining": 2760
+    },
+    {
+     "t": 60,
+     "remaining": 2760
+    },
+    {
+     "t": 90,
+     "remaining": 2760
+    },
+    {
+     "t": 120,
+     "remaining": 2520
+    },
+    {
+     "t": 150,
+     "remaining": 2280
+    }
+   ],
+   "now": 150,
+   "want": 8.0
+  },
+  {
+   "name": "too little moving",
+   "samples": [
+    {
+     "t": 0,
+     "remaining": 3000
+    },
+    {
+     "t": 30,
+     "remaining": 2760
+    }
+   ],
+   "now": 30,
+   "want": null
+  },
+  {
+   "name": "old samples drop out",
+   "samples": [
+    {
+     "t": 0,
+     "remaining": 9000
+    },
+    {
+     "t": 100,
+     "remaining": 8000
+    },
+    {
+     "t": 500,
+     "remaining": 7000
+    },
+    {
+     "t": 530,
+     "remaining": 6760
+    },
+    {
+     "t": 560,
+     "remaining": 6520
+    },
+    {
+     "t": 590,
+     "remaining": 6280
+    }
+   ],
+   "now": 600,
+   "want": 8.0
+  }
+ ],
+ "steady": [
+  {
+   "name": "prediction good: as given",
+   "steps": [
+    {
+     "predicted": 1000,
+     "soonest": 1010
+    },
+    {
+     "predicted": 1000,
+     "soonest": 1050
+    }
+   ],
+   "want": [
+    1000,
+    1000
+   ]
+  },
+  {
+   "name": "clearly later: shows, then holds in its dead band",
+   "steps": [
+    {
+     "predicted": 1000,
+     "soonest": 1200
+    },
+    {
+     "predicted": 1000,
+     "soonest": 1220
+    },
+    {
+     "predicted": 1000,
+     "soonest": 1260
+    },
+    {
+     "predicted": 1000,
+     "soonest": 1100
+    }
+   ],
+   "want": [
+    1200,
+    1200,
+    1260,
+    1100
+   ]
+  },
+  {
+   "name": "back within 30 s: the prediction again",
+   "steps": [
+    {
+     "predicted": 1000,
+     "soonest": 1200
+    },
+    {
+     "predicted": 1000,
+     "soonest": 1020
+    }
+   ],
+   "want": [
+    1200,
+    1000
+   ]
+  },
+  {
+   "name": "no prediction: nothing",
+   "steps": [
+    {
+     "predicted": null,
+     "soonest": 1200
+    }
+   ],
+   "want": [
+    null
+   ]
+  },
+  {
+   "name": "no distance: the prediction",
+   "steps": [
+    {
+     "predicted": 1000,
+     "soonest": null
+    }
+   ],
+   "want": [
+    1000
+   ]
+  },
+  {
+   "name": "prediction moves later past it: the later one",
+   "steps": [
+    {
+     "predicted": 1000,
+     "soonest": 1200
+    },
+    {
+     "predicted": 1300,
+     "soonest": 1210
+    }
+   ],
+   "want": [
+    1200,
+    1300
+   ]
+  }
+ ],
+ "progress": [
+  {
+   "remaining": 4200,
+   "total": 21000,
+   "want": 0.8
+  },
+  {
+   "remaining": 0,
+   "total": 21000,
+   "want": 1
+  },
+  {
+   "remaining": 25000,
+   "total": 21000,
+   "want": 0
+  },
+  {
+   "remaining": null,
+   "total": 21000,
+   "want": null
+  },
+  {
+   "remaining": 100,
+   "total": 0,
+   "want": null
+  }
+ ],
+ "countdown": [
+  {
+   "name": "field before: 0 min while 4.2 km out",
+   "eta": -60,
+   "metres": 4200,
+   "now": 0,
+   "want": {
+    "value": "1",
+    "unit": "min",
+    "spoken": "1 minute"
+   }
+  },
+  {
+   "name": "near the stop: Arriving",
+   "eta": 10,
+   "metres": 250,
+   "now": 0,
+   "want": {
+    "value": "Arriving",
+    "unit": "",
+    "spoken": "Arriving"
+   }
+  },
+  {
+   "name": "at 0 min without distance: Arriving",
+   "eta": 0,
+   "metres": null,
+   "now": 0,
+   "want": {
+    "value": "Arriving",
+    "unit": "",
+    "spoken": "Arriving"
+   }
+  },
+  {
+   "name": "12 min",
+   "eta": 744.0,
+   "metres": 9000,
+   "now": 0,
+   "want": {
+    "value": "12",
+    "unit": "min",
+    "spoken": "12 minutes"
+   }
+  },
+  {
+   "name": "1 min",
+   "eta": 60,
+   "metres": null,
+   "now": 0,
+   "want": {
+    "value": "1",
+    "unit": "min",
+    "spoken": "1 minute"
+   }
+  },
+  {
+   "name": "long past: the distance",
+   "eta": -300,
+   "metres": 1430,
+   "now": 0,
+   "want": {
+    "value": "1.4",
+    "unit": "km",
+    "spoken": "1.4 kilometres"
+   }
+  }
+ ]
+}

@@ -467,7 +467,7 @@ struct RideTabsSection<Current: View>: View {
             // the one you're on: its live times; late against the plan only when it is the planned one
             let same: Bool = trip.vehicle.map { v in p.map { $0.tripId == v.tripId } ?? false } ?? false
             l.dep = (trip.legFrom ?? p?.departure)?.timeIntervalSince1970
-            l.arr = (trip.legTo ?? trip.legArrival ?? p?.arrival)?.timeIntervalSince1970
+            l.arr = (trip.shownArrival ?? p?.arrival)?.timeIntervalSince1970      // (0.54.21) reconciled
             l.tracked = trip.vehicle != nil && !trip.byTimetable
             l.live = l.tracked
             if same, let p {

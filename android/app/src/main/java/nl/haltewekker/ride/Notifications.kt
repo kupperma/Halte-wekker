@@ -22,6 +22,7 @@ object Notifications {
     const val RIDE = "ride"
     const val ALARM = "alarm"
     const val ARRIVAL = "arrival"
+    const val ARRIVE_SOON = "arrive-soon"
     const val SCHOOL = "school"
     const val WAKE = "wake"
     const val NEWS = "news"
@@ -47,6 +48,12 @@ object Notifications {
             description = "Rings before your stop."
             setSound(null, null)            // the app plays the alarm itself (headphones or out loud)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
+        // (0.21.23, iOS 0.54.21 `ArrivalAlert`) the wake-up while you're on your phone: its normal sound and vibration
+        nm.createNotificationChannel(NotificationChannel(ARRIVE_SOON, "Wake-up while on your phone", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Your stop is close and your phone is on: a notification instead of the alarm."
+            enableVibration(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
         nm.createNotificationChannel(NotificationChannel(ARRIVAL, "At your stop", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -113,7 +120,7 @@ object Notifications {
         s.delayMin?.let { parts.add(if (it >= 1) "$it min late" else if (it <= -1) "${-it} min early" else "on time") }
         s.doorSide?.let { parts.add(it) }                 // (0.10.6) "Exit on the left · platform 4"
         s.distance?.let { parts.add("${WakeRules.distanceText(it)} to go") }
-        s.legArrival?.let { parts.add("there ${time(it)}") }
+        s.shownArrival?.let { parts.add("there ${time(it)}") }
         if (s.reckoning) parts.add("no GPS here: following its route")
         if (s.phase == Phase.SLEEPING) {
             val w = (context.applicationContext as nl.haltewekker.App).store.settings.value.wake
@@ -139,7 +146,7 @@ object Notifications {
         val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
         val done = ((nl.haltewekker.core.Iso.now() - leg.departure) / total).coerceIn(0.0, 1.0)
         b.setProgress(100, (done * 100).toInt(), false)
-        s.legArrival?.let { b.setWhen((it * 1000).toLong()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
+        s.shownArrival?.let { b.setWhen((it * 1000).toLong()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
         // (A7) while it rings: Stop alarm, without unlocking (a broadcast, as the alarm's own notification)
         if (s.phase == Phase.ALARM) b.addAction(0, WristNotice.STOP_TITLE, StopReceiver.intent(context, WristNotice.ALARM_ID, 10))
         b.setGroup(group(s))
@@ -199,6 +206,27 @@ object Notifications {
             .addAction(0, WristNotice.STOP_TITLE, StopReceiver.intent(context, id, if (again) 13 else 12))
         if (!again) b.setFullScreenIntent(full, true).setOngoing(true)
         return b.build()
+    }
+
+    /**
+     * (0.21.23, iOS 0.54.21 `ArrivalAlert`) The wake-up while the phone is on and unlocked with the app behind: "Get off
+     * at … · next stop", its normal sound and vibration, no alarm. Opening it opens the ride (the card's Got it); Got it,
+     * or swiping it away, acknowledges it. Not acknowledged within a minute, the alarm rings as usual.
+     */
+    fun gentle(context: Context, s: RideState): Notification {
+        val stop = s.leg?.toStop ?: "your stop"
+        return NotificationCompat.Builder(context, ARRIVE_SOON)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setContentTitle(ArrivalAlert.cardTitle(stop))
+            .setContentText(DoorSide.withLine("Get ready to get off.", s.doorSide))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setGroup(group(s))
+            .setContentIntent(openApp(context))
+            .setDeleteIntent(StopReceiver.intent(context, WristNotice.ALARM_ID, 19, AlarmStop.Action.DISMISS))
+            .addAction(0, ArrivalAlert.GOT_IT, StopReceiver.intent(context, WristNotice.ALARM_ID, 18))
+            .build()
     }
 
     /** The school alarm's news: set, moved (old after 12 hours). */

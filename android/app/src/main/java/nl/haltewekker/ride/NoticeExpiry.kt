@@ -94,7 +94,12 @@ object RideBar {
 
     /** The minutes to your stop while its time is known (and not more than two minutes past); else the distance. */
     fun countdown(eta: Double?, metres: Double?, now: Double): Countdown? {
-        if (eta != null && eta > now - 120) return Countdown("${maxOf(0, Math.round((eta - now) / 60).toInt())}", "min")
+        // (0.21.23, iOS 0.54.21) never 0 min: near the stop (or no distance) "Arriving", further out at least 1 min
+        if (eta != null && eta > now - 120) {
+            var m = maxOf(0, Math.round((eta - now) / 60).toInt())
+            if (m == 0) { if (metres != null && metres > RideEta.ARRIVING_METRES) m = 1 else return Countdown("Arriving", "") }
+            return Countdown("$m", "min")
+        }
         val d = metres ?: return null
         if (!d.isFinite()) return null
         if (d < 1000) return Countdown("${maxOf(0, Math.round(d / 10).toInt() * 10)}", "m")
@@ -103,7 +108,7 @@ object RideBar {
 
     /** "12 min · leg 1 of 2". */
     fun detail(countdown: Countdown?, index: Int, legs: Int): String =
-        listOfNotNull(countdown?.let { "${it.value} ${it.unit}" }, if (legs > 1) "leg ${index + 1} of $legs" else null).joinToString(" · ")
+        listOfNotNull(countdown?.let { if (it.unit.isEmpty()) it.value else "${it.value} ${it.unit}" }, if (legs > 1) "leg ${index + 1} of $legs" else null).joinToString(" · ")
 
     /** Made smaller holds for this trip only while it doesn't ring: the alarm opens it full again. */
     fun keepsSmall(small: Boolean, rideOn: Boolean, alarm: Boolean): Boolean = small && rideOn && !alarm
