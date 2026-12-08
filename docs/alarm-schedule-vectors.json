@@ -1,0 +1,734 @@
+{
+ "about": "School wake-up: plan + day flags -> the exact alarms and notifications (iOS AlarmSchedule, Android AlarmSchedule). Times in seconds since 1970 (UTC); days as yyyy-MM-dd. 07:31 local = 06:31Z.",
+ "repeats": 3,
+ "repeatGap": 120,
+ "ids": [
+  {
+   "day": "2026-12-08",
+   "wakeId": "5927058F-BFD5-51D8-8A25-B9106C5CD790"
+  },
+  {
+   "day": "2026-12-09",
+   "wakeId": "5927068F-BFD5-538B-8A25-BA106C5CD943"
+  },
+  {
+   "day": "test",
+   "wakeId": "D1E3BCC1-A2B5-5769-AC46-81787E51F491"
+  },
+  {
+   "day": "2027-01-04",
+   "wakeId": "1C00106C-CD12-52D3-8CC5-B4F66951EC3B"
+  }
+ ],
+ "reconcile": [
+  {
+   "name": "turned off after scheduling: the day's alarm goes",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796711460.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+      "day": "2026-12-08",
+      "why": "off"
+     }
+    ],
+    "add": [],
+    "keep": []
+   }
+  },
+  {
+   "name": "turned off after scheduling, the record still had the time",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796711460.0,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796711460.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+      "day": "2026-12-08",
+      "why": "off"
+     }
+    ],
+    "add": [],
+    "keep": []
+   }
+  },
+  {
+   "name": "turned off: an old alarm of before (random id) goes too",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+     "at": 1796711460.0
+    },
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+      "day": "2026-12-08",
+      "why": "off"
+     },
+     {
+      "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+      "day": null,
+      "why": "old"
+     }
+    ],
+    "add": [],
+    "keep": []
+   }
+  },
+  {
+   "name": "timetable moved 10:00 to 10:30: the 07:31 one with the old id goes, 07:57 kept",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+     "at": 1796711460.0
+    },
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+      "day": null,
+      "why": "old"
+     }
+    ],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790"
+    ]
+   }
+  },
+  {
+   "name": "timetable moved 10:00 to 10:30: the day's own alarm still at 07:31 goes and is set at 07:57",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796711460.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+      "day": "2026-12-08",
+      "why": "stale"
+     }
+    ],
+    "add": [
+     {
+      "day": "2026-12-08",
+      "at": 1796713020.0
+     }
+    ],
+    "keep": []
+   }
+  },
+  {
+   "name": "timetable moved, the fallback notifications at the old time go and are set again",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "wake-2026-12-08-0",
+     "at": 1796711460.0
+    },
+    {
+     "id": "wake-2026-12-08-1",
+     "at": 1796711580.0
+    },
+    {
+     "id": "wake-2026-12-08-2",
+     "at": 1796711700.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "wake-2026-12-08-0",
+      "day": "2026-12-08",
+      "why": "stale"
+     },
+     {
+      "id": "wake-2026-12-08-1",
+      "day": "2026-12-08",
+      "why": "stale"
+     },
+     {
+      "id": "wake-2026-12-08-2",
+      "day": "2026-12-08",
+      "why": "stale"
+     }
+    ],
+    "add": [
+     {
+      "day": "2026-12-08",
+      "at": 1796713020.0
+     }
+    ],
+    "keep": []
+   }
+  },
+  {
+   "name": "morning check on an off day: Leave now and the check go",
+   "now": 1796712000.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "leavenow-2026-12-08",
+     "at": 1796715660.0
+    },
+    {
+     "id": "morningcheck-2026-12-08",
+     "at": null
+    },
+    {
+     "id": "leavenow-2026-12-08-x",
+     "at": null
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "leavenow-2026-12-08",
+      "day": "2026-12-08",
+      "why": "off"
+     },
+     {
+      "id": "leavenow-2026-12-08-x",
+      "day": "2026-12-08",
+      "why": "off"
+     },
+     {
+      "id": "morningcheck-2026-12-08",
+      "day": "2026-12-08",
+      "why": "off"
+     }
+    ],
+    "add": [],
+    "keep": []
+   }
+  },
+  {
+   "name": "morning check on a day that's on: kept",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    },
+    {
+     "id": "leavenow-2026-12-08",
+     "at": 1796715660.0
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "leavenow-2026-12-08"
+    ]
+   }
+  },
+  {
+   "name": "snooze on an off day: the repeats (again) go",
+   "now": 1796711520.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "wake-2026-12-08-1",
+     "at": 1796711580.0
+    },
+    {
+     "id": "wake-2026-12-08-2",
+     "at": 1796711700.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "wake-2026-12-08-1",
+      "day": "2026-12-08",
+      "why": "off"
+     },
+     {
+      "id": "wake-2026-12-08-2",
+      "day": "2026-12-08",
+      "why": "off"
+     }
+    ],
+    "add": [],
+    "keep": []
+   }
+  },
+  {
+   "name": "relaunch, nothing on the phone: the day's alarm is set",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    },
+    {
+     "day": "2026-12-09",
+     "alarm": 1796798400.0,
+     "off": false
+    }
+   ],
+   "pending": [],
+   "want": {
+    "remove": [],
+    "add": [
+     {
+      "day": "2026-12-08",
+      "at": 1796713020.0
+     },
+     {
+      "day": "2026-12-09",
+      "at": 1796798400.0
+     }
+    ],
+    "keep": []
+   }
+  },
+  {
+   "name": "relaunch, all as planned: nothing to do",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    },
+    {
+     "day": "2026-12-09",
+     "alarm": 1796798400.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    },
+    {
+     "id": "5927068F-BFD5-538B-8A25-BA106C5CD943",
+     "at": 1796798400.0
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "5927068F-BFD5-538B-8A25-BA106C5CD943"
+    ]
+   }
+  },
+  {
+   "name": "relaunch on an off day with an alarm of before: it goes, the next day kept",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    },
+    {
+     "day": "2026-12-09",
+     "alarm": 1796798400.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+     "at": 1796711460.0
+    },
+    {
+     "id": "5927068F-BFD5-538B-8A25-BA106C5CD943",
+     "at": 1796798400.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "6F1C2A90-3B7D-4E21-9C55-0A1B2C3D4E5F",
+      "day": null,
+      "why": "old"
+     }
+    ],
+    "add": [],
+    "keep": [
+     "5927068F-BFD5-538B-8A25-BA106C5CD943"
+    ]
+   }
+  },
+  {
+   "name": "relaunch: an alarm for a day no longer in the plan goes",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-09",
+     "alarm": 1796798400.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "wake-2026-12-08-0",
+     "at": 1796711460.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "wake-2026-12-08-0",
+      "day": "2026-12-08",
+      "why": "unplanned"
+     }
+    ],
+    "add": [
+     {
+      "day": "2026-12-09",
+      "at": 1796798400.0
+     }
+    ],
+    "keep": []
+   }
+  },
+  {
+   "name": "a ringing alarm is left alone (opening the app stops it)",
+   "now": 1796711480.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": null,
+     "off": true
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796711460.0,
+     "alerting": true
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790"
+    ]
+   }
+  },
+  {
+   "name": "the test alarm is left alone",
+   "now": 1796689200.0,
+   "days": [],
+   "pending": [
+    {
+     "id": "D1E3BCC1-A2B5-5769-AC46-81787E51F491",
+     "at": 1796689260.0
+    },
+    {
+     "id": "wake-test-0",
+     "at": 1796689260.0
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "D1E3BCC1-A2B5-5769-AC46-81787E51F491",
+     "wake-test-0"
+    ]
+   }
+  },
+  {
+   "name": "a real alarm and the notifications for one day: the notifications go",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    },
+    {
+     "id": "wake-2026-12-08-0",
+     "at": 1796713020.0
+    },
+    {
+     "id": "wake-2026-12-08-1",
+     "at": 1796713140.0
+    },
+    {
+     "id": "wake-2026-12-08-2",
+     "at": 1796713260.0
+    }
+   ],
+   "want": {
+    "remove": [
+     {
+      "id": "wake-2026-12-08-0",
+      "day": "2026-12-08",
+      "why": "twice"
+     },
+     {
+      "id": "wake-2026-12-08-1",
+      "day": "2026-12-08",
+      "why": "twice"
+     },
+     {
+      "id": "wake-2026-12-08-2",
+      "day": "2026-12-08",
+      "why": "twice"
+     }
+    ],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790"
+    ]
+   }
+  },
+  {
+   "name": "lower-case id of the day is the day's",
+   "now": 1796689200.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058f-bfd5-51d8-8a25-b9106c5cd790",
+     "at": 1796713020.0
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "5927058f-bfd5-51d8-8a25-b9106c5cd790"
+    ]
+   }
+  },
+  {
+   "name": "within the last minute: kept, not set again",
+   "now": 1796712990.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [
+    {
+     "id": "5927058F-BFD5-51D8-8A25-B9106C5CD790",
+     "at": 1796713020.0
+    }
+   ],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": [
+     "5927058F-BFD5-51D8-8A25-B9106C5CD790"
+    ]
+   }
+  },
+  {
+   "name": "within the last minute and missing: not set any more",
+   "now": 1796712990.0,
+   "days": [
+    {
+     "day": "2026-12-08",
+     "alarm": 1796713020.0,
+     "off": false
+    }
+   ],
+   "pending": [],
+   "want": {
+    "remove": [],
+    "add": [],
+    "keep": []
+   }
+  }
+ ],
+ "header": [
+  {
+   "name": "off",
+   "input": {
+    "dayWord": "Tuesday",
+    "off": true,
+    "offWhy": null,
+    "alarm": null,
+    "leave": "08:42",
+    "classStart": "10:30",
+    "title": "FME1.WRIT-1"
+   },
+   "want": {
+    "title": "No school alarm Tuesday",
+    "body": "Off for this day · first class 10:30 FME1.WRIT-1"
+   }
+  },
+  {
+   "name": "off on the way",
+   "input": {
+    "dayWord": "Tuesday",
+    "off": true,
+    "offWhy": "already on the way (trip 07:12)",
+    "alarm": null,
+    "leave": null,
+    "classStart": "10:30",
+    "title": "X"
+   },
+   "want": {
+    "title": "No school alarm Tuesday",
+    "body": "Off: you’re already on the way (trip 07:12)"
+   }
+  },
+  {
+   "name": "set",
+   "input": {
+    "dayWord": "Tuesday",
+    "off": false,
+    "offWhy": null,
+    "alarm": "07:57",
+    "leave": "08:42",
+    "classStart": "10:30",
+    "title": "FME1.WRIT-1"
+   },
+   "want": {
+    "title": "School alarm Tuesday 07:57",
+    "body": "Leave 08:42 · first class 10:30 FME1.WRIT-1"
+   }
+  },
+  {
+   "name": "not planned yet",
+   "input": {
+    "dayWord": "Tuesday",
+    "off": false,
+    "offWhy": null,
+    "alarm": null,
+    "leave": null,
+    "classStart": "10:30",
+    "title": "FME1.WRIT-1"
+   },
+   "want": {
+    "title": "School alarm Tuesday: set once the trip is planned",
+    "body": "first class 10:30 FME1.WRIT-1"
+   }
+  }
+ ],
+ "planNotice": [
+  {
+   "key": "school-set-Tue 07:31",
+   "want": true
+  },
+  {
+   "key": "school-move-1796711460",
+   "want": true
+  },
+  {
+   "key": "school-going-2026-12-08",
+   "want": false
+  },
+  {
+   "key": "leavenow-2026-12-08",
+   "want": false
+  }
+ ]
+}

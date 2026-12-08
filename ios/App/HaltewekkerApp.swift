@@ -57,6 +57,8 @@ struct HaltewekkerApp: App {
                 // Friends (0.25): requests are fetched when the app comes to the front (only with an account; no push)
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
+                    // (0.54.19) the school wake-up: nothing set on the phone for a day that's off or a plan that's gone
+                    Task { await SchoolAlarm.shared.selfCheck("front") }
                     Task { await FriendStore.shared.sync(.auto) }
                     // (0.28.1: shared ride logs, only when you turned it on; at most once an hour)
                     LogShareStore.shared.tick()

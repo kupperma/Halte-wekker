@@ -108,6 +108,7 @@ final class SchoolAlarm: ObservableObject {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             self.realAlarm = await Task.detached { WakeAlarm.available }.value
+            await self.selfCheck("start")                            // (0.54.19) what the phone holds, against the plan
         }
     }
 
@@ -346,6 +347,7 @@ final class SchoolAlarm: ObservableObject {
     }
     private var debounce: Task<Void, Never>?
     private var running = false
+    private var checking = false                // (0.54.19) the alarm check, one at a time
     private var again = false
     private var againForce = false              // a coalesced one wanted every day planned again (sticky until it runs)
     /// Days turned back on (Your day): their alarm is set from the trip they have, at the start of the next plan.
@@ -461,6 +463,7 @@ final class SchoolAlarm: ObservableObject {
         }
         await LeaveNow.recheck(skip: leaveNowSkips)
         await MorningCheckStore.tick(skip: leaveNowSkips)          // (0.54.11) the morning trip check, once
+        await selfCheck("plan", inPlan: true)                       // (0.54.19) the phone holds what was planned, nothing else
         Self.scheduleBackground()
     }
 
@@ -537,6 +540,7 @@ final class SchoolAlarm: ObservableObject {
     static func backgroundRefresh() async {
         NoticeSweep.soon()
         scheduleBackground()
+        await shared.selfCheck("background")                       // (0.54.19) nothing set for a day that's off
         // (0.54.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
         let linksChanged = await CalLinkStore.shared.refresh()
         await shared.refresh(force: linksChanged)
@@ -611,26 +615,33 @@ enum WakeAlarm {
         c.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
-    /// Set the alarm for a day. Returns its id (the alarm's, or "notifications").
+    /// Set the alarm for a day. Returns its id (the alarm's, or "notifications"). (0.54.19) One per day, with the day's
+    /// own id (`AlarmSchedule.wakeId`): whatever was set for the day before goes first, so a day never holds two.
     static func schedule(at date: Date, day: String, title: String, body: String) async -> String? {
+        await cancelInBackground(nil, day: day, why: "set again")
         #if canImport(AlarmKit)
-        if #available(iOS 26.0, *), await requestPermission() {
+        if #available(iOS 26.0, *), await requestPermission(), let id = UUID(uuidString: AlarmSchedule.wakeId(day)) {
             let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle.fill")
             // Open: stops it and opens the app on your morning screen
             let open = AlarmButton(text: "Open", textColor: .black, systemImageName: "sun.max.fill")
             let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title), stopButton: stop, secondaryButton: open, secondaryButtonBehavior: .custom)
             let attributes = AlarmAttributes<WakeMetadata>(presentation: AlarmPresentation(alert: alert), metadata: WakeMetadata(), tintColor: Color(hex: 0xF0D722))
-            let id = UUID()
-            do {
-                // (the intent stops this alarm itself: a custom button only runs it, the alarm would keep ringing, 0.24.6)
-                _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes, secondaryIntent: OpenMorningIntent(alarmID: id.uuidString)))
-                return id.uuidString
-            } catch {}
+            for attempt in 0..<2 {
+                do {
+                    // (the intent stops this alarm itself: a custom button only runs it, the alarm would keep ringing, 0.24.6)
+                    _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes, secondaryIntent: OpenMorningIntent(alarmID: id.uuidString)))
+                    FieldLog.shared.add(.ride, "alarm · \(day): set \(Fmt.hhmm(date)) (alarm)")
+                    return id.uuidString
+                } catch {
+                    FieldLog.shared.add(.ride, "alarm · \(day): setting \(Fmt.hhmm(date)) failed (\(String(describing: error).prefix(80)))\(attempt == 0 ? ", again" : "")")
+                    try? AlarmManager.shared.cancel(id: id)
+                }
+            }
         }
         #endif
         // loud notifications instead (they can't ring on silent)
         let c = UNUserNotificationCenter.current()
-        for i in 0..<3 {
+        for i in 0..<AlarmSchedule.repeats {
             let n = UNMutableNotificationContent()
             n.title = WristNotice.wakeTitle(title, repeat: i)
             n.body = body
@@ -641,9 +652,10 @@ enum WakeAlarm {
             n.categoryIdentifier = WristNotice.wakeCategory
             n.threadIdentifier = WristNotice.wakeThread(day: day)
             n.relevanceScore = WristNotice.relevance(.schoolWake)
-            let at = date.addingTimeInterval(Double(i) * 120)
-            c.add(UNNotificationRequest(identifier: "wake-\(day)-\(i)", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, at.timeIntervalSinceNow), repeats: false))) { _ in }
+            let at = date.addingTimeInterval(Double(i) * AlarmSchedule.repeatGap)
+            c.add(UNNotificationRequest(identifier: AlarmSchedule.noteIds(day)[i], content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, at.timeIntervalSinceNow), repeats: false))) { _ in }
         }
+        FieldLog.shared.add(.ride, "alarm · \(day): set \(Fmt.hhmm(date)) (notifications)")
         return "notifications"
     }
 
@@ -679,23 +691,84 @@ enum WakeAlarm {
     static func test() async -> Date? {
         let at = Date().addingTimeInterval(60)
         let old = UserDefaults.standard.string(forKey: "school.testId")
-        await cancelInBackground(old, day: "test")
-        let id = await schedule(at: at, day: "test", title: "Test alarm", body: "Your school alarm works")
+        await cancelInBackground(old, day: AlarmSchedule.testDay)
+        let id = await schedule(at: at, day: AlarmSchedule.testDay, title: "Test alarm", body: "Your school alarm works")
         UserDefaults.standard.set(id, forKey: "school.testId")
         return id == nil ? nil : at
     }
 
     /// The same, off the main thread (asking iOS can be slow).
-    static func cancelInBackground(_ id: String?, day: String) async {
-        await Task.detached { cancel(id, day: day) }.value
+    static func cancelInBackground(_ id: String?, day: String, why: String = "taken away") async {
+        await Task.detached { cancel(id, day: day, why: why) }.value
     }
 
-    /// Take a day's alarm away (only ever called for one that hasn't rung).
-    static func cancel(_ id: String?, day: String) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: (0..<3).map { "wake-\(day)-\($0)" })
+    /// Take a day's alarm away (only ever called for one that hasn't rung): (0.54.19) the day's own id and its
+    /// notifications always, and the id the day's record had (an alarm of before 0.54.19 had a random one).
+    static func cancel(_ id: String?, day: String, why: String = "taken away") {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: AlarmSchedule.noteIds(day))
         #if canImport(AlarmKit)
-        if #available(iOS 26.0, *), let s = id, let u = UUID(uuidString: s) {
-            try? AlarmManager.shared.cancel(id: u)
+        if #available(iOS 26.0, *) {
+            var ids: [UUID] = []
+            if let u = UUID(uuidString: AlarmSchedule.wakeId(day)) { ids.append(u) }
+            if let s = id, let u = UUID(uuidString: s), !ids.contains(u) { ids.append(u) }
+            guard let set: [Alarm] = try? AlarmManager.shared.alarms else {
+                for u in ids { try? AlarmManager.shared.cancel(id: u) }         // can't list them: take them away blind
+                return
+            }
+            for u in ids {
+                guard let a = set.first(where: { $0.id == u }), a.state != .alerting else { continue }
+                do {
+                    try AlarmManager.shared.cancel(id: u)
+                    FieldLog.shared.add(.ride, "alarm · \(day): removed \(when(a)) (\(why))")
+                } catch {
+                    FieldLog.shared.add(.ride, "alarm · \(day): removing \(when(a)) failed (\(String(describing: error).prefix(80)))")
+                }
+            }
+        }
+        #endif
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private static func when(_ a: Alarm) -> String {
+        if case .fixed(let d)? = a.schedule { return Fmt.hhmm(d) }
+        return "?"
+    }
+    #endif
+
+    /// (0.54.19) What the phone holds for the school wake-up: every AlarmKit alarm of the app, and the pending wake-up,
+    /// "Leave now" and morning check notifications.
+    static func pending() async -> [AlarmSchedule.Pending] {
+        var out: [AlarmSchedule.Pending] = []
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *), let list = try? AlarmManager.shared.alarms {
+            for a in list {
+                var at: Double? = nil
+                if case .fixed(let d)? = a.schedule { at = d.timeIntervalSince1970 }
+                out.append(AlarmSchedule.Pending(id: a.id.uuidString, at: at, alerting: a.state == .alerting))
+            }
+        }
+        #endif
+        let reqs: [UNNotificationRequest] = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        for r in reqs where r.identifier.hasPrefix("wake-") || AlarmSchedule.morningDay(r.identifier) != nil {
+            let at: Double? = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()?.timeIntervalSince1970
+                ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSince1970
+            out.append(AlarmSchedule.Pending(id: r.identifier, at: at))
+        }
+        return out
+    }
+
+    /// (0.54.19) Remove one thing `AlarmSchedule.reconcile` found (a ringing alarm is never passed here).
+    static func remove(_ r: AlarmSchedule.Removal) {
+        if r.id.hasPrefix("wake-") || AlarmSchedule.morningDay(r.id) != nil {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [r.id])
+            return
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *), let u = UUID(uuidString: r.id) {
+            do { try AlarmManager.shared.cancel(id: u) } catch {
+                FieldLog.shared.add(.ride, "alarm check · removing \(r.id.prefix(8)) failed (\(String(describing: error).prefix(80)))")
+            }
         }
         #endif
     }
@@ -1071,11 +1144,22 @@ extension SchoolAlarm {
     func setSkipped(_ day: String, _ skip: Bool) {
         if skip { skipped.insert(day); restoreDays.remove(day) } else { skipped.remove(day); unGo(day) }
         d.set(Array(skipped).sorted(), forKey: SchoolSkip.key)
-        if skip, let i = week.firstIndex(where: { $0.day == day }), !week[i].rang {
-            let id = week[i].alarmId
-            week[i].alarmId = nil; week[i].alarm = nil
-            save()
-            Task { await WakeAlarm.cancelInBackground(id, day: day) }
+        if skip {
+            // (0.54.19) everything of the day goes now, whatever the record knew: its alarm (by the day's own id and the
+            // one recorded), the repeats, "Leave now" and the morning check; then the check takes away anything else
+            var id: String? = nil
+            if let i = week.firstIndex(where: { $0.day == day }), !week[i].rang {
+                id = week[i].alarmId
+                week[i].alarmId = nil; week[i].alarm = nil
+                save()
+            }
+            FieldLog.shared.add(.ride, "school alarm · \(day): turned off for the day")
+            if LeaveNow.load()?.day == day { LeaveNow.cancel(why: "the day is off") }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: AlarmSchedule.morningIds(day))
+            Task {
+                await WakeAlarm.cancelInBackground(id, day: day, why: "the day is off")
+                await selfCheck("day off")
+            }
         }
         if !skip, let i = week.firstIndex(where: { $0.day == day }) {
             // on again: its alarm at once from the trip it has, then that day (only) planned again with live times
@@ -1453,5 +1537,65 @@ extension SchoolAlarm {
         keepRinging.insert(day)
         saveGoing()
         FieldLog.shared.add(.ride, "school alarm · \(day): turned back on after the skip")
+    }
+
+    // MARK: the alarm check (0.54.19)
+
+    /// The days as `AlarmSchedule` sees them: the week's alarms, and every day that's off (also one without a plan, so
+    /// its "Leave now" and morning check go). With the school alarm off, none: everything set goes.
+    private func scheduleDays() -> [AlarmSchedule.Day] {
+        guard on else { return [] }
+        let off: Set<String> = offDays
+        var days: [AlarmSchedule.Day] = week.map { AlarmSchedule.Day(day: $0.day, alarm: $0.alarm?.timeIntervalSince1970, off: off.contains($0.day)) }
+        for k in off.sorted() where !week.contains(where: { $0.day == k }) { days.append(AlarmSchedule.Day(day: k, alarm: nil, off: true)) }
+        return days
+    }
+
+    /// What the phone holds for the wake-up (AlarmKit's alarms, the pending wake-up, "Leave now" and morning check
+    /// notifications), made to match the plan: anything for a day that's off, at a time the plan no longer has, with an
+    /// id of before, or a second one for a day goes; a day that should ring and has nothing set is set. Each plan, a day
+    /// turned off, the app starting and coming to the front, and the background wake-up; said in the field log.
+    func selfCheck(_ reason: String, inPlan: Bool = false) async {
+        guard inPlan || !running, !checking else { return }
+        checking = true
+        defer { checking = false }
+        let pending: [AlarmSchedule.Pending] = await WakeAlarm.pending()
+        guard inPlan || !running else { return }                     // a plan started meanwhile: it checks at its end
+        let now = Date()
+        let plan = AlarmSchedule.reconcile(days: scheduleDays(), pending: pending, now: now.timeIntervalSince1970)
+        var words: [String] = []
+        for r in plan.remove {
+            let at: String = pending.first(where: { $0.id == r.id })?.at.map { Fmt.hhmm(Date(timeIntervalSince1970: $0)) } ?? "?"
+            let what: String = r.id.hasPrefix("wake-") ? "notification" : AlarmSchedule.morningDay(r.id) != nil ? String(r.id.prefix { $0 != "-" }) : "alarm"
+            words.append("\(r.day ?? "no day") \(what) \(at) (\(r.why.rawValue))")
+            await Task.detached { WakeAlarm.remove(r) }.value
+            if let d = r.day, r.id.hasPrefix(LeaveNow.idPrefix), LeaveNow.load()?.day == d { LeaveNow.cancel(why: "the day is off") }
+        }
+        var set: [String] = []
+        for w in plan.add {
+            // as the day is now (it may have changed while this asked iOS)
+            guard on, !offDays.contains(w.day), let i = week.firstIndex(where: { $0.day == w.day }), let a = week[i].alarm,
+                  Int(a.timeIntervalSince1970 / 60) == Int(w.at / 60), a > Date().addingTimeInterval(60) else { continue }
+            let p = week[i]
+            let text = alarmText(day: p.day, leave: p.leave ?? a, classStart: p.classStart, beThere: p.beThere)
+            let id = await WakeAlarm.schedule(at: a, day: p.day, title: text.title, body: text.body)
+            if let j = week.firstIndex(where: { $0.day == w.day }), !offDays.contains(w.day) {
+                week[j].alarmId = id; week[j].label = text.title + "|" + text.body
+                save()
+                set.append("\(w.day) \(Fmt.hhmm(a))")
+            } else {
+                await WakeAlarm.cancelInBackground(id, day: w.day, why: "the day is off")
+            }
+        }
+        let alarms: Int = pending.filter { !$0.id.hasPrefix("wake-") && AlarmSchedule.morningDay($0.id) == nil }.count
+        if plan.nothing {
+            if reason == "start" { FieldLog.shared.add(.ride, "alarm check · start: \(alarms) alarm(s) on the phone, as planned") }
+            return
+        }
+        var line = "alarm check · \(reason):"
+        if !words.isEmpty { line += " removed " + words.joined(separator: ", ") }
+        if !set.isEmpty { line += (words.isEmpty ? "" : " ·") + " set " + set.joined(separator: ", ") }
+        line += " · kept \(plan.keep.count)"
+        FieldLog.shared.add(.ride, line)
     }
 }

@@ -78,7 +78,9 @@ struct DaySheet: View {
                     Text(DayTimeline.title(shownDay, now: Date(), cal: cal)).font(DS.largeTitle).foregroundStyle(DS.text)
                         .accessibilityAddTraits(.isHeader)
                 }
-                if let n = latestNotice { noticeCard(n) }
+                // (0.54.19) the school alarm as planned now (off for the day says so); an older "School alarm …" notice
+                // is history (in all notifications), never the plan
+                if let h = planHeader { planCard(h) } else if let n = latestNotice { noticeCard(n) }
                 if week {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(DayTimeline.title(shownDay, now: Date(), cal: cal)).font(DS.headline).foregroundStyle(DS.text)
@@ -210,7 +212,37 @@ struct DaySheet: View {
     }
 
     private var latestNotice: LoggedNotice? {
-        log.items.first { $0.at > Date().addingTimeInterval(-12 * 3600) }
+        log.items.first { $0.at > Date().addingTimeInterval(-12 * 3600) && !AlarmSchedule.isPlanNotice($0.key) }
+    }
+
+    /// (0.54.19) The shown day's school alarm from the plan as it is now: when the day is off, or when the latest
+    /// notification was about a school alarm being set or moved (that one may be an older plan).
+    private var planHeader: (title: String, body: String)? {
+        guard school.on, let p = planned, p.classStart > Date() else { return nil }
+        let off: Bool = school.isSkipped(p.day)
+        let latest: LoggedNotice? = log.items.first { $0.at > Date().addingTimeInterval(-12 * 3600) }
+        guard off || latest.map({ AlarmSchedule.isPlanNotice($0.key) }) == true else { return nil }
+        return AlarmSchedule.header(dayWord: SchoolAlarm.dayWord(p.classStart), off: off, offWhy: school.goingWords(p.day),
+                                    alarm: p.alarm.map(Fmt.hhmm), leave: p.leave.map(Fmt.hhmm),
+                                    classStart: Fmt.hhmm(p.classStart), title: p.title)
+    }
+
+    private func planCard(_ h: (title: String, body: String)) -> some View {
+        Button { log.markRead(); showNotices = true } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: school.isSkipped(key) ? "bell.slash.fill" : "alarm.fill").foregroundStyle(DS.accentText)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.title).font(DS.calloutStrong).foregroundStyle(DS.text).multilineTextAlignment(.leading)
+                    Text(h.body).font(DS.footnote).foregroundStyle(DS.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    Text("As planned now · all notifications").font(DS.footnote).foregroundStyle(DS.accentText)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(DS.s12)
+            .background(DS.surface2, in: RoundedRectangle(cornerRadius: DS.fieldRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func noticeCard(_ n: LoggedNotice) -> some View {
