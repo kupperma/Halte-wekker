@@ -88,7 +88,9 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
              chips: List<DockWaitUi.Chip>, walk: DockLine.Walk?, lineLabel: String, question: String?, primaryTitle: String?, onPrimary: () -> Unit,
              menu: List<DockWaitUi.Item>, onOpen: () -> Unit, onClear: () -> Unit, clearLabel: String,
              modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null, pick: (@Composable () -> Unit)? = null,
-             primaryQuiet: Boolean = false, ringTime: String = "", ringAtStop: Boolean = false) {
+             primaryQuiet: Boolean = false, ringTime: String = "", ringAtStop: Boolean = false,
+             /** (0.21.26) the title is a warning ("Bus 5 due · may be late"): in the warning colour. */
+             titleWarn: Boolean = false) {
     val c = DS.t
     val shape = RoundedCornerShape(26.dp)
     val big = LocalConfiguration.current.fontScale >= 1.3f
@@ -96,10 +98,10 @@ fun DockWait(minutes: Int, ringLabel: String, title: String, sub: String, leave:
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Opens the whole trip", onClick = onOpen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (big) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub, warn = titleWarn) }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub, Modifier.weight(1f))
+                    Ring(minutes, ringLabel, ringTime, ringAtStop); Words(title, sub, Modifier.weight(1f), warn = titleWarn)
                 }
             }
             DockLineRow(leave, end, endTime, now, chips, walk, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = lineLabel })
@@ -151,10 +153,10 @@ private fun Square(modifier: Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Words(title: String, sub: String, modifier: Modifier = Modifier) {
+private fun Words(title: String, sub: String, modifier: Modifier = Modifier, warn: Boolean = false) {
     val c = DS.t
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, color = c.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
+        Text(title, color = if (warn) c.warning else c.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
         Text(sub, color = c.secondary, fontSize = 15.sp, maxLines = 3, style = TextStyle(fontFeatureSettings = "tnum"))
     }
 }

@@ -88,6 +88,7 @@ final class GoStore: ObservableObject {
     private var toldEnd: Date?                       // the arrival you were last told about
     private var toldGo: Set<String> = []             // "time to go" sent, per ride
     private var missed: (trip: DoorTrip, at: Date)?  // the one you were catching left: tell, unless you turn out to be on it
+    private var fedIds: Set<String> = []             // (0.54.24) first rides whose live time is OVapi's trip updates'
     private var posted: [String] = []                // its notifications, so only the newest stays
 
     // MARK: open and close
@@ -743,8 +744,12 @@ final class GoStore: ObservableObject {
         applies += 1
         let mine = applies
         if !quiet { lastAnswer = (answer, loc, d) }
-        let found = await reboarded(answer, loc: loc, now: now, fetch: !quiet)
+        let found0 = await reboarded(answer, loc: loc, now: now, fetch: !quiet)
         guard mine == applies, !Task.isCancelled, watching, dest == d, onBoard == nil else { return }
+        // (0.54.24) a first bus with no live time of its own, close: its time from OVapi's trip updates (`DueLeft`)
+        let fed: [String: Date] = quiet || demo ? [:] : await liveTimes(found0 + [best].compactMap { $0 }, now: now)
+        guard mine == applies, !Task.isCancelled, watching, dest == d, onBoard == nil else { return }
+        let found: [DoorTrip] = found0.map { Self.fedTrip($0, fed) }
         if let c = chosen, let k = await reboarded([c], loc: loc, now: now, fetch: false).first, k.id != c.id { chosen = k }
         // Nothing from here, and you were just going at train or bus speed (slowing down, or stopped at a signal between
         // stations): you're on board. Find which one, and don't say there's no way.
@@ -779,11 +784,17 @@ final class GoStore: ObservableObject {
         let ok = ok1.isEmpty ? ok0 : ok1
         // The one you're waiting for at its stop, just past its time, is still the one: buses run late without the live
         // data knowing. Keep it for a few minutes instead of quietly swapping in another bus (or another line).
-        if let cur = best, !cur.first.cancelled, !ok.contains(where: { $0.first.tripId == cur.first.tripId }),
-           cur.first.departure < now.addingTimeInterval(60), now < cur.first.departure.addingTimeInterval(6 * 60),
-           let la = cur.first.fromLat, let lo = cur.first.fromLon,
-           loc.distance(from: CLLocation(latitude: la, longitude: lo)) < 200, (trip?.currentSpeed ?? 0) < 2.5 {
-            overdue = true
+        // (0.54.24) By `DueLeft`: a live time (Transitous's, else OVapi's trip updates) keeps it until just after that
+        // time, however late; without one, "may be late" for `DueLeft.grace` (it was 6 minutes, also past a live time).
+        if let cur0 = best, !cur0.first.cancelled, !ok.contains(where: { $0.first.tripId == cur0.first.tripId }),
+           let la = cur0.first.fromLat, let lo = cur0.first.fromLon,
+           case let cur = Self.fedTrip(cur0, fed),
+           min(cur.first.departure, cur.first.scheduledDeparture) < now.addingTimeInterval(60),
+           case let m = loc.distance(from: CLLocation(latitude: la, longitude: lo)), m < DueLeft.nearMetres,
+           (trip?.currentSpeed ?? 0) < 2.5,
+           case let v = Self.dueVerdict(cur.first, metres: m, now: now), v != .left {
+            if cur != cur0 { best = cur }
+            overdue = v == .mayBeLate
             others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
             error = nil
             updated = now
@@ -869,6 +880,41 @@ final class GoStore: ObservableObject {
             missed = nil
             tell("\(Self.title(m.trip.first)) has left", "Next: \(Self.what(p.first)) at \(Fmt.hhmm(p.first.departure)) from \(Fmt.place(p.first.fromStop)) · \(d.short) \(Fmt.hhmm(p.end))", kind: "late")
         }
+    }
+
+    // MARK: has it really left (0.54.24)
+
+    /// `DueLeft`'s verdict on a first ride, `metres` from its stop.
+    static func dueVerdict(_ r: Ride, metres: Double?, now: Date) -> DueLeft.Verdict {
+        var i = DueLeft.Input(scheduled: r.scheduledDeparture.timeIntervalSince1970, now: now.timeIntervalSince1970)
+        i.live = r.live ? r.departure.timeIntervalSince1970 : nil
+        i.metres = metres
+        return DueLeft.verdict(i)
+    }
+
+    /// OVapi's predicted departures of the first buses of `trips` that have no live time and are close (`DueLeft.asks`).
+    private func liveTimes(_ trips: [DoorTrip], now: Date) async -> [String: Date] {
+        var asks: [TripUpdatesStore.Ask] = []
+        var seen = Set<String>()
+        for t in trips {
+            let f = t.first
+            // (a time it has from the feed already is asked again: it's the feed's, not Transitous's)
+            let fedLate: Bool = fedIds.contains(f.tripId) && now.timeIntervalSince(f.departure) <= DueLeft.passGrace
+            guard f.fromId != "onboard", seen.insert(f.tripId).inserted,
+                  fedLate || DueLeft.asks(isTrain: f.isTrain, live: f.live && !fedIds.contains(f.tripId), cancelled: f.cancelled,
+                                          scheduled: f.scheduledDeparture.timeIntervalSince1970, now: now.timeIntervalSince1970) else { continue }
+            asks.append(TripUpdatesStore.Ask(tripId: f.tripId, stopId: f.fromId, scheduled: f.scheduledDeparture, line: f.line))
+        }
+        guard !asks.isEmpty else { return [:] }
+        let got: [String: Date] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks) } ?? [:]
+        fedIds.formUnion(got.keys)
+        return got
+    }
+
+    /// The trip with its first ride's live time from `fed` (unchanged when it has its own from Transitous, or none came).
+    static func fedTrip(_ t: DoorTrip, _ fed: [String: Date]) -> DoorTrip {
+        guard let d = fed[t.first.tripId], d != t.first.departure else { return t }
+        return t.fedFirst(d)
     }
 
     // MARK: where to get on (0.25.1)

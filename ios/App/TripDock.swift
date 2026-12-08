@@ -32,6 +32,9 @@ enum TripDock {
         var ended: Bool = false         // arrived, or the watching stopped
         var atStop: Bool = false        // (0.45.0) at the first stop already (`TripDock.atStop`)
         var change: Bool = false        // (0.45.0) the ride is at a change (its phase `.transfer`)
+        /// (0.54.24) Past its time with no live time, and you're at its stop: it may be late (`DueLeft.mayBeLate`).
+        /// Not gone meanwhile: at the stop, "Bus 5 due · may be late".
+        var late: Bool = false
     }
 
     /// From this close to leaving the dock says it's watching (the GPS's own rules, `GPSPolicy`, are unchanged).
@@ -49,6 +52,7 @@ enum TripDock {
         guard i.docked else { return .empty }
         if i.ended { return .ended }
         if i.seen { return .boarding }
+        if i.late { return .atStop }
         if let d = i.departure, i.now > d + goneAfter { return .gone }
         if i.atStop { return .atStop }
         let leave: Double? = i.leave ?? i.departure

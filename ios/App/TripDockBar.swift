@@ -261,6 +261,8 @@ struct TripDockBar: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
+        // (0.54.24) past its time with no live time, at its stop: it may be late (`DueLeft`), not gone
+        i.late = go.overdue && t != nil
         if let f = t?.first, let a = f.fromLat, let o = f.fromLon {
             let away: Double? = go.here.map { $0.distance(from: CLLocation(latitude: a, longitude: o)) }
             i.atStop = TripDock.atStop(walkBefore: f.walkBefore, metres: away)
@@ -355,8 +357,14 @@ struct TripDockBar: View {
         // (0.54.18) the button says only "Walk to Stop C": the stop's full name is in the words above it
         let walkWords: Bool = DockLine.primary(state: s, ask: ask, canWalk: go.standing == nil && walkTarget(t) != nil, hasNext: false,
                                                planned: false, atStop: walkState.waiting) == .walk
-        let sub: String = DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end),
-                                       from: walkWords ? DockLine.stopName(stopName, spot: at.chip) : nil)
+        // (0.54.24) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38")
+        let late: Bool = go.overdue && shown == .atStop
+        let later: String? = go.others.first.map { Fmt.hhmm($0.first.departure) }
+        let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end), next: later)
+            : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end),
+                           from: walkWords ? DockLine.stopName(stopName, spot: at.chip) : nil)
+        let heading: String = late ? DueLeft.title(name: DockLine.name(line: line, isTrain: f.isTrain))
+            : DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep))
         let chips: [DockWait.Chip] = t.rides.map { r in
             let l: String = r.isTrain ? Transit.trainLabel(r.line) : r.line
             let m: DSWords.Mode = DS.chipMode(train: r.isTrain, line: l)
@@ -389,7 +397,7 @@ struct TripDockBar: View {
         }()
         DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop, time: Fmt.hhmm(Date(timeIntervalSince1970: target))),
                  ringTime: Fmt.hhmm(Date(timeIntervalSince1970: target)), ringAtStop: atStop,
-                 title: DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep)), sub: sub,
+                 title: heading, sub: sub, titleWarn: late,
                  leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, endTime: Fmt.hhmm(t.end), now: now,
                  chips: chips, walk: walkState, lineLabel: spoken,
                  question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,

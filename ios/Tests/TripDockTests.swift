@@ -24,6 +24,7 @@ final class TripDockTests: XCTestCase {
             input.ended = i["ended"] as? Bool ?? false
             input.atStop = i["atStop"] as? Bool ?? false
             input.change = i["change"] as? Bool ?? false
+            input.late = i["late"] as? Bool ?? false
             XCTAssertEqual(TripDock.state(input).rawValue, c["want"] as? String, c["name"] as? String ?? "")
         }
     }

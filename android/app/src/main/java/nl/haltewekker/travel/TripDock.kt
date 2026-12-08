@@ -17,7 +17,9 @@ object TripDock {
 
     data class Input(val docked: Boolean, val leave: Double?, val departure: Double?, val now: Double,
                      val seen: Boolean = false, val riding: Boolean = false, val ended: Boolean = false,
-                     val atStop: Boolean = false, val change: Boolean = false)
+                     val atStop: Boolean = false, val change: Boolean = false,
+                     /** (0.21.26, iOS 0.54.24) past its time with no live time, at its stop: it may be late (`DueLeft`), not gone. */
+                     val late: Boolean = false)
 
     const val WATCH_WINDOW = 15 * 60.0
     const val GONE_AFTER = 60.0
@@ -30,6 +32,7 @@ object TripDock {
         if (!i.docked) return State.EMPTY
         if (i.ended) return State.ENDED
         if (i.seen) return State.BOARDING
+        if (i.late) return State.AT_STOP
         if (i.departure != null && i.now > i.departure + GONE_AFTER) return State.GONE
         if (i.atStop) return State.AT_STOP
         val leave = i.leave ?: i.departure ?: return State.PICKED

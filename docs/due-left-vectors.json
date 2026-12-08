@@ -1,0 +1,358 @@
+{
+ "about": "DueLeft (iOS DueLeft.swift, Android travel/DueLeft.kt) and TripUpdates (iOS TripUpdates.swift, Android live/TripUpdates.kt). Times are seconds since 1970; 1796749680 is 8 Dec 2026 18:08 in the Netherlands (the Breda 5 of the field report).",
+ "constants": {
+  "passGrace": 60,
+  "grace": 300,
+  "nearMetres": 200,
+  "maxLate": 3600,
+  "askBefore": 600
+ },
+ "verdict": [
+  {
+   "name": "field: 18:09 at the stop, no live time: may be late",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 15,
+    "now": 1796749741
+   },
+   "want": "mayBeLate",
+   "departure": 1796749680
+  },
+  {
+   "name": "just past its time: still to come",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 15,
+    "now": 1796749730
+   },
+   "want": "toCome",
+   "departure": 1796749680
+  },
+  {
+   "name": "before its time, far away: to come",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 3000,
+    "now": 1796749080
+   },
+   "want": "toCome",
+   "departure": 1796749680
+  },
+  {
+   "name": "no live time, past grace: left",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 15,
+    "now": 1796749980
+   },
+   "want": "left",
+   "departure": 1796749680
+  },
+  {
+   "name": "no live time, 2 min past, away from the stop: left",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 450,
+    "now": 1796749800
+   },
+   "want": "left",
+   "departure": 1796749680
+  },
+  {
+   "name": "no live time, position not known: left",
+   "in": {
+    "scheduled": 1796749680,
+    "now": 1796749800
+   },
+   "want": "left",
+   "departure": 1796749680
+  },
+  {
+   "name": "no live time, at vehicle speed: left",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 50,
+    "moving": true,
+    "now": 1796749800
+   },
+   "want": "left",
+   "departure": 1796749680
+  },
+  {
+   "name": "live 3 min late, 18:10: to come at 18:11",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749860,
+    "metres": 15,
+    "now": 1796749800
+   },
+   "want": "toCome",
+   "departure": 1796749860
+  },
+  {
+   "name": "live 3 min late, far away: still to come",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749860,
+    "metres": 2000,
+    "now": 1796749800
+   },
+   "want": "toCome",
+   "departure": 1796749860
+  },
+  {
+   "name": "live says it left at 18:11: left at 18:12:01",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749860,
+    "metres": 15,
+    "now": 1796749921
+   },
+   "want": "left",
+   "departure": 1796749860
+  },
+  {
+   "name": "live 12 min late: to come past the grace",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796750400,
+    "metres": 15,
+    "now": 1796750280
+   },
+   "want": "toCome",
+   "departure": 1796750400
+  },
+  {
+   "name": "live early (left 18:06): left at 18:08 though at the stop",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749560,
+    "metres": 15,
+    "now": 1796749681
+   },
+   "want": "left",
+   "departure": 1796749560
+  },
+  {
+   "name": "a live time 2 h off is not believed",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796756880,
+    "metres": 15,
+    "now": 1796749800
+   },
+   "want": "mayBeLate",
+   "departure": 1796749680
+  }
+ ],
+ "asks": [
+  {
+   "name": "bus without live, 5 min to go",
+   "in": {
+    "isTrain": false,
+    "live": false,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796749380
+   },
+   "want": true
+  },
+  {
+   "name": "bus without live, 3 min past",
+   "in": {
+    "isTrain": false,
+    "live": false,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796749860
+   },
+   "want": true
+  },
+  {
+   "name": "bus without live, 20 min to go",
+   "in": {
+    "isTrain": false,
+    "live": false,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796748480
+   },
+   "want": false
+  },
+  {
+   "name": "bus without live, 7 min past",
+   "in": {
+    "isTrain": false,
+    "live": false,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796750100
+   },
+   "want": false
+  },
+  {
+   "name": "bus with a live time",
+   "in": {
+    "isTrain": false,
+    "live": true,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796749680
+   },
+   "want": false
+  },
+  {
+   "name": "train",
+   "in": {
+    "isTrain": true,
+    "live": false,
+    "cancelled": false,
+    "scheduled": 1796749680,
+    "now": 1796749680
+   },
+   "want": false
+  },
+  {
+   "name": "cancelled",
+   "in": {
+    "isTrain": false,
+    "live": false,
+    "cancelled": true,
+    "scheduled": 1796749680,
+    "now": 1796749680
+   },
+   "want": false
+  }
+ ],
+ "words": [
+  {
+   "name": "title",
+   "title": {
+    "name": "Bus 5"
+   },
+   "want": "Bus 5 due · may be late"
+  },
+  {
+   "name": "sub with the later trip",
+   "sub": {
+    "stop": "St. Ignatiusstraat",
+    "arrive": "home",
+    "time": "19:36",
+    "next": "18:38"
+   },
+   "want": "At St. Ignatiusstraat · home 19:36 · else 18:38"
+  },
+  {
+   "name": "sub without",
+   "sub": {
+    "stop": "St. Ignatiusstraat",
+    "arrive": "home",
+    "time": "19:36",
+    "next": null
+   },
+   "want": "At St. Ignatiusstraat · home 19:36"
+  }
+ ],
+ "feed": {
+  "about": "A feed made with Google's gtfs-realtime bindings: a vehicle entity, then six trip updates.",
+  "hex": "0a0b0a03322e3018acf3e0d806121f0a02763122190a0b0a09343034333936383536120a0dec514e4215d7a3984012610a0274311a5b0a150a093430343339363835361a083230323631323038121f08071208083c10b4f2e0d8061a08083c10c8f2e0d80622073432363831323112210808120908b40110a4f4e0d8061a0908b40110a4f4e0d80622073432363831323512440a0274321a3e0a150a093430343339363336341a08323032363132303812250808120b0897ffffffffffffffff011a0b0897ffffffffffffffff0122073432363831323512350a0274331a2f0a150a093430343339363930301a08323032363132303812160803120908f00110e0f4e0d806220734323638313235122c0a0274341a260a150a093430343339363930311a083230323631323038120d0803220734323638313235280112400a0274351a3a0a170a093430343339363930321a0832303236313230382003121f08031208080010f0f2e0d8061a08080010f0f2e0d80622073432363831323512380a0274361a320a0f0a033939391a083230323631323038121f08011208081e108ef3e0d8061a08081e108ef3e0d806220734323638313235",
+  "timestamp": 1796749740,
+  "want": [
+   "404396856",
+   "404396364",
+   "404396900",
+   "404396901",
+   "404396902",
+   "nope"
+  ],
+  "trips": 5,
+  "departures": [
+   {
+    "name": "the Breda 5: 3 min late at St. Ignatiusstraat",
+    "trip": "404396856",
+    "stop": "4268125",
+    "scheduled": 1796749680,
+    "want": 1796749860
+   },
+   {
+    "name": "its stop before",
+    "trip": "404396856",
+    "stop": "4268121",
+    "scheduled": 1796749520,
+    "want": 1796749640
+   },
+   {
+    "name": "early, delay only",
+    "trip": "404396364",
+    "stop": "4268125",
+    "scheduled": 1796750640,
+    "want": 1796750535
+   },
+   {
+    "name": "arrival only",
+    "trip": "404396900",
+    "stop": "4268125",
+    "scheduled": 1796749680,
+    "want": 1796749920
+   },
+   {
+    "name": "skipped",
+    "trip": "404396901",
+    "stop": "4268125",
+    "scheduled": 1796749680,
+    "want": null
+   },
+   {
+    "name": "cancelled",
+    "trip": "404396902",
+    "stop": "4268125",
+    "scheduled": 1796749680,
+    "want": null
+   },
+   {
+    "name": "not wanted: not read",
+    "trip": "999",
+    "stop": "4268125",
+    "scheduled": 1796749680,
+    "want": null
+   },
+   {
+    "name": "another stop of a trip",
+    "trip": "404396856",
+    "stop": "1",
+    "scheduled": 1796749680,
+    "want": null
+   }
+  ]
+ },
+ "stopKey": [
+  {
+   "in": "nl-OpenOV_4268125",
+   "want": "4268125"
+  },
+  {
+   "in": "de-DELFI_123",
+   "want": null
+  }
+ ],
+ "logLine": [
+  {
+   "line": "5",
+   "trip": "404396856",
+   "delay": 180,
+   "want": "trip update · bus 5·6856 · +3 min at your stop"
+  },
+  {
+   "line": "1",
+   "trip": "404396364",
+   "delay": -105,
+   "want": "trip update · bus 1·6364 · -2 min at your stop"
+  },
+  {
+   "line": "5",
+   "trip": "404396856",
+   "delay": null,
+   "want": "trip update · bus 5·6856 · not in it"
+  }
+ ]
+}

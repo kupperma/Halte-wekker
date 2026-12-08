@@ -34,7 +34,7 @@ class TripDockTest {
         for (c in cs) {
             val i = c["in"]!!.jsonObject
             val got = TripDock.state(TripDock.Input(flag(i, "docked"), num(i["leave"]), num(i["departure"]), num(i["now"])!!,
-                flag(i, "seen"), flag(i, "riding"), flag(i, "ended"), flag(i, "atStop"), flag(i, "change")))
+                flag(i, "seen"), flag(i, "riding"), flag(i, "ended"), flag(i, "atStop"), flag(i, "change"), flag(i, "late")))
             assertEquals(str(c["name"]), str(c["want"]), got.key)
         }
     }

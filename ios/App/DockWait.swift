@@ -28,6 +28,8 @@ struct DockWait: View {
     var ringAtStop = false
     let title: String
     let sub: String
+    /// (0.54.24) The title is a warning ("Bus 5 due · may be late"): in the warning colour.
+    var titleWarn = false
     let leave: Double
     let end: Double
     let endTime: String
@@ -93,7 +95,7 @@ struct DockWait: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: titleSize, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
+            Text(title).font(.system(size: titleSize, weight: .heavy)).monospacedDigit().foregroundStyle(titleWarn ? DS.warning : DS.text)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Text(sub).font(.system(size: subSize)).monospacedDigit().foregroundStyle(DS.secondary)
                 .lineLimit(3).fixedSize(horizontal: false, vertical: true)

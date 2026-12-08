@@ -222,6 +222,30 @@
         "now": 1796109360
       },
       "want": "gone"
+    },
+    {
+      "name": "(0.54.24) at the stop, past its time, no live time: may be late, not gone",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796109360,
+        "atStop": true,
+        "late": true
+      },
+      "want": "atStop"
+    },
+    {
+      "name": "(0.54.24) may be late, but seen on board: boarding",
+      "in": {
+        "docked": true,
+        "leave": 1796109240,
+        "departure": 1796109240,
+        "now": 1796109360,
+        "late": true,
+        "seen": true
+      },
+      "want": "boarding"
     }
   ],
   "opensRide": [
