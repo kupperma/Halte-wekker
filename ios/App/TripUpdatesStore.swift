@@ -64,7 +64,8 @@ final class TripUpdatesStore {
         let task = Task<Data?, Never> {
             var req = URLRequest(url: TripUpdates.feedURL)
             req.setValue(Transit.userAgent, forHTTPHeaderField: "User-Agent")
-            guard let (d, r) = try? await s.data(for: req) else { return nil }
+            guard let res = try? await s.data(for: req) else { return nil }
+            let (d, r) = res
             BatteryLog.shared.request(.ovapi, body: d.count)
             guard (r as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty, d.count < 32 << 20 else { return nil }
             return d
