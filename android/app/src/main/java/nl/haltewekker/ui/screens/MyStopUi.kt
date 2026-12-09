@@ -81,13 +81,13 @@ fun MyStopCard() {
         Text("Trips to $name get off at your stop when its bus calls there and that's at most 2 min later.",
             color = DS.t.secondary, style = DSType.footnote)
         if (open) {
-            Choice("Planner's choice", "The stop the trip planner picks each time", chosen == null) { set(null) }
+            StopChoice("Planner's choice", "The stop the trip planner picks each time", chosen == null) { set(null) }
             val list = offers
             when {
                 list != null -> {
-                    if (chosen != null && list.none { it.stop.name == chosen.name }) Choice(MyStop.short(chosen.name), "Your stop", true) { set(chosen) }
+                    if (chosen != null && list.none { it.stop.name == chosen.name }) StopChoice(MyStop.short(chosen.name), "Your stop", true) { set(chosen) }
                     list.forEachIndexed { i, o ->
-                        Choice(MyStop.short(o.stop.name), "${o.walk} min walk · about ${o.metres} m" + if (i == 0) " · nearest" else "",
+                        StopChoice(MyStop.short(o.stop.name), "${o.walk} min walk · about ${o.metres} m" + if (i == 0) " · nearest" else "",
                             chosen?.name == o.stop.name) { set(o.stop) }
                     }
                     if (list.isEmpty()) Text("No bus stops within ${MyStop.NEAR.toInt()} m of $name.", color = DS.t.secondary, style = DSType.body)
@@ -107,7 +107,7 @@ fun MyStopCard() {
 }
 
 @Composable
-private fun Choice(title: String, sub: String, on: Boolean, tap: () -> Unit) {
+private fun StopChoice(title: String, sub: String, on: Boolean, tap: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.RadioButton, onClick = tap)
         .semantics(mergeDescendants = true) { selected = on; contentDescription = "$title, $sub" },
         verticalAlignment = Alignment.CenterVertically) {
