@@ -137,7 +137,9 @@ fun SetupScreen(test: Boolean = false, onDone: () -> Unit, onCancel: (() -> Unit
         val sch = schedule()
         app.store.setProfile(Profile(
             setupDone = true, schoolId = pick?.schoolId, campus = pick?.campus,
-            school = pick?.place,
+            // (0.21.29) the same School again: its own stop stays (`MyStop`)
+            school = pick?.place?.let { s -> own.school?.takeIf { s.myStop == null && nl.haltewekker.core.Geo.metres(it.point, s.point) <= nl.haltewekker.data.MyStop.NEAR }
+                ?.let { o -> s.copy(myStop = nl.haltewekker.data.MyStop.usable(o.myStop, s.point)) } ?: s },
             home = home?.copy(stopIds = picked.toList()),
             homeStops = stops.filter { it.id in picked },
             schedule = sch, week = if (timetable == TimetableChoice.MANUAL) week else own.week,

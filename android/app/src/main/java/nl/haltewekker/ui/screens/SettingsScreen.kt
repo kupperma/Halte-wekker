@@ -296,7 +296,10 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
                 p.homeStops.forEach { Text("· ${it.name}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
                 QuietButton("Set up again", onClick = onSetup)
             }
-            SettingsTopic.SCHOOL -> SchoolSettingsCard(onDay, onCalendars, onWeek)
+            SettingsTopic.SCHOOL -> {
+                MyStopCard()                // (0.21.29) where trips to School get off
+                SchoolSettingsCard(onDay, onCalendars, onWeek)
+            }
             SettingsTopic.FRIENDS -> {
                 Card {
                     Text("Friends", fontWeight = FontWeight.Bold, color = DS.t.text)

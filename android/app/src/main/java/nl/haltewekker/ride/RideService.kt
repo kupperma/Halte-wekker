@@ -322,6 +322,12 @@ class RideService : Service() {
             RideStore.update(this) { it.copy(startLat = here.lat, startLon = here.lon, startFixAt = at) }
         }
         FieldLog.ride(FieldFormat.rideStart(how, vehicleText(s), m, s.index + 1, s.trip.rides.size))
+        // (0.21.29) where you get off, and how far that is from School or Home (the stop's name and metres only)
+        s.trip.last.to?.let { end ->
+            val prof = app.store.profile.value
+            val places = listOfNotNull(prof.school?.let { "School" to it.point }, prof.home?.let { "Home" to it.point })
+            FieldLog.ride(nl.haltewekker.data.MyStop.logLine(s.trip.last.toStop, end, places))
+        }
         // (A6, iOS 0.34) the stop the trip was planned from, for "stops you prefer"
         if (s.index == 0) { nl.haltewekker.travel.HabitStore.load(this); nl.haltewekker.travel.HabitStore.update { it.plannedFrom(leg.fromStop) } }
     }

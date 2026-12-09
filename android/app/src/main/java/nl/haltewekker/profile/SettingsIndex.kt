@@ -62,6 +62,7 @@ object SettingsIndex {
         e("places.now", "Your school and home", SettingsTopic.PLACES, "profile", "campus", "town", "home stops", "stops near home"),
         e("adv.setupAgain", "Set up again", SettingsTopic.PLACES, "setup", "first run", "school and home", "onboarding", "move", "change home"),
         // School & mornings
+        e("school.myStop", "My stop", SettingsTopic.SCHOOL, "get off", "bus stop", "stop near school", "alight", "which stop"),
         e("school.alarm", "School alarm", SettingsTopic.SCHOOL, "wake me for school", "first class", "morning alarm"),
         e("school.timetable", "School calendar or your week", SettingsTopic.SCHOOL, "timetable", "calendar", "timeedit", "same times every week", "classes", "calendar link", "ical", "ics", "google calendar", "outlook"),
         e("school.early", "At school before class", SettingsTopic.SCHOOL, "minutes early", "be there", "arrive"),

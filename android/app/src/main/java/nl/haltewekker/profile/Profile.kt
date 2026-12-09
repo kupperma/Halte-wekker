@@ -11,9 +11,11 @@ import nl.haltewekker.data.NearStop
 import nl.haltewekker.school.ManualWeek
 import nl.haltewekker.school.ScheduleSource
 
-/** One of your places: Home or School (iOS `SavedPlace`), with the stops it is planned from. */
+/** One of your places: Home or School (iOS `SavedPlace`), with the stops it is planned from. (0.21.29) `myStop`: School's
+ *  own stop to get off at (Settings › School & mornings › My stop, `MyStop`); null: the planner's. */
 @Serializable
-data class SavedPlace(val name: String, val lat: Double, val lon: Double, val stopIds: List<String> = emptyList()) {
+data class SavedPlace(val name: String, val lat: Double, val lon: Double, val stopIds: List<String> = emptyList(),
+                      val myStop: nl.haltewekker.data.MyStop.Stop? = null) {
     val point: GeoPoint get() = GeoPoint(lat, lon)
     /** What the planner is asked from or to: the place itself (Transitous walks to the stops). */
     val planId: String get() = "$lat,$lon"
@@ -90,7 +92,7 @@ class Store(context: Context) {
     val prefs: android.content.SharedPreferences = context.getSharedPreferences("haltewekker", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private val _profile = MutableStateFlow(read(KEY_PROFILE) ?: Profile())
+    private val _profile = MutableStateFlow((read(KEY_PROFILE) ?: Profile()).also { nl.haltewekker.data.MyStopNow.update(it.school) })
     val profile: StateFlow<Profile> = _profile
     private val _settings = MutableStateFlow((read(KEY_SETTINGS) ?: Settings()).let { s -> s.migrated().also { if (it != s) save(it) } })
     val settings: StateFlow<Settings> = _settings
@@ -98,7 +100,10 @@ class Store(context: Context) {
     private inline fun <reified T> read(key: String): T? =
         prefs.getString(key, null)?.let { try { json.decodeFromString<T>(it) } catch (_: Exception) { null } }
 
-    fun setProfile(p: Profile) { _profile.value = p; prefs.edit().putString(KEY_PROFILE, json.encodeToString(p)).apply() }
+    fun setProfile(p: Profile) {
+        _profile.value = p; prefs.edit().putString(KEY_PROFILE, json.encodeToString(p)).apply()
+        nl.haltewekker.data.MyStopNow.update(p.school)          // (0.21.29) School's own stop for the planner's answers
+    }
     fun setSettings(s: Settings) { _settings.value = s; save(s) }
     private fun save(s: Settings) { prefs.edit().putString(KEY_SETTINGS, json.encodeToString(s)).apply() }
     fun updateSettings(f: (Settings) -> Settings) = setSettings(f(_settings.value))
@@ -112,6 +117,7 @@ class Store(context: Context) {
     /** Read the profile and settings again (after the setup backup was put back). */
     fun reload() {
         _profile.value = read(KEY_PROFILE) ?: Profile()
+        nl.haltewekker.data.MyStopNow.update(_profile.value.school)
         _settings.value = (read(KEY_SETTINGS) ?: Settings()).migrated()
     }
 

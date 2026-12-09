@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.core.Iso
 import nl.haltewekker.core.obj
@@ -85,7 +86,9 @@ object Transit {
         if (!detailed) q.add("detailedLegs" to "false")
         walk?.let { q.add("pedestrianSpeed" to String.format(java.util.Locale.ROOT, "%.1f", it)) }
         val a = asked("/v5/plan", q)
-        val trips = a.text?.let(TransitParse::parsePlan) ?: return Checked(emptyList(), nl.haltewekker.travel.TripLoad.failed(0, if (a.failed) 1 else 0))
+        val parsed = a.text?.let(TransitParse::parsePlan) ?: return Checked(emptyList(), nl.haltewekker.travel.TripLoad.failed(0, if (a.failed) 1 else 0))
+        // (0.21.29, iOS 0.54.27) to School: off at your own stop when its bus calls there (`MyStop`)
+        val trips = myStopAlight(parsed, to, arriveBy, minute)
         if (trips.isNotEmpty()) {
             if (plans.size > 80) plans.clear()
             plans[key] = Kept(now, trips)
@@ -114,13 +117,46 @@ object Transit {
                 "time" to Iso.format(minute), "detailedTransfers" to "false", "detailedLegs" to "false")
             if (arriveBy) q.add("arriveBy" to "true")
             walk?.let { q.add("pedestrianSpeed" to String.format(java.util.Locale.ROOT, "%.1f", it)) }
-            val trips = ask("/v5/plan", q)?.let(TransitParse::parsePlan) ?: return@withContext emptyList()
+            val trips = ask("/v5/plan", q)?.let(TransitParse::parsePlan)?.let { myStopAlight(it, to, arriveBy, minute) } ?: return@withContext emptyList()
             if (trips.isNotEmpty()) {
                 if (plans.size > 80) plans.clear()
                 plans[key] = Kept(now, trips)
             }
             trips
         }
+
+    /**
+     * (0.21.29, iOS 0.54.27 `myStopAlight`) The ways to School with their last bus got off at your own stop (Settings ›
+     * School & mornings › My stop, `MyStop`) when it calls there after you got on and that gets you to School at most
+     * 2 min later (arriving by a time: not after it). Only where you get off changes: the same buses. The first 6 ways,
+     * their trips asked all at once (3 s at most each). No stop of your own, or not to School: as they were.
+     */
+    private suspend fun myStopAlight(trips: List<DoorTrip>, to: String, arriveBy: Boolean, at: Double): List<DoorTrip> {
+        val m = MyStopNow.target ?: return trips
+        if (trips.isEmpty() || m.planId != to) return trips
+        val speed = nl.haltewekker.travel.HabitStore.pedestrianSpeed() ?: WalkFirst.PLANNER_SPEED
+        val latest = if (arriveBy) at else null
+        val look = trips.indices.take(6).filter { k ->
+            val r = trips[k].last
+            !r.isTrain && r.fromId != "onboard" && r.tripId.isNotEmpty() && !MyStop.isMine("", r.toStop, r.to ?: GeoPoint(0.0, 0.0), m.stop)
+        }
+        if (look.isEmpty()) return trips
+        val found = coroutineScope {
+            look.map { k ->
+                async {
+                    val stops = try { withTimeoutOrNull(3000) { trip(trips[k].last.tripId, 60.0)?.stops } } catch (_: Exception) { null }
+                    stops?.let { MyStop.apply(trips[k], it, m.stop, m.place, speed, latest) }?.let { k to it }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (found.isEmpty()) return trips
+        val out = trips.toMutableList()
+        for ((k, t) in found) out[k] = t
+        val (k0, t0) = found.first()
+        nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.NET,
+            MyStop.switchLine(t0.last.toStop, t0.walkAfter, trips[k0].last.toStop) + if (found.size > 1) " (${found.size} ways)" else "")
+        return out
+    }
 
     /** (0.10.0, iOS `Transit.planPage`) one page of a plan, its next page's cursor and its size; `failed`: no answer. */
     class Page(val trips: List<DoorTrip>, val cursor: String?, val bytes: Int, val failed: Boolean)

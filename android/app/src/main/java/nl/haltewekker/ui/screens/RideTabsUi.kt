@@ -314,14 +314,16 @@ private fun middleStops(s: RideState, k: Int): List<TripStop> {
 private fun ArrivalCard(s: RideState, last: RideTabs.LegIn, clock: (Double) -> String) {
     val walk = Math.max(0, Math.round((s.trip.end - (s.trip.rides.lastOrNull()?.arrival ?: s.trip.end)) / 60).toInt())
     val at = last.arr?.let { it + walk * 60 }
+    // (0.21.29) the place and the stop together: "BUas" over "get off at St.Ignatiusstraat · 3 min walk"
+    val words = nl.haltewekker.data.MyStop.card(s.destination, last.to, walk)
     val shape = RoundedCornerShape(RideTabsLook.cardRadius)
     Row(Modifier.fillMaxWidth().clip(shape).background(DS.t.surface).border(1.dp, DS.t.divider, shape).padding(horizontal = 16.dp, vertical = 14.dp)
-        .semantics(mergeDescendants = true) { contentDescription = "Arrive at ${s.destination}" + (at?.let { " at ${clock(it)}" } ?: "") },
+        .semantics(mergeDescendants = true) { contentDescription = "Arrive at ${words.line}" + (at?.let { " at ${clock(it)}" } ?: "") },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(18.dp).border(4.dp, DS.t.text, CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(s.destination, color = DS.t.text, style = DSType.bodyStrong)
-            Text(if (walk > 0) "walk $walk min from ${last.to}" else "get off at ${last.to}", color = DS.t.secondary, style = DSType.footnote)
+            Text(words.title, color = DS.t.text, style = DSType.bodyStrong)
+            Text(words.sub, color = DS.t.secondary, style = DSType.footnote)
         }
         at?.let { Text(clock(it), color = DS.t.text, style = DSType.title) }
     }
