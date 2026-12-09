@@ -46,8 +46,18 @@ final class PlacesStore: ObservableObject {
     func update(_ p: SavedPlace) {
         guard let i = list.firstIndex(where: { $0.id == p.id }) else { return }
         let old = list
+        var p = p
+        // (0.54.27) School moved away from its stop: the stop goes with the old place
+        if p.myStop != nil, MyStop.usable(p.myStop, place: p.point) == nil || Geo.metres(old[i].point, p.point) > MyStop.near { p.myStop = nil }
         list[i] = p; persist()
         ProfileStore.shared.placesChanged(from: old, to: list)
+    }
+    /// (0.54.27) School's own stop to get off at (`MyStop`); nil: the planner's. Only that changes (not where School is).
+    func setSchoolStop(_ s: MyStop.Stop?) {
+        guard var p = school, p.myStop != s else { return }
+        p.myStop = s
+        update(p)
+        FieldLog.shared.add(.ride, s.map { "my stop · \($0.name)" } ?? "my stop · the planner's")
     }
     /// Reset everything: back to today's defaults on the corridor; else Home and School stay (the pinned places go).
     func reset() {
@@ -61,6 +71,12 @@ final class PlacesStore: ObservableObject {
     /// one goes, as for any move.
     func replaceAll(_ new: [SavedPlace]) {
         let old = list
+        var new = new
+        // (0.54.27) the same School again (set up again): its stop stays
+        if let k = new.firstIndex(where: { $0.kind == .school }), new[k].myStop == nil,
+           let was = old.first(where: { $0.kind == .school }), Geo.metres(was.point, new[k].point) <= MyStop.near {
+            new[k].myStop = MyStop.usable(was.myStop, place: new[k].point)
+        }
         list = PlacesLogic.load(PlacesLogic.encode(new), seed: old)
         persist()
         ProfileStore.shared.placesChanged(from: old, to: list)

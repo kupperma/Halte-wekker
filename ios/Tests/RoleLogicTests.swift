@@ -32,12 +32,33 @@ final class RoleLogicTests: XCTestCase {
         XCTAssertEqual(r.school.key, "buas")
         XCTAssertEqual(r.school.name, "Breda University (BUas)")
         XCTAssertEqual(r.school.short, "BUas")
-        XCTAssertEqual(r.school.ids, ["51.5907,4.7932"])
-        XCTAssertEqual(r.school.lat, 51.5907)
-        XCTAssertEqual(r.school.lon, 4.7932)
+        // (0.54.27) planned to the school list's BUas campus, not 0.21's point (that one ended trips at Nassausingel)
+        XCTAssertEqual(r.school.ids, ["51.59019,4.79427"])
+        XCTAssertEqual(r.school.lat, 51.59019)
+        XCTAssertEqual(r.school.lon, 4.79427)
         XCTAssertEqual(r.school.spoken, "Breda University")
         XCTAssertEqual(r.words, RoleWords.legacy)
         XCTAssertEqual(r.corridor, .veghelBreda)
+    }
+
+    /// (0.54.27) Today's School is the BUas campus in the school list, to the digit; 0.21's point is still where a
+    /// saved School counts as today's (and the corridor's anchor).
+    func test_legacySchoolIsTheCatalogsCampus() throws {
+        let url = Bundle(for: Self.self).url(forResource: "Schools", withExtension: "json")
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../App/Schools.json")
+        let buas = try XCTUnwrap(SchoolCatalog.decode(try? Data(contentsOf: url)).first { $0.id == "buas" })
+        let c = try XCTUnwrap(buas.campuses.first)
+        XCTAssertEqual(RoleLogic.legacySchool.lat, c.lat)
+        XCTAssertEqual(RoleLogic.legacySchool.lon, c.lon)
+        XCTAssertEqual(RoleLogic.legacySchool.ids, ["\(c.lat),\(c.lon)"])
+        XCTAssertEqual(RoleLogic.legacySchoolAnchor, Corridor.veghelBreda.schoolAnchor)
+        // the campus itself, saved in setup, and 0.21's seed are both today's School
+        let picked = SavedPlace(id: "school", name: "BUas Breda", kind: .school, lat: c.lat, lon: c.lon)
+        XCTAssertTrue(RoleLogic.roles(inputs(school: picked)).schoolIsLegacy)
+        XCTAssertTrue(RoleLogic.roles(inputs()).schoolIsLegacy)
+        // 390 m from 0.21's point (but over 400 m from the campus) still is; 410 m isn't
+        XCTAssertTrue(RoleLogic.roles(inputs(school: north(seededSchool, 390))).schoolIsLegacy)
+        XCTAssertFalse(RoleLogic.roles(inputs(school: north(seededSchool, 410))).schoolIsLegacy)
     }
 
     /// Before the stores said anything, and with Home and School renamed or a stop across the road: still today's.

@@ -10,13 +10,16 @@ struct SavedPlace: Codable, Equatable, Identifiable, Sendable {
     var lon: Double
     /// Transitous stop ids to plan to (empty: the coordinate).
     var stopIds: [String]
+    /// (0.54.27) School's own stop to get off at (Settings › School & mornings › My stop; `MyStop`). Nil: the planner's.
+    var myStop: MyStop.Stop?
 
-    init(id: String, name: String, kind: Kind, lat: Double, lon: Double, stopIds: [String] = []) {
-        self.id = id; self.name = name; self.kind = kind; self.lat = lat; self.lon = lon; self.stopIds = stopIds
+    init(id: String, name: String, kind: Kind, lat: Double, lon: Double, stopIds: [String] = [], myStop: MyStop.Stop? = nil) {
+        self.id = id; self.name = name; self.kind = kind; self.lat = lat; self.lon = lon; self.stopIds = stopIds; self.myStop = myStop
     }
 
-    // Postel: an older or odd copy still reads (an unknown kind is a pinned place, missing stops are none).
-    enum CodingKeys: String, CodingKey { case id, name, kind, lat, lon, stopIds }
+    // Postel: an older or odd copy still reads (an unknown kind is a pinned place, missing stops are none, no stop of
+    // your own is the planner's).
+    enum CodingKeys: String, CodingKey { case id, name, kind, lat, lon, stopIds, myStop }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -25,6 +28,7 @@ struct SavedPlace: Codable, Equatable, Identifiable, Sendable {
         lat = try c.decode(Double.self, forKey: .lat)
         lon = try c.decode(Double.self, forKey: .lon)
         stopIds = (try? c.decode([String].self, forKey: .stopIds)) ?? []
+        myStop = try? c.decode(MyStop.Stop.self, forKey: .myStop)
     }
 
     var point: GeoPoint { GeoPoint(lat: lat, lon: lon) }

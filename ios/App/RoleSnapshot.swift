@@ -16,6 +16,12 @@ enum RoleSnapshot {
 
     static var current: Roles { lock.withLock { $0.roles } }
     static var corridor: Corridor? { current.corridor }
+    /// (0.54.27) School's own stop to get off at (`MyStop`), while it's still near School; with School's place.
+    static var schoolStop: (stop: MyStop.Stop, school: RolePlace)? {
+        lock.withLock { s in
+            MyStop.usable(s.inputs.school?.myStop, place: s.roles.school.point).map { ($0, s.roles.school) }
+        }
+    }
 
     static func setPlaces(home: SavedPlace?, school: SavedPlace?) {
         lock.withLock { s in

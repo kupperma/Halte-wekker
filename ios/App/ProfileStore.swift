@@ -53,9 +53,9 @@ final class ProfileStore: ObservableObject {
 
     /// Today's (0.21) Home and School, as places, to tell whether yours are still there.
     private static var legacyPlaces: [SavedPlace] {
-        let h = RoleLogic.legacyHome, s = RoleLogic.legacySchool
+        let h = RoleLogic.legacyHome, s = RoleLogic.legacySchool, a = RoleLogic.legacySchoolAnchor   // (0.21's point)
         return [SavedPlace(id: "home", name: "Home", kind: .home, lat: h.lat, lon: h.lon),
-                SavedPlace(id: "school", name: s.short, kind: .school, lat: s.lat, lon: s.lon)]
+                SavedPlace(id: "school", name: s.short, kind: .school, lat: a.lat, lon: a.lon)]
     }
 
     /// Your places changed (`PlacesStore` saved them). Home or School moved more than 400 m: the corridor is worked out

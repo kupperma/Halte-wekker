@@ -55,15 +55,20 @@ enum RoleLogic {
     /// Today's (0.21) home and school, exactly.
     static let legacyHome = RolePlace(key: homeKey, name: "Veghel, Busstation", short: "Veghel",
                                       ids: ["nl-OpenOV_NL:S:64553000", "nl-OpenOV_4219829"], lat: 51.6137, lon: 5.5474, spoken: "Veghel")
+    /// (0.54.27) School is planned to the BUas campus of the school list (`Schools.json`, 51.59019, 4.79427). 0.21's
+    /// point (51.5907, 4.7932, about 95 m west) took every trip to Breda, Nassausingel (a 196 m walk, a minute
+    /// sooner) instead of St.Ignatiusstraat, the campus stop (2026-12-09 field report). Name, words and key as 0.21's.
     static let legacySchool = RolePlace(key: schoolKey, name: "Breda University (BUas)", short: "BUas",
-                                        ids: ["51.5907,4.7932"], lat: 51.5907, lon: 4.7932, spoken: "Breda University")
+                                        ids: ["51.59019,4.79427"], lat: 51.59019, lon: 4.79427, spoken: "Breda University")
+    /// Where 0.21's School was: a saved School within 400 m of it is still today's (`Corridor.schoolAnchor`).
+    static let legacySchoolAnchor = GeoPoint(lat: 51.5907, lon: 4.7932)
 
     /// Today's place for a role while it's still there: on the corridor, and within 400 m of it (none saved yet
-    /// counts as there: the places are seeded from it).
-    static func isLegacy(_ saved: SavedPlace?, _ legacy: RolePlace, corridor: Corridor?) -> Bool {
+    /// counts as there: the places are seeded from it). `anchor`: where it was in 0.21, when it has moved since.
+    static func isLegacy(_ saved: SavedPlace?, _ legacy: RolePlace, corridor: Corridor?, anchor: GeoPoint? = nil) -> Bool {
         guard corridor == .veghelBreda else { return false }
         guard let s = saved else { return true }
-        return Geo.metres(s.point, legacy.point) < legacyRadius
+        return Geo.metres(s.point, anchor ?? legacy.point) < legacyRadius
     }
 
     /// A saved place as a role: its name, its stops (none: its spot on the map) and its coordinate, with the role's key.
@@ -82,7 +87,8 @@ enum RoleLogic {
     }
 
     static func roles(_ i: RoleInputs) -> Roles {
-        let hl = isLegacy(i.home, legacyHome, corridor: i.corridor), sl = isLegacy(i.school, legacySchool, corridor: i.corridor)
+        let hl = isLegacy(i.home, legacyHome, corridor: i.corridor)
+        let sl = isLegacy(i.school, legacySchool, corridor: i.corridor, anchor: legacySchoolAnchor)
         let home = hl ? legacyHome : i.home.map { place($0, key: homeKey) } ?? legacyHome
         let school = sl ? legacySchool : i.school.map { place($0, key: schoolKey) } ?? legacySchool
         return Roles(home: home, homeBoard: homeBoard(home, isLegacy: hl, boardIds: i.boardIds), school: school,

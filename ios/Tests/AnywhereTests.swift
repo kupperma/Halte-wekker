@@ -100,7 +100,7 @@ final class AnywhereTests: XCTestCase {
         let roles = RoleLogic.roles(.legacy)
         let r = RoleRegions.wanted(roles: roles, homeStops: [], autoStart: true, autoHome: true, schoolRadius: 350)
         XCTAssertEqual(r, [
-            RegionSpec(id: "school", lat: 51.5907, lon: 4.7932, radius: 350, entry: true, exit: false),
+            RegionSpec(id: "school", lat: 51.59019, lon: 4.79427, radius: 350, entry: true, exit: false),     // (0.54.27) the campus
             RegionSpec(id: "veghel", lat: 51.6137, lon: 5.5474, radius: 350, entry: false, exit: true),
             RegionSpec(id: "ht", lat: 51.6905, lon: 5.2936, radius: 300, entry: false, exit: true),
             RegionSpec(id: "ehv", lat: 51.4432, lon: 5.4812, radius: 300, entry: false, exit: true),

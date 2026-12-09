@@ -628,9 +628,61 @@ enum Transit {
             return nil
         }
         guard let json = answer as? [String: Any], let its = json["itineraries"] as? [[String: Any]] else { return nil }
-        let trips = its.compactMap(parseItinerary)
-        Task { @MainActor in LiveDelays.shared.note(trips) }          // how late each line is running now
+        let parsed = its.compactMap(parseItinerary)
+        Task { @MainActor in LiveDelays.shared.note(parsed) }          // how late each line is running now
+        // (0.54.27) to School: off at your own stop when its bus calls there (`MyStop`)
+        let trips: [DoorTrip] = await myStopAlight(parsed, to: to, arriveBy: arriveBy, at: at)
         return trips.isEmpty ? nil : trips
+    }
+
+    /// (0.54.27) The ways to School with their last bus got off at your own stop (Settings › School & mornings › My
+    /// stop, `MyStop`) when it calls there after you got on and that gets you to School at most 2 min later (arriving
+    /// by a time: not after it). Only where you get off changes: the same buses. The first 6 ways, their trips asked
+    /// all at once (kept a minute, 3 s at most each). No stop of your own, or not to School: as they were.
+    static func myStopAlight(_ trips: [DoorTrip], to: String, arriveBy: Bool, at: Date) async -> [DoorTrip] {
+        guard !trips.isEmpty, let mine = RoleSnapshot.schoolStop, mine.school.ids.contains(to) else { return trips }
+        let stop: MyStop.Stop = mine.stop
+        let place: GeoPoint = mine.school.point
+        let speed: Double = HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed
+        let latest: Date? = arriveBy ? at : nil
+        let look: [Int] = trips.indices.prefix(6).filter { k in
+            let r: Ride = trips[k].last
+            guard !r.isTrain, r.fromId != "onboard", !r.tripId.isEmpty else { return false }
+            let toPt: GeoPoint = r.toLat.flatMap { a in r.toLon.map { GeoPoint(lat: a, lon: $0) } } ?? GeoPoint(lat: 0, lon: 0)
+            return !MyStop.isMine(id: "", name: r.toStop, point: toPt, stop)
+        }
+        guard !look.isEmpty else { return trips }
+        let found: [(k: Int, trip: DoorTrip, note: String)] = await withTaskGroup(of: (k: Int, trip: DoorTrip, note: String)?.self) { g in
+            for k in look {
+                let t: DoorTrip = trips[k]
+                g.addTask { await myStopWay(t, stop: stop, place: place, speed: speed, latest: latest).map { (k: k, trip: $0.trip, note: $0.note) } }
+            }
+            var all: [(k: Int, trip: DoorTrip, note: String)] = []
+            for await r in g { if let r { all.append(r) } }
+            return all.sorted { $0.k < $1.k }
+        }
+        var out: [DoorTrip] = trips
+        for f in found { out[f.k] = f.trip }
+        if let n = found.first?.note { FieldLog.shared.add(.net, n + (found.count > 1 ? " (\(found.count) ways)" : "")) }
+        return out
+    }
+
+    /// One way got off at your stop instead (nil: the planner's stays), with the field log's line.
+    private static func myStopWay(_ t: DoorTrip, stop: MyStop.Stop, place: GeoPoint, speed: Double, latest: Date?) async -> (trip: DoorTrip, note: String)? {
+        let r: Ride = t.last
+        let id: String = r.tripId
+        guard let stops = await Net.within(3, { await boardStops(id, maxAge: RideTick.tripCache) }) ?? nil else { return nil }
+        let calls: [HomeAlight.Call] = stops.map { HomeAlight.Call(id: $0.id, name: $0.name, point: $0.point, arrival: $0.arrival ?? $0.departure) }
+        let fromPt: GeoPoint? = r.fromLat.flatMap { a in r.fromLon.map { GeoPoint(lat: a, lon: $0) } }
+        let toPt: GeoPoint? = r.toLat.flatMap { a in r.toLon.map { GeoPoint(lat: a, lon: $0) } }
+        guard let fi = HomeAlight.index(of: r.fromId, point: fromPt, in: calls) else { return nil }
+        let ti: Int = HomeAlight.index(of: "", point: toPt, in: calls, after: fi) ?? -1
+        guard let p = MyStop.pick(calls: calls, from: fi, plannerTo: ti, stop: stop, place: place, speed: speed, plannerEnd: t.end, latest: latest),
+              let at = calls[p.index].arrival else { return nil }
+        let c: HomeAlight.Call = calls[p.index]
+        let ride: Ride = r.alighting(name: c.name, at: at, point: c.point)
+        let walk: Int = MyStop.walkMinutes(c.point, place, speed: speed)
+        return (DoorTrip(rides: Array(t.rides.dropLast()) + [ride], start: t.start, end: p.end), MyStop.switchLine(stop: c.name, walk: walk, was: r.toStop))
     }
 
     /// (0.42.2) One page of the planner's ways, as "Fastest trip, zoomed out" asks: from `from` (where you are, with a
@@ -708,7 +760,7 @@ enum Transit {
             if let v = HabitStore.pedestrianSpeed() { q.append(.init(name: "pedestrianSpeed", value: String(format: "%.1f", v))) }
             if let m = modes { q.append(.init(name: "transitModes", value: m)) }
             guard let json = try? await get("/v5/plan", q) as? [String: Any], let its = json["itineraries"] as? [[String: Any]] else { return nil }
-            let trips = its.compactMap(parseItinerary)
+            let trips: [DoorTrip] = await myStopAlight(its.compactMap(parseItinerary), to: to, arriveBy: arriveBy, at: t)     // (0.54.27)
             return trips.isEmpty ? nil : trips
         } ?? []
     }

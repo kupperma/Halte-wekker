@@ -314,7 +314,7 @@ struct RideTabsSection<Current: View>: View {
             } else if let n = next, let c = RideTabs.change(l, n) {
                 footerLine(c.text, icon: c.warn ? "exclamationmark.triangle.fill" : "arrow.up.arrow.down", warn: c.warn)
             } else if next == nil {
-                footerLine(RideTabs.end(walk: walkAfter, place: trip.finalName, at: l.arr.map { $0 + Double(walkAfter) * 60 }, clock: clock),
+                footerLine(RideTabs.end(walk: walkAfter, place: trip.demo ? trip.finalName : destPlace, at: l.arr.map { $0 + Double(walkAfter) * 60 }, clock: clock),
                            icon: "figure.walk", warn: false)
             }
         }
@@ -384,16 +384,32 @@ struct RideTabsSection<Current: View>: View {
 
     private var walkAfter: Int { door?.walkAfter ?? 0 }
 
+    /// (0.54.27) Where the trip goes: the place Go planned to when it's this trip, else School or Home when the last
+    /// stop is near one (`MyStop.placeAt`), else the trip's own name for its end.
+    private var destPlace: String {
+        if door != nil {
+            let d: Place = GoStore.shared.dest
+            if d.key == RoleLogic.homeKey { return "Home" }
+            return d.key == RoleLogic.schoolKey ? RoleWords.current.school : d.short
+        }
+        if let to = trip.legs.last?.to {
+            let mine: [(name: String, point: GeoPoint)] = [(name: RoleWords.current.school, point: Place.school.point), (name: "Home", point: Place.home.point)]
+            if let p = MyStop.placeAt(GeoPoint(to.coordinate), places: mine) { return p.name }
+        }
+        return trip.finalName
+    }
+
     @ViewBuilder private func arrivalCard(_ legs: [RideTabs.LegIn]) -> some View {
         if legs.count > 1, let last = legs.last {
             let at: Double? = (trip.demo ? last.arr : (trip.arrival?.timeIntervalSince1970 ?? last.arr)).map { $0 + Double(walkAfter) * 60 }
-            let sub: String = walkAfter > 0 ? "walk \(walkAfter) min from \(last.to)" : "get off at \(last.to)"
-            let name: String = trip.demo ? last.to : trip.finalName
+            // (0.54.27) the place and the stop together: "BUas" over "get off at St.Ignatiusstraat · 3 min walk"
+            let words = MyStop.card(place: trip.demo ? nil : destPlace, stop: last.to, walk: walkAfter)
+            let name: String = words.line
             HStack(spacing: 12) {
                 Circle().strokeBorder(DS.text, lineWidth: 4).frame(width: 18, height: 18).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(DS.bodyStrong).foregroundStyle(DS.text)
-                    Text(sub).font(DS.footnote).foregroundStyle(DS.secondary)
+                    Text(words.title).font(DS.bodyStrong).foregroundStyle(DS.text)
+                    Text(words.sub).font(DS.footnote).foregroundStyle(DS.secondary)
                 }
                 Spacer(minLength: 4)
                 if let at { Text(clock(at)).font(DS.title).monospacedDigit().foregroundStyle(DS.text) }

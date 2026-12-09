@@ -764,6 +764,7 @@ private struct SchoolSettingsRows: View {
     let dismissSettings: () -> Void
 
     var body: some View {
+        MyStopSection()                 // (0.54.27) where trips to School get off
         SchoolAlarmSection()
         MorningSection(preview: { look in
             dismissSettings()

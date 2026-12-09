@@ -1,0 +1,1154 @@
+{
+ "about": "My stop (iOS 0.54.27, Android 0.21.29): School's own stop to get off at, picked in Settings > School & mornings > My stop. Offered: the stops within `near` m (straight) of the place, one per name (its nearest platform, all its ids), nearest first, `most` at most; metres = straight x `streets` rounded to 10, walk = ceil(straight x streets / speed / 60), at least 1. A trip whose last ride calls at your stop (by id, by name, or within `sameStop` m) after you got on gets off there when that gets you to the place at most `slack` s later than the planner's way, and (arrive by) not after `latest`. A saved stop more than `keepWithin` m from the place is not used. Times in seconds since 1970. Shared with Android (MyStopTest).",
+ "near": 600.0,
+ "slack": 120.0,
+ "keepWithin": 1000.0,
+ "sameStop": 60.0,
+ "streets": 1.3,
+ "most": 7,
+ "offers": {
+  "place": {
+   "lat": 51.59019,
+   "lon": 4.79427
+  },
+  "speed": 1.2,
+  "stops": [
+   {
+    "id": "nl-OpenOV_4268125",
+    "name": "Breda, St.Ignatiusstraat",
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   {
+    "id": "nl-OpenOV_4268175",
+    "name": "Breda, St.Ignatiusstraat",
+    "lat": 51.59086,
+    "lon": 4.7956780000000006
+   },
+   {
+    "id": "nl-OpenOV_4268003",
+    "name": "Breda, Nassausingel",
+    "lat": 51.59076,
+    "lon": 4.790426
+   },
+   {
+    "id": "nl-OpenOV_4267973",
+    "name": "Breda, Lovensdijkstraat",
+    "lat": 51.586493999999995,
+    "lon": 4.791622000000001
+   },
+   {
+    "id": "nl-OpenOV_4268124",
+    "name": "Breda, Brabantplein",
+    "lat": 51.59106,
+    "lon": 4.801751
+   },
+   {
+    "id": "nl-OpenOV_4268123",
+    "name": "Breda, Brabantplein",
+    "lat": 51.591255000000004,
+    "lon": 4.801690000000001
+   },
+   {
+    "id": "nl-OpenOV_4268121",
+    "name": "Breda, Mgr. Leijtenstraat",
+    "lat": 51.58822,
+    "lon": 4.801946
+   },
+   {
+    "id": "nl-OpenOV_4268150",
+    "name": "Breda, Mgr. Leijtenstraat",
+    "lat": 51.588046999999996,
+    "lon": 4.801876
+   },
+   {
+    "id": "nl-OpenOV_4267972",
+    "name": "Breda, Lovensdijkstraat",
+    "lat": 51.585530000000006,
+    "lon": 4.789283000000001
+   },
+   {
+    "id": "x-empty",
+    "name": "  ",
+    "lat": 51.5903,
+    "lon": 4.7944
+   }
+  ],
+  "want": [
+   {
+    "stop": {
+     "name": "Breda, St.Ignatiusstraat",
+     "ids": [
+      "nl-OpenOV_4268125",
+      "nl-OpenOV_4268175"
+     ],
+     "lat": 51.591038000000005,
+     "lon": 4.795387
+    },
+    "metres": 160,
+    "walk": 3
+   },
+   {
+    "stop": {
+     "name": "Breda, Nassausingel",
+     "ids": [
+      "nl-OpenOV_4268003"
+     ],
+     "lat": 51.59076,
+     "lon": 4.790426
+    },
+    "metres": 360,
+    "walk": 5
+   },
+   {
+    "stop": {
+     "name": "Breda, Lovensdijkstraat",
+     "ids": [
+      "nl-OpenOV_4267973",
+      "nl-OpenOV_4267972"
+     ],
+     "lat": 51.586493999999995,
+     "lon": 4.791622000000001
+    },
+    "metres": 580,
+    "walk": 9
+   },
+   {
+    "stop": {
+     "name": "Breda, Brabantplein",
+     "ids": [
+      "nl-OpenOV_4268124",
+      "nl-OpenOV_4268123"
+     ],
+     "lat": 51.59106,
+     "lon": 4.801751
+    },
+    "metres": 680,
+    "walk": 10
+   },
+   {
+    "stop": {
+     "name": "Breda, Mgr. Leijtenstraat",
+     "ids": [
+      "nl-OpenOV_4268121",
+      "nl-OpenOV_4268150"
+     ],
+     "lat": 51.58822,
+     "lon": 4.801946
+    },
+    "metres": 750,
+    "walk": 11
+   }
+  ]
+ },
+ "calls": [
+  {
+   "id": "nl-OpenOV_4268056",
+   "name": "Breda, Groenedijkplein",
+   "lat": 51.608776,
+   "lon": 4.791373,
+   "arrival": 1796892900
+  },
+  {
+   "id": "nl-OpenOV_4268077",
+   "name": "Breda, Stabroekstraat",
+   "lat": 51.610313,
+   "lon": 4.787715,
+   "arrival": 1796892960
+  },
+  {
+   "id": "nl-OpenOV_4268058",
+   "name": "Breda, Steendorpstraat",
+   "lat": 51.612675,
+   "lon": 4.783987,
+   "arrival": 1796893020
+  },
+  {
+   "id": "nl-OpenOV_4268046",
+   "name": "Breda, Vlaanderenstraat",
+   "lat": 51.611927,
+   "lon": 4.779912,
+   "arrival": 1796893080
+  },
+  {
+   "id": "nl-OpenOV_4267970",
+   "name": "Breda, Hamdijk",
+   "lat": 51.60952,
+   "lon": 4.778731,
+   "arrival": 1796893140
+  },
+  {
+   "id": "nl-OpenOV_4268080",
+   "name": "Breda, Brusselstraat",
+   "lat": 51.608837,
+   "lon": 4.78388,
+   "arrival": 1796893260
+  },
+  {
+   "id": "nl-OpenOV_4268060",
+   "name": "Breda, Belgieplein",
+   "lat": 51.606377,
+   "lon": 4.7841,
+   "arrival": 1796893320
+  },
+  {
+   "id": "nl-OpenOV_4268118",
+   "name": "Breda, Biesdonkweg",
+   "lat": 51.60319,
+   "lon": 4.785268,
+   "arrival": 1796893440
+  },
+  {
+   "id": "nl-OpenOV_4268011",
+   "name": "Breda, Edisonstraat",
+   "lat": 51.597923,
+   "lon": 4.787301,
+   "arrival": 1796893560
+  },
+  {
+   "id": "nl-OpenOV_4268075",
+   "name": "Breda, Centraal Station",
+   "lat": 51.595985,
+   "lon": 4.780558,
+   "arrival": 1796893740
+  },
+  {
+   "id": "nl-OpenOV_4268063",
+   "name": "Breda, Sophiastraat",
+   "lat": 51.591553,
+   "lon": 4.785798,
+   "arrival": 1796894160
+  },
+  {
+   "id": "nl-OpenOV_4268003",
+   "name": "Breda, Nassausingel",
+   "lat": 51.59076,
+   "lon": 4.790426,
+   "arrival": 1796894220
+  },
+  {
+   "id": "nl-OpenOV_4268175",
+   "name": "Breda, St.Ignatiusstraat",
+   "lat": 51.59086,
+   "lon": 4.795678,
+   "arrival": 1796894280
+  },
+  {
+   "id": "nl-OpenOV_4268124",
+   "name": "Breda, Brabantplein",
+   "lat": 51.59106,
+   "lon": 4.801751,
+   "arrival": 1796894340
+  },
+  {
+   "id": "nl-OpenOV_4268150",
+   "name": "Breda, Mgr. Leijtenstraat",
+   "lat": 51.588047,
+   "lon": 4.801876,
+   "arrival": 1796894400
+  },
+  {
+   "id": "nl-OpenOV_4268041",
+   "name": "Breda, Lage Kant",
+   "lat": 51.58703,
+   "lon": 4.806348,
+   "arrival": 1796894460
+  },
+  {
+   "id": "nl-OpenOV_4268120",
+   "name": "Breda, Langveld",
+   "lat": 51.586594,
+   "lon": 4.809312,
+   "arrival": 1796894520
+  },
+  {
+   "id": "nl-OpenOV_4268148",
+   "name": "Breda, Wilderen",
+   "lat": 51.58628,
+   "lon": 4.813688,
+   "arrival": 1796894580
+  },
+  {
+   "id": "nl-OpenOV_4268147",
+   "name": "Breda, Draaiboom",
+   "lat": 51.58631,
+   "lon": 4.817511,
+   "arrival": 1796894640
+  },
+  {
+   "id": "nl-OpenOV_4268144",
+   "name": "Breda, Sterrebos",
+   "lat": 51.58563,
+   "lon": 4.820117,
+   "arrival": 1796894700
+  },
+  {
+   "id": "nl-OpenOV_4268030",
+   "name": "Breda, Heerbaan",
+   "lat": 51.589203,
+   "lon": 4.82075,
+   "arrival": 1796894820
+  }
+ ],
+ "pick": [
+  {
+   "name": "field 9 Dec: the planner got off at Nassausingel, your stop is the next one",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": {
+    "index": 12,
+    "end": 1796894460
+   }
+  },
+  {
+   "name": "the same to the 0.21 point",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.5907,
+    "lon": 4.7932
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": {
+    "index": 12,
+    "end": 1796894520
+   }
+  },
+  {
+   "name": "already your stop (another platform of it)",
+   "from": 9,
+   "plannerTo": 12,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894460,
+   "latest": null,
+   "want": null
+  },
+  {
+   "name": "more than 2 min later: the planner keeps it",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, Brabantplein",
+    "ids": [
+     "nl-OpenOV_4268124",
+     "nl-OpenOV_4268123"
+    ],
+    "lat": 51.59106,
+    "lon": 4.801751
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": null
+  },
+  {
+   "name": "arrive by: not after the time you asked for",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": 1796894400,
+   "want": null
+  },
+  {
+   "name": "arrive by with room",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": 1796894520,
+   "want": {
+    "index": 12,
+    "end": 1796894460
+   }
+  },
+  {
+   "name": "your stop before where you got on: not called after it",
+   "from": 12,
+   "plannerTo": 13,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894740,
+   "latest": null,
+   "want": null
+  },
+  {
+   "name": "not on this bus",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, Lovensdijkstraat",
+    "ids": [
+     "nope"
+    ],
+    "lat": 51.5946,
+    "lon": 4.799
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": null
+  },
+  {
+   "name": "off earlier at your stop (the planner rode on)",
+   "from": 9,
+   "plannerTo": 13,
+   "stop": {
+    "name": "Breda, Nassausingel",
+    "ids": [
+     "nl-OpenOV_4268003"
+    ],
+    "lat": 51.59076,
+    "lon": 4.790426
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894640,
+   "latest": null,
+   "want": {
+    "index": 11,
+    "end": 1796894520
+   }
+  },
+  {
+   "name": "boarding index out of range",
+   "from": 99,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": null
+  },
+  {
+   "name": "your stop has no time: not used",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": null,
+   "calls": [
+    {
+     "id": "nl-OpenOV_4268056",
+     "name": "Breda, Groenedijkplein",
+     "lat": 51.608776,
+     "lon": 4.791373,
+     "arrival": 1796892900
+    },
+    {
+     "id": "nl-OpenOV_4268077",
+     "name": "Breda, Stabroekstraat",
+     "lat": 51.610313,
+     "lon": 4.787715,
+     "arrival": 1796892960
+    },
+    {
+     "id": "nl-OpenOV_4268058",
+     "name": "Breda, Steendorpstraat",
+     "lat": 51.612675,
+     "lon": 4.783987,
+     "arrival": 1796893020
+    },
+    {
+     "id": "nl-OpenOV_4268046",
+     "name": "Breda, Vlaanderenstraat",
+     "lat": 51.611927,
+     "lon": 4.779912,
+     "arrival": 1796893080
+    },
+    {
+     "id": "nl-OpenOV_4267970",
+     "name": "Breda, Hamdijk",
+     "lat": 51.60952,
+     "lon": 4.778731,
+     "arrival": 1796893140
+    },
+    {
+     "id": "nl-OpenOV_4268080",
+     "name": "Breda, Brusselstraat",
+     "lat": 51.608837,
+     "lon": 4.78388,
+     "arrival": 1796893260
+    },
+    {
+     "id": "nl-OpenOV_4268060",
+     "name": "Breda, Belgieplein",
+     "lat": 51.606377,
+     "lon": 4.7841,
+     "arrival": 1796893320
+    },
+    {
+     "id": "nl-OpenOV_4268118",
+     "name": "Breda, Biesdonkweg",
+     "lat": 51.60319,
+     "lon": 4.785268,
+     "arrival": 1796893440
+    },
+    {
+     "id": "nl-OpenOV_4268011",
+     "name": "Breda, Edisonstraat",
+     "lat": 51.597923,
+     "lon": 4.787301,
+     "arrival": 1796893560
+    },
+    {
+     "id": "nl-OpenOV_4268075",
+     "name": "Breda, Centraal Station",
+     "lat": 51.595985,
+     "lon": 4.780558,
+     "arrival": 1796893740
+    },
+    {
+     "id": "nl-OpenOV_4268063",
+     "name": "Breda, Sophiastraat",
+     "lat": 51.591553,
+     "lon": 4.785798,
+     "arrival": 1796894160
+    },
+    {
+     "id": "nl-OpenOV_4268003",
+     "name": "Breda, Nassausingel",
+     "lat": 51.59076,
+     "lon": 4.790426,
+     "arrival": 1796894220
+    },
+    {
+     "id": "nl-OpenOV_4268175",
+     "name": "Breda, St.Ignatiusstraat",
+     "lat": 51.59086,
+     "lon": 4.795678,
+     "arrival": null
+    },
+    {
+     "id": "nl-OpenOV_4268124",
+     "name": "Breda, Brabantplein",
+     "lat": 51.59106,
+     "lon": 4.801751,
+     "arrival": 1796894340
+    },
+    {
+     "id": "nl-OpenOV_4268150",
+     "name": "Breda, Mgr. Leijtenstraat",
+     "lat": 51.588047,
+     "lon": 4.801876,
+     "arrival": 1796894400
+    },
+    {
+     "id": "nl-OpenOV_4268041",
+     "name": "Breda, Lage Kant",
+     "lat": 51.58703,
+     "lon": 4.806348,
+     "arrival": 1796894460
+    },
+    {
+     "id": "nl-OpenOV_4268120",
+     "name": "Breda, Langveld",
+     "lat": 51.586594,
+     "lon": 4.809312,
+     "arrival": 1796894520
+    },
+    {
+     "id": "nl-OpenOV_4268148",
+     "name": "Breda, Wilderen",
+     "lat": 51.58628,
+     "lon": 4.813688,
+     "arrival": 1796894580
+    },
+    {
+     "id": "nl-OpenOV_4268147",
+     "name": "Breda, Draaiboom",
+     "lat": 51.58631,
+     "lon": 4.817511,
+     "arrival": 1796894640
+    },
+    {
+     "id": "nl-OpenOV_4268144",
+     "name": "Breda, Sterrebos",
+     "lat": 51.58563,
+     "lon": 4.820117,
+     "arrival": 1796894700
+    },
+    {
+     "id": "nl-OpenOV_4268030",
+     "name": "Breda, Heerbaan",
+     "lat": 51.589203,
+     "lon": 4.82075,
+     "arrival": 1796894820
+    }
+   ]
+  },
+  {
+   "name": "by its name when the id is missing (Android has no ids)",
+   "from": 9,
+   "plannerTo": 11,
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "speed": 1.2,
+   "plannerEnd": 1796894400,
+   "latest": null,
+   "want": {
+    "index": 12,
+    "end": 1796894400
+   },
+   "calls": [
+    {
+     "id": "nl-OpenOV_4268056",
+     "name": "Breda, Groenedijkplein",
+     "lat": 51.608776,
+     "lon": 4.791373,
+     "arrival": 1796892900
+    },
+    {
+     "id": "nl-OpenOV_4268077",
+     "name": "Breda, Stabroekstraat",
+     "lat": 51.610313,
+     "lon": 4.787715,
+     "arrival": 1796892960
+    },
+    {
+     "id": "nl-OpenOV_4268058",
+     "name": "Breda, Steendorpstraat",
+     "lat": 51.612675,
+     "lon": 4.783987,
+     "arrival": 1796893020
+    },
+    {
+     "id": "nl-OpenOV_4268046",
+     "name": "Breda, Vlaanderenstraat",
+     "lat": 51.611927,
+     "lon": 4.779912,
+     "arrival": 1796893080
+    },
+    {
+     "id": "nl-OpenOV_4267970",
+     "name": "Breda, Hamdijk",
+     "lat": 51.60952,
+     "lon": 4.778731,
+     "arrival": 1796893140
+    },
+    {
+     "id": "nl-OpenOV_4268080",
+     "name": "Breda, Brusselstraat",
+     "lat": 51.608837,
+     "lon": 4.78388,
+     "arrival": 1796893260
+    },
+    {
+     "id": "nl-OpenOV_4268060",
+     "name": "Breda, Belgieplein",
+     "lat": 51.606377,
+     "lon": 4.7841,
+     "arrival": 1796893320
+    },
+    {
+     "id": "nl-OpenOV_4268118",
+     "name": "Breda, Biesdonkweg",
+     "lat": 51.60319,
+     "lon": 4.785268,
+     "arrival": 1796893440
+    },
+    {
+     "id": "nl-OpenOV_4268011",
+     "name": "Breda, Edisonstraat",
+     "lat": 51.597923,
+     "lon": 4.787301,
+     "arrival": 1796893560
+    },
+    {
+     "id": "nl-OpenOV_4268075",
+     "name": "Breda, Centraal Station",
+     "lat": 51.595985,
+     "lon": 4.780558,
+     "arrival": 1796893740
+    },
+    {
+     "id": "nl-OpenOV_4268063",
+     "name": "Breda, Sophiastraat",
+     "lat": 51.591553,
+     "lon": 4.785798,
+     "arrival": 1796894160
+    },
+    {
+     "id": "nl-OpenOV_4268003",
+     "name": "Breda, Nassausingel",
+     "lat": 51.59076,
+     "lon": 4.790426,
+     "arrival": 1796894220
+    },
+    {
+     "id": "",
+     "name": "Breda, St.Ignatiusstraat",
+     "lat": 51.5904,
+     "lon": 4.795,
+     "arrival": 1796894280
+    },
+    {
+     "id": "nl-OpenOV_4268124",
+     "name": "Breda, Brabantplein",
+     "lat": 51.59106,
+     "lon": 4.801751,
+     "arrival": 1796894340
+    },
+    {
+     "id": "nl-OpenOV_4268150",
+     "name": "Breda, Mgr. Leijtenstraat",
+     "lat": 51.588047,
+     "lon": 4.801876,
+     "arrival": 1796894400
+    },
+    {
+     "id": "nl-OpenOV_4268041",
+     "name": "Breda, Lage Kant",
+     "lat": 51.58703,
+     "lon": 4.806348,
+     "arrival": 1796894460
+    },
+    {
+     "id": "nl-OpenOV_4268120",
+     "name": "Breda, Langveld",
+     "lat": 51.586594,
+     "lon": 4.809312,
+     "arrival": 1796894520
+    },
+    {
+     "id": "nl-OpenOV_4268148",
+     "name": "Breda, Wilderen",
+     "lat": 51.58628,
+     "lon": 4.813688,
+     "arrival": 1796894580
+    },
+    {
+     "id": "nl-OpenOV_4268147",
+     "name": "Breda, Draaiboom",
+     "lat": 51.58631,
+     "lon": 4.817511,
+     "arrival": 1796894640
+    },
+    {
+     "id": "nl-OpenOV_4268144",
+     "name": "Breda, Sterrebos",
+     "lat": 51.58563,
+     "lon": 4.820117,
+     "arrival": 1796894700
+    },
+    {
+     "id": "nl-OpenOV_4268030",
+     "name": "Breda, Heerbaan",
+     "lat": 51.589203,
+     "lon": 4.82075,
+     "arrival": 1796894820
+    }
+   ]
+  }
+ ],
+ "isMine": {
+  "stop": {
+   "name": "Breda, St.Ignatiusstraat",
+   "ids": [
+    "nl-OpenOV_4268125",
+    "nl-OpenOV_4268175"
+   ],
+   "lat": 51.591038000000005,
+   "lon": 4.795387
+  },
+  "cases": [
+   {
+    "call": {
+     "id": "nl-OpenOV_4268175",
+     "name": "x",
+     "lat": 0,
+     "lon": 0
+    },
+    "want": true
+   },
+   {
+    "call": {
+     "id": "",
+     "name": " breda, st.ignatiusstraat ",
+     "lat": 0,
+     "lon": 0
+    },
+    "want": true
+   },
+   {
+    "call": {
+     "id": "",
+     "name": "Somewhere",
+     "lat": 51.591438000000004,
+     "lon": 4.795387
+    },
+    "want": true
+   },
+   {
+    "call": {
+     "id": "",
+     "name": "Somewhere",
+     "lat": 51.59173800000001,
+     "lon": 4.795387
+    },
+    "want": false
+   },
+   {
+    "call": {
+     "id": "nl-OpenOV_4268003",
+     "name": "Breda, Nassausingel",
+     "lat": 51.59076,
+     "lon": 4.790426
+    },
+    "want": false
+   }
+  ]
+ },
+ "card": [
+  {
+   "title": "BUas",
+   "sub": "get off at St.Ignatiusstraat · 3 min walk",
+   "line": "BUas · get off at St.Ignatiusstraat · 3 min walk",
+   "place": "BUas",
+   "stop": "Breda, St.Ignatiusstraat",
+   "walk": 3
+  },
+  {
+   "title": "BUas Breda",
+   "sub": "get off at Nassausingel",
+   "line": "BUas Breda · get off at Nassausingel",
+   "place": "BUas Breda",
+   "stop": "Breda, Nassausingel",
+   "walk": 0
+  },
+  {
+   "title": "Breda, St.Ignatiusstraat",
+   "sub": "get off here · 3 min walk",
+   "line": "Breda, St.Ignatiusstraat · get off here · 3 min walk",
+   "place": null,
+   "stop": "Breda, St.Ignatiusstraat",
+   "walk": 3
+  },
+  {
+   "title": "Breda, St.Ignatiusstraat",
+   "sub": "get off here",
+   "line": "Breda, St.Ignatiusstraat · get off here",
+   "place": "",
+   "stop": "Breda, St.Ignatiusstraat",
+   "walk": 0
+  },
+  {
+   "title": "Breda, Centraal Station",
+   "sub": "get off here · 2 min walk",
+   "line": "Breda, Centraal Station · get off here · 2 min walk",
+   "place": "Breda, Centraal Station",
+   "stop": "Breda, Centraal Station",
+   "walk": 2
+  },
+  {
+   "title": "Home",
+   "sub": "get off at Veghel, Busstation · 6 min walk",
+   "line": "Home · get off at Veghel, Busstation · 6 min walk",
+   "place": "Home",
+   "stop": "Veghel, Busstation",
+   "walk": 6
+  },
+  {
+   "title": "Breda, St.Ignatiusstraat",
+   "sub": "get off here · 1 min walk",
+   "line": "Breda, St.Ignatiusstraat · get off here · 1 min walk",
+   "place": "St.Ignatiusstraat",
+   "stop": "Breda, St.Ignatiusstraat",
+   "walk": 1
+  }
+ ],
+ "short": [
+  {
+   "in": "Breda, St.Ignatiusstraat",
+   "out": "St.Ignatiusstraat"
+  },
+  {
+   "in": " Breda, Nassausingel ",
+   "out": "Nassausingel"
+  },
+  {
+   "in": "Nassausingel",
+   "out": "Nassausingel"
+  },
+  {
+   "in": "Breda, Centraal Station",
+   "out": "Breda, Centraal Station"
+  },
+  {
+   "in": "'s-Hertogenbosch, Centraal Station",
+   "out": "'s-Hertogenbosch, Centraal Station"
+  },
+  {
+   "in": "Veghel, Busstation",
+   "out": "Veghel, Busstation"
+  }
+ ],
+ "placeAt": {
+  "places": [
+   {
+    "name": "School",
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   {
+    "name": "Home",
+    "lat": 51.6137,
+    "lon": 5.5474
+   }
+  ],
+  "cases": [
+   {
+    "stop": {
+     "lat": 51.59086,
+     "lon": 4.795678
+    },
+    "want": "School"
+   },
+   {
+    "stop": {
+     "lat": 51.59076,
+     "lon": 4.790426
+    },
+    "want": "School"
+   },
+   {
+    "stop": {
+     "lat": 51.5955,
+     "lon": 4.7797
+    },
+    "want": null
+   },
+   {
+    "stop": {
+     "lat": 51.616,
+     "lon": 5.544
+    },
+    "want": "Home"
+   }
+  ]
+ },
+ "usable": [
+  {
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   "want": true
+  },
+  {
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.5907,
+    "lon": 4.7932
+   },
+   "want": true
+  },
+  {
+   "stop": {
+    "name": "Breda, St.Ignatiusstraat",
+    "ids": [
+     "nl-OpenOV_4268125",
+     "nl-OpenOV_4268175"
+    ],
+    "lat": 51.591038000000005,
+    "lon": 4.795387
+   },
+   "place": {
+    "lat": 51.5866,
+    "lon": 4.7745
+   },
+   "want": false
+  }
+ ],
+ "log": {
+  "places": [
+   {
+    "name": "School",
+    "lat": 51.59019,
+    "lon": 4.79427
+   },
+   {
+    "name": "Home",
+    "lat": 51.6137,
+    "lon": 5.5474
+   }
+  ],
+  "cases": [
+   {
+    "stop": "Breda, St.Ignatiusstraat",
+    "at": {
+     "lat": 51.59086,
+     "lon": 4.795678
+    },
+    "want": "dest · off at Breda, St.Ignatiusstraat · 120 m from School"
+   },
+   {
+    "stop": "Breda, Centraal Station",
+    "at": {
+     "lat": 51.5955,
+     "lon": 4.7797
+    },
+    "want": "dest · off at Breda, Centraal Station"
+   },
+   {
+    "stop": "Veghel, Busstation",
+    "at": {
+     "lat": 51.616,
+     "lon": 5.544
+    },
+    "want": "dest · off at Veghel, Busstation · 350 m from Home"
+   }
+  ]
+ },
+ "switch": [
+  {
+   "stop": "Breda, St.Ignatiusstraat",
+   "walk": 3,
+   "was": "Breda, Nassausingel",
+   "want": "plan · off at Breda, St.Ignatiusstraat (your stop, 3 min walk) instead of Breda, Nassausingel"
+  }
+ ]
+}
