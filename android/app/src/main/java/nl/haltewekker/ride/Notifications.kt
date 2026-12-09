@@ -117,7 +117,7 @@ object Notifications {
         val parts = ArrayList<String>()
         // (A8, iOS 0.39) the next stop (not yours), how late at your stop
         s.nextStop?.takeIf { s.phase == Phase.SLEEPING }?.let { parts.add("Next: $it") }
-        s.delayMin?.let { parts.add(if (it >= 1) "$it min late" else if (it <= -1) "${-it} min early" else "on time") }
+        s.shownDelay?.let { parts.add(if (it >= 1) "$it min late" else if (it <= -1) "${-it} min early" else "on time") }
         s.doorSide?.let { parts.add(it) }                 // (0.10.6) "Exit on the left · platform 4"
         s.distance?.let { parts.add("${WakeRules.distanceText(it)} to go") }
         s.shownArrival?.let { parts.add("there ${time(it)}") }

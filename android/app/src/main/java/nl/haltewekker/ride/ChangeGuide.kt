@@ -76,7 +76,9 @@ object ChangeGuide {
         val (countdown, words) = countdownWords(c, m)
         val walk = if (target.walk > 0) "${target.walk} min walk" else null
         val text = if (missed) missWords(next, instead, hhmm) else null
-        val tight = missed || note.red || c == MissCall.Call.TIGHT || c == MissCall.Call.MAYBE
+        // (0.21.27, iOS 0.54.25) under TIGHT_UNDER minutes to change is tight too: orange
+        val short = m < TIGHT_UNDER.toInt()
+        val tight = missed || note.red || c == MissCall.Call.TIGHT || c == MissCall.Call.MAYBE || short
         return Guide(target, m, platforms(arrivePlatform, target), walk, countdown, tight, missed, if (missed) next else null, text, c, words)
     }
 
@@ -89,23 +91,36 @@ object ChangeGuide {
         return MissCall.onTheWay(arrive, next.departure, need(next.walk, learned), now, fresh)
     }
 
+    /** (0.21.27, iOS 0.54.25) min: a change with less than this is a tight one ("Tight change"). */
+    const val TIGHT_UNDER = 3.0
+
+    /** (iOS 0.54.25) A tight one says so: "Tight change", with the minutes under it ("2 min to change — run"). */
     fun countdownWords(c: MissCall.Call, m: Int): Pair<String, String?> = when (c) {
         MissCall.Call.LOOK_OUT -> "Should be leaving now" to "Look out for it"
         MissCall.Call.MAYBE -> "May have left" to "Look out for it"
-        MissCall.Call.TIGHT -> if (m <= 0) "Tight — run" to null else "$m min to change" to "Tight — run"
-        else -> (if (m < 0) "It leaves before you’re there" else "$m min to change") to null
+        MissCall.Call.TIGHT -> "Tight change" to (if (m >= 1) "$m min to change — run" else "Run")
+        else -> when {
+            m < 0 -> "It leaves before you’re there" to null
+            m < TIGHT_UNDER -> "Tight change" to (if (m >= 1) "$m min to change" else "Run")
+            else -> "$m min to change" to null
+        }
     }
 
     fun nextMade(after: Ride, later: List<Ride>, from: Double, learned: Double?): Ride? =
         later.filter { it.tripId != after.tripId && it.departure > after.departure }.sortedBy { it.departure }
             .firstOrNull { (it.departure - from) / 60 >= need(it.walk, learned) }
 
+    /** (iOS 0.54.25) "You’ll miss the 09:41 IC · next 10:11"; another line or kind: "… · next: bus 306 at 10:20"; none
+     *  found yet: "You’ll likely miss the 09:41 IC". */
     fun missWords(planned: Ride, instead: Ride?, hhmm: (Double) -> String): String {
-        val i = instead ?: return "You’ll likely miss the ${hhmm(planned.departure)}"
-        val head = "You’ll miss the ${hhmm(planned.departure)} — "
-        if (!i.isTrain) return head + "take bus ${i.line} at ${hhmm(i.departure)}"
-        return head + "take the ${hhmm(i.departure)}" + (clean(i.platform)?.let { " from platform $it" } ?: "")
+        val what = "the ${hhmm(planned.departure)} ${label(planned)}"
+        val i = instead ?: return "You’ll likely miss $what"
+        val same = i.isTrain == planned.isTrain && label(i) == label(planned)
+        return "You’ll miss $what · " + if (same) "next ${hhmm(i.departure)}" else "next: ${label(i)} at ${hhmm(i.departure)}"
     }
+
+    /** "IC", "SPR" (a train by its kind), "bus 306". */
+    fun label(r: Ride): String = if (r.isTrain) nl.haltewekker.data.LineLabel.trainLabel(r.line) else "bus ${r.line}"
 
     fun pickPlan(firstRides: List<Pair<String, Double>>, instead: Ride): Int? {
         val k = firstRides.indexOfFirst { it.first == instead.tripId }

@@ -47,7 +47,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var next: Ride?
     @Published private(set) var vehicle: Vehicle? {
         didSet {
-            if oldValue?.tripId != vehicle?.tripId { wakeLive = nil; wakeRoute = [] }   // (another one's times aren't this one's)
+            if oldValue?.tripId != vehicle?.tripId { wakeLive = nil; wakeRoute = []; etaTripReset() }   // (another one's times aren't this one's)
             // (0.36) at a change, the next leg found the one you got off: still on board, no "Did you check out?"
             if let p = checkOutPending, let v = vehicle, v.tripId == p.gotOff, oldValue?.tripId != v.tripId { checkOutLook(speed: nil, sameVehicle: true) }
         }
@@ -65,9 +65,24 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// The time at your stop as every screen shows it: the ride screen, its stop row and card, the dock, the lock
     /// screen and Dynamic Island, the live link.
     var shownArrival: Date? { rideEta ?? legArrival ?? legTo }
-    private var etaSteady = RideEta.Steady()
+    /// (0.54.25) Where that time comes from and the minutes late to say (`RideEta.Trust`); nil: not riding.
+    @Published private(set) var etaPick: RideEta.Pick?
+    private var etaTrust = RideEta.Trust()
+    private var etaLate = RideEta.Late()
     private var etaSamples: [RideEta.Sample] = []
     private var etaKey: String = ""
+    /// (0.54.25) This leg of its own trip: its stops along its road with their timetable times (`RideEta.Late`), the
+    /// timetable's time at your stop, and your stop's id for OVapi's trip updates (`noteWakeTrip`).
+    private var etaStops: [RideEta.Stop] = []
+    private var etaSched: Date?
+    /// (0.54.25) The timetable's time at your stop by the trip you're on (nil: not known).
+    var etaScheduled: Date? { etaSched }
+    private var etaStopId: String = ""
+    private var etaTripLive = false
+    /// (0.54.25) OVapi's trip update for your stop (no live time from Transitous), and when it was asked.
+    private var ovLive: (arrival: Date, at: Date)?
+    private var ovAskedAt: Date = .distantPast
+    private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast }
     // (0.54.21) the wake-up's alert level (`ArrivalAlert`): what it is now, since when gentle, from how far
     @Published private(set) var alertLevel: ArrivalAlert.Level = .none
     private var alertSince: Date?
@@ -657,7 +672,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         legClosest = nil; awayLooked = false
         transferAnchor = nil; changeSince = nil; finishedAt = nil; finishTask?.cancel(); finishTask = nil
         backstopHit = false; sameOK = nil; sameOKAt = nil
-        smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []
+        smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []; etaTripReset()
         whichTrain = []; whichTrainTo = [:]; whichTrainAsked = false; trainSeen = [:]; rivalLookAt = Date().addingTimeInterval(60)
         lastGood = nil; reckonFrom = nil; reckoning = false
         readyTold = false; ringNote = nil; arrivePlatform = nil; legDelay = nil; changeGuide = nil; nextOptions = []; usingSaved = false
@@ -1054,7 +1069,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candTimedOut = nil; candGPS = GPSChoice()
         legFrom = nil; legTo = nil; maxDistance = nil
         handLock = nil; stillOnAsk = nil; pickAgain = false; headsignOf = [:]
-        smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []; waitLowOn = false
+        smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []; etaTripReset(); waitLowOn = false
         stopReckon(); whichTrain = []; whichTrainTo = [:]; changeArrived = nil; changeToRecord = false
         changeGuide = nil; switchingChange = false; arrivePlatform = nil; legDelay = nil; nextOptions = []; readyTold = false; ringNote = nil
         missHold = MissCall.Hold(); quietLeg = false; ringInUse = false; headsign = ""; stayOnTo = nil
@@ -1634,13 +1649,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard let l = leg, t.stops.count >= 2 else { return }
         func d(_ i: Int, _ c: CLLocationCoordinate2D) -> Double { Geo.metres(GeoPoint(t.stops[i].coordinate), GeoPoint(c)) }
         guard let mine = t.stops.indices.min(by: { d($0, l.to.coordinate) < d($1, l.to.coordinate) }), d(mine, l.to.coordinate) < 1500 else {
-            wakeLive = nil; wakeRoute = []
+            wakeLive = nil; wakeRoute = []; etaTripReset()
             return
         }
         let before = t.stops.indices.filter { $0 < mine }
         let board = before.min(by: { d($0, l.from.coordinate) < d($1, l.from.coordinate) }).flatMap { d($0, l.from.coordinate) < 1500 ? $0 : nil } ?? 0
         wakeRoute = t.road(from: t.metres(ofStop: board), to: t.metres(ofStop: mine)).map { GeoPoint($0) }
         wakeLive = t.live ? t.arrival(mine).map { (arrival: $0, at: at) } : nil
+        noteEtaTrip(t, board: board, mine: mine)
     }
 
     // MARK: alarm + announcement
@@ -2706,7 +2722,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         distance = nil; arrival = nil; next = nil; legArrival = nil; legTo = nil
         maxDistance = legSpan
         // the wake-up goes by the new stop: not by the old one's live arrival or road
-        wakeLive = nil; wakeRoute = []; legClosest = nil; awayLooked = false
+        wakeLive = nil; wakeRoute = []; etaTripReset(); legClosest = nil; awayLooked = false
         if stay { stayOnTo = to.short }
         betterOffer = nil
         if phase == .awake { phase = .sleeping; forceArrival = false; quietLeg = false }
@@ -3868,7 +3884,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return
         }
         let now = Date()
-        let arrive: Date? = phase == .transfer ? (changeSince ?? now) : (legTo ?? legArrival)
+        // (0.54.25) by the time the card shows (`shownArrival`): 9 December "8 min to change" by 09:33 under "09:44"
+        let arrive: Date? = phase == .transfer ? (changeSince ?? now) : shownArrival
         guard let arr = arrive, let pg = plannedGuideRide() else {
             if changeGuide != nil { changeGuide = nil }
             return
@@ -3925,6 +3942,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         if step.call == .missed, g.call == .tight {
             rideLog("change · no ride instead from the change: tight, run for the \(at)", once: "noinstead|\(index)|\(planned.tripId)", every: 300)
+            // (0.54.25) the next ones from when you're there now (`refreshEta` plans from `shownArrival`), once a minute
+            if !atChange, Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
         }
         guard g != changeGuide else { return }
         if g.missed, changeGuide?.missed != true { rideLog("change · \(g.missText ?? "missed")", once: "miss|\(index)|\(planned.tripId)", every: 300) }
@@ -4969,6 +4988,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             noteRideDetails(c.trip)
             RideCacheStore.shared.save(c.trip, tripId: v.tripId, at: c.at, trip: tripStart)
         }
+        askTripUpdate()                                   // (0.54.25) no live time from Transitous: OVapi's
+        reconcileEta()
         updateChangeGuide()
         pushActivity(force: false)
     }
@@ -5005,7 +5026,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// next one leaves. (Only a notification: the alarm is as it was.)
     private func checkTightChange() {
         guard !demo, phase == .sleeping || phase == .awake, let v = vehicle, !v.isTrain, let r = route, index + 1 < legs.count,
-              let arr = legTo ?? legArrival else { return }
+              let arr = shownArrival else { return }
         let key = "\(r.id)|\(index)"
         guard tightTold != key else { return }
         let planned = r.planned?[safe: index + 1]
@@ -5467,16 +5488,21 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     // MARK: expected arrival
 
-    /// (0.54.21) The time at your stop reconciled with the distance left (`RideEta`), from `here` (nil: the last fix).
-    /// The prediction stays as it came (`legArrival`/`legTo`: the alarm and the backup go by it as before); what's shown
-    /// is the later one once the prediction is clearly impossible (`rideEta`), logged with both.
+    /// (0.54.21, 0.54.25) The time at your stop the screens show, from `here` (nil: the last fix), by the order of trust
+    /// (`RideEta.Trust`): a live time for this trip at your stop (Transitous's, else OVapi's trip updates), else the
+    /// timetable later by how late it passed its last stops (`RideEta.Late`); the distance left moves it only when it
+    /// can't be (`RideEta.impossible`). 9 December the 30 km/h floor made the 158 "+11 · 09:44" against the bus's own
+    /// 09:35. The prediction stays as it came (`legArrival`/`legTo`, the wake rule goes by its own live time).
     private func reconcileEta(at here: GeoPoint? = nil, now: Date = Date()) {
         let key: String = "\(index)|\(vehicle?.tripId ?? "")"
-        if key != etaKey { etaKey = key; etaSteady = RideEta.Steady(); etaSamples = []; rideEta = nil; routeProgress = nil }
-        guard vehicle != nil, leg != nil else { rideEta = nil; routeProgress = nil; return }
+        if key != etaKey {
+            etaKey = key; etaTrust = RideEta.Trust(); etaLate = RideEta.Late(); etaSamples = []
+            rideEta = nil; etaPick = nil; routeProgress = nil
+        }
+        guard vehicle != nil, leg != nil else { rideEta = nil; etaPick = nil; routeProgress = nil; return }
         switch phase {
         case .sleeping, .awake, .alarm: break
-        default: rideEta = nil; return
+        default: rideEta = nil; etaPick = nil; return
         }
         let p: GeoPoint? = here ?? lastFix.map { GeoPoint($0.coordinate) }
         let along: Double? = p.flatMap { RouteLeft.metres(from: $0, along: wakeRoute) }
@@ -5488,21 +5514,66 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if etaSamples.last.map({ t - $0.t >= 5 }) ?? true { etaSamples.append(RideEta.Sample(t: t, remaining: r)) }
             etaSamples.removeAll { t - $0.t > RideEta.speedWindow + 60 }
         }
-        let predicted: Double? = (legArrival ?? legTo)?.timeIntervalSince1970
+        // how late it passed its stops: only along its road (the stops are measured along it)
+        if let r = along, !etaStops.isEmpty { etaLate.note(RideEta.Sample(t: t, remaining: r), stops: etaStops) }
+        let late: Double? = along == nil || etaStops.isEmpty ? nil : etaLate.lateness(stops: etaStops, now: t)
+        let predicted: Date? = legArrival ?? legTo
+        let ov: Date? = ovLive.flatMap { now.timeIntervalSince($0.at) <= RideEta.ovFresh ? $0.arrival : nil }
+        let live: Double? = (wakeLive?.arrival ?? ov)?.timeIntervalSince1970
+        // the timetable at your stop: its own trip's, else (no live time anywhere) the prediction, which is it then
+        let sched: Double? = etaSched?.timeIntervalSince1970 ?? (live == nil && !etaTripLive ? predicted?.timeIntervalSince1970 : nil)
         let gps: Double? = currentSpeed.flatMap { $0 > RideEta.movingFrom ? $0 : nil }
         let speed: Double? = RideEta.speed(etaSamples, now: t) ?? gps
         let left: Int = stopsLeft(remaining: distance)
         let train: Bool = legIsTrain
-        let soonest: Double? = remaining.map { t + RideEta.soonest(remaining: $0, speed: speed, stopsLeft: left, isTrain: train) }
-        let was: Date? = rideEta
-        let shown: Double? = etaSteady.update(predicted: predicted, soonest: soonest)
-        rideEta = etaSteady.overrides ? shown.map { Date(timeIntervalSince1970: $0) } : nil
-        if let sh = rideEta, sh != was, let pr = predicted, let r = remaining {
-            rideLog(RideEta.log(shown: Fmt.hhmm(sh), predicted: Fmt.hhmm(Date(timeIntervalSince1970: pr)), remaining: r, speed: speed, stopsLeft: left))
+        let was: RideEta.Pick? = etaPick
+        let pick: RideEta.Pick? = etaTrust.update(now: t, live: live, scheduled: sched, late: late, remaining: remaining, speed: speed,
+                                                  stopsLeft: left, isTrain: train)
+        etaPick = pick
+        rideEta = pick.map { Date(timeIntervalSince1970: $0.eta) }
+        guard let pk = pick else { return }
+        let shown: Date = Date(timeIntervalSince1970: pk.eta)
+        if pk.source != was?.source {
+            let wasAt: String? = was.map { Fmt.hhmm(Date(timeIntervalSince1970: $0.eta)) }
+            rideLog(RideEta.sourceLog(pk, shown: Fmt.hhmm(shown), was: was?.source, wasShown: wasAt))
+            if pk.source == .physics, let pr = predicted, let r = remaining {
+                rideLog(RideEta.log(shown: Fmt.hhmm(shown), predicted: Fmt.hhmm(pr), remaining: r, speed: speed, stopsLeft: left))
+            }
             pushActivity(force: true)
-        } else if rideEta == nil, was != nil {
-            rideLog("eta · the prediction again" + (predicted.map { " (\(Fmt.hhmm(Date(timeIntervalSince1970: $0))))" } ?? ""))
-            pushActivity(force: true)
+        }
+    }
+
+    /// (0.54.25) This leg of its own trip (`noteWakeTrip`): its stops from where you got on to yours, each by the metres
+    /// along its road to your stop and its timetable time; the timetable's time at your stop; your stop's id.
+    private func noteEtaTrip(_ t: LiveTrip, board: Int, mine: Int) {
+        guard mine < t.stops.count, board <= mine else { etaTripReset(); return }
+        let end: Double = t.metres(ofStop: mine)
+        var out: [RideEta.Stop] = []
+        for i in board...mine {
+            let s = t.stops[i]
+            let at: Date? = i == mine ? (s.scheduledArrival ?? s.scheduled) : (s.scheduledDeparture ?? s.scheduled ?? s.scheduledArrival)
+            guard let at else { continue }
+            out.append(RideEta.Stop(remaining: max(0, end - t.metres(ofStop: i)), scheduled: at.timeIntervalSince1970))
+        }
+        etaStops = out
+        etaSched = t.stops[mine].scheduledArrival ?? t.stops[mine].scheduled
+        etaStopId = t.stops[mine].stopId
+        etaTripLive = t.live
+        if t.live { ovLive = nil }
+    }
+
+    /// (0.54.25) No live time from Transitous for the bus you're on: OVapi's trip updates for your stop
+    /// (`TripUpdatesStore`, the dock's: at most once a minute for everyone), asked every `RideEta.ovEvery`.
+    private func askTripUpdate() {
+        guard !demo, let v = vehicle, !v.isTrain, !etaTripLive, !etaStopId.isEmpty, let sch = etaSched,
+              Date().timeIntervalSince(ovAskedAt) >= RideEta.ovEvery else { return }
+        ovAskedAt = Date()
+        let ask = TripUpdatesStore.Ask(tripId: v.tripId, stopId: etaStopId, scheduled: sch, line: v.line)
+        Task { [weak self] in
+            let got: [String: Date] = await Net.within(8) { await TripUpdatesStore.shared.arrivals([ask]) } ?? [:]
+            guard let self, self.vehicle?.tripId == v.tripId else { return }
+            if let a = got[v.tripId] { self.ovLive = (arrival: a, at: Date()) }
+            self.reconcileEta()
         }
     }
 
@@ -5673,7 +5744,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let parts: [String] = [g.lockLine, g.countdown, g.note ?? ""].filter { !$0.isEmpty }    // (0.42.3: "Look out for it")
             text = parts.joined(separator: " · ")
         }
-        let delay: Int? = riding ? legDelay : nil
+        // (0.54.25) the minutes late only from live data or the stops it passed late (`RideEta.Pick.delay`)
+        let delay: Int? = riding ? (etaPick != nil ? etaPick?.delay : legDelay) : nil
         // (0.42.11) "platform 4 · exit on the left"
         let door: DoorSide.Answer? = legIsTrain ? DoorSideStore.shared.answer(for: leg?.to.name) : nil
         let platform: String? = riding ? DoorSide.lockPlatform(arrivePlatform, door) : nil

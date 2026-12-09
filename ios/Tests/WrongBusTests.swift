@@ -55,7 +55,7 @@ final class WrongBusTests: XCTestCase {
         let gone = ChangeGuide.guide(arrive: at(-480), arrivePlatform: nil, fromTrain: true, grade: nil, next: next, later: later,
                                      learned: nil, now: at(190), hhmm: hhmm, atChange: true)
         XCTAssertTrue(gone.missed)
-        XCTAssertEqual(gone.missText, "You’ll miss the +0 — take bus 305 at +14")
+        XCTAssertEqual(gone.missText, "You’ll miss the +0 bus 306 · next: bus 305 at +14")
         // its own GPS still before the stop: late beyond its live time, still coming
         let coming = ChangeGuide.guide(arrive: at(-480), arrivePlatform: nil, fromTrain: true, grade: nil, next: next, later: later,
                                        learned: nil, now: at(190), hhmm: hhmm, atChange: true, notLeft: true)

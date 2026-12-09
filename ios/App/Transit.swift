@@ -1369,7 +1369,8 @@ enum Transit {
                                  arrival: date(o["arrival"]), departure: date(o["departure"]),
                                  scheduled: date(o["scheduledArrival"]) ?? date(o["scheduledDeparture"]),
                                  scheduledArrival: date(o["scheduledArrival"]), scheduledDeparture: date(o["scheduledDeparture"]),
-                                 track: (o["track"] as? String) ?? (o["scheduledTrack"] as? String))
+                                 track: (o["track"] as? String) ?? (o["scheduledTrack"] as? String),
+                                 stopId: (o["stopId"] as? String) ?? "")
         }
         for l in legs {
             if let s = LineLabel.clean(l["routeShortName"] as? String) { line = s }

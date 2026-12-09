@@ -88,4 +88,98 @@ final class RideEtaVectorTests: XCTestCase {
             } else { XCTAssertNil(got, name) }
         }
     }
+
+    // MARK: (0.54.25) the order of trust (9 December, the 158: "+11 · There at 09:44" from the floor; the bus said 09:35)
+
+    func test_trustConstants() {
+        let want: [(String, Double)] = [("busImpossible", RideEta.busImpossible), ("trainImpossible", RideEta.trainImpossible),
+                                        ("lateFrom", RideEta.lateFrom), ("backSlack", RideEta.backSlack), ("crossGap", RideEta.crossGap),
+                                        ("lookFresh", RideEta.lookFresh), ("ovEvery", RideEta.ovEvery), ("ovFresh", RideEta.ovFresh)]
+        for (k, x) in want { XCTAssertEqual(num(v, k) ?? -1, x, accuracy: 1e-9, k) }
+    }
+
+    func test_impossible() throws {
+        for c in try list("impossible") {
+            let got = RideEta.impossible(eta: num(c, "eta") ?? 0, now: num(c, "now") ?? 0, remaining: num(c, "remaining"),
+                                         isTrain: c["isTrain"] as? Bool ?? false)
+            XCTAssertEqual(got, c["want"] as? Bool, c["name"] as? String ?? "\(c)")
+        }
+    }
+
+    func test_trust() throws {
+        for c in try list("trust") {
+            let name = c["name"] as? String ?? ""
+            var tr = RideEta.Trust()
+            let steps = c["steps"] as? [[String: Any]] ?? []
+            let want = c["want"] as? [Any] ?? []
+            XCTAssertEqual(steps.count, want.count, name)
+            for (k, s) in steps.enumerated() {
+                let got = tr.update(now: num(s, "now") ?? 0, live: num(s, "live"), scheduled: num(s, "scheduled"), late: num(s, "late"),
+                                    remaining: num(s, "remaining"), speed: num(s, "speed"), stopsLeft: Int(num(s, "stopsLeft") ?? 0),
+                                    isTrain: s["isTrain"] as? Bool ?? false)
+                guard let w = want[k] as? [String: Any] else { XCTAssertNil(got, "\(name) step \(k)"); continue }
+                let p = try XCTUnwrap(got, "\(name) step \(k)")
+                XCTAssertEqual(p.eta, num(w, "eta") ?? -1, accuracy: 1e-3, "\(name) step \(k)")
+                XCTAssertEqual(p.source.rawValue, w["source"] as? String, "\(name) step \(k)")
+                XCTAssertEqual(p.delay, (w["delay"] as? NSNumber)?.intValue, "\(name) step \(k)")
+                if let most = num(c, "notAfter") { XCTAssertLessThanOrEqual(p.eta, most, name) }
+                if let least = num(c, "wantAtLeast") { XCTAssertGreaterThanOrEqual(p.eta, least, name) }
+                if let most = num(c, "wantAtMost") { XCTAssertLessThanOrEqual(p.eta, most, name) }
+            }
+        }
+    }
+
+    /// The 158 at 08:50: the 0.54.21 floor made it 09:44; the order of trust keeps the bus's 09:35 (never later than 09:36).
+    func test_field158() throws {
+        let c = try XCTUnwrap(v["field158"] as? [String: Any])
+        let now = try XCTUnwrap(num(c, "now")), sched = try XCTUnwrap(num(c, "scheduled"))
+        let floor = RideEta.soonest(remaining: num(c, "remaining") ?? 0, speed: num(c, "speed"), stopsLeft: Int(num(c, "stopsLeft") ?? 0), isTrain: false)
+        XCTAssertEqual(floor, num(c, "floorSoonest") ?? -1, accuracy: 1e-3)
+        XCTAssertGreaterThan(now + floor - sched, 10 * 60, "what made +11")
+        XCTAssertFalse(RideEta.impossible(eta: sched, now: now, remaining: num(c, "remaining"), isTrain: false))
+        var tr = RideEta.Trust()
+        let p = try XCTUnwrap(tr.update(now: now, live: nil, scheduled: sched, late: nil, remaining: num(c, "remaining"), speed: num(c, "speed"),
+                                        stopsLeft: Int(num(c, "stopsLeft") ?? 0), isTrain: false))
+        XCTAssertEqual(p.eta, sched)
+        XCTAssertNil(p.delay, "no +N without live data")
+    }
+
+    func test_late() throws {
+        for c in try list("late") {
+            let name = c["name"] as? String ?? ""
+            let stops = (c["stops"] as? [[String: Any]] ?? []).map { RideEta.Stop(remaining: num($0, "remaining") ?? 0, scheduled: num($0, "scheduled") ?? 0) }
+            var l = RideEta.Late()
+            for s in c["samples"] as? [[String: Any]] ?? [] {
+                l.note(RideEta.Sample(t: num(s, "t") ?? 0, remaining: num(s, "remaining") ?? 0), stops: stops)
+            }
+            if let w = num(c, "wantPassed") { XCTAssertEqual(l.passed ?? -9999, w, accuracy: 1e-3, name) } else { XCTAssertNil(l.passed, name) }
+            let got = l.lateness(stops: stops, now: num(c, "now") ?? 0)
+            if let w = num(c, "want") { XCTAssertEqual(got ?? -9999, w, accuracy: 1e-3, name) } else { XCTAssertNil(got, name) }
+        }
+    }
+
+    func test_tripUpdateArrival() throws {
+        for c in try list("tripUpdateArrival") {
+            let name = c["name"] as? String ?? ""
+            let t = try XCTUnwrap(c["trip"] as? [String: Any])
+            func ev(_ o: Any?) -> TripUpdates.Event? {
+                guard let o = o as? [String: Any] else { return nil }
+                return TripUpdates.Event(delay: (o["delay"] as? NSNumber)?.intValue, time: num(o, "time"))
+            }
+            let stops: [TripUpdates.Stop] = (t["stops"] as? [[String: Any]] ?? []).map { s in
+                TripUpdates.Stop(seq: nil, stopId: s["stopId"] as? String ?? "", arrival: ev(s["arrival"]), departure: ev(s["departure"]),
+                                 skipped: s["skipped"] as? Bool ?? false)
+            }
+            let trip = TripUpdates.Trip(stops: stops, cancelled: t["cancelled"] as? Bool ?? false)
+            let got = TripUpdates.arrival(trip, stopKey: c["stopKey"] as? String ?? "", scheduled: num(c, "scheduled") ?? 0)
+            if let w = num(c, "want") { XCTAssertEqual(got ?? -1, w, accuracy: 1e-6, name) } else { XCTAssertNil(got, name) }
+        }
+    }
+
+    func test_sourceLog() {
+        let p = RideEta.Pick(eta: 0, source: .live, delay: 2)
+        XCTAssertEqual(RideEta.sourceLog(p, shown: "09:35", was: .timetable, wasShown: "09:33"), "eta · 09:35 live · +2 min (was timetable 09:33)")
+        XCTAssertEqual(RideEta.sourceLog(RideEta.Pick(eta: 0, source: .physics, delay: nil), shown: "10:19", was: nil, wasShown: nil),
+                       "eta · 10:19 physics")
+    }
 }

@@ -55,6 +55,29 @@ final class TripUpdatesStore {
         return out
     }
 
+    /// (0.54.25) The predicted arrival of each ask at its stop (by Transitous trip id): the ride you're on, at your stop.
+    func arrivals(_ asks: [Ask]) async -> [String: Date] {
+        let keyed: [(Ask, String, String)] = asks.compactMap { a in
+            guard let t = RealPositions.key(a.tripId), let s = TripUpdates.stopKey(a.stopId) else { return nil }
+            return (a, t, s)
+        }
+        guard !keyed.isEmpty, let d = await feed() else { return [:] }
+        let want = Set(keyed.map(\.1))
+        let parsed: TripUpdates.Feed = await Task.detached(priority: .utility) { TripUpdates.parse(d, want: want) }.value
+        var out: [String: Date] = [:]
+        for (a, t, s) in keyed {
+            let sched: Double = a.scheduled.timeIntervalSince1970
+            let arr: Double? = TripUpdates.arrival(parsed.trips[t], stopKey: s, scheduled: sched)
+            if let arr { out[a.tripId] = Date(timeIntervalSince1970: arr) }
+            let line: String = TripUpdates.logLine(line: a.line, tripKey: t, delay: arr.map { $0 - sched })
+            if logged[t] != line {
+                logged[t] = line
+                FieldLog.shared.add(.ride, line)
+            }
+        }
+        return out
+    }
+
     /// The feed, fetched again once it's `TripUpdates.every` old (after failures: 1, 2, 4… minutes, at most 10).
     private func feed() async -> Data? {
         let wait: TimeInterval = failures == 0 ? TripUpdates.every : min(600, TripUpdates.every * pow(2, Double(failures - 1)))

@@ -93,7 +93,7 @@ class MissCallTest {
     @Test fun onTheBus_staleData_tight() {
         val g = ChangeGuide.guide(at(0.0), null, false, null, train("ic-1940", 60.0, 3, station), listOf(train("ic-2010", 30 * 60.0, 3, station)), 4.0,
             at(-120.0), hhmm, fresh = false, feeding = MissCall.Feeding("bus4-a", "4", false), changeAt = listOf(station))
-        assertFalse(g.missed); assertNull(g.missText); assertEquals(C.TIGHT, g.call); assertEquals("Tight — run", g.note); assertEquals("ic-1940", g.target.tripId)
+        assertFalse(g.missed); assertNull(g.missText); assertEquals(C.TIGHT, g.call); assertEquals("1 min to change — run", g.note); assertEquals("ic-1940", g.target.tripId)
     }
 
     @Test fun insteadContinuesFromTheChange() {
@@ -112,7 +112,7 @@ class MissCallTest {
         assertFalse(g.missed); assertNull(g.missText); assertEquals(C.TIGHT, g.call)
         val ok = ChangeGuide.guide(at(0.0), null, false, null, next, later + train("ic-2010", 30 * 60.0, 3, station), 4.0, at(-120.0), hhmm,
             fresh = true, call = C.MISSED, feeding = feeding, changeAt = listOf(station))
-        assertTrue(ok.missed); assertEquals("You’ll miss the +1 — take the +30 from platform 3", ok.missText)
+        assertTrue(ok.missed); assertEquals("You’ll miss the +1 IC · next +30", ok.missText)
     }
 
     // ShortLegTests

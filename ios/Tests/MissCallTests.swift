@@ -139,7 +139,7 @@ final class MissCallTests: XCTestCase {
         XCTAssertFalse(g.missed)
         XCTAssertNil(g.missText)
         XCTAssertEqual(g.call, .tight)
-        XCTAssertEqual(g.note, "Tight — run")
+        XCTAssertEqual(g.note, "1 min to change — run")
         XCTAssertEqual(g.target.tripId, "ic-1940", "still the planned one")
     }
 
@@ -178,6 +178,6 @@ final class MissCallTests: XCTestCase {
                                    later: later + [train("ic-2010", 30 * 60, walk: 3, from: station)], learned: 4, now: at(-120),
                                    hhmm: hhmm, fresh: true, call: .missed, feeding: feeding, changeAt: [station])
         XCTAssertTrue(ok.missed)
-        XCTAssertEqual(ok.missText, "You’ll miss the +1 — take the +30 from platform 3")
+        XCTAssertEqual(ok.missText, "You’ll miss the +1 IC · next +30")
     }
 }

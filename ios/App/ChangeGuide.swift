@@ -109,7 +109,9 @@ enum ChangeGuide {
         let walk: String? = target.walk > 0 ? "\(target.walk) min walk" : nil
         var text: String?
         if missed { text = missWords(planned: next, instead: instead, hhmm: hhmm) }
-        let tight: Bool = missed || note.red || c == .tight || c == .maybe
+        // (0.54.25) under `tightUnder` minutes to change is tight too: orange, never the calm icon
+        let short: Bool = m < Int(tightUnder)
+        let tight: Bool = missed || note.red || c == .tight || c == .maybe || short
         var g = Guide(target: target, minutes: m, platforms: platforms(arrive: arrivePlatform, next: target), walk: walk,
                       countdown: words.countdown, tight: tight, missed: missed, planned: missed ? next : nil, missText: text)
         g.call = c
@@ -129,7 +131,11 @@ enum ChangeGuide {
         return MissCall.onTheWay(arrive: arrive, departure: next.departure, need: needed, now: now, fresh: fresh)
     }
 
-    /// The countdown and the quiet word under it for a call.
+    /// (0.54.25) min: a change with less than this is a tight one ("Tight change").
+    static let tightUnder: Double = 3
+
+    /// The countdown and the quiet word under it for a call. (0.54.25) A tight one says so: "Tight change", the minutes
+    /// under it ("2 min to change — run"); 9 December the row said "8 min to change" while the card said 09:44.
     static func countdownWords(_ c: MissCall.Call, minutes m: Int) -> (countdown: String, note: String?) {
         switch c {
         case .lookOut:
@@ -137,9 +143,11 @@ enum ChangeGuide {
         case .maybe:
             return ("May have left", "Look out for it")
         case .tight:
-            return m <= 0 ? ("Tight — run", nil) : ("\(m) min to change", "Tight — run")
+            return ("Tight change", m >= 1 ? "\(m) min to change — run" : "Run")
         case .fine, .missed:
-            return (m < 0 ? "It leaves before you’re there" : "\(m) min to change", nil)
+            if m < 0 { return ("It leaves before you’re there", nil) }
+            if Double(m) < tightUnder { return ("Tight change", m >= 1 ? "\(m) min to change" : "Run") }
+            return ("\(m) min to change", nil)
         }
     }
 
@@ -150,15 +158,18 @@ enum ChangeGuide {
         return options.first { r in r.departure.timeIntervalSince(from) / 60 >= need(walk: r.walk, learned: learned) }
     }
 
-    /// "You’ll miss the 08:12 — take the 08:27 from platform 4"; a bus "… — take bus 306 at 08:27"; none found yet:
-    /// "You’ll likely miss the 08:12".
+    /// (0.54.25) "You’ll miss the 09:41 IC · next 10:11" (its platform is on the line under it); another line or kind
+    /// instead: "… · next: bus 306 at 10:20"; none found yet: "You’ll likely miss the 09:41 IC".
     static func missWords(planned: Ride, instead: Ride?, hhmm: (Date) -> String) -> String {
-        guard let i = instead else { return "You’ll likely miss the \(hhmm(planned.departure))" }
-        let head = "You’ll miss the \(hhmm(planned.departure)) — "
-        if !i.isTrain { return head + "take bus \(i.line) at \(hhmm(i.departure))" }
-        let p: String = clean(i.platform).map { " from platform \($0)" } ?? ""
-        return head + "take the \(hhmm(i.departure))\(p)"
+        let what: String = "the \(hhmm(planned.departure)) \(label(planned))"
+        guard let i = instead else { return "You’ll likely miss " + what }
+        let same: Bool = i.isTrain == planned.isTrain && label(i) == label(planned)
+        let then: String = same ? "next \(hhmm(i.departure))" : "next: \(label(i)) at \(hhmm(i.departure))"
+        return "You’ll miss " + what + " · " + then
     }
+
+    /// "IC", "SPR" (a train by its kind), "bus 306".
+    static func label(_ r: Ride) -> String { r.isTrain ? LineLabel.trainLabel(r.line) : "bus \(r.line)" }
 
     /// Switch the trip onto `instead`: the rest planned again from the change, the plan whose first ride is that one
     /// (else the first that leaves with it, within a minute). Nil: no plan has it.

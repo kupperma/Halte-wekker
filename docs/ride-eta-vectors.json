@@ -381,5 +381,990 @@
     "spoken": "1.4 kilometres"
    }
   }
- ]
+ ],
+ "busImpossible": 27.77777777777778,
+ "trainImpossible": 55.55555555555556,
+ "lateFrom": 60.0,
+ "backSlack": 100.0,
+ "crossGap": 180.0,
+ "lookFresh": 120.0,
+ "impossible": [
+  {
+   "eta": 1030,
+   "now": 1000,
+   "remaining": 5000,
+   "isTrain": false,
+   "want": true
+  },
+  {
+   "eta": 1600,
+   "now": 1000,
+   "remaining": 11000,
+   "isTrain": false,
+   "want": false
+  },
+  {
+   "eta": 990,
+   "now": 1000,
+   "remaining": 4200,
+   "isTrain": false,
+   "want": true
+  },
+  {
+   "eta": 990,
+   "now": 1000,
+   "remaining": 250,
+   "isTrain": false,
+   "want": false
+  },
+  {
+   "eta": 1000,
+   "now": 1000,
+   "remaining": null,
+   "isTrain": false,
+   "want": false
+  },
+  {
+   "eta": 1300,
+   "now": 1000,
+   "remaining": 15000,
+   "isTrain": true,
+   "want": false
+  },
+  {
+   "eta": 1300,
+   "now": 1000,
+   "remaining": 20000,
+   "isTrain": true,
+   "want": true
+  },
+  {
+   "eta": 3550,
+   "now": 1000,
+   "remaining": 23184,
+   "isTrain": false,
+   "want": false,
+   "name": "the 158 at 08:50, due 09:33: 33 km/h"
+  }
+ ],
+ "trust": [
+  {
+   "name": "field 9 Dec 158 at 08:50: the bus's own screen 09:35 (live): 09:35, +2, never the floor's 09:44",
+   "steps": [
+    {
+     "now": 1796802637.0,
+     "live": 1796805300.0,
+     "scheduled": 1796805180.0,
+     "late": null,
+     "remaining": 23184,
+     "speed": 7.5,
+     "stopsLeft": 31,
+     "isTrain": false
+    }
+   ],
+   "notAfter": 1796805360.0,
+   "want": [
+    {
+     "eta": 1796805300.0,
+     "source": "live",
+     "delay": 2
+    }
+   ]
+  },
+  {
+   "name": "field 9 Dec 158: OVapi on time at Den Bosch (live 09:33): on time",
+   "steps": [
+    {
+     "now": 1796802637.0,
+     "live": 1796805180.0,
+     "scheduled": 1796805180.0,
+     "late": null,
+     "remaining": 23184,
+     "speed": 7.5,
+     "stopsLeft": 31,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1796805180.0,
+     "source": "live",
+     "delay": 0
+    }
+   ]
+  },
+  {
+   "name": "field 9 Dec 158: no live time, 92 s late at Gasthuisstraat: 09:34:32, +2",
+   "steps": [
+    {
+     "now": 1796802760.0,
+     "live": null,
+     "scheduled": 1796805180.0,
+     "late": 92,
+     "remaining": 22280,
+     "speed": 7.5,
+     "stopsLeft": 29,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1796805272.0,
+     "source": "late",
+     "delay": 2
+    }
+   ]
+  },
+  {
+   "name": "field 9 Dec 158: no live time, nothing late seen: the timetable, no +N",
+   "steps": [
+    {
+     "now": 1796802637.0,
+     "live": null,
+     "scheduled": 1796805180.0,
+     "late": null,
+     "remaining": 23184,
+     "speed": 7.5,
+     "stopsLeft": 31,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1796805180.0,
+     "source": "timetable",
+     "delay": null
+    }
+   ]
+  },
+  {
+   "name": "late under a minute is on time",
+   "steps": [
+    {
+     "now": 1796802637.0,
+     "live": null,
+     "scheduled": 1796805180.0,
+     "late": 40,
+     "remaining": 23184,
+     "speed": 7.5,
+     "stopsLeft": 31,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1796805180.0,
+     "source": "timetable",
+     "delay": null
+    }
+   ]
+  },
+  {
+   "name": "field 8 Dec 305 (0.54.21): 10:09 at 10:10 with 4.2 km to go can't be: by the distance left, no +N",
+   "steps": [
+    {
+     "now": 1796724600.0,
+     "live": 1796724540.0,
+     "scheduled": 1796724540.0,
+     "late": null,
+     "remaining": 4200,
+     "speed": 6.388888888888888,
+     "stopsLeft": 3,
+     "isTrain": false
+    }
+   ],
+   "wantAtLeast": 1796725020.0,
+   "wantAtMost": 1796725200.0,
+   "want": [
+    {
+     "eta": 1796725149.0,
+     "source": "physics",
+     "delay": null
+    }
+   ]
+  },
+  {
+   "name": "due in 30 s with 5 km to go can't be",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1030,
+     "scheduled": 1030,
+     "late": null,
+     "remaining": 5000,
+     "speed": 15,
+     "stopsLeft": 2,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1471.904761904762,
+     "source": "physics",
+     "delay": null
+    }
+   ]
+  },
+  {
+   "name": "70 km/h on a regional road is possible: as it says",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1600,
+     "scheduled": 1500,
+     "late": null,
+     "remaining": 11000,
+     "speed": 8,
+     "stopsLeft": 6,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1600,
+     "source": "live",
+     "delay": 2
+    }
+   ]
+  },
+  {
+   "name": "near the stop: never moved",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 970,
+     "scheduled": 970,
+     "late": null,
+     "remaining": 250,
+     "speed": 5,
+     "stopsLeft": 0,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 970,
+     "source": "live",
+     "delay": 0
+    }
+   ]
+  },
+  {
+   "name": "a train at 180 km/h is possible",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1300,
+     "scheduled": 1300,
+     "late": null,
+     "remaining": 15000,
+     "speed": 40,
+     "stopsLeft": 0,
+     "isTrain": true
+    }
+   ],
+   "want": [
+    {
+     "eta": 1300,
+     "source": "live",
+     "delay": 0
+    }
+   ]
+  },
+  {
+   "name": "a train at 240 km/h can't be",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1300,
+     "scheduled": 1300,
+     "late": null,
+     "remaining": 20000,
+     "speed": 40,
+     "stopsLeft": 0,
+     "isTrain": true
+    }
+   ],
+   "want": [
+    {
+     "eta": 1560.0,
+     "source": "physics",
+     "delay": null
+    }
+   ]
+  },
+  {
+   "name": "no distance: as it says",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 990,
+     "scheduled": 990,
+     "late": null,
+     "remaining": null,
+     "speed": null,
+     "stopsLeft": 0,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 990,
+     "source": "live",
+     "delay": 0
+    }
+   ]
+  },
+  {
+   "name": "neither a live time nor a timetable: nothing",
+   "steps": [
+    {
+     "now": 1000,
+     "live": null,
+     "scheduled": null,
+     "late": null,
+     "remaining": 3000,
+     "speed": 8,
+     "stopsLeft": 1,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    null
+   ]
+  },
+  {
+   "name": "can't be, then a new live time that can: the live one again",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1000,
+     "scheduled": 1000,
+     "late": null,
+     "remaining": 4200,
+     "speed": 6.4,
+     "stopsLeft": 3,
+     "isTrain": false
+    },
+    {
+     "now": 1060,
+     "live": 1600,
+     "scheduled": 1000,
+     "late": null,
+     "remaining": 3800,
+     "speed": 6.4,
+     "stopsLeft": 3,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1549.0,
+     "source": "physics",
+     "delay": null
+    },
+    {
+     "eta": 1600,
+     "source": "live",
+     "delay": 10
+    }
+   ]
+  },
+  {
+   "name": "can't be: held in its dead band while it stays impossible",
+   "steps": [
+    {
+     "now": 1000,
+     "live": 1000,
+     "scheduled": 1000,
+     "late": null,
+     "remaining": 4200,
+     "speed": 6.4,
+     "stopsLeft": 3,
+     "isTrain": false
+    },
+    {
+     "now": 1010,
+     "live": 1000,
+     "scheduled": 1000,
+     "late": null,
+     "remaining": 4150,
+     "speed": 6.4,
+     "stopsLeft": 3,
+     "isTrain": false
+    }
+   ],
+   "want": [
+    {
+     "eta": 1549.0,
+     "source": "physics",
+     "delay": null
+    },
+    {
+     "eta": 1549.0,
+     "source": "physics",
+     "delay": null
+    }
+   ]
+  }
+ ],
+ "late": [
+  {
+   "name": "field 9 Dec 158: passes Gasthuisstraat 92 s late",
+   "stops": [
+    {
+     "name": "Veghel, Bolkenplein",
+     "remaining": 23537,
+     "scheduled": 1796802420.0
+    },
+    {
+     "name": "Veghel, Wilgenstraat",
+     "remaining": 22627,
+     "scheduled": 1796802540.0
+    },
+    {
+     "name": "Veghel, Gasthuisstraat",
+     "remaining": 22270,
+     "scheduled": 1796802660.0
+    },
+    {
+     "name": "Veghel, Middegaal",
+     "remaining": 21629,
+     "scheduled": 1796802720.0
+    },
+    {
+     "name": "Heeswijk Dinther, Hazelberg",
+     "remaining": 20052,
+     "scheduled": 1796802780.0
+    },
+    {
+     "name": "Heeswijk Dinther, Hoog Beugt",
+     "remaining": 19373,
+     "scheduled": 1796802840.0
+    },
+    {
+     "name": "Heeswijk Dinther, Berg en Dalseweg",
+     "remaining": 18382,
+     "scheduled": 1796802900.0
+    },
+    {
+     "name": "'s-Hertogenbosch, Centraal Station",
+     "remaining": 0,
+     "scheduled": 1796805180.0
+    }
+   ],
+   "samples": [
+    {
+     "t": 1796802720.0,
+     "remaining": 22500
+    },
+    {
+     "t": 1796802740.0,
+     "remaining": 22380
+    },
+    {
+     "t": 1796802760.0,
+     "remaining": 22280
+    }
+   ],
+   "now": 1796802760.0,
+   "wantPassed": 92.0,
+   "want": 92.0
+  },
+  {
+   "name": "a bad fix back along the road times no stop",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    },
+    {
+     "remaining": 1000,
+     "scheduled": 1100
+    },
+    {
+     "remaining": 0,
+     "scheduled": 1200
+    }
+   ],
+   "samples": [
+    {
+     "t": 900,
+     "remaining": 1800
+    },
+    {
+     "t": 905,
+     "remaining": 2600
+    },
+    {
+     "t": 910,
+     "remaining": 1780
+    }
+   ],
+   "now": 910,
+   "wantPassed": null,
+   "want": null
+  },
+  {
+   "name": "the next stop's time gone by: at least that late",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    },
+    {
+     "remaining": 1000,
+     "scheduled": 1100
+    },
+    {
+     "remaining": 0,
+     "scheduled": 1200
+    }
+   ],
+   "samples": [
+    {
+     "t": 1240,
+     "remaining": 1500
+    },
+    {
+     "t": 1250,
+     "remaining": 1490
+    }
+   ],
+   "now": 1250,
+   "wantPassed": null,
+   "want": 150
+  },
+  {
+   "name": "passed early: early, and the timetable stays",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    },
+    {
+     "remaining": 1000,
+     "scheduled": 1100
+    },
+    {
+     "remaining": 0,
+     "scheduled": 1200
+    }
+   ],
+   "samples": [
+    {
+     "t": 960,
+     "remaining": 2200
+    },
+    {
+     "t": 980,
+     "remaining": 2000
+    }
+   ],
+   "now": 980,
+   "wantPassed": -25.0,
+   "want": -25.0
+  },
+  {
+   "name": "a gap of 5 min: not timed",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    },
+    {
+     "remaining": 1000,
+     "scheduled": 1100
+    },
+    {
+     "remaining": 0,
+     "scheduled": 1200
+    }
+   ],
+   "samples": [
+    {
+     "t": 700,
+     "remaining": 2600
+    },
+    {
+     "t": 1000,
+     "remaining": 1600
+    }
+   ],
+   "now": 1000,
+   "wantPassed": null,
+   "want": null
+  },
+  {
+   "name": "nothing seen yet",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    }
+   ],
+   "samples": [],
+   "now": 1000,
+   "wantPassed": null,
+   "want": null
+  },
+  {
+   "name": "two stops in one look: the later one counts",
+   "stops": [
+    {
+     "remaining": 2000,
+     "scheduled": 1000
+    },
+    {
+     "remaining": 1800,
+     "scheduled": 1030
+    },
+    {
+     "remaining": 0,
+     "scheduled": 1300
+    }
+   ],
+   "samples": [
+    {
+     "t": 1100,
+     "remaining": 2200
+    },
+    {
+     "t": 1130,
+     "remaining": 1700
+    }
+   ],
+   "now": 1130,
+   "wantPassed": 91.0,
+   "want": 91.0
+  }
+ ],
+ "field158": {
+  "now": 1796802637.0,
+  "scheduled": 1796805180.0,
+  "remaining": 23184,
+  "speed": 7.5,
+  "stopsLeft": 31,
+  "floorSoonest": 3247.08,
+  "note": "0.54.21 showed now + floorSoonest (09:44) over the timetable's 09:33; the bus's screen said 09:35"
+ },
+ "tripUpdateArrival": [
+  {
+   "name": "field 9 Dec 158: its time at Den Bosch CS (09:35)",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4273749",
+   "scheduled": 1796805180,
+   "want": 1796805300
+  },
+  {
+   "name": "a delay only: the timetable plus it, the arrival's first",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4266696",
+   "scheduled": 1796802660,
+   "want": 1796802752
+  },
+  {
+   "name": "a departure only",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4266690",
+   "scheduled": 1000,
+   "want": 1060
+  },
+  {
+   "name": "skipped: none",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4266687",
+   "scheduled": 1000,
+   "want": null
+  },
+  {
+   "name": "nothing said there: none",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4266510",
+   "scheduled": 1000,
+   "want": null
+  },
+  {
+   "name": "not in it: none",
+   "trip": {
+    "cancelled": false,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "9999999",
+   "scheduled": 1000,
+   "want": null
+  },
+  {
+   "name": "cancelled: none",
+   "trip": {
+    "cancelled": true,
+    "stops": [
+     {
+      "stopId": "4266696",
+      "arrival": {
+       "delay": 92
+      },
+      "departure": {
+       "delay": 95
+      }
+     },
+     {
+      "stopId": "4273749",
+      "arrival": {
+       "time": 1796805300
+      },
+      "departure": {
+       "time": 1796805360
+      }
+     },
+     {
+      "stopId": "4266690",
+      "departure": {
+       "delay": 60
+      }
+     },
+     {
+      "stopId": "4266687",
+      "skipped": true,
+      "arrival": {
+       "delay": 30
+      }
+     },
+     {
+      "stopId": "4266510"
+     }
+    ]
+   },
+   "stopKey": "4273749",
+   "scheduled": 1000,
+   "want": null
+  }
+ ],
+ "ovEvery": 120.0,
+ "ovFresh": 300.0
 }

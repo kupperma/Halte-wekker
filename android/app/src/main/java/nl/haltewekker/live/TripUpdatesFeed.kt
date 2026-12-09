@@ -32,6 +32,19 @@ object TripUpdatesFeed {
         dep
     }
 
+    /** (0.21.27, iOS 0.54.25) The predicted arrival of the trip `tripId` (Transitous's) at the stop `stopId` (Transitous's,
+     *  your stop on the ride); null: not in the feed (or the feed didn't come). */
+    suspend fun arrival(tripId: String, stopId: String, scheduled: Double, line: String): Double? = withContext(Dispatchers.Default) {
+        val t = RealPositions.key(tripId) ?: return@withContext null
+        val s = TripUpdates.stopKey(stopId) ?: return@withContext null
+        val b = feed() ?: return@withContext null
+        val arr = TripUpdates.arrival(TripUpdates.parse(b, setOf(t)).trips[t], s, scheduled)
+        val ln = TripUpdates.logLine(line, t, arr?.let { it - scheduled })
+        val log = lock.withLock { if (logged[t] != ln) { logged[t] = ln; true } else false }
+        if (log) nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.RIDE, ln)
+        arr
+    }
+
     private suspend fun feed(): ByteArray? = lock.withLock {
         val now = Iso.now()
         val wait = if (failures == 0) TripUpdates.EVERY else minOf(600.0, TripUpdates.EVERY * Math.pow(2.0, (failures - 1).toDouble()))

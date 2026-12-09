@@ -115,6 +115,11 @@ data class RideState(
      *  distance left (null: the prediction), and how far along this leg by its road (0…1). */
     val shownEta: Double? = null,
     val routeProgress: Double? = null,
+    /** (0.21.27, iOS 0.54.25 `RideEta.Trust`) where `shownEta` comes from ("live", "late", "timetable", "physics"; null: not
+     *  riding), the minutes late to say (only from live data or the stops it passed late) and the timetable's time there. */
+    val etaSource: String? = null,
+    val etaDelay: Int? = null,
+    val etaSched: Double? = null,
     /** (0.21.23, iOS 0.54.21 `ArrivalAlert`) the wake-up's level ("none", "inApp", "notify", "full"), since when gentle,
      *  from how far; the stops a wake-up was acknowledged for on this trip (nothing rings again for them). */
     val alertLevel: String = "none",
@@ -124,6 +129,8 @@ data class RideState(
 ) {
     /** (0.21.23) The time at your stop as every screen shows it (ride screen, stop row, card, dock, notification, live link). */
     val shownArrival: Double? get() = shownEta ?: legArrival
+    /** (0.21.27, iOS 0.54.25) The minutes late the ride says ("+2"): by the order of trust while it runs, else the trip's own. */
+    val shownDelay: Int? get() = if (etaSource != null) etaDelay else delayMin
     val alert: ArrivalAlert.Level get() = ArrivalAlert.Level.entries.firstOrNull { it.raw == alertLevel } ?: ArrivalAlert.Level.NONE
     /** (0.10.25, iOS 0.43.4) "No headphones: the alarm will only buzz": this leg's wake-up armed, and it would only vibrate. */
     fun buzzOnly(headphonesOnly: Boolean, outLoudLater: Boolean): Boolean =

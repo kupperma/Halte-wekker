@@ -340,7 +340,7 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
         val tracked = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
         val arr = s.shownArrival ?: r.arrival
         // late by the vehicle's own delay (the one you're on), never by another bus's plan
-        val d = s.delayMin
+        val d = s.shownDelay             // (0.21.27) only from live data or the stops it passed late
         l = l.copy(dep = r.departure, arr = arr, live = tracked, tracked = tracked, schedArr = d?.let { arr - it * 60.0 })
     } else {
         l = l.copy(dep = r.departure, schedDep = r.scheduledDeparture, arr = r.arrival, schedArr = r.scheduledArrival,

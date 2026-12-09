@@ -51,7 +51,7 @@ final class ChangeGuideTests: XCTestCase {
         XCTAssertEqual(g.target.tripId, "r")
         XCTAssertEqual(g.planned?.tripId, "p")
         XCTAssertEqual(g.minutes, 15)
-        XCTAssertEqual(g.missText, "You’ll miss the +9 — take the +25 from platform 4")
+        XCTAssertEqual(g.missText, "You’ll miss the +9 IC · next +25")
         XCTAssertEqual(g.lockLine, "Platform 5 → 4 · 3 min walk")
     }
 
@@ -81,12 +81,14 @@ final class ChangeGuideTests: XCTestCase {
         XCTAssertEqual(g.call, .tight)
         XCTAssertEqual(g.target.tripId, "p")
         XCTAssertEqual(g.minutes, -2)
-        XCTAssertEqual(g.countdown, "Tight — run")
+        XCTAssertEqual(g.countdown, "Tight change")
+        XCTAssertEqual(g.note, "Run")
+        XCTAssertTrue(g.tight)
         XCTAssertNil(g.missText)
         let gone = ChangeGuide.guide(arrive: at(0), arrivePlatform: nil, fromTrain: true, grade: nil, next: train("p", 8, "7"),
                                      later: [], learned: nil, now: at(12), hhmm: hhmm, atChange: true)
         XCTAssertTrue(gone.missed)
-        XCTAssertEqual(gone.missText, "You’ll likely miss the +8")
+        XCTAssertEqual(gone.missText, "You’ll likely miss the +8 IC")
     }
 
     func test_atTheChangeItCountsFromNow() {
@@ -102,7 +104,7 @@ final class ChangeGuideTests: XCTestCase {
         let next = ChangeGuide.Ride(tripId: "b1", line: "306", isTrain: false, departure: at(5), platform: "B", walk: 4)
         let g = ChangeGuide.guide(arrive: at(3), arrivePlatform: "3", fromTrain: true, grade: nil, next: next, later: [bus],
                                   learned: nil, now: at(0), hhmm: hhmm)
-        XCTAssertEqual(g.missText, "You’ll miss the +5 — take bus 306 at +20")
+        XCTAssertEqual(g.missText, "You’ll miss the +5 bus 306 · next +20")
         XCTAssertEqual(g.platforms, "Platform 3 → bus 306")
     }
 
@@ -119,5 +121,38 @@ final class ChangeGuideTests: XCTestCase {
         XCTAssertEqual(ChangeGuide.pickPlan([("x", at(20)), ("r", at(25))], instead: i), 1)
         XCTAssertEqual(ChangeGuide.pickPlan([("x", at(20)), ("y", at(25.5))], instead: i), 1)
         XCTAssertNil(ChangeGuide.pickPlan([("x", at(20)), ("y", at(30))], instead: i))
+    }
+
+    /// (0.54.25) 9 December, the 158 into 's-Hertogenbosch for the 09:41 IC (platform A → 7, 4 min walk): the change
+    /// row goes by the same time as the card. On time (in 09:33): 8 min; the bus's 09:35: 6 min; a time of 09:44:
+    /// "You’ll miss the 09:41 IC · next 10:11", never "8 min to change"; 09:37:30: a tight change.
+    func test_field158_theChangeGoesByTheSameTime() {
+        let ic = train("ic-0941", 41, "7", walk: 4), next = train("ic-1011", 71, "7", walk: 4)
+        func g(_ arrive: Double) -> ChangeGuide.Guide {
+            ChangeGuide.guide(arrive: at(arrive), arrivePlatform: "A", fromTrain: false, grade: nil, next: ic, later: [next],
+                              learned: nil, now: at(-10), hhmm: hhmm)
+        }
+        XCTAssertEqual(g(33).countdown, "8 min to change")
+        XCTAssertFalse(g(33).tight)
+        XCTAssertEqual(g(35).countdown, "6 min to change")
+        let late = g(44)
+        XCTAssertTrue(late.missed)
+        XCTAssertTrue(late.tight, "orange, no calm change icon")
+        XCTAssertEqual(late.missText, "You’ll miss the +41 IC · next +71")
+        XCTAssertEqual(late.target.tripId, "ic-1011")
+        XCTAssertNotEqual(late.countdown, "8 min to change")
+        let tight = g(37.5)
+        XCTAssertEqual(tight.countdown, "Tight change")
+        XCTAssertEqual(tight.note, "3 min to change — run")
+        XCTAssertTrue(tight.tight)
+    }
+
+    func test_tightUnderThreeMinutes() {
+        XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: 2).countdown, "Tight change")
+        XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: 2).note, "2 min to change")
+        XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: 3).countdown, "3 min to change")
+        XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: -1).countdown, "It leaves before you’re there")
+        XCTAssertEqual(ChangeGuide.countdownWords(.tight, minutes: 4).note, "4 min to change — run")
+        XCTAssertEqual(ChangeGuide.countdownWords(.tight, minutes: 0).note, "Run")
     }
 }

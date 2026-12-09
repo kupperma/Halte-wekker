@@ -151,7 +151,9 @@ class OnBoardLook {
      */
     data class WakeTrip(val route: List<GeoPoint>, val arrival: Double?, val live: Boolean,
                         val nextStop: String? = null, val before: String? = null, val beforeAt: Double? = null,
-                        val delayMin: Int? = null, val saved: Boolean = false, val trip: nl.haltewekker.data.TransitParse.LiveTrip? = null)
+                        val delayMin: Int? = null, val saved: Boolean = false, val trip: nl.haltewekker.data.TransitParse.LiveTrip? = null,
+                        /** (0.21.27) where you got on and your stop, in `trip`'s stops. */
+                        val board: Int = 0, val mine: Int = -1)
 
     suspend fun wakeTrip(tripId: String, from: GeoPoint?, stop: GeoPoint, here: GeoPoint? = null, now: Double = nl.haltewekker.core.Iso.now(),
                          saved: ((String) -> nl.haltewekker.data.TransitParse.LiveTrip?)? = null): WakeTrip? {
@@ -173,7 +175,7 @@ class OnBoardLook {
         val sched = s.scheduledDeparture
         val delay = if (t.live && sched != null && arrival != null) Math.round((arrival - sched) / 60).toInt() else null
         return WakeTrip(WakeRoad.cut(t.path, t.stops[board].point, s.point) ?: t.stops.subList(board, mine + 1).map { it.point }, arrival, t.live,
-            next, beforeI?.let { t.stops[it].name }, beforeI?.let { time(it) }, delay, fresh == null, t)
+            next, beforeI?.let { t.stops[it].name }, beforeI?.let { time(it) }, delay, fresh == null, t, board, mine)
     }
 }
 

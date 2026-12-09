@@ -184,10 +184,22 @@ class RideService : Service() {
     private var wakeLive: Pair<Double, Double>? = null          // (arrival, asked at)
     // (0.21.23, iOS 0.54.21 `RideEta`) the time at your stop against the distance left: its steady state, the samples of
     // the distance along the road (for its recent moving speed), whose leg they are; the stops of its trip
-    private var etaSteady = RideEta.Steady()
+    private var etaTrust = RideEta.Trust()
+    private var etaLate = RideEta.Late()
     private var etaSamples = ArrayList<RideEta.Sample>()
     private var etaKey = ""
     private var etaStops: List<GeoPoint> = emptyList()
+    // (0.21.27, iOS 0.54.25 `RideEta.Trust`) this leg of its own trip: its stops along its road with their timetable
+    // times (`RideEta.Late`), the timetable's time at your stop, your stop's id; OVapi's trip update for it (no live
+    // time from Transitous) and when it was asked
+    private var etaTripStops: List<RideEta.Stop> = emptyList()
+    private var etaSchedAt: Double? = null
+    private var etaStopId = ""
+    private var etaTripLive = false
+    private var ovLive: Pair<Double, Double>? = null            // (arrival, asked at)
+    private var ovAskedAt = 0.0
+    private var etaTripId: String? = null                       // whose trip these are
+    private fun etaTripReset() { etaTripStops = emptyList(); etaSchedAt = null; etaStopId = ""; etaTripLive = false; ovLive = null; ovAskedAt = 0.0; etaTripId = null }
     // (0.21.23, iOS 0.54.21 `ArrivalAlert`) the gentle wake-up's watch (every 5 s)
     private var alertJob: Job? = null
     // (A6, iOS 0.34) dead reckoning: the newest good fix (≤ 100 m), and where the reckoning started on the route
@@ -610,6 +622,8 @@ class RideService : Service() {
                     if (w != null) {
                         wakeRoute = w.route
                         etaStops = w.trip?.stops?.map { it.point } ?: etaStops
+                        noteEtaTrip(w, v)                               // (0.21.27) its stops' times, your stop's id
+                        askTripUpdate(now)
                         wakeLive = w.arrival?.takeIf { w.live && !w.saved }?.let { it to Iso.now() }
                         // (0.10.20, iOS 0.42.25) a stop passed: "started by itself" and the like are old
                         val was = RideStore.state.value?.nextStop
@@ -750,17 +764,20 @@ class RideService : Service() {
     }
 
     /**
-     * (0.21.23, iOS 0.54.21 `RideEta`) The time at your stop reconciled with the distance left from `here`: the
-     * prediction (`eta`) stays as it came (the alarm and the backup go by it as before); what's shown is the later one
-     * once the prediction is clearly impossible (`shownEta`), logged with both. Also how far along by the road.
+     * (0.21.23, 0.21.27, iOS 0.54.21/0.54.25 `RideEta.Trust`) The time at your stop the screens show, from `here`, by the
+     * order of trust: a live time for this trip at your stop (Transitous's, else OVapi's trip updates), else the
+     * timetable later by how late it passed its last stops (`RideEta.Late`); the distance left moves it only when it
+     * can't be (`RideEta.impossible`). 9 December the 30 km/h floor made iOS's 158 "+11 · 09:44" against the bus's 09:35.
+     * The prediction (`eta`) stays as it came; the wake rule goes by its own live time. Also how far along by the road.
      */
     private fun reconcileEta(here: GeoPoint?, now: Double) {
         val s = RideStore.state.value ?: return
         val key = "${s.index}|${s.vehicleTripId ?: ""}"
-        if (key != etaKey) { etaKey = key; etaSteady = RideEta.Steady(); etaSamples.clear() }
+        if (key != etaKey) { etaKey = key; etaTrust = RideEta.Trust(); etaLate = RideEta.Late(); etaSamples.clear() }
         val to = s.leg?.to
         if (s.vehicleTripId == null || to == null || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE || s.phase == Phase.ALARM)) {
-            if (s.shownEta != null || s.routeProgress != null) RideStore.update(this) { it.copy(shownEta = null, routeProgress = null) }
+            if (s.shownEta != null || s.routeProgress != null || s.etaSource != null)
+                RideStore.update(this) { it.copy(shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null) }
             return
         }
         val route = wakeRoute.takeIf { it.size >= 2 }
@@ -773,26 +790,78 @@ class RideService : Service() {
             if (etaSamples.lastOrNull()?.let { now - it.t >= 5 } != false) etaSamples.add(RideEta.Sample(now, remaining))
             etaSamples.removeAll { now - it.t > RideEta.SPEED_WINDOW + 60 }
         }
+        // how late it passed its stops: only along its road (the stops are measured along it), only this trip's
+        val own = etaTripId == s.vehicleTripId
+        val stops = if (own) etaTripStops else emptyList()
+        if (along != null && stops.isNotEmpty()) etaLate.note(RideEta.Sample(now, along), stops)
+        val late = if (along != null && stops.isNotEmpty()) etaLate.lateness(stops, now) else null
         val predicted = s.legArrival
+        val ov = ovLive?.takeIf { own && now - it.second <= RideEta.OV_FRESH }?.first
+        val live = wakeLive?.first ?: ov
+        // the timetable at your stop: its own trip's, else (no live time anywhere) the prediction, which is it then
+        val sched = (if (own) etaSchedAt else null) ?: if (live == null && !(own && etaTripLive)) predicted else null
         val gps = s.speed?.takeIf { it > RideEta.MOVING_FROM }
         val speed = RideEta.speed(etaSamples, now) ?: gps
         val left = if (route != null && pr != null && total != null) etaStops.count { p ->
             val q = Geo.project(p, route)
             q != null && q.crossTrack <= 100 && q.along > pr.along + 30 && q.along < total - 50
         } else 0
-        val soonest = remaining?.let { now + RideEta.soonest(it, speed, left, s.leg?.isTrain == true) }
-        val shown = etaSteady.update(predicted, soonest)
-        val next = if (etaSteady.overrides) shown else null
+        val pick = etaTrust.update(now, live, sched, late, remaining, speed, left, s.leg?.isTrain == true)
+        val next = pick?.eta
         val was = s.shownEta
-        if (next != was || progress != s.routeProgress) RideStore.update(this) { it.copy(shownEta = next, routeProgress = progress) }
-        if (next != null && next != was && predicted != null && remaining != null) {
-            FieldLog.ride(RideEta.log(Notifications.time(next), Notifications.time(predicted), remaining, speed, left))
-            scheduleBackup()
+        val wasSource = s.etaSource
+        val source = pick?.source?.raw
+        if (next != was || progress != s.routeProgress || source != wasSource || pick?.delay != s.etaDelay || sched != s.etaSched)
+            RideStore.update(this) { it.copy(shownEta = next, routeProgress = progress, etaSource = source, etaDelay = pick?.delay, etaSched = sched) }
+        if (pick != null && source != wasSource) {
+            val wasEnum = RideEta.Source.entries.firstOrNull { it.raw == wasSource }
+            FieldLog.ride(RideEta.sourceLog(pick, Notifications.time(pick.eta), wasEnum, was?.let { Notifications.time(it) }))
+            if (pick.source == RideEta.Source.PHYSICS && predicted != null && remaining != null)
+                FieldLog.ride(RideEta.log(Notifications.time(pick.eta), Notifications.time(predicted), remaining, speed, left))
             notifyRide(force = true)
-        } else if (next == null && was != null) {
-            FieldLog.ride("eta · the prediction again" + (predicted?.let { " (${Notifications.time(it)})" } ?: ""))
-            scheduleBackup()
-            notifyRide(force = true)
+        }
+        if (next != was && (next == null || was == null || abs(next - was) >= 30)) scheduleBackup()
+    }
+
+    /** (0.21.27, iOS 0.54.25) This leg of its own trip: its stops from where you got on to yours, by the metres along its
+     *  road to your stop and their timetable times; the timetable's time at your stop; your stop's id. */
+    private fun noteEtaTrip(w: OnBoardLook.WakeTrip, tripId: String) {
+        val t = w.trip ?: return
+        if (etaTripId != tripId) { etaTripReset(); etaTripId = tripId }
+        val mine = w.mine
+        val route = w.route.takeIf { it.size >= 2 }
+        if (mine < 0 || mine >= t.stops.size || w.board > mine || route == null) { etaTripReset(); return }
+        val total = Geo.length(route)
+        val out = ArrayList<RideEta.Stop>()
+        for (i in w.board..mine) {
+            val st = t.stops[i]
+            val at = if (i == mine) st.scheduledArrival ?: st.scheduledDeparture else st.scheduledDeparture ?: st.scheduledArrival
+            if (at == null) continue
+            val rem = if (i == mine) 0.0 else Geo.project(st.point, route)?.takeIf { it.crossTrack <= 150 }?.let { maxOf(0.0, total - it.along) } ?: continue
+            out.add(RideEta.Stop(rem, at))
+        }
+        etaTripStops = out
+        etaSchedAt = t.stops[mine].scheduledArrival ?: t.stops[mine].scheduledDeparture
+        etaStopId = t.stops[mine].stopId
+        etaTripLive = t.live && !w.saved
+        if (etaTripLive) ovLive = null
+    }
+
+    /** (0.21.27, iOS 0.54.25) No live time from Transitous for the bus you're on: OVapi's trip updates for your stop
+     *  (`TripUpdatesFeed`, the dock's: at most once a minute for everyone), asked every [RideEta.OV_EVERY]. */
+    private fun askTripUpdate(now: Double) {
+        val s = RideStore.state.value ?: return
+        val id = s.vehicleTripId ?: return
+        val sch = etaSchedAt ?: return
+        if (etaTripId != id || s.leg?.isTrain == true || etaTripLive || etaStopId.isEmpty() || now - ovAskedAt < RideEta.OV_EVERY) return
+        ovAskedAt = now
+        val line = s.vehicleLine ?: s.leg?.line ?: ""
+        val stopId = etaStopId
+        scope.launch {
+            val a = try { kotlinx.coroutines.withTimeoutOrNull(8_000) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
+            if (RideStore.state.value?.vehicleTripId != id || etaTripId != id) return@launch
+            if (a != null) ovLive = a to Iso.now()
+            reconcileEta(fixes.lastOrNull()?.p, Iso.now())
         }
     }
 
@@ -888,7 +957,7 @@ class RideService : Service() {
         if (s.index + 1 < s.trip.rides.size) {
             RideStore.update(this) {
                 it.copy(index = it.index + 1, phase = Phase.SLEEPING, legStart = now, vehicleTripId = null, vehicleLine = null,
-                    vehicleSource = VehicleSource.NONE, eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
+                    vehicleSource = VehicleSource.NONE, eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
                     ringMinutes = null, reckoning = false, changeArrived = now, changeFromVehicle = s.vehicleTripId, quietLeg = false, legStartMetres = null,
                     headsign = null, stayOnTo = null, better = null)
             }
@@ -992,7 +1061,7 @@ class RideService : Service() {
         val s = RideStore.state.value
         val now = Iso.now()
         val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}"
-        val key = "${ActivityCadence.minute(s?.shownArrival)}|${s?.nextStop}|${s?.delayMin}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
+        val key = "${ActivityCadence.minute(s?.shownArrival)}|${s?.nextStop}|${s?.shownDelay}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
         val look = "${s?.distance?.let { WakeRules.distanceText(it) }}"
         val near = ActivityCadence.near(s?.legArrival?.let { it - now }, s?.phase != Phase.SLEEPING)
         val change = if (force || s?.phase != lastPhase) ActivityCadence.Change.SAY
@@ -1090,7 +1159,7 @@ class RideService : Service() {
     // MARK: (A6, iOS 0.33) wake by time; (iOS 0.34) dead reckoning
 
     private fun resetLegWake() {
-        smoother.reset(); lastSpeedFix = null; wakeLive = null; wakeRoute = emptyList()
+        smoother.reset(); lastSpeedFix = null; wakeLive = null; wakeRoute = emptyList(); etaTripReset()
         lastGood = null; stopReckon()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
     }
@@ -1386,7 +1455,8 @@ class RideService : Service() {
         val later = board.filter { !it.cancelled && WrongBus.norm(it.line) == WrongBus.norm(next.line) && it.tripId != next.tripId }
             .map { ChangeGuide.Ride(it.tripId, it.line, it.train, it.time, it.platform, next.walkBefore) }
         val learned = nl.haltewekker.travel.Habits.changeMinutes(nl.haltewekker.travel.HabitStore.book.value)
-        val arrive = if (atChange) (s.changeArrived ?: now) else (s.legArrival ?: prev.arrival)
+        // (0.21.27, iOS 0.54.25) by the time the card shows (`shownArrival`): 9 December "8 min to change" under "09:44"
+        val arrive = if (atChange) (s.changeArrived ?: now) else (s.shownArrival ?: prev.arrival)
         // (A9, iOS 0.42.3 `MissCall`) no false "You'll miss": its live time, where you are, the feeding ride's data, the
         // ride instead from the change, and a miss told only once it held a minute
         val nextBoard = board.firstOrNull { it.tripId == next.tripId }
@@ -1587,7 +1657,7 @@ class RideService : Service() {
                     FieldLog.ride("switch · ${vehicleText(cur) ?: "none"} → ${FieldFormat.vehicle(c.line, c.tripId, c.isTrain)}")
                     RideStore.update(this) { it.copy(vehicleTripId = c.tripId, vehicleLine = c.line, vehicleSource = VehicleSource.BY_GPS) }
                     etaAt = 0.0
-                    wakeRoute = emptyList(); wakeLive = null
+                    wakeRoute = emptyList(); wakeLive = null; etaTripReset()
                 }
                 afterFound(out.id, split = out.why == nl.haltewekker.match.ChoiceLook.Why.SPLIT)
             }
@@ -1827,10 +1897,10 @@ class RideService : Service() {
             Notifications.cancelTag(this, WristNotice.AGAIN_ID, Notifications.ALARM_ID)
         }
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = newRides, end = end ?: it.trip.end),
-            wakeKm = kms, eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, stayOnTo = name, better = null, doorSide = null, doorKey = null,
+            wakeKm = kms, eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, stayOnTo = name, better = null, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) Phase.SLEEPING else it.phase,
             quietLeg = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) false else it.quietLeg, legStartMetres = null, rangAt = null) }
-        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
         backupScheduledFor = null; scheduleBackup()
     }
@@ -1866,9 +1936,9 @@ class RideService : Service() {
             FieldLog.ride("home · off at ${t.last.toStop} ${Notifications.time(t.last.arrival)} (your stop) instead of ${last.toStop} ${Notifications.time(last.arrival)} · on the way")
             if (lastLeg) {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end),
-                    eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
+                    eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
                     phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
-                etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+                etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
                 legClosest = null; awayLooked = false; wakeBeforeAt = null
             } else {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end)) }
@@ -1886,9 +1956,9 @@ class RideService : Service() {
     /** The last leg's stop changes to `r` (its time `at`): the wake-up goes by it, as the home stop's look does. */
     private fun moveLastStop(r: nl.haltewekker.data.Ride, end: Double) {
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + r, end = end),
-            eta = null, shownEta = null, routeProgress = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
+            eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, better = null, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
-        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
         notifyRide(force = true)
     }
@@ -2586,7 +2656,7 @@ class RideService : Service() {
         val mineLeg = leg.copy(fromStop = st.name, fromId = "onboard", fromLat = st.point.lat, fromLon = st.point.lon, departure = at,
             scheduledDeparture = ts.scheduledDeparture ?: (at - (leg.departure - leg.scheduledDeparture)), walkBefore = 0, platform = null)
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = listOf(mineLeg) + it.trip.rides.drop(1)), legStartMetres = null) }
-        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null
+        etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         FieldLog.ride("board · ${FieldFormat.vehicle(line, tripId, isTrain)} got on at its stop ${i + 1} of ${stops.size}, ${WaitStart.offMetres(leg.from, st.point)} m from where the leg was planned from")
     }
 

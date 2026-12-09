@@ -123,6 +123,18 @@ enum TripUpdates {
         return nil
     }
 
+    /// (0.54.25) Its predicted arrival at the stop `stopKey`, for the ride you're on (`RideEta.Trust`): its arrival
+    /// (time, else the timetable's plus its delay), else its departure. Nil as `departure`.
+    static func arrival(_ t: Trip?, stopKey: String, scheduled: Double) -> Double? {
+        guard let t, !t.cancelled, let s = t.stops.first(where: { $0.stopId == stopKey }), !s.skipped else { return nil }
+        for ev in [s.arrival, s.departure] {
+            guard let ev else { continue }
+            if let time = ev.time { return time }
+            if let d = ev.delay { return scheduled + Double(d) }
+        }
+        return nil
+    }
+
     /// The log line: "trip update · bus 5·6856 · +3 min at your stop", "… · not in it" (trip id only its last 4).
     static func logLine(line: String, tripKey: String, delay: Double?) -> String {
         let what: String = "trip update · bus \(line)·\(tripKey.suffix(4))"

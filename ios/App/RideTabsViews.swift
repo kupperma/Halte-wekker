@@ -475,6 +475,12 @@ struct RideTabsSection<Current: View>: View {
                 l.schedDep = sched.timeIntervalSince1970
                 l.schedArr = p.arrival.map { $0.addingTimeInterval(-p.departure.timeIntervalSince(sched)).timeIntervalSince1970 }
             }
+            // (0.54.25) "+N" only from live data or the stops it passed late, never from the distance left or the
+            // timetable (9 December: "+11" by the 30 km/h floor); its own timetable time when it says how late
+            if let pk = trip.etaPick {
+                if pk.delay == nil { l.schedDep = nil; l.schedArr = nil }
+                else if let s = trip.etaScheduled { l.schedArr = s.timeIntervalSince1970 }
+            }
             l.arrPlatform = trip.arrivePlatform
         } else if let r {
             l.dep = r.departure.timeIntervalSince1970

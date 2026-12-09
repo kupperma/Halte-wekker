@@ -111,6 +111,19 @@ object TripUpdates {
         return null
     }
 
+    /** (0.21.27, iOS 0.54.25) Its predicted arrival at the stop, for the ride you're on: the arrival, else the departure. */
+    fun arrival(t: Trip?, stopKey: String, scheduled: Double): Double? {
+        if (t == null || t.cancelled) return null
+        val s = t.stops.firstOrNull { it.stopId == stopKey } ?: return null
+        if (s.skipped) return null
+        for (ev in listOf(s.arrival, s.departure)) {
+            if (ev == null) continue
+            ev.time?.let { return it }
+            ev.delay?.let { return scheduled + it }
+        }
+        return null
+    }
+
     /** "trip update · bus 5·6856 · +3 min at your stop", "… · not in it". */
     fun logLine(line: String, tripKey: String, delay: Double?): String {
         val what = "trip update · bus $line·${tripKey.takeLast(4)}"

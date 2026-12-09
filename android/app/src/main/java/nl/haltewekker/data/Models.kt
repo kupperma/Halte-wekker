@@ -129,7 +129,9 @@ data class TripStop(val name: String, val point: GeoPoint, val arrival: Double?,
                     /** (A8.1, iOS 0.40.1) the planned arrival there (`BusFusion`'s timetable speed, timing points). */
                     val scheduledArrival: Double? = null,
                     /** (0.10.6) the platform there (live, else planned): where you get out (`DoorSide`). */
-                    val track: String? = null)
+                    val track: String? = null,
+                    /** (0.21.27, iOS 0.54.25) Transitous's stop id ("nl-OpenOV_4273749"), for OVapi's trip updates. */
+                    val stopId: String = "")
 
 /** The kind of vehicle, for its colour (iOS `VehicleKind`). */
 enum class VehicleKind {

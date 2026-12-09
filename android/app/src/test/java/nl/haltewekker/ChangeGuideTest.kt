@@ -50,7 +50,7 @@ class ChangeGuideTest {
         assertEquals("r", g.target.tripId)
         assertEquals("p", g.planned?.tripId)
         assertEquals(15, g.minutes)
-        assertEquals("You’ll miss the +9 — take the +25 from platform 4", g.missText)
+        assertEquals("You’ll miss the +9 IC · next +25", g.missText)
         assertEquals("Platform 5 → 4 · 3 min walk", g.lockLine)
     }
 
@@ -70,10 +70,10 @@ class ChangeGuideTest {
         assertFalse(g.missed); assertEquals(nl.haltewekker.ride.MissCall.Call.TIGHT, g.call)
         assertEquals("p", g.target.tripId)
         assertEquals(-2, g.minutes)
-        assertEquals("Tight — run", g.countdown)
+        assertEquals("Tight change", g.countdown); assertEquals("Run", g.note); assertTrue(g.tight)
         assertNull(g.missText)
         val gone = ChangeGuide.guide(at(0.0), null, true, null, train("p", 8.0, "7"), emptyList(), null, at(12.0), hhmm, atChange = true)
-        assertTrue(gone.missed); assertEquals("You’ll likely miss the +8", gone.missText)
+        assertTrue(gone.missed); assertEquals("You’ll likely miss the +8 IC", gone.missText)
     }
 
     @Test fun atTheChangeItCountsFromNow() {
@@ -86,7 +86,7 @@ class ChangeGuideTest {
         val bus = ChangeGuide.Ride("b2", "306", false, at(20.0), "B", 4)
         val next = ChangeGuide.Ride("b1", "306", false, at(5.0), "B", 4)
         val g = ChangeGuide.guide(at(3.0), "3", true, null, next, listOf(bus), null, at(0.0), hhmm)
-        assertEquals("You’ll miss the +5 — take bus 306 at +20", g.missText)
+        assertEquals("You’ll miss the +5 bus 306 · next +20", g.missText)
         assertEquals("Platform 3 → bus 306", g.platforms)
     }
 
@@ -100,5 +100,30 @@ class ChangeGuideTest {
         assertEquals(1, ChangeGuide.pickPlan(listOf("x" to at(20.0), "r" to at(25.0)), i))
         assertEquals(1, ChangeGuide.pickPlan(listOf("x" to at(20.0), "y" to at(25.5)), i))
         assertNull(ChangeGuide.pickPlan(listOf("x" to at(20.0), "y" to at(30.0)), i))
+    }
+
+    /** (0.21.27, iOS 0.54.25) 9 December, the 158 for the 09:41 IC (platform A → 7, 4 min walk): the change row by the same
+     *  time as the card. 09:33: 8 min; 09:35: 6 min; 09:44: "You’ll miss the 09:41 IC · next 10:11"; 09:37:30: tight. */
+    @Test fun field158_theChangeGoesByTheSameTime() {
+        val ic = train("ic-0941", 41.0, "7", 4)
+        val next = train("ic-1011", 71.0, "7", 4)
+        fun g(a: Double) = ChangeGuide.guide(at(a), "A", false, null, ic, listOf(next), null, at(-10.0), hhmm)
+        assertEquals("8 min to change", g(33.0).countdown); assertFalse(g(33.0).tight)
+        assertEquals("6 min to change", g(35.0).countdown)
+        val late = g(44.0)
+        assertTrue(late.missed); assertTrue(late.tight)
+        assertEquals("You’ll miss the +41 IC · next +71", late.missText)
+        assertEquals("ic-1011", late.target.tripId)
+        val tight = g(37.5)
+        assertEquals("Tight change", tight.countdown); assertEquals("3 min to change — run", tight.note); assertTrue(tight.tight)
+    }
+
+    @Test fun tightUnderThreeMinutes() {
+        val f = nl.haltewekker.ride.MissCall.Call.FINE
+        assertEquals("Tight change" to "2 min to change", ChangeGuide.countdownWords(f, 2))
+        assertEquals("3 min to change" to null, ChangeGuide.countdownWords(f, 3))
+        assertEquals("It leaves before you’re there" to null, ChangeGuide.countdownWords(f, -1))
+        assertEquals("Tight change" to "4 min to change — run", ChangeGuide.countdownWords(nl.haltewekker.ride.MissCall.Call.TIGHT, 4))
+        assertEquals("Tight change" to "Run", ChangeGuide.countdownWords(nl.haltewekker.ride.MissCall.Call.TIGHT, 0))
     }
 }

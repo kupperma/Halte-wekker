@@ -100,4 +100,101 @@ class RideEtaTest {
             if (w == null) assertNull(c.s("name"), got) else assertEquals(c.s("name"), RideBar.Countdown(w.s("value")!!, w.s("unit")!!), got)
         }
     }
+
+    // (0.21.27, iOS 0.54.25) the order of trust: 9 December's 158 ("+11 · There at 09:44" by the floor; the bus said 09:35)
+
+    @Test fun trustConstants() {
+        val want = mapOf("busImpossible" to RideEta.BUS_IMPOSSIBLE, "trainImpossible" to RideEta.TRAIN_IMPOSSIBLE, "lateFrom" to RideEta.LATE_FROM,
+            "backSlack" to RideEta.BACK_SLACK, "crossGap" to RideEta.CROSS_GAP, "lookFresh" to RideEta.LOOK_FRESH, "ovEvery" to RideEta.OV_EVERY,
+            "ovFresh" to RideEta.OV_FRESH)
+        for ((k, x) in want) assertEquals(k, v.dn(k)!!, x, 1e-9)
+    }
+
+    @Test fun impossible() {
+        for (e in v["impossible"]!!.jsonArray) {
+            val c = e.jsonObject
+            assertEquals(c.toString(), c.b("want"), RideEta.impossible(c.dn("eta")!!, c.dn("now")!!, c.dn("remaining"), c.b("isTrain")))
+        }
+    }
+
+    @Test fun trust() {
+        for (e in v["trust"]!!.jsonArray) {
+            val c = e.jsonObject
+            val name = c.s("name") ?: ""
+            val tr = RideEta.Trust()
+            val steps = c["steps"]!!.jsonArray
+            val want = c["want"]!!.jsonArray
+            assertEquals(name, steps.size, want.size)
+            for ((k, se) in steps.withIndex()) {
+                val st = se.jsonObject
+                val got = tr.update(st.dn("now")!!, st.dn("live"), st.dn("scheduled"), st.dn("late"), st.dn("remaining"), st.dn("speed"),
+                    st.dn("stopsLeft")!!.toInt(), st.b("isTrain"))
+                val w = want[k]
+                if (w is JsonNull) { assertNull("$name step $k", got); continue }
+                val wo = w.jsonObject
+                val p = got!!
+                assertEquals("$name step $k", wo.dn("eta")!!, p.eta, 1e-3)
+                assertEquals("$name step $k", wo.s("source"), p.source.raw)
+                assertEquals("$name step $k", wo.dn("delay")?.toInt(), p.delay)
+                c.dn("notAfter")?.let { assertTrue(name, p.eta <= it) }
+                c.dn("wantAtLeast")?.let { assertTrue(name, p.eta >= it) }
+                c.dn("wantAtMost")?.let { assertTrue(name, p.eta <= it) }
+            }
+        }
+    }
+
+    /** The 158 at 08:50: the 0.54.21 floor made it 09:44; the order of trust keeps the timetable (never "+N" without live data). */
+    @Test fun field158() {
+        val c = v["field158"]!!.jsonObject
+        val now = c.dn("now")!!
+        val sched = c.dn("scheduled")!!
+        val floor = RideEta.soonest(c.dn("remaining")!!, c.dn("speed"), c.dn("stopsLeft")!!.toInt(), false)
+        assertEquals(c.dn("floorSoonest")!!, floor, 1e-3)
+        assertTrue("what made +11", now + floor - sched > 10 * 60)
+        assertTrue(!RideEta.impossible(sched, now, c.dn("remaining"), false))
+        val p = RideEta.Trust().update(now, null, sched, null, c.dn("remaining"), c.dn("speed"), c.dn("stopsLeft")!!.toInt(), false)!!
+        assertEquals(sched, p.eta, 1e-9)
+        assertNull("no +N without live data", p.delay)
+    }
+
+    @Test fun late() {
+        for (e in v["late"]!!.jsonArray) {
+            val c = e.jsonObject
+            val name = c.s("name") ?: ""
+            val stops = c["stops"]!!.jsonArray.map { RideEta.Stop(it.jsonObject.dn("remaining")!!, it.jsonObject.dn("scheduled")!!) }
+            val l = RideEta.Late()
+            for (se in c["samples"]!!.jsonArray) l.note(RideEta.Sample(se.jsonObject.dn("t")!!, se.jsonObject.dn("remaining")!!), stops)
+            val wp = c.dn("wantPassed")
+            if (wp != null) assertEquals(name, wp, l.passed!!, 1e-3) else assertNull(name, l.passed)
+            val got = l.lateness(stops, c.dn("now")!!)
+            val w = c.dn("want")
+            if (w != null) assertEquals(name, w, got!!, 1e-3) else assertNull(name, got)
+        }
+    }
+
+    @Test fun tripUpdateArrival() {
+        fun ev(o: kotlinx.serialization.json.JsonElement?): nl.haltewekker.live.TripUpdates.Event? {
+            if (o == null || o is JsonNull) return null
+            val j = o.jsonObject
+            return nl.haltewekker.live.TripUpdates.Event(j.dn("delay")?.toInt(), j.dn("time"))
+        }
+        for (e in v["tripUpdateArrival"]!!.jsonArray) {
+            val c = e.jsonObject
+            val t = c["trip"]!!.jsonObject
+            val stops = t["stops"]!!.jsonArray.map { se ->
+                val s = se.jsonObject
+                nl.haltewekker.live.TripUpdates.Stop(null, s.s("stopId") ?: "", ev(s["arrival"]), ev(s["departure"]), s.b("skipped"))
+            }
+            val trip = nl.haltewekker.live.TripUpdates.Trip(stops, t.b("cancelled"))
+            val got = nl.haltewekker.live.TripUpdates.arrival(trip, c.s("stopKey") ?: "", c.dn("scheduled")!!)
+            val w = c.dn("want")
+            if (w != null) assertEquals(c.s("name"), w, got!!, 1e-6) else assertNull(c.s("name"), got)
+        }
+    }
+
+    @Test fun sourceLog() {
+        assertEquals("eta · 09:35 live · +2 min (was timetable 09:33)",
+            RideEta.sourceLog(RideEta.Pick(0.0, RideEta.Source.LIVE, 2), "09:35", RideEta.Source.TIMETABLE, "09:33"))
+        assertEquals("eta · 10:19 physics", RideEta.sourceLog(RideEta.Pick(0.0, RideEta.Source.PHYSICS, null), "10:19", null, null))
+    }
 }

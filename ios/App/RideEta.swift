@@ -8,9 +8,11 @@ import Foundation
 /// at 10:10 it still said 10:09 while the bus was 4.2 km out at 23 km/h: the big number clamped to 0, the bar (by the
 /// clock) was full, while the bus's own display said 10:15 and it got there around 10:19.
 ///
-/// Now: the time can't be sooner than now plus the distance left over a realistic speed (the bus's recent moving speed
-/// along its road, never slower than a floor, capped on the last city stretch), plus the stops still to come. Once the
-/// prediction is clearly sooner than that, the later one shows, steadily.
+/// Then (0.54.21): the time couldn't be sooner than now plus the distance left over a realistic speed (the bus's recent
+/// moving speed along its road, never slower than a floor, capped on the last city stretch), plus the stops still to
+/// come; once the prediction was clearly sooner than that, the later one showed, steadily.
+///
+/// (0.54.25) That only for a time that can't be (`impossible`): the order of trust is `Trust` (9 December, the 158).
 enum RideEta {
     /// m/s: the speed it goes by is never under this (a stop at a light doesn't make it later)…
     static let busFloor: Double = 30 / 3.6
@@ -108,6 +110,156 @@ enum RideEta {
     static func progress(remaining: Double?, total: Double?) -> Double? {
         guard let r = remaining, let t = total, r.isFinite, t.isFinite, t > 0 else { return nil }
         return min(1, max(0, 1 - r / t))
+    }
+
+    // MARK: (0.54.25) the order of trust
+
+    /// Why (9 December, bus 158 Veghel → 's-Hertogenbosch CS, no live time from Transitous): at 08:50 the ride said
+    /// "+11 min · There at 09:44 (was 09:33)" while OVapi had it 92 s late and the bus's own screen said 09:35. That
+    /// was `soonest` overriding the timetable: 23.2 km of road over the 30 km/h floor (it went 27 km/h in Veghel) plus
+    /// 31 stops at 15 s is 54 min, where the timetable's own 43 min for that stretch already holds every stop and
+    /// 60–80 km/h between the villages. So the floor only ever corrects a time that can't be (`impossible`), and a
+    /// delay is shown only when live data or the stops it passed late say so (`Pick.delay`).
+    ///
+    /// The order: a live time for this trip at your stop (Transitous's, else OVapi's trip updates), else the timetable,
+    /// later by how late it passed its last stops (`Late`). The distance left moves that only when it's impossible:
+    /// faster than this on average to your stop (m/s), or due while it's further than `arrivingMetres` away.
+    static let busImpossible: Double = 100 / 3.6
+    static let trainImpossible: Double = 200 / 3.6
+    /// s: late at the stops it passed by less than this is on time (the timetable's whole minutes, a fix every 5 s).
+    static let lateFrom: Double = 60
+    /// m: a fix this far back along its road from the last one is a bad fix: it doesn't time a stop (a bus doesn't reverse).
+    static let backSlack: Double = 100
+    /// s: a stop passed between two looks this far apart at most is timed (further apart: when is a guess).
+    static let crossGap: Double = 180
+    /// s: the last look this old says nothing about which stop it's at now.
+    static let lookFresh: Double = 120
+    /// s: OVapi's trip update for your stop is asked this often on the ride (the feed itself at most once a minute for
+    /// everyone, about 2 MB), and counts as live this long.
+    static let ovEvery: Double = 120
+    static let ovFresh: Double = 300
+
+    /// Where the time shown comes from.
+    enum Source: String, Sendable {
+        case live           // a live time for this trip at your stop
+        case late           // the timetable, later by how late it passed its last stops
+        case timetable      // the timetable
+        case physics        // the one it had can't be, by the distance left (`impossible`): `soonest`
+    }
+
+    /// A stop of the leg: `remaining` metres along its road to your stop, `scheduled` its timetable time (s since 1970).
+    struct Stop: Equatable, Sendable {
+        var remaining: Double
+        var scheduled: Double
+    }
+
+    /// How late it is against the timetable by the stops it was seen to pass: when it got within `atStop` of one
+    /// (between two looks at most `crossGap` apart, by the distance left at each), against that stop's time. A look
+    /// further back along the road than the last (`backSlack`) is a bad fix: nothing is timed across it.
+    struct Late: Equatable, Sendable {
+        private(set) var last: Sample?
+        /// s: how late it passed the last stop it was seen to pass (negative: early).
+        private(set) var passed: Double?
+
+        mutating func note(_ s: Sample, stops: [Stop]) {
+            guard s.t.isFinite, s.remaining.isFinite else { return }
+            guard let p = last else { last = s; return }
+            guard s.t > p.t else { return }
+            if s.remaining > p.remaining + RideEta.backSlack { last = nil; return }
+            let r: Double = min(p.remaining, s.remaining)
+            if s.t - p.t <= RideEta.crossGap, p.remaining > r {
+                var best: Stop?
+                var at: Double = 0
+                for st in stops {
+                    let mark: Double = st.remaining + RideEta.atStop
+                    guard p.remaining > mark, r <= mark else { continue }
+                    if let b = best, b.remaining <= st.remaining { continue }
+                    let f: Double = (p.remaining - mark) / (p.remaining - r)
+                    best = st
+                    at = p.t + f * (s.t - p.t)
+                }
+                if let b = best { passed = at - b.scheduled }
+            }
+            last = Sample(t: s.t, remaining: r)
+        }
+
+        /// s late now: as it passed its last stop, and at least as late as the time of the next stop it hasn't reached
+        /// yet that has gone by (it isn't there). Nil: nothing seen.
+        func lateness(stops: [Stop], now: Double) -> Double? {
+            var l: Double? = passed
+            if let a = last, now - a.t <= RideEta.lookFresh {
+                let ahead: [Stop] = stops.filter { $0.remaining < a.remaining - RideEta.atStop }
+                if let n = ahead.max(by: { $0.remaining < $1.remaining }), now > n.scheduled {
+                    l = max(l ?? 0, now - n.scheduled)
+                }
+            }
+            return l
+        }
+    }
+
+    /// It can't be at your stop by `eta`: due (or gone) while further than `arrivingMetres`, or only on average faster
+    /// than `busImpossible` (`trainImpossible`). Never within `arrivingMetres`, never without a distance.
+    static func impossible(eta: Double, now: Double, remaining: Double?, isTrain: Bool) -> Bool {
+        guard let r = remaining, r.isFinite, r > arrivingMetres else { return false }
+        let left: Double = eta - now
+        guard left > 0 else { return true }
+        return r / left > (isTrain ? trainImpossible : busImpossible)
+    }
+
+    /// The time by the order of trust, before the distance left: live, else the timetable later by `late` (when it's
+    /// `lateFrom` or more), else the timetable. Nil: neither.
+    static func base(live: Double?, scheduled: Double?, late: Double?) -> (eta: Double, source: Source)? {
+        if let l = live { return (l, .live) }
+        guard let s = scheduled else { return nil }
+        if let x = late, x >= lateFrom { return (s + x, .late) }
+        return (s, .timetable)
+    }
+
+    /// The time to show and where it comes from. `delay`: the minutes late to say ("+2"), only from live data or the
+    /// stops it passed late; nil with the timetable or the distance left.
+    struct Pick: Equatable, Sendable {
+        let eta: Double
+        let source: Source
+        let delay: Int?
+    }
+
+    /// The time shown, steadily: the order of trust; the distance left (`soonest`, held by `Steady`) only while the
+    /// trusted time is `impossible`.
+    struct Trust: Equatable, Sendable {
+        private(set) var steady = Steady()
+
+        /// `live`: a live time at your stop; `scheduled`: the timetable's; `late`: `Late.lateness`; `remaining`,
+        /// `speed`, `stopsLeft` as `soonest` takes them.
+        mutating func update(now: Double, live: Double?, scheduled: Double?, late: Double?, remaining: Double?, speed: Double?,
+                             stopsLeft: Int, isTrain: Bool) -> Pick? {
+            guard let b = RideEta.base(live: live, scheduled: scheduled, late: late) else { steady = Steady(); return nil }
+            var delay: Int?
+            switch b.source {
+            case .live: delay = scheduled.map { Int(((b.eta - $0) / 60).rounded()) }
+            case .late: delay = late.map { Int(($0 / 60).rounded()) }
+            case .timetable, .physics: delay = nil
+            }
+            guard let r = remaining, RideEta.impossible(eta: b.eta, now: now, remaining: r, isTrain: isTrain) else {
+                steady = Steady()
+                return Pick(eta: b.eta, source: b.source, delay: delay)
+            }
+            let soon: Double = now + RideEta.soonest(remaining: r, speed: speed, stopsLeft: stopsLeft, isTrain: isTrain)
+            let shown: Double = steady.update(predicted: b.eta, soonest: soon) ?? b.eta
+            guard steady.overrides else { return Pick(eta: b.eta, source: b.source, delay: delay) }
+            return Pick(eta: shown, source: .physics, delay: nil)
+        }
+    }
+
+    /// The field log's line when the time shown comes from somewhere else: "eta · 09:35 live (was timetable 09:33)".
+    static func sourceLog(_ p: Pick, shown: String, was: Source?, wasShown: String?) -> String {
+        var d: String = ""
+        if let m = p.delay { d = m == 0 ? " · on time" : (m > 0 ? " · +\(m) min" : " · \(m) min") }
+        var before: String = ""
+        if let w = was {
+            let at: String = wasShown.map { " " + $0 } ?? ""
+            before = " (was " + w.rawValue + at + ")"
+        }
+        return "eta · " + shown + " " + p.source.rawValue + d + before
     }
 
     /// The field log's line when the reconciled time overrides the prediction:

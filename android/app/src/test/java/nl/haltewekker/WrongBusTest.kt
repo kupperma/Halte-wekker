@@ -65,7 +65,7 @@ class WrongBusTest {
         assertFalse(maybe.missed); assertEquals(nl.haltewekker.ride.MissCall.Call.MAYBE, maybe.call); assertNull(maybe.missText)
         val gone = ChangeGuide.guide(at(-480.0), null, true, null, next, later, null, at(190.0), hhmm, atChange = true)
         assertTrue(gone.missed)
-        assertEquals("You’ll miss the +0 — take bus 305 at +14", gone.missText)
+        assertEquals("You’ll miss the +0 bus 306 · next: bus 305 at +14", gone.missText)
         assertFalse(ChangeGuide.guide(at(-480.0), null, true, null, next, later, null, at(190.0), hhmm, atChange = true, notLeft = true).missed)
         assertFalse(MissRule.missed(at(-480.0), at(0.0), 2.0, at(50.0), true, false))
     }
