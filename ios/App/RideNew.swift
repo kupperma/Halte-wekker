@@ -336,7 +336,7 @@ struct RideViewNew: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         // (0.54.21) "Arriving" (never 0 min) is a word: a smaller size, so it fits beside its line
                         Text(c.value).font(DS.hero(c.unit.isEmpty ? min(big, 72) : min(big, 128))).monospacedDigit()
-                            .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: trip.vehicle != nil && !trip.byTimetable) ? DS.accentText : DS.text)
+                            .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: trip.legLive) ? DS.accentText : DS.text)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .contentTransition(.numericText())
                         VStack(alignment: .leading, spacing: 2) {
@@ -374,9 +374,10 @@ struct RideViewNew: View {
             .frame(height: 28)
             .accessibilityElement()
             .accessibilityLabel("Trip \(Int(p * 100)) percent done")
-            // (0.52.5) a long run with no stop at all (an express stretch): said, not left blank
-            if let g = barOf(now: now).gaps.last(where: { $0.to > p }) {
-                Text(RideStops.gapWords(g.minutes)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
+            // (0.52.5) a long run with no stop at all (an express stretch): said, not left blank; (0.54.26) with its ends
+            // ("Tilburg → Breda · no stops · 14 min"), by the same time as the big number
+            if let r = runOf(now: now, to: to) {
+                Text(RideStops.runWords(r)).font(DS.footnote).monospacedDigit().foregroundStyle(DS.secondary)
             }
         }
         .padding(DS.s20)
@@ -387,7 +388,7 @@ struct RideViewNew: View {
 
     /// (0.52.5) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
     private func barOf(now: Date) -> RideStops.Bar {
-        guard let a = trip.legFrom, let b = trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }
+        guard let a = trip.legFrom, let b = trip.shownArrival ?? trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }   // (0.54.26)
         let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
         let bar = RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
         // (0.54.21) the bar goes by the distance along the road: its stops too, where it has them
@@ -395,6 +396,15 @@ struct RideViewNew: View {
         let p: Double = trip.progress(at: now)
         let dots: [Double] = trip.vehicleStops.dropFirst().dropLast().compactMap { trip.roadFraction($0.coordinate) }.filter { $0 > p }
         return RideStops.Bar(dots: dots, gaps: bar.gaps)
+    }
+
+    /// (0.54.26) The long run to say under the bar (`RideStops.run`): the stops still to come before yours, then yours
+    /// at the time the big number says.
+    private func runOf(now: Date, to: String) -> RideStops.Run? {
+        guard let a = trip.legFrom, let b = trip.shownArrival ?? trip.legTo else { return nil }
+        let calls: [TripStop] = Array(trip.vehicleStops.dropFirst().dropLast())
+        let stops: [(name: String, at: Double?)] = calls.map { (name: Fmt.stop($0.name), at: $0.arrival?.timeIntervalSince1970) }
+        return RideStops.run(stops: stops, endName: to, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
     }
 
     /// Small, under it: how far, how fast, the next stop.
@@ -405,7 +415,7 @@ struct RideViewNew: View {
             // the big number shows the minutes: the distance goes here (or the other way round)
             if minutesShown, let d = trip.distance {
                 DSStat(value: Fmt.distance(d), label: "to go")
-            } else if !minutesShown, let a = trip.arrival {
+            } else if !minutesShown, trip.index + 1 >= trip.legs.count, let a = trip.arrival {   // (0.54.26) the trip's end: last leg only
                 DSStat(value: Fmt.hhmm(a), label: "there around")
             }
             DSStat(value: speed ?? "–", label: speed == nil ? "standing still" : "speed")
@@ -424,7 +434,7 @@ struct RideViewNew: View {
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
         let train: Bool = trip.vehicle?.isTrain ?? (trip.leg?.mode == .train)
         let color: Color = RideTabsLook.fill(train: train)
-        let live: Bool = trip.vehicle != nil && !trip.byTimetable
+        let live: Bool = trip.legLive                 // (0.54.26) its live times count too
         if let n = trip.exitNote {
             DSNote(icon: "mappin.slash", tint: DS.secondary, text: n).padding(.bottom, 6)
         }
@@ -486,7 +496,7 @@ struct RideViewNew: View {
     private var howKnown: String? {
         if trip.pickedByHand, trip.handLock != nil { return trip.vehicle == nil ? nil : "You picked it yourself: it stays with this one for this leg." }
         if trip.pickedByHand { return "You picked it in the list." }
-        if trip.byTimetable { return "Going by its timetable." }
+        if trip.byTimetable { return trip.legLive ? "Going by its live times." : "Going by its timetable." }   // (0.54.26)
         if let m = trip.matchMeters { return "Recognised: \(m) m from you." }
         return nil
     }

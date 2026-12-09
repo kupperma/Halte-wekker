@@ -748,5 +748,177 @@
     "want": "Your stop: Veghel, Noord"
    }
   ]
- }
+ },
+ "run": [
+  {
+   "name": "IC at 09:46: Tilburg exactly 10 min ahead: no stops to Tilburg (never \"no stops · 14 min\" as if none were left)",
+   "stops": [
+    {
+     "name": "Tilburg",
+     "at": 1796806560.0
+    }
+   ],
+   "endName": "Breda",
+   "start": 1796805660.0,
+   "end": 1796807400.0,
+   "now": 1796805960.0,
+   "want": {
+    "from": null,
+    "to": "Tilburg",
+    "minutes": 10
+   },
+   "words": "no stops to Tilburg · 10 min"
+  },
+  {
+   "name": "IC at 09:47: under 10 min to Tilburg, the run after it",
+   "stops": [
+    {
+     "name": "Tilburg",
+     "at": 1796806560.0
+    }
+   ],
+   "endName": "Breda",
+   "start": 1796805660.0,
+   "end": 1796807400.0,
+   "now": 1796806020.0,
+   "want": {
+    "from": "Tilburg",
+    "to": "Breda",
+    "minutes": 14
+   },
+   "words": "Tilburg → Breda · no stops · 14 min"
+  },
+  {
+   "name": "IC at 09:57, past Tilburg: from where you are",
+   "stops": [
+    {
+     "name": "Tilburg",
+     "at": 1796806560.0
+    }
+   ],
+   "endName": "Breda",
+   "start": 1796805660.0,
+   "end": 1796807400.0,
+   "now": 1796806620.0,
+   "want": {
+    "from": null,
+    "to": "Breda",
+    "minutes": 13
+   },
+   "words": "no stops to Breda · 13 min"
+  },
+  {
+   "name": "IC at 10:02: 8 min left, nothing to say",
+   "stops": [
+    {
+     "name": "Tilburg",
+     "at": 1796806560.0
+    }
+   ],
+   "endName": "Breda",
+   "start": 1796805660.0,
+   "end": 1796807400.0,
+   "now": 1796806920.0,
+   "want": null,
+   "words": null
+  },
+  {
+   "name": "20:50: three stops, then 21 min to Veghel",
+   "stops": [
+    {
+     "name": "A",
+     "at": 60
+    },
+    {
+     "name": "B",
+     "at": 300
+    },
+    {
+     "name": "C",
+     "at": 420
+    },
+    {
+     "name": "D",
+     "at": null
+    }
+   ],
+   "endName": "Veghel",
+   "start": 0,
+   "end": 1680,
+   "now": 30,
+   "want": {
+    "from": "C",
+    "to": "Veghel",
+    "minutes": 21
+   },
+   "words": "C → Veghel · no stops · 21 min"
+  },
+  {
+   "name": "a stop every 2 min: none",
+   "stops": [
+    {
+     "name": "S1",
+     "at": 120.0
+    },
+    {
+     "name": "S2",
+     "at": 240.0
+    },
+    {
+     "name": "S3",
+     "at": 360.0
+    },
+    {
+     "name": "S4",
+     "at": 480.0
+    },
+    {
+     "name": "S5",
+     "at": 600.0
+    },
+    {
+     "name": "S6",
+     "at": 720.0
+    },
+    {
+     "name": "S7",
+     "at": 840.0
+    },
+    {
+     "name": "S8",
+     "at": 960.0
+    }
+   ],
+   "endName": "Yours",
+   "start": 0,
+   "end": 1080,
+   "now": 10,
+   "want": null,
+   "words": null
+  },
+  {
+   "name": "not left yet: from the leg's start",
+   "stops": [],
+   "endName": "Breda",
+   "start": 1000,
+   "end": 2200,
+   "now": 400,
+   "want": {
+    "from": null,
+    "to": "Breda",
+    "minutes": 20
+   },
+   "words": "no stops to Breda · 20 min"
+  },
+  {
+   "name": "no times: none",
+   "stops": [],
+   "endName": "Breda",
+   "start": 1000,
+   "end": 1000,
+   "now": 400,
+   "want": null,
+   "words": null
+  }
+ ]
 }

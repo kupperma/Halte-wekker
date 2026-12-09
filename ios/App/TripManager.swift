@@ -64,7 +64,17 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var routeProgress: Double?
     /// The time at your stop as every screen shows it: the ride screen, its stop row and card, the dock, the lock
     /// screen and Dynamic Island, the live link.
-    var shownArrival: Date? { rideEta ?? legArrival ?? legTo }
+    /// (0.54.26) One time for the leg on all of them (`RideEta.screen`): never the trip's own end (9 December, the IC to
+    /// Breda: "10:17" over the hero and your stop, "3 min to change" by 10:10 under it).
+    var shownArrival: Date? {
+        let s: RideEta.Screen = RideEta.screen(trusted: rideEta?.timeIntervalSince1970, legArrival: legArrival?.timeIntervalSince1970,
+                                               legTo: legTo?.timeIntervalSince1970, tripArrival: arrival?.timeIntervalSince1970)
+        return s.leg.map { Date(timeIntervalSince1970: $0) }
+    }
+    /// (0.54.26) The leg you're on (`RideTabs.onBoard`): followed by its own live position, and live (its time at your
+    /// stop is live too while it goes by its timetable's way: a train, 9 December "now · timetable" under NS's live times).
+    var legTracked: Bool { vehicle != nil && !byTimetable }
+    var legLive: Bool { vehicle != nil && RideTabs.onBoard(tracked: legTracked, liveTimes: etaPick?.source == .live).live }
     /// (0.54.25) Where that time comes from and the minutes late to say (`RideEta.Trust`); nil: not riding.
     @Published private(set) var etaPick: RideEta.Pick?
     private var etaTrust = RideEta.Trust()

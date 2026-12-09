@@ -128,7 +128,13 @@ data class RideState(
     val ackedStops: List<String> = emptyList(),
 ) {
     /** (0.21.23) The time at your stop as every screen shows it (ride screen, stop row, card, dock, notification, live link). */
-    val shownArrival: Double? get() = shownEta ?: legArrival
+    /** (0.21.28, iOS 0.54.26) One time for the leg on all of them (`RideEta.screen`), never the trip's own end. */
+    val shownArrival: Double? get() = RideEta.screen(shownEta, legArrival, null, null).leg
+    /** (0.21.28, iOS 0.54.26) The leg you're on (`RideTabs.onBoard`): followed by its own position; live (also by its
+     *  times alone: a train by its timetable's way with NS's live time at your stop). */
+    val legTracked: Boolean get() = vehicleTripId != null && vehicleSource != VehicleSource.NONE && vehicleSource != VehicleSource.BY_TIMES
+    val legLive: Boolean get() = vehicleTripId != null && vehicleSource != VehicleSource.NONE &&
+        RideTabs.onBoard(legTracked, etaSource == RideEta.Source.LIVE.raw).second
     /** (0.21.27, iOS 0.54.25) The minutes late the ride says ("+2"): by the order of trust while it runs, else the trip's own. */
     val shownDelay: Int? get() = if (etaSource != null) etaDelay else delayMin
     val alert: ArrivalAlert.Level get() = ArrivalAlert.Level.entries.firstOrNull { it.raw == alertLevel } ?: ArrivalAlert.Level.NONE

@@ -86,7 +86,7 @@ fun legStops(s: RideState, stops: List<TripStop>): List<TripStop> {
 
 /** The ride's bar: done in the line's colour, (0.19.9) every stop still to come a dot by its time, a long run said. */
 @Composable
-fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?, fill: androidx.compose.ui.graphics.Color? = null) {
+fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?, fill: androidx.compose.ui.graphics.Color? = null, runText: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp).semantics { contentDescription = "Trip ${(progress * 100).toInt()} percent done" }) {
             val w = maxWidth
@@ -96,7 +96,8 @@ fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?, fill: and
                 Box(Modifier.offset(x = (w - 6.dp) * f.toFloat()).size(6.dp).align(Alignment.CenterStart).background(DS.t.surface, CircleShape))
             }
         }
-        bar?.gaps?.lastOrNull { it.to > progress }?.let { Text(RideStops.gapWords(it.minutes), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+        // (0.21.28, iOS 0.54.26) the long run with its ends (`RideStops.run`), never a bare "no stops · 14 min"
+        runText?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

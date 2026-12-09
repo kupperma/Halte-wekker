@@ -118,6 +118,17 @@ class ChangeGuideTest {
         assertEquals("Tight change", tight.countdown); assertEquals("3 min to change — run", tight.note); assertTrue(tight.tight)
     }
 
+    /** (0.21.28, iOS 0.54.26) 9 December, the IC to Breda (there 10:10, +10), bus 1 at 10:13 (+13), the trip's end 10:17
+     *  (+17): the change row by the leg's own time says what the big number says; by the trip's end it would be a miss. */
+    @Test fun fieldIC_theChangeByTheLegsOwnTime() {
+        val bus1 = ChangeGuide.Ride("bus1-1013", "1", false, at(13.0), null, 1)
+        val later = ChangeGuide.Ride("bus1-1028", "1", false, at(28.0), null, 1)
+        fun g(a: Double) = ChangeGuide.guide(at(a), "8", true, null, bus1, listOf(later), null, at(-24.0), hhmm)
+        assertEquals("3 min to change", g(10.0).countdown)
+        assertFalse(g(10.0).missed)
+        assertTrue("by the trip’s end (10:17) it would be a miss: the change goes by the leg’s own time", g(17.0).missed)
+    }
+
     @Test fun tightUnderThreeMinutes() {
         val f = nl.haltewekker.ride.MissCall.Call.FINE
         assertEquals("Tight change" to "2 min to change", ChangeGuide.countdownWords(f, 2))

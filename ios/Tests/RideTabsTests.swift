@@ -51,6 +51,17 @@ final class RideTabsTests: XCTestCase {
         }
     }
 
+    /// (0.54.26) The leg you're on is live by its own position or by its live times (9 December: the IC "now · timetable").
+    func test_onBoard() {
+        XCTAssertFalse(list("onBoard").isEmpty)
+        for c in list("onBoard") {
+            let w = c["want"] as? [String: Any] ?? [:]
+            let g = RideTabs.onBoard(tracked: bool(c["tracked"]), liveTimes: bool(c["liveTimes"]))
+            XCTAssertEqual(g.tracked, bool(w["tracked"]), str(c["name"]) ?? "")
+            XCTAssertEqual(g.live, bool(w["live"]), str(c["name"]) ?? "")
+        }
+    }
+
     func test_tabs() {
         XCTAssertFalse(list("tabs").isEmpty)
         for c in list("tabs") {

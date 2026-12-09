@@ -216,4 +216,15 @@ object RideEta {
         val kmh = speed?.let { "${Math.round(it * 3.6)} km/h" } ?: "no speed"
         return "eta · $shown over predicted $predicted · ${Math.round(remaining)} m left · $kmh · $stopsLeft stop${if (stopsLeft == 1) "" else "s"}"
     }
+
+    // (0.21.28, iOS 0.54.26) one time for the leg on the whole ride screen. 9 December, the IC 09:41 Den Bosch → Breda
+    // (iOS 0.54.23): at 09:46 the big number and your stop's row said "31 min · there at 10:17" (the distance left over the
+    // train's recent 68 km/h, 0.54.21's `Steady` over its own 10:10) while the bar and the change row went by 10:10; the
+    // trip's own end is 10:17 too. Now every part about the leg goes by [Screen.leg]; the trip's end only on its card.
+    data class Screen(val leg: Double?, val destination: Double?)
+
+    /** `trusted`: [Trust]'s time (null: none yet); `legArrival`/`legTo`: the vehicle's own time at your stop, the plan's
+     *  for the leg; `tripArrival`: when the whole trip gets there. */
+    fun screen(trusted: Double?, legArrival: Double?, legTo: Double?, tripArrival: Double?): Screen =
+        Screen(trusted ?: legArrival ?: legTo, tripArrival)
 }

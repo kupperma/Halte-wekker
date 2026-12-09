@@ -71,6 +71,28 @@ object RideStops {
 
     fun gapWords(minutes: Int) = "no stops · $minutes min"
 
+    /** (0.21.28, iOS 0.54.26) The long run the bar says, with its ends: `from` the stop it starts at (null: from where you
+     *  are now), `to` the one it ends at. 9 December, on the IC to Breda at 09:46: "no stops · 14 min" (Tilburg → Breda)
+     *  read as "no stops left" while Tilburg was 10 minutes ahead. */
+    data class Run(val from: String?, val to: String, val minutes: Int)
+
+    /** Of the stops still to come (before yours: name and time), then yours (`endName` at `end`), the first run of
+     *  [GAP_LABEL] or more with no stop, from now (or the leg's `start`, before it left). Null: none. */
+    fun run(stops: List<Pair<String, Double?>>, endName: String, start: Double, end: Double, now: Double): Run? {
+        if (end <= start) return null
+        val ahead = stops.mapNotNull { (n, t) -> t?.takeIf { it > now && it < end }?.let { n to it } }.sortedBy { it.second } + (endName to end)
+        var prevName: String? = null
+        var prevAt = maxOf(start, minOf(now, end))
+        for ((n, t) in ahead) {
+            if (t - prevAt >= GAP_LABEL) return Run(prevName, n, Math.floor((t - prevAt) / 60 + 0.5).toInt())
+            prevName = n; prevAt = t
+        }
+        return null
+    }
+
+    /** "Tilburg → Breda · no stops · 14 min"; from where you are: "no stops to Breda · 13 min". */
+    fun runWords(r: Run): String = r.from?.let { "$it → ${r.to} · no stops · ${r.minutes} min" } ?: "no stops to ${r.to} · ${r.minutes} min"
+
     fun list(count: Int, open: Boolean): Pair<Int, Int> {
         val n = max(0, count)
         if (open || n <= SHOWN + 1) return n to 0

@@ -268,4 +268,24 @@ enum RideEta {
         let kmh: String = speed.map { "\(Int(($0 * 3.6).rounded())) km/h" } ?? "no speed"
         return "eta · \(shown) over predicted \(predicted) · \(Int(remaining.rounded())) m left · \(kmh) · \(stopsLeft) stop\(stopsLeft == 1 ? "" : "s")"
     }
+
+    // MARK: (0.54.26) one time for the leg on the whole ride screen
+
+    /// Why (9 December, the IC 09:41 Den Bosch → Breda, leg 2 of 3, on 0.54.23): at 09:46 the big number and your stop's
+    /// row said "31 min to Breda · there at 10:17" (the distance left over the train's recent 68 km/h out of Den Bosch,
+    /// 0.54.21's `Steady` over the train's own 10:10), while the bar and the change row ("3 min to change", bus 1 at
+    /// 10:13) went by 10:10. The trip's own end, Breda Nassausingel, is 10:17 too, so it looked like the two were mixed
+    /// up. Now every part of the screen about the leg goes by one time (`leg`): the trusted one (`Trust`: it would be
+    /// 10:10 there, 35 km in 24 min isn't impossible for a train), else the prediction for your stop; the trip's end
+    /// only on the destination card (`destination`).
+    struct Screen: Equatable, Sendable {
+        var leg: Double?            // the big number and "there at", your stop's row, the bar's end, the change row
+        var destination: Double?    // the destination card only
+    }
+
+    /// `trusted`: `Trust`'s time (nil: none yet); `legArrival`/`legTo`: the vehicle's own time at your stop, the plan's
+    /// for the leg; `tripArrival`: when the whole trip gets there.
+    static func screen(trusted: Double?, legArrival: Double?, legTo: Double?, tripArrival: Double?) -> Screen {
+        Screen(leg: trusted ?? legArrival ?? legTo, destination: tripArrival)
+    }
 }

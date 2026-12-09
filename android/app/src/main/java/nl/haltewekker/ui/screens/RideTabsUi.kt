@@ -337,11 +337,12 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
     val name = if (r.isTrain) trainName(line) else if (line.isEmpty()) "Bus" else "Bus $line"
     var l = RideTabs.LegIn(r.isTrain, line, name, r.fromStop, r.toStop, walkBefore = if (k == 0) 0 else r.walkBefore, depPlatform = r.platform ?: r.plannedPlatform)
     if (cur) {
-        val tracked = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
+        // (0.21.28) live also by its live times alone (a train by its times, NS's time at your stop)
+        val tracked = s.legTracked
         val arr = s.shownArrival ?: r.arrival
         // late by the vehicle's own delay (the one you're on), never by another bus's plan
         val d = s.shownDelay             // (0.21.27) only from live data or the stops it passed late
-        l = l.copy(dep = r.departure, arr = arr, live = tracked, tracked = tracked, schedArr = d?.let { arr - it * 60.0 })
+        l = l.copy(dep = r.departure, arr = arr, live = s.legLive, tracked = tracked, schedArr = d?.let { arr - it * 60.0 })
     } else {
         l = l.copy(dep = r.departure, schedDep = r.scheduledDeparture, arr = r.arrival, schedArr = r.scheduledArrival,
             live = k == s.index + 1 && r.live, cancelled = k > s.index && r.cancelled)
@@ -384,7 +385,7 @@ fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double) {
     var open by rememberSaveable(s.index) { mutableStateOf(false) }
     val r = s.leg ?: return
     val color = RideTabsLook.fill(r.isTrain)
-    val live = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
+    val live = s.legLive                     // (0.21.28) its live times count too
     val canSet = s.index == s.trip.rides.size - 1
     s.exitNote?.let { Text(it, color = DS.t.secondary, style = DSType.footnote, modifier = Modifier.padding(bottom = 6.dp)) }
     s.stopUndo?.let {

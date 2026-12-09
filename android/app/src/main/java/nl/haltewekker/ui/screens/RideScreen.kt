@@ -216,7 +216,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                     val big = if (arriving && s.phase != Phase.ALARM) "Arriving" else if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
                     val unit = if (arriving && s.phase != Phase.ALARM) "at" else if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
                     // (0.21.14, V2) green only for live minutes of 10 or fewer
-                    val liveNow = s.vehicleTripId != null && s.vehicleSource != VehicleSource.NONE && s.vehicleSource != VehicleSource.BY_TIMES
+                    val liveNow = s.legLive          // (0.21.28) its live times count too
                     val green = nl.haltewekker.ride.RideTabs.greenMinutes(if (mins != null && s.phase != Phase.ALARM) mins else null, liveNow)
                     Text(big, color = if (green) DS.t.accentText else DS.t.text,
                         style = DSType.number.copy(fontSize = if (big == "Arriving") 40.sp else 72.sp, lineHeight = if (big == "Arriving") 44.sp else 76.sp), maxLines = 1)
@@ -226,8 +226,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                     }
                 }
                 // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
+                // (0.21.28, iOS 0.54.26) the long run said with its ends ("Tilburg → Breda · no stops · 14 min"), by the same time
+                val longRun = if (legStops.size >= 2) nl.haltewekker.ride.RideStops.run(legStops.drop(1).dropLast(1).map { it.name to (it.arrival ?: it.departure) },
+                    leg.toStop, start, end, now) else null
                 StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null,
-                    fill = RideTabsLook.fill(leg.isTrain))
+                    fill = RideTabsLook.fill(leg.isTrain), runText = longRun?.let { nl.haltewekker.ride.RideStops.runWords(it) })
             }
             // how far, how fast (iOS `stats`)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {

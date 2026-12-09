@@ -157,6 +157,46 @@ class RideEtaTest {
         assertNull("no +N without live data", p.delay)
     }
 
+    /** (0.21.28, iOS 0.54.26) The IC to Breda at 09:46: 0.54.21's `Steady` made it 10:17 over its own 10:10; the order of
+     *  trust keeps 10:10 (35 km in 24 min isn't impossible for a train). */
+    @Test fun fieldIC() {
+        val c = v["fieldIC"]!!.jsonObject
+        val now = c.dn("now")!!
+        val sched = c.dn("scheduled")!!
+        val r = c.dn("remaining")
+        val n = c.dn("stopsLeft")!!.toInt()
+        val shown = RideEta.Steady().update(sched, now + RideEta.soonest(r!!, c.dn("speed"), n, true))
+        assertEquals("what said 10:17", c.dn("oldShown")!!, shown!!, 1e-3)
+        assertTrue(!RideEta.impossible(sched, now, r, true))
+        val p = RideEta.Trust().update(now, null, sched, null, r, c.dn("speed"), n, true)!!
+        assertEquals(sched, p.eta, 1e-9)
+        assertEquals(sched, RideEta.screen(p.eta, sched, sched, c.dn("tripArrival")).leg!!, 1e-9)
+    }
+
+    /** (0.21.28, iOS 0.54.26) One time for the leg on the hero, your stop, the bar and the change; the trip's end only on its card. */
+    @Test fun screen() {
+        val cases = v["screen"]!!.jsonArray
+        assertTrue(cases.isNotEmpty())
+        for (e in cases) {
+            val c = e.jsonObject
+            val name = c.s("name") ?: ""
+            val now = c.dn("now")!!
+            val t = c["trust"]?.takeIf { it !is JsonNull }?.jsonObject
+            val p = t?.let { RideEta.Trust().update(now, it.dn("live"), it.dn("scheduled"), it.dn("late"), it.dn("remaining"), it.dn("speed"),
+                it.dn("stopsLeft")!!.toInt(), it.b("isTrain")) }
+            val got = RideEta.screen(p?.eta, c.dn("legArrival"), c.dn("legTo"), c.dn("tripArrival"))
+            val w = c["want"]!!.jsonObject
+            assertEquals(name, w.dn("leg"), got.leg)
+            assertEquals(name, w.dn("destination"), got.destination)
+            assertEquals(name, w.s("source"), p?.source?.raw)
+            w.dn("minutes")?.let { m ->
+                val cd = RideBar.countdown(got.leg, c.dn("metres"), now)
+                assertEquals(name, "${m.toInt()}", cd?.value)
+                assertEquals(name, "min", cd?.unit)
+            }
+        }
+    }
+
     @Test fun late() {
         for (e in v["late"]!!.jsonArray) {
             val c = e.jsonObject

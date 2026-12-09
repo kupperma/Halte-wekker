@@ -147,6 +147,20 @@ final class ChangeGuideTests: XCTestCase {
         XCTAssertTrue(tight.tight)
     }
 
+    /// (0.54.26) 9 December, the IC to Breda (there 10:10, +10 here), bus 1 at 10:13 (+13), the trip's end 10:17 (+17): the
+    /// change row by the leg's own time says what the big number says; by the trip's end it would be a miss.
+    func test_fieldIC_theChangeByTheLegsOwnTime() {
+        let bus1 = ChangeGuide.Ride(tripId: "bus1-1013", line: "1", isTrain: false, departure: at(13), platform: nil, walk: 1)
+        let later = ChangeGuide.Ride(tripId: "bus1-1028", line: "1", isTrain: false, departure: at(28), platform: nil, walk: 1)
+        func g(_ arrive: Double) -> ChangeGuide.Guide {
+            ChangeGuide.guide(arrive: at(arrive), arrivePlatform: "8", fromTrain: true, grade: nil, next: bus1, later: [later],
+                              learned: nil, now: at(-24), hhmm: hhmm)
+        }
+        XCTAssertEqual(g(10).countdown, "3 min to change")
+        XCTAssertFalse(g(10).missed)
+        XCTAssertTrue(g(17).missed, "by the trip’s end (10:17) it would be a miss: the change goes by the leg’s own time")
+    }
+
     func test_tightUnderThreeMinutes() {
         XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: 2).countdown, "Tight change")
         XCTAssertEqual(ChangeGuide.countdownWords(.fine, minutes: 2).note, "2 min to change")

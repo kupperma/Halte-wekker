@@ -468,8 +468,9 @@ struct RideTabsSection<Current: View>: View {
             let same: Bool = trip.vehicle.map { v in p.map { $0.tripId == v.tripId } ?? false } ?? false
             l.dep = (trip.legFrom ?? p?.departure)?.timeIntervalSince1970
             l.arr = (trip.shownArrival ?? p?.arrival)?.timeIntervalSince1970      // (0.54.21) reconciled
-            l.tracked = trip.vehicle != nil && !trip.byTimetable
-            l.live = l.tracked
+            // (0.54.26) live also by its live times alone (a train by its timetable's way, NS's time at your stop)
+            l.tracked = trip.legTracked
+            l.live = trip.legLive
             if same, let p {
                 let sched: Date = p.scheduled ?? p.departure
                 l.schedDep = sched.timeIntervalSince1970

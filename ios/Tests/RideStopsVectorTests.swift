@@ -45,6 +45,24 @@ final class RideStopsVectorTests: XCTestCase {
         }
     }
 
+    /// (0.54.26) The long run under the bar, with its ends: 9 December's IC to Breda, past and before Tilburg.
+    func test_run() throws {
+        let cases = try XCTUnwrap(v["run"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for c in cases {
+            let name = c["name"] as? String ?? ""
+            let stops: [(name: String, at: Double?)] = (c["stops"] as? [[String: Any]] ?? []).map { (name: $0["name"] as? String ?? "", at: num($0, "at")) }
+            let r = RideStops.run(stops: stops, endName: c["endName"] as? String ?? "", start: num(c, "start") ?? 0, end: num(c, "end") ?? 0,
+                                  now: num(c, "now") ?? 0)
+            guard let w = c["want"] as? [String: Any] else { XCTAssertNil(r, name); continue }
+            let g = try XCTUnwrap(r, name)
+            XCTAssertEqual(g.from, w["from"] as? String, name)
+            XCTAssertEqual(g.to, w["to"] as? String, name)
+            XCTAssertEqual(g.minutes, num(w, "minutes").map(Int.init), name)
+            XCTAssertEqual(RideStops.runWords(g), c["words"] as? String, name)
+        }
+    }
+
     func test_bar() throws {
         for c in try XCTUnwrap(v["bar"] as? [[String: Any]]) {
             let name = c["name"] as? String ?? ""

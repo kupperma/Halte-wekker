@@ -57,6 +57,17 @@ class RideTabsTest {
         for (c in list("late")) assertEquals(str(c["name"]), int(c["want"]), RideTabs.late(leg(c["leg"]), bool(c["current"])))
     }
 
+    /** (0.21.28, iOS 0.54.26) The leg you're on is live by its own position or by its live times (9 December: "now · timetable"). */
+    @Test fun onBoard() {
+        assertTrue(list("onBoard").isNotEmpty())
+        for (c in list("onBoard")) {
+            val w = c["want"]!!.jsonObject
+            val g = RideTabs.onBoard(bool(c["tracked"]), bool(c["liveTimes"]))
+            assertEquals(str(c["name"]), bool(w["tracked"]), g.first)
+            assertEquals(str(c["name"]), bool(w["live"]), g.second)
+        }
+    }
+
     @Test fun tabs() {
         assertTrue(list("tabs").isNotEmpty())
         for (c in list("tabs")) {

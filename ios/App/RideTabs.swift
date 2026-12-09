@@ -82,6 +82,14 @@ enum RideTabs {
 
     // MARK: the live state
 
+    /// (0.54.26) The leg you're on: `tracked` (followed by its own live position) and `live` (its times are live). A train
+    /// has no live position, so it goes by its timetable's way (`byTimetable`), but its time at your stop can still be
+    /// NS's live one (`liveTimes`): 9 December the IC said "NS live times · on time" at 08:50 and "now · timetable" once
+    /// on board. Live when either is.
+    static func onBoard(tracked: Bool, liveTimes: Bool) -> (tracked: Bool, live: Bool) {
+        (tracked, tracked || liveTimes)
+    }
+
     /// Minutes late (negative: early; 0 when not live). The current leg by its arrival, one still to come by its departure.
     static func late(_ l: LegIn, current: Bool) -> Int {
         guard l.live else { return 0 }

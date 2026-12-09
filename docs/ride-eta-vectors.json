@@ -1366,5 +1366,131 @@
   }
  ],
  "ovEvery": 120.0,
- "ovFresh": 300.0
+ "ovFresh": 300.0,
+ "fieldIC": {
+  "now": 1796805960.0,
+  "scheduled": 1796807400.0,
+  "tripArrival": 1796807820.0,
+  "remaining": 34700.0,
+  "speed": 18.96,
+  "stopsLeft": 1,
+  "oldShown": 1796807820.1687763,
+  "note": "0.54.21's Steady over the IC's own 10:10: 10:17 on the hero and your stop (the trip's end, Nassausingel, is 10:17 too); the change row and the bar went by 10:10"
+ },
+ "screen": [
+  {
+   "name": "IC to Breda at 09:46, its timetable: 24 min, there at 10:10 on the hero, your stop, the bar and the change; 10:17 only on the destination card",
+   "now": 1796805960.0,
+   "trust": {
+    "live": null,
+    "scheduled": 1796807400.0,
+    "late": null,
+    "remaining": 34700.0,
+    "speed": 18.96,
+    "stopsLeft": 1,
+    "isTrain": true
+   },
+   "legArrival": 1796807400.0,
+   "legTo": 1796807400.0,
+   "tripArrival": 1796807820.0,
+   "metres": 34700.0,
+   "want": {
+    "leg": 1796807400.0,
+    "destination": 1796807820.0,
+    "source": "timetable",
+    "minutes": 24
+   }
+  },
+  {
+   "name": "the same with NS's live 10:11: 25 min, the leg's 10:11 everywhere; the trip's end stays the card's",
+   "now": 1796805960.0,
+   "trust": {
+    "live": 1796807460.0,
+    "scheduled": 1796807400.0,
+    "late": null,
+    "remaining": 34700.0,
+    "speed": 18.96,
+    "stopsLeft": 1,
+    "isTrain": true
+   },
+   "legArrival": 1796807400.0,
+   "legTo": 1796807400.0,
+   "tripArrival": 1796807820.0,
+   "metres": 34700.0,
+   "want": {
+    "leg": 1796807460.0,
+    "destination": 1796807820.0,
+    "source": "live",
+    "minutes": 25
+   }
+  },
+  {
+   "name": "not riding yet (no trusted time): the vehicle's own time at your stop",
+   "now": 1796805960.0,
+   "trust": null,
+   "legArrival": 1796807400.0,
+   "legTo": 1796807400.0,
+   "tripArrival": 1796807820.0,
+   "metres": 34700.0,
+   "want": {
+    "leg": 1796807400.0,
+    "destination": 1796807820.0,
+    "source": null,
+    "minutes": 24
+   }
+  },
+  {
+   "name": "only the plan's window for the leg",
+   "now": 1796805960.0,
+   "trust": null,
+   "legArrival": null,
+   "legTo": 1796807400.0,
+   "tripArrival": 1796807820.0,
+   "metres": 34700.0,
+   "want": {
+    "leg": 1796807400.0,
+    "destination": 1796807820.0,
+    "source": null,
+    "minutes": 24
+   }
+  },
+  {
+   "name": "nothing known: nothing, the trip's end still only on its card",
+   "now": 1796805960.0,
+   "trust": null,
+   "legArrival": null,
+   "legTo": null,
+   "tripArrival": 1796807820.0,
+   "metres": null,
+   "want": {
+    "leg": null,
+    "destination": 1796807820.0,
+    "source": null,
+    "minutes": null
+   }
+  },
+  {
+   "name": "the last leg, bus 1 to Nassausingel: the leg's time is the trip's",
+   "now": 1796805960.0,
+   "trust": {
+    "live": null,
+    "scheduled": 1796807820.0,
+    "late": null,
+    "remaining": 2500,
+    "speed": 8.0,
+    "stopsLeft": 3,
+    "isTrain": false
+   },
+   "legArrival": 1796807820.0,
+   "legTo": 1796807820.0,
+   "tripArrival": 1796807820.0,
+   "metres": 2500,
+   "want": {
+    "leg": 1796807820.0,
+    "destination": 1796807820.0,
+    "source": "timetable",
+    "minutes": 31
+   }
+  }
+ ]
 }

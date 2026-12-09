@@ -45,6 +45,11 @@ object RideTabs {
 
     // the live state
 
+    /** (0.21.28, iOS 0.54.26) The leg you're on: `tracked` (followed by its own live position) and `live` (its times are
+     *  live). A train has no live position, so it goes by its times (`BY_TIMES`), but its time at your stop can still be
+     *  NS's live one: 9 December iOS said "NS live times · on time" at 08:50 and "now · timetable" on board. */
+    fun onBoard(tracked: Boolean, liveTimes: Boolean): Pair<Boolean, Boolean> = tracked to (tracked || liveTimes)
+
     /** Minutes late (negative: early; 0 when not live). The current leg by its arrival, one still to come by its departure. */
     fun late(l: LegIn, current: Boolean): Int {
         if (!l.live) return 0

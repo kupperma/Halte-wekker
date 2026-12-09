@@ -94,6 +94,40 @@ enum RideStops {
     /// "no stops · 18 min"
     static func gapWords(_ minutes: Int) -> String { "no stops · \(minutes) min" }
 
+    /// (0.54.26) The long run the bar says, with its ends: `from` the stop it starts at (nil: from where you are now),
+    /// `to` the one it ends at. 9 December, on the IC to Breda at 09:46: "no stops · 14 min" (Tilburg → Breda) read as
+    /// "no stops left" while Tilburg was 10 minutes ahead.
+    struct Run: Equatable, Sendable {
+        var from: String?
+        var to: String
+        var minutes: Int
+    }
+
+    /// Of the stops still to come (`stops`, before yours: name and time), then yours (`endName` at `end`), the first
+    /// run of `gapLabel` or more with no stop, from now (or the leg's `start`, before it left). Nil: none.
+    static func run(stops: [(name: String, at: Double?)], endName: String, start: Double, end: Double, now: Double) -> Run? {
+        guard end > start else { return nil }
+        var ahead: [(name: String, at: Double)] = []
+        for s in stops {
+            guard let t = s.at, t > now, t < end else { continue }
+            ahead.append((name: s.name, at: t))
+        }
+        ahead.sort { $0.at < $1.at }
+        ahead.append((name: endName, at: end))
+        var prev: (name: String?, at: Double) = (nil, max(start, min(now, end)))
+        for s in ahead {
+            if s.at - prev.at >= gapLabel { return Run(from: prev.name, to: s.name, minutes: Int(((s.at - prev.at) / 60).rounded())) }
+            prev = (s.name, s.at)
+        }
+        return nil
+    }
+
+    /// "Tilburg → Breda · no stops · 14 min"; from where you are: "no stops to Breda · 13 min".
+    static func runWords(_ r: Run) -> String {
+        guard let f = r.from else { return "no stops to \(r.to) · \(r.minutes) min" }
+        return "\(f) → \(r.to) · no stops · \(r.minutes) min"
+    }
+
     /// The list: of the stops still to come before yours (`count` of them), the next `shown` (3), then how many more
     /// fold away ("N more stops ›"), all of them when `open`. Yours is always the last row, after it.
     static let shown = 3

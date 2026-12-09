@@ -51,6 +51,24 @@ class RideStopsTest {
         }
     }
 
+    /** (0.21.28, iOS 0.54.26) The long run under the bar, with its ends: 9 December's IC to Breda, past and before Tilburg. */
+    @Test fun run() {
+        val cases = v["run"]!!.jsonArray
+        assertEquals(true, cases.isNotEmpty())
+        for (e in cases) {
+            val c = e.jsonObject
+            val name = c.s("name")
+            val stops = c["stops"]!!.jsonArray.map { val o = it.jsonObject; (o.s("name") ?: "") to o.dn("at") }
+            val r = RideStops.run(stops, c.s("endName") ?: "", c.dn("start")!!, c.dn("end")!!, c.dn("now")!!)
+            val w = c["want"]?.takeIf { it !is JsonNull }?.jsonObject
+            if (w == null) { assertEquals(name, null, r); continue }
+            assertEquals(name, w.s("from"), r!!.from)
+            assertEquals(name, w.s("to"), r.to)
+            assertEquals(name, w.dn("minutes")!!.toInt(), r.minutes)
+            assertEquals(name, c.s("words"), RideStops.runWords(r))
+        }
+    }
+
     @Test fun bar() {
         for (e in v["bar"]!!.jsonArray) {
             val c = e.jsonObject

@@ -144,6 +144,52 @@ final class RideEtaVectorTests: XCTestCase {
         XCTAssertNil(p.delay, "no +N without live data")
     }
 
+    /// (0.54.26) The IC to Breda at 09:46: 0.54.21's `Steady` made it 10:17 over the train's own 10:10; the order of
+    /// trust keeps 10:10 (35 km in 24 min isn't impossible for a train).
+    func test_fieldIC() throws {
+        let c = try XCTUnwrap(v["fieldIC"] as? [String: Any])
+        let now = try XCTUnwrap(num(c, "now")), sched = try XCTUnwrap(num(c, "scheduled"))
+        let r = num(c, "remaining"), sp = num(c, "speed"), n = Int(num(c, "stopsLeft") ?? 0)
+        var old = RideEta.Steady()
+        let shown = old.update(predicted: sched, soonest: now + RideEta.soonest(remaining: r ?? 0, speed: sp, stopsLeft: n, isTrain: true))
+        XCTAssertEqual(shown ?? -1, num(c, "oldShown") ?? -2, accuracy: 1e-3, "what said 10:17")
+        XCTAssertFalse(RideEta.impossible(eta: sched, now: now, remaining: r, isTrain: true))
+        var tr = RideEta.Trust()
+        let p = try XCTUnwrap(tr.update(now: now, live: nil, scheduled: sched, late: nil, remaining: r, speed: sp, stopsLeft: n, isTrain: true))
+        XCTAssertEqual(p.eta, sched)
+        XCTAssertEqual(RideEta.screen(trusted: p.eta, legArrival: sched, legTo: sched, tripArrival: num(c, "tripArrival")).leg, sched)
+    }
+
+    /// (0.54.26) One time for the leg on the hero, your stop, the bar and the change row; the trip's end only on its card.
+    func test_screen() throws {
+        let cases = try list("screen")
+        XCTAssertFalse(cases.isEmpty)
+        for c in cases {
+            let name = c["name"] as? String ?? ""
+            let now = num(c, "now") ?? 0
+            var trusted: Double? = nil
+            var source: String? = nil
+            if let t = c["trust"] as? [String: Any] {
+                var tr = RideEta.Trust()
+                let p = tr.update(now: now, live: num(t, "live"), scheduled: num(t, "scheduled"), late: num(t, "late"),
+                                  remaining: num(t, "remaining"), speed: num(t, "speed"), stopsLeft: Int(num(t, "stopsLeft") ?? 0),
+                                  isTrain: t["isTrain"] as? Bool ?? false)
+                trusted = p?.eta
+                source = p?.source.rawValue
+            }
+            let s = RideEta.screen(trusted: trusted, legArrival: num(c, "legArrival"), legTo: num(c, "legTo"), tripArrival: num(c, "tripArrival"))
+            let w = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(s.leg, num(w, "leg"), name)
+            XCTAssertEqual(s.destination, num(w, "destination"), name)
+            XCTAssertEqual(source, w["source"] as? String, name)
+            let cd = RideAhead.countdown(eta: s.leg.map { Date(timeIntervalSince1970: $0) }, metres: num(c, "metres"), now: Date(timeIntervalSince1970: now))
+            if let m = (w["minutes"] as? NSNumber)?.intValue {
+                XCTAssertEqual(cd?.value, "\(m)", name)
+                XCTAssertEqual(cd?.unit, "min", name)
+            }
+        }
+    }
+
     func test_late() throws {
         for c in try list("late") {
             let name = c["name"] as? String ?? ""
