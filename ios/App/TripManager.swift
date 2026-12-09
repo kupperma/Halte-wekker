@@ -703,7 +703,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         rideLog(FieldFormat.rideStart(how: how, vehicle: v.map(Self.logLabel), stopMetres: legStartMetres, leg: index + 1, of: legs.count))
         // (0.54.27) where you get off, and how far that is from School or Home (the stop's name and metres only)
-        if !demo, r.custom != nil, let end = legs.last?.to {
+        if !demo, route?.custom != nil, let end = legs.last?.to {
             rideLog(MyStop.logLine(stop: end.name, at: GeoPoint(end.coordinate), places: [(name: "School", point: Place.school.point), (name: "Home", point: Place.home.point)]))
         }
         if !demo, RideGuards.wakeAtStart(targetMetres: legStartMetres, wakeMetres: wakeKm * 1000) == .awakeSilently {
