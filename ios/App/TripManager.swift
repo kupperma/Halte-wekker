@@ -620,11 +620,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// `onIt`: without `v`, you said you're on the ride this leg was planned with ("I'm on it"): it holds while you're on
     /// its road. `how`: how it started, for the field log.
     func start(_ r: RoutePlan, at legIndex: Int = 0, vehicle v: Vehicle? = nil, auto: Bool = false, kms: [Double]? = nil, backup: Int? = nil, stops: [TripStop]? = nil,
-               alternatives: [DoorTrip] = [], couldBe: [Vehicle] = [], picked: Bool = false, onIt: Bool = false, how: String = "hand") {
+               alternatives: [DoorTrip] = [], couldBe: [Vehicle] = [], picked: Bool = false, onIt: Bool = false, how: String = "hand",
+               dest: Place? = nil) {
         if !demo { BatteryMeter.rideStart() }             // (a ride already on ends there first)
         resumable = nil                                   // (a new trip: the one you ended isn't gone on with)
         clearChoices()
         route = r
+        tripDest = dest ?? Self.destOf(r, direction); finalLooked = nil      // (0.54.28)
         boardAlternatives = alternatives
         legs = r.legs(direction)
         index = min(legIndex, legs.count - 1)
@@ -658,6 +660,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         unplannedStart = (auto || how.contains("on board")) && (v.map { $0.tripId != r.planned?.first?.tripId } ?? false)
         exitNote = nil; yourStopUndo = nil
         recheckExit()
+        keepFinalLeg()                                    // (0.54.28) one that stops short of where it goes: the way on
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
@@ -690,6 +693,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         missHold = MissCall.Hold(); quietLeg = false; ringInUse = false; headsign = ""; stayOnTo = nil
         alertTask?.cancel(); alertTask = nil; alertLevel = .none; alertSince = nil      // (0.54.21: acknowledged stops kept)
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
+        notStopping = nil; offLooking = false; offNone = false                                 // (0.54.28)
         meant = plannedRide(index); meantTo = leg?.to; wrongBus = nil; otherAtStop = nil      // (0.39.1)
         if index > 0, !demo, let a = changeArrived, let l = leg { noteChangeWalk(arrived: a.at, at: l.from) }
         changeToRecord = index > 0 && changeArrived != nil
@@ -2634,10 +2638,17 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // (0.39) no answer: the copy saved when the trip started (`RideCache`)
         if stops.isEmpty, !demo { stops = RideCacheStore.shared.tripStops(v.tripId, trip: tripStart); if !stops.isEmpty { noteNoAnswer() } }
         if index == 0, let r = route, r.isFixed {
-            let names = stops.map { $0.name.lowercased() }
-            func goes(_ p: Place) -> Bool { names.contains { $0.contains(p == .denBosch ? "hertogenbosch" : "eindhoven") } }
-            let fromList = upcoming.first(where: { $0.trip.first.tripId == v.tripId })?.to
-            let to = dest ?? fromList ?? (goes(r.station) ? r.station : RoutePlan.all.map(\.station).first(where: goes))
+            // (0.54.28) by its own calls first (`OwnCalls.hub`): 9 December the Intercity to Zwolle, listed as the first
+            // train of a way via Eindhoven, turned the route via Den Bosch into one via Eindhoven, where it never goes
+            func word(_ p: Place) -> String { p == .denBosch ? "hertogenbosch" : "eindhoven" }
+            let hubs: [Place] = RoutePlan.all.map(\.station)
+            let fromList: Place? = upcoming.first(where: { $0.trip.first.tripId == v.tripId })?.to
+            let listed: Place? = dest ?? fromList
+            let pick: String? = OwnCalls.hub(current: word(r.station), listed: listed.map(word), hubs: hubs.map(word), calls: stops.map(\.name))
+            let to: Place? = pick.flatMap { k in hubs.first { word($0) == k } }
+            if let l = listed, l != r.station, to != l, stops.count >= 2 {
+                rideLog("route · \(Self.logLabel(v)) doesn’t stop at \(l.short): stays via \(to?.short ?? r.station.short)")
+            }
             if let to, to != r.station, let nr = RoutePlan.via(to) {
                 route = nr; legs = nr.legs(direction); distance = nil; maxDistance = legSpan
             }
@@ -2647,6 +2658,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if vehicle == v { headsign = ""; noteHeadsign(v, stops: stops) }
         stayOnIfItGoes(stops)
         applyStops(stops)
+        lookForBetterStop(stops)                          // (0.54.28) off the plan: the way on from its calls, at once
         if !demo {
             // (0.39) its road, platforms and delay; saved on the phone for the stretches without signal
             if let c = await Transit.cachedLiveTrip(v.tripId), vehicle == v {
@@ -2737,7 +2749,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         maxDistance = legSpan
         // the wake-up goes by the new stop: not by the old one's live arrival or road
         wakeLive = nil; wakeRoute = []; etaTripReset(); legClosest = nil; awayLooked = false
-        if stay { stayOnTo = to.short }
+        stayOnTo = stay ? to.short : nil
         betterOffer = nil
         if phase == .awake { phase = .sleeping; forceArrival = false; quietLeg = false }
         if case .alarm = phase {
@@ -2906,35 +2918,84 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     // MARK: (0.42.9) the best place to get off
 
     /// A faster way from a later stop of the vehicle you're on (`BetterStop`): offered, taken only with a tap.
+    /// (0.54.28) `offPlan`: you're on another one than the leg was planned with, or one that doesn't stop at its stop
+    /// (`OwnCalls`): "Get off at 's-Hertogenbosch 17:50 · bus 306 17:58 · home 18:33".
     struct BetterOffer: Equatable {
         let stop: Place
         let reachesAt: Date             // when the vehicle gets there
         let trip: DoorTrip              // the plan from there
         let text: String
         let log: String
+        var offPlan: Bool = false
     }
     @Published private(set) var betterOffer: BetterOffer?
     private var betterAt = Date.distantPast
     private var betterTask: Task<Void, Never>?
     private var betterKept: Set<String> = []        // stops you said "Keep my plan" to, this trip
 
+    /// (0.54.28) The vehicle you're on doesn't call at this leg's stop (`OwnCalls.doesntStop`): "This train doesn't stop
+    /// at Eindhoven". The ride screen then goes by its own calls, and the way on is planned from them (`lookForBetterStop`).
+    @Published private(set) var notStopping: String?
+    /// The way on from its calls is being looked for; looked, and none found yet.
+    @Published private(set) var offLooking = false
+    @Published private(set) var offNone = false
+    private var ownLogged: String?
+
+    /// Its own calls against this leg's stop (each new answer of its stops).
+    private func updateOwnCalls(_ stops: [TripStop]) {
+        guard !demo, let l = leg, let v = vehicle, plannedRide(index)?.tripId != v.tripId else {
+            if notStopping != nil { notStopping = nil; offNone = false }
+            return
+        }
+        let calls: [TrainRules.StayCall] = stops.map { TrainRules.StayCall(name: $0.name, p: GeoPoint($0.coordinate), arrival: $0.arrival) }
+        let off: Bool = OwnCalls.doesntStop(GeoPoint(l.to.coordinate), name: l.to.name, in: calls)
+        let words: String? = off ? OwnCalls.words(isTrain: v.isTrain, stop: l.to.short) : nil
+        guard words != notStopping else { return }
+        notStopping = words
+        offNone = false
+        guard off else { return }
+        let key: String = "\(v.tripId)|\(l.to.key)"
+        if ownLogged != key {
+            ownLogged = key
+            let n: Int = OwnCalls.next(calls, now: Date())
+            let next: String? = n >= 0 ? "\(Fmt.place(stops[n].name)) \(stops[n].arrival.map(Fmt.hhmm) ?? "")" : nil
+            rideLog(OwnCalls.log(vehicle: Self.logLabel(v), stop: l.to.short, next: next, last: stops.last.map { Fmt.place($0.name) }))
+        }
+        // (a new state: looked at at once, within the same limits)
+        betterAt = .distantPast
+    }
+
     /// The vehicle's stops go on past where this leg gets off: plan from a few of them (at most every 5 minutes, a
     /// question each, on the planner's own limits), and offer one that gets you there sooner.
+    /// (0.54.28) Also on your own two routes, and when you're on another one than planned: from the leg's stop itself
+    /// too; and when it doesn't call at the leg's stop, from its calls still to come (the plan's time is out of reach).
     private func lookForBetterStop(_ stops: [TripStop]) {
         guard !demo, betterOffer == nil, betterTask == nil, let v = vehicle, phase == .sleeping || phase == .awake,
-              let r = route, r.custom != nil, let planned = r.planned, index + 1 < legs.count,
-              let l = leg, let final = legs.last else { return }
+              let r = route, r.single == nil, let l = leg, let final = legs.last else { return }
         let now = Date()
         guard now.timeIntervalSince(betterAt) >= BetterStop.every else { return }
-        betterAt = now
         let calls: [TrainRules.StayCall] = stops.map { TrainRules.StayCall(name: $0.name, p: GeoPoint($0.coordinate), arrival: $0.arrival) }
-        guard let after = TrainRules.callAt(GeoPoint(l.to.coordinate), name: l.to.name, in: calls, now: now) else { return }
-        let picks: [Int] = BetterStop.candidates(calls: calls, after: after, dest: GeoPoint(final.to.coordinate), now: now)
+        let stop: Int = TrainRules.callAt(GeoPoint(l.to.coordinate), name: l.to.name, in: calls, now: now) ?? -1
+        let off: Bool = notStopping != nil && stop < 0
+        let offPlan: Bool = off || (plannedRide(index).map { $0.tripId != v.tripId } ?? false)
+        // (as before: with legs after this one, or off the plan; never on a leg whose stop it already passed)
+        guard off || (stop >= 0 && (index + 1 < legs.count || offPlan)) else { return }
+        let dest: Place = tripDest ?? final.to
+        let picks: [Int] = OwnCalls.picks(calls: calls, stop: stop, offPlan: offPlan, dest: GeoPoint(dest.coordinate), now: now)
             .filter { !betterKept.contains(stops[$0].name) }
-        guard !picks.isEmpty, let current = arrival ?? planned.last?.arrival else { return }
-        let changes: Int = legs.count - index - 1
-        let destKey: String = "\(final.to.coordinate.latitude),\(final.to.coordinate.longitude)"
-        let destWord: String = direction == .home ? "home" : final.to.short
+        // (it doesn't stop there: the plan's time can't be had, any way on is better)
+        let current: Date? = off ? Date.distantFuture : (arrival ?? r.planned?.last?.arrival)
+        // (no time for the plan yet: looked at again with the next answer, not in 5 minutes)
+        guard let current else { return }
+        betterAt = now
+        guard !picks.isEmpty else {
+            if off { offNone = true }
+            return
+        }
+        let changes: Int = off ? Int.max : legs.count - index - 1
+        let destKey: String = "\(dest.coordinate.latitude),\(dest.coordinate.longitude)"
+        let destWord: String = direction == .home ? "home" : dest.short
+        if off { offLooking = true }
         betterTask = Task { [weak self] in
             var options: [BetterStop.Option] = []
             var plans: [Int: DoorTrip] = [:]
@@ -2944,7 +3005,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 let found: [DoorTrip] = await Transit.plan(from: from, to: destKey, modes: nil, at: a.addingTimeInterval(BetterStop.changeRoom),
                                                            count: 3, maxTransfers: 2)
                 guard let self, !Task.isCancelled else { return }
-                guard self.vehicle == v else { self.betterTask = nil; return }
+                guard self.vehicle == v else { self.betterTask = nil; self.offLooking = false; return }
                 let ok: [DoorTrip] = found.filter { $0.first.tripId != v.tripId && $0.first.departure >= a.addingTimeInterval(BetterStop.changeRoom) }
                 guard let t = ok.min(by: { $0.last.arrival < $1.last.arrival }), RoutePlan.from(t) != nil else { continue }
                 options.append(BetterStop.Option(stop: i, arrival: t.last.arrival, changes: t.rides.count - 1))
@@ -2952,13 +3013,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             }
             guard let self else { return }
             self.betterTask = nil
+            self.offLooking = false
             guard self.vehicle == v, self.betterOffer == nil,
-                  let o = BetterStop.best(current: current, currentChanges: changes, options: options), let t = plans[o.stop] else { return }
-            self.offerBetterStop(stops[o.stop], trip: t, current: current, destWord: destWord)
+                  let o = BetterStop.best(current: current, currentChanges: changes, options: options), let t = plans[o.stop] else {
+                if off, self.vehicle == v { self.offNone = true }
+                return
+            }
+            self.offNone = false
+            self.offerBetterStop(stops[o.stop], trip: t, current: current, destWord: destWord, offPlan: offPlan)
         }
     }
 
-    private func offerBetterStop(_ s: TripStop, trip t: DoorTrip, current: Date, destWord: String) {
+    private func offerBetterStop(_ s: TripStop, trip t: DoorTrip, current: Date, destWord: String, offPlan: Bool = false) {
         let name = Fmt.place(s.name)
         let stop = Place(key: "s:\(s.name)|\(s.coordinate.latitude),\(s.coordinate.longitude)", name: s.name, short: name,
                          ids: ["\(s.coordinate.latitude),\(s.coordinate.longitude)"], coordinate: s.coordinate, spoken: name)
@@ -2967,13 +3033,19 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let what: String = f.isTrain ? trainName : "bus \(f.line)"
         let then: String = "\(what) at \(Fmt.hhmm(f.departure))"
         let newAt: String = Fmt.hhmm(t.last.arrival)
-        let text = BetterStop.offerText(stop: name, dest: destWord, newAt: newAt, oldAt: Fmt.hhmm(current), then: then)
-        let log = BetterStop.log(stop: name, dest: destWord, newAt: newAt, minutes: BetterStop.minutesSooner(current: current, better: t.last.arrival))
-        betterOffer = BetterOffer(stop: stop, reachesAt: s.arrival ?? t.first.departure, trip: t, text: text, log: log)
+        let reaches: Date = s.arrival ?? t.first.departure
+        let text: String = offPlan
+            ? OwnCalls.offerText(stop: name, at: Fmt.hhmm(reaches), then: OwnCalls.rideWords(line: Transit.trainLabel(f.line), isTrain: f.isTrain, at: Fmt.hhmm(f.departure)),
+                                 dest: destWord, destAt: newAt)
+            : BetterStop.offerText(stop: name, dest: destWord, newAt: newAt, oldAt: Fmt.hhmm(current), then: then)
+        let minutes: Int = current == Date.distantFuture ? 0 : BetterStop.minutesSooner(current: current, better: t.last.arrival)
+        let log = BetterStop.log(stop: name, dest: destWord, newAt: newAt, minutes: minutes) + (offPlan ? " · off the plan" : "")
+        betterOffer = BetterOffer(stop: stop, reachesAt: reaches, trip: t, text: text, log: log, offPlan: offPlan)
         rideLog(log)
+        pushActivity(force: true)
         // a quiet word (no sound): the card on the ride screen has the buttons
         let c = UNMutableNotificationContent()
-        c.title = "Stay on to \(name)"
+        c.title = offPlan ? (notStopping ?? "A faster way \(destWord)") : "Stay on to \(name)"
         c.body = text
         c.sound = nil
         c.interruptionLevel = .passive
@@ -2983,19 +3055,31 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// "Do this": this leg goes on to that stop (the wake-up there), then the new plan from there.
+    /// (0.54.28) On your own two routes too: the trip becomes a planned one, the vehicle you're on as this leg's ride.
     func takeBetterStop() {
         guard let o = betterOffer else { return }
         betterOffer = nil
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["betterstop"])
-        guard let r = route, var custom = r.custom, var planned = r.planned, planned.count == custom.count, index < custom.count,
+        guard let r = route, r.single == nil, index < legs.count,
               let from = RoutePlan.from(o.trip), let newLegs = from.custom, let newRides = from.planned else { return }
+        var custom: [Leg] = r.custom ?? legs
+        var planned: [PlannedRide] = r.planned ?? legs.map { l in
+            PlannedRide(tripId: "", line: "", isTrain: l.mode == .train, departure: legFrom ?? tripStart ?? Date())
+        }
+        guard planned.count == custom.count, index < custom.count else { return }
         let cur = custom[index]
         var mine: PlannedRide = planned[index]
+        if let v = vehicle, mine.tripId != v.tripId {
+            mine = PlannedRide(tripId: v.tripId, line: v.line, isTrain: v.isTrain, departure: legFrom ?? mine.departure, headsign: headsign)
+        }
         mine.arrival = o.reachesAt
         custom = Array(custom[..<index]) + [Leg(mode: cur.mode, from: cur.from, to: o.stop)] + newLegs
         planned = Array(planned[..<index]) + [mine] + newRides
-        let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: custom, planned: planned, plannedEnd: from.plannedEnd)
-        applyStayRoute(nr, to: o.stop)
+        let last: Place = custom.last?.to ?? o.stop
+        let nr = RoutePlan(id: r.custom == nil ? "trip-own-\(o.trip.id)" : r.id, name: r.custom == nil ? "To \(last.short)" : r.name,
+                           station: r.custom == nil ? last : r.station, custom: custom, planned: planned, plannedEnd: from.plannedEnd)
+        notStopping = nil; offNone = false
+        applyStayRoute(nr, to: o.stop, stay: !o.offPlan)
         rideLog(o.log + " · taken")
         Task { await refreshVehicle() }
     }
@@ -3171,7 +3255,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let same = v.tripId == vehicle?.tripId
         let goes = same || legDestinations.contains { goesAhead(stops, to: $0) }
         var plan: DoorTrip?, alts: [DoorTrip] = []
-        if !same, let r = route, r.single == nil, !r.isFixed || !goes, let final = legs.last?.to {
+        if !same, let r = route, r.single == nil, !r.isFixed || !goes, let final = goingTo {
             if !r.isFixed, let alt = boardAlternatives.first(where: { $0.first.tripId == v.tripId }), RoutePlan.from(alt) != nil {
                 plan = alt; alts = boardAlternatives
             } else if let here = samples.last,
@@ -4348,7 +4432,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard OffRoute.due(ol.looks, isTrain: v.isTrain, otherFits: !cands.isEmpty, byHand: pickedByHand || handLock != nil,
                            told: offRouteTold) else { return }
         offRouteTold = true
-        guard let here = samples.last, let final = legs.last?.to else { return }
+        guard let here = samples.last, let final = goingTo else { return }
         let ways: [DoorTrip] = await Transit.$urgent.withValue(true) { await Transit.tripsFrom(here.coordinate, to: final, count: 3, keep: 3) }
         guard vehicle == v, phase == .sleeping || phase == .awake else { return }
         let r: Ride? = ways.first?.rides.first
@@ -4645,8 +4729,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if let r = route, !r.isFixed, r.single == nil {
             if let alt = boardAlternatives.first(where: { $0.first.tripId == v.tripId }), let nr = RoutePlan.from(alt) {
                 setRoute(nr)
-            } else if let here = samples.last, let final = legs.last?.to,
-                      let ob = await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId), let t = ob.1.first, let nr = RoutePlan.from(t) {
+            } else if let here = samples.last, let final = goingTo,
+                      let ob = await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId), let t = Self.reaching(ob.1, final),
+                      let nr = RoutePlan.from(t) {
                 setRoute(nr)
             }
         }
@@ -4669,7 +4754,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// one it has is on this road going this way after all (a route that loops round): it carries on. Nothing found: it
     /// looks again after another stretch.
     private func wrongWay(_ loc: CLLocation) async {
-        guard let final = legs.last?.to, phase == .sleeping || phase == .awake else { return }
+        guard let final = goingTo, phase == .sleeping || phase == .awake else { return }
         let onRoad = await LiveStore.vehiclesByRoad(loc)
         if let v = vehicle, cands.isEmpty, onRoad.contains(where: { $0.tripId == v.tripId }) {
             legClosest = distance; awayLooked = false
@@ -4751,12 +4836,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// Not when its next stop is where you are already (a bus standing at the bus station you're at, or pulling in):
     /// that would ring and say "You're at …" at once (`refused`). And not once you've picked one by hand meanwhile.
     private func replanOnto(_ v: Vehicle, stops: [TripStop]) async -> Replan {
-        guard let here = samples.last, let final = legs.last?.to else { return .failed }
+        guard let here = samples.last, let final = goingTo else { return .failed }
         let atChange = phase == .transfer
         let urgentAsk = isRiding || going
         let ob = await Transit.$urgent.withValue(urgentAsk) { await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId) }
         let still = atChange ? phase == .transfer : (phase == .sleeping || phase == .awake) && vehicle == nil
-        guard !Task.isCancelled, !pickedByHand, still, let ob, let t = ob.1.first, let nr = RoutePlan.from(t) else { return .failed }
+        guard !Task.isCancelled, !pickedByHand, still, let ob, let t = Self.reaching(ob.1, final), let nr = RoutePlan.from(t) else { return .failed }
         if refusesAtItsStop(nr, what: atChange ? "replan at a change onto" : "replan onto", vehicle: v) { return .refused }
         boardAlternatives = ob.1
         if atChange {
@@ -4843,7 +4928,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             guard let n = pl[safe: index + 1] else { return WrongBus.fix(getOff: stop, nextStop: nextStop == stop, then: nil, at: nil) }
             return WrongBus.fix(getOff: stop, nextStop: nextStop == stop, then: n.line, at: Fmt.hhmm(n.departure))
         }
-        guard let here = samples.last, let final = legs.last?.to else { return WrongBus.noFix }
+        guard let here = samples.last, let final = goingTo else { return WrongBus.noFix }
         let ob = await Transit.$urgent.withValue(true) { await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId) }
         guard let t = ob?.1.first else { return WrongBus.noFix }
         let stop: String = Fmt.place(t.first.toStop)
@@ -4949,6 +5034,73 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         missHold = MissCall.Hold()
         if phase == .awake { phase = .sleeping; quietLeg = false }
         Task { await loadUpcoming(force: true) }
+        keepFinalLeg()                                    // (0.54.28) a rebuilt trip still ends where it was going
+    }
+
+    // MARK: (0.54.28) where the trip goes
+
+    /// Where the trip goes: the place it was started for (Fastest trip's destination, Home or School), else its last stop
+    /// then. A trip rebuilt on the way (another bus, its own calls) is planned to here, and one that stops short of it
+    /// gets the way on from its last stop (`keepFinalLeg`).
+    private(set) var tripDest: Place?
+    /// The rebuilds' target: where the trip goes, else its last stop now.
+    private var goingTo: Place? { tripDest ?? legs.last?.to }
+    private var finalLooked: String?
+
+    private static func destOf(_ r: RoutePlan, _ dir: Direction) -> Place? {
+        if r.isFixed { return dir == .home ? Place.home : Place.school }
+        return r.custom?.last?.to ?? r.single?.to
+    }
+
+    /// Of the ways planned on, the soonest there that gets you where you're going (`OwnCalls.reaches`), else the first.
+    private static func reaching(_ ways: [DoorTrip], _ dest: Place) -> DoorTrip? {
+        let to = GeoPoint(dest.coordinate)
+        let ok: [DoorTrip] = ways.filter { w in
+            guard let a = w.last.toLat, let o = w.last.toLon else { return false }
+            return OwnCalls.reaches(last: GeoPoint(lat: a, lon: o), dest: to)
+        }
+        return ok.min(by: { $0.last.arrival < $1.last.arrival }) ?? ways.first
+    }
+
+    /// (0.54.28) A trip ends where it was going: field, 9 December 17:40, a trip rebuilt on a bus you weren't on ended at
+    /// 's-Hertogenbosch, without the 306 to Veghel. Its last stop more than `OwnCalls.reachNear` from there: the way on
+    /// from that stop, at its time there, is added (once for that stop, one planner question per destination stop).
+    private func keepFinalLeg() {
+        guard !demo, let r = route, let custom = r.custom, let planned = r.planned, custom.count == planned.count,
+              let last = custom.last, let d = tripDest,
+              !OwnCalls.reaches(last: GeoPoint(last.to.coordinate), dest: GeoPoint(d.coordinate)) else { return }
+        let key: String = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(last.to.key)"
+        guard finalLooked != key else { return }
+        finalLooked = key
+        let at: Date = max(Date(), planned.last?.arrival ?? Date()).addingTimeInterval(BetterStop.changeRoom)
+        let from: String = "\(last.to.coordinate.latitude),\(last.to.coordinate.longitude)"
+        let ids: [String] = PlanMemo.unique(d.ids)
+        let km: Double = (Geo.metres(GeoPoint(last.to.coordinate), GeoPoint(d.coordinate)) / 100).rounded() / 10
+        rideLog("final leg · the trip ends at \(last.to.short), \(km) km from \(d.short): the way on from there")
+        let start: Date? = tripStart
+        Task { [weak self] in
+            var found: [DoorTrip] = []
+            for b in ids { found += await Transit.plan(from: from, to: b, modes: nil, at: at, count: 3, maxTransfers: 2) }
+            guard let self, self.tripStart == start, let now = self.route, now.custom?.last?.to == last.to else { return }
+            let ok: [DoorTrip] = found.filter { $0.first.departure >= at.addingTimeInterval(-60) && RoutePlan.from($0) != nil }
+            // (only one that gets you a good deal nearer: a walk from a stop a little further away stays a walk)
+            let was: Double = Geo.metres(GeoPoint(last.to.coordinate), GeoPoint(d.coordinate))
+            guard let t = ok.min(by: { $0.last.arrival < $1.last.arrival }), let more = RoutePlan.from(t), let ml = more.custom,
+                  let mp = more.planned, let c0 = now.custom, let p0 = now.planned, c0.count == p0.count, let end = ml.last,
+                  Geo.metres(GeoPoint(end.to.coordinate), GeoPoint(d.coordinate)) + 1000 < was else {
+                self.rideLog("final leg · no way on from \(last.to.short) found")
+                return
+            }
+            let nr = RoutePlan(id: now.id, name: "To \(end.to.short)", station: end.to, custom: c0 + ml, planned: p0 + mp, plannedEnd: more.plannedEnd)
+            self.route = nr
+            self.legs = nr.legs(self.direction)
+            let words: String = t.rides.map { "\($0.isTrain ? Transit.trainLabel($0.line) : $0.line) \(Fmt.hhmm($0.departure))" }.joined(separator: ", ")
+            self.rideLog("final leg · added \(words) → \(end.to.short) \(Fmt.hhmm(t.last.arrival))")
+            self.saveRidesAhead()
+            self.updateChangeGuide()
+            self.pushActivity(force: true)
+            self.refreshEta(force: true)
+        }
     }
 
     private func tellBus(_ title: String, _ body: String) {
@@ -5010,10 +5162,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// (0.52.5) All of its stops, as the trip's answer had them (before they're cut to yours): a tapped stop or Undo
     /// cuts them again at once.
-    private var vehicleAllStops: [TripStop] = []
+    @Published private(set) var vehicleAllStops: [TripStop] = []        // (0.54.28: read by the ride screen)
 
     private func applyStops(_ stops: [TripStop]) {
         vehicleAllStops = stops
+        updateOwnCalls(stops)                             // (0.54.28) it doesn't stop at this leg's stop: said
         guard let leg else { return }
         let target = CLLocation(latitude: leg.to.coordinate.latitude, longitude: leg.to.coordinate.longitude)
         let timed = stops.filter { $0.arrival != nil }
@@ -5489,7 +5642,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let dir: Direction = home ? .toSchool : .home
         guard !refusesAtItsStop(r, direction: dir, what: "auto-start on", vehicle: v) else { return false }
         direction = dir
-        start(r, vehicle: v, auto: true, alternatives: ob.1, how: "auto (stop left)")
+        start(r, vehicle: v, auto: true, alternatives: ob.1, how: "auto (stop left)", dest: dest)
         let c = UNMutableNotificationContent()
         c.title = "Trip started by itself"
         // (a leg that started inside its wake distance has no alarm: it tells you at the stop)
@@ -5609,6 +5762,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     private func refreshEta(force: Bool) {
         if demo { arrival = shownArrival; return }
+        // (0.54.28) it doesn't stop at this leg's stop: no time there to plan (9 December: the plan from Breda to
+        // Eindhoven, changing at Tilburg, made it "there at 18:09" on the Intercity to Zwolle)
+        if notStopping != nil { arrival = nil; next = nil; return }
         // every 5 minutes; every 2 when a change is within 15 (the vehicle's own arrival comes every minute anyway)
         let changeIn = index + 1 < legs.count ? (legArrival ?? legTo).map { $0.timeIntervalSinceNow } : nil
         guard force || Date().timeIntervalSince(lastEta) >= RideTick.etaGap(changeIn: changeIn) else { return }
@@ -5717,7 +5873,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         default:
             // (0.42.9) where it really goes, and where you get off ("Intercity to Zwolle · get off at Tilburg")
             let end: String = leg?.to.short ?? ""
-            title = vehicle.map { TrainRules.lockHeadline(vehicle: $0.title, headsign: headsign, legEnd: end, stayOnTo: stayOnTo) } ?? leg?.title ?? ""
+            // (0.54.28) one that doesn't stop there: "Intercity to Zwolle · doesn't stop at Eindhoven"
+            if let v = vehicle, notStopping != nil {
+                title = OwnCalls.lockHeadline(vehicle: v.title, headsign: headsign, stop: end)
+            } else {
+                title = vehicle.map { TrainRules.lockHeadline(vehicle: $0.title, headsign: headsign, legEnd: end, stayOnTo: stayOnTo) } ?? leg?.title ?? ""
+            }
         }
         var awake = false
         if case .alarm = phase { awake = true } else if phase == .awake { awake = true }

@@ -1,0 +1,515 @@
+{
+ "about": "(0.54.28) OwnCalls: the bus or train you're on, by its own calls. Built from the field ride of 9 December 2026, 17:25, going home from Breda: on the Intercity to Zwolle (IC 0517) while the plan was the Intercity to Eindhoven (9578) and bus 305. Times are seconds since 1970 (17:25 local = now). iOS OwnCallsTests and Android OwnCallsTest check the same.",
+ "calls": [
+  {
+   "name": "Breda",
+   "lat": 51.595234,
+   "lon": 4.779853,
+   "at": 1796832960
+  },
+  {
+   "name": "Tilburg",
+   "lat": 51.560562,
+   "lon": 5.083632,
+   "at": 1796833920
+  },
+  {
+   "name": "'s-Hertogenbosch",
+   "lat": 51.690327,
+   "lon": 5.293951,
+   "at": 1796835000
+  },
+  {
+   "name": "Oss",
+   "lat": 51.765186,
+   "lon": 5.531079,
+   "at": 1796835960
+  },
+  {
+   "name": "Nijmegen",
+   "lat": 51.844013,
+   "lon": 5.853047,
+   "at": 1796836920
+  },
+  {
+   "name": "Arnhem Centraal",
+   "lat": 51.98469,
+   "lon": 5.900091,
+   "at": 1796837820
+  },
+  {
+   "name": "Dieren",
+   "lat": 52.04473,
+   "lon": 6.103077,
+   "at": 1796838720
+  },
+  {
+   "name": "Zutphen",
+   "lat": 52.144848,
+   "lon": 6.194025,
+   "at": 1796839320
+  },
+  {
+   "name": "Deventer",
+   "lat": 52.257504,
+   "lon": 6.160845,
+   "at": 1796840100
+  },
+  {
+   "name": "Olst",
+   "lat": 52.335327,
+   "lon": 6.11342,
+   "at": 1796840580
+  },
+  {
+   "name": "Wijhe",
+   "lat": 52.390835,
+   "lon": 6.140993,
+   "at": 1796840940
+  },
+  {
+   "name": "Zwolle",
+   "lat": 52.50454,
+   "lon": 6.091076,
+   "at": 1796841600
+  }
+ ],
+ "planned": [
+  {
+   "name": "Breda",
+   "lat": 51.595234,
+   "lon": 4.779853,
+   "at": 1796834280
+  },
+  {
+   "name": "Tilburg",
+   "lat": 51.560562,
+   "lon": 5.083632,
+   "at": 1796835060
+  },
+  {
+   "name": "Eindhoven Centraal",
+   "lat": 51.443106,
+   "lon": 5.481364,
+   "at": 1796836140
+  }
+ ],
+ "now": 1796833500,
+ "home": {
+  "name": "Veghel, Busstation",
+  "lat": 51.6137,
+  "lon": 5.5474
+ },
+ "at": [
+  {
+   "stop": {
+    "name": "Eindhoven Centraal",
+    "lat": 51.443106,
+    "lon": 5.481364
+   },
+   "want": -1,
+   "why": "it never calls at Eindhoven"
+  },
+  {
+   "stop": {
+    "name": "'s-Hertogenbosch",
+    "lat": 51.690327,
+    "lon": 5.293951
+   },
+   "want": 2
+  },
+  {
+   "stop": {
+    "name": "Tilburg",
+    "lat": 51.556,
+    "lon": 5.0905
+   },
+   "want": 1,
+   "why": "700 m off, the same station name"
+  },
+  {
+   "stop": {
+    "name": "Tilburg Universiteit",
+    "lat": 51.5655,
+    "lon": 5.059
+   },
+   "want": -1,
+   "why": "1.8 km off: too far even by name"
+  },
+  {
+   "stop": {
+    "name": "'s-Hertogenbosch",
+    "lat": 51.690327,
+    "lon": 5.293951
+   },
+   "from": 3,
+   "want": -1,
+   "why": "only from its 4th call on"
+  }
+ ],
+ "doesntStop": [
+  {
+   "stop": {
+    "name": "Eindhoven Centraal",
+    "lat": 51.443106,
+    "lon": 5.481364
+   },
+   "want": true
+  },
+  {
+   "stop": {
+    "name": "'s-Hertogenbosch",
+    "lat": 51.690327,
+    "lon": 5.293951
+   },
+   "want": false
+  },
+  {
+   "stop": {
+    "name": "Eindhoven Centraal",
+    "lat": 51.443106,
+    "lon": 5.481364
+   },
+   "calls": 1,
+   "want": false,
+   "why": "one call only: its stops aren't known"
+  }
+ ],
+ "words": [
+  {
+   "train": true,
+   "stop": "Eindhoven",
+   "want": "This train doesn’t stop at Eindhoven"
+  },
+  {
+   "train": false,
+   "stop": "Uden, Centrum",
+   "want": "This bus doesn’t stop at Uden, Centrum"
+  }
+ ],
+ "lockHeadline": [
+  {
+   "vehicle": "Intercity",
+   "headsign": "Zwolle",
+   "stop": "Eindhoven",
+   "want": "Intercity to Zwolle · doesn’t stop at Eindhoven"
+  },
+  {
+   "vehicle": "Bus 154",
+   "headsign": "",
+   "stop": "Uden",
+   "want": "Bus 154 · doesn’t stop at Uden"
+  }
+ ],
+ "footer": [
+  {
+   "train": true,
+   "stop": "Eindhoven",
+   "want": "No change at Eindhoven: this train doesn’t stop there"
+  }
+ ],
+ "next": [
+  {
+   "now": 1796833500,
+   "want": 1
+  },
+  {
+   "now": 1796833920,
+   "want": 2,
+   "why": "at Tilburg's time: the next one"
+  },
+  {
+   "now": 1796841660,
+   "want": -1
+  }
+ ],
+ "picks": [
+  {
+   "stop": -1,
+   "offPlan": true,
+   "now": 1796833500,
+   "want": [
+    3,
+    2,
+    1
+   ],
+   "why": "it doesn't stop at Eindhoven: its calls within 90 min, nearest home first"
+  },
+  {
+   "stop": 2,
+   "offPlan": true,
+   "now": 1796833500,
+   "want": [
+    2,
+    3,
+    4
+   ],
+   "why": "not the planned ride: 's-Hertogenbosch itself first"
+  },
+  {
+   "stop": 2,
+   "offPlan": false,
+   "now": 1796833500,
+   "want": [
+    3,
+    4,
+    5
+   ],
+   "why": "the planned ride: only its later calls (BetterStop)"
+  },
+  {
+   "stop": 2,
+   "offPlan": true,
+   "now": 1796835060,
+   "want": [
+    3,
+    4,
+    5
+   ],
+   "why": "its own stop passed: only later calls"
+  }
+ ],
+ "offerText": [
+  {
+   "stop": "'s-Hertogenbosch",
+   "at": "17:50",
+   "then": "bus 306 17:58",
+   "dest": "home",
+   "destAt": "18:33",
+   "want": "Get off at 's-Hertogenbosch 17:50 · bus 306 17:58 · home 18:33"
+  },
+  {
+   "stop": "Oss",
+   "at": "18:06",
+   "then": null,
+   "dest": "home",
+   "destAt": "18:40",
+   "want": "Get off at Oss 18:06 · home 18:40"
+  }
+ ],
+ "rideWords": [
+  {
+   "line": "306",
+   "train": false,
+   "at": "17:58",
+   "want": "bus 306 17:58"
+  },
+  {
+   "line": "IC",
+   "train": true,
+   "at": "18:04",
+   "want": "Intercity 18:04"
+  },
+  {
+   "line": "SPR",
+   "train": true,
+   "at": "18:10",
+   "want": "Sprinter 18:10"
+  }
+ ],
+ "best": {
+  "why": "it doesn't stop at Eindhoven: the plan's 18:52 can't be had (current: never), the soonest wins",
+  "options": [
+   {
+    "stop": 2,
+    "arrival": 1796837580,
+    "changes": 0
+   },
+   {
+    "stop": 3,
+    "arrival": 1796838060,
+    "changes": 0
+   },
+   {
+    "stop": 1,
+    "arrival": 1796838720,
+    "changes": 1
+   }
+  ],
+  "want": 2
+ },
+ "log": [
+  {
+   "vehicle": "IC·0517",
+   "stop": "Eindhoven",
+   "next": "Tilburg 17:32",
+   "last": "Zwolle",
+   "want": "own calls · IC·0517 doesn’t stop at Eindhoven · next Tilburg 17:32 · last Zwolle"
+  }
+ ],
+ "hub": [
+  {
+   "current": "hertogenbosch",
+   "listed": "eindhoven",
+   "calls": [
+    "Breda",
+    "Tilburg",
+    "'s-Hertogenbosch",
+    "Oss",
+    "Nijmegen",
+    "Arnhem Centraal",
+    "Dieren",
+    "Zutphen",
+    "Deventer",
+    "Olst",
+    "Wijhe",
+    "Zwolle"
+   ],
+   "want": "hertogenbosch",
+   "why": "17:25: listed via Eindhoven, its own calls go to Den Bosch"
+  },
+  {
+   "current": "eindhoven",
+   "listed": null,
+   "calls": [
+    "Breda",
+    "Tilburg",
+    "'s-Hertogenbosch",
+    "Oss",
+    "Nijmegen",
+    "Arnhem Centraal",
+    "Dieren",
+    "Zutphen",
+    "Deventer",
+    "Olst",
+    "Wijhe",
+    "Zwolle"
+   ],
+   "want": "hertogenbosch"
+  },
+  {
+   "current": "hertogenbosch",
+   "listed": "eindhoven",
+   "calls": [
+    "Breda",
+    "Tilburg",
+    "Eindhoven Centraal"
+   ],
+   "want": "eindhoven"
+  },
+  {
+   "current": "hertogenbosch",
+   "listed": "eindhoven",
+   "calls": [],
+   "want": "eindhoven",
+   "why": "its calls not known: the list, as before"
+  },
+  {
+   "current": "eindhoven",
+   "listed": null,
+   "calls": [
+    "Breda",
+    "Roosendaal",
+    "Vlissingen"
+   ],
+   "want": null,
+   "why": "neither"
+  }
+ ],
+ "legDone": [
+  {
+   "index": 0,
+   "current": 2,
+   "dep": 1796833860,
+   "now": 1796834400,
+   "want": true,
+   "why": "bus 9 17:31, gone"
+  },
+  {
+   "index": 1,
+   "current": 2,
+   "dep": 1796835180,
+   "now": 1796834400,
+   "want": false,
+   "why": "field 17:40: bus 141 17:53 isn't done"
+  },
+  {
+   "index": 1,
+   "current": 2,
+   "dep": 1796834430,
+   "now": 1796834400,
+   "want": true,
+   "why": "within a minute"
+  },
+  {
+   "index": 1,
+   "current": 2,
+   "dep": null,
+   "now": 1796834400,
+   "want": true
+  },
+  {
+   "index": 2,
+   "current": 2,
+   "dep": 1796833800,
+   "now": 1796834400,
+   "want": false,
+   "why": "the current leg"
+  }
+ ],
+ "tabState": [
+  {
+   "index": 1,
+   "current": 2,
+   "dep": 1796835180,
+   "now": 1796834400,
+   "want": "skipped",
+   "tone": "muted"
+  },
+  {
+   "index": 0,
+   "current": 2,
+   "dep": 1796833860,
+   "now": 1796834400,
+   "want": "done",
+   "tone": "done"
+  },
+  {
+   "index": 0,
+   "current": 2,
+   "dep": 1796835180,
+   "now": null,
+   "want": "done",
+   "tone": "done",
+   "why": "no clock: as before"
+  }
+ ],
+ "reaches": [
+  {
+   "last": {
+    "name": "'s-Hertogenbosch",
+    "lat": 51.690327,
+    "lon": 5.293951
+   },
+   "dest": {
+    "name": "Veghel, Busstation",
+    "lat": 51.6137,
+    "lon": 5.5474
+   },
+   "want": false,
+   "why": "17:40: the trip ended at 's-Hertogenbosch, 19 km from Veghel"
+  },
+  {
+   "last": {
+    "name": "Veghel, Bolkenplein",
+    "lat": 51.6168,
+    "lon": 5.5367
+   },
+   "dest": {
+    "name": "Veghel, Busstation",
+    "lat": 51.6137,
+    "lon": 5.5474
+   },
+   "want": true
+  },
+  {
+   "last": null,
+   "dest": {
+    "name": "Veghel, Busstation",
+    "lat": 51.6137,
+    "lon": 5.5474
+   },
+   "want": true
+  }
+ ]
+}

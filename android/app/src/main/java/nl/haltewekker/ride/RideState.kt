@@ -95,6 +95,11 @@ data class RideState(
     val headsign: String? = null,
     val stayOnTo: String? = null,
     val better: BetterCard? = null,
+    /** (0.21.30, iOS 0.54.28 `OwnCalls`) the one you're on doesn't stop at this leg's stop ("This train doesn't stop at
+     *  Eindhoven"): the screen goes by its own calls; the way on from them is being looked for, or none was found yet. */
+    val offWords: String? = null,
+    val offLooking: Boolean = false,
+    val offNone: Boolean = false,
     /** (0.10.6) which side you get out at this leg's stop ("Exit on the left · platform 4", `DoorSide`), and what was
      *  asked for it (the station, platform and stop before: asked again only when that changes). */
     val doorSide: String? = null,
@@ -161,6 +166,7 @@ data class RideState(
     val lockTitle: String? get() {
         val l = leg ?: return null
         val v = vehicleTitle ?: return null
+        if (offWords != null) return nl.haltewekker.match.OwnCalls.lockHeadline(v, sign, l.toStop)     // (0.21.30)
         return nl.haltewekker.match.TrainRules.lockHeadline(v, sign, l.toStop, stayOnTo)
     }
     val wakeMetres: Double get() = (wakeKm.getOrNull(index) ?: WakeRules.BUS_KM) * 1000
@@ -175,7 +181,9 @@ data class FasterCard(val option: ChangeChoices.Option, val sooner: Int, val tex
 
 /** (0.10.7, iOS 0.42.9 `BetterOffer`) getting off at `stop` (the vehicle there at `reachesAt`), then `trip` from there. */
 @Serializable
-data class BetterCard(val stop: String, val lat: Double, val lon: Double, val reachesAt: Double, val trip: DoorTrip, val text: String, val log: String)
+data class BetterCard(val stop: String, val lat: Double, val lon: Double, val reachesAt: Double, val trip: DoorTrip, val text: String, val log: String,
+    /** (0.21.30) off the plan: another one than planned, or one that doesn't stop at your stop ("Get off at …"). */
+    val offPlan: Boolean = false)
 
 @Serializable
 data class AskCard(val title: String, val body: String, val ids: List<String>, val answers: List<String>, val lines: List<String>, val train: Boolean)

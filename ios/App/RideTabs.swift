@@ -112,8 +112,10 @@ enum RideTabs {
 
     /// The words under a tab and their tone. Done legs "done"; then cancelled, an early end that matters, late, short;
     /// else "live" (the one you're on, followed live), "on time" (live times) or "timetable".
-    static func state(_ l: LegIn, index k: Int, current: Int) -> (text: String, tone: Tone) {
-        if k < current { return ("done", .done) }
+    /// (0.54.28) `now`: a leg before the current one whose ride still leaves later is "skipped", never "done" (field,
+    /// 9 December 17:40: "141 17:53 done" at 17:40, `OwnCalls.legDone`).
+    static func state(_ l: LegIn, index k: Int, current: Int, now: Double? = nil) -> (text: String, tone: Tone) {
+        if k < current { return OwnCalls.legDone(index: k, current: current, departure: l.dep, now: now) ? ("done", .done) : ("skipped", .muted) }
         if isCancelled(l) { return ("Cancelled", .warn) }
         if has(l, "endsEarly", warnOnly: true) != nil { return ("Ends early", .warn) }
         let m: Int = late(l, current: k == current)
@@ -127,9 +129,9 @@ enum RideTabs {
     /// The chip's words: a train by its kind ("IC", "SPR"), a bus by its number.
     static func chip(_ l: LegIn) -> String { l.line.isEmpty ? (l.train ? "Train" : "Bus") : l.line }
 
-    static func tabs(_ legs: [LegIn], current: Int, selected sel: Int, clock: (Double) -> String) -> [Tab] {
+    static func tabs(_ legs: [LegIn], current: Int, selected sel: Int, clock: (Double) -> String, now: Double? = nil) -> [Tab] {
         legs.enumerated().map { k, l in
-            let s = state(l, index: k, current: current)
+            let s = state(l, index: k, current: current, now: now)
             let at: String = k == current ? "now" : (l.dep.map(clock) ?? "–")
             let when: String = k == current ? "riding now" : (l.dep.map { "at \(clock($0))" } ?? "time not known")
             let aria: String = "\(l.name), \(when), \(s.text)"

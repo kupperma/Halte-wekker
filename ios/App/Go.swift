@@ -1555,7 +1555,7 @@ final class GoStore: ObservableObject {
                                           how: String = "Go board") -> Bool {
         // (0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`)
         guard let r = RoutePlan.from(t), let trip, !trip.refusesAtItsStop(r, what: "Go board onto", vehicle: v, onTheWay: true) else { return false }
-        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how)
+        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how, dest: dest)
         close(.start)
         let c = UNMutableNotificationContent()
         c.title = "You’re on the \(v.title)"
@@ -1592,13 +1592,13 @@ final class GoStore: ObservableObject {
         }
         let rest = others.filter { $0.id != t.id } + (best.map { $0.id == t.id ? [] : [$0] } ?? [])
         if let v = onBoard, t.first.tripId == v.tripId {
-            trip.start(r, vehicle: v, alternatives: [t] + rest, how: "Go hand")
+            trip.start(r, vehicle: v, alternatives: [t] + rest, how: "Go hand", dest: dest)
         } else if onBoard != nil {
             let f = t.first
             trip.start(r, vehicle: Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain), alternatives: [t] + rest, picked: true,
-                       how: "Go hand, picked")
+                       how: "Go hand, picked", dest: dest)
         } else {
-            trip.start(r, onIt: true, how: "Go hand")
+            trip.start(r, onIt: true, how: "Go hand", dest: dest)
         }
         close(.start)
     }

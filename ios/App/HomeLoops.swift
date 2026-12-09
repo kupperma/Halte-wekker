@@ -154,7 +154,8 @@ enum HomeActions {
               OnBoardRules.mayAutoStart(ob.vehicle.tripId, idle: trip.phase == .idle, running: trip.vehicle?.tripId, blocked: autoStartedOn),
               let t = onBoardTrip(live: live), let r = RoutePlan.from(t) else { return }
         autoStartedOn.insert(ob.vehicle.tripId)
-        trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId), how: "Home on board, by itself")
+        trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId), how: "Home on board, by itself",
+                   dest: live.destination(trip.direction))
     }
 
     /// What the outfit screen plans for (as `HomeView.updateOutfit`).
@@ -257,7 +258,7 @@ enum HomeActions {
                 trip.toast = "Couldn’t find the way on from the \(v.title) just now. Try again in a moment."
                 return
             }
-            trip.start(r, vehicle: ob.0.vehicle, alternatives: ob.1, picked: true, how: "Home map hand, on board")
+            trip.start(r, vehicle: ob.0.vehicle, alternatives: ob.1, picked: true, how: "Home map hand, on board", dest: dest)
         }
     }
 

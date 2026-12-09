@@ -66,8 +66,10 @@ object RideTabs {
     fun isShort(l: LegIn) = l.sizeWarn || has(l, "shorter") != null
 
     /** The words under a tab and their tone (as iOS). */
-    fun state(l: LegIn, index: Int, current: Int): Pair<String, Tone> {
-        if (index < current) return "done" to Tone.DONE
+    /** (0.21.30, iOS 0.54.28) `now`: a leg before the current one whose ride still leaves later is "skipped", never
+     *  "done" (field, 9 December 17:40: "141 17:53 done", `OwnCalls.legDone`). */
+    fun state(l: LegIn, index: Int, current: Int, now: Double? = null): Pair<String, Tone> {
+        if (index < current) return if (nl.haltewekker.match.OwnCalls.legDone(index, current, l.dep, now)) "done" to Tone.DONE else "skipped" to Tone.MUTED
         if (isCancelled(l)) return "Cancelled" to Tone.WARN
         if (has(l, "endsEarly", warnOnly = true) != null) return "Ends early" to Tone.WARN
         val m = late(l, index == current)
@@ -80,8 +82,8 @@ object RideTabs {
 
     fun chip(l: LegIn) = l.line.ifEmpty { if (l.train) "Train" else "Bus" }
 
-    fun tabs(legs: List<LegIn>, current: Int, selected: Int, clock: (Double) -> String): List<Tab> = legs.mapIndexed { k, l ->
-        val (st, tone) = state(l, k, current)
+    fun tabs(legs: List<LegIn>, current: Int, selected: Int, clock: (Double) -> String, now: Double? = null): List<Tab> = legs.mapIndexed { k, l ->
+        val (st, tone) = state(l, k, current, now)
         val at = if (k == current) "now" else l.dep?.let(clock) ?: "–"
         val whenWords = if (k == current) "riding now" else l.dep?.let { "at ${clock(it)}" } ?: "time not known"
         Tab(chip(l), l.train, at, st, tone, isCancelled(l), k == selected, "${l.name}, $whenWords, $st")

@@ -141,8 +141,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 q.ids.forEachIndexed { k, id -> QuietButton(q.answers.getOrElse(k) { "This one" }) { RideService.send(context, RideService.ACTION_ANSWER, trip = id) } }
             }
         } }
+        // (0.21.30, iOS 0.54.28 `OwnCalls`) it doesn't stop at your stop, or another one than planned: the best way on
+        // from its own calls, the main card ("Get off at 's-Hertogenbosch 17:50 · bus 306 17:58 · home 18:33")
+        if (s.offWords != null || s.better?.offPlan == true) OffPlanPanel(s)
         // (0.10.7, iOS 0.42.9) a later stop of the one you're on gets you there sooner
-        s.better?.let { b -> Panel {
+        else s.better?.let { b -> Panel {
             Text("A faster way: stay on", style = DSType.headline, color = DS.t.text)
             Text(b.text, color = DS.t.text, style = DSType.sub)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,7 +185,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                     Text(head?.first ?: "${if (leg.isTrain) "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,
                         modifier = Modifier.semantics { heading() })
                 }
-                head?.second?.let { Text(it, color = DS.t.secondary, style = DSType.subStrong) }
+                // (0.21.30) "This train doesn't stop at Eindhoven" instead of "Get off at Eindhoven"
+                (s.offWords ?: head?.second)?.let { Text(it, color = if (s.offWords != null) DS.t.warning else DS.t.secondary, style = DSType.subStrong) }
                 if (s.vehicleSource == VehicleSource.NONE) QuietButton("I’m on it") { RideService.send(context, RideService.ACTION_ON_IT) }
             }
             // GPS, and how the trip started
@@ -200,41 +204,45 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             // the one big thing: how long to your stop, and how far along you are
             // (0.21.23, iOS 0.54.21 `RideEta`) the time reconciled with the distance left; never 0 min while far
             // ("Arriving" near the stop); the bar by the distance along the road (8 December: 0 min, a full bar, 4.2 km out)
-            val eta = s.shownArrival
-            val cd = nl.haltewekker.ride.RideBar.countdown(eta, s.distance, now)
+            // (0.21.30, iOS 0.54.28) it doesn't stop at your stop: the count goes to its own next call, by time
+            val own = if (s.offWords != null) ownNext(vehicleStops, now) else null
+            val eta = if (s.offWords != null) own?.second else s.shownArrival
+            val cd = nl.haltewekker.ride.RideBar.countdown(eta, if (s.offWords != null) null else s.distance, now)
             val mins = cd?.takeIf { it.unit == "min" }?.value?.toIntOrNull()
             val arriving = cd != null && cd.unit.isEmpty()
-            val start = legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
+            val start = own?.third ?: legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
             val end = eta ?: legStops.lastOrNull()?.arrival ?: leg.arrival
             val byTime = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
             val legSpan = leg.from?.let { f -> leg.to?.let { t -> nl.haltewekker.core.Geo.metres(f, t) } }
             val byDistance = s.distance?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
-            val p = s.routeProgress ?: byDistance ?: byTime
+            val p = if (s.offWords != null) byTime else s.routeProgress ?: byDistance ?: byTime
+            val toName = own?.first ?: leg.toStop
             Panel(padding = 20) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    val big = if (arriving && s.phase != Phase.ALARM) "Arriving" else if (mins != null && s.phase != Phase.ALARM) "$mins" else s.distance?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
-                    val unit = if (arriving && s.phase != Phase.ALARM) "at" else if (mins != null && s.phase != Phase.ALARM) "min" else s.distance?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
+                    val dist = if (s.offWords != null) null else s.distance
+                    val big = if (arriving && s.phase != Phase.ALARM) "Arriving" else if (mins != null && s.phase != Phase.ALARM) "$mins" else dist?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
+                    val unit = if (arriving && s.phase != Phase.ALARM) "at" else if (mins != null && s.phase != Phase.ALARM) "min" else dist?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
                     // (0.21.14, V2) green only for live minutes of 10 or fewer
                     val liveNow = s.legLive          // (0.21.28) its live times count too
                     val green = nl.haltewekker.ride.RideTabs.greenMinutes(if (mins != null && s.phase != Phase.ALARM) mins else null, liveNow)
                     Text(big, color = if (green) DS.t.accentText else DS.t.text,
                         style = DSType.number.copy(fontSize = if (big == "Arriving") 40.sp else 72.sp, lineHeight = if (big == "Arriving") 44.sp else 76.sp), maxLines = 1)
                     Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (unit == "at") "at ${leg.toStop}" else "$unit to ${leg.toStop}", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
+                        Text(if (unit == "at") "at $toName" else "$unit to $toName", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
                         if (eta != null && unit == "min") Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
                 // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
                 // (0.21.28, iOS 0.54.26) the long run said with its ends ("Tilburg → Breda · no stops · 14 min"), by the same time
-                val longRun = if (legStops.size >= 2) nl.haltewekker.ride.RideStops.run(legStops.drop(1).dropLast(1).map { it.name to (it.arrival ?: it.departure) },
+                val longRun = if (own == null && legStops.size >= 2) nl.haltewekker.ride.RideStops.run(legStops.drop(1).dropLast(1).map { it.name to (it.arrival ?: it.departure) },
                     leg.toStop, start, end, now) else null
-                StopsBar(p, leg.kind, if (legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null,
+                StopsBar(p, leg.kind, if (own == null && legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null,
                     fill = RideTabsLook.fill(leg.isTrain), runText = longRun?.let { nl.haltewekker.ride.RideStops.runWords(it) })
             }
             // how far, how fast (iOS `stats`)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {
-                Stat(s.distance?.let { Fmt.metres(it) } ?: "–", "to go", Modifier.weight(1f))
+                if (s.offWords == null) Stat(s.distance?.let { Fmt.metres(it) } ?: "–", "to go", Modifier.weight(1f))
                 val kmh = s.speed?.takeIf { it > 1 }?.let { "${(it * 3.6).roundToInt()} km/h" }
                 Stat(kmh ?: "–", if (kmh == null) "standing still" else "speed", Modifier.weight(1f))
             }
@@ -274,7 +282,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         }
         // (0.21.14, iOS 0.54.12, V2) a tab per leg: its stops (the one you're on: every stop ahead, tap to make it yours), what
         // NS says, the change after it; the arrival under them
-        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now) { CurrentStops(s, legStops, now) }
+        // (0.21.30) off the plan: the current leg by the one you're on, its own calls
+        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops) { CurrentStops(s, legStops, now, vehicleStops) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
@@ -340,6 +349,46 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         HoldButton("Hold to end trip", modifier = Modifier.weight(1f), shape = shape, height = 54.dp, surface = DS.t.surface,
             holdFill = DS.t.warning.copy(alpha = 0.28f), holdInk = DS.t.text) { RideService.send(context, RideService.ACTION_END); onBack() }
     }
+    }
+}
+
+/** (0.21.30, iOS 0.54.28 `OwnNext`) its own next call (name, time) and the call before it (its time), for the count. */
+private fun ownNext(stops: List<nl.haltewekker.data.TripStop>, now: Double): Triple<String, Double, Double?>? {
+    val calls = stops.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
+    val i = nl.haltewekker.match.OwnCalls.next(calls, now)
+    if (i < 0) return null
+    val at = calls[i].arrival ?: return null
+    return Triple(Fmt.place(stops[i].name), at, calls.getOrNull(i - 1)?.arrival)
+}
+
+/**
+ * (0.21.30, iOS 0.54.28 `OffPlanCard`) The one you're on doesn't stop at your stop ("This train doesn't stop at
+ * Eindhoven", orange: a warning), or it's another one than planned ("A faster way home"): the best way on from its own
+ * calls with one green "Do this"; while it looks, and when nothing was found yet, it says so.
+ */
+@Composable
+private fun OffPlanPanel(s: RideState) {
+    val context = LocalContext.current
+    val b = s.better?.takeIf { it.offPlan }
+    val words = s.offWords
+    val dest = when (s.destination) { "Home" -> "home"; "School" -> "school"; else -> s.destination }
+    Panel {
+        if (words != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DS.Symbol("exclamationmark.triangle.fill", size = 20.dp, tint = DS.t.warning)
+            Text(words, style = DSType.headline, color = DS.t.warning, modifier = Modifier.semantics { heading() })
+        } else Text("A faster way $dest", style = DSType.headline, color = DS.t.text, modifier = Modifier.semantics { heading() })
+        when {
+            b != null -> {
+                Text(b.text, color = DS.t.text, style = DSType.bodyStrong.copy(fontFeatureSettings = "tnum"))
+                BigButton("Do this", Modifier.semantics { contentDescription = "Do this: ${b.text}" }) { RideService.send(context, RideService.ACTION_BETTER_TAKE) }
+                if (words == null) QuietButton("Keep my plan") { RideService.send(context, RideService.ACTION_BETTER_KEEP) }
+            }
+            s.offNone -> Text("No way $dest from its stops found yet. It looks again in a few minutes.", color = DS.t.secondary, style = DSType.sub)
+            else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = DS.t.secondary, strokeWidth = 2.dp)
+                Text("Finding the best way $dest from its stops…", color = DS.t.secondary, style = DSType.sub)
+            }
+        }
     }
 }
 

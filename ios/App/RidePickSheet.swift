@@ -246,6 +246,45 @@ struct StillOnCard: View {
     }
 }
 
+/// (0.54.28) The one you're on doesn't stop at this leg's stop, or isn't the one planned and a faster way home starts
+/// from its stops (`OwnCalls`): the way on from its own calls is the main card. Orange says what's wrong (it doesn't
+/// stop there), the way on is the biggest line, and "Do this" is the one green button.
+struct OffPlanCard: View {
+    @EnvironmentObject var trip: TripManager
+    var body: some View {
+        let offer: TripManager.BetterOffer? = trip.betterOffer.flatMap { $0.offPlan ? $0 : nil }
+        let dest: String = trip.direction == .home ? "home" : (trip.tripDest?.short ?? trip.legs.last?.to.short ?? "there")
+        VStack(alignment: .leading, spacing: DS.s12) {
+            if let w = trip.notStopping {
+                Label(w, systemImage: "exclamationmark.triangle.fill").font(DS.headline).foregroundStyle(DS.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label("A faster way \(dest)", systemImage: "arrow.triangle.branch").font(DS.headline).foregroundStyle(DS.text)
+            }
+            if let o = offer {
+                Text(o.text).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                DSPrimaryButton(title: "Do this") { trip.takeBetterStop() }
+                    .accessibilityHint("Wakes you for \(o.stop.short), then the rest of the way from there")
+                if trip.notStopping == nil {
+                    DSQuietButton(title: "Keep my plan", full: true) { trip.keepPlanNotBetterStop() }
+                }
+            } else if trip.offNone {
+                Text("No way \(dest) from its stops found yet. It looks again in a few minutes.")
+                    .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding the best way \(dest) from its stops…").font(DS.sub).foregroundStyle(DS.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .dsPanel()
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// (0.42.9) A later stop of the one you're on gets you there sooner (`BetterStop`): "Do this" or "Keep my plan".
 struct BetterStopCard: View {
     @EnvironmentObject var trip: TripManager
