@@ -66,12 +66,16 @@ class ChangeGuideTest {
 
     @Test fun noLaterOneFound() {
         val g = ChangeGuide.guide(at(10.0), null, true, null, train("p", 8.0, "7"), emptyList(), null, at(0.0), hhmm)
-        // (iOS 0.42.3) on the way with no ride instead from the change: tight, run; at the change, gone: "likely miss"
-        assertFalse(g.missed); assertEquals(nl.haltewekker.ride.MissCall.Call.TIGHT, g.call)
+        // (iOS 0.42.3) on the way with no ride instead from the change: tight, run; at the change, gone: "likely miss".
+        // (night fix, change-4) one that leaves before you're there is missed, not "Tight change · Run"
+        assertTrue(g.missed); assertEquals(nl.haltewekker.ride.MissCall.Call.MISSED, g.call)
         assertEquals("p", g.target.tripId)
         assertEquals(-2, g.minutes)
-        assertEquals("Tight change", g.countdown); assertEquals("Run", g.note); assertTrue(g.tight)
-        assertNull(g.missText)
+        assertEquals("It leaves before you’re there", g.countdown); assertNull(g.note); assertTrue(g.tight)
+        assertEquals("You’ll likely miss the +8 IC", g.missText)
+        val run = ChangeGuide.guide(at(10.0), null, true, null, train("p", 11.0, "7", 3), emptyList(), null, at(0.0), hhmm)
+        assertFalse(run.missed); assertEquals(nl.haltewekker.ride.MissCall.Call.TIGHT, run.call)
+        assertEquals("1 min to change — run", run.note); assertNull(run.missText)
         val gone = ChangeGuide.guide(at(0.0), null, true, null, train("p", 8.0, "7"), emptyList(), null, at(12.0), hhmm, atChange = true)
         assertTrue(gone.missed); assertEquals("You’ll likely miss the +8 IC", gone.missText)
     }

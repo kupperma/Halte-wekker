@@ -67,8 +67,10 @@ object ChangeGuide {
         var instead: Ride? = null
         if (c == MissCall.Call.MISSED) {
             instead = nextMade(next, MissCall.sane(later, next, feeding, changeAt), from, learned)
-            // (0.42.3) on the way with no sane one instead: tight, run (at the change it has gone: "likely missed")
-            if (instead != null) target = instead else if (!atChange) c = MissCall.Call.TIGHT
+            // (0.42.3) on the way with no sane one instead: tight, run (at the change it has gone: "likely missed").
+            // (night fix, change-4) Only while it leaves after you're there: one that leaves before you arrive is
+            // missed and said so (it said "Tight change · Run" for the 05:27 at noon).
+            if (instead != null) target = instead else if (!atChange && canRun(next.departure, arrive)) c = MissCall.Call.TIGHT
         }
         val missed = c == MissCall.Call.MISSED
         val m = floor((target.departure - from) / 60).toInt()
@@ -94,11 +96,15 @@ object ChangeGuide {
     /** (0.21.27, iOS 0.54.25) min: a change with less than this is a tight one ("Tight change"). */
     const val TIGHT_UNDER = 3.0
 
+    /** (night fix, change-4) Running for it makes sense only when it leaves no earlier than you're there. */
+    fun canRun(departure: Double, arrive: Double): Boolean = departure >= arrive
+
     /** (iOS 0.54.25) A tight one says so: "Tight change", with the minutes under it ("2 min to change — run"). */
     fun countdownWords(c: MissCall.Call, m: Int): Pair<String, String?> = when (c) {
         MissCall.Call.LOOK_OUT -> "Should be leaving now" to "Look out for it"
         MissCall.Call.MAYBE -> "May have left" to "Look out for it"
-        MissCall.Call.TIGHT -> "Tight change" to (if (m >= 1) "$m min to change — run" else "Run")
+        // (night fix, change-4) never "Run" for one that leaves before you're there
+        MissCall.Call.TIGHT -> if (m < 0) "It leaves before you’re there" to null else "Tight change" to (if (m >= 1) "$m min to change — run" else "Run")
         else -> when {
             m < 0 -> "It leaves before you’re there" to null
             m < TIGHT_UNDER -> "Tight change" to (if (m >= 1) "$m min to change" else "Run")
