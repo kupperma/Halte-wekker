@@ -1,8 +1,9 @@
 import XCTest
 
 /// (travel S1a, SPEC 4.4; dock-6, dock-8) The look Fastest trip gives the travel core's watch (`GoWatch`): it is about
-/// the ride docked NOW, so the watch follows a follow-switch, Take next and choose, and a late bus's own live time; and
-/// Watch again / another destination let go of the ride that had gone. Host tests named in docs/travel/tc-claims.json.
+/// the ride docked NOW, so the watch follows a follow-switch, Take next and choose, and a late bus's own live time; once
+/// the docked one has left while you wait at the stop, about the next one watched (the dock keeps the one that left);
+/// and Watch again / another destination let go of the ride that had gone. Host tests named in docs/travel/tc-claims.json.
 final class GoWatchTests: XCTestCase {
     private let t0: Double = 1_797_000_000
     private let stopLat = 51.6
@@ -18,15 +19,33 @@ final class GoWatchTests: XCTestCase {
                       movedMax: moved, deadline: deadline)
     }
 
+    /// The dock after a plan look picks `next` while `docked` is in it, as `GoStore.apply` moves it (night fix, dock-2):
+    /// it follows unless the docked one has left by `DockHold.follows`, which is what `dockedLeft` asks
+    /// (`test_hostRules` pins that), so the tests derive the dock from the same inputs as the host.
+    private func dock(_ docked: GoWatch.Ride, after next: GoWatch.Ride, metres: Double?, at t: Double) -> GoWatch.Docked {
+        let follows: Bool = DockHold.follows(old: GoWatch.hold(docked, metres: metres, speed: 0, now: t))
+        let r: GoWatch.Ride = follows ? next : docked
+        return GoWatch.Docked(trip: r.tripId, departure: r.live ?? r.scheduled)
+    }
+
+    /// The ride the watch is about, as `GoStore.watchInput` asks for it: every ride's stop `metres` away.
+    private func watched(_ d: GoWatch.Docked, best: GoWatch.Ride?, seen: GoWatch.Ride?, metres: Double?,
+                         accuracy: Double = 10, at t: Double) -> GoWatch.Ride? {
+        GoWatch.watched(docked: d, best: best, seen: seen, metres: { _ in metres }, accuracy: accuracy, speed: 0, now: t)
+    }
+
     /// dock-6: the anchor is the ride docked now (`GoWatch.current`), with its own live time; the departure watched
     /// first (`watchedFirst`, gone) no longer stops the watching while the late or the next bus still comes.
     func test_inputFollowsDocked() {
         let a = ride("T305a", t0)
         let b = ride("T305b", t0 + 1800)
-        // the follow-switch moved the dock to the next run: the watch is about that one
-        let docked = GoWatch.Docked(trip: "T305b", departure: t0 + 1800)
-        let cur = GoWatch.current(docked: docked, best: b, seen: a)
+        // a plan look switches to the next run while the docked one is still to come: the dock follows (night fix),
+        // and the watch is about that one
+        let docked = dock(a, after: b, metres: 40, at: t0 - 600)
+        XCTAssertEqual(docked, GoWatch.Docked(trip: "T305b", departure: t0 + 1800))
+        let cur = watched(docked, best: b, seen: a, metres: 40, at: t0 + 1260)
         XCTAssertEqual(cur, b)
+        XCTAssertEqual(GoWatch.current(docked: docked, best: b, seen: a), b)
         let w = look(cur, metres: 40, at: t0 + 1260)
         XCTAssertEqual(w.dockedKey, "T305b|1797001800")
         XCTAssertEqual(w.line, "305·305b")
@@ -73,6 +92,80 @@ final class GoWatchTests: XCTestCase {
         XCTAssertFalse(TC.Watch.mayStop(look(a, metres: 1500, at: t0 + 1200, moved: 300)), "moved 300 m: it happened")
         XCTAssertFalse(TC.Watch.mayStop(look(a, metres: 1500, at: t0 + 1200, idle: false)), "on board")
         XCTAssertFalse(TC.Watch.mayStop(look(a, metres: 1500, at: t0 + 1200, deadline: t0 + 1800)), "a deadline ahead")
+    }
+
+    /// dock-6 on iOS, the morning shape (F9): the docked run A has no live time (no OVapi match), you wait 40 m from
+    /// its stop, and it counts as left 5 minutes after its time. The dock does NOT follow then (night fix: "Your HH:MM
+    /// has left · Take"), so the watch judged A and stopped at A + 20 min while run B, which you then boarded, still came.
+    /// Now the watch goes on with the next one Fastest trip watches (`GoWatch.watched`), as Android's first way not left:
+    /// no stop at A + 20 min; one only 20 minutes after B, once B has left too and you are still there.
+    func test_leftDockedWatchesNext() {
+        let a = ride("T305a", t0)
+        let b = ride("T305b", t0 + 1800)
+        var s = TC.State()
+        var stops: [Double] = []
+        var keys: [Double: String] = [:]
+        var docked = GoWatch.Docked(trip: "T305a", departure: t0)       // A taken: the dock's own trip
+        var t: Double = t0 - 600
+        while t <= t0 + 3300 {
+            // the plan look: A while it may still come (DockHold holds it), then B; the dock moves by the host's rule
+            let best: GoWatch.Ride = DockHold.verdict(GoWatch.hold(a, metres: 40, speed: 0, now: t)) == .left ? b : a
+            if best != a { docked = dock(a, after: best, metres: 40, at: t) }
+            let r: GoWatch.Ride? = watched(docked, best: best, seen: a, metres: 40, at: t)
+            let w: TC.WatchIn = look(r, metres: 40, at: t)
+            let step: TC.Step = TC.step(&s, .watch(w))
+            XCTAssertEqual(step.violations, [], "at \(t)")
+            if step.effects.contains(where: TC.Inv.isStop) { stops.append(t) }
+            keys[t] = w.dockedKey
+            t += 60
+        }
+        XCTAssertEqual(docked, GoWatch.Docked(trip: "T305a", departure: t0), "the dock stays on the one that left")
+        XCTAssertEqual(keys[t0 + 240], "T305a|1797000000", "may be late: still A")
+        XCTAssertEqual(keys[t0 + 300], "T305b|1797001800", "A has left: the watch goes on with B")
+        XCTAssertEqual(keys[t0 + 1200], "T305b|1797001800")
+        XCTAssertEqual(stops, [t0 + 1800 + 1200], "no stop at A + 20 min; B gone 20 min and you still there: it stops")
+
+        // at A + 20 min, step by step: about B, to come, nothing to stop (the old rule stopped here)
+        let at = look(watched(docked, best: b, seen: a, metres: 40, at: t0 + 1200), metres: 40, at: t0 + 1200)
+        XCTAssertEqual(at.dockedKey, "T305b|1797001800")
+        XCTAssertEqual(at.anchor, t0 + 1800)
+        XCTAssertEqual(at.verdict, .toCome)
+        XCTAssertFalse(TC.Watch.mayStop(at))
+        XCTAssertTrue(TC.Watch.oldRuleStops(at, first: t0))
+        // at the next one's stop only (B from another stop than A): the same
+        let byStop: (GoWatch.Ride) -> Double? = { r in r.tripId == "T305b" ? 60 : 900 }
+        let other = GoWatch.watched(docked: docked, best: b, seen: a, metres: byStop, accuracy: 10, speed: 0, now: t0 + 1200)
+        XCTAssertEqual(other, b)
+        // one rough fix by the stop (260 m off, ±120 m) does not end it; a fix 450 m off counts as away however rough
+        // (the slack is at most `DueLeft.nearMetres`)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 260, accuracy: 120, at: t0 + 1200), b)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 260, accuracy: 30, at: t0 + 1200), a)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 450, accuracy: 1000, at: t0 + 1200), a)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 210, accuracy: -1, at: t0 + 1200), a, "no accuracy: none")
+
+        // a watching left behind, away from both stops (and no fix at all): it stays on the docked one and stops 20
+        // minutes after it, as before (every look brings a new answer, so there is always a next run to come)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 1500, at: t0 + 1200), a)
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: nil, at: t0 + 1200), a)
+        XCTAssertTrue(TC.Watch.mayStop(look(watched(docked, best: b, seen: a, metres: 1500, at: t0 + 1200),
+                                            metres: 1500, at: t0 + 1200)))
+        // not left yet (may be late): still the docked one, whatever is best
+        XCTAssertEqual(watched(docked, best: b, seen: a, metres: 40, at: t0 + 240), a)
+        // nothing docked, or best is the docked one: as before
+        XCTAssertEqual(watched(.none, best: b, seen: a, metres: 40, at: t0 + 1200), b)
+        XCTAssertEqual(watched(docked, best: a, seen: nil, metres: 40, at: t0 + 1200), a)
+        XCTAssertNil(watched(.none, best: nil, seen: nil, metres: 40, at: t0 + 1200))
+    }
+
+    /// The host's rules these tests model: the dock follows by `DockHold.follows` (`dockedLeft`), and the watch look is
+    /// `GoWatch.watched` with the dock's own trip, the answer's first ride and the one last seen.
+    func test_hostRules() throws {
+        let text = try TravelFiles.source("ios/App/Go.swift")
+        let left = try XCTUnwrap(try SourceScan.body(text, "private func dockedLeft\\("), "dockedLeft")
+        XCTAssertNotNil(try SourceScan.finds("DockHold\\.follows\\(", left))
+        let input = try XCTUnwrap(try SourceScan.body(text, "private func watchInput\\("), "watchInput")
+        XCTAssertNotNil(try SourceScan.finds("GoWatch\\.watched\\(docked:", input))
+        XCTAssertNil(try SourceScan.finds("GoWatch\\.current\\(", input), "the docked one alone stops at A + 20 min")
     }
 
     /// dock-8: Watch again (`again()`) and another destination (`retarget(_:)`) let go of the docked ride before the

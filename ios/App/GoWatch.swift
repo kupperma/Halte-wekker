@@ -2,9 +2,11 @@ import Foundation
 
 /// (travel S1a, SPEC 4.4; dock-6, dock-7, dock-8) What Fastest trip tells the travel core's watch rule on every look:
 /// the ride the watch is about, its expected departure, `DockHold`'s verdict and hold for you, how far you went and what
-/// else is wanted. The ride is the one docked NOW: the dock's own trip (`GoStore.dockedTrip`, which follows every
-/// switch, Take next and choose; Watch again and another destination clear it), as the answer on screen has it when it
-/// is that one, else as it was last seen, else only by its departure; with nothing docked, the one watched (`best`).
+/// else is wanted. The ride is the one docked NOW: the dock's own trip (`GoStore.dockedTrip`, which follows a switch
+/// while the docked one has not left, Take next and choose; Watch again and another destination clear it), as the
+/// answer on screen has it when it is that one, else as it was last seen, else only by its departure; with nothing
+/// docked, the one watched (`best`). Once the docked one has left while you are at the stop, the next one Fastest trip
+/// watches (`watched`): the dock stays on the one that left ("has left · Take"), the watch goes on with the next.
 /// It replaces `watchedFirst`, the departure watched first, which never moved: watching stopped 20 minutes after it
 /// while the late or the next bus you were waiting for still came. Plain values, Foundation only (tested: GoWatchTests).
 enum GoWatch {
@@ -41,7 +43,29 @@ enum GoWatch {
         return Ride(tripId: id, line: "?", scheduled: d, live: nil)
     }
 
-    /// The look for the core: `ride` (from `current`), `metres` from you to its stop, your speed now (m/s), the
+    /// The ride the watch is about: the one docked now (`current`), until it has left (`DockHold`'s verdict for you)
+    /// while you are at the stop, `DueLeft.nearMetres` from its stop or from the next one's: then the one Fastest trip
+    /// watches now (`best`), as Android's watch takes the first of its ways that has not left (all left: the last).
+    /// The dock keeps the one that left (night fix: "has left · Take"; S6a), so the watch judged that one and stopped
+    /// 20 minutes after it while you waited at the stop for the next run, which then started nothing (dock-6). Away
+    /// from both stops it stays on the docked one, so a watching left behind still stops 20 minutes after it, as on
+    /// main: every look brings a new answer, so there is always a next run to come (Android's ways are a fixed few).
+    /// `metres`: from you to a ride's first stop (nil: not known); `accuracy`: the fix's own error radius in metres
+    /// (a rough fix by the stop still counts as at it, up to `DueLeft.nearMetres` more: one bad fix must not end the
+    /// watching); `speed` in m/s.
+    static func watched(docked: Docked, best: Ride?, seen: Ride?, metres: (Ride) -> Double?, accuracy: Double,
+                        speed: Double, now: Double) -> Ride? {
+        let cur: Ride? = current(docked: docked, best: best, seen: seen)
+        guard let c = cur, let b = best, b.tripId != c.tripId else { return cur }
+        let left: Bool = DockHold.verdict(hold(c, metres: metres(c), speed: speed, now: now)) == .left
+        guard left else { return c }
+        let slack: Double = accuracy.isFinite ? min(max(0, accuracy), DueLeft.nearMetres) : 0
+        let near: [Double?] = [metres(c), metres(b)]
+        let atStop: Bool = near.contains { m in (m ?? .infinity) - slack <= DueLeft.nearMetres }
+        return atStop ? b : c
+    }
+
+    /// The look for the core: `ride` (from `watched`), `metres` from you to its stop, your speed now (m/s), the
     /// watching's own state. With no ride there is no anchor, so nothing can stop.
     static func input(ride: Ride?, metres: Double?, speed: Double, now: Double, tz: Int, watching: Bool, idle: Bool,
                       movedMax: Double, deadline: Double?) -> TC.WatchIn {

@@ -556,8 +556,10 @@ final class GoStore: ObservableObject {
     }
 
     /// (travel S1a) The watch look for the core: the ride docked now (`GoWatch.current`: the dock's own trip as the
-    /// answer on screen has it, else as last seen or as you took it; nothing docked: the one watched), how far you are
-    /// from its stop, and the watching's own state. In the demo nothing stops by itself (as before): it counts as not idle.
+    /// answer on screen has it, else as last seen or as you took it; nothing docked: the one watched), or, once that
+    /// one has left while you are at the stop, the next one watched (`GoWatch.watched`; the dock keeps the one that
+    /// left), how far you are from its stop, and the watching's own state. In the demo nothing stops by itself (as
+    /// before): it counts as not idle.
     private func watchInput(now: Date) -> TC.WatchIn {
         let b: GoWatch.Ride? = best.map { Self.watchRide($0.first) }
         if let r = b, r.tripId == dockedTrip {
@@ -566,13 +568,22 @@ final class GoStore: ObservableObject {
             watchSeen = Self.watchRide(c)           // (the ride you took, before an answer has it)
         }
         let d = GoWatch.Docked(trip: dockedTrip, departure: dockedDeparture?.timeIntervalSince1970)
-        let r: GoWatch.Ride? = GoWatch.current(docked: d, best: b, seen: watchSeen)
-        var m: Double?
-        if let l = here, let a = r?.lat, let o = r?.lon { m = l.distance(from: CLLocation(latitude: a, longitude: o)) }
+        let loc: CLLocation? = here
+        let speed: Double = trip?.currentSpeed ?? 0
+        let t: Double = now.timeIntervalSince1970
+        let r: GoWatch.Ride? = GoWatch.watched(docked: d, best: b, seen: watchSeen,
+                                               metres: { Self.watchMetres(loc, to: $0) },
+                                               accuracy: loc?.horizontalAccuracy ?? 0, speed: speed, now: t)
         let idle: Bool = !demo && onBoard == nil && trip?.phase == .idle
-        return GoWatch.input(ride: r, metres: m, speed: trip?.currentSpeed ?? 0, now: now.timeIntervalSince1970,
+        return GoWatch.input(ride: r, metres: Self.watchMetres(loc, to: r), speed: speed, now: t,
                              tz: TravelHost.tz(now), watching: watching, idle: idle, movedMax: movedMax,
                              deadline: deadline?.timeIntervalSince1970)
+    }
+
+    /// (travel S1a) From `loc` to a watched ride's first stop, in metres (nil: not known).
+    nonisolated private static func watchMetres(_ loc: CLLocation?, to r: GoWatch.Ride?) -> Double? {
+        guard let l = loc, let a = r?.lat, let o = r?.lon else { return nil }
+        return l.distance(from: CLLocation(latitude: a, longitude: o))
     }
 
     /// (travel S1a) The watching ended or begins again: one look with it off, so the core's watch forgets its first
