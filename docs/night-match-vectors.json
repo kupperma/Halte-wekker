@@ -1,5 +1,5 @@
 {
- "about": "Night fix of 10 December (iOS 0.54.29, Android 0.21.31): which vehicle you are on. Synthetic places from an arbitrary origin (52.0, 5.0), times in seconds from an arbitrary start; the speeds, accuracies, ages and costs are the field logs' (rounded), no real place or person. rough: MovingWith.judge with your fixes as given. settle: MovingWith.settle. ended / since / step: WaitStart. confirm: WaitStart.confirms (iOS). changeLook: ChangeLook (Android).",
+ "about": "Night fix of 10 December (iOS 0.54.29, Android 0.21.31): which vehicle you are on. Synthetic places from an arbitrary origin (52.0, 5.0), times in seconds from an arbitrary start; the speeds, accuracies, ages and costs are the field logs' (rounded), no real place or person. rough: MovingWith.judge with your fixes as given. settle: MovingWith.settle. ended / since / step: WaitStart. confirm: WaitStart.confirms (iOS). staleLive: VehicleMatch.staleLive (iOS; Android has no same-vehicle re-check that counts misses). changeLook: ChangeLook (Android).",
  "rough": [
   {
    "name": "9 Dec 17:22: bus 3, 1 km off, its fix 62 s old, your fixes ±1103 m in a train: a rough fix never judges a bus",
@@ -935,5 +935,79 @@
     "expect": true
    }
   ]
- }
+ },
+ "staleLive": [
+  {
+   "name": "9 Dec 09:44: IC 2044 at the platform, live 3431 m behind its times, no GPS of its own: late, not a miss",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -3431,
+   "expect": true
+  },
+  {
+   "name": "9 Dec 09:46: 3849 m behind",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -3849,
+   "expect": true
+  },
+  {
+   "name": "3 km ahead of its times: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": 3000,
+   "expect": false
+  },
+  {
+   "name": "behind its times by its own GPS: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": true,
+   "offset": -3431,
+   "expect": false
+  },
+  {
+   "name": "a bus behind its live times: as before (noCatchUp handles a late bus)",
+   "isTrain": false,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -1500,
+   "expect": false
+  },
+  {
+   "name": "12 km behind: another train, a miss",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -12000,
+   "expect": false
+  },
+  {
+   "name": "off its path: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "offItsPath",
+   "gps": false,
+   "offset": -3431,
+   "expect": false
+  },
+  {
+   "name": "it fits: nothing to soften",
+   "isTrain": true,
+   "realTime": true,
+   "reject": null,
+   "gps": false,
+   "offset": -300,
+   "expect": false
+  }
+ ]
 }

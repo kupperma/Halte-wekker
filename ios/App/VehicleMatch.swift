@@ -770,6 +770,20 @@ extension VehicleMatch {
     /// fixes, no times now, or no track at all: `r` nil), you're off its road by today's check); or it's not sure yet.
     /// (A trip whose times have ended says nothing by its times: a late one you're on is still on its road, a wrong one
     /// that ended at a stop you passed isn't.)
+    /// m: (0.54.29) a train this far behind its live times, with no GPS of its own, is late (its live time gone by), not
+    /// another train (`staleLive`).
+    static let staleBehind: Double = 10_000
+
+    /// (0.54.29) The one you're on, a train with no GPS of its own judged by live times, too far from them only by being
+    /// behind them (offset below 0: late): its live time has gone by without a new one, so it isn't a miss. From the field
+    /// log of 9 December: on the late IC 2044 at the platform, "live 3431 m from its times → find another" every minute
+    /// for six minutes (it fitted again at "live 56 s" once its times caught up). Ahead of its times, or by its own GPS,
+    /// it is a miss as before.
+    static func staleLive(_ j: Judgement) -> Bool {
+        guard j.isTrain, j.realTime, case .failure(.tooFarFromTimes) = j.result, let e = j.evidence, !e.gps else { return false }
+        return e.offset < 0 && -e.offset <= staleBehind
+    }
+
     static func verdict(_ r: Result<Double, Reject>?, offRoad: Bool) -> ShownVerdict {
         switch r {
         case .success?: return .passes

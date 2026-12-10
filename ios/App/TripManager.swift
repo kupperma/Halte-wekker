@@ -4375,6 +4375,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if verdict == .fails, !away, let m = mine, VehicleMatch.softened(m, fitAt: candGPS.fitAt[v.tripId], now: now) {
             verdict = .notSure; keptNote = " · its GPS fitted a moment ago"
         }
+        // (0.54.29) a train behind its live times with no GPS of its own: late, its live time gone by (`staleLive`), not a miss
+        if verdict == .fails, !away, let m = mine, VehicleMatch.staleLive(m) {
+            verdict = .notSure; keptNote = " · late, its live times gone by"
+        }
         // 0.34: a train whose track went elsewhere (300 m off it, or twice the fixes' accuracy): find the one you're on at
         // once (choosing then switches at once to one that fits: `VehicleMatch.choose`'s roads parted)
         if v.isTrain, verdict == .fails, let m = mine, VehicleMatch.roadsParted(m) { offRoad = max(offRoad, 1) }

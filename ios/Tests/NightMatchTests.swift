@@ -156,4 +156,20 @@ final class NightMatchTests: XCTestCase {
             XCTAssertEqual(got, c["expect"] as? Bool, name)
         }
     }
+
+    func test_staleLive() throws {
+        let cases: [[String: Any]] = try XCTUnwrap(v["staleLive"] as? [[String: Any]])
+        let rejects: [String: Reject] = ["tooFarFromTimes": .tooFarFromTimes, "offItsPath": .offItsPath]
+        for c in cases {
+            let name: String = c["name"] as? String ?? ""
+            var e = Evidence(fixes: 6, span: 30, crossTrack: 5, accuracy: 10, shaped: true, progress: 0,
+                             offset: try XCTUnwrap(num(c, "offset")), drift: 0, yourSpeed: 0, itsSpeed: 30, steady: false)
+            e.gps = c["gps"] as? Bool ?? false
+            let result: Result<Double, Reject>
+            if let r = c["reject"] as? String { result = .failure(try XCTUnwrap(rejects[r], name)) } else { result = .success(10) }
+            let j = Judgement(id: "t", line: "IC", isTrain: try XCTUnwrap(c["isTrain"] as? Bool), realTime: try XCTUnwrap(c["realTime"] as? Bool),
+                              evidence: e, result: result)
+            XCTAssertEqual(VehicleMatch.staleLive(j), c["expect"] as? Bool, name)
+        }
+    }
 }
