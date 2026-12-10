@@ -1,0 +1,233 @@
+{
+ "about": "DockFresh (Android travel/DockFresh.kt, night fix dock-4): the docked first ride kept up to date after docking. Times are seconds since 1970; 1796752680 is 8 Dec 2026 18:58 in the Netherlands (the 306 at Den Bosch).",
+ "constants": {
+  "every": 60,
+  "askBefore": 1200,
+  "sameTime": 60,
+  "samePlace": 400
+ },
+ "asks": [
+  {
+   "name": "20 minutes before (docked 18:40 for the 18:58, live 18:59): asked",
+   "departure": 1796752740,
+   "scheduled": 1796752680,
+   "now": 1796751480,
+   "want": true
+  },
+  {
+   "name": "an hour before: not yet",
+   "departure": 1796752740,
+   "scheduled": 1796752680,
+   "now": 1796749080,
+   "want": false
+  },
+  {
+   "name": "19:05, its live 19:04: still asked",
+   "departure": 1796753040,
+   "scheduled": 1796752680,
+   "now": 1796753100,
+   "want": true
+  },
+  {
+   "name": "six minutes past its live 19:04: no more",
+   "departure": 1796753040,
+   "scheduled": 1796752680,
+   "now": 1796753401,
+   "want": false
+  }
+ ],
+ "live": [
+  {
+   "name": "dock-4: the fresh live 19:04 beats the 18:59 it had when docked",
+   "seen": {
+    "departure": 1796753040,
+    "live": true,
+    "cancelled": false
+   },
+   "fed": null,
+   "docked": 1796752740,
+   "want": 1796753040
+  },
+  {
+   "name": "a fresh answer without a live time: OVapi's",
+   "seen": {
+    "departure": 1796752680,
+    "live": false,
+    "cancelled": false
+   },
+   "fed": 1796752980,
+   "docked": 1796752740,
+   "want": 1796752980
+  },
+  {
+   "name": "nothing fresh: the live time it had when docked",
+   "seen": null,
+   "fed": null,
+   "docked": 1796752740,
+   "want": 1796752740
+  },
+  {
+   "name": "nothing live at all",
+   "seen": {
+    "departure": 1796752680,
+    "live": false,
+    "cancelled": false
+   },
+   "fed": null,
+   "docked": null,
+   "want": null
+  }
+ ],
+ "departure": [
+  {
+   "name": "cancelled after docking: gone now",
+   "departure": 1796752740,
+   "cancelled": true,
+   "now": 1796752380,
+   "want": 1796752319
+  },
+  {
+   "name": "not cancelled: its own",
+   "departure": 1796753040,
+   "cancelled": false,
+   "now": 1796752380,
+   "want": 1796753040
+  }
+ ],
+ "at": [
+  {
+   "name": "by its stop id",
+   "stops": [
+    {
+     "stopId": "nl-OpenOV_1",
+     "point": {
+      "lat": 51.6906,
+      "lon": 5.2936
+     },
+     "departure": 1796753040,
+     "scheduled": 1796752680,
+     "cancelled": false
+    },
+    {
+     "stopId": "nl-OpenOV_2",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.32
+     },
+     "departure": 1796753580,
+     "scheduled": 1796753220,
+     "cancelled": false
+    }
+   ],
+   "stopId": "nl-OpenOV_1",
+   "scheduled": 1796752680,
+   "from": {
+    "lat": 51.6906,
+    "lon": 5.2936
+   },
+   "want": 0
+  },
+  {
+   "name": "no stop id: the planned 18:58 where it leaves",
+   "stops": [
+    {
+     "stopId": "nl-OpenOV_1",
+     "point": {
+      "lat": 51.6906,
+      "lon": 5.2936
+     },
+     "departure": 1796753040,
+     "scheduled": 1796752680,
+     "cancelled": false
+    },
+    {
+     "stopId": "nl-OpenOV_2",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.32
+     },
+     "departure": 1796753580,
+     "scheduled": 1796753220,
+     "cancelled": false
+    }
+   ],
+   "stopId": "",
+   "scheduled": 1796752680,
+   "from": {
+    "lat": 51.6906,
+    "lon": 5.2936
+   },
+   "want": 0
+  },
+  {
+   "name": "another id, nothing at that time and place: not found",
+   "stops": [
+    {
+     "stopId": "nl-OpenOV_1",
+     "point": {
+      "lat": 51.6906,
+      "lon": 5.2936
+     },
+     "departure": 1796753040,
+     "scheduled": 1796752680,
+     "cancelled": false
+    },
+    {
+     "stopId": "nl-OpenOV_2",
+     "point": {
+      "lat": 51.7,
+      "lon": 5.32
+     },
+     "departure": 1796753580,
+     "scheduled": 1796753220,
+     "cancelled": false
+    }
+   ],
+   "stopId": "nl-OpenOV_9",
+   "scheduled": 1796755680,
+   "from": {
+    "lat": 51.6906,
+    "lon": 5.2936
+   },
+   "want": null
+  }
+ ],
+ "scenario": [
+  {
+   "name": "dock-4 at 19:00:00: the 306 is +6 (19:04): still to come, not 'Your 18:59 has left · next 19:29'",
+   "seen": {
+    "departure": 1796753040,
+    "live": true,
+    "cancelled": false
+   },
+   "docked": 1796752740,
+   "scheduled": 1796752680,
+   "metres": 20,
+   "now": 1796752800,
+   "wantDeparture": 1796753040,
+   "wantState": "atStop"
+  },
+  {
+   "name": "before the fix (the time it had when docked): gone at 19:00:00",
+   "seen": null,
+   "docked": 1796752740,
+   "scheduled": 1796752680,
+   "metres": 20,
+   "now": 1796752801,
+   "wantDeparture": 1796752740,
+   "wantState": "gone"
+  }
+ ],
+ "words": [
+  {
+   "departed": "18:58",
+   "next": "19:28",
+   "want": "Your 18:58 is cancelled · next 19:28"
+  },
+  {
+   "departed": "18:58",
+   "next": null,
+   "want": "Your 18:58 is cancelled"
+  }
+ ]
+}

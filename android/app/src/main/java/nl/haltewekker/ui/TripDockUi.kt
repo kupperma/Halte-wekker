@@ -55,6 +55,7 @@ import nl.haltewekker.travel.TripDock
 import nl.haltewekker.travel.DockLine
 import nl.haltewekker.travel.DockWalker
 import nl.haltewekker.travel.DueLeft
+import nl.haltewekker.travel.DockFresh
 import nl.haltewekker.ui.ds.modeOf
 import nl.haltewekker.ui.ds.tokens
 import nl.haltewekker.ui.theme.DS
@@ -227,8 +228,9 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val fill = false
     val walk = if (f.walkBefore > 0) "${f.walkBefore} min walk to ${f.fromStop}" else null
     val status = if (d.planned) nl.haltewekker.travel.ByTrain.status(t.start, now, Fmt.time(t.start), dayWord(t.start, now))
-        else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(d.departure), next?.let { Fmt.time(it.first.departure) },
-        walk = walk, stop = f.fromStop, due = TripDock.dueWords(f.departure, now, Fmt.time(f.departure)))
+        else if (s == TripDock.State.GONE && due.cancelled) DockFresh.cancelledWords(Fmt.time(f.scheduledDeparture), next?.let { Fmt.time(it.first.departure) })
+        else TripDock.status(s, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), f.line, Fmt.time(due.departure), next?.let { Fmt.time(it.first.departure) },
+        walk = walk, stop = f.fromStop, due = TripDock.dueWords(due.departure, now, Fmt.time(due.departure)))
     val ink = if (fill) Color.White else DS.t.secondary
     val lookingOff by WaitStore.lookingOff.collectAsState()
     val watching by WaitStore.watching.collectAsState()
@@ -277,7 +279,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             else DockLine.sub(shown, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), stopName, arrive, Fmt.time(t.end),
                 if (p == DockLine.Primary.WALK) DockLine.stopName(f.fromStop, spot) else null),
             t.start, t.end, Fmt.time(t.end), now, chips, walkNow,
-            DockLine.spoken(f.walkBefore, stopName, t.rides.map { it.line to it.isTrain }, Fmt.time(f.departure), arrive, Fmt.time(t.end)),
+            DockLine.spoken(f.walkBefore, stopName, t.rides.map { it.line to it.isTrain }, Fmt.time(due.departure), arrive, Fmt.time(t.end)),
             question = if (p == DockLine.Primary.BOARD) nl.haltewekker.travel.BoardAsk.question(line, f.isTrain) else null,
             primaryTitle = when (p) {
                 DockLine.Primary.WALK -> DockLine.walkTitle(stopName, spot)
@@ -529,7 +531,7 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
     val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
         nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
     // (0.21.11) at the stop you board at (the dock's walker says so): waiting, never "Walk to …"
-    val waiting = remember(now, t.id, walkFix) { DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, d.departure).waiting }
+    val waiting = remember(now, t.id, walkFix, due) { DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, due.departure).waiting }
     val p = DockLine.primary(s, ask, walkTo != null, hasNext = next != null, planned = d.planned, atStop = waiting)
     val run: () -> Unit = {
         when (p) {
@@ -544,8 +546,9 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
         nl.haltewekker.travel.BoardAsk.name(f.line, f.isTrain), next, run)
 }
 
-/** (0.21.26, iOS 0.54.24) The docked departure by `DueLeft`: its live time and whether it may be late at its stop. */
-data class DockDue(val departure: Double, val late: Boolean)
+/** (0.21.26, iOS 0.54.24) The docked departure by `DueLeft`: its live time and whether it may be late at its stop.
+ *  (night fix, dock-4) `cancelled`: its fresh answer says it's cancelled at your stop (`DockFresh`). */
+data class DockDue(val departure: Double, val late: Boolean, val cancelled: Boolean = false)
 
 /**
  * (0.21.26, iOS 0.54.24) The docked first ride, by `DueLeft`: when Transitous has no live time for it and it's close
@@ -556,8 +559,27 @@ data class DockDue(val departure: Double, val late: Boolean)
 fun rememberDockDue(d: TripDockStore.Docked, now: Double, away: Double?): DockDue {
     val f = d.trip.first
     var fed by remember(d.trip.id) { mutableStateOf<Double?>(null) }
+    // (night fix, dock-4) its own trip asked again about once a minute while it's close: a later or earlier live time, or
+    // cancelled (the dock kept the time it had when you docked it, and said "has left" while the bus still came)
+    var seen by remember(d.trip.id) { mutableStateOf<DockFresh.Seen?>(null) }
+    val fresh = !d.planned && f.fromId != "onboard" && DockFresh.asks(seen?.departure ?: d.departure, f.scheduledDeparture, now)
+    LaunchedEffect(d.trip.id, fresh) {
+        while (fresh) {
+            val lt = try { nl.haltewekker.data.Transit.trip(f.tripId, maxAge = DockFresh.EVERY / 2) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (lt != null) {
+                val stops = lt.stops.map { DockFresh.Stop(it.stopId, it.point, it.departure, it.scheduledDeparture, it.cancelled) }
+                DockFresh.at(stops, f.fromId, f.scheduledDeparture, f.from)?.let { k ->
+                    val st = lt.stops[k]
+                    seen = DockFresh.Seen(st.departure, lt.live, st.cancelled)
+                }
+            }
+            delay((DockFresh.EVERY * 1000).toLong())
+        }
+    }
+    val liveNow = seen?.live ?: f.live
     // (a bus the feed has late is asked on until just after that time, however late)
-    val ask = !d.planned && f.fromId != "onboard" && (DueLeft.asks(f.isTrain, f.live, f.cancelled, f.scheduledDeparture, now)
+    val ask = !d.planned && f.fromId != "onboard" && (DueLeft.asks(f.isTrain, liveNow, f.cancelled, f.scheduledDeparture, now)
         || fed?.let { now <= it + DueLeft.PASS_GRACE } == true)
     LaunchedEffect(d.trip.id, ask) {
         while (ask) {
@@ -565,8 +587,10 @@ fun rememberDockDue(d: TripDockStore.Docked, now: Double, away: Double?): DockDu
             delay((nl.haltewekker.live.TripUpdates.EVERY * 1000).toLong())
         }
     }
-    val live = fed ?: if (f.live) d.departure else null
+    val live = DockFresh.live(seen, fed, if (f.live) d.departure else null)
     val i = DueLeft.Input(f.scheduledDeparture, live, away, false, now)
     val v = DueLeft.verdict(i)
-    return DockDue(if (live != null) DueLeft.departure(i) else d.departure, v == DueLeft.Verdict.MAY_BE_LATE)
+    val cancelled = seen?.cancelled == true
+    val dep = if (live != null) DueLeft.departure(i) else d.departure
+    return DockDue(DockFresh.departure(dep, cancelled, now), !cancelled && v == DueLeft.Verdict.MAY_BE_LATE, cancelled)
 }
