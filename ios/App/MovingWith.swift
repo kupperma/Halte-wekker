@@ -36,6 +36,17 @@ enum MovingWith {
     /// m/s: standing (its own speed) while you go on this fast: not the one you're on.
     static let goOnSpeed: Double = 8
     static let standing: Double = 2
+    /// m: (0.54.29) your newest fix worse than this judges no bus: a rough fix never starts a bus. Night fix of 9
+    /// December: on IC 0517 (no GPS of its own) with fixes of ±1103 m, every bus within 2 km came out at 0 m, and the
+    /// ride started on bus 3 by a tie-break. On a bus your fixes are good; a rough one is a train's.
+    static let busAccuracy: Double = 150
+    /// m: (0.54.29) at most this much of your accuracy is taken off the distance (a ±1 km fix doesn't put you next to
+    /// everything within a km)…
+    static let accuracyCap: Double = 300
+    /// m: …and at most this much of the way you went since its fix.
+    static let shiftCap: Double = 600
+    /// s: (0.54.29) the best two this close: it can't tell them apart, so none (`settle`).
+    static let tie: TimeInterval = 10
 
     /// A vehicle's own GPS fix (with the one before it, when the feed had one).
     struct Vehicle: Equatable, Sendable {
@@ -58,7 +69,7 @@ enum MovingWith {
     }
 
     enum Miss: String, Error, Equatable, Sendable, CaseIterable {
-        case old = "old fix", far, otherWay = "other way", standing
+        case old = "old fix", far, otherWay = "other way", standing, rough = "rough fix", tie = "can't tell"
     }
 
     struct Fit: Equatable, Sendable {
@@ -105,8 +116,10 @@ enum MovingWith {
     static func judge(_ v: Vehicle, you y: You, now: Date) -> Result<Fit, Miss> {
         let age: TimeInterval = now.timeIntervalSince(v.at)
         guard age <= fresh, age >= -30 else { return .failure(.old) }
-        let shift: Double = y.speed * abs(v.at.timeIntervalSince(y.at))
-        let gap: Double = max(0, Geo.metres(y.point, v.point) - max(0, y.accuracy) - shift)
+        if !v.isTrain, !(y.accuracy >= 0 && y.accuracy <= busAccuracy) { return .failure(.rough) }
+        let shift: Double = min(shiftCap, y.speed * abs(v.at.timeIntervalSince(y.at)))
+        let slack: Double = min(accuracyCap, max(0, y.accuracy))
+        let gap: Double = max(0, Geo.metres(y.point, v.point) - slack - shift)
         guard gap <= (v.isTrain ? trainReach : busReach) else { return .failure(.far) }
         let theirs: Double? = way(v)
         var same: Bool?
@@ -132,6 +145,16 @@ enum MovingWith {
         }
         fits.sort { $0.cost < $1.cost || ($0.cost == $1.cost && $0.id < $1.id) }
         return (fits, misses)
+    }
+
+    /// (0.54.29) The fits (the best first) as the look may take them: none when the best two are within `tie` of each
+    /// other (your fixes can't tell which one you're on), with how many it couldn't tell apart.
+    static func settle(_ fits: [Fit]) -> (fits: [Fit], tied: Int) {
+        let sorted: [Fit] = fits.sorted { $0.cost < $1.cost || ($0.cost == $1.cost && $0.id < $1.id) }
+        guard sorted.count >= 2 else { return (sorted, 0) }
+        let best: Double = sorted[0].cost
+        let tied: Int = sorted.filter { $0.cost - best < tie }.count
+        return tied >= 2 ? ([], tied) : (sorted, 0)
     }
 
     /// One source's part of the line: "ns 2", "ns 0 (3 far, 1 other way)", "ovapi 0 (not in)".

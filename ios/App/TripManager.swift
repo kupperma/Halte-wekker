@@ -242,6 +242,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.36) "Did you check out?" waiting to come (a minute after you got off), taken back if you're still on board.
     private struct CheckOutPending { let id: String; let at: Date; var speeds: [Double]; let gotOff: String?; let end: Bool }
     private var checkOutPending: CheckOutPending?
+    /// (0.54.29) The vehicles of rides that ended (trip id → when) and when the last one ended: Go's watch doesn't start
+    /// on one again by itself (`WaitStart.ended`), and counts your moving from then (`WaitStart.since`).
+    private(set) var endedRides: [String: Date] = [:]
+    private(set) var rideEndedAt: Date?
+    private var leftAtChange: String?                     // (0.54.29) the one the leg before the change rode
     private var trainLate: [Double] = []                  // (0.36) this trip's trains' delays at your stops (money back from NS)
     private var claimTold: Date?                          // …the trip (by its start) it told you about
     private var activityLater: Task<Void, Never>?          // a Live Activity change held back for the 30 s
@@ -881,6 +886,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // Keep looking for the next bus or train, so the next leg starts by itself once you're on board: not the one
             // you just got off (unless the next leg was planned with it too).
             let exclude = gotOff.flatMap { id in plannedRide(index + 1)?.tripId == id ? nil : id }
+            leftAtChange = gotOff
             vehicle = nil; pickedByHand = false; startDetecting(forNextLeg: true, excluding: exclude)
             updateChangeGuide()                           // (0.39) the platforms, the walk, the minutes to the next one
             Task { await loadUpcoming(force: true) }
@@ -1069,6 +1075,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         if phase != .idle, !demo { BatteryMeter.rideEnd(legs: max(1, index - startedAtLeg + 1)) }   // its line in the field log
         if phase != .idle, let v = vehicle { HomeActions.rideEnded(on: v) }   // (the home doesn't start it again by itself)
+        // (0.54.29) nor Go's watch: the one you rode, at a change the one the leg before rode (`WaitStart.ended`)
+        if phase != .idle, !demo {
+            let now = Date()
+            let left: String? = vehicle?.tripId ?? (phase == .transfer ? leftAtChange : nil)
+            if let id = left {
+                endedRides = endedRides.filter { now.timeIntervalSince($0.value) < WaitStart.endedFor }
+                endedRides[id] = now
+                if vehicle == nil { HomeActions.rideEnded(on: Vehicle(tripId: id, line: "", isTrain: legs[safe: index]?.mode == .train)) }
+            }
+            rideEndedAt = now
+        }
+        leftAtChange = nil
         activityLater?.cancel(); activityLater = nil
         farTask?.cancel(); farTask = nil; rideReducedOn = false; changeLowOn = false
         detectTask?.cancel(); detectTask = nil
@@ -2554,13 +2572,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         let a = MovingWith.pick(ns, you: fixes, now: Date())
         let b = MovingWith.pick(ov, you: fixes, now: Date())
-        let fits: [MovingWith.Fit] = (a.fits + b.fits).sorted { $0.cost < $1.cost }
+        // (0.54.29) the best two about as good: your rough fixes can't tell which (`MovingWith.settle`): none
+        let settled = MovingWith.settle(a.fits + b.fits)
+        let fits: [MovingWith.Fit] = settled.fits
         guard !fits.isEmpty else {
             let nsWhy: String? = store.trainFixes.isEmpty ? "not in" : (nsNone > 0 ? "\(nsNone) no fix" : nil)
             let ovWhy: String? = store.fixes.isEmpty ? "not in" : (ovNone > 0 ? "\(ovNone) no fix" : nil)
+            let trWhy: String? = settled.tied > 0 ? "can't tell \(settled.tied) apart" : nil
             return nothing(MovingWith.part("ns", count: 0, misses: a.misses, why: nsWhy),
                            MovingWith.part("ovapi", count: 0, misses: b.misses, why: ovWhy),
-                           MovingWith.part("transitous", count: listed))
+                           MovingWith.part("transitous", count: listed, why: trWhy))
         }
         var out: [Match] = []
         var shown: [String] = []

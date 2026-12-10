@@ -143,10 +143,16 @@ enum WaitStart {
         var plannedLine: Bool = false       // a ride of that line (another departure of it)
         var toward: Bool? = nil             // (0.42.21) heads your way (`VehicleSpeed.heading`; nil: not known)
         var byRoute: Bool = false           // (0.43.2) the planned ride by its route alone (`BoardStart.onRoute`)
+        /// (0.54.29) another kind than the planned ride (a bus while you planned a train, or the reverse): it starts only
+        /// by its own fresh GPS (`bySureGPS`), taking you on, in three looks. Night fix of 9 December: on IC 0517 (no GPS
+        /// of its own, its live times a km behind), bus 142 and then bus 9 by fixes 70-120 s old.
+        var otherKind: Bool = false
 
         var byGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsFresh } ?? false }
         /// (0.45.1) by a fix fresh enough to start on it in fewer looks (`gpsSure`).
         var bySureGPS: Bool { gpsAge.map { $0 <= WaitStart.gpsSure } ?? false }
+        /// (0.54.29) may be started on at all (`otherKind`).
+        var mayStart: Bool { !otherKind || bySureGPS }
     }
 
     struct Rules: Equatable, Sendable {
@@ -176,6 +182,7 @@ enum WaitStart {
     /// Looks needed before it starts on `c`.
     static func needed(_ c: Candidate, rules r: Rules) -> Int {
         if c.byRoute { return BoardStart.routeLooks }
+        if c.otherKind { return 3 }
         let ours: Bool = c.planned || c.plannedLine
         if c.bySureGPS { return ours && c.cost < r.oneLook ? 1 : 2 }
         if c.planned && c.cost < r.oneLook { return 1 }
@@ -200,7 +207,7 @@ enum WaitStart {
         var looks: [String: Int] = [:]
         for c in near { looks[c.id] = (st.looks[c.id] ?? 0) + 1 }
         st.looks = looks
-        let going: [Candidate] = near.filter { $0.reaches == true }
+        let going: [Candidate] = near.filter { $0.reaches == true && $0.mayStart }
         let pick: Candidate? = going.first(where: { $0.planned }) ?? going.first(where: { $0.plannedLine }) ?? going.first
         if let p = pick {
             let n: Int = looks[p.id] ?? 0
@@ -210,7 +217,7 @@ enum WaitStart {
         }
         // (0.42.21) none takes you on to your stops: one that heads your way (an earlier train to the change, another
         // line) is still the one you're on; the ride plans on from it
-        if let h = VehicleSpeed.anyHeading(near) {
+        if let h = VehicleSpeed.anyHeading(near.filter { !$0.otherKind }) {
             let n: Int = looks[h.id] ?? 0
             let need: Int = needed(h, rules: r)
             if n >= need { return done(.start(h.id), all, progress: n) }
@@ -224,6 +231,50 @@ enum WaitStart {
             return done(.wrongBus(top.id), all)
         }
         return done(.hold(st.told.contains(top.id) ? "not your way (told)" : "not your way"), all)
+    }
+
+    // MARK: (0.54.29) not again on the one you just left
+
+    /// s: a vehicle you ended a ride on (by hand, at a change, or at the end) isn't started on again by itself this long.
+    /// From the field log of 8 December: ended by hand at a change at Den Bosch, and 37 s later the trip started again
+    /// on the same Intercity "by speed · 29 km/h for 119 s", its stop 18.5 km away.
+    static let endedFor: TimeInterval = 2 * 3600
+
+    /// The vehicles of rides ended within `endedFor` (trip id → when).
+    static func ended(_ rides: [String: Date], now: Date) -> Set<String> {
+        Set(rides.filter { now.timeIntervalSince($0.value) < endedFor && $0.value <= now.addingTimeInterval(5) }.keys)
+    }
+
+    /// Your fixes since the last ride ended (nil: all): the moving that counts toward a start is your own since then,
+    /// not the ride's before you ended it (the window is 2 minutes).
+    static func since(_ fixes: [Fix], ended: Date?) -> [Fix] {
+        guard let e = ended else { return fixes }
+        return fixes.filter { $0.t > e }
+    }
+
+    // MARK: (0.54.29) Go's second look
+
+    /// One the matcher ranked: `cost` without the planned head start.
+    struct Seen: Equatable, Sendable {
+        let id: String
+        let cost: Double
+        let isTrain: Bool
+    }
+
+    /// Go's second look confirms the one its first look guessed only on evidence (`GoStore.firstLook`). Before 0.54.29
+    /// the guess itself was passed as the planned one, got its 45 s head start and was taken at any rank: on 2 December
+    /// bus 318 by the rail while on the planned IC 7984, on 4 December the 157 while on the planned 305. Now:
+    /// - another kind than the planned ride (`plannedIsTrain`): never (the watch's looks decide, `step`);
+    /// - the planned ride itself: unless another beats it by more than `close`;
+    /// - another one: only within `close` of its own times, and beating every other one, the planned ride too, by more
+    ///   than `close` (9 December: bus 142 at 116 s, bus 9 at 109 s, while on IC 0517).
+    static func confirms(guess: String, planned: String?, plannedIsTrain: Bool?, seen: [Seen], close: Double) -> Bool {
+        guard let me = seen.first(where: { $0.id == guess }) else { return false }
+        if let k = plannedIsTrain, k != me.isTrain { return false }
+        let rivals: [Seen] = seen.filter { $0.id != guess }
+        if guess == planned { return !rivals.contains { $0.cost + close < me.cost } }
+        guard me.cost <= close else { return false }
+        return rivals.allSatisfy { $0.cost > me.cost + close }
     }
 
     /// "wait · moving 9 m/s 40 s · candidates 305·2718 gps 12 s fits, 306·1234 times elsewhere · start 305·2718"

@@ -6,6 +6,7 @@ import nl.haltewekker.match.Fix
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * (0.10.20, iOS 0.42.25 `MovingWith`) What moves with you by its own GPS, when your own fixes are too rough for the
@@ -28,13 +29,25 @@ object MovingWith {
     const val UNKNOWN_WAY = 30.0
     const val GO_ON_SPEED = 8.0
     const val STANDING = 2.0
+    /**
+     * m: (0.21.31, iOS 0.54.29) your newest fix worse than this judges no bus: a rough fix never starts a bus. Night fix
+     * of 9 December: on IC 0517 (no GPS of its own) with fixes of ±1103 m, every bus within 2 km came out at 0 m, and the
+     * ride started on bus 3 by a tie-break. On a bus your fixes are good; a rough one is a train's.
+     */
+    const val BUS_ACCURACY = 150.0
+    /** m: at most this much of your accuracy is taken off the distance… */
+    const val ACCURACY_CAP = 300.0
+    /** m: …and at most this much of the way you went since its fix. */
+    const val SHIFT_CAP = 600.0
+    /** s: the best two this close: it can't tell them apart, so none (`settle`). */
+    const val TIE = 10.0
 
     data class Vehicle(val id: String, val isTrain: Boolean, val point: GeoPoint, val at: Double,
                        val bearing: Double? = null, val speed: Double? = null, val previous: GeoPoint? = null)
 
     data class You(val point: GeoPoint, val at: Double, val accuracy: Double, val speed: Double, val bearing: Double?)
 
-    enum class Miss(val words: String) { OLD("old fix"), FAR("far"), OTHER_WAY("other way"), STANDING("standing") }
+    enum class Miss(val words: String) { OLD("old fix"), FAR("far"), OTHER_WAY("other way"), STANDING("standing"), ROUGH("rough fix"), TIE("can't tell") }
 
     data class Fit(val id: String, val gap: Double, val cost: Double, val sameWay: Boolean?, val gpsAge: Double)
 
@@ -69,8 +82,10 @@ object MovingWith {
     fun judge(v: Vehicle, y: You, now: Double): Judged {
         val age = now - v.at
         if (age > FRESH || age < -30) return Judged(null, Miss.OLD)
-        val shift = y.speed * abs(v.at - y.at)
-        val gap = max(0.0, Geo.metres(y.point, v.point) - max(0.0, y.accuracy) - shift)
+        if (!v.isTrain && !(y.accuracy >= 0 && y.accuracy <= BUS_ACCURACY)) return Judged(null, Miss.ROUGH)
+        val shift = min(SHIFT_CAP, y.speed * abs(v.at - y.at))
+        val slack = min(ACCURACY_CAP, max(0.0, y.accuracy))
+        val gap = max(0.0, Geo.metres(y.point, v.point) - slack - shift)
         if (gap > (if (v.isTrain) TRAIN_REACH else BUS_REACH)) return Judged(null, Miss.FAR)
         val theirs = way(v)
         var same: Boolean? = null
@@ -93,6 +108,18 @@ object MovingWith {
             if (j.fit != null) fits.add(j.fit) else j.miss?.let { misses[it] = (misses[it] ?: 0) + 1 }
         }
         return fits.sortedWith(compareBy<Fit>({ it.cost }, { it.id })) to misses
+    }
+
+    /**
+     * (0.21.31, iOS 0.54.29) The fits (the best first) as the look may take them: none when the best two are within
+     * `TIE` of each other (your fixes can't tell which one you're on), with how many it couldn't tell apart.
+     */
+    fun settle(fits: List<Fit>): Pair<List<Fit>, Int> {
+        val sorted = fits.sortedWith(compareBy<Fit>({ it.cost }, { it.id }))
+        if (sorted.size < 2) return sorted to 0
+        val best = sorted[0].cost
+        val tied = sorted.count { it.cost - best < TIE }
+        return if (tied >= 2) emptyList<Fit>() to tied else sorted to 0
     }
 
     fun part(name: String, count: Int, misses: Map<Miss, Int> = emptyMap(), why: String? = null): String {
