@@ -51,7 +51,10 @@ class WatchMemory {
     var first: Double? = null
     /** The anchor last written in a `ride dock · clock` line (the first look's, without a line). */
     var logged: Double? = null
-    /** Docked keys already stopped on (one `stopWatching` per docked key) and already logged as kept. */
+    /**
+     * Docked keys already stopped on (one `stopWatching` per docked key) and already logged as kept, within one
+     * watching: a look with watching off forgets them, so the same key watched again stops again.
+     */
     val stopped = mutableSetOf<String?>()
     val kept = mutableSetOf<String?>()
     /** The last look, for the frame of a `clock` event. */
@@ -105,13 +108,17 @@ object Watch {
 
     /**
      * One look (the engine's `watch` event): the anchor line when it moved, one `stopWatching` per docked key when
-     * [mayStop], else one "keeps watching" line per docked key where the old rule would have stopped.
+     * [mayStop], else one "keeps watching" line per docked key where the old rule would have stopped. A look with
+     * watching off ends that watching: its first and logged anchor and its stopped and kept keys are forgotten (a key
+     * docked again after Watch again stops again, as the first time; it must not watch on for hours).
      */
     fun look(m: WatchMemory, w: WatchIn): List<Effect> {
         m.last = w
         if (!w.watching) {
             m.first = null
             m.logged = null
+            m.stopped.clear()
+            m.kept.clear()
             return emptyList()
         }
         val out = mutableListOf<Effect>()

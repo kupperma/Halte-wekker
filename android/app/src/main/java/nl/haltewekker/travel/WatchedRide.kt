@@ -10,7 +10,8 @@ import nl.haltewekker.travelcore.WatchIn
 /**
  * (travel S1a, SPEC 4.4) The ride the watching waits for, and the look the travel core gets (`WatchIn`), built by
  * `RideService` on every look, so it works with the phone locked:
- * - the watched way is the first of the request's ways that has not left by [DockHold.verdict]; all left: the last;
+ * - the watched way is the first of the request's ways that has not left by [DockHold.verdict]; all left: the one that
+ *   left last;
  * - its live departure is the service's own ([DockFresh.Live] in `WaitStore.live`, asked by [DockFreshLoop]), else the
  *   live time the way had when it was put there;
  * - its anchor is `DueLeft.departure` of that, recomputed on every look: it follows Take next and Watch again.
@@ -40,25 +41,43 @@ object WatchedRide {
         return DockHold.Input(t.first.scheduledDeparture, live(t, live), cancelled(t, live), metres, fix?.speed ?: 0.0, now)
     }
 
-    /** The watched way (SPEC 4.4): the first that has not left; all left: the last. Null: no ways. */
-    fun watched(ways: List<DoorTrip>, live: Map<String, DockFresh.Live>, fix: Fix?, now: Double): DoorTrip? =
-        ways.firstOrNull { DockHold.verdict(hold(it, live[key(it)], fix, now)) != DueLeft.Verdict.LEFT } ?: ways.lastOrNull()
+    /**
+     * The watched way (SPEC 4.4): the first that has not left; all left: the one that left last (the latest anchor, of
+     * equal ones the later in the list). Take next and Watch again put the departed run after the later ways, so the
+     * list's last can be the departed run itself while a later way still comes. Null: no ways.
+     */
+    fun watched(ways: List<DoorTrip>, live: Map<String, DockFresh.Live>, fix: Fix?, now: Double): DoorTrip? {
+        ways.firstOrNull { DockHold.verdict(hold(it, live[key(it)], fix, now)) != DueLeft.Verdict.LEFT }?.let { return it }
+        val latest = ways.maxOfOrNull { anchor(it, live) } ?: return null
+        return ways.last { anchor(it, live) == latest }
+    }
+
+    /** The anchor of a way: `Watch.anchor` (`DueLeft.departure`) of its timetable and live departure. */
+    fun anchor(w: DoorTrip, live: Map<String, DockFresh.Live>): Double = Watch.anchor(w.first.scheduledDeparture, live(w, live[key(w)]))
 
     /** The look for the travel core (SPEC 4.4 `WatchIn`); with no way, no docked key and no anchor (nothing to stop on; as iOS `GoWatch.input`). */
     fun input(ways: List<DoorTrip>, live: Map<String, DockFresh.Live>, fix: Fix?, now: Double, tz: Int, watching: Boolean,
               idle: Boolean, movedMax: Double): WatchIn {
         val w = watched(ways, live, fix, now)
             ?: return WatchIn(now, tz, watching, idle, null, "", null, DueLeft.Verdict.TO_COME, DockHold.Why.NONE, movedMax, null)
-        val l = live[key(w)]
-        val i = hold(w, l, fix, now)
-        return WatchIn(now, tz, watching, idle, key(w), label(w), Watch.anchor(w.first.scheduledDeparture, live(w, l)),
-            DockHold.verdict(i), DockHold.hold(i), movedMax, null)
+        val i = hold(w, live[key(w)], fix, now)
+        return WatchIn(now, tz, watching, idle, key(w), label(w), anchor(w, live), DockHold.verdict(i), DockHold.hold(i), movedMax, null)
     }
 
     /**
      * Watch again after the watching stopped (dock-7): the docked way while it has not left, else `next` (the dock's
-     * next departure, `TripDockStore.next`), so it never docks the departed one again.
+     * next departure, `TripDockStore.next`), so it never docks the departed one again while a later one comes. With no
+     * next, the docked one: the core stops again at its first look (`Watch.look` forgets its stops when watching ends).
      */
     fun again(docked: DoorTrip, live: Map<String, DockFresh.Live>, fix: Fix?, now: Double, next: DoorTrip?): DoorTrip =
         if (DockHold.verdict(hold(docked, live[key(docked)], fix, now)) == DueLeft.Verdict.LEFT && next != null) next else docked
+
+    /**
+     * A sheet or Plan closed with a trip docked (`TripDockStore.rewatch`): while the watching runs the docked trip stays,
+     * as on main (the core's anchor already follows the first way that has not left, and the request's first way is
+     * what a ride boarded by the route alone starts on, so a late bus with no live time stays the one it starts on;
+     * taking the next one is the dock's "Take", by hand). With no watching running, as [again].
+     */
+    fun rewatch(docked: DoorTrip, live: Map<String, DockFresh.Live>, fix: Fix?, now: Double, next: DoorTrip?, watching: Boolean): DoorTrip =
+        if (watching) docked else again(docked, live, fix, now, next)
 }

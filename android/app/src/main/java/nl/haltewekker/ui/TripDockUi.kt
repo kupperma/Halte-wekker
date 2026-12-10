@@ -134,13 +134,17 @@ object TripDockStore {
     /**
      * (0.21.3, iOS 0.54.3 `WatchKeep`) A sheet or Plan closed with a trip docked: its watching goes on, on the docked
      * trip (Plan may have watched its own ways meanwhile). One for later waits for its time (`due`). (travel S1a, dock-7)
-     * When the docked one has left and there is a next one, that one is docked and watched instead (`WatchedRide.again`);
-     * a watching that stopped by itself is not begun again here (only Watch again does that).
+     * While it watches, the docked trip stays (`WatchedRide.rewatch`: the watching's anchor follows the first way that
+     * has not left by itself; the next one is the dock's Take). When it doesn't, and the docked one has left with a next
+     * one, that one is docked instead, so Watch again starts on it; a watching that stopped by itself is not begun again
+     * here (only Watch again does that).
      */
     fun rewatch(context: Context) {
         val d = _docked.value ?: return
         if (d.planned) return
-        val t = again(context, d, Iso.now())
+        val now = Iso.now()
+        val t = nl.haltewekker.travel.WatchedRide.rewatch(d.trip, WaitStore.live.value, here(context), now, next(d, now),
+            watching = WaitStore.request.value != null)
         val rest = (d.ways + d.trip).filter { it.id != t.id }
         if (t.id != d.trip.id) _docked.value = Docked(t, d.to, d.place, rest, t.first.departure)
         WaitStore.watch(context, WaitWatch.Request(d.place.name, d.place.planId, GeoPoint(d.place.lat, d.place.lon), listOf(t) + rest))
@@ -148,7 +152,8 @@ object TripDockStore {
 
     /**
      * (travel S1a, dock-7) Watch again, after the watching stopped by itself: the docked trip while it may still come,
-     * else the next one (`next`), so it never docks the one that has gone again (which stopped within one look).
+     * else the next one (`next`), so it never docks the one that has gone again while a later one comes (that stopped
+     * again within one look). With no next one, the same one: the watching stops again at its first look, as before.
      */
     fun watchAgain(context: Context, d: Docked) {
         val t = again(context, d, Iso.now())
@@ -157,8 +162,11 @@ object TripDockStore {
 
     /** `WatchedRide.again` with the service's live departures and where the phone last was. */
     private fun again(context: Context, d: Docked, now: Double): DoorTrip =
-        nl.haltewekker.travel.WatchedRide.again(d.trip, WaitStore.live.value, Locator.last(context)?.let { nl.haltewekker.travel.WatchedRide.Fix(it, 0.0) },
-            now, next(d, now))
+        nl.haltewekker.travel.WatchedRide.again(d.trip, WaitStore.live.value, here(context), now, next(d, now))
+
+    /** Where the phone last was, standing (the dock's own judge of "at its stop"). */
+    private fun here(context: Context): nl.haltewekker.travel.WatchedRide.Fix? =
+        Locator.last(context)?.let { nl.haltewekker.travel.WatchedRide.Fix(it, 0.0) }
 
     /** The docked departure has gone: dock the next one. */
     fun takeNext(context: Context, next: DoorTrip) {

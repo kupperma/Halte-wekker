@@ -94,6 +94,66 @@ class WatchedRideTest {
         assertFalse(nl.haltewekker.travelcore.Watch.mayStop(none))
     }
 
+    /**
+     * dock-6 after Take next (S1a review): Take next and Watch again build the request as [next, …, departed], so the
+     * departed run is last. Once the later run C has also left, the watched way is C (it left last), not the list's
+     * last (the departed run A, 30 minutes older): a late C with no live time keeps the watching to C + 20 min.
+     */
+    @Test fun takeNextOrderKeepsLatest() {
+        val c = way("T305c", a + 1800)
+        val gone = way("T305a", a)
+        val ways = listOf(c, gone)
+        assertEquals("C has left (no live time, past its grace)", DueLeft.Verdict.LEFT,
+            DockHold.verdict(WatchedRide.hold(c, null, near, a + 2100)))
+        assertEquals("T305c|1797001800", WatchedRide.watched(ways, emptyMap(), near, a + 2100)?.let(WatchedRide::key))
+        assertEquals(a + 1800, WatchedRide.input(ways, emptyMap(), near, a + 2100, 3600, true, true, 40.0).anchor!!, 0.0)
+        // the stop comes at C + 20 min (the first look then), never at a + 2100 (the departed run's clock)
+        assertEquals(listOf(a + 3000), stops(a, a + 3600) { WatchedRide.input(ways, emptyMap(), near, it, 3600, true, true, 40.0) })
+        // a later live time on the departed run makes it the one that left last
+        val late = mapOf(WatchedRide.key(gone) to DockFresh.Live(seen = DockFresh.Seen(a + 2400, live = true, cancelled = false)))
+        assertEquals("T305a|1797000000", WatchedRide.watched(ways, late, near, a + 2500)?.let(WatchedRide::key))
+        // equal anchors: the later in the list (the SPEC's "the last" for a list in departure order)
+        val twin = way("T306a", a + 1800)
+        assertEquals("T306a|1797001800", WatchedRide.watched(listOf(gone, c, twin), emptyMap(), near, a + 3000)?.let(WatchedRide::key))
+    }
+
+    /**
+     * Watch again with no next way (S1a review): the departed trip is docked again with the same key. The watching that
+     * ended forgot its stops (a look with watching off, `RideService.stopWatch`/`startWatch`), so the new watching stops
+     * again at its first look, as on main, instead of keeping GPS on for up to 3 hours.
+     */
+    @Test fun sameKeyWatchedAgainStopsAgain() {
+        val gone = way("T305a", a)
+        assertEquals("no next: the docked one", gone, WatchedRide.again(gone, emptyMap(), near, a + 1500, null))
+        val s = State()
+        fun look(t: Double, watching: Boolean) = TC.step(s, Event.Watch(
+            if (watching) WatchedRide.input(listOf(gone), emptyMap(), near, t, 3600, true, true, 40.0)
+            else WatchedRide.input(emptyList(), emptyMap(), null, t, 3600, watching = false, idle = false, movedMax = 0.0)
+        )).effects.filterIsInstance<Effect.StopWatching>().size
+        assertEquals("the first watching stops at a + 20 min", 1, look(a + 1200, true))
+        assertEquals("once", 0, look(a + 1206, true))
+        assertEquals("it ends (stopWatch)", 0, look(a + 1207, false))
+        assertEquals("Watch again: it begins (startWatch)", 0, look(a + 1500, false))
+        assertEquals("and stops again at its first look", 1, look(a + 1506, true))
+        assertEquals("once", 0, look(a + 1512, true))
+    }
+
+    /**
+     * A sheet or Plan closed (`TripDockStore.rewatch`, S1a review): while the watching runs the docked trip stays, also
+     * when DockHold calls it left (a late bus with no live time stays the one a ride boarded by its route starts on);
+     * with no watching running, as Watch again.
+     */
+    @Test fun rewatchKeepsDockedWhileWatching() {
+        val gone = way("T305a", a)
+        val next = way("T305b", a + 1800)
+        assertEquals(gone, WatchedRide.rewatch(gone, emptyMap(), near, a + 360, next, watching = true))
+        assertEquals(gone, WatchedRide.rewatch(gone, emptyMap(), far, a + 1260, next, watching = true))
+        assertEquals(next, WatchedRide.rewatch(gone, emptyMap(), far, a + 1260, next, watching = false))
+        assertEquals(gone, WatchedRide.rewatch(gone, emptyMap(), far, a + 1260, null, watching = false))
+        // the watching itself already follows the next run while the docked one has left
+        assertEquals("T305b|1797001800", WatchedRide.input(listOf(gone, next), emptyMap(), near, a + 360, 3600, true, true, 40.0).dockedKey)
+    }
+
     /** dock-7: Watch again after the watching stopped on a departed run docks the dock's next one, never the departed one. */
     @Test fun watchAgainDocksNext() {
         val gone = way("T305a", a)

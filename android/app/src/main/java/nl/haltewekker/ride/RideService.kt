@@ -2385,12 +2385,12 @@ class RideService : Service() {
             if (!watch.watching) { WaitStore.ended(); if (lookJob?.isActive != true) stopRide() }
             return
         }
-        // (travel S1a, dock-7) the same destination and the same first way: it watches it already
-        val first = r.watched?.let(nl.haltewekker.travel.WatchedRide::key)
-        if (watch.watching && watchDest == r.destId && watchFirst == first) return
+        // (travel S1a) the same destination: it watches it already. A changed request for it (Take next) needs no new
+        // begin: the travel core's anchor comes from the request's ways, read again on every look (`watchCore`)
+        if (watch.watching && watchDest == r.destId) return
         lookJob?.cancel(); lookJob = null                                       // the watching looks for it instead
         val (st, line) = WaitWatch.begin(watch, Iso.now(), nl.haltewekker.friends.FriendChats.foreground)
-        watch = st; watchDest = r.destId; watchFirst = first
+        watch = st; watchDest = r.destId
         waitLook.reset()
         FieldLog.ride(line)
         watchOff(Iso.now())                                                     // (travel S1a) the core's watch starts again too
@@ -2456,7 +2456,7 @@ class RideService : Service() {
         val (st, line) = WaitWatch.end(watch, why)
         line?.let { FieldLog.ride(it) }
         val was = watchDest
-        watch = st; watchDest = null; watchFirst = null
+        watch = st; watchDest = null
         watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
         watchAsked.clear(); fedAsked.clear()
         watchJob?.cancel(); watchJob = null
@@ -2468,7 +2468,6 @@ class RideService : Service() {
 
     // MARK: (travel S1a, SPEC 4.4) the watching's look for the travel core, and the watched way's live departure
 
-    private var watchFirst: String? = null                  // the request's first way when the watching began (`startWatch`)
     private val watchAsked = HashMap<String, Double>()      // way key → when its own trip was last asked
     private val fedAsked = HashMap<String, Double>()        // way key → when OVapi's trip updates were last asked
 
