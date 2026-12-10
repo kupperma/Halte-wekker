@@ -54,8 +54,8 @@ expect("a canonical case changed", (t) => edit(t, "tc-time-vectors.json", (o) =>
 expect("a canonical case moved after an added one", (t) => edit(t, "tc-time-vectors.json", (o) => { o.hhmm.unshift({ name: "x", in: {}, want: {} }); return o; }), false, "is not canonical case");
 expect("a case without want", (t) => edit(t, "tc-time-vectors.json", (o) => { delete o.label[13 - 1].want; return o; }), false, "no want");
 expect("an unknown file", (t) => fs.writeFileSync(path.join(t, "docs/travel/other.json"), "{}\n"), false, "unknown file");
-expect("field case: clock time in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 (17:32, iOS 0.54.23)" })), false, "clock-time-like");
-expect("field case: date in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 2026-12-09" })), false, "date-like");
+expect("field case: clock time in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 (11:11, iOS 9.9.9)" })), false, "clock-time-like");
+expect("field case: date in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 2000-01-02" })), false, "date-like");
 expect("field case: run number", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 bus 305·7230" })), false, "vehicle run number");
 expect("field case: install id", (t) => edit(t, "tc-field-rides.json", () => field({ note: "from 0a1b2c3d" })), false, "install-id-like");
 expect("field case: a trip id", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { owner: "404337230" } }] })), false, "long id-like digits");
