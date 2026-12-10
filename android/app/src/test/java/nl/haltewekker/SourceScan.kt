@@ -9,45 +9,90 @@ object SourceScan {
     /**
      * The text with comments and string or character literal contents replaced by spaces, line breaks kept, so line
      * numbers and columns stay. Handles `//`, nested `/* */`, `"…"` with escapes, `"""…"""`, and Kotlin `'…'` (`kotlin`).
-     * String templates are blanked with their string: their braces balance, so brace counts stay right.
+     * Interpolations stay code, because a read inside one is a read: Kotlin `${ … }` (to its matching brace) and
+     * `$name`, Swift `\( … )` (to its matching parenthesis), with strings and comments inside them handled the same way.
+     * The `$` or `\` that opens one is blanked (kept with `keepStrings`); its brackets stay, so brace counts stay right.
      */
-    fun code(text: String, kotlin: Boolean = true, keepStrings: Boolean = false): String {
-        val out = StringBuilder(text.length)
-        var i = 0
-        val n = text.length
-        fun blank(c: Char) { out.append(if (c == '\n') '\n' else ' ') }
-        fun inString(c: Char) { if (keepStrings) out.append(c) else blank(c) }
-        while (i < n) {
-            val c = text[i]
-            when {
-                c == '/' && i + 1 < n && text[i + 1] == '/' -> {
-                    while (i < n && text[i] != '\n') { blank(text[i]); i++ }
-                }
-                c == '/' && i + 1 < n && text[i + 1] == '*' -> {
-                    var depth = 0
-                    while (i < n) {
-                        if (text.startsWith("/*", i)) { depth++; blank(text[i]); blank(text[i + 1]); i += 2; continue }
-                        if (text.startsWith("*/", i)) { depth--; blank(text[i]); blank(text[i + 1]); i += 2; if (depth == 0) break; continue }
-                        blank(text[i]); i++
+    fun code(text: String, kotlin: Boolean = true, keepStrings: Boolean = false): String =
+        Blanker(text, kotlin, keepStrings).run()
+
+    private class Blanker(val text: String, val kotlin: Boolean, val keepStrings: Boolean) {
+        private val out = StringBuilder(text.length)
+        private var i = 0
+        private val n = text.length
+
+        fun run(): String { code(null); return out.toString() }
+
+        private fun blank(c: Char) { out.append(if (c == '\n') '\n' else ' ') }
+        private fun inString(c: Char) { if (keepStrings) out.append(c) else blank(c) }
+
+        /** Code up to the `close` bracket that matches (appended), or to the end when `close` is null. */
+        private fun code(close: Char?) {
+            val open = when (close) { '}' -> '{'; ')' -> '('; else -> null }
+            var depth = 0
+            while (i < n) {
+                val c = text[i]
+                when {
+                    c == '/' && i + 1 < n && text[i + 1] == '/' -> while (i < n && text[i] != '\n') { blank(text[i]); i++ }
+                    c == '/' && i + 1 < n && text[i + 1] == '*' -> blockComment()
+                    c == '"' && text.startsWith("\"\"\"", i) -> string(raw = true)
+                    c == '"' -> string(raw = false)
+                    kotlin && c == '\'' -> char()
+                    else -> {
+                        out.append(c); i++
+                        if (c == open) depth++
+                        if (c == close) { if (depth == 0) return; depth-- }
                     }
                 }
-                c == '"' && text.startsWith("\"\"\"", i) -> {
-                    out.append("\"\"\""); i += 3
-                    while (i < n && !text.startsWith("\"\"\"", i)) { inString(text[i]); i++ }
-                    if (i < n) { out.append("\"\"\""); i += 3 }
-                }
-                c == '"' || (kotlin && c == '\'') -> {
-                    out.append(c); i++
-                    while (i < n && text[i] != c && text[i] != '\n') {
-                        if (text[i] == '\\' && i + 1 < n) { inString(text[i]); i++ }
-                        inString(text[i]); i++
-                    }
-                    if (i < n && text[i] == c) { out.append(c); i++ }
-                }
-                else -> { out.append(c); i++ }
             }
         }
-        return out.toString()
+
+        private fun blockComment() {
+            var depth = 0
+            while (i < n) {
+                if (text.startsWith("/*", i)) { depth++; blank(text[i]); blank(text[i + 1]); i += 2; continue }
+                if (text.startsWith("*/", i)) { depth--; blank(text[i]); blank(text[i + 1]); i += 2; if (depth == 0) return; continue }
+                blank(text[i]); i++
+            }
+        }
+
+        /** A `"…"` (to the quote or the line end) or `"""…"""` string, its interpolations as code. */
+        private fun string(raw: Boolean) {
+            val quote = if (raw) "\"\"\"" else "\""
+            out.append(quote); i += quote.length
+            while (i < n && !text.startsWith(quote, i) && (raw || text[i] != '\n')) {
+                val c = text[i]
+                when {
+                    kotlin && c == '$' && i + 1 < n && text[i + 1] == '{' -> {
+                        inString(c); i++
+                        out.append('{'); i++
+                        code('}')
+                    }
+                    kotlin && c == '$' && i + 1 < n && (text[i + 1].isLetter() || text[i + 1] == '_') -> {
+                        inString(c); i++
+                        while (i < n && (text[i].isLetterOrDigit() || text[i] == '_')) { out.append(text[i]); i++ }
+                    }
+                    !kotlin && c == '\\' && i + 1 < n && text[i + 1] == '(' -> {
+                        inString(c); i++
+                        out.append('('); i++
+                        code(')')
+                    }
+                    c == '\\' && i + 1 < n && !(kotlin && raw) -> { inString(c); inString(text[i + 1]); i += 2 }
+                    else -> { inString(c); i++ }
+                }
+            }
+            if (text.startsWith(quote, i)) { out.append(quote); i += quote.length }
+        }
+
+        /** A Kotlin character literal: no interpolation. */
+        private fun char() {
+            out.append('\''); i++
+            while (i < n && text[i] != '\'' && text[i] != '\n') {
+                if (text[i] == '\\' && i + 1 < n) { inString(text[i]); i++ }
+                inString(text[i]); i++
+            }
+            if (i < n && text[i] == '\'') { out.append('\''); i++ }
+        }
     }
 
     /**

@@ -76,4 +76,33 @@ class LegacyReaderTest {
         assertEquals(null, SourceScan.root("nextStop", 0))
         assertEquals("?", SourceScan.root("rows[0].nextStop", 8))
     }
+
+    /** Interpolations are code (legacy-readers.json `about`): a legacy read inside a Kotlin or Swift template is a hit. */
+    @Test fun harnessInterpolations() {
+        val kt = listOf(
+            "val a = \"\${s.eta} min\"",                                    // 1: hit eta
+            "val b = \"to go: \$distance\"",                                 // 2: hit distance
+            "val c = \"\${Fmt.metres(s.distance ?: s.wakeMetres)} to go\"",  // 3: hit distance (RideScreen's shape)
+            "val d = \"\${frame.ride.distance} \${\"distance\"}\"",          // 4: rooted at frame; a string in a template
+            "val e = \"\\\$distance and \$ 5\"",                              // 5: an escaped dollar is text
+            "val f = \"\"\"to go \${s.eta}\"\"\"",                            // 6: hit eta in a raw string
+            "val g = '\$'",                                                  // 7: a char literal
+            "fun h() { val x = \"\${if (ok) { 1 } else { 2 }}\"; val y = \"\${s.eta}\" }", // 8: hit eta
+            "fun other() { }",
+        ).joinToString("\n")
+        fun lines(hits: List<String>) = hits.map { it.substringAfter("line ").substringBefore(":").toInt() }
+        assertEquals(listOf(1, 2, 3, 6, 8), lines(SourceScan.reads(kt, listOf("eta", "distance"))))
+        val h = SourceScan.bodyRange(kt, "fun h\\b")!!
+        assertEquals("braces in a template balance", kt.lastIndexOf("fun other") - 2, h.last)
+        assertEquals("the same columns", kt.length, SourceScan.code(kt).length)
+        val swift = listOf(
+            "Text(\"There at \\(Fmt.distance(trip.distance ?? 0)) to go\")", // 1: hit (RideNew's shape)
+            "Text(\"\\(frame.ride.distance)\")",                              // 2: rooted at frame
+            "Text(\"\\\\(distance) is text\")",                               // 3: an escaped backslash: text
+            "Text(\"\\(f(\"distance\")) and \\(trip.distance)\")",            // 4: hit after a string in an interpolation
+        ).joinToString("\n")
+        assertEquals(listOf(1, 4), lines(SourceScan.reads(swift, listOf("distance"), kotlin = false)))
+        assertEquals("with keepStrings only the comment goes", "val s = \"a \${b} c\"    ",
+            SourceScan.code("val s = \"a \${b} c\" //x", keepStrings = true))
+    }
 }

@@ -1,5 +1,5 @@
 {
- "about": "Every start and vehicle-write call site on main (SPEC 3.7, A.3), per file and pattern. count is the number of lines that match the pattern, leaving out definition lines (func/fun) and whole-line comments. A site is checked from its step on (tc-claims.json order/current): its count must match, and every matching line, or the line above it, must carry '// TC: <tag>' with one of its tags. Counts are of main 51eda8a; the step that routes a site updates its count. The vehicleTripId pattern leaves out comparisons (==).",
+ "about": "Every start and vehicle-write call site on main (SPEC 3.7, A.3), per file and pattern. count is the number of lines that match the pattern, leaving out definition lines (func/fun) and whole-line comments. From S0 on, every app source file (ios/App/**/*.swift without TravelCore, android/app/src/main/java/**/*.kt without travelcore) has, for every pattern of its platform, exactly the listed count of such lines (0 when the file and pattern are not listed), so a new or removed site must be listed here (LegacyDeciderTest(s) noUnlistedSites). From a site's step on (tc-claims.json order/current), every matching line, or the line above it, also carries '// TC: <tag>' with one of its tags. Counts are of main 51eda8a; the step that routes a site updates its count. The vehicleTripId pattern leaves out comparisons (==). SPEC A.3's startNextLeg( is the nextLeg( call of RideGuards' .startNextLeg case on main; trip.choose( (not board:) is the ride screen's choose(PanelTrip) pick.",
  "spec": "SPEC.md 3.7, A.3",
  "version": 1,
  "patterns": {
@@ -8,11 +8,12 @@
    "startByHand\\(",
    "autoStartTrip\\(",
    "autoStartOnBoard\\(",
-   "startNextLeg\\(",
+   "\\bnextLeg\\(",
    "startOnPlannedRoad\\(",
    "boardedPlannedNext\\(",
    "vehicleFound\\(",
    "choose\\(board:",
+   "trip\\.choose\\((?!board:)",
    "switchVehicle\\(",
    "wrongWay\\(",
    "replanOnto\\("
@@ -25,6 +26,7 @@
    "handPicked\\(",
    "pickAgain\\(",
    "chooseLook\\(",
+   "startOnRow\\(",
    "vehicleTripId\\s*=(?!=)"
   ]
  },
@@ -85,7 +87,25 @@
   },
   {
    "file": "ios/App/RideNew.swift",
+   "pattern": "\\bnextLeg\\(",
+   "count": 1,
+   "tags": [
+    "hand S2b"
+   ],
+   "step": "s2b"
+  },
+  {
+   "file": "ios/App/RideNew.swift",
    "pattern": "choose\\(board:",
+   "count": 1,
+   "tags": [
+    "hand S2b"
+   ],
+   "step": "s2b"
+  },
+  {
+   "file": "ios/App/RideNew.swift",
+   "pattern": "trip\\.choose\\((?!board:)",
    "count": 1,
    "tags": [
     "hand S2b"
@@ -118,6 +138,16 @@
     "look S2a"
    ],
    "step": "s2a"
+  },
+  {
+   "file": "ios/App/TripManager.swift",
+   "pattern": "\\bnextLeg\\(",
+   "count": 5,
+   "tags": [
+    "look S2b",
+    "effect S2b"
+   ],
+   "step": "s2b"
   },
   {
    "file": "ios/App/TripManager.swift",
@@ -248,6 +278,15 @@
     "setVehicle S1c"
    ],
    "step": "s1c"
+  },
+  {
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "pattern": "startOnRow\\(",
+   "count": 2,
+   "tags": [
+    "hand S2b"
+   ],
+   "step": "s2b"
   }
  ]
 }

@@ -94,6 +94,29 @@ class TravelCoreTest {
         }
     }
 
+    /** TCNum (SPEC 4.1, 2.3) by hand, the same values as iOS TravelCoreTests.test_num. */
+    @Test fun num() {
+        assertEquals(1L, Num.round(0.5))
+        assertEquals(0L, Num.round(-0.5))
+        assertEquals(-1L, Num.round(-1.5))
+        assertEquals(2L, Num.round(2.49))
+        assertEquals(2L, Num.minutesRound(1_797_000_090.0, 1_797_000_000.0))
+        assertEquals(0L, Num.minutesRound(1_796_999_000.0, 1_797_000_000.0))
+        assertEquals(0L, Num.minutesRound(1_797_000_029.0, 1_797_000_000.0))
+        assertEquals("+30 s is 1 min", 1L, Num.minutesRound(1_797_000_030.0, 1_797_000_000.0))
+        assertEquals(1L, Num.minutesRound(1_797_000_031.0, 1_797_000_000.0))
+        assertEquals("-30 s is 0, not -1", 0L, Num.minutesRound(1_796_999_970.0, 1_797_000_000.0))
+        assertEquals(3L, Num.clamp(5L, 0L, 3L))
+        assertEquals(0.0, Num.clamp(-1.0, 0.0, 3.0), 0.0)
+        assertTrue(Num.compareKeys("stop:a", "stop:b") < 0)
+        assertTrue("bytewise: upper case before lower case", Num.compareKeys("Z", "a") < 0)
+        assertEquals(0, Num.compareKeys("b", "b"))
+        assertTrue("bytewise: a UTF-8 lead byte after ASCII", Num.compareKeys("z", "\u00e9") < 0)
+        assertTrue("a prefix first", Num.compareKeys("stop", "stop:a") < 0)
+        assertTrue("null as empty", Num.compareKeys(null, "a") < 0)
+        assertEquals("a GTFS 24:20 on the base day", "00:20", Num.hhmm(1_797_031_200.0, 3600))
+    }
+
     companion object {
         fun timeIn(o: JsonObject) = TimeIn(
             owner = J.str(o["owner"])!!,

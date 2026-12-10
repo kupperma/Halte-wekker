@@ -20,11 +20,19 @@ class TravelScenarioTest {
     private val claims: JsonObject by lazy { TravelFiles.json("tc-claims.json") }
     private val testRoot: File get() = TravelFiles.repo("android/app/src/test/java")
 
-    /** The ids each scenario file up to the current step covers (`covers`) and keeps fixed (`regression`), with tc-field-rides.json. */
-    private fun scenarioIds(key: String): Set<String> {
-        val files = TravelSteps.order.filter { TravelSteps.shipped(it) }.map { "tc-scenarios-$it.json" } + "tc-field-rides.json"
-        return files.mapNotNull { n -> File(TravelFiles.root, "docs/travel/$n").takeIf { it.isFile } }
-            .flatMap { f -> J.arr(TravelFiles.json(f.name)["scenarios"]).flatMap { J.strings(it.jsonObject[key]) } }.toSet()
+    /** The scenarios of one docs/travel file, none when it does not exist. */
+    private fun scenarios(name: String): List<JsonObject> =
+        if (File(TravelFiles.root, "docs/travel/$name").isFile) J.arr(TravelFiles.json(name)["scenarios"]).map { it.jsonObject } else emptyList()
+
+    /**
+     * The ids (`key`: covers or regression) of each shipped step's own scenarios (VECTORS-PLAN 4.2 rule 6): the step's
+     * tc-scenarios file, plus the field cases whose `step` is that step. Another step's scenario does not count.
+     */
+    fun idsByStep(key: String, files: (String) -> List<JsonObject> = ::scenarios): Map<String, Set<String>> {
+        val field = files("tc-field-rides.json")
+        return TravelSteps.order.filter { TravelSteps.shipped(it) }.associateWith { step ->
+            (files("tc-scenarios-$step.json") + field.filter { J.str(it["step"]) == step }).flatMap { J.strings(it[key]) }.toSet()
+        }
     }
 
     /** The ids of every shipped step: its claims and its regression ids. */
@@ -46,13 +54,13 @@ class TravelScenarioTest {
         assertTrue("current is a step", TravelSteps.current in TravelSteps.order)
         val steps = J.obj(claims["steps"])!!
         for (s in steps.keys) assertTrue("claims for a known step: $s", s in TravelSteps.order)
-        val covered = scenarioIds("covers")
-        val kept = scenarioIds("regression")
+        val covered = idsByStep("covers")
+        val kept = idsByStep("regression").values.flatten().toSet() + covered.values.flatten()
         val host = J.obj(claims["hostTests"])!!
         val bad = mutableListOf<String>()
         for ((step, ids) in shippedIds()) {
-            for (id in J.strings(steps[step])) if (id !in covered) bad += "$step: no scenario covers $id"
-            for (id in J.strings(J.obj(claims["regression"])!![step])) if (id !in kept && id !in covered) bad += "$step: no case keeps $id fixed"
+            for (id in J.strings(steps[step])) if (id !in covered[step].orEmpty()) bad += "$step: no $step scenario (or $step field case) covers $id"
+            for (id in J.strings(J.obj(claims["regression"])!![step])) if (id !in kept) bad += "$step: no case keeps $id fixed"
             for (id in ids) {
                 val ref = J.str(J.obj(host[id])?.get("android")) ?: continue
                 if (!hostTestExists(ref)) bad += "$step: host test $ref of $id does not exist"
@@ -61,8 +69,22 @@ class TravelScenarioTest {
         assertEquals("coverage (SPEC 2.8, A.5):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
     }
 
-    /** Self-test of the host-test lookup on this file's own methods. */
+    /** Self-test of the host-test lookup on this file's own methods, and of the per-step coverage rule. */
     @Test fun harness() {
+        fun sc(vararg pairs: Pair<String, Any>): JsonObject = kotlinx.serialization.json.buildJsonObject {
+            for ((k, v) in pairs) when (v) {
+                is String -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                is List<*> -> put(k, kotlinx.serialization.json.JsonArray(v.map { kotlinx.serialization.json.JsonPrimitive(it as String) }))
+            }
+        }
+        val first = TravelSteps.order.first()
+        val fake = mapOf(
+            "tc-scenarios-$first.json" to listOf(sc("id" to "a", "covers" to listOf("x-1"))),
+            "tc-field-rides.json" to listOf(sc("id" to "F1", "step" to first, "covers" to listOf("x-2")), sc("id" to "F2", "step" to "zz", "covers" to listOf("x-3"))),
+        )
+        val by = idsByStep("covers") { fake[it].orEmpty() }
+        assertEquals(setOf("x-1", "x-2"), by[first])
+        assertTrue("a field case of another step does not count", by.values.none { "x-3" in it })
         assertTrue(hostTestExists("TravelScenarioTest/claims"))
         assertTrue(hostTestExists("TravelCoreTest/view"))
         assertTrue(!hostTestExists("TravelScenarioTest/nope"))

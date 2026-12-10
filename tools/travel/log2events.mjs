@@ -52,7 +52,7 @@ export function clockNear(hhmm, t, tzS = tz) {
 const kindOf = (line) => (TRAIN.test(line) ? "train" : "bus");
 const num = (s) => (s == null ? undefined : Number(s));
 
-/** One candidate of a look line: "305·7219 (planned) your way gps 20 s off its path 311 m". */
+/** One candidate of a look line: "999·0001 (planned) your way gps 20 s off its path 300 m". */
 export function candidate(s) {
   s = s.trim();
   const planned = /^planned (\S*) not in answer$/.exec(s);
@@ -173,7 +173,7 @@ export function change(text, t) {
   return { other: s.split(" ")[0] };
 }
 
-/** The vehicle key of a "ride start" or "ride hand pick" line ("bus 305·7217", "train IC·6122"). */
+/** The vehicle key of a "ride start" or "ride hand pick" line ("bus 999·0001", "train IC·5555"). */
 export const vehicleOf = (text) => /\b(?:bus|train) ([^\s·]+·\S+)/.exec(text)?.[1] ?? null;
 
 /** Splits parsed lines into sessions (VECTORS-PLAN 7.3 rule 1) and builds each one's events. */
@@ -245,7 +245,7 @@ export function truth(s, ev, all) {
   return null;
 }
 
-/** Placeholder ids (VECTORS-PLAN 2): 305·7230 → T305a, IC·2044 → T-IC-A, in the order first seen. */
+/** Placeholder ids (VECTORS-PLAN 2): 999·0001 → T999a, 999·0003 → T999b, IC·5555 → T-IC-A, in the order first seen. */
 export function placeholderMap(ev) {
   const map = new Map(), per = new Map();
   const visit = (x) => {

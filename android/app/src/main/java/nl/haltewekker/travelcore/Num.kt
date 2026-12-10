@@ -16,6 +16,17 @@ object Num {
         return two(ofDay / 3600) + ":" + two(ofDay % 3600 / 60)
     }
 
+    /**
+     * Whole minutes from `now` to `at`, rounded by [round], never below 0 (SPEC 4.1): the minute value of
+     * `RideBar.countdown` / iOS `RideAhead.countdown`. The ride countdown calls those itself; this exists to check them.
+     */
+    fun minutesRound(at: Double, now: Double): Long = maxOf(0L, round((at - now) / 60.0))
+
+    /** `x` held within `lo..hi` (SPEC 3.2). */
+    fun clamp(x: Double, lo: Double, hi: Double): Double = minOf(maxOf(x, lo), hi)
+
+    fun clamp(x: Long, lo: Long, hi: Long): Long = minOf(maxOf(x, lo), hi)
+
     /** The last tie-break of every sort (SPEC 2.3): the key strings compared by their UTF-8 bytes, unsigned. */
     fun compareKeys(a: String?, b: String?): Int {
         val x = (a ?: "").encodeToByteArray()

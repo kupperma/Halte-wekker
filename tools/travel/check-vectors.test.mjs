@@ -30,11 +30,14 @@ const edit = (t, f, fn) => {
   const o = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null;
   fs.writeFileSync(p, JSON.stringify(fn(o), null, 1) + "\n");
 };
-function expect(name, setup, ok, needle) {
+function expect(name, setup, ok, needle, env = {}) {
   const t = copyTree();
   try {
     setup(t);
-    const r = spawnSync(process.execPath, [path.join(t, "tools/travel/check-vectors.mjs")], { encoding: "utf8" });
+    const e = { ...process.env };
+    delete e.TRAVEL_DENYLIST;
+    Object.assign(e, typeof env === "function" ? env(t) : env);
+    const r = spawnSync(process.execPath, [path.join(t, "tools/travel/check-vectors.mjs")], { encoding: "utf8", env: e });
     const out = (r.stdout ?? "") + (r.stderr ?? "");
     const pass = ok ? r.status === 0 : r.status === 1 && (!needle || out.includes(needle));
     console.log(`${pass ? "ok  " : "FAIL"} ${name}`);
@@ -56,9 +59,26 @@ expect("a case without want", (t) => edit(t, "tc-time-vectors.json", (o) => { de
 expect("an unknown file", (t) => fs.writeFileSync(path.join(t, "docs/travel/other.json"), "{}\n"), false, "unknown file");
 expect("field case: clock time in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 (11:11, iOS 9.9.9)" })), false, "clock-time-like");
 expect("field case: date in source", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 2000-01-02" })), false, "date-like");
-expect("field case: run number", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 bus 305·7230" })), false, "vehicle run number");
+expect("field case: run number", (t) => edit(t, "tc-field-rides.json", () => field({ source: "F99 bus 999·0001" })), false, "vehicle run number");
 expect("field case: install id", (t) => edit(t, "tc-field-rides.json", () => field({ note: "from 0a1b2c3d" })), false, "install-id-like");
-expect("field case: a trip id", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { owner: "404337230" } }] })), false, "long id-like digits");
+expect("field case: a trip id", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { owner: "123456789" } }] })), false, "long id-like digits");
+expect("field case: a real epoch time in a number", (t) => edit(t, "tc-field-rides.json", () => field({
+  events: [{ t: 1797000000, ride: { times: [{ at: 1600000600, asOf: 1797000000 }] } }] })), false, "is a real time or id");
+expect("field case: an event at a real time", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1600000000, clock: true }] })), false, "is a real time or id");
+expect("field case: synthetic-day numbers and metres pass", (t) => edit(t, "tc-field-rides.json", () => field({
+  events: [{ t: 1797000000, ride: { times: [{ at: 1797000600, scheduled: 1797000540, asOf: 1796999990 }], metres: 43288 } }] })), true);
+expect("field file: a date in its about", (t) => edit(t, "tc-field-rides.json", () => ({ ...field({}), about: "rides of 2000-01-02" })), false, "date-like");
+expect("unit file: a run number", (t) => edit(t, "tc-time-vectors.json", (o) => { o.hhmm.push({ name: "x", in: {}, want: {}, why: "bus 999·1234" }); return o; }), false, "vehicle run number 999·####");
+expect("unit file: a placeholder run passes", (t) => edit(t, "tc-time-vectors.json", (o) => { o.hhmm.push({ name: "x", in: {}, want: {}, why: "bus 999·0001" }); return o; }), true);
+expect("canonical copy: a run number", (t) => {
+  const p = path.join(t, "tools/travel/canonical/x.json");
+  fs.writeFileSync(p, JSON.stringify({ about: "the 999·4321" }) + "\n");
+}, false, "tools/travel/canonical/x.json");
+const DENIED = ["Q7", "Z9X"].join(""); // built here, so this file itself does not hold it
+const denyFile = (t) => { const p = path.join(t, "deny.txt"); fs.writeFileSync(p, `# local only\n${DENIED}\n`); return { TRAVEL_DENYLIST: p }; };
+expect("denylist: a listed id in a file fails, unnamed", (t) => edit(t, "legacy-readers.json", (o) => { o.about += " " + DENIED; return o; }), false, "denylisted field id (TRAVEL_DENYLIST entry 1)", denyFile);
+expect("denylist: no listed id passes", () => {}, true, undefined, denyFile);
+expect("denylist unset: not checked", (t) => edit(t, "legacy-readers.json", (o) => { o.about += " " + DENIED; return o; }), true);
 expect("field case: a private place", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { to: { name: "Somewhere Else" } } }] })), false, "neither a public stop");
 expect("field case: user coordinates", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, you: { lat: 51.6, lon: 5.5 } }] })), false, "lat/lon outside a public stop");
 expect("field case: public stop and synthetic keys pass", (t) => edit(t, "tc-field-rides.json", () => field({

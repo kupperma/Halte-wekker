@@ -12,8 +12,13 @@
 //   covering each claimed id and a case for each regression id;
 // - scenario modes: S1a, S2a and S6b scenarios and every field case run sparse; from S5 every file has a relaunch one;
 // - field cases (tc-field-rides.json, and any scenario whose source says field): no date-like or HH:MM-like string
-//   anywhere (source included), no install-id-like or long id-like digit strings, no vehicle run numbers (line·NNNN),
-//   place names only from the public list below or neutral ("Stop A"), lat/lon only on a public stop;
+//   anywhere (source included, and the field file's own about), no install-id-like or long id-like digit strings, no
+//   number of 1e9 or more outside the synthetic day (1797000000 ± 100000) under any key, no vehicle run numbers
+//   (line·NNNN), place names only from the public list below or neutral ("Stop A"), lat/lon only on a public stop;
+// - every docs/travel/*.json and tools/travel/canonical/*.json: a vehicle run number (line·NNNN) only as a placeholder
+//   line·000N (DECISIONS: no real runs in committed files);
+// - with TRAVEL_DENYLIST=<file> (a local list built from the field log, one id per line, never committed): no file under
+//   docs/travel or tools/travel holds one of its ids (the id is never printed).
 // - a0-allow.txt lines are "<step> <U1|U3|U7|U9> LINE|COUNT …".
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +35,7 @@ const bad = (where, what) => problems.push(`${where}: ${what}`);
 // VECTORS-PLAN 9: the canonical bytes.
 const CANONICAL = {
   "tc-time-vectors.json": "92ec544d0eb4aa537a4ab999cc81ccf555bee8cb9fb25efed19b9c52d0da6c1b",
-  "tc-watch-vectors.json": "41d7f883ff9be8649c97d44c13c36ce9f68b7dedd3f1c3ad4502dd05f3b22204",
+  "tc-watch-vectors.json": "e259c1ac17e06f8bfa469991468b109c5d507c7cc4086033d41267b0d3774ee0",
   "tc-ride-vectors.json": "a440e70169bbf2bce81dcc7c0bf4000cae3d4eb498809709f4bf98302cb68713",
 };
 // VECTORS-PLAN 2: public stops that may appear in field cases (extend only with a public station, and say why).
@@ -48,6 +53,9 @@ const DATE = [/\b\d{4}-\d{1,2}-\d{1,2}\b/, /\b\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}\b/
 const CLOCK = /\b\d{1,2}[:h]\d{2}\b/;
 const INSTALL = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{8}\b/i;
 const RUN = /[·•]\s?\d{3,}/;
+const RUN_ANY = /([A-Za-z0-9]+)·(\d{3,})/g;
+const PLACEHOLDER_RUN = /^000\d$/;
+const SYN_LO = 1796900000, SYN_HI = 1797100000;
 
 const read = (p) => fs.readFileSync(p, "utf8");
 const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
@@ -140,6 +148,7 @@ function scenarioFile(f, o) {
   if (!field && o.step !== step) bad(f, `step "${o.step}", want "${step}"`);
   if (!Array.isArray(o.scenarios)) { bad(f, "no scenarios"); return; }
   scenarioFiles.push(f);
+  if (field) privacy(f, Object.fromEntries(Object.entries(o).filter(([k]) => k !== "scenarios")));
   let relaunch = false;
   for (const [i, sc] of o.scenarios.entries()) {
     nScen++;
@@ -192,14 +201,19 @@ function privacy(where, sc) {
       if (RUN.test(x)) bad(at, `vehicle run number in "${x}" (use placeholders like T305a)`);
       for (const m of x.match(/\d{9,}/g) ?? []) {
         const n = Number(m);
-        if (!(n >= 1796900000 && n <= 1797100000)) bad(at, `long id-like digits ${m} (only the synthetic day 1797000000 ± a day may appear)`);
+        if (!(n >= SYN_LO && n <= SYN_HI)) bad(at, `long id-like digits ${m} (only the synthetic day 1797000000 ± a day may appear)`);
       }
       if (PLACE_KEYS.has(key) && !PUBLIC_PLACES.has(x) && !NEUTRAL_PLACE.test(x) && !/^[A-Z]?[0-9]+$/.test(x) && !/^T[-A-Za-z0-9]+$/.test(x)) {
         bad(at, `place "${x}" is neither a public stop nor neutral (VECTORS-PLAN 2)`);
       }
       return;
     }
-    if (typeof x === "number" && (key === "lat" || key === "lon")) return;
+    if (typeof x === "number") {
+      if (key !== "lat" && key !== "lon" && x >= 1e9 && !(x >= SYN_LO && x <= SYN_HI)) {
+        bad(`${where} ${trail}`, `number ${x} is a real time or id (field times are 1797000000 + seconds since the first event)`);
+      }
+      return;
+    }
     if (Array.isArray(x)) { x.forEach((y, i) => walk(y, key, `${trail}[${i}]`)); return; }
     if (isObj(x)) {
       if ("lat" in x || "lon" in x) {
@@ -291,6 +305,35 @@ function readersFile(f, o) {
     if (!String(c.file).startsWith(`${c.platform}/`)) bad(where, "file is not under its platform folder");
     if (!fs.existsSync(path.join(root, c.file))) bad(where, "file does not exist");
     if (!Array.isArray(c.forbidden) || !c.forbidden.length) bad(where, "no forbidden names");
+  }
+}
+
+// ------------------------------------------------------------------ run numbers in every committed travel file
+function strings(x, fn, trail = "") {
+  if (typeof x === "string") fn(x, trail);
+  else if (Array.isArray(x)) x.forEach((y, i) => strings(y, fn, `${trail}[${i}]`));
+  else if (isObj(x)) for (const [k, v] of Object.entries(x)) { fn(k, trail); strings(v, fn, trail ? `${trail}.${k}` : k); }
+}
+const canonDir = path.join(here, "canonical");
+const runFiles = [...files.map((f) => [`docs/travel/${f}`, J[f]]),
+  ...(fs.existsSync(canonDir) ? fs.readdirSync(canonDir).filter((f) => f.endsWith(".json")).sort().map((f) => [`tools/travel/canonical/${f}`, parse(path.join(canonDir, f))]) : [])];
+for (const [rel, o] of runFiles) {
+  strings(o, (x, trail) => {
+    for (const m of x.matchAll(RUN_ANY)) {
+      if (!PLACEHOLDER_RUN.test(m[2])) bad(`${rel} ${trail}`, `vehicle run number ${m[1]}·${"#".repeat(m[2].length)} (committed files use placeholders like ${m[1]}·0001)`);
+    }
+  });
+}
+
+// ------------------------------------------------------------------ local denylist of field ids (never committed)
+const denyP = process.env.TRAVEL_DENYLIST;
+if (denyP) {
+  let deny = [];
+  try { deny = read(denyP).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")); } catch { bad("TRAVEL_DENYLIST", "cannot be read"); }
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+  for (const p of [docs, here].flatMap(walk).sort()) {
+    const text = fs.readFileSync(p, "utf8");
+    deny.forEach((id, i) => { if (text.includes(id)) bad(path.relative(root, p), `holds a denylisted field id (TRAVEL_DENYLIST entry ${i + 1})`); });
   }
 }
 

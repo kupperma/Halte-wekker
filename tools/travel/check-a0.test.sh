@@ -6,6 +6,8 @@
 #   3. the same line moved to another file -> exit 1, "COUNT ios/App/TripManager.swift legTo" and the new file's COUNT
 #   4. a harmless change                   -> exit 0, "A0: clean"
 #   5. case 1 with the record in the allow file -> exit 0
+#   6. an Android `copy(trip = …)` deleted in ride/ -> exit 1, "LINE …/ride/… - trip"; a `trip =` named argument
+#      changed outside ride/ is not a record
 # and that the pure core folder is left out. Usage: sh tools/travel/check-a0.test.sh (from the repository root).
 set -eu
 export LC_ALL=C
@@ -34,7 +36,7 @@ f=$(awk -v N="$n" 'NR > N && /^[[:space:]]*((private|fileprivate|public|internal
 run() { # $1 = name, $2 = want exit, $3.. = grep -F needles (prefix "!" = must not appear); allow file in $ALLOW
   name=$1; want=$2; shift 2
   set +e
-  got=$(cd "$tmp/repo" && sh "$check" base HEAD "${ALLOW:-/nonexistent}" 2>&1); code=$?
+  got=$(cd "$tmp/repo" && sh "$check" "${BASE:-base}" HEAD "${ALLOW:-/nonexistent}" 2>&1); code=$?
   set -e
   ok=1
   [ "$code" = "$want" ] || ok=0
@@ -81,5 +83,18 @@ g commit -q -am "delete legTo write (U9)"
 b=$(cd "$tmp/repo" && git show base:ios/App/TripManager.swift | grep -cE '(^|[^A-Za-z0-9_])legTo[[:space:]]*([-+]?=[^=])' || true)
 printf '# test\ns7 U9 LINE ios/App/TripManager.swift - legTo\ns7 U9 COUNT ios/App/TripManager.swift legTo %s->%s\n' "$b" "$((b - 1))" > "$tmp/allow.txt"
 ALLOW="$tmp/allow.txt" run "allowed by a decision" 0 "A0: clean"
+
+# 6. Android: the whole trip replaced in ride/ is a wake-target write; a `trip =` argument elsewhere is not
+reset
+ride=android/app/src/main/java/nl/haltewekker/ride/RideX.kt
+card=android/app/src/main/java/nl/haltewekker/friends/CardX.kt
+(cd "$tmp/repo" && mkdir -p "$(dirname "$ride")" "$(dirname "$card")" \
+  && printf 'fun f() {\n    RideStore.update(this) { it.copy(trip = PlatformWatch.applied(it.trip, a)) }\n}\n' > "$ride" \
+  && printf 'val c = TripCard(trip = t)\n' > "$card")
+g add -A && g commit -q -m "android base"
+g branch -q -f base2
+(cd "$tmp/repo" && printf 'fun f() {\n}\n' > "$ride" && printf 'val c = TripCard(trip = u)\n' > "$card")
+g commit -q -am "drop the trip write, change a trip argument"
+BASE=base2 run "android trip write" 1 "LINE $ride - trip" "COUNT $ride trip 1->0" "!CardX.kt"
 
 [ $fail = 0 ] && echo "check-a0.test: all passed" || { echo "check-a0.test: FAILED"; exit 1; }

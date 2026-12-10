@@ -673,6 +673,7 @@
     "at": 1797001200,
     "scheduled": 1797001200,
     "source": "timetable",
+    "feed": "ns",
     "asOf": null,
     "ageS": null,
     "live": false,
@@ -680,7 +681,51 @@
     "delayMin": 0,
     "label": "timetable"
    },
-   "why": "a fetched time with no age of its own is never live and lends nothing without an age: the timetable (live-14)"
+   "why": "a fetched time with no age of its own and no fetchedAt (TimeIn has none until the S1b host; DECISIONS) is never live and lends no delay: the trip's own timetable, feed the input's (live-14)"
+  },
+  {
+   "name": "tie: only the stop key differs, bytewise",
+   "in": {
+    "t": 1797000000,
+    "isTrain": false,
+    "inputs": [
+     {
+      "owner": "T305a",
+      "callIndex": null,
+      "stopKey": "stop:a",
+      "at": 1797001260,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ovapi",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     },
+     {
+      "owner": "T305a",
+      "callIndex": null,
+      "stopKey": "stop:Z",
+      "at": 1797001260,
+      "scheduled": 1797001140,
+      "kind": "arr",
+      "source": "ovapi",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001260,
+    "scheduled": 1797001140,
+    "source": "live",
+    "feed": "ovapi",
+    "asOf": 1796999970,
+    "ageS": 30,
+    "live": true,
+    "stale": false,
+    "delayMin": 2,
+    "label": "+2"
+   },
+   "why": "same asOf, feed and at: the stop keys' UTF-8 bytes decide, upper case before lower case ('stop:Z' < 'stop:a'), so the second input wins (SPEC 2.3)"
   }
  ],
  "delay": [
