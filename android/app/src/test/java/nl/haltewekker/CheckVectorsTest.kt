@@ -8,8 +8,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs the travel tools' own checks in CI (VECTORS-PLAN 7.2): `tools/travel/check-vectors.mjs` and its self-test when
- * Node is there, and the `check-a0.sh` self-test when sh and git are there. Skipped, not failed, on a machine without them.
+ * Runs the travel tools' own checks in CI (VECTORS-PLAN 7.2): `tools/travel/check-vectors.mjs`, its self-test and the
+ * `log2events.mjs` self-test (a synthetic log, never a field log) when Node is there, and the `check-a0.sh` self-test when
+ * sh and git are there. Skipped, not failed, on a machine without them.
  */
 class CheckVectorsTest {
     private fun run(vararg cmd: String): Pair<Int, String>? = try {
@@ -36,6 +37,14 @@ class CheckVectorsTest {
         val node = node()
         assumeTrue("no node here", node != null)
         val (code, out) = run(node!!, "tools/travel/check-vectors.test.mjs")!!
+        assertEquals(out, 0, code)
+    }
+
+    /** log2events.mjs on a synthetic export: sessions, events, truth, no install id, counts only, all.txt refused. */
+    @Test fun log2eventsSelfTest() {
+        val node = node()
+        assumeTrue("no node here", node != null)
+        val (code, out) = run(node!!, "tools/travel/log2events.test.mjs")!!
         assertEquals(out, 0, code)
     }
 
