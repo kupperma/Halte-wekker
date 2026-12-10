@@ -125,6 +125,21 @@ final class GoWatchTests: XCTestCase {
         XCTAssertNil(try SourceScan.finds("\\bwatchedFirst\\b", SourceScan.code(text)))
     }
 
+    /// The host only asks: Fastest trip's "has gone" stop is the core's (`stopIfMissed` sends the look and runs a
+    /// `stopWatching` effect; it no longer judges by `GoPace.autoStop` itself), and the detect pass looks too (SPEC 3.4).
+    func test_stopOnlyFromCore() throws {
+        let text = try TravelFiles.source("ios/App/Go.swift")
+        let stop = try XCTUnwrap(try SourceScan.body(text, "func stopIfMissed\\("), "stopIfMissed")
+        XCTAssertNotNil(try SourceScan.finds("TravelHost\\.shared\\.send\\(\\.watch\\(", stop))
+        XCTAssertNotNil(try SourceScan.finds("stopWatching\\(why:", stop))
+        XCTAssertNil(try SourceScan.finds("GoPace\\.autoStop", stop), "the rule is the core's")
+        let begin = try XCTUnwrap(try SourceScan.body(text, "private func begin\\("), "begin")
+        let detect = try XCTUnwrap(begin.range(of: "detect = Task"), "the detect task")
+        XCTAssertNotNil(try SourceScan.finds("stopIfMissed\\(now:", String(begin[detect.lowerBound...])),
+                        "every detect pass is a look of the watch")
+        XCTAssertNil(try SourceScan.finds("GoPace\\.autoStop\\(", SourceScan.code(text)), "Go.swift never stops by the old rule")
+    }
+
     /// The key and the log's short form of a ride.
     func test_keyAndLine() {
         let r = ride("NL:T:123:X9A7", t0 + 0.4, line: "IC")
