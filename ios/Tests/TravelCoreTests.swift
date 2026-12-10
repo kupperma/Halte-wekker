@@ -33,7 +33,7 @@ final class TravelCoreTests: XCTestCase {
 
     func test_view() throws {
         let list = try cases("view")
-        XCTAssertGreaterThanOrEqual(list.count, 13)
+        XCTAssertGreaterThanOrEqual(list.count, 14)
         for c in list {
             let name = c["name"] as? String ?? ""
             let i = c["in"] as? [String: Any] ?? [:]

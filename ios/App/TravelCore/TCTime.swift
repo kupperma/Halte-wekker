@@ -21,7 +21,8 @@ extension TC {
         var kind: Kind = .arr
         var source: Feed
         /// The source's own time for this value; nil: its age is unknown, so it is never live and lends no delay
-        /// (live-14: NS positions stamped with the fetch time).
+        /// (live-14: NS positions stamped with the fetch time). SPEC 4.2's `fetchedAt`, which lets such a value lend
+        /// its delay as last live for 900 s, comes in S1b with the host that sends it (DECISIONS).
         var asOf: Double?
         var origin: Origin = .fetched
 
