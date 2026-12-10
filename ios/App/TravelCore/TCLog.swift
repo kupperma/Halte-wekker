@@ -4,7 +4,7 @@ extension TC {
     /// The core's field-log lines (SPEC Appendix B). The `ride` kind, so they are in the shared export as today. No
     /// coordinates: distances in metres, only public stops, lines and short trip ids.
     enum Log {
-        /// The watch's clock moved: `ride dock · clock 18:38 (was 18:08) · 306·0002` (the line of the ride docked now).
+        /// The watch's clock moved: `ride dock · clock 16:05 (was 15:40) · 305·0001` (the line of the ride docked now).
         static func clock(anchor: Double, was: Double, tz: Int, line: String) -> String {
             "ride dock · clock " + TC.Num.hhmm(anchor, tz) + " (was " + TC.Num.hhmm(was, tz) + ") · " + line
         }

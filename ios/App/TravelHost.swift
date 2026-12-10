@@ -16,7 +16,7 @@ final class TravelHost: ObservableObject {
     @discardableResult
     func send(_ e: TC.Event) -> [TC.Effect] {
         let r: TC.Step = TC.step(&state, e)
-        if frame != r.frame { frame = r.frame }     // (a clock tick with nothing new republishes nothing)
+        if frame != r.frame { frame = r.frame }     // (no screen reads it yet in S1a: S1b moves the first ones onto it)
         if let v = r.violations.first {
             assertionFailure("travel core: \(v.inv) \(v.key) · \(v.detail)")
         }

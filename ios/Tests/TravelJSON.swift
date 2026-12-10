@@ -19,6 +19,17 @@ enum TravelJSON {
         num(o).map { TC.Num.whole($0) }
     }
 
+    /// A JSON `true`/`false` that must be there.
+    static func bool(_ o: Any?, _ what: String) throws -> Bool {
+        guard isBool(o), let b = o as? Bool else { throw Missing(what: what) }
+        return b
+    }
+
+    struct Missing: Error, CustomStringConvertible {
+        let what: String
+        var description: String { "missing or not a boolean: " + what }
+    }
+
     /// A `WatchIn` (VECTORS-PLAN 3.3). `t` and `tz` may come from the event around it (`t`, `tz`).
     static func watchIn(_ o: [String: Any], _ name: String, t: Double? = nil, tz: Int? = nil) throws -> TC.WatchIn {
         let at: Double = try XCTUnwrap(num(o["t"]) ?? t, name + ": watch t")
@@ -59,32 +70,39 @@ enum TravelJSON {
             let holdName: String = w["hold"] as? String ?? "none"
             let verdict = try XCTUnwrap(DueLeft.Verdict(rawValue: verdictName), name + ": verdict " + verdictName)
             let hold = try XCTUnwrap(DockHold.Why(rawValue: holdName), name + ": hold " + holdName)
-            f.watch = TC.WatchFrame(watching: w["watching"] as? Bool ?? true, idle: w["idle"] as? Bool ?? true,
+            f.watch = TC.WatchFrame(watching: try bool(w["watching"], name + ": watching"),
+                                    idle: try bool(w["idle"], name + ": idle"),
                                     dockedKey: w["dockedKey"] as? String, anchor: int(w["anchor"]), verdict: verdict,
-                                    hold: hold, moved: w["moved"] as? Bool ?? false, deadline: int(w["deadline"]),
-                                    mayStop: w["mayStop"] as? Bool ?? false)
+                                    hold: hold, moved: try bool(w["moved"], name + ": moved"), deadline: int(w["deadline"]),
+                                    mayStop: try bool(w["mayStop"], name + ": mayStop"))
         }
         return f
     }
 
-    /// Effects from JSON: `{"kind": "stopWatching", "why": …}`, `{"kind": "log", "line": …}`.
+    /// Effects from JSON (tc-inv-vectors.json): `{"kind": "stopWatching", "why": …}`,
+    /// `{"kind": "log", "logKind": "ride", "line": …}`.
     static func effectsIn(_ list: [[String: Any]], _ name: String) throws -> [TC.Effect] {
         var out: [TC.Effect] = []
         for e in list {
             let kind: String = e["kind"] as? String ?? ""
             switch kind {
-            case "stopWatching": out.append(.stopWatching(why: e["why"] as? String ?? TC.Watch.goneWhy))
-            case "log": out.append(.log(kind: e["log"] as? String == "match" ? .match : .ride, line: e["line"] as? String ?? ""))
-            default: XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
+            case "stopWatching":
+                out.append(.stopWatching(why: try XCTUnwrap(e["why"] as? String, name + ": stopWatching why")))
+            case "log":
+                let logKind: String = e["logKind"] as? String ?? "ride"
+                let k: TC.LogKind = try XCTUnwrap(TC.LogKind(rawValue: logKind), name + ": logKind " + logKind)
+                out.append(.log(kind: k, line: try XCTUnwrap(e["line"] as? String, name + ": log line")))
+            default:
+                XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
             }
         }
         return out
     }
 
-    /// An effect as a JSON object: `kind` and its fields.
+    /// An effect as a JSON object: `kind` and its fields (as tc-inv-vectors.json writes them).
     static func effect(_ e: TC.Effect) -> [String: Any] {
         switch e {
-        case .log(let kind, let line): return ["kind": "log", "log": kind.rawValue, "line": line]
+        case .log(let kind, let line): return ["kind": "log", "logKind": kind.rawValue, "line": line]
         case .stopWatching(let why): return ["kind": "stopWatching", "why": why]
         }
     }

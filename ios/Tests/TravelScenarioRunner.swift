@@ -127,10 +127,12 @@ enum TravelScenarioRunner {
     static func check(_ x: [String: Any], _ results: [Result], sparse: Bool, _ name: String) -> String? {
         let path: String = x["path"] as? String ?? ""
         let shown: String = name + ": " + TravelJSON.canonical(x)
+        let negative: Bool = x["notContains"] != nil || x["notContainsKind"] != nil
         let targets: [Result]
         var window = false
         if let w = x["within"] as? [Any], w.count == 2, let a = TravelJSON.num(w[0]), let b0 = TravelJSON.num(w[1]) {
-            let b: Double = sparse ? b0 + 60 : b0
+            // sparse: a positive expectation (and a count) may come up to 60 s later; a negative one keeps its window
+            let b: Double = sparse && !negative ? b0 + 60 : b0
             targets = results.filter { $0.t >= a && $0.t <= b }
             window = true
             if targets.isEmpty { return shown + " · no event in the window" }
@@ -155,7 +157,6 @@ enum TravelScenarioRunner {
             let all: Int = results.reduce(0) { $0 + matches(x, path, $1) }
             if all != 1 { return shown + " · \(all) times over the scenario" }
         }
-        let negative: Bool = x["notContains"] != nil || x["notContainsKind"] != nil
         let held: [Bool] = targets.map { holds(x, path, $0) }
         let every: Bool = negative || !window
         let ok: Bool = every ? !held.contains(false) : held.contains(true)

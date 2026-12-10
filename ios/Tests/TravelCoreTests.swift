@@ -1,8 +1,8 @@
 import XCTest
 
-/// The travel core's unit vectors (SPEC 4.1-4.2, 4.4; VECTORS-PLAN 3.1, 3.3): docs/travel/tc-time-vectors.json and
-/// (S1a) tc-watch-vectors.json, shared with Android's TravelCoreTest. One test per section; a section without a test,
-/// or a test without a section, fails.
+/// The travel core's unit vectors (SPEC 4.1-4.2, 4.4, 5; VECTORS-PLAN 3.1, 3.3, 3.5): docs/travel/tc-time-vectors.json
+/// and (S1a) tc-watch-vectors.json and tc-inv-vectors.json, shared with Android's TravelCoreTest. One test per section; a
+/// section without a test, or a test without a section, fails.
 final class TravelCoreTests: XCTestCase {
     private static let timeSections: Set<String> = ["isLive", "view", "delay", "label", "hhmm"]
     private var v: [String: Any] = [:]
@@ -163,6 +163,8 @@ final class TravelCoreTests: XCTestCase {
             let w: TC.WatchIn = try TravelJSON.watchIn(c["in"] as? [String: Any] ?? [:], name)
             let want = c["want"] as? [String: Any] ?? [:]
             XCTAssertEqual(TC.Watch.mayStop(w), want["mayStop"] as? Bool, name)
+            var s = TC.State()
+            XCTAssertEqual(TC.step(&s, .watch(w)).frame.watch?.mayStop, TC.Watch.mayStop(w), name + ": the frame says the same")
         }
     }
 
@@ -208,6 +210,62 @@ final class TravelCoreTests: XCTestCase {
             XCTAssertEqual(effects, wantEffects, name + ": effects")
             XCTAssertEqual(logs, wantLogs, name + ": logs")
         }
+    }
+
+    // MARK: - invariants (SPEC 5, VECTORS-PLAN 3.5): docs/travel/tc-inv-vectors.json
+
+    /// One section per invariant the core checks (`TC.Inv.all`).
+    func test_invSections() throws {
+        let w = try TravelFiles.object("tc-inv-vectors.json")
+        let present = Set(w.filter { $0.value is [Any] }.keys)
+        XCTAssertEqual(present, Set(TC.Inv.all), "tc-inv-vectors.json sections and TC.Inv.all differ")
+    }
+
+    /// INV-05 (watch life): a frame and the step's effects in; the violations and the effects after the release repair
+    /// (a removal only, SPEC 2.5).
+    func test_inv05() throws {
+        let w = try TravelFiles.object("tc-inv-vectors.json")
+        let list = try XCTUnwrap(w["INV-05"] as? [[String: Any]], "tc-inv-vectors.json section INV-05")
+        XCTAssertGreaterThanOrEqual(list.count, 2, "a violating and a clean case at least")
+        var fired = false
+        var clean = false
+        for c in list {
+            let name = c["name"] as? String ?? ""
+            let frame: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(c["frame"] as? [String: Any], name), name)
+            let effects: [TC.Effect] = try TravelJSON.effectsIn(c["effects"] as? [[String: Any]] ?? [], name)
+            let want = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let got: [TC.Violation] = TC.Inv.check(frame: frame, effects: effects)
+            XCTAssertEqual(got.map(\.inv), TravelFiles.strings(want["violations"]), name + ": violations")
+            let repaired = try XCTUnwrap(want["repaired"] as? [String: Any], name + ": repaired")
+            let wantEffects: [TC.Effect] = try TravelJSON.effectsIn(repaired["effects"] as? [[String: Any]] ?? [], name)
+            XCTAssertEqual(TC.Inv.repair(effects: effects, violations: got), wantEffects, name + ": repaired effects")
+            if got.isEmpty { clean = true } else { fired = true }
+        }
+        XCTAssertTrue(fired, "INV-05 has a violating case")
+        XCTAssertTrue(clean, "INV-05 has a clean case")
+    }
+
+    /// A repaired stop: the effect goes, the watching goes on, and the `ride guard ·` line names the ride's short form,
+    /// never its trip id.
+    func test_guardOnce() {
+        let a: Double = 1_797_000_000
+        let w = TC.WatchIn(t: a + 1500, tz: 3600, watching: true, idle: true, dockedKey: "T305b|1797000000",
+                           line: "305·0001", anchor: a + 1400, verdict: .toCome, hold: .none, movedMax: 0, deadline: nil)
+        var s = TC.State()
+        let r: TC.Step = TC.step(&s, .watch(w))
+        XCTAssertEqual(r.violations, [])
+        let stop: [TC.Effect] = [.stopWatching(why: TC.Watch.goneWhy)]
+        let v: [TC.Violation] = TC.Inv.check(frame: r.frame, effects: stop)
+        XCTAssertEqual(v, [TC.Violation(inv: "INV-05", key: "T305b|1797000000", detail: "verdict toCome")])
+        XCTAssertEqual(TC.Inv.repair(effects: stop, violations: v), [])
+        XCTAssertEqual(TC.Log.guardLine(v[0], label: w.line), "ride guard · INV-05 305·0001 · verdict toCome · keeps watching")
+    }
+
+    /// The watch's constants are Fastest trip's own (`GoPace`), and its words those of the old notice.
+    func test_watchConstants() {
+        XCTAssertEqual(GoPace.missedAfter, 20 * 60)
+        XCTAssertEqual(GoPace.movedEnough, 300)
+        XCTAssertEqual(TC.Watch.goneWhy, "the trip you waited for has gone")
     }
 
     /// A JSON object's values as strings (numbers as whole numbers), to compare with what the core gave.
