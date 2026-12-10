@@ -58,8 +58,6 @@ func parse(_ args: [String]) -> Options {
 
 func say(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
 
-func fmt(_ x: Double?) -> String { x.map { String(format: "%.0f s", $0) } ?? "-" }
-func pct(_ x: Double) -> String { String(format: "%.0f%%", x * 100) }
 
 // 0.43.2: `replay --boarding <export.txt|export.json> [--json]`: the time from the first moment you were clearly on a
 // bus or train to `ride start`, as logged and with the rules as they are now (`Boarding.swift`)
@@ -120,7 +118,7 @@ for leg in legs {
             let t = ISO8601DateFormatter().string(from: l.at)
             say("  \(leg.ride) \(leg.leg) \(t) judged \(l.judged) · passed \(l.passed.joined(separator: ", ")) → \(l.outcome)")
         } : nil)
-        replayed = Score.of(timeline, truth: leg.truth, start: leg.start)
+        replayed = Score.of(timeline, truth: leg.truth, start: leg.start, world: World.of(leg, tracks: tracks))
     }
     let ids = Set(leg.fixes.compactMap(\.veh))
     results.append(LegResult(install: String(leg.install.prefix(8)), ride: leg.ride, leg: leg.leg, truth: leg.truth, truthFrom: leg.truthFrom,
@@ -132,7 +130,8 @@ for leg in legs {
 
 let truths = results.filter { $0.truth != nil }.count
 let loggedSummary = Summary.of(results.map(\.logged), truths: truths)
-let replaySummary = tracks.isEmpty ? nil : Summary.of(results.compactMap(\.replayed), truths: truths)
+let scoredTruths = results.filter { $0.truth != nil && $0.replayed?.world.scored == true }.count
+let replaySummary = tracks.isEmpty ? nil : Summary.of(results.compactMap(\.replayed), truths: scoredTruths)
 
 if o.json {
     struct Out: Codable { var legs: [LegResult]; var logged: Summary; var replayed: Summary? }
@@ -145,19 +144,19 @@ if o.json {
     for r in results {
         let truth = "\(r.truth ?? "?") (\(r.truthFrom))".padding(toLength: 26, withPad: " ", startingAt: 0)
         let app = "\(fmt(r.logged.settle).leftPad(6))  \(String(r.logged.flips).leftPad(5))  \(pct(r.logged.onTruth).leftPad(5))"
-        let rep = r.replayed.map { "\(fmt($0.settle).leftPad(6))  \(String($0.flips).leftPad(5))  \(pct($0.onTruth).leftPad(5))  \($0.endedOn ?? "-")" } ?? "(no vehicles: --fetch or --tracks)"
+        let rep = r.replayed.map { s in
+            if let na = s.notScored { return "\(na) (world: \(s.world.words))" }
+            return "\(fmt(s.settle).leftPad(6))  \(String(s.flips).leftPad(5))  \(pct(s.onTruth).leftPad(5))  \(s.endedOn ?? "-")"
+        } ?? "(no vehicles: --fetch or --tracks)"
         print("\(r.install) \(r.ride.padding(toLength: 9, withPad: " ", startingAt: 0)) \(r.leg.padding(toLength: 4, withPad: " ", startingAt: 0)) \(String(format: "%4.0f", r.minutes))  \(truth) | app: \(app) | replay: \(rep)")
         if let w = r.wake { print("         wake · \(WakeReplay.words(w))") }
         if let t = r.trains { print("         \(TrainReplay.words(t))") }
         if let k = r.reckon { print("         \(ReckonReplay.words(k))") }
         if let d = r.depart { print("         \(DepartReplay.words(d))") }
     }
-    func line(_ name: String, _ s: Summary) -> String {
-        "\(name): settled on the one you were on in \(s.settled) of \(s.withTruth) legs · median \(fmt(s.medianSettle)) to settle · \(s.flips) flips · on it \(pct(s.onTruth)) of the time"
-    }
     print("")
-    print(line("app (as logged)", loggedSummary))
-    if let r = replaySummary { print(line("replay (matcher now)", r)) }
+    print(loggedSummary.line("app (as logged)"))
+    if let r = replaySummary { print(r.line("replay (matcher now)")) }
 }
 
 extension String {

@@ -112,6 +112,35 @@ final class ReplayTests: XCTestCase {
         XCTAssertEqual(sum.medianSettle, 0)
     }
 
+    /// S0 (navigation rebuild): a leg replayed against the timetable only (Transitous /v1/map/trips for a past day: no
+    /// live times, no vehicle GPS of that moment) isn't scored, so the summary no longer says 0 %.
+    func test_aTimetableOnlyWorldIsNotScored() throws {
+        let e = try fixture()
+        let live = e.tracks.map(\.track)
+        let timetable = live.map { VehicleTrack(tripId: $0.tripId, line: $0.line, isTrain: $0.isTrain, realTime: false, pieces: $0.pieces) }
+        let legs = Rides.legs(e)
+        XCTAssertEqual(World.of(legs[0], tracks: live), .live)
+        XCTAssertEqual(World.of(legs[0], tracks: timetable), .timetableOnly)
+        XCTAssertEqual(World.of(legs[0], tracks: []), .none)
+
+        let good = Score.of(Replayer.replay(legs[0], tracks: live), truth: legs[0].truth, start: legs[0].start,
+                            world: World.of(legs[0], tracks: live))
+        let blind = Score.of([Shown(at: legs[1].start, key: nil)], truth: legs[1].truth, start: legs[1].start, world: .timetableOnly)
+        XCTAssertNil(good.notScored)
+        XCTAssertEqual(blind.notScored, "n/a: no world data")
+
+        let both = Summary.of([good, blind], truths: 1)
+        XCTAssertEqual(both.legs, 1)
+        XCTAssertEqual(both.notScored, 1)
+        XCTAssertEqual(both.onTruth, good.onTruth, "the unscored leg is left out of on it")
+        XCTAssertTrue(both.line("replay").hasSuffix(" · 1 legs n/a: no world data"))
+
+        let none = Summary.of([blind], truths: 0)
+        XCTAssertEqual(none.line("replay (matcher now)"),
+                       "replay (matcher now): world: timetable-only (Transitous /v1/map/trips), matching not scored (1 legs n/a: no world data)")
+        XCTAssertFalse(none.line("replay").contains("0%"))
+    }
+
     func test_linesAndKeys() {
         XCTAssertEqual(vehicleKey("bus 305·7821"), "305·7821")
         XCTAssertEqual(vehicleKey("train IC·a1b2"), "IC·a1b2")
