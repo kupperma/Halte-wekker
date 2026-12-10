@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import nl.haltewekker.travel.DockHold
 import nl.haltewekker.travel.DueLeft
+import nl.haltewekker.ride.RideBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,7 +22,7 @@ class TravelCoreTest {
 
     /** Every section has its test and every test its section (VECTORS-PLAN 3). Grows with each vector file. */
     @Test fun coverage() {
-        assertEquals(setOf("isLive", "view", "delay", "label", "hhmm"), J.sections(time))
+        assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-05"), J.sections(inv))
     }
@@ -99,6 +100,60 @@ class TravelCoreTest {
             val i = c["in"]!!.jsonObject
             assertEquals(J.str(c["name"]), J.str(c["want"]!!.jsonObject["s"]), Num.hhmm(J.num(i["t"])!!, J.int(i["tz"])!!))
         }
+    }
+
+    /**
+     * `minutesRound` (SPEC 4.1, S1b): the minute value of the ride countdown. The host's own `RideBar.countdown` agrees
+     * on every case it shows ("Arriving" at 0 with no distance), so the countdown text and the core never part.
+     */
+    @Test fun minutesRound() {
+        val cs = J.cases(time, "minutesRound")
+        assertTrue(cs.size >= 10)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val i = c["in"]!!.jsonObject
+            val at = J.num(i["at"])!!
+            val now = J.num(i["now"])!!
+            val m = J.long(c["want"]!!.jsonObject["minutes"])!!
+            assertEquals(name, m, Num.minutesRound(at, now))
+            if (at > now - 120) {
+                val cd = RideBar.countdown(at, null, now)
+                assertEquals(name, if (m == 0L) "Arriving" else "$m", cd?.value)
+            }
+        }
+    }
+
+    /**
+     * Non-finite times are dropped before the view (DECISIONS, S1b): a NaN or infinite `at`, `scheduled`, `asOf` or
+     * `fetchedAt` reads as unknown. JSON cannot carry NaN, so this is a unit test, the twin of iOS `test_nonFiniteView`.
+     */
+    @Test fun nonFinite() {
+        val t = 1_797_000_000.0
+        fun x(at: Double?, sched: Double?, asOf: Double?, fetchedAt: Double? = null, origin: Origin = Origin.FETCHED) =
+            TimeIn("T-IC-A", null, "stop:b", at, sched, TimeKind.ARR, Feed.NS, asOf, origin, fetchedAt)
+        // a NaN at: the value is not live; its scheduled time is the timetable
+        val a = Time.view(t, true, listOf(x(Double.NaN, t + 1200, t - 30)))!!
+        assertEquals(Source.TIMETABLE, a.source)
+        assertEquals(1_797_001_200L, a.at)
+        // an infinite scheduled: live, no delay, no label, never Int.max minutes
+        val b = Time.view(t, true, listOf(x(t + 1320, Double.POSITIVE_INFINITY, t - 30)))!!
+        assertEquals(Source.LIVE, b.source)
+        assertNull(b.scheduled)
+        assertNull(b.delayMin)
+        assertEquals("", b.label)
+        // an infinite asOf: no age, so not live and lends nothing; the timetable
+        val c = Time.view(t, true, listOf(x(t + 1320, t + 1200, Double.NEGATIVE_INFINITY)))!!
+        assertEquals(Source.TIMETABLE, c.source)
+        assertNull(c.ageS)
+        // a NaN fetchedAt lends nothing either
+        val d = Time.view(t, true, listOf(x(t + 1320, t + 1200, null, Double.NaN)))!!
+        assertEquals(Source.TIMETABLE, d.source)
+        // nothing finite at all: no view
+        assertNull(Time.view(t, true, listOf(x(Double.NaN, Double.NaN, Double.NaN))))
+        assertNull(Time.view(t, false, listOf(x(Double.POSITIVE_INFINITY, null, null, origin = Origin.PLANNED).copy(source = Feed.PLAN))))
+        // a finite value is unchanged
+        val ok = x(t + 1320, t + 1200, t - 30)
+        assertTrue(ok === Time.finite(ok))
     }
 
     /** TCWatch.mayStop (SPEC 4.4): the frame of one look, through `TC.step`. */
@@ -242,6 +297,7 @@ class TravelCoreTest {
             source = Feed.of(J.str(o["source"])!!),
             asOf = J.num(o["asOf"]),
             origin = Origin.of(J.str(o["origin"])!!),
+            fetchedAt = J.num(o["fetchedAt"]),
         )
     }
 }

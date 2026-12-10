@@ -38,7 +38,9 @@ enum class Source(val key: String) {
 /**
  * One time from one answer (SPEC 4.2). Every time is absolute epoch seconds: the host adds the service date to the
  * feed's seconds past midnight, which may pass 24 h for a night trip. `asOf` is the source's own time for this value;
- * null means its age is unknown, and such a value is never live (live-14).
+ * null means its age is unknown, and such a value is never live (live-14). `fetchedAt` (S1b, DECISIONS): when the host
+ * got a fetched value that has no `asOf` of its own (NS positions stamped with the fetch time); such a value lends its
+ * delay as `lastLive` for 900 s from it, never as live.
  */
 data class TimeIn(
     val owner: String,
@@ -50,6 +52,7 @@ data class TimeIn(
     val source: Feed,
     val asOf: Double?,
     val origin: Origin,
+    val fetchedAt: Double? = null,
 )
 
 /** The one shape of every time a screen shows (SPEC 3.3). Whole seconds. */
@@ -107,24 +110,12 @@ object Time {
      * its delay (lastLive, up to 900 s), else the trip's own timetable, else the planner's time; null with no input.
      */
     fun view(t: Double, isTrain: Boolean, inputs: List<TimeIn>): TimeView? {
-        val idx = inputs.withIndex().toList()
+        val idx = inputs.map(::finite).withIndex().toList()
         val freshFirst = freshOrder(isTrain)
 
         idx.filter { isLive(it.value, t) }.minWithOrNull(freshFirst)?.let { return shown(Source.LIVE, it.value, t) }
 
-        idx.filter { (_, x) ->
-            val asOf = x.asOf
-            if (x.at == null || asOf == null) false
-            else {
-                val age = t - asOf
-                val lim = limit(x.source)
-                when (x.origin) {
-                    Origin.FETCHED -> lim != null && lim < age && age <= LAST_LIVE
-                    Origin.SAVED -> age <= LAST_LIVE
-                    Origin.PLANNED -> false
-                }
-            }
-        }.minWithOrNull(freshFirst)?.let { return shown(Source.LAST_LIVE, it.value, t) }
+        idx.filter { lends(it.value, t) }.minWithOrNull(lentFirst(isTrain))?.let { return shown(Source.LAST_LIVE, it.value, t) }
 
         idx.filter { (_, x) -> x.source != Feed.PLAN && x.origin != Origin.PLANNED && x.scheduled != null }
             .minWithOrNull(
@@ -143,6 +134,44 @@ object Time {
 
         return null
     }
+
+    /**
+     * The value with every non-finite time dropped (S1b, DECISIONS): a NaN or infinite `at`, `scheduled`, `asOf` or
+     * `fetchedAt` (a host value made by division) reads as unknown, so it never reaches a delay or a clock text.
+     */
+    fun finite(x: TimeIn): TimeIn {
+        fun ok(v: Double?): Double? = v?.takeIf { it.isFinite() }
+        if (listOf(x.at, x.scheduled, x.asOf, x.fetchedAt).all { it == null || it.isFinite() }) return x
+        return x.copy(at = ok(x.at), scheduled = ok(x.scheduled), asOf = ok(x.asOf), fetchedAt = ok(x.fetchedAt))
+    }
+
+    /**
+     * May lend its delay as `lastLive` at `t` (SPEC 4.2 step 2): fetched and past its limit but at most 900 s old; saved
+     * and at most 900 s old; or fetched with no age of its own, at most 900 s after the host fetched it (`fetchedAt`).
+     */
+    fun lends(x: TimeIn, t: Double): Boolean {
+        if (x.at == null) return false
+        val asOf = x.asOf
+        if (asOf == null) {
+            val f = x.fetchedAt ?: return false
+            return x.origin == Origin.FETCHED && limit(x.source) != null && t - f >= 0 && t - f <= LAST_LIVE
+        }
+        val age = t - asOf
+        val lim = limit(x.source)
+        return when (x.origin) {
+            Origin.FETCHED -> lim != null && lim < age && age <= LAST_LIVE
+            Origin.SAVED -> age <= LAST_LIVE
+            Origin.PLANNED -> false
+        }
+    }
+
+    /** The lastLive order: the newest `asOf` (a value without one by its `fetchedAt`), then as [freshOrder]. */
+    private fun lentFirst(isTrain: Boolean): Comparator<IndexedValue<TimeIn>> =
+        compareByDescending<IndexedValue<TimeIn>> { it.value.asOf ?: it.value.fetchedAt!! }
+            .thenBy { rank(it.value.source, isTrain) }
+            .thenBy { it.value.at!! }
+            .then { a, b -> Num.compareKeys(a.value.stopKey, b.value.stopKey) }
+            .thenBy { it.index }
 
     /** Ties (SPEC 4.2): the newest asOf; then ns > irail > ovapi > transitous on a train, ovapi > transitous on a bus; the lower at; the stop key bytes; the input order. */
     private fun freshOrder(isTrain: Boolean): Comparator<IndexedValue<TimeIn>> =
@@ -179,7 +208,8 @@ object Time {
             source = source,
             feed = x.source,
             asOf = if (aged) x.asOf?.let(Num::round) else null,
-            ageS = if (aged) x.asOf?.let { Num.round(t - it) } else null,
+            // a lent value without an age of its own: at least this old (since the host fetched it)
+            ageS = if (aged) (x.asOf ?: x.fetchedAt)?.let { Num.round(t - it) } else null,
             live = source == Source.LIVE,
             stale = source == Source.LAST_LIVE,
             delayMin = delay,
