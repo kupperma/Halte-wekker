@@ -224,8 +224,10 @@ enum WaitStart {
             return done(.hold("seen \(n) of \(need) looks (your way)"), all, progress: n)
         }
         if near.contains(where: { $0.reaches == nil }) { return done(.hold("its stops not known yet"), all) }
-        // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it)
-        let sure: Bool = top.byGPS && (top.gpsFor ?? 0) >= WrongBus.gpsFor
+        // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it). (0.54.29) Not
+        // for one of the other kind known only by older GPS (`mayStart`): on the IC of 9 December, bus 3 (75 s old, it
+        // does go there) and bus 9 (83 s) would have said "You're on the 3 ... It doesn't go to ..."
+        let sure: Bool = top.byGPS && top.mayStart && (top.gpsFor ?? 0) >= WrongBus.gpsFor
         if sure && !st.told.contains(top.id) {
             st.told.insert(top.id)
             return done(.wrongBus(top.id), all)

@@ -116,6 +116,7 @@ final class NightMatchTests: XCTestCase {
                 let id: String = try XCTUnwrap(o["id"] as? String)
                 var k = WaitStart.Candidate(id: id, label: id, line: "", cost: try XCTUnwrap(num(o, "cost")))
                 k.gpsAge = num(o, "gpsAge")
+                k.gpsFor = num(o, "gpsFor")
                 k.reaches = o["reaches"] as? Bool
                 k.toward = o["toward"] as? Bool
                 k.planned = o["planned"] as? Bool ?? false
@@ -127,15 +128,22 @@ final class NightMatchTests: XCTestCase {
             let looks: Int = try XCTUnwrap(c["looks"] as? Int)
             var s = WaitStart.State()
             var started: (id: String, at: Int)?
+            var told: [String] = []                 // the wrong-bus alerts it gave
             for n in 1...looks where started == nil {
                 let out = WaitStart.step(s, moving: moving, motion: .none, candidates: cands, rules: rules)
                 s = out.state
                 if case .start(let id) = out.call { started = (id, n) }
+                if case .wrongBus(let id) = out.call { told.append(id) }
             }
             let want: String = try XCTUnwrap(c["expect"] as? String)
             if want == "hold" {
                 XCTAssertNil(started, name)
+                XCTAssertEqual(told, [], name)
+            } else if want.hasPrefix("wrongBus:") {
+                XCTAssertNil(started, name)
+                XCTAssertEqual(told, [String(want.dropFirst("wrongBus:".count))], name)
             } else {
+                XCTAssertEqual(told, [], name)
                 XCTAssertEqual(started.map { "start:" + $0.id }, want, name)
                 if let at = c["at"] as? Int { XCTAssertEqual(started?.at, at, name) }
             }

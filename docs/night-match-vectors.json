@@ -724,6 +724,56 @@
    "looks": 2,
    "expect": "start:bus-306",
    "at": 1
+  },
+  {
+   "name": "9 Dec 17:22: planned a train, bus 3 by its GPS 75 s old that takes you on, fitted you 80 s: no wrong-bus alert either (it does go there)",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-3",
+     "cost": 0,
+     "gpsAge": 75,
+     "gpsFor": 80,
+     "reaches": true,
+     "otherKind": true
+    }
+   ],
+   "looks": 6,
+   "expect": "hold"
+  },
+  {
+   "name": "9 Dec 17:35: planned a train, bus 9 by its GPS 83 s old your way, fitted you 80 s: no wrong-bus alert while you sit on the IC",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-9",
+     "cost": 109,
+     "gpsAge": 83,
+     "gpsFor": 80,
+     "reaches": false,
+     "toward": true,
+     "otherKind": true
+    }
+   ],
+   "looks": 6,
+   "expect": "hold"
+  },
+  {
+   "name": "planned a train, a bus by its own GPS 20 s old that doesn't take you on, fitted you 80 s: the wrong-bus alert, once",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-y",
+     "cost": 4,
+     "gpsAge": 20,
+     "gpsFor": 80,
+     "reaches": false,
+     "toward": true,
+     "otherKind": true
+    }
+   ],
+   "looks": 4,
+   "expect": "wrongBus:bus-y"
   }
  ],
  "confirm": [

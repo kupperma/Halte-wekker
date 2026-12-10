@@ -119,22 +119,30 @@ class NightMatchTest {
             val name = c.s("name")!!
             val ended = c["ended"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()
             val cands = c["candidates"]!!.jsonArray.map { it.jsonObject }.map { o ->
-                WaitStart.Candidate(id = o.s("id")!!, label = o.s("id")!!, line = "", cost = o.d("cost"), gpsAge = o.dn("gpsAge"),
+                WaitStart.Candidate(id = o.s("id")!!, label = o.s("id")!!, line = "", cost = o.d("cost"), gpsAge = o.dn("gpsAge"), gpsFor = o.dn("gpsFor"),
                     reaches = o.b("reaches"), toward = o.b("toward"), planned = o.b("planned") ?: false,
                     plannedLine = o.b("plannedLine") ?: false, otherKind = o.b("otherKind") ?: false)
             }.filter { it.id !in ended }
             var s = WaitStart.State()
             var started: Pair<String, Int>? = null
+            val told = mutableListOf<String>()      // the wrong-bus alerts it gave
             for (n in 1..c["looks"]!!.jsonPrimitive.int) {
                 if (started != null) break
                 val out = WaitStart.step(s, moving, WaitStart.Hint.NONE, cands, rules)
                 s = out.state
                 val call = out.call
                 if (call is WaitStart.Call.Start) started = call.id to n
+                if (call is WaitStart.Call.WrongBus) told += call.id
             }
             val want = c.s("expect")!!
-            if (want == "hold") assertNull(name, started)
-            else {
+            if (want == "hold") {
+                assertNull(name, started)
+                assertEquals(name, emptyList<String>(), told)
+            } else if (want.startsWith("wrongBus:")) {
+                assertNull(name, started)
+                assertEquals(name, listOf(want.removePrefix("wrongBus:")), told)
+            } else {
+                assertEquals(name, emptyList<String>(), told)
                 assertEquals(name, want, started?.let { "start:" + it.first })
                 c["at"]?.let { assertEquals(name, it.jsonPrimitive.int, started?.second) }
             }

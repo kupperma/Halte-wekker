@@ -212,8 +212,10 @@ object WaitStart {
             return done(Call.Hold("seen $n of $need looks (your way)"), n)
         }
         if (near.any { it.reaches == null }) return done(Call.Hold("its stops not known yet"))
-        // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it)
-        val sure = top.byGPS && (top.gpsFor ?: 0.0) >= WrongBus.GPS_FOR
+        // none of them takes you on: sure of the best by its own GPS, the wrong-bus alert (once for it). (0.21.31) Not
+        // for one of the other kind known only by older GPS (`mayStart`): on the IC of 9 December, bus 3 (75 s old, it
+        // does go there) and bus 9 (83 s) would have said "You're on the 3 ... It doesn't go to ..."
+        val sure = top.byGPS && top.mayStart && (top.gpsFor ?: 0.0) >= WrongBus.GPS_FOR
         if (sure && top.id !in st.told) {
             st = st.copy(told = st.told + top.id)
             return done(Call.WrongBus(top.id))

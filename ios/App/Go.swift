@@ -1300,7 +1300,10 @@ final class GoStore: ObservableObject {
             // (0.54.29) the planned one is the departure you chose, not the guess, and the guess is taken only on evidence
             // (`WaitStart.confirms`): before, it got the planned head start and was taken at any rank
             let plannedRide: Ride? = plannedTrip?.first
-            let ranked = await trip.matchVehicles(mode: nil, planned: plannedRide?.tripId, place: "confirm")
+            // (0.54.29) nor the one you just ended a ride on (`WaitStart.ended`): "another one fits you better" below would
+            // move the guess onto it, and board() then start it (the guard above checks only the first guess)
+            let ranked = await trip.matchVehicles(mode: nil, excluding: WaitStart.ended(trip.endedRides, now: Date()),
+                                                  planned: plannedRide?.tripId, place: "confirm")
             guard watching, dest == d, trip.phase == .idle else { return }
             let judgedNow: [WaitStart.Seen] = ranked.map { WaitStart.Seen(id: $0.vehicle.tripId, cost: $0.cost, isTrain: $0.vehicle.isTrain) }
             let sureOfIt: Bool = WaitStart.confirms(guess: v.tripId, planned: plannedRide?.tripId, plannedIsTrain: plannedRide?.isTrain,
