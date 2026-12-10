@@ -1,0 +1,6 @@
+{
+ "about": "Screen readers moved to the frame (SPEC 2.6, A.2), one entry per file or builder body and platform, checked by LegacyReaderTest(s) in the method named by step once that step has shipped (a shipped step needs at least one entry for the platform). within: a declaration regex; the check then covers only that body, from the declaration line to the brace closing its first '{'. A forbidden name counts in code only (comments and string contents left out) as a whole identifier, unless the member chain it ends starts at one of roots (default [\"frame\"]): frame.ride.nextStop passes; nextStop, self.nextStop, trip.shownArrival and s?.eta fail. This is stricter than the A.2 regex, which let qualified legacy reads like trip.shownArrival pass.",
+ "spec": "SPEC.md 2.6, A.2",
+ "version": 1,
+ "checks": []
+}

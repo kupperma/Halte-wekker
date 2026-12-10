@@ -1,1 +1,6 @@
-[]
+{
+ "about": "Source checks per host test method (SPEC A.5). One entry per HostGrepTest(s) method (method without the iOS test_ prefix): file (repository path; the platform is its first folder, ios or android), within (null for the whole file, else a declaration regex: the check covers that body, from the declaration line to the brace closing its first '{', braces counted outside comments and strings), mustContain and mustNotContain (regexes searched in that text with comments left out and string contents kept). Grows per step.",
+ "spec": "SPEC.md A.5",
+ "version": 1,
+ "greps": []
+}

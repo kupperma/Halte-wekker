@@ -1,113 +1,104 @@
 import XCTest
 
-/// Appendix A.3: every place that sets the vehicle or starts a ride is listed in docs/travel/decider-allow.json with
-/// its tag (SPEC 3.7), so a start path can't decide on its own again. Per file the call sites of each pattern
-/// (definitions left out) must number as listed, and each carries `// TC: <tag>` on its line or the line above.
-/// A file that calls a listed pattern but isn't listed fails too. S0 ships the harness; S1c, S2a and S2b fill the list.
+/// SPEC 3.7, A.3: every place that starts a ride or sets the vehicle is listed in docs/travel/decider-allow.json (rule
+/// in its `about`), and from its step on it carries `// TC: <tag>` and its count of call lines is pinned, so no new
+/// decider appears unseen. S1c adds `test_vehicleWritesOnlyInSetVehicle`, S2a `test_startsOnlyFromEffects`. S0: the
+/// schema, the (still empty) active list and a self-test. Android's twin is LegacyDeciderTest.kt.
 final class LegacyDeciderTests: XCTestCase {
-    struct Site: Equatable {
-        var file: String
-        var pattern: String
-        var count: Int
-        var tag: String
+    private func file() throws -> [String: Any] {
+        try TravelFiles.object("decider-allow.json")
     }
 
-    /// The iOS part of decider-allow.json: the patterns and the sites in ios/.
-    static func allowList() throws -> (patterns: [String], sites: [Site]) {
-        let o = try TravelFiles.object("decider-allow.json")
-        let byPlatform = o["patterns"] as? [String: Any] ?? [:]
-        let patterns = byPlatform["ios"] as? [String] ?? []
-        var sites: [Site] = []
-        for s in o["sites"] as? [[String: Any]] ?? [] {
-            let file = s["file"] as? String ?? ""
-            guard file.hasPrefix("ios/") else { continue }
-            let count = (s["count"] as? NSNumber)?.intValue ?? -1
-            sites.append(Site(file: file, pattern: s["pattern"] as? String ?? "", count: count, tag: s["tag"] as? String ?? ""))
-        }
-        return (patterns, sites)
+    private func sites() throws -> [[String: Any]] {
+        try file()["sites"] as? [[String: Any]] ?? []
     }
 
-    /// The lines (1-based) that call `pattern`: matching lines that aren't its definition (`func name(`) or a comment.
-    static func callSites(_ pattern: String, in text: String) throws -> [Int] {
-        let all = try SourceScan.lines(matching: pattern, in: text)
-        let defs = Set(try SourceScan.lines(matching: "\\bfunc\\s+(" + pattern + ")", in: text))
-        return all.filter { !defs.contains($0) }
-    }
-
-    /// What's wrong with one listed site in its file's text.
-    static func check(_ site: Site, text: String) throws -> [String] {
-        let lines = text.components(separatedBy: "\n")
-        let calls = try callSites(site.pattern, in: text)
+    /// The problems of one site in `text`: its count, and a tag from its list on every call line.
+    static func problems(_ site: [String: Any], _ text: String) throws -> [String] {
+        let path = site["file"] as? String ?? "?"
+        let pattern = site["pattern"] as? String ?? ""
+        let lines = try SourceScan.sites(text, pattern)
         var out: [String] = []
-        if calls.count != site.count {
-            out.append("\(site.file): \(site.pattern) called \(calls.count) times, listed \(site.count)")
+        let count = (site["count"] as? NSNumber)?.intValue ?? -1
+        if lines.count != count {
+            let at = lines.map(String.init).joined(separator: ", ")
+            out.append("\(path) \(pattern): \(count) call lines listed, \(lines.count) found at \(at)")
         }
-        let mark = "// TC: " + site.tag
-        for n in calls {
-            let here = lines[n - 1].contains(mark)
-            let above = n >= 2 && lines[n - 2].contains(mark)
-            if !here && !above { out.append("\(site.file):\(n): \(site.pattern) without `\(mark)`") }
-        }
-        return out
-    }
-
-    /// Files (path → text) that call a pattern without a site for that file and pattern.
-    static func unlisted(_ patterns: [String], _ sites: [Site], files: [(String, String)]) throws -> [String] {
-        var out: [String] = []
-        for p in patterns {
-            for (path, text) in files {
-                let n = try callSites(p, in: text).count
-                if n > 0 && !sites.contains(where: { $0.file == path && $0.pattern == p }) {
-                    out.append("\(path): \(p) called \(n) times, not in decider-allow.json")
-                }
+        let tags = TravelFiles.strings(site["tags"])
+        for l in lines {
+            let tag = SourceScan.tagOf(text, l)
+            if !tags.contains(tag ?? "\u{0}") {
+                out.append("\(path):\(l) \(pattern): tag \(tag ?? "none"), wants // TC: one of \(tags)")
             }
         }
         return out
     }
 
-    func test_sites() throws {
-        let allow = try Self.allowList()
-        for site in allow.sites {
-            XCTAssertTrue(TravelFiles.sourceExists(site.file), site.file)
-            guard TravelFiles.sourceExists(site.file) else { continue }
-            XCTAssertEqual(try Self.check(site, text: TravelFiles.source(site.file)), [])
+    /// Sites whose step has shipped (A.3 checks 1 and 2). Empty in S0.
+    func test_sitesTagged() throws {
+        var bad: [String] = []
+        for s in try sites() {
+            let path = s["file"] as? String ?? ""
+            guard path.hasPrefix("ios/"), try TravelSteps.shipped(s["step"] as? String ?? "") else { continue }
+            bad += try Self.problems(s, TravelFiles.source(path))
         }
+        XCTAssertEqual(bad, [], "start and vehicle-write sites (SPEC 3.7, A.3):\n" + bad.joined(separator: "\n"))
     }
 
-    func test_patternsListed() throws {
-        let allow = try Self.allowList()
-        guard !allow.patterns.isEmpty else { return }
-        var files: [(String, String)] = []
-        for dir in ["ios/App", "ios/Shared", "ios/Widget"] {
-            for f in TravelFiles.files(under: dir, ext: "swift") {
-                let text = try TravelFiles.source(f)
-                files.append((f, text))
+    /// Every site is well formed: a known step, a pattern that compiles, tags, and a file that exists on this platform.
+    func test_schema() throws {
+        let pats = try XCTUnwrap(try file()["patterns"] as? [String: Any])
+        let ios = Set(TravelFiles.strings(pats["ios"]))
+        XCTAssertFalse(ios.isEmpty)
+        XCTAssertFalse(TravelFiles.strings(pats["android"]).isEmpty)
+        let tagRule = try NSRegularExpression(pattern: "^(D1|(effect|look|hand|edit|setVehicle) S[0-9][a-z]?)$")
+        var seen: Set<String> = []
+        for s in try sites() {
+            let path = try XCTUnwrap(s["file"] as? String, "file of \(s)")
+            let pattern = try XCTUnwrap(s["pattern"] as? String, "pattern of \(s)")
+            XCTAssertNoThrow(try NSRegularExpression(pattern: pattern), pattern)
+            let fresh = seen.insert(path + "\u{0}" + pattern).inserted
+            XCTAssertTrue(fresh, "one entry per file and pattern: \(path) \(pattern)")
+            XCTAssertTrue(try TravelSteps.known(s["step"] as? String ?? ""), "known step in \(s)")
+            XCTAssertGreaterThanOrEqual((s["count"] as? NSNumber)?.intValue ?? -1, 0, "count in \(s)")
+            let tags = TravelFiles.strings(s["tags"])
+            let wellFormed = tags.allSatisfy { t in
+                tagRule.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
+            }
+            XCTAssertTrue(!tags.isEmpty && wellFormed, "tags in \(s)")
+            if path.hasPrefix("ios/") {
+                XCTAssertTrue(ios.contains(pattern), "ios pattern \(pattern) listed")
+                XCTAssertTrue(TravelFiles.sourceExists(path), "\(path) exists")
             }
         }
-        XCTAssertGreaterThan(files.count, 100, "the app sources weren't found")
-        XCTAssertEqual(try Self.unlisted(allow.patterns, allow.sites, files: files), [])
     }
 
-    func test_selfTest() throws {
+    /// Self-test: counts leave out definitions and comments; a tag counts on the line or the line above.
+    func test_harness() throws {
         let src = """
-        func startOn(_ v: Int) {}
+        private func startOn(_ id: String) -> String? { nil }
         func a() {
             // TC: effect S2a
-            startOn(1)
-            startOn(2) // TC: effect S2a
-            let k = 0
-            startOn(3)
-            // startOn(4) in a comment is no call
+            startOn("x")
+            startOn("y") // TC: effect S2a
+            // startOn("commented out")
+            startOn("z")
+            s.vehicleTripId = "t"
+            if s.vehicleTripId == nil { return }
         }
         """
-        let site = Site(file: "ios/App/Go.swift", pattern: "startOn\\(", count: 3, tag: "effect S2a")
-        XCTAssertEqual(try Self.callSites("startOn\\(", in: src), [4, 5, 7])
-        XCTAssertEqual(try Self.check(site, text: src), ["ios/App/Go.swift:7: startOn\\( without `// TC: effect S2a`"])
-        var two = site
-        two.count = 2
-        XCTAssertEqual(try Self.check(two, text: src).first, "ios/App/Go.swift: startOn\\( called 3 times, listed 2")
-        let files = [("ios/App/Go.swift", src), ("ios/App/Home.swift", "x.startOn(9)")]
-        XCTAssertEqual(try Self.unlisted(["startOn\\("], [site], files: files),
-                       ["ios/App/Home.swift: startOn\\( called 1 times, not in decider-allow.json"])
+        XCTAssertEqual(try SourceScan.sites(src, "startOn\\("), [4, 5, 7])
+        XCTAssertEqual(SourceScan.tagOf(src, 4), "effect S2a")
+        XCTAssertEqual(SourceScan.tagOf(src, 5), "effect S2a")
+        XCTAssertNil(SourceScan.tagOf(src, 7))
+        XCTAssertEqual(try SourceScan.sites(src, "vehicleTripId\\s*=(?!=)"), [8])
+        XCTAssertEqual(try SourceScan.sites("@MainActor static func startOn(_ x: Int) {}\n  startOn(1)", "startOn\\("), [2])
+        let site: [String: Any] = ["file": "x.swift", "pattern": "startOn\\(", "count": 3, "tags": ["effect S2a"], "step": "s2a"]
+        let one = try Self.problems(site, src)
+        XCTAssertEqual(one.count, 1)
+        XCTAssertTrue(one.first?.contains(":7 ") ?? false, "\(one)")
+        var wrongCount = site
+        wrongCount["count"] = 2
+        XCTAssertEqual(try Self.problems(wrongCount, src).count, 2)
     }
 }

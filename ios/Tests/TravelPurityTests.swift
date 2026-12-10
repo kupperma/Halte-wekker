@@ -1,47 +1,91 @@
 import XCTest
 
-/// Appendix A.4: the travel core is pure. Every ios/App/TravelCore/*.swift imports Foundation only and reaches no clock,
-/// store, network, location, main actor, shared object, app formatter or `WalkPlan.mine` (SPEC 2.3). Whole-line
-/// comments are not read.
+/// SPEC A.4 and 2.3: the travel core (ios/App/TravelCore) is pure. Every file imports Foundation only and reaches no
+/// clock, store, network, location, main actor, shared object, app formatter or `WalkPlan.mine`; nor, from SPEC 2.3
+/// ("no ambient inputs"), the current calendar, time zone or locale, process info, randomness, threads or tasks, files,
+/// bundles or notifications. Code only: comments and string contents do not count. Calls into app types outside the
+/// pure helpers of 2.3 fail to build, because the test target holds only those. Android's twin is TravelPurityTest.kt.
 final class TravelPurityTests: XCTestCase {
-    static let forbidden: [String] = ["Date()", "UserDefaults", "URLSession", "DispatchQueue", "CLLocation", "@MainActor",
-                                      ".shared", "Fmt.", "WalkPlan.mine"]
+    /// A.4's list first, then the 2.3 additions.
+    static let forbidden: [(String, String)] = [
+        ("Date()", "\\bDate\\s*\\(\\s*\\)"),
+        ("UserDefaults", "\\bUserDefaults\\b"),
+        ("URLSession", "\\bURLSession\\b"),
+        ("DispatchQueue", "\\bDispatchQueue\\b"),
+        ("CLLocation", "\\bCLLocation"),
+        ("@MainActor", "@MainActor\\b"),
+        (".shared", "\\.shared\\b"),
+        ("Fmt.", "\\bFmt\\."),
+        ("WalkPlan.mine", "\\bWalkPlan\\.mine\\b"),
+        ("Date.now", "\\bDate\\.now\\b|\\btimeIntervalSinceNow\\b|\\bCFAbsoluteTimeGetCurrent\\b"),
+        ("current calendar, zone or locale", "\\b(Calendar|TimeZone|Locale)\\.(current|autoupdatingCurrent)\\b"),
+        ("ProcessInfo", "\\bProcessInfo\\b"),
+        ("random", "\\.random\\s*\\(|\\barc4random|\\bSystemRandomNumberGenerator\\b"),
+        ("Thread or Task", "\\b(Thread|Task|OperationQueue)\\b|\\bawait\\b"),
+        ("FileManager, Bundle or NotificationCenter", "\\b(FileManager|Bundle|NotificationCenter)\\b"),
+    ]
 
-    /// What makes `source` impure, one entry per finding ("line 3: import UIKit").
-    static func problems(_ source: String) -> [String] {
+    /// The problems of one core file: forbidden tokens in code and imports other than Foundation, "name:line: what".
+    static func problems(_ name: String, _ text: String) throws -> [String] {
+        let rules = try forbidden.map { ($0.0, try NSRegularExpression(pattern: $0.1)) }
+        let importRule = try NSRegularExpression(pattern: "^\\s*(?:@\\w+\\s+)*import\\s+(?:\\w+\\s+)?([A-Za-z0-9_.]+)")
         var out: [String] = []
-        for (n, line) in source.components(separatedBy: "\n").enumerated() {
-            if SourceScan.isComment(line) { continue }
-            let code = line.trimmingCharacters(in: .whitespaces)
-            let words = code.split(separator: " ").map(String.init)
-            if let k = words.firstIndex(of: "import"), words[..<k].allSatisfy({ $0.hasPrefix("@") }) {
-                let module = k + 1 < words.count ? words[k + 1] : ""
-                if module != "Foundation" { out.append("line \(n + 1): import \(module)") }
+        for (ln, line) in SourceScan.lines(SourceScan.code(text)).enumerated() {
+            let all = NSRange(line.startIndex..., in: line)
+            for (what, rx) in rules where rx.firstMatch(in: line, range: all) != nil {
+                out.append("\(name):\(ln + 1): \(what)")
             }
-            for f in forbidden where line.contains(f) {
-                out.append("line \(n + 1): \(f)")
+            if let m = importRule.firstMatch(in: line, range: all), let r = Range(m.range(at: 1), in: line) {
+                let module = String(line[r])
+                if module != "Foundation" || line.contains("@") { out.append("\(name):\(ln + 1): import \(module)") }
             }
         }
         return out
     }
 
-    func test_coreIsPure() throws {
+    func test_core() throws {
         let files = TravelFiles.files(under: "ios/App/TravelCore", ext: "swift")
-        XCTAssertTrue(files.contains("ios/App/TravelCore/TCNum.swift"), "TravelCore not found at \(files)")
-        XCTAssertTrue(files.contains("ios/App/TravelCore/TCTime.swift"))
-        for f in files {
-            let text = try TravelFiles.source(f)
-            XCTAssertEqual(Self.problems(text), [], f)
-        }
+        let names = files.map { ($0 as NSString).lastPathComponent }
+        XCTAssertTrue(names.contains("TCNum.swift") && names.contains("TCTime.swift"), "the core has its S0 files: \(files)")
+        var bad: [String] = []
+        for f in files { bad += try Self.problems((f as NSString).lastPathComponent, TravelFiles.source(f)) }
+        XCTAssertEqual(bad, [], "travel core purity (SPEC A.4):\n" + bad.joined(separator: "\n"))
     }
 
-    func test_selfTest() {
-        let clean = "import Foundation\n\n/// Uses no Date() (a comment)\nenum A { static func f(_ t: Double) -> Double { t } }\n"
-        XCTAssertEqual(Self.problems(clean), [])
-        let bad = "import Foundation\nimport UIKit\n@testable import Haltewekker\nlet a = Date()\nlet b = Store.shared.x\n"
-        XCTAssertEqual(Self.problems(bad), ["line 2: import UIKit", "line 3: import Haltewekker", "line 4: Date()",
-                                            "line 5: .shared"])
-        XCTAssertEqual(Self.problems("@MainActor final class X {}"), ["line 1: @MainActor"])
-        XCTAssertEqual(Self.problems("let w = WalkPlan.mine(a)"), ["line 1: WalkPlan.mine"])
+    /// Self-test: each rule catches its case, and clean code, comments and strings pass.
+    func test_harness() throws {
+        let clean = """
+        import Foundation
+        // Date() and UserDefaults.standard in a comment are fine
+        /* so is DispatchQueue.main /* nested */ and .shared */
+        let s = "URLSession in a string is fine"
+        extension TC { enum X { static func f(_ t: Double) -> Double { floor(t) } } }
+        """
+        XCTAssertEqual(try Self.problems("clean.swift", clean), [])
+        let cases: [(String, String)] = [
+            ("import UIKit", "import UIKit"),
+            ("@testable import Haltewekker", "import Haltewekker"),
+            ("import struct Foundation.Date", "import Foundation.Date"),
+            ("let n = Date()", "Date()"),
+            ("let d = UserDefaults.standard", "UserDefaults"),
+            ("let u = URLSession.shared", "URLSession"),
+            ("DispatchQueue.main.async {}", "DispatchQueue"),
+            ("var l: CLLocationCoordinate2D?", "CLLocation"),
+            ("@MainActor final class X {}", "@MainActor"),
+            ("let h = HabitStore.shared.walks", ".shared"),
+            ("let s = Fmt.clock(t)", "Fmt."),
+            ("let w = WalkPlan.mine(a)", "WalkPlan.mine"),
+            ("let t = Date.now.timeIntervalSince1970", "Date.now"),
+            ("let z = TimeZone.current.secondsFromGMT()", "current calendar, zone or locale"),
+            ("let c = Calendar.current", "current calendar, zone or locale"),
+            ("let p = ProcessInfo.processInfo.systemUptime", "ProcessInfo"),
+            ("let r = Int.random(in: 0...9)", "random"),
+            ("Task { await f() }", "Thread or Task"),
+            ("let b = Bundle.main", "FileManager, Bundle or NotificationCenter"),
+        ]
+        for (line, want) in cases {
+            let got = try Self.problems("bad.swift", "import Foundation\n" + line + "\n")
+            XCTAssertTrue(got.contains { $0.hasSuffix(": " + want) }, "\(line) -> \(got)")
+        }
     }
 }

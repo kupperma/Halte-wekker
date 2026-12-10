@@ -1,0 +1,3 @@
+# Allowed A0 records (SPEC 2.1, A.1): "<step> <U-id> <record>", one per line, for example
+# s1u U3 LINE ios/App/TripManager.swift + legs
+# Only a commit that names a user decision (U1, U3, U7, U9) in its message adds a line here.

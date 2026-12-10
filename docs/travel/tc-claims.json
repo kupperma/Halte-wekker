@@ -1,5 +1,25 @@
 {
+ "about": "Which issue ids each step claims (SPEC 9, VECTORS-PLAN 4.4), the deferred and report-only ids, the 28 SPEC 9b ids each step keeps fixed (regression; regressionNone has no case), and the host test per platform (SPEC A.5). current is the step being built; every step in order up to it is checked by the coverage tests and check-vectors.mjs.",
+ "spec": "SPEC.md 2.8, 9, 9b, A.5",
  "version": 2,
+ "order": [
+  "s0",
+  "s1a",
+  "s1b",
+  "s1c",
+  "s2a",
+  "s2b",
+  "s3a",
+  "s3b",
+  "s4",
+  "s5",
+  "s6a",
+  "s6b",
+  "s7",
+  "s8a",
+  "s8b"
+ ],
+ "current": "s0",
  "steps": {
   "s1a": [
    "dock-6",
@@ -16,13 +36,64 @@
    "ride-13",
    "live-20"
   ],
-  "s8a": [
-   "plan-3",
-   "plan-4",
-   "plan-5",
-   "plan-6",
-   "plan-13",
-   "plan-17"
+  "s1c": [
+   "ride-3",
+   "ride-7",
+   "live-7",
+   "match-12",
+   "ride-8",
+   "known-K12",
+   "live-8",
+   "live-11",
+   "live-12",
+   "match-14",
+   "match-16"
+  ],
+  "s2a": [
+   "logs-10",
+   "logs-4",
+   "logs-17",
+   "match-9",
+   "match-15"
+  ],
+  "s2b": [
+   "dock-11",
+   "dock-12"
+  ],
+  "s3a": [
+   "ride-4",
+   "ride-5",
+   "ride-6",
+   "change-1",
+   "change-2",
+   "change-14",
+   "change-3",
+   "change-12",
+   "change-18",
+   "logs-12"
+  ],
+  "s3b": [
+   "change-6",
+   "logs-7",
+   "change-5",
+   "change-7",
+   "change-8",
+   "change-15",
+   "change-16",
+   "change-17",
+   "logs-9",
+   "change-20"
+  ],
+  "s4": [
+   "ride-2",
+   "live-1",
+   "live-6",
+   "ride-10",
+   "logs-6",
+   "ride-12",
+   "ride-14",
+   "live-18",
+   "live-20"
   ],
   "s5": [
    "plan-7",
@@ -52,13 +123,6 @@
    "dock-15",
    "logs-13"
   ],
-  "s2a": [
-   "logs-10",
-   "logs-4",
-   "logs-17",
-   "match-9",
-   "match-15"
-  ],
   "s7": [
    "match-5",
    "change-9",
@@ -68,53 +132,13 @@
    "change-23",
    "change-21"
   ],
-  "s4": [
-   "ride-2",
-   "live-1",
-   "live-6",
-   "ride-10",
-   "logs-6",
-   "ride-12",
-   "ride-14",
-   "live-18",
-   "live-20"
-  ],
-  "s1c": [
-   "ride-3",
-   "ride-7",
-   "live-7",
-   "match-12",
-   "ride-8",
-   "known-K12",
-   "live-8",
-   "live-11",
-   "live-12",
-   "match-14",
-   "match-16"
-  ],
-  "s3a": [
-   "ride-4",
-   "ride-5",
-   "ride-6",
-   "change-1",
-   "change-2",
-   "change-14",
-   "change-3",
-   "change-12",
-   "change-18",
-   "logs-12"
-  ],
-  "s3b": [
-   "change-6",
-   "logs-7",
-   "change-5",
-   "change-7",
-   "change-8",
-   "change-15",
-   "change-16",
-   "change-17",
-   "logs-9",
-   "change-20"
+  "s8a": [
+   "plan-3",
+   "plan-4",
+   "plan-5",
+   "plan-6",
+   "plan-13",
+   "plan-17"
   ],
   "s8b": [
    "live-4",
@@ -125,10 +149,6 @@
    "live-16",
    "live-17",
    "known-K8"
-  ],
-  "s2b": [
-   "dock-11",
-   "dock-12"
   ]
  },
  "deferred": {
@@ -162,6 +182,63 @@
   "change-19",
   "match-14"
  ],
+ "regression": {
+  "s1a": [
+   "dock-2",
+   "dock-4"
+  ],
+  "s1b": [
+   "known-K18",
+   "logs-18"
+  ],
+  "s2a": [
+   "match-1",
+   "match-2",
+   "logs-2",
+   "match-4",
+   "logs-1",
+   "live-14"
+  ],
+  "s2b": [
+   "match-3",
+   "dock-18"
+  ],
+  "s3a": [
+   "change-4"
+  ],
+  "s3b": [
+   "change-22",
+   "logs-11"
+  ],
+  "s4": [
+   "ride-1",
+   "live-5"
+  ],
+  "s5": [
+   "plan-1",
+   "dock-1",
+   "dock-17",
+   "logs-3",
+   "plan-15"
+  ],
+  "s6a": [
+   "dock-3",
+   "dock-4"
+  ],
+  "s7": [
+   "known-K16"
+  ]
+ },
+ "regressionNone": {
+  "report": [
+   "logs-21",
+   "logs-19"
+  ],
+  "D1": [
+   "logs-14",
+   "known-K17"
+  ]
+ },
  "hostTests": {
   "dock-6": {
    "ios": "GoWatchTests/test_inputFollowsDocked",
@@ -345,6 +422,9 @@
   },
   "known-K8": {
    "ios": "HostGrepTests/test_goMapStartsHere"
+  },
+  "change-22": {
+   "ios": "HostGrepTests/test_oddsSkipsTookAnother"
   }
  }
 }

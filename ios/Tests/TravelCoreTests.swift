@@ -11,13 +11,13 @@ final class TravelCoreTests: XCTestCase {
     }
 
     func test_sections() {
-        let present = Set(v.keys).subtracting(["about", "spec", "version"])
+        let present = Set(v.filter { $0.value is [Any] }.keys)
         XCTAssertEqual(present, Self.timeSections, "tc-time-vectors.json sections and this test's list differ")
     }
 
     func test_isLive() throws {
         let list = try cases("isLive")
-        XCTAssertGreaterThanOrEqual(list.count, 13)
+        XCTAssertGreaterThanOrEqual(list.count, 14)
         for c in list {
             let name = c["name"] as? String ?? ""
             let i = c["in"] as? [String: Any] ?? [:]
@@ -33,7 +33,7 @@ final class TravelCoreTests: XCTestCase {
 
     func test_view() throws {
         let list = try cases("view")
-        XCTAssertGreaterThanOrEqual(list.count, 10)
+        XCTAssertGreaterThanOrEqual(list.count, 13)
         for c in list {
             let name = c["name"] as? String ?? ""
             let i = c["in"] as? [String: Any] ?? [:]
@@ -85,7 +85,7 @@ final class TravelCoreTests: XCTestCase {
 
     func test_hhmm() throws {
         let list = try cases("hhmm")
-        XCTAssertGreaterThanOrEqual(list.count, 4)
+        XCTAssertGreaterThanOrEqual(list.count, 5)
         for c in list {
             let name = c["name"] as? String ?? ""
             let i = c["in"] as? [String: Any] ?? [:]

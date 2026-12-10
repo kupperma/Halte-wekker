@@ -1,92 +1,88 @@
 import XCTest
 
-/// Appendix A.5: source checks for fixes in host code the core can't see. docs/travel/host-greps.json holds one entry
-/// per check: `{method, file, within, mustContain, mustNotContain}`; the entries for ios/ files run here, each in its
-/// own `test_<method>()` (the name tc-claims.json gives as a host test). `within` limits the check to one function body.
-/// S0 ships the harness with no entries; the steps that claim a host-grep id add the entry and its method.
+/// SPEC A.5: source checks for fixes in host code the core cannot see, from docs/travel/host-greps.json (rule in its
+/// `about`). Each ios entry gets `func test_<method>() throws { try check("<method>") }` in the step that adds it.
+/// S0: none yet. Android's twin is HostGrepTest.kt.
 final class HostGrepTests: XCTestCase {
-    struct Entry: Equatable {
-        var method: String
-        var file: String
-        var within: String?
-        var mustContain: [String]
-        var mustNotContain: [String]
+    private func greps() throws -> [[String: Any]] {
+        try TravelFiles.object("host-greps.json")["greps"] as? [[String: Any]] ?? []
     }
 
-    static func entries() throws -> [Entry] {
-        let raw = try TravelFiles.json("host-greps.json")
-        var list: [[String: Any]] = raw as? [[String: Any]] ?? []
-        if let o = raw as? [String: Any] {
-            list = (o["greps"] ?? o["entries"]) as? [[String: Any]] ?? []
+    /// Runs the ios entry named `method`.
+    func check(_ method: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let mine = try greps().filter { $0["method"] as? String == method && ($0["file"] as? String ?? "").hasPrefix("ios/") }
+        guard mine.count == 1, let e = mine.first, let path = e["file"] as? String else {
+            XCTFail("no single ios entry \(method) in host-greps.json", file: file, line: line)
+            return
         }
-        return list.map { e in
-            Entry(method: e["method"] as? String ?? "", file: e["file"] as? String ?? "", within: e["within"] as? String,
-                  mustContain: e["mustContain"] as? [String] ?? [], mustNotContain: e["mustNotContain"] as? [String] ?? [])
-        }
+        let bad = try Self.problems(e, TravelFiles.source(path))
+        XCTAssertEqual(bad, [], "\(method) (SPEC A.5):\n" + bad.joined(separator: "\n"), file: file, line: line)
     }
 
-    /// What's wrong with `e` against `text`.
-    static func findings(_ e: Entry, text: String) throws -> [String] {
-        var scope = text
-        if let w = e.within {
-            guard let b = SourceScan.body(of: w, in: text) else { return ["\(e.file): no body for \(w)"] }
-            scope = b
+    /// The failed rules of one entry on `text`.
+    static func problems(_ e: [String: Any], _ text: String) throws -> [String] {
+        let within = e["within"] as? String
+        let noComments = SourceScan.code(text, keepStrings: true)
+        var scope = noComments
+        if let w = within {
+            guard let r = try SourceScan.bodyRange(text, w) else { return ["no body for \(w)"] }
+            scope = SourceScan.slice(noComments, r)
         }
         var out: [String] = []
-        for p in e.mustContain {
-            let found: Bool = try SourceScan.matches(p, scope)
-            if !found { out.append("\(e.file): misses \(p)") }
+        for rx in TravelFiles.strings(e["mustContain"]) {
+            let found = try SourceScan.finds(rx, scope)
+            if found == nil { out.append("missing /\(rx)/" + (within.map { " in \($0)" } ?? "")) }
         }
-        for p in e.mustNotContain {
-            let found: Bool = try SourceScan.matches(p, scope)
-            if found { out.append("\(e.file): has \(p)") }
+        for rx in TravelFiles.strings(e["mustNotContain"]) {
+            if let found = try SourceScan.finds(rx, scope) { out.append("found /\(rx)/: \(found)") }
         }
         return out
     }
 
-    /// Runs the iOS entry named `method`.
-    static func checkEntry(_ method: String) throws -> [String] {
-        let all = try entries().filter { $0.method == method && $0.file.hasPrefix("ios/") }
-        guard !all.isEmpty else { return ["no iOS entry \(method) in host-greps.json"] }
-        var out: [String] = []
+    /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
+    func test_entries() throws {
+        let all = try greps()
+        let mine = all.filter { ($0["file"] as? String ?? "").hasPrefix("ios/") }.map { $0["method"] as? String ?? "" }
+        XCTAssertEqual(mine.count, Set(mine).count, "one entry per method")
+        let own = SourceScan.code(try TravelFiles.source("ios/Tests/HostGrepTests.swift"))
+        let re = try NSRegularExpression(pattern: "func\\s+(test_[A-Za-z0-9_]+)\\s*\\(")
+        let methods = Set(re.matches(in: own, range: NSRange(own.startIndex..., in: own)).compactMap { m in
+            Range(m.range(at: 1), in: own).map { String(own[$0]) }
+        })
+        XCTAssertTrue(methods.contains("test_entries") && methods.contains("test_harness"), "\(methods)")
+        for m in mine { XCTAssertTrue(methods.contains("test_" + m), "HostGrepTests.test_\(m)() exists") }
+        for m in methods.subtracting(["test_entries", "test_harness"]) {
+            XCTAssertTrue(mine.contains(String(m.dropFirst("test_".count))), "an ios entry for \(m)")
+        }
         for e in all {
-            let text = try TravelFiles.source(e.file)
-            out += try findings(e, text: text)
-        }
-        return out
-    }
-
-    /// Every iOS entry has its test method here, and every method name is unique per platform.
-    func test_everyEntryHasItsMethod() throws {
-        let mine = try TravelFiles.source("ios/Tests/HostGrepTests.swift")
-        let ios = try Self.entries().filter { $0.file.hasPrefix("ios/") }
-        for e in ios {
-            XCTAssertTrue(mine.contains("func test_\(e.method)()"), "HostGrepTests has no test_\(e.method)()")
-        }
-        for e in try Self.entries() {
-            XCTAssertTrue(e.file.hasPrefix("ios/") || e.file.hasPrefix("android/"), "host-greps.json: \(e.file)")
-            XCTAssertFalse(e.method.isEmpty, "host-greps.json: an entry without a method")
+            let path = e["file"] as? String ?? ""
+            XCTAssertTrue(path.hasPrefix("ios/") || path.hasPrefix("android/"), "platform folder of \(path)")
+            let rules = TravelFiles.strings(e["mustContain"]) + TravelFiles.strings(e["mustNotContain"])
+            XCTAssertFalse(rules.isEmpty, "rules in \(e["method"] ?? "?")")
+            if path.hasPrefix("ios/") { XCTAssertTrue(TravelFiles.sourceExists(path), "\(path) exists") }
         }
     }
 
-    func test_selfTest() throws {
+    /// Self-test: `within` limits the check to one body; comments never count, strings do.
+    func test_harness() throws {
         let src = """
-        func mapReason() -> String {
-            LiveReason.startsHere(x)
+        func timeToGo() {
+            RideService.notifyTimeToGo()   // Locator.last in a comment does not count
+            let s = "Leave now"
         }
-        func other() { Fmt.time(t) }
+        func ui() { Locator.last }
         """
-        let ok = Entry(method: "m", file: "ios/App/Go.swift", within: "func mapReason(", mustContain: ["LiveReason\\.startsHere"],
-                       mustNotContain: ["Fmt\\."])
-        XCTAssertEqual(try Self.findings(ok, text: src), [])
-        var whole = ok
-        whole.within = nil
-        XCTAssertEqual(try Self.findings(whole, text: src), ["ios/App/Go.swift: has Fmt\\."])
-        var gone = ok
-        gone.within = "func nothing("
-        XCTAssertEqual(try Self.findings(gone, text: src), ["ios/App/Go.swift: no body for func nothing("])
-        var miss = ok
-        miss.mustContain = ["TripDock\\.leaveWords"]
-        XCTAssertEqual(try Self.findings(miss, text: src), ["ios/App/Go.swift: misses TripDock\\.leaveWords"])
+        let e: [String: Any] = ["method": "x", "file": "ios/x.swift", "within": "func timeToGo\\b",
+                                "mustContain": ["RideService\\.notifyTimeToGo", "Leave now"], "mustNotContain": ["Locator\\.last"]]
+        XCTAssertEqual(try Self.problems(e, src), [])
+        let whole: [String: Any] = ["method": "x", "file": "ios/x.swift", "mustContain": [String](),
+                                    "mustNotContain": ["Locator\\.last"]]
+        XCTAssertEqual(try Self.problems(whole, src), ["found /Locator\\.last/: Locator.last"])
+        var miss = e
+        miss["mustContain"] = ["TripDock\\.leaveWords"]
+        XCTAssertEqual(try Self.problems(miss, src), ["missing /TripDock\\.leaveWords/ in func timeToGo\\b"])
+        var gone = e
+        gone["within"] = "func nothing\\b"
+        XCTAssertEqual(try Self.problems(gone, src), ["no body for func nothing\\b"])
     }
 }
