@@ -89,8 +89,9 @@ enum TravelScenarioRunner {
         var s = TC.State()
         var out: [Result] = []
         var bad: [String] = []
+        var tz = 3600                           // a clock event's offset: the last look's (the files' `about`)
         for e in list {
-            guard let event = coreEvent(e, name, &bad) else { continue }
+            guard let event = coreEvent(e, name, tz: &tz, &bad) else { continue }
             let r: TC.Step = TC.step(&s, event)
             var effects: [[String: Any]] = []
             var logs: [String] = []
@@ -104,17 +105,18 @@ enum TravelScenarioRunner {
         return (out, bad)
     }
 
-    private static func coreEvent(_ e: Event, _ name: String, _ bad: inout [String]) -> TC.Event? {
+    private static func coreEvent(_ e: Event, _ name: String, tz: inout Int, _ bad: inout [String]) -> TC.Event? {
         switch e.kind {
         case "watch":
-            guard let o = e.payload as? [String: Any], let w = try? TravelJSON.watchIn(o, name, t: e.t) else {
+            guard let o = e.payload as? [String: Any], let w = try? TravelJSON.watchIn(o, name, t: e.t, tz: tz) else {
                 bad.append("\(name): watch event at \(e.t) does not read")
                 return nil
             }
+            tz = w.tz
             return .watch(w)
         case "clock":
-            let tz: Int = TravelJSON.int((e.payload as? [String: Any])?["tz"]) ?? 3600
-            return .clock(t: e.t, tz: tz)
+            let zone: Int = TravelJSON.int((e.payload as? [String: Any])?["tz"]) ?? tz
+            return .clock(t: e.t, tz: zone)
         default:
             bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
             return nil
