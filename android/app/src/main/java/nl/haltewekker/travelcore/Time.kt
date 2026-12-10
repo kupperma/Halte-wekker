@@ -109,13 +109,20 @@ object Time {
      * The one view of the bound inputs at `t` (SPEC 4.2): the freshest live value, else the newest value that may lend
      * its delay (lastLive, up to 900 s), else the trip's own timetable, else the planner's time; null with no input.
      */
-    fun view(t: Double, isTrain: Boolean, inputs: List<TimeIn>): TimeView? {
-        val idx = inputs.map(::finite).withIndex().toList()
-        val freshFirst = freshOrder(isTrain)
+    fun view(t: Double, isTrain: Boolean, inputs: List<TimeIn>): TimeView? =
+        winner(t, isTrain, inputs.map(::finite))?.let { (source, x) -> shown(source, x, t) }
 
-        idx.filter { isLive(it.value, t) }.minWithOrNull(freshFirst)?.let { return shown(Source.LIVE, it.value, t) }
+    /**
+     * The view's choice among `inputs` (already [finite]) with the input it shows: a timetable pick with `at` set to its
+     * scheduled time, a plan pick with `scheduled` set to its time when it had none. S1b: the ride's Trust reads the
+     * live or lent input itself (its `at`, `asOf`, `scheduled`), not only its view.
+     */
+    fun winner(t: Double, isTrain: Boolean, inputs: List<TimeIn>): Pair<Source, TimeIn>? {
+        val idx = inputs.withIndex().toList()
 
-        idx.filter { lends(it.value, t) }.minWithOrNull(lentFirst(isTrain))?.let { return shown(Source.LAST_LIVE, it.value, t) }
+        idx.filter { isLive(it.value, t) }.minWithOrNull(freshOrder(isTrain))?.let { return Source.LIVE to it.value }
+
+        idx.filter { lends(it.value, t) }.minWithOrNull(lentFirst(isTrain))?.let { return Source.LAST_LIVE to it.value }
 
         idx.filter { (_, x) -> x.source != Feed.PLAN && x.origin != Origin.PLANNED && x.scheduled != null }
             .minWithOrNull(
@@ -123,14 +130,14 @@ object Time {
                     .thenBy { it.value.scheduled!! }
                     .then { a, b -> Num.compareKeys(a.value.stopKey, b.value.stopKey) }
                     .thenBy { it.index }
-            )?.let { return shown(Source.TIMETABLE, it.value.copy(at = it.value.scheduled), t) }
+            )?.let { return Source.TIMETABLE to it.value.copy(at = it.value.scheduled) }
 
         idx.filter { (_, x) -> x.source == Feed.PLAN && x.at != null }
             .minWithOrNull(
                 compareBy<IndexedValue<TimeIn>> { it.value.at!! }
                     .then { a, b -> Num.compareKeys(a.value.stopKey, b.value.stopKey) }
                     .thenBy { it.index }
-            )?.let { return shown(Source.PLAN, it.value.copy(scheduled = it.value.scheduled ?: it.value.at), t) }
+            )?.let { return Source.PLAN to it.value.copy(scheduled = it.value.scheduled ?: it.value.at) }
 
         return null
     }

@@ -1,5 +1,6 @@
 package nl.haltewekker.travelcore
 
+import nl.haltewekker.match.OwnCalls
 import nl.haltewekker.travel.DockHold
 import nl.haltewekker.travel.DueLeft
 
@@ -7,13 +8,18 @@ import nl.haltewekker.travel.DueLeft
  * TCInv (SPEC 5, iOS `TC.Inv`): the invariants, checked at the end of every step. A violation is repaired by removal
  * or downgrade only (SPEC 2.5) and reported; tests fail on it unless a scenario lists it under `repaired`, debug
  * builds stop on it (the host), release logs `ride guard ·` once per (key, INV). Vectors: docs/travel/tc-inv-vectors.json.
- * S1a: INV-05.
+ * S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on `frame.ride`, each checked on the frame as made and reported in that
+ * order; the repairs then run in the same order on one copy.
  */
 object Inv {
-    data class Checked(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>)
+    data class Checked(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>, val shown: Map<String, Long?>? = null)
 
-    /** Every invariant built so far on (frame, effects); the repaired frame and effects. */
-    fun check(frame: Frame, effects: List<Effect>): Checked {
+    /**
+     * Every invariant built so far on (frame, effects); the repaired frame and effects. `used`: the inputs the ride's
+     * arrival rests on (null: INV-02 is not checked); `shown`: the leg arrival each surface showed (`dockRide`,
+     * `activity`, `notification`; null: the projections of this frame). `Checked.shown`: the surfaces after an INV-01 repair.
+     */
+    fun check(frame: Frame, effects: List<Effect>, used: List<TimeIn>? = null, shown: Map<String, Long?>? = null): Checked {
         val violations = mutableListOf<Violation>()
         var out = effects
         val stop = out.filterIsInstance<Effect.StopWatching>()
@@ -21,8 +27,127 @@ object Inv {
             violations += v
             out = out.filter { it !is Effect.StopWatching }
         }
-        return Checked(frame, out, violations)
+        val r = frame.ride ?: return Checked(frame, out, violations)
+        val now = frame.t.toDouble()
+        val found = listOfNotNull(inv01(r, shown ?: Project.shown(r, now)), inv02(r, used), inv03(r), inv04(r), inv06(r), inv08(r))
+        if (found.isEmpty()) return Checked(frame, out, violations)
+        var x = r
+        for (v in found) x = repair(v.inv, x)
+        violations += found
+        val shownOut = if (found.any { it.inv == "INV-01" }) Project.shown(x, now) else null
+        return Checked(frame.copy(ride = x), out, violations, shownOut)
     }
+
+    /** The release repair of one violation (removal or downgrade only), on the frame the earlier repairs left. */
+    private fun repair(inv: String, r: RideFrame): RideFrame = when (inv) {
+        "INV-02" -> r.copy(arrival = null)
+        "INV-03" -> notCalling(r)
+        "INV-04" -> r.arrival?.let { a ->
+            val age = a.ageS
+            if (age != null && a.asOf != null && age <= Time.LAST_LIVE) {
+                if (a.live || a.source == Source.LIVE) r.copy(arrival = a.copy(source = Source.LAST_LIVE, live = false, stale = true,
+                    label = Time.label(Source.LAST_LIVE, a.delayMin))) else r
+            } else r.copy(arrival = null)
+        } ?: r
+        "INV-06" -> r.arrival?.let { a ->
+            val d = wantDelay(a)
+            r.copy(arrival = a.copy(delayMin = d, label = Time.label(a.source, d)))
+        } ?: r
+        "INV-08" -> r.copy(key = wantKey(r))
+        else -> r
+    }
+
+    /** INV-01 (one leg time): every surface's leg arrival is `ride.arrival.at`, or none. Repair: the projections rebuilt. */
+    fun inv01(r: RideFrame, shown: Map<String, Long?>): Violation? {
+        val want = r.arrival?.at
+        val bad = shown.entries.firstOrNull { it.value != want } ?: return null
+        return Violation("INV-01", r.key, "${bad.key} ${bad.value ?: "none"} ≠ ${want ?: "none"}")
+    }
+
+    /**
+     * INV-02 (owner binding): every input the arrival rests on is the vehicle's own and binds to the target by call
+     * index or (without one) stop key; while the planned trip's time binds (no vehicle yet, or the planned one with
+     * unknown calls), at the target's stop. Repair: the arrival dropped.
+     */
+    fun inv02(r: RideFrame, used: List<TimeIn>?): Violation? {
+        if (r.arrival == null || used == null) return null
+        val fallback = Ride.fallback(r.known, r.planned, r.to.calls)
+        val bad = used.firstOrNull { x ->
+            val ok = x.owner == r.vehicle.key && (
+                (x.callIndex != null && r.to.index != null && x.callIndex == r.to.index) ||
+                    (x.callIndex == null && x.stopKey == r.to.key) ||
+                    (fallback && x.stopKey == r.to.key))
+            !ok
+        } ?: return null
+        val detail = if (bad.owner != r.vehicle.key) "owner ${Log.short(bad.owner)} ≠ ${Log.short(r.vehicle.key)}"
+        else if (bad.callIndex != null) "call ${bad.callIndex} ≠ ${r.to.index ?: "?"}" else "stop"
+        return Violation("INV-02", r.key, detail)
+    }
+
+    /**
+     * INV-03 (K15, ride-4): a target among known calls comes after the board call; not called at and no off-plan pick:
+     * no arrival, no metres, no change, and no title "to <planned stop>". Repair: those fields nilled, the OwnCalls
+     * headline and words.
+     */
+    fun inv03(r: RideFrame): Violation? {
+        val b = r.boardIndex
+        val i = r.to.index
+        if (r.to.calls == Calls.YES && b != null && i != null && i <= b) return Violation("INV-03", r.key, "index $i ≤ board $b")
+        if (!r.notCalling) return null
+        val to = "to ${r.to.planned}"
+        val why = when {
+            r.arrival != null -> "arrival"
+            r.metres != null -> "metres"
+            r.showChange -> "showChange"
+            to in r.lockTitle || to in r.dockTitle -> "title"
+            else -> return null
+        }
+        return Violation("INV-03", r.key, why)
+    }
+
+    private fun notCalling(r: RideFrame): RideFrame {
+        val lock = OwnCalls.lockHeadline(r.vehicle.title, r.vehicle.headsign, r.to.planned)
+        return r.copy(
+            to = r.to.copy(calls = Calls.NO, index = null),
+            arrival = null, metres = null, distanceText = null, showChange = false,
+            lockTitle = lock, dockTitle = lock, words = OwnCalls.words(r.vehicle.kind == "train", r.to.planned),
+        )
+    }
+
+    /**
+     * INV-04 (freshness): live has an age of its own within its feed's limit; a stale value is at most 900 s old.
+     * Repair: a live value up to 900 s old becomes lastLive, else the arrival is dropped.
+     */
+    fun inv04(r: RideFrame): Violation? {
+        val a = r.arrival ?: return null
+        if (a.live || a.source == Source.LIVE) {
+            val lim = a.feed?.let(Time::limit)
+            val age = a.ageS
+            if (age != null && a.asOf != null && lim != null && age <= lim) return null
+            return Violation("INV-04", r.key, if (age == null || a.asOf == null) "live without an age" else "live $age s")
+        }
+        if (a.stale && a.ageS != null && a.ageS > Time.LAST_LIVE) return Violation("INV-04", r.key, "stale ${a.ageS} s")
+        return null
+    }
+
+    /** INV-06 (ride-8, live-11, live-12): `delayMin == round((at − scheduled)/60)` (0 for timetable and plan) and the label of 4.2. */
+    fun inv06(r: RideFrame): Violation? {
+        val a = r.arrival ?: return null
+        val d = wantDelay(a)
+        if (a.delayMin == d && a.label == Time.label(a.source, a.delayMin)) return null
+        return Violation("INV-06", r.key, if (a.delayMin != d) "delay ${a.delayMin} ≠ $d" else "label")
+    }
+
+    private fun wantDelay(a: TimeView): Int? = when {
+        a.source == Source.TIMETABLE || a.source == Source.PLAN -> 0
+        a.scheduled == null -> a.delayMin
+        else -> Time.delayMin(a.at.toDouble(), a.scheduled.toDouble())
+    }
+
+    /** INV-08 (ride-11): the key is `legNo|vehicle|target`, never the route version. Repair: the key recomputed. */
+    fun inv08(r: RideFrame): Violation? = if (r.key == wantKey(r)) null else Violation("INV-08", wantKey(r), "key")
+
+    private fun wantKey(r: RideFrame): String = "${r.legNo}|${r.vehicle.key}|${r.to.key}"
 
     /**
      * INV-05 (watch life): a `stopWatching` needs the CURRENT docked ride left (verdict `left`), nothing holding it,
@@ -46,6 +171,12 @@ object Inv {
     /** What the release repair did, for the `ride guard ·` line. */
     fun repairWords(inv: String): String = when (inv) {
         "INV-05" -> "keeps watching"
+        "INV-01" -> "projections rebuilt"
+        "INV-02" -> "dropped"
+        "INV-03" -> "no countdown"
+        "INV-04" -> "downgraded"
+        "INV-06" -> "recomputed"
+        "INV-08" -> "reset"
         else -> "repaired"
     }
 }

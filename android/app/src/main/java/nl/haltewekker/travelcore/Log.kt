@@ -22,4 +22,33 @@ object Log {
 
     /** A repaired violation, once per (key, INV): `ride guard · INV-05 305·0001 · verdict toCome · keeps watching`. */
     fun guard(inv: String, label: String, detail: String, repair: String): String = "ride guard · $inv $label · $detail · $repair"
+
+    /** S1b: a vehicle's log label, `line·last4` of its trip id (`?·…` without a line); never the whole id. */
+    fun label(line: String, key: String): String = "${line.ifEmpty { "?" }}·${short(key)}"
+
+    /** A trip id's last four characters, for the log. */
+    fun short(id: String): String = id.takeLast(4)
+
+    /**
+     * S1b (SPEC 4.3 rule 5): a time or the calls of another owner, call or stop were dropped, once per (key, kind,
+     * owner): `ride guard · INV-02 owner 0517 ≠ 2044` (kind `owner`, `call`, `stop` or `calls`; ids by their last four).
+     */
+    fun inv02(kind: String, owner: String, vehicleKey: String): String = "ride guard · INV-02 $kind owner ${short(owner)} ≠ ${short(vehicleKey)}"
+
+    /** S1b (SPEC 4.3 rule 12): `ride guard · INV-03 IC·0001 doesn’t call at Eindhoven · no countdown`, once per key. */
+    fun inv03(label: String, stop: String): String = "ride guard · INV-03 $label doesn’t call at $stop · no countdown"
+
+    /**
+     * S1b (SPEC 4.3 rule 12, Appendix B): the frame's arrival against the legacy one, when they differ 60 s or more or
+     * the source changes, at most once a minute per key: `ride truth · leg 2/3 IC·0002 → Breda 15:55 live 40 s · was 16:12`.
+     */
+    fun truth(f: RideFrame, label: String, was: Double?): String {
+        val a = f.arrival
+        val shown = if (a == null) "no time" else {
+            val age = a.ageS?.takeIf { a.source == Source.LIVE || a.source == Source.LAST_LIVE }?.let { " $it s" } ?: ""
+            "${Num.hhmm(a.at.toDouble(), f.tz)} ${a.source.key}$age"
+        }
+        val w = was?.let { " · was ${Num.hhmm(it, f.tz)}" } ?: ""
+        return "ride truth · leg ${f.legNo}/${f.legCount} $label → ${f.to.short} $shown$w"
+    }
 }

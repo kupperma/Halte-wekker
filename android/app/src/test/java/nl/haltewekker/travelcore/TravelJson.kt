@@ -12,6 +12,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import nl.haltewekker.ride.RideEta
 import java.io.File
 
 /** The travel tests' file access (SPEC 3.2): the shared files under docs/travel and the repository root. */
@@ -73,7 +74,57 @@ object TravelCanon {
                 "moved" to JsonPrimitive(w.moved), "deadline" to w.deadline?.let(::JsonPrimitive), "mayStop" to JsonPrimitive(w.mayStop),
             )
         },
+        "ride" to f.ride?.let(::ride),
     )
+
+    /** `frame.ride` (S1b): the SPEC 3.3 keys plus phase, tz, known, planned and boardIndex. */
+    fun ride(r: RideFrame): JsonObject = obj(
+        "key" to JsonPrimitive(r.key), "legNo" to JsonPrimitive(r.legNo), "legCount" to JsonPrimitive(r.legCount),
+        "phase" to JsonPrimitive(r.phase.key), "tz" to JsonPrimitive(r.tz), "known" to JsonPrimitive(r.known),
+        "planned" to JsonPrimitive(r.planned), "boardIndex" to r.boardIndex?.let(::JsonPrimitive),
+        "vehicle" to r.vehicle.let { v ->
+            obj("key" to JsonPrimitive(v.key), "line" to JsonPrimitive(v.line), "kind" to JsonPrimitive(v.kind), "headsign" to JsonPrimitive(v.headsign),
+                "title" to JsonPrimitive(v.title), "how" to JsonPrimitive(v.how), "source" to v.source?.let(::JsonPrimitive))
+        },
+        "to" to r.to.let { t ->
+            obj("name" to JsonPrimitive(t.name), "short" to JsonPrimitive(t.short), "spoken" to JsonPrimitive(t.spoken), "key" to JsonPrimitive(t.key),
+                "calls" to JsonPrimitive(t.calls.key), "index" to t.index?.let(::JsonPrimitive), "planned" to JsonPrimitive(t.planned),
+                "offPlan" to JsonPrimitive(t.offPlan))
+        },
+        "arrival" to r.arrival?.let(::time),
+        "metres" to r.metres?.let(::JsonPrimitive), "distanceText" to r.distanceText?.let(::JsonPrimitive),
+        "progress" to r.progress?.let(::JsonPrimitive),
+        "nextStop" to r.nextStop?.let { obj("name" to JsonPrimitive(it.name), "at" to it.at?.let(::JsonPrimitive)) },
+        "lockTitle" to JsonPrimitive(r.lockTitle), "dockTitle" to JsonPrimitive(r.dockTitle), "kicker" to r.kicker?.let(::JsonPrimitive),
+        "words" to r.words?.let(::JsonPrimitive), "showChange" to JsonPrimitive(r.showChange),
+    )
+
+    /** A TimeView (SPEC 4.2). */
+    fun time(a: TimeView): JsonObject = obj(
+        "at" to JsonPrimitive(a.at), "scheduled" to a.scheduled?.let(::JsonPrimitive), "source" to JsonPrimitive(a.source.key),
+        "feed" to a.feed?.let { JsonPrimitive(it.key) }, "asOf" to a.asOf?.let(::JsonPrimitive), "ageS" to a.ageS?.let(::JsonPrimitive),
+        "live" to JsonPrimitive(a.live), "stale" to JsonPrimitive(a.stale), "delayMin" to a.delayMin?.let(::JsonPrimitive),
+        "label" to JsonPrimitive(a.label),
+    )
+
+    /** Deep equality of two JSON values with numbers compared by value (1797000900 = 1797000900.0); null and absent alike. */
+    fun same(a: JsonElement?, b: JsonElement?): Boolean {
+        if (J.isNull(a) || J.isNull(b)) return J.isNull(a) && J.isNull(b)
+        return when {
+            a is JsonObject && b is JsonObject -> {
+                val keys = (a.keys + b.keys).filter { !J.isNull(a[it]) || !J.isNull(b[it]) }
+                keys.all { same(a[it], b[it]) }
+            }
+            a is JsonArray && b is JsonArray -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
+            a is JsonPrimitive && b is JsonPrimitive -> if (a.isString || b.isString) a.isString == b.isString && a.content == b.content
+            else {
+                val x = a.doubleOrNull
+                val y = b.doubleOrNull
+                if (x != null && y != null) x == y else a.content == b.content
+            }
+            else -> false
+        }
+    }
 
     /** An object with its keys sorted bytewise (`Num.compareKeys`) and null members left out. */
     fun obj(vararg members: Pair<String, JsonElement?>): JsonObject =
@@ -88,5 +139,122 @@ object TravelCanon {
         var x: JsonElement? = o
         for (p in path.split('.')) x = (x as? JsonObject)?.get(p) ?: return null
         return x
+    }
+}
+
+/** Decoders of the shared JSON (S1b): `RideIn` as iOS `TravelJSON` reads it, and the canonical frame back. */
+object TravelDecode {
+    fun stop(o: JsonObject): StopRef {
+        val name = J.str(o["name"])!!
+        val short = J.str(o["short"]) ?: name
+        return StopRef(name, short, J.str(o["spoken"]) ?: short, J.str(o["key"]) ?: "", J.num(o["lat"]), J.num(o["lon"]))
+    }
+
+    fun call(o: JsonObject) = CallIn(J.str(o["name"])!!, J.str(o["key"]) ?: "", J.num(o["lat"])!!, J.num(o["lon"])!!, J.num(o["arr"]), J.num(o["sched"]))
+
+    fun calls(o: JsonObject) = CallsIn(J.str(o["owner"])!!, J.num(o["asOf"]), Origin.of(J.str(o["origin"]) ?: "fetched"), J.arr(o["list"]).map { call(it.jsonObject) })
+
+    fun timeIn(o: JsonObject) = TimeIn(
+        owner = J.str(o["owner"])!!,
+        callIndex = J.int(o["callIndex"]),
+        stopKey = J.str(o["stopKey"]),
+        at = J.num(o["at"]),
+        scheduled = J.num(o["scheduled"]),
+        kind = TimeKind.of(J.str(o["kind"])!!),
+        source = Feed.of(J.str(o["source"])!!),
+        asOf = J.num(o["asOf"]),
+        origin = Origin.of(J.str(o["origin"])!!),
+        fetchedAt = J.num(o["fetchedAt"]),
+    )
+
+    fun rideIn(o: JsonObject): RideIn {
+        val leg = o["leg"]!!.jsonObject
+        return RideIn(
+            t = J.num(o["t"])!!,
+            tz = J.int(o["tz"]) ?: 3600,
+            phase = J.str(o["phase"])?.let(RidePhase::of) ?: RidePhase.RIDING,
+            legNo = J.int(o["legNo"]) ?: 0,
+            legCount = J.int(o["legCount"]) ?: 1,
+            leg = LegIn(
+                from = stop(leg["from"]!!.jsonObject),
+                to = stop(leg["to"]!!.jsonObject),
+                kind = J.str(leg["kind"])!!,
+                line = J.str(leg["line"]) ?: "",
+                plannedTripId = J.str(leg["plannedTripId"])!!,
+                plannedDep = J.num(leg["plannedDep"]),
+                plannedArr = J.num(leg["plannedArr"]),
+                headsign = J.str(leg["headsign"]) ?: "",
+            ),
+            vehicle = J.obj(o["vehicle"])?.let { v ->
+                VehicleIn(J.str(v["tripId"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "", J.str(v["title"])!!,
+                    J.str(v["how"]) ?: "gps", J.str(v["source"]))
+            },
+            calls = J.obj(o["calls"])?.let(::calls),
+            boardIndex = J.int(o["boardIndex"]),
+            times = J.arr(o["times"]).map { timeIn(it.jsonObject) },
+            alongM = J.num(o["alongM"]),
+            roadOwner = J.str(o["roadOwner"]),
+            roadM = J.num(o["roadM"]),
+            straightM = J.num(o["straightM"]),
+            startStraightM = J.num(o["startStraightM"]),
+            fixAcc = J.num(o["fixAcc"]),
+            fixAge = J.num(o["fixAge"]),
+            speed = J.num(o["speed"]),
+            stopsLeft = J.int(o["stopsLeft"]),
+            etaStops = J.obj(o["etaStops"])?.let { e ->
+                EtaStopsIn(J.str(e["owner"])!!, J.arr(e["list"]).map { val s = it.jsonObject; RideEta.Stop(J.num(s["remainingM"])!!, J.num(s["scheduled"])!!) })
+            },
+            offPlan = J.obj(o["offPlan"])?.let { p ->
+                val name = J.str(p["name"])!!
+                OffPlanIn(name, J.str(p["short"]) ?: name, J.str(p["key"])!!, J.int(p["callIndex"]))
+            },
+            nextStop = J.obj(o["nextStop"])?.let { n -> NextStopIn(J.str(n["owner"])!!, J.str(n["name"])!!, J.num(n["at"])) },
+            legacyArrival = J.num(o["legacyArrival"]),
+            routeVersion = J.int(o["routeVersion"]) ?: 0,
+            choosing = J.int(o["choosing"]) ?: 1,
+            stayOnTo = J.str(o["stayOnTo"]),
+        )
+    }
+
+    fun timeView(o: JsonObject) = TimeView(
+        at = J.long(o["at"])!!,
+        scheduled = J.long(o["scheduled"]),
+        source = Source.of(J.str(o["source"])!!),
+        feed = J.str(o["feed"])?.let(Feed::of),
+        asOf = J.long(o["asOf"]),
+        ageS = J.long(o["ageS"]),
+        live = J.bool(o["live"])!!,
+        stale = J.bool(o["stale"])!!,
+        delayMin = J.int(o["delayMin"]),
+        label = J.str(o["label"]) ?: "",
+    )
+
+    fun rideFrame(o: JsonObject): RideFrame {
+        val v = o["vehicle"]!!.jsonObject
+        val to = o["to"]!!.jsonObject
+        return RideFrame(
+            key = J.str(o["key"])!!,
+            legNo = J.int(o["legNo"])!!,
+            legCount = J.int(o["legCount"])!!,
+            phase = RidePhase.of(J.str(o["phase"]) ?: "riding"),
+            tz = J.int(o["tz"]) ?: 3600,
+            known = J.bool(o["known"])!!,
+            planned = J.bool(o["planned"])!!,
+            boardIndex = J.int(o["boardIndex"]),
+            vehicle = VehicleFrame(J.str(v["key"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "", J.str(v["title"])!!,
+                J.str(v["how"])!!, J.str(v["source"])),
+            to = ToFrame(J.str(to["name"])!!, J.str(to["short"])!!, J.str(to["spoken"])!!, J.str(to["key"])!!, Calls.of(J.str(to["calls"])!!),
+                J.int(to["index"]), J.str(to["planned"])!!, J.bool(to["offPlan"])!!),
+            arrival = J.obj(o["arrival"])?.let(::timeView),
+            metres = J.long(o["metres"]),
+            distanceText = J.str(o["distanceText"]),
+            progress = J.num(o["progress"]),
+            nextStop = J.obj(o["nextStop"])?.let { NextStopFrame(J.str(it["name"])!!, J.long(it["at"])) },
+            lockTitle = J.str(o["lockTitle"])!!,
+            dockTitle = J.str(o["dockTitle"])!!,
+            kicker = J.str(o["kicker"]),
+            words = J.str(o["words"]),
+            showChange = J.bool(o["showChange"])!!,
+        )
     }
 }
