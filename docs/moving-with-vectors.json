@@ -60,7 +60,7 @@
     "expect": "far"
    },
    {
-    "name": "a bus 900 m off: too far for a bus",
+    "name": "a bus 900 m off: your fix (±165 m) is too rough to judge a bus (0.54.29)",
     "vehicle": {
      "id": "b1",
      "isTrain": false,
@@ -70,10 +70,10 @@
      "bearing": 90,
      "speed": 12
     },
-    "expect": "far"
+    "expect": "rough fix"
    },
    {
-    "name": "a bus 400 m off going your way",
+    "name": "a bus 400 m off going your way: a rough fix never starts a bus (0.54.29)",
     "vehicle": {
      "id": "b2",
      "isTrain": false,
@@ -83,7 +83,7 @@
      "bearing": 90,
      "speed": 12
     },
-    "expect": "fit"
+    "expect": "rough fix"
    },
    {
     "name": "a train next to you the other way",
@@ -138,10 +138,10 @@
     "expect": "standing"
    },
    {
-    "name": "a bus with no bearing, its way from its fix before",
+    "name": "a train with no bearing, its way from its fix before",
     "vehicle": {
      "id": "b3",
-     "isTrain": false,
+     "isTrain": true,
      "lat": 52.000905,
      "lon": 5.013132,
      "at": 58,
@@ -153,10 +153,10 @@
     "sameWay": true
    },
    {
-    "name": "a bus with no bearing and no fix before: fits, its way not known (30 s more)",
+    "name": "a train with no bearing and no fix before: fits, its way not known (30 s more)",
     "vehicle": {
      "id": "b4",
-     "isTrain": false,
+     "isTrain": true,
      "lat": 52.000905,
      "lon": 5.013132,
      "at": 58

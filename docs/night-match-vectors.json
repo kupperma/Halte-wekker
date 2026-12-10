@@ -1,0 +1,1013 @@
+{
+ "about": "Night fix of 10 December (iOS 0.54.29, Android 0.21.31): which vehicle you are on. Synthetic places from an arbitrary origin (52.0, 5.0), times in seconds from an arbitrary start; the speeds, accuracies, ages and costs are the field logs' (rounded), no real place or person. rough: MovingWith.judge with your fixes as given. settle: MovingWith.settle. ended / since / step: WaitStart. confirm: WaitStart.confirms (iOS). staleLive: VehicleMatch.staleLive (iOS; Android has no same-vehicle re-check that counts misses). changeLook: ChangeLook (Android).",
+ "rough": [
+  {
+   "name": "9 Dec 17:22: bus 3, 1 km off, its fix 62 s old, your fixes ±1103 m in a train: a rough fix never judges a bus",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     1103,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     1103,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     1103,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "bus-3",
+    "isTrain": false,
+    "lat": 52.008094,
+    "lon": 5.010517,
+    "at": -2,
+    "speed": 10
+   },
+   "expect": "rough fix"
+  },
+  {
+   "name": "9 Dec 17:22: bus 371, 600 m off, its fix 48 s old",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     1103,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     1103,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     1103,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "bus-371",
+    "isTrain": false,
+    "lat": 52.005396,
+    "lon": 5.010517,
+    "at": 12,
+    "bearing": 90,
+    "speed": 12
+   },
+   "expect": "rough fix"
+  },
+  {
+   "name": "9 Dec 17:22: bus 2, 1.4 km off, its fix 77 s old",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     1103,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     1103,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     1103,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "bus-2",
+    "isTrain": false,
+    "lat": 51.98741,
+    "lon": 5.010517,
+    "at": -17,
+    "speed": 9
+   },
+   "expect": "rough fix"
+  },
+  {
+   "name": "a train 1.6 km off by its own fresh fix, your fixes ±1103 m: only 300 m of your accuracy is taken off (it was all of it): too far",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     1103,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     1103,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     1103,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "train-far",
+    "isTrain": true,
+    "lat": 52.014389,
+    "lon": 5.010517,
+    "at": 60,
+    "bearing": 90,
+    "speed": 12
+   },
+   "expect": "far"
+  },
+  {
+   "name": "a train 1.1 km off by its own fresh fix, your fixes ±1103 m: 800 m left, within a train's reach, its way not known",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     1103,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     1103,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     1103,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "train-near",
+    "isTrain": true,
+    "lat": 52.009893,
+    "lon": 5.010517,
+    "at": 60,
+    "bearing": 90,
+    "speed": 12
+   },
+   "expect": "fit",
+   "minCost": 30
+  },
+  {
+   "name": "a bus 400 m off going your way, your fixes ±30 m: judged as before",
+   "you": [
+    [
+     0,
+     52.0,
+     5.0,
+     30,
+     12
+    ],
+    [
+     30,
+     52.0,
+     5.005259,
+     30,
+     12
+    ],
+    [
+     60,
+     52.0,
+     5.010517,
+     30,
+     12
+    ]
+   ],
+   "now": 60,
+   "vehicle": {
+    "id": "bus-good",
+    "isTrain": false,
+    "lat": 52.003597,
+    "lon": 5.010517,
+    "at": 58,
+    "bearing": 90,
+    "speed": 12
+   },
+   "expect": "fit",
+   "maxCost": 40,
+   "sameWay": true
+  }
+ ],
+ "pick": {
+  "name": "9 Dec 17:22, the three buses the look had (every one at 0 m before): none fits now",
+  "you": [
+   [
+    0,
+    52.0,
+    5.0,
+    1103,
+    12
+   ],
+   [
+    30,
+    52.0,
+    5.005259,
+    1103,
+    12
+   ],
+   [
+    60,
+    52.0,
+    5.010517,
+    1103,
+    12
+   ]
+  ],
+  "now": 60,
+  "vehicles": [
+   {
+    "id": "bus-371",
+    "isTrain": false,
+    "lat": 52.005396,
+    "lon": 5.010517,
+    "at": 12,
+    "bearing": 90,
+    "speed": 12
+   },
+   {
+    "id": "bus-2",
+    "isTrain": false,
+    "lat": 51.98741,
+    "lon": 5.010517,
+    "at": -17,
+    "speed": 9
+   },
+   {
+    "id": "bus-3",
+    "isTrain": false,
+    "lat": 52.008094,
+    "lon": 5.010517,
+    "at": -2,
+    "speed": 10
+   }
+  ],
+  "fits": 0,
+  "rough": 3
+ },
+ "settle": [
+  {
+   "name": "two at 0 s and 5 s: can't tell them apart",
+   "fits": [
+    [
+     "b",
+     5
+    ],
+    [
+     "a",
+     0
+    ]
+   ],
+   "expect": [],
+   "tied": 2
+  },
+  {
+   "name": "0 s and 30 s: the best is clear",
+   "fits": [
+    [
+     "b",
+     30
+    ],
+    [
+     "a",
+     0
+    ]
+   ],
+   "expect": [
+    "a",
+    "b"
+   ],
+   "tied": 0
+  },
+  {
+   "name": "only one",
+   "fits": [
+    [
+     "a",
+     12
+    ]
+   ],
+   "expect": [
+    "a"
+   ],
+   "tied": 0
+  },
+  {
+   "name": "10 s, 12 s and 50 s: the best two tie",
+   "fits": [
+    [
+     "c",
+     50
+    ],
+    [
+     "a",
+     10
+    ],
+    [
+     "b",
+     12
+    ]
+   ],
+   "expect": [],
+   "tied": 2
+  }
+ ],
+ "ended": [
+  {
+   "name": "8 Dec 18:48: ended at a change on IC 4414, 46 s later",
+   "rides": {
+    "ic-4414": 1000
+   },
+   "now": 1046,
+   "expect": [
+    "ic-4414"
+   ]
+  },
+  {
+   "name": "two hours and more later: free again",
+   "rides": {
+    "ic-4414": 1000
+   },
+   "now": 8300,
+   "expect": []
+  },
+  {
+   "name": "two rides: the old one gone, the new one kept",
+   "rides": {
+    "bus-305": 0,
+    "ic-4414": 7000
+   },
+   "now": 7300,
+   "expect": [
+    "ic-4414"
+   ]
+  }
+ ],
+ "since": {
+  "name": "8 Dec 18:48: the train rolls on at 8.5 m/s, ended by hand at 9 s, looked at 46 s",
+  "fixes": [
+   [
+    -115,
+    52.0,
+    5.0,
+    8,
+    8.5
+   ],
+   [
+    -110,
+    52.0,
+    5.000621,
+    8,
+    8.5
+   ],
+   [
+    -105,
+    52.0,
+    5.001242,
+    8,
+    8.5
+   ],
+   [
+    -100,
+    52.0,
+    5.001862,
+    8,
+    8.5
+   ],
+   [
+    -95,
+    52.0,
+    5.002483,
+    8,
+    8.5
+   ],
+   [
+    -90,
+    52.0,
+    5.003104,
+    8,
+    8.5
+   ],
+   [
+    -85,
+    52.0,
+    5.003725,
+    8,
+    8.5
+   ],
+   [
+    -80,
+    52.0,
+    5.004346,
+    8,
+    8.5
+   ],
+   [
+    -75,
+    52.0,
+    5.004967,
+    8,
+    8.5
+   ],
+   [
+    -70,
+    52.0,
+    5.005587,
+    8,
+    8.5
+   ],
+   [
+    -65,
+    52.0,
+    5.006208,
+    8,
+    8.5
+   ],
+   [
+    -60,
+    52.0,
+    5.006829,
+    8,
+    8.5
+   ],
+   [
+    -55,
+    52.0,
+    5.00745,
+    8,
+    8.5
+   ],
+   [
+    -50,
+    52.0,
+    5.008071,
+    8,
+    8.5
+   ],
+   [
+    -45,
+    52.0,
+    5.008691,
+    8,
+    8.5
+   ],
+   [
+    -40,
+    52.0,
+    5.009312,
+    8,
+    8.5
+   ],
+   [
+    -35,
+    52.0,
+    5.009933,
+    8,
+    8.5
+   ],
+   [
+    -30,
+    52.0,
+    5.010554,
+    8,
+    8.5
+   ],
+   [
+    -25,
+    52.0,
+    5.011175,
+    8,
+    8.5
+   ],
+   [
+    -20,
+    52.0,
+    5.011795,
+    8,
+    8.5
+   ],
+   [
+    -15,
+    52.0,
+    5.012416,
+    8,
+    8.5
+   ],
+   [
+    -10,
+    52.0,
+    5.013037,
+    8,
+    8.5
+   ],
+   [
+    -5,
+    52.0,
+    5.013658,
+    8,
+    8.5
+   ],
+   [
+    0,
+    52.0,
+    5.014279,
+    8,
+    8.5
+   ],
+   [
+    5,
+    52.0,
+    5.0149,
+    8,
+    8.5
+   ],
+   [
+    10,
+    52.0,
+    5.01552,
+    8,
+    8.5
+   ],
+   [
+    15,
+    52.0,
+    5.016141,
+    8,
+    8.5
+   ],
+   [
+    20,
+    52.0,
+    5.016762,
+    8,
+    8.5
+   ],
+   [
+    25,
+    52.0,
+    5.017383,
+    8,
+    8.5
+   ],
+   [
+    30,
+    52.0,
+    5.018004,
+    8,
+    8.5
+   ],
+   [
+    35,
+    52.0,
+    5.018624,
+    8,
+    8.5
+   ],
+   [
+    40,
+    52.0,
+    5.019245,
+    8,
+    8.5
+   ],
+   [
+    45,
+    52.0,
+    5.019866,
+    8,
+    8.5
+   ]
+  ],
+  "ended": 9,
+  "now": 46,
+  "allAtLeast": 100,
+  "sinceAtMost": 40
+ },
+ "step": [
+  {
+   "name": "8 Dec 18:49: IC 4414, the one you just ended a ride on, by its GPS 3 s your way: left out, no start",
+   "ended": [
+    "ic-4414"
+   ],
+   "candidates": [
+    {
+     "id": "ic-4414",
+     "cost": 3,
+     "gpsAge": 3,
+     "reaches": false,
+     "toward": true
+    }
+   ],
+   "looks": 4,
+   "expect": "hold"
+  },
+  {
+   "name": "the same without the ride ended: it would start (two looks)",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "ic-4414",
+     "cost": 3,
+     "gpsAge": 3,
+     "reaches": false,
+     "toward": true
+    }
+   ],
+   "looks": 4,
+   "expect": "start:ic-4414",
+   "at": 2
+  },
+  {
+   "name": "9 Dec 17:35: planned a train, on IC 0517 (no GPS of its own); bus 9 by its GPS 83 s old your way, bus 142 70 s old: never started",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-9",
+     "cost": 109,
+     "gpsAge": 83,
+     "reaches": false,
+     "toward": true,
+     "otherKind": true
+    },
+    {
+     "id": "bus-142",
+     "cost": 116,
+     "gpsAge": 70,
+     "reaches": false,
+     "toward": false,
+     "otherKind": true
+    }
+   ],
+   "looks": 6,
+   "expect": "hold"
+  },
+  {
+   "name": "9 Dec 17:22: planned a train, bus 3 by its GPS 75 s old takes you on: never started",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-3",
+     "cost": 0,
+     "gpsAge": 75,
+     "reaches": true,
+     "otherKind": true
+    }
+   ],
+   "looks": 6,
+   "expect": "hold"
+  },
+  {
+   "name": "planned a train, a bus by its own GPS 20 s old that takes you on: three looks",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-x",
+     "cost": 8,
+     "gpsAge": 20,
+     "reaches": true,
+     "otherKind": true
+    }
+   ],
+   "looks": 4,
+   "expect": "start:bus-x",
+   "at": 3
+  },
+  {
+   "name": "the planned bus by its own GPS 10 s old, 5 s off: one look, as before",
+   "ended": [],
+   "candidates": [
+    {
+     "id": "bus-306",
+     "cost": 5,
+     "gpsAge": 10,
+     "reaches": true,
+     "planned": true,
+     "plannedLine": true
+    }
+   ],
+   "looks": 2,
+   "expect": "start:bus-306",
+   "at": 1
+  }
+ ],
+ "confirm": [
+  {
+   "name": "2 Dec: the guess bus 318 (1 s) on the planned IC 7984 (3 s by its GPS): no",
+   "guess": "bus-318",
+   "planned": "ic-7984",
+   "plannedIsTrain": true,
+   "seen": [
+    [
+     "bus-318",
+     1,
+     false
+    ],
+    [
+     "ic-7984",
+     3,
+     true
+    ]
+   ],
+   "expect": false
+  },
+  {
+   "name": "2 Dec, the next look on the planned IC 7984 itself: yes",
+   "guess": "ic-7984",
+   "planned": "ic-7984",
+   "plannedIsTrain": true,
+   "seen": [
+    [
+     "bus-318",
+     1,
+     false
+    ],
+    [
+     "ic-7984",
+     3,
+     true
+    ]
+   ],
+   "expect": true
+  },
+  {
+   "name": "4 Dec: the guess bus 157 at 65 s while the planned 305 doesn't fit (off its path): no, too far off",
+   "guess": "bus-157",
+   "planned": "bus-305",
+   "plannedIsTrain": false,
+   "seen": [
+    [
+     "bus-157",
+     65,
+     false
+    ]
+   ],
+   "expect": false
+  },
+  {
+   "name": "9 Dec 17:35: the guess bus 142 (116 s), bus 9 at 109 s, the planned a train: no",
+   "guess": "bus-142",
+   "planned": "spr-3360",
+   "plannedIsTrain": true,
+   "seen": [
+    [
+     "bus-9",
+     109,
+     false
+    ],
+    [
+     "bus-142",
+     116,
+     false
+    ]
+   ],
+   "expect": false
+  },
+  {
+   "name": "an earlier 305 than the planned 306, 8 s off, the 306 at 90 s: yes",
+   "guess": "bus-305",
+   "planned": "bus-306",
+   "plannedIsTrain": false,
+   "seen": [
+    [
+     "bus-305",
+     8,
+     false
+    ],
+    [
+     "bus-306",
+     90,
+     false
+    ]
+   ],
+   "expect": true
+  },
+  {
+   "name": "the planned 306 at 30 s, another at 5 s: the planned one wins within a minute",
+   "guess": "bus-306",
+   "planned": "bus-306",
+   "plannedIsTrain": false,
+   "seen": [
+    [
+     "bus-305",
+     5,
+     false
+    ],
+    [
+     "bus-306",
+     30,
+     false
+    ]
+   ],
+   "expect": true
+  },
+  {
+   "name": "the planned 306 at 90 s, another at 10 s: no",
+   "guess": "bus-306",
+   "planned": "bus-306",
+   "plannedIsTrain": false,
+   "seen": [
+    [
+     "bus-305",
+     10,
+     false
+    ],
+    [
+     "bus-306",
+     90,
+     false
+    ]
+   ],
+   "expect": false
+  },
+  {
+   "name": "a guess another with 30 s between: no, too close to tell",
+   "guess": "bus-305",
+   "planned": "bus-306",
+   "plannedIsTrain": false,
+   "seen": [
+    [
+     "bus-305",
+     8,
+     false
+    ],
+    [
+     "bus-306",
+     38,
+     false
+    ]
+   ],
+   "expect": false
+  }
+ ],
+ "changeLook": {
+  "excluded": [
+   {
+    "name": "8 Dec: off bus 158 for the Intercity: the 158 left out",
+    "changeFrom": "bus-158",
+    "leg": "ic-4293",
+    "index": 1,
+    "expect": [
+     "bus-158"
+    ]
+   },
+   {
+    "name": "stay on: the next leg planned on the same train",
+    "changeFrom": "ic-1",
+    "leg": "ic-1",
+    "index": 1,
+    "expect": []
+   },
+   {
+    "name": "the first leg: nothing",
+    "changeFrom": null,
+    "leg": "bus-305",
+    "index": 0,
+    "expect": []
+   }
+  ],
+  "accepts": [
+   {
+    "name": "8 Dec: bus 7 by its live times for the train leg: no",
+    "foundIsTrain": false,
+    "byGPS": false,
+    "legIsTrain": true,
+    "index": 1,
+    "expect": false
+   },
+   {
+    "name": "a bus by its own GPS for the train leg: yes (you took a bus)",
+    "foundIsTrain": false,
+    "byGPS": true,
+    "legIsTrain": true,
+    "index": 1,
+    "expect": true
+   },
+   {
+    "name": "a train by its times for the train leg: yes",
+    "foundIsTrain": true,
+    "byGPS": false,
+    "legIsTrain": true,
+    "index": 1,
+    "expect": true
+   },
+   {
+    "name": "the first leg: as before",
+    "foundIsTrain": false,
+    "byGPS": false,
+    "legIsTrain": true,
+    "index": 0,
+    "expect": true
+   }
+  ]
+ },
+ "staleLive": [
+  {
+   "name": "9 Dec 09:44: IC 2044 at the platform, live 3431 m behind its times, no GPS of its own: late, not a miss",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -3431,
+   "expect": true
+  },
+  {
+   "name": "9 Dec 09:46: 3849 m behind",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -3849,
+   "expect": true
+  },
+  {
+   "name": "3 km ahead of its times: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": 3000,
+   "expect": false
+  },
+  {
+   "name": "behind its times by its own GPS: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": true,
+   "offset": -3431,
+   "expect": false
+  },
+  {
+   "name": "a bus behind its live times: as before (noCatchUp handles a late bus)",
+   "isTrain": false,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -1500,
+   "expect": false
+  },
+  {
+   "name": "12 km behind: another train, a miss",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "tooFarFromTimes",
+   "gps": false,
+   "offset": -12000,
+   "expect": false
+  },
+  {
+   "name": "off its path: a miss as before",
+   "isTrain": true,
+   "realTime": true,
+   "reject": "offItsPath",
+   "gps": false,
+   "offset": -3431,
+   "expect": false
+  },
+  {
+   "name": "it fits: nothing to soften",
+   "isTrain": true,
+   "realTime": true,
+   "reject": null,
+   "gps": false,
+   "offset": -300,
+   "expect": false
+  }
+ ]
+}

@@ -105,7 +105,8 @@ class WaitLook {
                 gpsAge = gpsAge, gpsFor = run?.let { it.last - it.first },
                 reaches = r?.first, toward = r?.second,
                 planned = planned?.tripId == rk.id,
-                plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line)))
+                plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line),
+                otherKind = planned != null && planned.isTrain != train))
         }
         return Seen(out, ranked, lines, trains, plannedGps)
     }
@@ -167,14 +168,15 @@ class WaitLook {
         }
         val a = MovingWith.pick(ns, fixes, now)
         val b = MovingWith.pick(ov, fixes, now)
-        val fits = (a.first + b.first).sortedBy { it.cost }
+        // (0.21.31, iOS 0.54.29) the best two about as good: your rough fixes can't tell which (`MovingWith.settle`): none
+        val (fits, tied) = MovingWith.settle(a.first + b.first)
         val lines = tracks.associate { it.tripId to it.line }
         val trains = tracks.associate { it.tripId to it.isTrain }
         if (fits.isEmpty()) {
             why = MovingWith.emptyLine(
                 MovingWith.part("ns", 0, a.second, if (trainFixes.isEmpty()) "not in" else if (nsNone > 0) "$nsNone no fix" else null),
                 MovingWith.part("ovapi", 0, b.second, if (buses.isEmpty()) "not in" else if (ovNone > 0) "$ovNone no fix" else null),
-                MovingWith.part("transitous", tracks.size))
+                MovingWith.part("transitous", tracks.size, why = if (tied > 0) "can't tell $tied apart" else null))
             return Seen(emptyList(), emptyList(), lines, trains)
         }
         val ranked = fits.map { Ranked(it.id, it.cost) }
@@ -188,7 +190,8 @@ class WaitLook {
                 id = f.id, label = FieldFormat.vehicle(line, f.id, train), line = line, cost = f.cost, gpsAge = f.gpsAge,
                 reaches = rr?.first, toward = rr?.second,
                 planned = planned?.tripId == f.id,
-                plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line)))
+                plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line),
+                otherKind = planned != null && planned.isTrain != train))
         }
         return Seen(out, ranked, lines, trains)
     }

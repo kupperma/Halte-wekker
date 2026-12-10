@@ -287,6 +287,7 @@ final class GoStore: ObservableObject {
     private var reachKnown: [String: (goes: Bool, toward: Bool, at: Date)] = [:]   // a trip takes you on (from where you were then)
     private var routeStops: [String: (stops: [TripStop], at: Date)] = [:]     // (0.43.2) the planned bus's stops, for its route
     private var lastWatched: DoorTrip?                 // the last live trip it watched (kept while the screen says "moving")
+    private var heldPlan: DoorTrip?                    // (0.54.29) the trip it watched before the first look put its guess on screen
     private var fastSince: Date?                   // at bus speed since (for the pace of the looks)
     private var trainsWatched: String?             // the way whose trains are watched for a platform change
     private var waitLogged: (key: String, at: Date)?                  // the last look's call in the field log, and when
@@ -304,7 +305,7 @@ final class GoStore: ObservableObject {
         since = Date()
         let again: Bool = watching
         watching = true
-        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil
+        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil
         // (0.42.4) the look at what you got on belongs to this store, not to a screen: it runs while it watches, whatever
         // is in front (the cards, the stops around you, a sheet, the home), and with the phone locked (its GPS goes on
         // in the background while it watches: `GPSPolicy`). Motion & Fitness too: it was the home screen's alone.
@@ -392,7 +393,7 @@ final class GoStore: ObservableObject {
         watching = false
         Motion.shared.live(false, for: "go")
         if atVehicleSpeed { atVehicleSpeed = false }
-        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; fastSince = nil
+        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; fastSince = nil
         loop?.cancel(); loop = nil
         detect?.cancel(); detect = nil
         look?.cancel(); look = nil
@@ -1199,8 +1200,14 @@ final class GoStore: ObservableObject {
         let history: @MainActor @Sendable () -> [Fix] = { trip.recentFixes }        // (read once its request is in)
         guard var ob = await Transit.$urgent.withValue(true, operation: { await Net.within(10, { await LiveStore.onBoardTrips(f, to: d, wasMoving: moving, reuse: true, history: history) }) }) ?? nil,
               watching, dest == d, trip.phase == .idle, !ob.1.isEmpty else { return }
+        // (0.54.29) not the one you just ended a ride on (`WaitStart.ended`)
+        guard !WaitStart.ended(trip.endedRides, now: Date()).contains(ob.0.vehicle.tripId) else { return }
         movingUnknown = false
         forgetSaved()
+        // (0.54.29) the trip it watched (the departure you chose) stays the planned one while it confirms its guess
+        let plannedTrip: DoorTrip? = asOf == nil ? (best ?? lastWatched) : nil
+        heldPlan = plannedTrip
+        defer { heldPlan = nil }
         onBoard = ob.0.vehicle
         best = ob.1.first; others = Array(ob.1.dropFirst())
         here = f; updated = Date(); error = nil
@@ -1214,9 +1221,15 @@ final class GoStore: ObservableObject {
             guard watching, dest == d, trip.phase == .idle, let v = onBoard else { return }
             let sure = MatchSettings.classic() || VehicleMatch.enough(trip.recentFixes)
             let R = MatchRules.current()
-            let ranked = await trip.matchVehicles(mode: nil, planned: v.tripId, place: "confirm")
+            // (0.54.29) the planned one is the departure you chose, not the guess, and the guess is taken only on evidence
+            // (`WaitStart.confirms`): before, it got the planned head start and was taken at any rank
+            let plannedRide: Ride? = plannedTrip?.first
+            let ranked = await trip.matchVehicles(mode: nil, planned: plannedRide?.tripId, place: "confirm")
             guard watching, dest == d, trip.phase == .idle else { return }
-            if let me = ranked.first(where: { $0.vehicle.tripId == v.tripId }), let t = best {
+            let judgedNow: [WaitStart.Seen] = ranked.map { WaitStart.Seen(id: $0.vehicle.tripId, cost: $0.cost, isTrain: $0.vehicle.isTrain) }
+            let sureOfIt: Bool = WaitStart.confirms(guess: v.tripId, planned: plannedRide?.tripId, plannedIsTrain: plannedRide?.isTrain,
+                                                    seen: judgedNow, close: R.close)
+            if sureOfIt, let me = ranked.first(where: { $0.vehicle.tripId == v.tripId }), let t = best {
                 let close = ranked.filter { $0.vehicle.tripId != v.tripId && $0.cost < me.cost + R.close }.map(\.vehicle)
                 if board(t, v, alternatives: ob.1, couldBe: close) { return }
                 break                       // its stop is where you are: not this one, plan from where you are
@@ -1252,15 +1265,19 @@ final class GoStore: ObservableObject {
         let R = MatchRules.current()
         // (only a live answer is one it's watching: a saved one gets no head start; kept while the screen says "moving")
         let live: Bool = asOf == nil
-        if live, let b = best { lastWatched = b }
-        let watched: DoorTrip? = live ? (best ?? lastWatched) : nil
+        // (0.54.29) while the first look confirms its guess (on screen as `best`), the trip it watched before stays planned
+        if live, heldPlan == nil, let b = best { lastWatched = b }
+        let watched: DoorTrip? = live ? (heldPlan ?? best ?? lastWatched) : nil
         let planned: Ride? = watched?.first
-        let ranked: [Match] = await trip.matchVehicles(mode: nil, planned: planned?.tripId, place: "board")
+        // (0.54.29) not again on the one you just ended a ride on, and your moving counted from then (`WaitStart.ended`)
+        let ended: Set<String> = WaitStart.ended(trip.endedRides, now: Date())
+        let ranked: [Match] = await trip.matchVehicles(mode: nil, excluding: ended, planned: planned?.tripId, place: "board")
         guard watching, trip.phase == .idle else { return nil }
         let now = Date()
         let fixes: [Fix] = trip.recentFixes
         // (0.42.21) the speed by every fix, rough ones too (`VehicleSpeed`): a rough fix in a train says 0
-        let moving: WaitStart.Moving = WaitStart.moving(trip.speedFixes, now: now)
+        let speedFixes: [Fix] = WaitStart.since(trip.speedFixes, ended: trip.rideEndedAt)
+        let moving: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
         let hint: WaitStart.Hint = WaitStart.hint(Motion.shared.now())
         let fast: Bool = WaitStart.movingRule(moving, motion: hint) == nil
         if fast != atVehicleSpeed { atVehicleSpeed = fast }
@@ -1273,7 +1290,7 @@ final class GoStore: ObservableObject {
             if await startOn(v, couldBe: [], watched: hit.0, fixes: fixes, how: "standing with it, then moving with it") == nil { return "\(v.tripId)|start" }
         }
         guard watching, trip.phase == .idle else { return nil }
-        let stretch = VehicleSpeed.stretch(trip.speedFixes, now: now, window: WaitStart.window)
+        let stretch = VehicleSpeed.stretch(speedFixes, now: now, window: WaitStart.window)
         let kind: VehicleSpeed.Kind = VehicleSpeed.kind(speed: moving.speed, stretchSpeed: stretch.speed)
         let fitting: [Match] = ranked.filter { VehicleSpeed.fits(kind, isTrain: $0.vehicle.isTrain) }
         var cands: [WaitStart.Candidate] = await candidates(fitting, planned: planned, close: R.close, now: now)
@@ -1348,6 +1365,7 @@ final class GoStore: ObservableObject {
             if let p = planned {
                 c.planned = p.tripId == v.tripId
                 c.plannedLine = p.isTrain == v.isTrain && WaitStart.sameLine(p.line, v.line)
+                c.otherKind = p.isTrain != v.isTrain          // (0.54.29) only by its own fresh GPS (`WaitStart.mayStart`)
             }
             if m.cost <= top.cost + close {
                 let r = await takesYouOn(v.tripId)
@@ -1414,6 +1432,8 @@ final class GoStore: ObservableObject {
     /// got on (`boardedFrom`). Nil: started; else why not.
     private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix], how: String = "Go board") async -> String? {
         guard let trip, let loc = trip.lastFix else { return "no fix" }
+        // (0.54.29) not again on the one you just ended a ride on (`WaitStart.ended`)
+        if WaitStart.ended(trip.endedRides, now: Date()).contains(v.tripId) { return "you just ended a ride on it" }
         let d = dest
         let live: Bool = asOf == nil
         let onScreen: [DoorTrip] = live ? [best].compactMap { $0 } + others : []

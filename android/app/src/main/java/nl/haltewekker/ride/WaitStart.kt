@@ -141,10 +141,18 @@ object WaitStart {
         val toward: Boolean? = null,
         /** (0.10.23, iOS 0.43.2) the planned ride by its route alone (`BoardStart.onRoute`). */
         val byRoute: Boolean = false,
+        /**
+         * (0.21.31, iOS 0.54.29) another kind than the planned ride (a bus while you planned a train, or the reverse): it
+         * starts only by its own fresh GPS (`bySureGPS`), taking you on, in three looks. Night fix of 9 December: on IC
+         * 0517 (no GPS of its own, its live times a km behind), bus 142 and then bus 9 by fixes 70-120 s old.
+         */
+        val otherKind: Boolean = false,
     ) {
         val byGPS: Boolean get() = gpsAge?.let { it <= GPS_FRESH } ?: false
         /** (0.12.1) by a fix fresh enough to start on it in fewer looks (`GPS_SURE`). */
         val bySureGPS: Boolean get() = gpsAge?.let { it <= GPS_SURE } ?: false
+        /** (0.21.31) may be started on at all (`otherKind`). */
+        val mayStart: Boolean get() = !otherKind || bySureGPS
     }
 
     data class Rules(val oneLook: Double, val close: Double)
@@ -165,6 +173,7 @@ object WaitStart {
     /** Looks needed before it starts on `c`. */
     fun needed(c: Candidate, rules: Rules): Int {
         if (c.byRoute) return BoardStart.ROUTE_LOOKS
+        if (c.otherKind) return 3
         val ours = c.planned || c.plannedLine
         if (c.bySureGPS) return if (ours && c.cost < rules.oneLook) 1 else 2
         if (c.planned && c.cost < rules.oneLook) return 1
@@ -187,7 +196,7 @@ object WaitStart {
         val looks = HashMap<String, Int>()
         for (c in near) looks[c.id] = (st.looks[c.id] ?: 0) + 1
         st = st.copy(looks = looks)
-        val going = near.filter { it.reaches == true }
+        val going = near.filter { it.reaches == true && it.mayStart }
         val pick = going.firstOrNull { it.planned } ?: going.firstOrNull { it.plannedLine } ?: going.firstOrNull()
         if (pick != null) {
             val n = looks[pick.id] ?: 0
@@ -196,7 +205,7 @@ object WaitStart {
             return done(Call.Hold("seen $n of $need looks"), n)
         }
         // (0.10.17) none takes you on to your stops: one that heads your way is still the one you're on
-        VehicleSpeed.anyHeading(near)?.let { h ->
+        VehicleSpeed.anyHeading(near.filter { !it.otherKind })?.let { h ->
             val n = looks[h.id] ?: 0
             val need = needed(h, rules)
             if (n >= need) return done(Call.Start(h.id), n)
@@ -213,6 +222,20 @@ object WaitStart {
     }
 
     /** "wait · moving 9 m/s 40 s · candidates 305·2718 gps 12 s fits, 306·1234 times elsewhere · start 305·2718" */
+    /**
+     * s: (0.21.31, iOS 0.54.29) a vehicle you ended a ride on (by hand, at a change, or at the end) isn't started on again
+     * by itself this long. From the iOS field log of 8 December: ended by hand at a change at Den Bosch, and 37 s later
+     * the trip started again on the same Intercity "by speed · 29 km/h for 119 s", its stop 18.5 km away.
+     */
+    const val ENDED_FOR = 2 * 3600.0
+
+    /** The vehicles of rides ended within `ENDED_FOR` (trip id → when, epoch s). */
+    fun ended(rides: Map<String, Double>, now: Double): Set<String> =
+        rides.filter { now - it.value < ENDED_FOR && it.value <= now + 5 }.keys
+
+    /** Your fixes since the last ride ended (null: all): the moving that counts toward a start is your own since then. */
+    fun since(fixes: List<Fix>, ended: Double?): List<Fix> = if (ended == null) fixes else fixes.filter { it.t > ended }
+
     fun logLine(m: Moving, c: List<Candidate>, call: Call): String {
         val parts = mutableListOf("wait · moving ${round(m.speed)} m/s ${round(m.seconds)} s")
         parts.add(if (c.isEmpty()) "no candidates" else "candidates " + c.take(3).joinToString(", ") { describe(it) })

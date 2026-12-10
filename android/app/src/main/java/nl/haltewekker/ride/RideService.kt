@@ -56,6 +56,14 @@ import kotlin.math.abs
  */
 class RideService : Service() {
     companion object {
+        /**
+         * (0.21.31, iOS 0.54.29) The vehicles of rides that ended (trip id → when) and when the last one ended, kept for the
+         * process (the service stops itself at the end): Go's watch doesn't start on one again by itself
+         * (`WaitStart.ended`), and counts your moving from then (`WaitStart.since`).
+         */
+        @Volatile private var endedRides: Map<String, Double> = emptyMap()
+        @Volatile private var rideEndedAt: Double? = null
+        private var kindLogged = 0.0
         const val ACTION_START = "nl.haltewekker.ride.START"
         const val ACTION_STOP_ALARM = "nl.haltewekker.ride.STOP_ALARM"
         const val ACTION_END = "nl.haltewekker.ride.END"
@@ -568,9 +576,19 @@ class RideService : Service() {
                         val real = app.store.settings.value.realPositions
                         val dep = nl.haltewekker.match.DepartMatch.usable(departure, now)
                         val lines = nl.haltewekker.travel.HabitStore.book.value.lines
-                        var f = withContext(Dispatchers.Default) { look.look(mine, leg, now, real, dep, lines) }
+                        // (0.21.31) after a change: not the one you got off, and another kind only by its own GPS (`ChangeLook`)
+                        val leftOut = ChangeLook.excluded(s.changeFromVehicle, leg.tripId, s.index)
+                        var f = withContext(Dispatchers.Default) { look.look(mine, leg, now, real, dep, lines, excluding = leftOut) }
                         nl.haltewekker.logs.BatteryLogStore.check()
                         noteGPSRuns(look.lastJudged)
+                        val found0 = f
+                        if (found0 != null && !ChangeLook.accepts(found0.isTrain, found0.byGPS, leg.isTrain, s.index)) {
+                            if (now - kindLogged >= 60) {
+                                kindLogged = now
+                                FieldLog.match("detect · ${FieldFormat.vehicle(found0.line, found0.tripId, found0.isTrain)} by its times: not the leg's kind · still looking")
+                            }
+                            f = null
+                        }
                         // (A7, iOS 0.39.1) never the planned one by its timetable alone long before (or long after) it leaves
                         if (f != null && !f.live && f.tripId == leg.tripId && !TimetableStart.allowed(now, leg.departure)) {
                             if (now - waitLogged >= 60) {
@@ -1005,10 +1023,15 @@ class RideService : Service() {
         RideStore.state.value?.let { s -> FieldLog.ride(FieldFormat.rideEnd(if (s.finished) "after the last stop" else if (byHand) "by hand" else "by itself")) }
         FieldLog.flush()
         RideStore.state.value?.let { s ->
+            // (0.21.31, iOS 0.54.29) the one you rode, at a change the one the leg before rode: not again by itself
+            val now = Iso.now()
+            val left = s.vehicleTripId ?: s.changeFromVehicle.takeIf { s.index > 0 }
+            if (left != null) endedRides = endedRides.filter { now - it.value < WaitStart.ENDED_FOR } + (left to now)
+            rideEndedAt = now
             AutoStart.noteEnd(this, fixes.lastOrNull()?.p ?: if (s.finished) s.trip.last.to else null)
             if (byHand && !s.finished) {
                 // not started again by itself; offered to go on with while you're on the way (TripResume)
-                AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId))
+                AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId, left))      // (0.21.31) at a change: the one you got off
                 val atChange = s.index > 0 && s.vehicleSource == VehicleSource.NONE && s.phase == Phase.SLEEPING
                 TripResume.leg(atChange, false, if (atChange) s.index - 1 else s.index, s.trip.rides.size)?.let {
                     ResumeStore.set(this, ResumeOffer(s.trip, s.destination, it, Iso.now(), s.startedAt, s.firstLeg, s.startLat, s.startLon, s.startFixAt))
@@ -2466,7 +2489,9 @@ class RideService : Service() {
             if (RideStore.state.value == null && lookJob?.isActive != true) stopRide()
             return 0.0
         }
-        val moving = WaitStart.moving(mine, now)
+        // (0.21.31, iOS 0.54.29) your moving counted from when the last ride ended, not the ride's before you ended it
+        val sinceEnd = WaitStart.since(mine, rideEndedAt)
+        val moving = WaitStart.moving(sinceEnd, now)
         // Android: no Play Services, so no "automotive"; the step detector's walking (when on) is "afoot"
         val hint = if (app.store.settings.value.motion) WaitStart.hint(nl.haltewekker.motion.StepMotion.now(now)) else WaitStart.Hint.NONE
         val fast = WaitStart.movingRule(moving, hint) == null
@@ -2495,7 +2520,7 @@ class RideService : Service() {
         val suspect = VehicleSpeed.suspect(mine, now)
         if (suspect && intervalMs != 1_000L) FieldLog.ride("gps · bus or train speed suspected: every second")
         requestLocation(if (suspect) 1_000L else 3_000L)
-        val stretch = VehicleSpeed.stretch(mine, now, WaitStart.WINDOW)
+        val stretch = VehicleSpeed.stretch(sinceEnd, now, WaitStart.WINDOW)
         val kind = VehicleSpeed.kind(moving.speed, stretch.second)
         val trainLike = moving.speed >= VehicleSpeed.RAIL_SPEED || stretch.second >= VehicleSpeed.RAIL_SPEED
         // nothing moves with you while you stand: no request then (the call is "standing" whatever is around)
@@ -2506,6 +2531,9 @@ class RideService : Service() {
             }
         else WaitLook.Seen(emptyList(), emptyList(), emptyMap(), emptyMap())
         if (!watch.watching || RideStore.state.value != null) return 0.0
+        // (0.21.31, iOS 0.54.29) not again on the one you just ended a ride on (`WaitStart.ended`)
+        val ended = WaitStart.ended(endedRides, now)
+        if (ended.isNotEmpty()) seen = seen.copy(cands = seen.cands.filter { it.id !in ended }, ranked = seen.ranked.filter { it.id !in ended })
         // (0.10.23, iOS 0.43.2) nothing fits while you move like a bus: the planned bus by its route alone (`BoardStart.onRoute`:
         // a late one without GPS of its own, its times far off, isn't listed near you)
         var route: BoardStart.Route? = null
@@ -2560,6 +2588,7 @@ class RideService : Service() {
         val line = seen.lines[id] ?: ""
         val train = seen.trains[id] ?: false
         val here = mine.lastOrNull() ?: return "no fix"
+        if (id in WaitStart.ended(endedRides, Iso.now())) return "you just ended a ride on it"       // (0.21.31)
         var way = WaitWatch.wayOn(r, id)
         // (0.21.3, iOS 0.54.3 `WayOn`) a planned leg's own line going its way: on it at once, off where its trip comes
         // nearest the planned stop; else the planner from its next stop; else any planned stop, or where you're going
