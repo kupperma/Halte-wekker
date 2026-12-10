@@ -97,7 +97,6 @@ final class TravelCoreTests: XCTestCase {
         }
     }
 
-    /// TCNum's rounding (SPEC 4.1): floor(x + 0.5), not away from zero; the countdown minutes never below 0.
     /// S1b (SPEC 4.1): whole minutes from now, `floor(x + 0.5)`, never below 0; the minute value both countdowns show.
     func test_minutesRound() throws {
         let list = try cases("minutesRound")
@@ -112,6 +111,7 @@ final class TravelCoreTests: XCTestCase {
         }
     }
 
+    /// TCNum's rounding (SPEC 4.1): floor(x + 0.5), not away from zero; the countdown minutes never below 0.
     func test_num() {
         XCTAssertEqual(TC.Num.round(0.5), 1)
         XCTAssertEqual(TC.Num.round(-0.5), 0)
@@ -284,6 +284,44 @@ final class TravelCoreTests: XCTestCase {
         }
         XCTAssertTrue(fired, "INV-05 has a violating case")
         XCTAssertTrue(clean, "INV-05 has a clean case")
+    }
+
+    /// S1b: INV-01, 02, 03, 04, 06, 08 on the ride. A case may carry `used` (the inputs the arrival rests on; INV-02 is
+    /// checked only with them) and `shown` (each surface's leg arrival; without it the frame's own projections). The
+    /// violations, the whole repaired ride (a removal or downgrade only) and the surfaces after the repair.
+    func test_invRide() throws {
+        let w = try TravelFiles.object("tc-inv-vectors.json")
+        for inv in ["INV-01", "INV-02", "INV-03", "INV-04", "INV-06", "INV-08"] {
+            let list = try XCTUnwrap(w[inv] as? [[String: Any]], "tc-inv-vectors.json section " + inv)
+            var fired = false
+            var clean = false
+            for c in list {
+                let name = inv + "/" + (c["name"] as? String ?? "")
+                let frame: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(c["frame"] as? [String: Any], name), name)
+                var used: [TC.TimeIn]?
+                if let u = c["used"] as? [[String: Any]] { used = try u.map { try TravelJSON.timeIn($0, name) } }
+                var shown: TC.Project.Shown?
+                if let x = c["shown"] as? [String: Any] {
+                    shown = TC.Project.Shown(dockRide: TravelJSON.int(x["dockRide"]), activity: TravelJSON.int(x["activity"]),
+                                             notification: TravelJSON.int(x["notification"]))
+                }
+                let want = try XCTUnwrap(c["want"] as? [String: Any], name)
+                let got: [TC.Violation] = TC.Inv.check(frame: frame, effects: [], used: used, shown: shown)
+                XCTAssertEqual(got.map(\.inv), TravelFiles.strings(want["violations"]), name + ": violations")
+                let fixed: TC.Frame = TC.Inv.repair(frame: frame, violations: got)
+                let repaired = try XCTUnwrap(want["repaired"] as? [String: Any], name + ": repaired")
+                let wantRide: String? = (repaired["ride"] as? [String: Any]).map { TravelJSON.canonical($0) }
+                XCTAssertEqual(fixed.ride.map { TravelJSON.canonical(TravelJSON.ride($0)) }, wantRide, name + ": repaired ride")
+                if let x = repaired["shown"] as? [String: Any] {
+                    let s: TC.Project.Shown = TC.Project.shown(fixed, now: Double(fixed.t))
+                    XCTAssertEqual(s, TC.Project.Shown(dockRide: TravelJSON.int(x["dockRide"]), activity: TravelJSON.int(x["activity"]),
+                                                       notification: TravelJSON.int(x["notification"])), name + ": repaired shown")
+                }
+                if got.isEmpty { clean = true } else { fired = true }
+            }
+            XCTAssertTrue(fired, inv + " has a violating case")
+            XCTAssertTrue(clean, inv + " has a clean case")
+        }
     }
 
     /// A repaired stop: the effect goes, the watching goes on, and the `ride guard ·` line names the ride's short form,

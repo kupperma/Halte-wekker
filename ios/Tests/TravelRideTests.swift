@@ -3,7 +3,7 @@ import XCTest
 /// The ride's unit vectors (SPEC 4.3, VECTORS-PLAN 3.2): docs/travel/tc-ride-vectors.json, shared with Android's
 /// TravelCoreTest. One test per section; a section without a test, or a test without a section, fails.
 final class TravelRideTests: XCTestCase {
-    private static let sections: Set<String> = ["boardIndex", "target", "bind", "trustKey", "titles"]
+    private static let sections: Set<String> = ["boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -41,7 +41,7 @@ final class TravelRideTests: XCTestCase {
             }
             let board: Int = TravelJSON.int(i["board"]) ?? 0
             let got: TC.RideFrame.To = TC.Ride.target(calls: own, to: legTo, board: board,
-                                                      offPlan: TravelJSON.offPlan(i["offPlan"]), cutAt: nil)
+                                                      offPlan: TravelJSON.offPlan(i["offPlan"]))
             let want = c["want"] as? [String: Any] ?? [:]
             XCTAssertEqual(got.calls.rawValue, want["calls"] as? String, name + ": calls")
             XCTAssertEqual(got.index, TravelJSON.int(want["index"]), name + ": index")
@@ -63,7 +63,7 @@ final class TravelRideTests: XCTestCase {
             let key: String = t["key"] as? String ?? ""
             let to = TC.RideFrame.To(name: key, short: key, spoken: key, key: key, calls: calls,
                                      index: TravelJSON.int(t["index"]), planned: key,
-                                     offPlan: t["offPlan"] as? Bool ?? false, cutAt: nil)
+                                     offPlan: t["offPlan"] as? Bool ?? false)
             let got = TC.Ride.bind(times, vehicleKey: i["vehicleKey"] as? String ?? "",
                                    plannedTripId: i["plannedTripId"] as? String ?? "",
                                    vehicleKnown: try TravelJSON.bool(i["vehicleKnown"], name + ": vehicleKnown"),
@@ -104,7 +104,7 @@ final class TravelRideTests: XCTestCase {
             let short: String = t["short"] as? String ?? ""
             let legToShort: String = i["legToShort"] as? String ?? short
             let to = TC.RideFrame.To(name: short, short: short, spoken: short, key: short, calls: calls, index: nil,
-                                     planned: legToShort, offPlan: t["offPlan"] as? Bool ?? false, cutAt: nil)
+                                     planned: legToShort, offPlan: t["offPlan"] as? Bool ?? false)
             let got = TC.Ride.titles(title: veh["title"] as? String ?? "", headsign: veh["headsign"] as? String ?? "",
                                      how: veh["how"] as? String ?? "auto", known: true, to: to, legToShort: legToShort,
                                      stayOnTo: i["stayOnTo"] as? String, choosing: TravelJSON.int(i["choosing"]) ?? 1,
@@ -114,6 +114,46 @@ final class TravelRideTests: XCTestCase {
             XCTAssertEqual(got.dock, want["dockTitle"] as? String, name + ": dockTitle")
             XCTAssertEqual(got.kicker, want["kicker"] as? String, name + ": kicker")
         }
+    }
+
+    /// Rules 1-6, 10 through `TC.step` (a fresh state, no Trust history): the arrival (a `TimeView` or none), the metres,
+    /// whether the change shows and the not-calling words; no violation.
+    func test_arrival() throws {
+        for c in try cases("arrival") {
+            let name = c["name"] as? String ?? ""
+            let f: TC.RideFrame? = try frame(c, name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            let got: String? = f?.arrival.map { TravelJSON.canonical(TravelJSON.timeView($0)) }
+            let wantArrival: String? = (want["arrival"] as? [String: Any]).map { TravelJSON.canonical($0) }
+            XCTAssertEqual(got, wantArrival, name + ": arrival")
+            XCTAssertEqual(f?.metres, TravelJSON.int(want["metres"]), name + ": metres")
+            XCTAssertEqual(f?.showChange ?? false, want["showChange"] as? Bool ?? false, name + ": showChange")
+            XCTAssertEqual(f?.words, want["words"] as? String, name + ": words")
+        }
+    }
+
+    /// Rule 9 (S1b only): not calling, its own next call; else the host's next stop when it is the vehicle's.
+    func test_nextStop() throws {
+        for c in try cases("nextStop") {
+            let name = c["name"] as? String ?? ""
+            let f: TC.RideFrame? = try frame(c, name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            let got: String? = f?.nextStop.map { n in
+                var o: [String: Any] = ["name": n.name]
+                if let at = n.at { o["at"] = at }
+                return TravelJSON.canonical(o)
+            }
+            XCTAssertEqual(got, (want["nextStop"] as? [String: Any]).map { TravelJSON.canonical($0) }, name)
+        }
+    }
+
+    /// One case's `in` (a whole `RideIn`) through a fresh core.
+    private func frame(_ c: [String: Any], _ name: String) throws -> TC.RideFrame? {
+        let r: TC.RideIn = try TravelJSON.rideIn(try XCTUnwrap(c["in"] as? [String: Any], name + ": in"), name)
+        var s = TC.State()
+        let step: TC.Step = TC.step(&s, .ride(r))
+        XCTAssertEqual(step.violations, [], name + ": violations")
+        return step.frame.ride
     }
 
     private func cases(_ section: String) throws -> [[String: Any]] {

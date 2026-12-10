@@ -12,17 +12,18 @@ enum TravelScenarioRunner {
         let payload: Any
     }
 
-    /// What one step gave, as JSON values.
+    /// What one step gave, as JSON values (and the frame itself, for the `project.*` paths).
     struct Result {
         let t: Double
+        let core: TC.Frame
         let frame: [String: Any]
         let effects: [[String: Any]]
         let logs: [String]
         let violations: [String]
     }
 
-    /// The event kinds this core takes (S1a). A scenario of a shipped step with another kind fails.
-    static let kinds: Set<String> = ["watch", "clock"]
+    /// The event kinds this core takes (S1a, S1b). A scenario of a shipped step with another kind fails.
+    static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
     static let thinned: Set<String> = ["watch", "look", "dock", "change"]
 
@@ -90,8 +91,9 @@ enum TravelScenarioRunner {
         var out: [Result] = []
         var bad: [String] = []
         var tz = 3600                           // a clock event's offset: the last look's (the files' `about`)
+        var lastRide: [String: Any]?            // the last RideIn as JSON, for `ridePatch`
         for e in list {
-            guard let event = coreEvent(e, name, tz: &tz, &bad) else { continue }
+            guard let event = coreEvent(e, name, tz: &tz, lastRide: &lastRide, &bad) else { continue }
             let r: TC.Step = TC.step(&s, event)
             var effects: [[String: Any]] = []
             var logs: [String] = []
@@ -99,14 +101,39 @@ enum TravelScenarioRunner {
                 effects.append(TravelJSON.effect(x))
                 if case .log(_, let line) = x { logs.append(line) }
             }
-            out.append(Result(t: e.t, frame: TravelJSON.frame(r.frame), effects: effects, logs: logs,
+            out.append(Result(t: e.t, core: r.frame, frame: TravelJSON.frame(r.frame), effects: effects, logs: logs,
                               violations: r.violations.map(\.inv)))
         }
         return (out, bad)
     }
 
-    private static func coreEvent(_ e: Event, _ name: String, tz: inout Int, _ bad: inout [String]) -> TC.Event? {
+    private static func coreEvent(_ e: Event, _ name: String, tz: inout Int, lastRide: inout [String: Any]?,
+                                  _ bad: inout [String]) -> TC.Event? {
         switch e.kind {
+        case "ride", "ridePatch":
+            // a whole RideIn, or a JSON merge patch (RFC 7386) on the last one; the event's `t` is the snapshot's
+            var o: [String: Any]
+            if e.kind == "ride" {
+                guard let whole = e.payload as? [String: Any] else {
+                    bad.append("\(name): ride event at \(e.t) is not an object")
+                    return nil
+                }
+                o = whole
+            } else {
+                guard let base = lastRide, let patched = mergePatch(base, e.payload) as? [String: Any] else {
+                    bad.append("\(name): ridePatch at \(e.t) without a ride before it")
+                    return nil
+                }
+                o = patched
+            }
+            o["t"] = e.t
+            lastRide = o
+            guard let r = try? TravelJSON.rideIn(o, name, t: e.t, tz: tz) else {
+                bad.append("\(name): ride event at \(e.t) does not read")
+                return nil
+            }
+            tz = r.tz
+            return .ride(r)
         case "watch":
             guard let o = e.payload as? [String: Any], let w = try? TravelJSON.watchIn(o, name, t: e.t, tz: tz) else {
                 bad.append("\(name): watch event at \(e.t) does not read")
@@ -167,7 +194,8 @@ enum TravelScenarioRunner {
         return shown + " · got " + at.joined(separator: "; ")
     }
 
-    /// The value at `path` in one result: `effects`, `log`, `violations`, or a frame path (`watch.anchor`).
+    /// The value at `path` in one result: `effects`, `log`, `violations`, a projection of the frame at `now = t`
+    /// (`project.dockRide.title`), or a frame path (`watch.anchor`).
     static func value(_ path: String, _ r: Result) -> Any? {
         switch path {
         case "effects": return r.effects
@@ -175,12 +203,58 @@ enum TravelScenarioRunner {
         case "violations": return r.violations
         case "frame", "": return r.frame
         default:
+            var parts: [String] = path.split(separator: ".").map(String.init)
             var cur: Any? = r.frame
-            for part in path.split(separator: ".") {
-                cur = (cur as? [String: Any])?[String(part)]
+            if parts.first == "project", parts.count >= 2 {
+                cur = projection(parts[1], r.core, now: r.t)
+                parts = Array(parts.dropFirst(2))
+            }
+            for part in parts {
+                cur = (cur as? [String: Any])?[part]
             }
             return cur
         }
+    }
+
+    /// A projection (SPEC 4.5) as JSON, with the shared vectors' keys; nil: no ride in the frame, or not one of S1b's.
+    static func projection(_ fn: String, _ f: TC.Frame, now: Double) -> [String: Any]? {
+        func put(_ o: inout [String: Any], _ k: String, _ v: Any?) { if let x = v { o[k] = x } }
+        switch fn {
+        case "dockRide":
+            guard let d = TC.Project.dockRide(f, now: now) else { return nil }
+            var o: [String: Any] = ["title": d.title, "detail": d.detail]
+            if let c = d.countdown { o["countdown"] = ["value": c.value, "unit": c.unit] }
+            put(&o, "next", d.next)
+            put(&o, "arrival", d.arrival)
+            return o
+        case "activity":
+            guard let a = TC.Project.activity(f, now: now, legacyChange: nil) else { return nil }
+            var o: [String: Any] = ["legTitle": a.legTitle, "progress": a.progress, "isTrain": a.isTrain]
+            put(&o, "stopName", a.stopName)
+            put(&o, "legTo", a.arrival)
+            put(&o, "distanceText", a.distanceText)
+            put(&o, "nextStop", a.next)
+            put(&o, "delay", a.delay)
+            put(&o, "changeText", a.changeText)
+            return o
+        case "notification":
+            guard let n = TC.Project.notification(f, now: now) else { return nil }
+            var o: [String: Any] = ["title": n.title, "parts": n.parts, "text": n.text, "progress": n.progress]
+            put(&o, "chronometer", n.chronometer)
+            return o
+        default:
+            return nil
+        }
+    }
+
+    /// JSON merge patch (RFC 7386): `null` removes a key, an object merges, anything else replaces.
+    static func mergePatch(_ target: Any?, _ patch: Any) -> Any {
+        guard let p = patch as? [String: Any] else { return patch }
+        var out: [String: Any] = target as? [String: Any] ?? [:]
+        for (k, v) in p {
+            if v is NSNull { out[k] = nil } else { out[k] = mergePatch(out[k], v) }
+        }
+        return out
     }
 
     /// How many effects (containsKind, with its extra fields) or log lines (contains / prefix) of one result match.

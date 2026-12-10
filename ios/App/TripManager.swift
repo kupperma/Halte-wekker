@@ -34,6 +34,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // the home screen's stills (some 25 MB decoded) aren't kept while a trip runs; back when it's over
             LiveStore.rideOn = phase != .idle     // (the home's own on-board look waits while a trip runs)
             if phase != oldValue { syncBackup() }  // (0.43.4) the backup by the arrival: only while the wake-up is armed
+            if phase != oldValue { sendTravel() }  // (travel S1b) every phase change: the ride's frame follows
             if oldValue == .idle, phase != .idle { StillCache.shared.purge() }
             else if oldValue != .idle, phase == .idle, UIApplication.shared.applicationState != .background { StillCache.shared.warm() }
         }
@@ -48,6 +49,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var vehicle: Vehicle? {
         didSet {
             if oldValue?.tripId != vehicle?.tripId { wakeLive = nil; wakeRoute = []; etaTripReset() }   // (another one's times aren't this one's)
+            sendTravel()                                  // (travel S1b) the ride's frame follows the vehicle
             // (0.36) at a change, the next leg found the one you got off: still on board, no "Did you check out?"
             if let p = checkOutPending, let v = vehicle, v.tripId == p.gotOff, oldValue?.tripId != v.tripId { checkOutLook(speed: nil, sameVehicle: true) }
         }
@@ -92,7 +94,19 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.54.25) OVapi's trip update for your stop (no live time from Transitous), and when it was asked.
     private var ovLive: (arrival: Date, at: Date)?
     private var ovAskedAt: Date = .distantPast
-    private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast }
+    /// (travel S1b, SPEC 3.4) Who each value above belongs to, written beside it (never instead of it), for the travel
+    /// core's one leg time: the trip of the answer `wakeLive`, `etaSched`, `etaStops` and `wakeRoute` came from, which
+    /// of its stops is yours (where, and how many stops at that place came before it: a loop passes it twice) and
+    /// whether that answer was the copy saved on the phone; OVapi's trip; the trip whose stops `vehicleAllStops` are;
+    /// the route's version (+1 on each rewrite of it); the metres along the vehicle's road `reconcileEta` last had.
+    private var wakeLiveOwner: String?
+    private var wakeLiveStop: (point: GeoPoint, nth: Int)?
+    private var wakeLiveSaved = false
+    private var ovLiveOwner: String?
+    private var vehicleStopsOwner: String?
+    private var routeVersion = 0
+    private var travelAlong: Double?
+    private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast; ovLiveOwner = nil }
     // (0.54.21) the wake-up's alert level (`ArrivalAlert`): what it is now, since when gentle, from how far
     @Published private(set) var alertLevel: ArrivalAlert.Level = .none
     private var alertSince: Date?
@@ -669,6 +683,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
+        routeVersion += 1                                 // (travel S1b)
         // GPS was running already (a ride, a change, Fastest trip, a station you left): a fix that has had no newer one
         // is still where you are (it comes every 25 m)
         let tracked: Bool
@@ -1692,6 +1707,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let board = before.min(by: { d($0, l.from.coordinate) < d($1, l.from.coordinate) }).flatMap { d($0, l.from.coordinate) < 1500 ? $0 : nil } ?? 0
         wakeRoute = t.road(from: t.metres(ofStop: board), to: t.metres(ofStop: mine)).map { GeoPoint($0) }
         wakeLive = t.live ? t.arrival(mine).map { (arrival: $0, at: at) } : nil
+        // (travel S1b) whose answer this is, and which of its stops is yours
+        let minePoint = GeoPoint(t.stops[mine].coordinate)
+        let nth: Int = t.stops.indices.filter { $0 < mine && Geo.metres(GeoPoint(t.stops[$0].coordinate), minePoint) < 50 }.count
+        wakeLiveOwner = vehicle?.tripId; wakeLiveStop = (point: minePoint, nth: nth); wakeLiveSaved = false
         noteEtaTrip(t, board: board, mine: mine)
     }
 
@@ -2763,6 +2782,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// wake-up for the new stop, no ring for the change it skips (one ringing for it goes), the lock screen and the
     /// change guide after it.
     private func applyStayRoute(_ nr: RoutePlan, to: Place, stay: Bool = true) {
+        routeVersion += 1                                 // (travel S1b)
         clearChoices()
         route = nr
         legs = nr.legs(direction)
@@ -2964,6 +2984,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// Its own calls against this leg's stop (each new answer of its stops).
     private func updateOwnCalls(_ stops: [TripStop]) {
+        defer { sendTravel() }                            // (travel S1b)
         guard !demo, let l = leg, let v = vehicle, plannedRide(index)?.tripId != v.tripId else {
             if notStopping != nil { notStopping = nil; offNone = false }
             return
@@ -3831,7 +3852,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func useSaved(_ v: Vehicle) {
         guard !demo, let c = RideCacheStore.shared.liveTrip(v.tripId, trip: tripStart) else { return }
         if vehicleStops.isEmpty || legTo == nil { applyStops(RideCacheStore.shared.tripStops(v.tripId, trip: tripStart)) }
-        if wakeRoute.isEmpty { noteWakeTrip(c.trip, at: c.at) }
+        if wakeRoute.isEmpty {
+            noteWakeTrip(c.trip, at: c.at)
+            wakeLiveSaved = true                          // (travel S1b) the copy saved on the phone: never live
+        }
         if arrivePlatform == nil { noteRideDetails(c.trip) }
         if !usingSaved {
             usingSaved = true
@@ -4751,6 +4775,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func switchVehicle(from old: Vehicle, to v: Vehicle, stops: [TripStop], split: Bool = false) async {
         // (a pick by hand meanwhile holds: never switched away by itself)
         guard HandLock.autoSwitch(handLock, leg: index) else { return }
+        routeVersion += 1                                 // (travel S1b)
         roadOf = nil
         // A trip from Fastest trip: the rest of it goes with this bus (the way it was choosing between, or planned again
         // from it), on any leg. Your own two routes follow the station it goes to by themselves.
@@ -4769,7 +4794,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // 0.39.1: on another line than planned, and sure of it: "You're on the 154 to Schijndel, not your 306" instead
         if await checkWrongBus(split: split) { return }
         let to = leg?.to.short ?? "your stop"
-        let when = legArrival.map { " · there \(Fmt.hhmm($0))" } ?? ""
+        // (travel S1b) the leg's one arrival (the frame's): none when it doesn't stop there
+        sendTravel()
+        let frame: TC.Frame = TravelHost.shared.frame
+        let when = frame.ride?.arrival.map { " · there \(Fmt.hhmm(Date(timeIntervalSince1970: Double($0.at))))" } ?? ""
         if v.line == old.line {
             tellBus("It’s the other \(v.title)", "Two were close together\(legFrom.map { ": you’re on the one from \(Fmt.hhmm($0))" } ?? ""). Fixed its times: it wakes you for \(to)\(when).")
         } else {
@@ -4870,6 +4898,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let ob = await Transit.$urgent.withValue(urgentAsk) { await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId) }
         let still = atChange ? phase == .transfer : (phase == .sleeping || phase == .awake) && vehicle == nil
         guard !Task.isCancelled, !pickedByHand, still, let ob, let t = Self.reaching(ob.1, final), let nr = RoutePlan.from(t) else { return .failed }
+        routeVersion += 1                                 // (travel S1b)
         if refusesAtItsStop(nr, what: atChange ? "replan at a change onto" : "replan onto", vehicle: v) { return .refused }
         boardAlternatives = ob.1
         if atChange {
@@ -5052,6 +5081,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// The rest of the trip, changed under way (still on its first leg).
     private func setRoute(_ nr: RoutePlan) {
+        routeVersion += 1                                 // (travel S1b)
         clearChoices()
         route = nr
         legs = nr.legs(direction)
@@ -5193,7 +5223,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var vehicleAllStops: [TripStop] = []        // (0.54.28: read by the ride screen)
 
     private func applyStops(_ stops: [TripStop]) {
+        defer { sendTravel() }                            // (travel S1b) the ride's frame follows its calls
         vehicleAllStops = stops
+        vehicleStopsOwner = vehicle?.tripId               // (travel S1b)
         updateOwnCalls(stops)                             // (0.54.28) it doesn't stop at this leg's stop: said
         guard let leg else { return }
         let calls: [RideStops.Call] = stops.map { RideStops.Call(name: $0.name, point: GeoPoint($0.coordinate), arrival: $0.arrival?.timeIntervalSince1970) }
@@ -5685,6 +5717,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// can't be (`RideEta.impossible`). 9 December the 30 km/h floor made the 158 "+11 · 09:44" against the bus's own
     /// 09:35. The prediction stays as it came (`legArrival`/`legTo`, the wake rule goes by its own live time).
     private func reconcileEta(at here: GeoPoint? = nil, now: Date = Date()) {
+        defer { sendTravel(now: now) }                    // (travel S1b) the ride's frame, at every new prediction
         let key: String = "\(index)|\(vehicle?.tripId ?? "")"
         if key != etaKey {
             etaKey = key; etaTrust = RideEta.Trust(); etaLate = RideEta.Late(); etaSamples = []
@@ -5697,6 +5730,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         let p: GeoPoint? = here ?? lastFix.map { GeoPoint($0.coordinate) }
         let along: Double? = p.flatMap { RouteLeft.metres(from: $0, along: wakeRoute) }
+        travelAlong = along                               // (travel S1b)
         let total: Double? = wakeRoute.count >= 2 ? Geo.length(wakeRoute) : nil
         let remaining: Double? = along ?? distance
         routeProgress = along == nil ? nil : RideEta.progress(remaining: along, total: total)
@@ -5764,6 +5798,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let got: [String: Date] = await Net.within(8) { await TripUpdatesStore.shared.arrivals([ask]) } ?? [:]
             guard let self, self.vehicle?.tripId == v.tripId else { return }
             if let a = got[v.tripId] { self.ovLive = (arrival: a, at: Date()) }
+            if got[v.tripId] != nil { self.ovLiveOwner = v.tripId }   // (travel S1b)
             self.reconcileEta()
         }
     }
@@ -5859,20 +5894,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         case .idle: return 0
         default: break
         }
-        // (0.54.21) by the distance along its road first (8 December: the clock's bar was full 4.2 km out), else the
-        // straight distance, else the clock
-        if let r = routeProgress { return r }
-        var byDistance: Double?
-        if let d = distance, let m = maxDistance, m > 200 { byDistance = 1 - d / m }
-        if let bd = byDistance { return min(1, max(0, bd)) }
-        if let a = legFrom, let b = legTo, b.timeIntervalSince(a) > 60 {
-            let t = now.timeIntervalSince(a) / b.timeIntervalSince(a)
-            // a late vehicle: don't let the clock run ahead of where you really are (once we know which one you're on,
-            // its own live times already have the delay in them)
-            if vehicle == nil, let bd = byDistance, t > bd + 0.25 { return min(1, max(0, bd)) }
-            return min(0.98, max(0, t))
-        }
-        return min(1, max(0, byDistance ?? 0))
+        // (travel S1b, ride-13) the frame's: along its road, else the straight distance against the leg's start, else
+        // the clock to the leg's one arrival (`TC.Ride.progress`)
+        let frame: TC.Frame = TravelHost.shared.frame
+        return min(1, max(0, frame.ride?.progress ?? 0))
     }
 
     private var kicker: String {
@@ -5889,34 +5914,27 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     // MARK: Live Activity
 
     private var state: TripAttributes.ContentState {
+        // (travel S1b) the leg's title, your stop, its one arrival, the distance and the bar from the frame
+        // (`TC.Project.activity`): on a train that doesn't stop at your stop, no stop name and no time for it
+        let a: TC.Project.Activity? = travelActivity
         let title: String
         switch phase {
         case .transfer: title = "Change at \(leg?.to.short ?? "")"
         case .finished: title = "You’re there"
-        case .alarm(let a): title = a ? "Wake up: \(leg?.to.short ?? "")" : "Get off now"
-        default:
-            // (0.42.9) where it really goes, and where you get off ("Intercity to Zwolle · get off at Tilburg")
-            let end: String = leg?.to.short ?? ""
-            // (0.54.28) one that doesn't stop there: "Intercity to Zwolle · doesn't stop at Eindhoven"
-            if let v = vehicle, notStopping != nil {
-                title = OwnCalls.lockHeadline(vehicle: v.title, headsign: headsign, stop: end)
-            } else {
-                title = vehicle.map { TrainRules.lockHeadline(vehicle: $0.title, headsign: headsign, legEnd: end, stayOnTo: stayOnTo) } ?? leg?.title ?? ""
-            }
+        case .alarm(let x): title = x ? "Wake up: \(leg?.to.short ?? "")" : "Get off now"
+        default: title = a?.legTitle ?? leg?.title ?? ""
         }
         var awake = false
         if case .alarm = phase { awake = true } else if phase == .awake { awake = true }
-        let song = music.song
-        let ride = rideKind
+        // (no ride in the frame, a trip over: the leg's own stop, as before)
+        let stop: String = a.map { $0.stopName ?? "" } ?? (leg?.to.spoken ?? "")
+        let shown: TripManager.ActivityShown = .init(title: title, isTrain: a?.isTrain ?? legIsTrain, distanceText: a?.distanceText ?? "–",
+                                                     stopName: stop, progress: (progress() * 100).rounded() / 100,
+                                                     arrive: a?.arrival.map { Date(timeIntervalSince1970: Double($0)) }, awake: awake)
+        var st: TripAttributes.ContentState = activityContent(shown)
         let extra = lockExtras
-        var st: TripAttributes.ContentState = .init(legTitle: title, isTrain: leg?.mode == .train, distanceText: distance.map { Fmt.distance($0) } ?? "–",
-                     arrival: arrival, finalName: finalName, nextText: nextText, awake: awake, goingHome: direction == .home,
-                     kicker: kicker, stopName: leg?.to.spoken ?? "", progress: (progress() * 100).rounded() / 100,
-                     legFrom: legFrom, legTo: shownArrival, song: song?.title, artist: song?.artist, songPlaying: song?.playing ?? false,
-                     musicApp: song?.app, stops: stopMarks.map(\.fraction), ringing: { () -> Bool in if case .alarm = phase { return true }; return false }(),
-                     vehicle: ride.kind.rawValue, line: ride.line)
         // (0.39) the next stop, the delay and the platform; the change ahead
-        st.nextStop = extra.nextStop
+        st.nextStop = extra.next
         st.delay = extra.delay
         st.platform = extra.platform
         st.changeText = extra.changeText
@@ -5927,6 +5945,47 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return st
     }
 
+    /// (travel S1b) What the Live Activity shows of the leg, from the frame (`state`).
+    struct ActivityShown {
+        let title: String
+        let isTrain: Bool
+        let distanceText: String
+        let stopName: String
+        let progress: Double
+        let arrive: Date?
+        let awake: Bool
+    }
+
+    /// (travel S1b) The Live Activity's state around the leg's values from the frame: the trip's own (its end, the next
+    /// ride, the song, the stops, the ride's kind) as before.
+    private func activityContent(_ x: ActivityShown) -> TripAttributes.ContentState {
+        let song = music.song
+        let ride = rideKind
+        return TripAttributes.ContentState(legTitle: x.title, isTrain: x.isTrain, distanceText: x.distanceText, arrival: arrival,
+                     finalName: finalName, nextText: nextText, awake: x.awake, goingHome: direction == .home,
+                     kicker: kicker, stopName: x.stopName, progress: x.progress,
+                     legFrom: legFrom, legTo: x.arrive, song: song?.title, artist: song?.artist, songPlaying: song?.playing ?? false,
+                     musicApp: song?.app, stops: stopMarks.map(\.fraction), ringing: { () -> Bool in if case .alarm = phase { return true }; return false }(),
+                     vehicle: ride.kind.rawValue, line: ride.line)
+    }
+
+    /// (travel S1b) The Live Activity's ride values (`TC.Project.activity`), the change ahead as before until S3a (none
+    /// when the frame shows no change).
+    private var travelActivity: TC.Project.Activity? {
+        let frame: TC.Frame = TravelHost.shared.frame
+        return TC.Project.activity(frame, now: Date().timeIntervalSince1970, legacyChange: legacyChange)
+    }
+
+    /// The change ahead as the lock screen said it before S3a: the guide's line and when its ride leaves.
+    private var legacyChange: (text: String?, leaves: Double?) {
+        var text: String?
+        if let g = changeGuide {
+            let parts: [String] = [g.lockLine, g.countdown, g.note ?? ""].filter { !$0.isEmpty }    // (0.42.3: "Look out for it")
+            text = parts.joined(separator: " · ")
+        }
+        return (text, changeGuide?.target.departure.timeIntervalSince1970)
+    }
+
     /// (0.41) Walking with arrows (`WalkGuideView`) to the next stop during a trip: its next turn on the lock screen
     /// ("→ 40 m · Hoogstraat"). Nil when it's closed.
     var walkTurn: String? {
@@ -5934,21 +5993,25 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// (0.39) The lock screen's next stop (not yours), delay and platform, and the change ahead.
-    private var lockExtras: (nextStop: String?, delay: Int?, platform: String?, changeText: String?, changeLeaves: Date?, changeMiss: String?) {
-        var nextName: String?
+    /// (travel S1b) The next stop, the delay and the change from the frame (`TC.Project.activity`): the minutes late only
+    /// from a live, last live or late time; no change when the frame shows none (a train that doesn't stop there).
+    private var lockExtras: (next: String?, delay: Int?, platform: String?, changeText: String?, changeLeaves: Date?, changeMiss: String?) {
         let riding = phase == .sleeping || phase == .awake
-        if riding, let n = nextStop, let last = vehicleStops.last, !(n.name == last.name && n.arrival == last.arrival) { nextName = Fmt.stop(n.name) }
-        var text: String?
-        if let g = changeGuide {
-            let parts: [String] = [g.lockLine, g.countdown, g.note ?? ""].filter { !$0.isEmpty }    // (0.42.3: "Look out for it")
-            text = parts.joined(separator: " · ")
-        }
-        // (0.54.25) the minutes late only from live data or the stops it passed late (`RideEta.Pick.delay`)
-        let delay: Int? = riding ? (etaPick != nil ? etaPick?.delay : legDelay) : nil
+        let frame: TC.Frame = TravelHost.shared.frame
+        let a: TC.Project.Activity? = travelActivity
+        // (the next stop, not when it's yours: the frame's own test)
+        let yours: Bool = frame.ride.map { TC.Project.nextIsYours($0) } ?? false
+        let next: String? = riding && !yours ? a?.next.map { Fmt.stop($0) } : nil
         // (0.42.11) "platform 4 · exit on the left"
         let door: DoorSide.Answer? = legIsTrain ? DoorSideStore.shared.answer(for: leg?.to.name) : nil
         let platform: String? = riding ? DoorSide.lockPlatform(arrivePlatform, door) : nil
-        return (nextName, delay, platform, text, changeGuide?.target.departure, changeGuide?.missText)
+        // the change ahead only while the frame shows one (none on a train that doesn't stop there); no ride in the
+        // frame (the trip over): as before
+        let change: Bool = frame.ride?.showChange ?? true
+        let lc = legacyChange
+        let text: String? = a.map { $0.changeText } ?? lc.text
+        let leaves: Date? = a.map { $0.changeLeaves.map { Date(timeIntervalSince1970: Double($0)) } } ?? lc.leaves.map { Date(timeIntervalSince1970: $0) }
+        return (next, riding ? a?.delay : nil, platform, text, leaves, change ? changeGuide?.missText : nil)
     }
 
     /// What the Live Activity draws on its track and puts on its pill: from the bus or train you're on (else the one
@@ -6028,6 +6091,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         Self.endLeftoverActivities()
         do {
             let stale: Date = Date().addingTimeInterval(LiveStale.after(secondsToStop: (legArrival ?? legTo).map { $0.timeIntervalSinceNow }))
+            sendTravel()                                  // (travel S1b) the frame the state is built from, now
             let a = try Activity.request(attributes: TripAttributes(routeName: route.name), content: ActivityContent(state: state, staleDate: stale), pushType: nil)
             activity = a
             activityMiss = nil
@@ -6084,6 +6148,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func pushActivity(force: Bool) {
         // riding without one (it couldn't start, or it was lost): start it now
         guard let activity else { if isRiding { startActivity() }; return }
+        sendTravel()                                      // (travel S1b) the frame the state is built from, now
         let s = state
         // (0.42.25) a stop passed: "started by itself" and the like are old, the Live Activity says what's next
         if let n = s.nextStop, let was = lastNextStop, n != was { NoticeSweep.drop(.stopPassed, onlyWithActivity: true) }
@@ -6187,4 +6252,110 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
 extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+// MARK: - travel core (S1b)
+
+extension TripManager {
+    /// (travel S1b, SPEC 3.4) The ride's snapshot to the travel core, at every new prediction, answer, vehicle and phase
+    /// and before the Live Activity is built: the frame is what the dock row, the Live Activity and the switch notice
+    /// show. The alarm, the wake-up, the backup and GPS keep going by their own values.
+    func sendTravel(now: Date = Date()) {
+        TravelHost.shared.send(.ride(travelSnapshot(now: now)))
+    }
+
+    /// (travel S1b, SPEC 4.3) The leg as the travel core takes it: every value with its owner and its own age, public
+    /// stops only (your own position only as metres). No leg: an idle ride (the frame has none).
+    func travelSnapshot(now: Date = Date()) -> TC.RideIn {
+        let t: Double = now.timeIntervalSince1970
+        guard let l = leg else {
+            let none = TC.StopRef(name: "", key: "")
+            return TC.RideIn(t: t, tz: TravelHost.tz(now), phase: .idle, leg: TC.RideIn.Leg(from: none, to: none, kind: .bus))
+        }
+        let planned: PlannedRide? = plannedRide(index)
+        var phaseIn: TC.RideIn.Phase
+        switch phase {
+        case .idle: phaseIn = .idle
+        case .finished: phaseIn = .ended
+        case .transfer: phaseIn = .transfer
+        case .sleeping, .awake, .alarm: phaseIn = waitingToBoard ? .boarding : .riding
+        }
+        let dep: Date? = planned?.departure ?? legFrom
+        let legIn = TC.RideIn.Leg(from: Self.travelStop(l.from), to: Self.travelStop(l.to), kind: l.mode == .train ? .train : .bus,
+                                  line: planned?.line ?? "", plannedTripId: planned?.tripId ?? "",
+                                  plannedDep: dep?.timeIntervalSince1970, plannedArr: planned?.arrival?.timeIntervalSince1970,
+                                  headsign: planned.map { Fmt.place($0.headsign) } ?? "")
+        var r = TC.RideIn(t: t, tz: TravelHost.tz(now), phase: phaseIn, legNo: index, legCount: legs.count, leg: legIn)
+        if let v = vehicle {
+            let how: String = pickedByHand ? "hand" : byTimetable ? "timetable" : "gps"
+            r.vehicle = TC.RideIn.Vehicle(tripId: v.tripId, line: v.line, kind: v.isTrain ? .train : .bus, headsign: headsign,
+                                          title: v.title, how: how)
+        }
+        if let owner = vehicleStopsOwner, !vehicleAllStops.isEmpty {
+            r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched,
+                                      list: vehicleAllStops.map(Self.travelCall))
+        }
+        r.times = travelTimes(l)
+        if !wakeRoute.isEmpty {
+            r.alongM = travelAlong
+            r.roadOwner = wakeLiveOwner
+            r.roadM = wakeRoute.count >= 2 ? Geo.length(wakeRoute) : nil
+        }
+        r.straightM = distance
+        r.startStraightM = maxDistance.flatMap { $0 > 200 ? $0 : nil }
+        r.fixAcc = accuracy
+        r.fixAge = lastFix.map { now.timeIntervalSince($0.timestamp) }
+        r.speed = currentSpeed
+        r.stopsLeft = stopsLeft(remaining: distance)
+        if let owner = wakeLiveOwner, !etaStops.isEmpty { r.etaStops = TC.RideIn.EtaStops(owner: owner, list: etaStops) }
+        if let n = nextStop, let owner = vehicleStopsOwner {
+            r.nextStop = TC.RideIn.NextStop(owner: owner, name: n.name, at: n.arrival?.timeIntervalSince1970)
+        }
+        r.legacyArrival = shownArrival?.timeIntervalSince1970          // (only for the `ride truth` line)
+        r.routeVersion = routeVersion
+        r.choosing = max(1, choosing.count)
+        r.stayOnTo = stayOnTo
+        return r
+    }
+
+    /// The times at your stop, each with its owner: the vehicle's own answer (live, else its timetable; from the copy
+    /// saved on the phone: never live) and OVapi's trip update for it. The planner's arrival goes in the leg
+    /// (`plannedArr`); the re-planned `legTo` before a vehicle is known never enters the frame (SPEC 4.3).
+    private func travelTimes(_ l: Leg) -> [TC.TimeIn] {
+        var out: [TC.TimeIn] = []
+        let to: String = l.to.key
+        let sched: Double? = etaSched?.timeIntervalSince1970
+        if let owner = wakeLiveOwner, wakeLive != nil || sched != nil {
+            let w = wakeLive
+            out.append(TC.TimeIn(owner: owner, callIndex: travelCallIndex(owner), stopKey: to, at: w?.arrival.timeIntervalSince1970,
+                                 scheduled: sched, source: .transitous, asOf: w?.at.timeIntervalSince1970,
+                                 origin: wakeLiveSaved ? .saved : .fetched))
+        }
+        if let o = ovLive, let owner = ovLiveOwner {
+            out.append(TC.TimeIn(owner: owner, callIndex: travelCallIndex(owner), stopKey: to, at: o.arrival.timeIntervalSince1970,
+                                 scheduled: owner == wakeLiveOwner ? sched : nil, source: .ovapi, asOf: o.at.timeIntervalSince1970))
+        }
+        return out
+    }
+
+    /// Your stop's index in the vehicle's calls (`vehicleAllStops`) for an answer of `owner`: the same place (within
+    /// 50 m), the same pass of it. Nil when the calls are another trip's or the place isn't found: the time then binds
+    /// by its stop key alone.
+    private func travelCallIndex(_ owner: String) -> Int? {
+        guard let s = wakeLiveStop, owner == wakeLiveOwner, owner == vehicleStopsOwner else { return nil }
+        let hits: [Int] = vehicleAllStops.indices.filter { Geo.metres(GeoPoint(vehicleAllStops[$0].coordinate), s.point) < 50 }
+        return s.nth < hits.count ? hits[s.nth] : nil
+    }
+
+    /// A public stop as the core takes it.
+    nonisolated static func travelStop(_ p: Place) -> TC.StopRef {
+        TC.StopRef(name: p.name, short: p.short, spoken: p.spoken, key: p.key, lat: p.coordinate.latitude, lon: p.coordinate.longitude)
+    }
+
+    /// One call of the vehicle: its stop and its time there.
+    nonisolated static func travelCall(_ s: TripStop) -> TC.RideIn.Call {
+        let lat: Double = s.coordinate.latitude, lon: Double = s.coordinate.longitude
+        let key: String = "c:\(s.name)|\(String(format: "%.5f,%.5f", lat, lon))"
+        return TC.RideIn.Call(name: s.name, key: key, lat: lat, lon: lon, arr: s.arrival?.timeIntervalSince1970)
+    }
 }

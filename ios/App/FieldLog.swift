@@ -288,8 +288,10 @@ enum FieldFormat {
 
     /// "start · replan at a change · bus 321·1280 · its stop 180 m from you · leg 1/3". `how`: hand, Go board, Go hand,
     /// auto (station left), next leg, replan at a change, replan on board, wrong way, switch, demo.
+    /// (travel S1b, logs-18) Metres not known yet: the line says nothing about them, never "its stop ? m from you".
     static func rideStart(how: String, vehicle: String?, stopMetres: Double?, leg: Int, of legs: Int) -> String {
-        "start · \(how) · \(vehicle ?? "no vehicle yet") · its stop \(metres(stopMetres)) from you · leg \(leg)/\(legs)"
+        let stop: String = stopMetres.flatMap { $0.isFinite ? " · its stop \(metres($0)) from you" : nil } ?? ""
+        return "start · \(how) · \(vehicle ?? "no vehicle yet")\(stop) · leg \(leg)/\(legs)"
     }
 
     /// "refused · replan onto bus 406·4068: its stop 120 m from you (±20)"

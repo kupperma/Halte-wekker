@@ -9,11 +9,12 @@ extension TC {
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-08"]
 
         /// Every violation of the frame and the effects. `used`: the inputs the ride's arrival was made from (INV-02);
-        /// nil: not known here, so INV-02 is not checked.
-        static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil) -> [Violation] {
+        /// nil: not known here, so INV-02 is not checked. `shown`: what each surface showed as the leg's arrival
+        /// (INV-01); nil: the frame's own projections.
+        static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
-                if let v = inv01(frame) { out.append(v) }
+                if let v = inv01(frame, shown: shown) { out.append(v) }
                 if let v = inv02(r, used: used) { out.append(v) }
                 if let v = inv03(r) { out.append(v) }
                 if let v = inv04(r) { out.append(v) }
@@ -44,6 +45,7 @@ extension TC {
                 case "INV-03": r = notCalling(r)
                 case "INV-04": r.arrival = downgraded(r.arrival)
                 case "INV-06": r.arrival = recomputed(r.arrival)
+                case "INV-08": r.key = wantKey(r)
                 default: break
                 }
             }
@@ -54,15 +56,16 @@ extension TC {
 
         // MARK: the ride (S1b)
 
-        /// INV-01 One leg time: every projection's leg arrival is the frame's (dock row, Live Activity, notification).
-        static func inv01(_ f: Frame) -> Violation? {
+        /// INV-01 One leg time: every surface's leg arrival is the frame's (dock row, Live Activity, notification).
+        /// Repair: the projections are made again from the frame.
+        static func inv01(_ f: Frame, shown: Project.Shown? = nil) -> Violation? {
             guard let r = f.ride else { return nil }
             let want: Int? = r.arrival?.at
-            let t: Double = Double(f.t)
+            let s: Project.Shown = shown ?? Project.shown(f, now: Double(f.t))
             var bad: [String] = []
-            if let d = Project.dockRide(f, now: t), d.arrival != want { bad.append("dock") }
-            if let a = Project.activity(f, now: t, legacyChange: nil), a.legTo != want { bad.append("activity") }
-            if let n = Project.notification(f, now: t), n.chronometer != want { bad.append("notification") }
+            if s.dockRide != want { bad.append("dock") }
+            if s.activity != want { bad.append("activity") }
+            if s.notification != want { bad.append("notification") }
             guard !bad.isEmpty else { return nil }
             return Violation(inv: "INV-01", key: r.key, detail: bad.joined(separator: ", ") + " differ")
         }
@@ -141,11 +144,16 @@ extension TC {
             return Time.delayMin(at: Double(a.at), scheduled: Double(s))
         }
 
-        /// INV-08 Trust key: the frame's key is leg | vehicle | target.
+        /// INV-08 Trust key: the frame's key is leg | vehicle | target (never the route version). Repair: that key.
         static func inv08(_ r: RideFrame) -> Violation? {
-            let want: String = String(r.legNo) + "|" + r.vehicle.key + "|" + r.to.key
+            let want: String = wantKey(r)
             guard r.key != want else { return nil }
             return Violation(inv: "INV-08", key: r.key, detail: "key ≠ " + want)
+        }
+
+        /// The frame's key as INV-08 wants it (`legNo` is already 1-based in the frame).
+        static func wantKey(_ r: RideFrame) -> String {
+            String(r.legNo) + "|" + r.vehicle.key + "|" + r.to.key
         }
 
         /// INV-03's repair: no time, no metres, no change, the own-calls words and titles.
@@ -160,11 +168,7 @@ extension TC {
             let isTrain: Bool = x.vehicle.kind == .train
             x.lockTitle = OwnCalls.lockHeadline(vehicle: x.vehicle.title, headsign: x.vehicle.headsign, stop: x.to.planned)
             x.dockTitle = x.lockTitle
-            if let cut = x.to.cutAt {
-                x.words = "This train ends at " + cut + " today"
-            } else {
-                x.words = OwnCalls.words(isTrain: isTrain, stop: x.to.planned)
-            }
+            x.words = OwnCalls.words(isTrain: isTrain, stop: x.to.planned)
             return x
         }
 
@@ -221,10 +225,10 @@ extension TC {
         static func repairWords(_ inv: String) -> String {
             switch inv {
             case "INV-05": return "keeps watching"
-            case "INV-01": return "rebuilt"
-            case "INV-02": return "no time"
+            case "INV-01": return "projections rebuilt"
+            case "INV-02": return "dropped"
             case "INV-03": return "no countdown"
-            case "INV-04": return "last known"
+            case "INV-04": return "downgraded"
             case "INV-06": return "recomputed"
             case "INV-08": return "reset"
             default: return "repaired"

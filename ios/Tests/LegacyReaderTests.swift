@@ -41,6 +41,25 @@ final class LegacyReaderTests: XCTestCase {
         return try SourceScan.reads(scope, TravelFiles.strings(c["forbidden"]), roots: roots).map { place + " " + $0 }
     }
 
+    /// S1b (SPEC A.2): the dock's ride row and the Live Activity's builders read the frame (`TC.Project.dockRide`,
+    /// `TC.Project.activity`), never the legacy times. The shared entries, and SPEC A.2's own iOS list checked here
+    /// too, so the step is held to it whatever the shared file's regexes.
+    func test_s1b() throws {
+        try checkStep("s1b")
+        let own: [[String: Any]] = [
+            ["file": "ios/App/TripDockBar.swift", "within": "struct DockRide\\b",
+             "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick"]],
+            ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
+             "forbidden": ["shownArrival", "legTo", "distance", "notStopping", "mode"]],
+            ["file": "ios/App/TripManager.swift", "within": "func progress\\(at\\b",
+             "forbidden": ["distance", "legArrival", "shownArrival"]],
+            ["file": "ios/App/TripManager.swift", "within": "private var lockExtras\\b", "forbidden": ["shownArrival", "nextStop"]],
+        ]
+        var bad: [String] = []
+        for c in own { bad += try Self.violations(c) }
+        XCTAssertEqual(bad, [], "legacy reads left in s1b (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
     /// Every entry is well formed, and every step with ios entries has its test method here.
     func test_schema() throws {
         let own = SourceScan.code(try TravelFiles.source("ios/Tests/LegacyReaderTests.swift"))

@@ -224,7 +224,8 @@ final class FieldLogTests: XCTestCase {
             XCTAssertFalse(l.contains("OVapi") || l.contains("12345") || l.contains("trip-ab"), l)
         }
         XCTAssertEqual(lines[0], "start · replan at a change · bus 321·1280 · its stop 180 m from you · leg 1/3")
-        XCTAssertEqual(lines[1], "start · hand · no vehicle yet · its stop ? m from you · leg 1/1")
+        // (travel S1b, logs-18) not known yet: nothing about it, never "its stop ? m from you"
+        XCTAssertEqual(lines[1], "start · hand · no vehicle yet · leg 1/1")
         XCTAssertEqual(lines[2], "refused · replan onto bus 321·1280: its stop 120 m from you (±15)")
         XCTAssertEqual(lines[3], "wait · at a change: not going yet (30 m in 30 s, 90 m from the stop)")
         XCTAssertEqual(lines[4], "wait · at a change: not going yet (too few fixes, ? m from the stop)")

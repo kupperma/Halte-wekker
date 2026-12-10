@@ -649,23 +649,22 @@ struct TripDockBar: View {
 /// ride is stopped on the ride screen, never by a stray tap here.
 struct DockRide: View {
     @EnvironmentObject var trip: TripManager
+    /// (travel S1b) The frame the row shows (`TC.Project.dockRide`).
+    @ObservedObject private var travel: TravelHost = TravelHost.shared
     let open: () -> Void
     let now: Date
 
     var body: some View {
         let v: Vehicle? = trip.vehicle
-        let to: String = trip.leg?.to.short ?? ""
-        let eta: Date? = trip.shownArrival               // (0.54.21)
-        let c: RideAhead.Countdown? = trip.waitingToBoard ? nil : RideAhead.countdown(eta: eta, metres: trip.distance, now: now)
-        let next: TripStop? = trip.waitingToBoard ? nil : trip.nextStop
-        let yours: Bool = next.map { isYourStop($0) } ?? false
-        let nextName: String? = next.map { Fmt.stop($0.name) }
+        // (travel S1b, SPEC 4.5) the title, the countdown, the next stop and the arrival from the frame: the leg's one
+        // time, the same as the Live Activity's; none to a stop the vehicle doesn't call at ("Next stop X" only)
+        let d: TC.Project.DockRide? = TC.Project.dockRide(travel.frame, now: now.timeIntervalSince1970, stopName: Fmt.stop)
         let w: RideBar.Wake = RideBar.wake(awake: trip.phase == .awake, waitingToBoard: trip.waitingToBoard, vehicleKnown: v != nil,
                                            byLocation: trip.handLock != nil, asked: trip.stillOnAsk != nil)
         let wake: String = RideBar.wakeText(w, ringAtStop: trip.ringAtStop)
-        let title: String = RideBar.title(vehicle: v?.title, to: to)
-        let detail: String = RideBar.detail(next: nextName, yours: yours, countdown: c, arrive: eta.map { Fmt.hhmm($0) })
-        let spoken: String = RideBar.spoken(title: title, next: nextName, yours: yours, countdown: c, wake: wake)
+        let title: String = d?.title ?? RideBar.title(vehicle: v?.title, to: trip.leg?.to.short ?? "")
+        let detail: String = d?.detail ?? ""
+        let spoken: String = RideBar.spoken(title: title, next: d?.next, yours: d?.yours ?? false, countdown: d?.countdown, wake: wake)
         DS.Dock {
             Button(action: open) {
                 HStack(spacing: DS.s12) {
@@ -723,14 +722,6 @@ struct DockRide: View {
         case .question, .awake: return DS.warning
         case .boarding, .finding, .sleeping: return DS.accentText
         }
-    }
-
-    /// The ride screen's own test (`RideViewNew.isYourStop`): its time is your stop's, or it's within 300 m of it.
-    private func isYourStop(_ n: TripStop) -> Bool {
-        if let t = n.arrival, let mine = trip.legTo, t == mine { return true }
-        guard let to = trip.leg?.to.coordinate else { return false }
-        let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
-        return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
     }
 }
 

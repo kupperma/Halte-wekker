@@ -113,13 +113,6 @@ extension TC {
             var list: [Call]
         }
 
-        /// An NS "ends early" notice for this vehicle (S1c): the train ends at that stop today.
-        struct Cut: Equatable, Sendable {
-            var owner: String
-            var stopKey: String
-            var name: String
-        }
-
         /// The leg's stops along the vehicle's road with their timetable times (`RideEta.Late`), owned by its trip.
         struct EtaStops: Equatable, Sendable {
             var owner: String
@@ -150,10 +143,10 @@ extension TC {
         var leg: Leg
         var vehicle: Vehicle?
         var calls: Calls?
-        var cutAt: Cut?
         var boardIndex: Int?
         var times: [TimeIn]
-        /// Metres along the vehicle's road to the stop, and the road's owner and whole length.
+        /// Metres along the vehicle's road to the stop, and the road's owner and whole length (they count only when
+        /// the road is the vehicle's own, or its owner is not said).
         var alongM: Double?
         var roadOwner: String?
         var roadM: Double?
@@ -177,7 +170,7 @@ extension TC {
         var stayOnTo: String?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
-             vehicle: Vehicle? = nil, calls: Calls? = nil, cutAt: Cut? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
+             vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
              alongM: Double? = nil, roadOwner: String? = nil, roadM: Double? = nil, straightM: Double? = nil,
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
@@ -190,7 +183,6 @@ extension TC {
             self.leg = leg
             self.vehicle = vehicle
             self.calls = calls
-            self.cutAt = cutAt
             self.boardIndex = boardIndex
             self.times = times
             self.alongM = alongM
@@ -238,8 +230,6 @@ extension TC {
             /// The planned stop's short name (`leg.to`), also when the target is another one.
             var planned: String
             var offPlan: Bool
-            /// With an "ends early" notice: the stop it ends at today.
-            var cutAt: String?
         }
 
         struct Next: Equatable, Sendable {
@@ -310,13 +300,10 @@ extension TC {
             return v.tripId == r.leg.plannedTripId
         }
 
-        /// Rule 2: the calls, when they are the vehicle's own and at least two; cut after an "ends early" stop owned by
-        /// the vehicle. Nil: not known.
+        /// Rule 2: the calls, when they are the vehicle's own and at least two. Nil: not known.
         static func calls(_ r: RideIn) -> [RideIn.Call]? {
             guard let c = r.calls, c.owner == vehicleKey(r), c.list.count >= 2 else { return nil }
-            guard let cut = r.cutAt, cut.owner == vehicleKey(r),
-                  let i = c.list.firstIndex(where: { $0.key == cut.stopKey }) else { return c.list }
-            return Array(c.list[0...i])
+            return c.list
         }
 
         /// Rule 3: where you got on: the host's index; else the call nearest the leg's first stop within 1500 m (the
@@ -351,25 +338,24 @@ extension TC {
         }
 
         /// Rule 4 (K15, ride-4, live-20): the stop the vehicle really calls at, for every vehicle, the planned ride too.
-        static func target(calls: [RideIn.Call]?, to legTo: StopRef, board: Int, offPlan: RideIn.OffPlan?,
-                           cutAt: RideIn.Cut?) -> RideFrame.To {
+        static func target(calls: [RideIn.Call]?, to legTo: StopRef, board: Int, offPlan: RideIn.OffPlan?) -> RideFrame.To {
             let planned: String = legTo.short
             guard let list = calls else {
                 return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
-                                    calls: .unknown, index: nil, planned: planned, offPlan: false, cutAt: nil)
+                                    calls: .unknown, index: nil, planned: planned, offPlan: false)
             }
             let p: GeoPoint = legTo.point ?? GeoPoint(lat: 0, lon: 0)
             let i: Int = legTo.point == nil ? -1 : OwnCalls.at(p, name: legTo.name, in: stayCalls(list), from: board + 1)
             if i >= 0 {
                 return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
-                                    calls: .yes, index: i, planned: planned, offPlan: false, cutAt: nil)
+                                    calls: .yes, index: i, planned: planned, offPlan: false)
             }
             if let o = offPlan, o.callIndex > board, o.callIndex < list.count {
                 return RideFrame.To(name: o.name, short: o.short, spoken: o.short, key: o.key,
-                                    calls: .yes, index: o.callIndex, planned: planned, offPlan: true, cutAt: nil)
+                                    calls: .yes, index: o.callIndex, planned: planned, offPlan: true)
             }
             return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
-                                calls: .no, index: nil, planned: planned, offPlan: false, cutAt: cutAt?.name)
+                                calls: .no, index: nil, planned: planned, offPlan: false)
         }
 
         /// Why a time was left out (the `<kind>` of the `ride guard · INV-02` line).
@@ -454,7 +440,9 @@ extension TC {
         // MARK: the frame
 
         /// One snapshot into the ride frame, with the memory's Trust, Late and samples (reset on a new key), and the
-        /// log lines of this step (INV-02 drops once per key and kind; the `ride truth` line).
+        /// log lines of this step (INV-02 drops once per key, kind and owner; INV-03 once per key; the `ride truth`
+        /// line). `newInput`: a new snapshot (a sample of the distance left and the stops passed are taken); false on a
+        /// clock tick (the same snapshot at a later time).
         static func frame(_ m: inout RideMemory, _ r: RideIn, t: Double, once: inout Set<String>,
                           newInput: Bool) -> (frame: RideFrame?, logs: [String]) {
             var logs: [String] = []
@@ -466,12 +454,15 @@ extension TC {
             let vKey: String = vehicleKey(r)
             let known: Bool = r.vehicle != nil
             let planned: Bool = isPlanned(r)
+            let v: RideFrame.Vehicle = frameVehicle(r, key: vKey)
+            let isTrain: Bool = v.kind == .train
+            let label: String = Log.label(line: v.line, key: vKey)
             let own: [RideIn.Call]? = calls(r)
             if let c = r.calls, c.owner != vKey, once.insert("inv02calls|" + vKey + "|" + c.owner).inserted {
                 logs.append(Log.ownerDrop(kind: "calls", owner: c.owner, vehicleKey: vKey))
             }
             let board: Int = own.map { boardIndex(calls: $0, from: r.leg.from, given: r.boardIndex) } ?? (r.boardIndex ?? 0)
-            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: r.cutAt)
+            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan)
             let key: String = trustKey(legNo: r.legNo, vehicleKey: vKey, toKey: to.key)
             if key != m.key {
                 m.key = key
@@ -486,44 +477,48 @@ extension TC {
                 logs.append(Log.ownerDrop(kind: why.rawValue, owner: clean[i].owner, vehicleKey: vKey))
             }
             let used: [TimeIn] = b.used.map { clean[$0] }
-            let isTrain: Bool = (r.vehicle?.kind ?? r.leg.kind) == .train
             let notCalling: Bool = to.calls == .no
-            let remaining: Double? = finite(r.alongM) ?? finite(r.straightM)
-            if newInput { note(&m, r, t: t, remaining: remaining, vehicleKey: vKey) }
+            // the road counts only when it is this vehicle's (or its owner is not said); else the straight metres
+            let roadOK: Bool = r.roadOwner == nil || r.roadOwner == vKey
+            let along: Double? = roadOK ? finite(r.alongM) : nil
+            let remaining: Double? = along ?? finite(r.straightM)
+            var stops: [RideEta.Stop] = []
+            if let e = r.etaStops, e.owner == vKey { stops = e.list }
+            if newInput { note(&m, t: t, remaining: remaining, along: along, stops: stops) }
 
             var arrival: TimeView?
             if notCalling {
                 arrival = nil
             } else if !known {
-                arrival = Time.view(used, t: t, isTrain: isTrain) ?? planView(r.leg.plannedArr)
+                // before a vehicle is known: the planned trip's own answers, else the planner's arrival
+                var plan: [TimeIn] = []
+                if let a = finite(r.leg.plannedArr) {
+                    plan = [TimeIn(owner: r.leg.plannedTripId, stopKey: r.leg.to.key, at: a, scheduled: a, source: .plan,
+                                   asOf: nil, origin: .planned)]
+                }
+                arrival = Time.view(used + plan, t: t, isTrain: isTrain)
             } else {
                 arrival = trusted(&m, r, t: t, used: used, planned: planned, remaining: remaining, isTrain: isTrain,
-                                  vehicleKey: vKey)
+                                  along: along, stops: stops)
             }
             m.used = arrival == nil ? [] : used
 
-            let v: RideFrame.Vehicle = frameVehicle(r, key: vKey)
             let tt = titles(title: v.title, headsign: v.headsign, how: v.how, known: known, to: to,
                             legToShort: r.leg.to.short, stayOnTo: r.stayOnTo, choosing: r.choosing, isTrain: isTrain)
-            var words: String?
-            if notCalling {
-                if let cut = to.cutAt {
-                    words = "This train ends at " + cut + " today"
-                } else {
-                    words = OwnCalls.words(isTrain: isTrain, stop: r.leg.to.short)
-                }
-            }
-            let metresD: Double? = notCalling ? nil : remaining
-            let metres: Int? = metresD.map { TC.Num.whole($0) }
+            let metres: Int? = notCalling ? nil : remaining.map { TC.Num.whole($0) }
             let f = RideFrame(key: key, legNo: r.legNo + 1, legCount: r.legCount, phase: r.phase, vehicle: v, known: known,
                               planned: planned, to: to, boardIndex: own == nil ? nil : board, arrival: arrival, metres: metres,
                               distanceText: metres.map { Project.distanceText($0) },
-                              progress: progress(r, arrival: arrival, t: t),
+                              progress: progress(r, along: along, arrival: arrival, t: t),
                               nextStop: nextStop(r, own: own, notCalling: notCalling, vehicleKey: vKey, t: t),
-                              lockTitle: tt.lock, dockTitle: tt.dock, kicker: tt.kicker, words: words,
+                              lockTitle: tt.lock, dockTitle: tt.dock, kicker: tt.kicker,
+                              words: notCalling ? OwnCalls.words(isTrain: isTrain, stop: r.leg.to.short) : nil,
                               showChange: !notCalling && r.legNo + 1 < r.legCount, tz: r.tz)
             m.frame = f
-            if let line = truth(&m, f, r: r, t: t) { logs.append(line) }
+            if notCalling, once.insert("inv03|" + key).inserted {
+                logs.append(Log.notCalling(label: label, stop: r.leg.to.short))
+            }
+            if let line = truth(&m, f, r: r, t: t, label: label) { logs.append(line) }
             return (f, logs)
         }
 
@@ -537,86 +532,76 @@ extension TC {
                                      title: plannedTitle(line: r.leg.line, kind: r.leg.kind), how: "none", source: nil)
         }
 
-        /// The planner's arrival as a `plan` view (no vehicle yet and no answer at all).
-        static func planView(_ at: Double?) -> TimeView? {
-            guard let a = finite(at) else { return nil }
-            let x = TimeIn(owner: "", at: a, scheduled: a, source: .plan, asOf: nil, origin: .planned)
-            return Time.view([x], t: a, isTrain: false)
-        }
-
-        /// A sample of the distance left (at most every 5 s, kept `RideEta.speedWindow + 60` s) and the stops it passed
-        /// (`RideEta.Late`, only along its own road, with its own stops).
-        static func note(_ m: inout RideMemory, _ r: RideIn, t: Double, remaining: Double?, vehicleKey: String) {
+        /// A new snapshot: a sample of the distance left (at most every 5 s, kept `RideEta.speedWindow + 60` s) and
+        /// the stops it passed (`RideEta.Late`, only along its own road with its own stops).
+        static func note(_ m: inout RideMemory, t: Double, remaining: Double?, along: Double?, stops: [RideEta.Stop]) {
             if let x = remaining {
                 let due: Bool = m.samples.last.map { t - $0.t >= sampleEvery } ?? true
                 if due { m.samples.append(RideEta.Sample(t: t, remaining: x)) }
-                m.samples.removeAll { t - $0.t > RideEta.speedWindow + 60 }
+                m.samples.removeAll { !(t - $0.t <= RideEta.speedWindow + 60) }
             }
-            if let along = finite(r.alongM), let s = r.etaStops, s.owner == vehicleKey, !s.list.isEmpty {
-                m.late.note(RideEta.Sample(t: t, remaining: along), stops: s.list)
+            if let a = along, !stops.isEmpty {
+                m.late.note(RideEta.Sample(t: t, remaining: a), stops: stops)
             }
         }
 
         /// Rule 6, a known vehicle: the frame's own `RideEta.Trust` over the bound inputs (live > late > timetable,
-        /// physics only when impossible). Another vehicle with no time of its own at the target: nil.
+        /// physics only when impossible). The scheduled time is the bound non-plan one (on the planned ride with none
+        /// and no live value: the planner's arrival, shown as `plan`). Lateness counts from 60 s; with less, a last
+        /// live value lends its delay, shown as last live. Another vehicle with no time of its own at the target: nil.
         static func trusted(_ m: inout RideMemory, _ r: RideIn, t: Double, used: [TimeIn], planned: Bool,
-                            remaining: Double?, isTrain: Bool, vehicleKey: String) -> TimeView? {
-            let view: TimeView? = Time.view(used, t: t, isTrain: isTrain)
-            let liveIn: TimeIn? = view?.source == .live ? winner(used, view) : nil
-            let lastIn: TimeIn? = view?.source == .lastLive ? winner(used, view) : nil
+                            remaining: Double?, isTrain: Bool, along: Double?, stops: [RideEta.Stop]) -> TimeView? {
+            let w = Time.winner(used, t: t, isTrain: isTrain)
+            let liveIn: TimeIn? = w?.source == .live ? w?.input : nil
+            let lastIn: TimeIn? = w?.source == .lastLive ? w?.input : nil
             let live: Double? = liveIn?.at
-            var sched: Double? = scheduledArrival(used)
-            if sched == nil, live == nil, planned { sched = finite(r.leg.plannedArr) }
-            var late: Double?
-            if let s = r.etaStops, s.owner == vehicleKey, !s.list.isEmpty, finite(r.alongM) != nil {
-                late = m.late.lateness(stops: s.list, now: t)
+            let sIn: TimeIn? = scheduledArrival(used)
+            var sched: Double? = sIn?.scheduled
+            var sFeed: TimeIn.Feed? = sIn?.source
+            if sched == nil, live == nil, planned, let a = finite(r.leg.plannedArr) {
+                sched = a
+                sFeed = .plan
             }
-            var lent = false
-            if late == nil, let x = lastIn, let a = x.at, let s0 = x.scheduled {
-                late = a - s0
-                lent = true
-            }
-            if live == nil && sched == nil { return nil }
-            let speed: Double? = RideEta.speed(m.samples, now: t) ?? finite(r.speed).flatMap { $0 > RideEta.movingFrom ? $0 : nil }
-            let pick: RideEta.Pick? = m.trust.update(now: t, live: live, scheduled: sched, late: late, remaining: remaining,
-                                                     speed: speed, stopsLeft: max(0, r.stopsLeft ?? 0), isTrain: isTrain)
-            guard let p = pick else { return nil }
-            var source: TimeView.Source
-            var from: TimeIn?
-            switch p.source {
-            case .live:
-                source = .live
-                from = liveIn
-            case .late:
-                source = lent ? .lastLive : .late
-                from = lent ? lastIn : nil
-            case .timetable:
-                source = .timetable
-            case .physics:
-                source = .physics
-            }
+            let lateness: Double? = along != nil && !stops.isEmpty ? m.late.lateness(stops: stops, now: t) : nil
+            let observed: Bool = (lateness ?? -Double.infinity) >= RideEta.lateFrom
+            var lentDelay: Double?
+            if let x = lastIn, let a = x.at, let ref = x.scheduled ?? sched { lentDelay = a - ref }
+            let fromLent: Bool = !observed && lentDelay != nil
+            let late: Double? = observed ? lateness : (lentDelay ?? lateness)
+            let speed: Double? = RideEta.speed(m.samples, now: t) ?? finite(r.speed)
+            guard let p = m.trust.update(now: t, live: live, scheduled: sched, late: late, remaining: remaining, speed: speed,
+                                         stopsLeft: max(0, r.stopsLeft ?? 0), isTrain: isTrain) else { return nil }
             let at: Int = TC.Num.whole(p.eta)
             let s: Int? = sched.map { TC.Num.whole($0) }
-            var d: Int?
-            if let sc = sched { d = Time.delayMin(at: p.eta, scheduled: sc) }
-            if source == .timetable { d = 0 }
-            let asOf: Double? = from?.asOf
-            return TimeView(at: at, scheduled: s, source: source, feed: from?.source, asOf: asOf.map { TC.Num.whole($0) },
-                            ageS: asOf.map { TC.Num.whole(t - $0) }, live: source == .live,
-                            stale: source == .lastLive, delayMin: d, label: Time.label(source, d))
-        }
-
-        /// The input a view was made from (same at, asOf and feed).
-        static func winner(_ xs: [TimeIn], _ v: TimeView?) -> TimeIn? {
-            guard let v else { return nil }
-            return xs.first { x in
-                guard let a = x.at, x.source == v.feed else { return false }
-                return TC.Num.whole(a) == v.at && x.asOf.map { TC.Num.whole($0) } == v.asOf
+            let d: Int? = s.map { Time.delayMin(at: Double(at), scheduled: Double($0)) }
+            switch p.source {
+            case .live:
+                let asOf: Double = liveIn?.asOf ?? t
+                return TimeView(at: at, scheduled: s, source: .live, feed: liveIn?.source, asOf: TC.Num.whole(asOf),
+                                ageS: TC.Num.whole(t - asOf), live: true, stale: false, delayMin: d,
+                                label: Time.label(.live, d))
+            case .late:
+                if fromLent, let x = lastIn {
+                    let stamp: Double? = x.asOf ?? x.fetchedAt
+                    return TimeView(at: at, scheduled: s, source: .lastLive, feed: x.source, asOf: x.asOf.map { TC.Num.whole($0) },
+                                    ageS: stamp.map { TC.Num.whole(t - $0) }, live: false, stale: true, delayMin: d,
+                                    label: Time.label(.lastLive, d))
+                }
+                return TimeView(at: at, scheduled: s, source: .late, feed: nil, asOf: nil, ageS: nil, live: false, stale: false,
+                                delayMin: d, label: Time.label(.late, d))
+            case .timetable:
+                let k: TimeView.Source = sFeed == .plan ? .plan : .timetable
+                return TimeView(at: at, scheduled: s, source: k, feed: sFeed, asOf: nil, ageS: nil, live: false, stale: false,
+                                delayMin: 0, label: Time.label(k, 0))
+            case .physics:
+                return TimeView(at: at, scheduled: s, source: .physics, feed: nil, asOf: nil, ageS: nil, live: false,
+                                stale: false, delayMin: d, label: "")
             }
         }
 
-        /// The bound scheduled arrival at the target: the newest answer's, an arrival before a departure.
-        static func scheduledArrival(_ xs: [TimeIn]) -> Double? {
+        /// The bound scheduled arrival at the target: the newest answer's, an arrival before a departure, then input
+        /// order; never the plan.
+        static func scheduledArrival(_ xs: [TimeIn]) -> TimeIn? {
             var best: TimeIn?
             for x in xs where x.scheduled != nil && x.source != .plan && x.origin != .planned {
                 guard let b = best else { best = x; continue }
@@ -624,7 +609,7 @@ extension TC {
                 if x.kind != b.kind { continue }
                 if (x.asOf ?? 0) > (b.asOf ?? 0) { best = x }
             }
-            return best?.scheduled
+            return best
         }
 
         /// Rule 9 (S1b only): not calling, the vehicle's next call by its own times; else the host's next stop when it
@@ -641,22 +626,24 @@ extension TC {
             return RideFrame.Next(name: n.name, at: finite(n.at).map { TC.Num.whole($0) })
         }
 
-        /// Rule 10 (ride-13): along the road when known; else the straight distance against where the leg began; else
-        /// the clock between the leg's departure and the arrival.
-        static func progress(_ r: RideIn, arrival: TimeView?, t: Double) -> Double? {
-            if let p = RideEta.progress(remaining: finite(r.alongM), total: finite(r.roadM)) { return p }
-            if let s = finite(r.straightM), let s0 = finite(r.startStraightM), s0 > 0 {
-                return TC.Num.clamp(1 - s / s0, 0, 1)
+        /// Rule 10 (ride-13): along the vehicle's own road when known; else the straight distance against where the leg
+        /// began; else the clock between the leg's departure and the arrival. Rounded to 3 decimals.
+        static func progress(_ r: RideIn, along: Double?, arrival: TimeView?, t: Double) -> Double? {
+            var p: Double? = RideEta.progress(remaining: along, total: finite(r.roadM))
+            if p == nil {
+                if let s = finite(r.straightM), let s0 = finite(r.startStraightM), s0 > 0 {
+                    p = TC.Num.clamp(1 - s / s0, 0, 1)
+                } else if let a = arrival, let d = finite(r.leg.plannedDep), Double(a.at) - d > 0 {
+                    p = TC.Num.clamp((t - d) / (Double(a.at) - d), 0, 1)
+                }
             }
-            if let a = arrival, let d = finite(r.leg.plannedDep), Double(a.at) - d > 0 {
-                return TC.Num.clamp((t - d) / (Double(a.at) - d), 0, 1)
-            }
-            return nil
+            return p.map { Double(TC.Num.whole($0 * 1000)) / 1000 }
         }
 
         /// Rule 12: `ride truth · leg 2/3 IC·0002 → Breda HH:MM live 40 s · was HH:MM` when the frame's arrival and the
-        /// legacy one differ by 60 s or more, or the source changed; at most once a minute per key.
-        static func truth(_ m: inout RideMemory, _ f: RideFrame, r: RideIn, t: Double) -> String? {
+        /// legacy one differ by 60 s or more (or one is missing), or the source changed; at most once a minute per key.
+        /// The first frame of a key only notes its source.
+        static func truth(_ m: inout RideMemory, _ f: RideFrame, r: RideIn, t: Double, label: String) -> String? {
             let src: String = f.arrival?.source.rawValue ?? "none"
             let was: Double? = finite(r.legacyArrival)
             var differs = false
@@ -668,7 +655,7 @@ extension TC {
             if let at = m.truthAt[f.key], t - at < 60 { return nil }
             m.truthAt[f.key] = t
             m.truthSource[f.key] = src
-            return Log.truth(f, was: was, label: Log.label(line: f.vehicle.line, key: f.vehicle.key))
+            return Log.truth(f, was: was, label: label)
         }
 
         static func finite(_ x: Double?) -> Double? {

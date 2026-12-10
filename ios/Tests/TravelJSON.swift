@@ -53,7 +53,8 @@ enum TravelJSON {
         return out
     }
 
-    /// The ride part (SPEC 3.3, S1b): only the keys SPEC 3.3 names, nils left out.
+    /// The ride part (SPEC 3.3, S1b): the keys SPEC 3.3 names and phase, tz, known, planned and boardIndex (as the
+    /// shared vectors carry them), nils left out.
     static func ride(_ r: TC.RideFrame) -> [String: Any] {
         var v: [String: Any] = ["key": r.vehicle.key, "line": r.vehicle.line, "kind": r.vehicle.kind.rawValue,
                                 "headsign": r.vehicle.headsign, "title": r.vehicle.title, "how": r.vehicle.how]
@@ -61,9 +62,10 @@ enum TravelJSON {
         var to: [String: Any] = ["name": r.to.name, "short": r.to.short, "spoken": r.to.spoken, "key": r.to.key,
                                  "calls": r.to.calls.rawValue, "planned": r.to.planned, "offPlan": r.to.offPlan]
         if let i = r.to.index { to["index"] = i }
-        if let c = r.to.cutAt { to["cutAt"] = c }
         var out: [String: Any] = ["key": r.key, "legNo": r.legNo, "legCount": r.legCount, "vehicle": v, "to": to,
-                                  "lockTitle": r.lockTitle, "dockTitle": r.dockTitle, "showChange": r.showChange]
+                                  "lockTitle": r.lockTitle, "dockTitle": r.dockTitle, "showChange": r.showChange,
+                                  "phase": r.phase.rawValue, "tz": r.tz, "known": r.known, "planned": r.planned]
+        if let b = r.boardIndex { out["boardIndex"] = b }
         if let a = r.arrival { out["arrival"] = timeView(a) }
         if let m = r.metres { out["metres"] = m }
         if let d = r.distanceText { out["distanceText"] = d }
@@ -161,10 +163,6 @@ enum TravelJSON {
                                           source: feed)
         }
         r.calls = try calls(o["calls"], name)
-        if let c = o["cutAt"] as? [String: Any] {
-            r.cutAt = TC.RideIn.Cut(owner: c["owner"] as? String ?? "", stopKey: c["stopKey"] as? String ?? "",
-                                    name: c["name"] as? String ?? "")
-        }
         r.boardIndex = int(o["boardIndex"])
         var times: [TC.TimeIn] = []
         for x in o["times"] as? [[String: Any]] ?? [] { times.append(try timeIn(x, name)) }
@@ -220,7 +218,50 @@ enum TravelJSON {
                                     hold: hold, moved: try bool(w["moved"], name + ": moved"), deadline: int(w["deadline"]),
                                     mayStop: try bool(w["mayStop"], name + ": mayStop"))
         }
+        if let r = o["ride"] as? [String: Any] { f.ride = try rideFrameIn(r, name) }
         return f
+    }
+
+    /// The ride part of a frame from its canonical JSON (tc-project-vectors.json, tc-inv-vectors.json), as `ride`
+    /// writes it.
+    static func rideFrameIn(_ o: [String: Any], _ name: String) throws -> TC.RideFrame {
+        let v = try XCTUnwrap(o["vehicle"] as? [String: Any], name + ": ride vehicle")
+        var feed: TC.TimeIn.Feed?
+        if let f = v["source"] as? String { feed = try XCTUnwrap(TC.TimeIn.Feed(rawValue: f), name + ": vehicle source") }
+        let vehicle = TC.RideFrame.Vehicle(key: v["key"] as? String ?? "", line: v["line"] as? String ?? "",
+                                           kind: try kind(v["kind"], name), headsign: v["headsign"] as? String ?? "",
+                                           title: v["title"] as? String ?? "", how: v["how"] as? String ?? "", source: feed)
+        let t = try XCTUnwrap(o["to"] as? [String: Any], name + ": ride to")
+        let callsName: String = t["calls"] as? String ?? "unknown"
+        let to = TC.RideFrame.To(name: t["name"] as? String ?? "", short: t["short"] as? String ?? "",
+                                 spoken: t["spoken"] as? String ?? "", key: t["key"] as? String ?? "",
+                                 calls: try XCTUnwrap(TC.RideFrame.Calls(rawValue: callsName), name + ": calls " + callsName),
+                                 index: int(t["index"]), planned: t["planned"] as? String ?? "",
+                                 offPlan: t["offPlan"] as? Bool ?? false)
+        var next: TC.RideFrame.Next?
+        if let n = o["nextStop"] as? [String: Any] { next = TC.RideFrame.Next(name: n["name"] as? String ?? "", at: int(n["at"])) }
+        let phaseName: String = o["phase"] as? String ?? "riding"
+        return TC.RideFrame(key: o["key"] as? String ?? "", legNo: int(o["legNo"]) ?? 1, legCount: int(o["legCount"]) ?? 1,
+                            phase: try XCTUnwrap(TC.RideIn.Phase(rawValue: phaseName), name + ": phase " + phaseName),
+                            vehicle: vehicle, known: o["known"] as? Bool ?? true, planned: o["planned"] as? Bool ?? false,
+                            to: to, boardIndex: int(o["boardIndex"]),
+                            arrival: try (o["arrival"] as? [String: Any]).map { try timeViewIn($0, name) },
+                            metres: int(o["metres"]), distanceText: o["distanceText"] as? String, progress: num(o["progress"]),
+                            nextStop: next, lockTitle: o["lockTitle"] as? String ?? "", dockTitle: o["dockTitle"] as? String ?? "",
+                            kicker: o["kicker"] as? String, words: o["words"] as? String,
+                            showChange: o["showChange"] as? Bool ?? false, tz: int(o["tz"]) ?? 3600)
+    }
+
+    /// A `TimeView` from JSON, as `timeView` writes it.
+    static func timeViewIn(_ a: [String: Any], _ name: String) throws -> TC.TimeView {
+        let sourceName: String = a["source"] as? String ?? ""
+        let source = try XCTUnwrap(TC.TimeView.Source(rawValue: sourceName), name + ": arrival source " + sourceName)
+        var feed: TC.TimeIn.Feed?
+        if let f = a["feed"] as? String { feed = try XCTUnwrap(TC.TimeIn.Feed(rawValue: f), name + ": arrival feed " + f) }
+        return TC.TimeView(at: try XCTUnwrap(int(a["at"]), name + ": arrival at"), scheduled: int(a["scheduled"]),
+                           source: source, feed: feed, asOf: int(a["asOf"]), ageS: int(a["ageS"]),
+                           live: a["live"] as? Bool ?? false, stale: a["stale"] as? Bool ?? false,
+                           delayMin: int(a["delayMin"]), label: a["label"] as? String ?? "")
     }
 
     /// Effects from JSON (tc-inv-vectors.json): `{"kind": "stopWatching", "why": …}`,
@@ -260,13 +301,15 @@ enum TravelJSON {
         }
         if let a = o as? [Any] { return "[" + a.map(canonical).joined(separator: ",") + "]" }
         if let s = o as? String { return quote(s) }
-        if let b = o as? Bool { return b ? "true" : "false" }
-        if let i = o as? Int { return String(i) }
+        // (a parsed JSON number of 0 or 1 also casts to Bool: the type tells)
+        if isBool(o), let b = o as? Bool { return b ? "true" : "false" }
         if let n = o as? NSNumber {
             let x: Double = n.doubleValue
             if x == x.rounded(), abs(x) < 9e15 { return String(Int(x)) }
             return String(x)
         }
+        if let i = o as? Int { return String(i) }
+        if let x = o as? Double { return x == x.rounded() && abs(x) < 9e15 ? String(Int(x)) : String(x) }
         return "null"
     }
 

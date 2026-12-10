@@ -1,0 +1,98 @@
+import XCTest
+
+/// The projections' unit vectors (SPEC 3.6, 4.5, VECTORS-PLAN 3.4): docs/travel/tc-project-vectors.json, shared with
+/// Android's TravelCoreTest. Each case is a canonical frame and `now`; the dock row's detail layout is this platform's,
+/// so only the substrings it must and must not hold are shared.
+final class TravelProjectTests: XCTestCase {
+    private static let sections: Set<String> = ["dockRide", "activity", "notification"]
+    private var v: [String: Any] = [:]
+
+    override func setUpWithError() throws {
+        v = try TravelFiles.object("tc-project-vectors.json")
+    }
+
+    func test_sections() {
+        let present = Set(v.filter { $0.value is [Any] }.keys)
+        XCTAssertEqual(present, Self.sections, "tc-project-vectors.json sections and this test's list differ")
+    }
+
+    /// The dock's ride row: the title, the countdown (none while boarding or not calling), the detail, the arrival.
+    func test_dockRide() throws {
+        for c in try cases("dockRide") {
+            let name = c["name"] as? String ?? ""
+            let (f, now) = try input(c, name)
+            let d = try XCTUnwrap(TC.Project.dockRide(f, now: now), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(d.title, want["title"] as? String, name + ": title")
+            let cd = want["countdown"] as? [String: Any]
+            XCTAssertEqual(d.countdown?.value, cd?["value"] as? String, name + ": countdown value")
+            XCTAssertEqual(d.countdown?.unit, cd?["unit"] as? String, name + ": countdown unit")
+            for s in TravelFiles.strings(want["detailContains"]) {
+                XCTAssertTrue(d.detail.contains(s), name + ": detail '" + d.detail + "' holds '" + s + "'")
+            }
+            for s in TravelFiles.strings(want["detailNotContains"]) {
+                XCTAssertFalse(d.detail.contains(s), name + ": detail '" + d.detail + "' without '" + s + "'")
+            }
+            XCTAssertEqual(d.arrival, TravelJSON.int(want["arrival"]), name + ": arrival")
+        }
+    }
+
+    /// The Live Activity's ride values (the change only while the frame shows one).
+    func test_activity() throws {
+        for c in try cases("activity") {
+            let name = c["name"] as? String ?? ""
+            let (f, now) = try input(c, name)
+            let legacy: String? = (c["in"] as? [String: Any])?["legacyChangeText"] as? String
+            let a = try XCTUnwrap(TC.Project.activity(f, now: now, legacyChange: (text: legacy, leaves: nil)), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(a.legTitle, want["legTitle"] as? String, name + ": legTitle")
+            XCTAssertEqual(a.stopName, want["stopName"] as? String, name + ": stopName")
+            XCTAssertEqual(a.arrival, TravelJSON.int(want["legTo"]), name + ": legTo")
+            XCTAssertEqual(a.distanceText, want["distanceText"] as? String, name + ": distanceText")
+            XCTAssertEqual(a.progress, TravelJSON.num(want["progress"]) ?? -1, accuracy: 1e-9, name + ": progress")
+            XCTAssertEqual(a.isTrain, want["isTrain"] as? Bool, name + ": isTrain")
+            XCTAssertEqual(a.next, want["nextStop"] as? String, name + ": nextStop")
+            XCTAssertEqual(a.delay, TravelJSON.int(want["delay"]), name + ": delay")
+            XCTAssertEqual(a.changeText, want["changeText"] as? String, name + ": changeText")
+        }
+    }
+
+    /// The ride notification's title, parts, text, bar and chronometer.
+    func test_notification() throws {
+        for c in try cases("notification") {
+            let name = c["name"] as? String ?? ""
+            let (f, now) = try input(c, name)
+            let n = try XCTUnwrap(TC.Project.notification(f, now: now), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(n.title, want["title"] as? String, name + ": title")
+            XCTAssertEqual(n.parts, TravelFiles.strings(want["parts"]), name + ": parts")
+            XCTAssertEqual(n.text, want["text"] as? String, name + ": text")
+            XCTAssertEqual(n.progress, TravelJSON.num(want["progress"]) ?? -1, accuracy: 1e-9, name + ": progress")
+            XCTAssertEqual(n.chronometer, TravelJSON.int(want["chronometer"]), name + ": chronometer")
+        }
+    }
+
+    /// Every surface shows the frame's arrival (INV-01) for every case's frame.
+    func test_oneLegTime() throws {
+        for s in Self.sections {
+            for c in try cases(s) {
+                let name = s + "/" + (c["name"] as? String ?? "")
+                let (f, now) = try input(c, name)
+                let x: TC.Project.Shown = TC.Project.shown(f, now: now)
+                let want: Int? = f.ride?.arrival?.at
+                XCTAssertEqual(x, TC.Project.Shown(dockRide: want, activity: want, notification: want), name)
+            }
+        }
+    }
+
+    private func input(_ c: [String: Any], _ name: String) throws -> (TC.Frame, Double) {
+        let i = try XCTUnwrap(c["in"] as? [String: Any], name + ": in")
+        let f: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(i["frame"] as? [String: Any], name + ": frame"), name)
+        let now: Double = try XCTUnwrap(TravelJSON.num(i["now"]), name + ": now")
+        return (f, now)
+    }
+
+    private func cases(_ section: String) throws -> [[String: Any]] {
+        try XCTUnwrap(v[section] as? [[String: Any]], "section " + section)
+    }
+}

@@ -37,6 +37,12 @@ extension TC {
             "ride guard · INV-02 " + kind + " owner " + short(owner) + " ≠ " + short(vehicleKey)
         }
 
+        /// (S1b, INV-03) The vehicle's own calls never reach your stop, once per key:
+        /// `ride guard · INV-03 IC·0002 doesn’t call at Eindhoven · no countdown`.
+        static func notCalling(label: String, stop: String) -> String {
+            "ride guard · INV-03 " + label + " doesn’t call at " + stop + " · no countdown"
+        }
+
         /// (S1b) The frame's arrival against the legacy one: `ride truth · leg 2/3 IC·0002 → Breda HH:MM live 40 s ·
         /// was HH:MM`; with no arrival `… → Eindhoven no time · was HH:MM`.
         static func truth(_ f: RideFrame, was: Double?, label: String) -> String {

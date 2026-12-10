@@ -108,25 +108,32 @@ extension TC {
         /// value past its limit up to 900 s, or a saved one up to 900 s); else the owner trip's timetable; else the
         /// plan. Nil when there is nothing.
         static func view(_ given: [TimeIn], t: Double, isTrain: Bool) -> TimeView? {
-            let inputs: [TimeIn] = finite(given)
-            let live: [TimeIn] = inputs.filter { isLive($0, t: t) }
-            if let x = first(live, isTrain: isTrain) {
-                return made(.live, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
-            }
-            let last: [TimeIn] = inputs.filter { lendsDelay($0, t: t) }
-            if let x = first(last, isTrain: isTrain) {
-                return made(.lastLive, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
-            }
-            let timed: [TimeIn] = inputs.filter { $0.source != .plan && $0.origin != .planned && $0.scheduled != nil }
-            if let x = firstTimetable(timed) {
+            guard let w = winner(given, t: t, isTrain: isTrain) else { return nil }
+            let x: TimeIn = w.input
+            switch w.source {
+            case .live, .lastLive:
+                return made(w.source, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
+            case .timetable:
                 let s: Double = x.scheduled ?? 0
                 return made(.timetable, x, at: s, scheduled: s, asOf: nil, t: t)
-            }
-            let planned: [TimeIn] = inputs.filter { $0.source == .plan && $0.at != nil }
-            if let x = firstPlan(planned) {
+            case .plan:
                 let a: Double = x.at ?? 0
                 return made(.plan, x, at: a, scheduled: x.scheduled ?? a, asOf: nil, t: t)
+            case .late, .physics:
+                return nil
             }
+        }
+
+        /// (S1b) The choice `view` makes and the input it rests on (non-finite values already dropped): a live value,
+        /// else one lending its delay, else the timetable, else the plan. The ride's Trust reads the live and last live
+        /// inputs from here.
+        static func winner(_ given: [TimeIn], t: Double, isTrain: Bool) -> (source: TimeView.Source, input: TimeIn)? {
+            let inputs: [TimeIn] = finite(given)
+            if let x = first(inputs.filter { isLive($0, t: t) }, isTrain: isTrain) { return (.live, x) }
+            if let x = first(inputs.filter { lendsDelay($0, t: t) }, isTrain: isTrain) { return (.lastLive, x) }
+            let timed: [TimeIn] = inputs.filter { $0.source != .plan && $0.origin != .planned && $0.scheduled != nil }
+            if let x = firstTimetable(timed) { return (.timetable, x) }
+            if let x = firstPlan(inputs.filter { $0.source == .plan && $0.at != nil }) { return (.plan, x) }
             return nil
         }
 
