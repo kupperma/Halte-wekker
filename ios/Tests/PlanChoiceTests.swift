@@ -6,11 +6,13 @@ final class PlanChoiceTests: XCTestCase {
 
     // MARK: the ride you chose
 
-    func test_pinned_onlyWhenYouMovedAwayFromPlansOwnPick() {
-        XCTAssertNil(ChosenRide.pinned(focused: "a", suggested: "a"), "Plan's own first pick: Fastest trip picks as before")
+    func test_pinned_alwaysTheOneYouTook() {
+        // (night fix, plan-1) Veghel → BUas at 07:40: "Take the 07:46" on Plan's own suggestion (305 07:46 via
+        // Eindhoven) docked Fastest trip's pick instead (the 306 07:52 via Den Bosch, by `Risk.score`). Now it's that one.
+        XCTAssertEqual(ChosenRide.pinned(focused: "305-0746", suggested: "305-0746"), "305-0746", "Plan's own suggestion, taken")
         XCTAssertEqual(ChosenRide.pinned(focused: "b", suggested: "a"), "b")
         XCTAssertEqual(ChosenRide.pinned(focused: "b", suggested: nil), "b")
-        XCTAssertNil(ChosenRide.pinned(focused: nil, suggested: "a"))
+        XCTAssertNil(ChosenRide.pinned(focused: nil, suggested: "a"), "nothing taken")
     }
 
     func test_match_sameRidesFirst() {

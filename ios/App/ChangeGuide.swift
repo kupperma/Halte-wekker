@@ -95,10 +95,12 @@ enum ChangeGuide {
         if c == .missed {
             let ok: [Ride] = MissCall.sane(later, planned: next, feeding: feeding, changeAt: changeAt)
             instead = nextMade(after: next, later: ok, from: from, learned: learned)
-            // (0.42.3) on the way with no sane one instead: tight, run (at the change it has gone: "likely missed")
+            // (0.42.3) on the way with no sane one instead: tight, run (at the change it has gone: "likely missed").
+            // (night fix, change-4) Only while it leaves after you're there: one that leaves before you arrive is
+            // missed, said so, and the next ones are looked up (it said "Tight change · Run" for the 05:27 at noon).
             if let i = instead {
                 target = i
-            } else if !atChange {
+            } else if !atChange, canRun(departure: next.departure, arrive: arrive) {
                 c = .tight
             }
         }
@@ -134,6 +136,9 @@ enum ChangeGuide {
     /// (0.54.25) min: a change with less than this is a tight one ("Tight change").
     static let tightUnder: Double = 3
 
+    /// (night fix, change-4) Running for it makes sense only when it leaves no earlier than you're there.
+    static func canRun(departure: Date, arrive: Date) -> Bool { departure >= arrive }
+
     /// The countdown and the quiet word under it for a call. (0.54.25) A tight one says so: "Tight change", the minutes
     /// under it ("2 min to change — run"); 9 December the row said "8 min to change" while the card said 09:44.
     static func countdownWords(_ c: MissCall.Call, minutes m: Int) -> (countdown: String, note: String?) {
@@ -143,6 +148,8 @@ enum ChangeGuide {
         case .maybe:
             return ("May have left", "Look out for it")
         case .tight:
+            // (night fix, change-4) never "Run" for one that leaves before you're there
+            if m < 0 { return ("It leaves before you’re there", nil) }
             return ("Tight change", m >= 1 ? "\(m) min to change — run" : "Run")
         case .fine, .missed:
             if m < 0 { return ("It leaves before you’re there", nil) }

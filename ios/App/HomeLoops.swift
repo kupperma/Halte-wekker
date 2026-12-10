@@ -263,13 +263,18 @@ enum HomeActions {
     }
 
     /// The hands-free Fastest trip to where you're going now, seeded with the home's trips from here (as `HomeView.openGo`).
-    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe, docked: Bool = true) {
+    /// (night fix, dock-17) `chosen`: the trip on the card you tapped "Take the 07:52" on: that one docks (it docked
+    /// Fastest trip's own fastest, another departure).
+    static func openGo(live: LiveStore, trip: TripManager, goStore: GoStore, near: NearMe, docked: Bool = true, chosen: DoorTrip? = nil) {
         var seed: [DoorTrip] = []
         if live.onBoard == nil, live.nextAsOf == nil, let h = live.here, let u = live.updated, Date().timeIntervalSince(u) < 180,
            let p = near.position, p.distance(from: h) < 300 {
             seed = live.next
         }
-        withAnimation(.easeInOut(duration: 0.35)) { goStore.open(to: live.destination(trip.direction), from: near.position, seed: seed, docked: docked) }
+        if let c = chosen, !seed.contains(where: { $0.id == c.id }) { seed.insert(c, at: 0) }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            goStore.open(to: live.destination(trip.direction), from: near.position, seed: seed, chosen: chosen, docked: docked)
+        }
     }
 
     /// (0.49.0, overhaul 3.3) The Trips tab's "Stops around you": the trip to where you're going, open (not docked), only

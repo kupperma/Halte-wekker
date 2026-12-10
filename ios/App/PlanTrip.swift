@@ -714,12 +714,12 @@ struct PlanTripOverlay: View {
         guard trip.phase == .idle else { return }
         if dest.key == Place.school.key, trip.direction != .toSchool { trip.pick(.toSchool) }
         if dest.key == Place.home.key, trip.direction != .home { trip.pick(.home) }
-        // The option you moved to is your trip there (Plan's options on screen at once); on the one Plan put first,
-        // Fastest trip picks the fastest as before.
+        // The option you took is your trip there (Plan's options on screen at once). (night fix, plan-1) The one Plan
+        // suggested too: it docked Fastest trip's own pick, another bus or line.
         // (0.43.5) Your pick (a tapped card or time) is the trip; it docks at the bottom of the home, watched till you're on
         // board, and the ride takes over from there
         let chosen = ChosenRide.pinned(focused: model.pickedId, suggested: model.suggested).flatMap { id in model.trip(id) }
-        let seed = chosen == nil ? [] : model.options + model.later + model.more
+        let seed = chosen == nil ? [] : model.options + model.later + model.more + model.alt
         withAnimation(.easeInOut(duration: 0.35)) {
             if case .arrive(let t) = model.when {
                 goStore.open(to: dest, from: near.position, deadline: t, label: "\(dest.short) by \(Fmt.hhmm(t))", seed: seed, chosen: chosen, docked: true)

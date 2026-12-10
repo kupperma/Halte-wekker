@@ -1,0 +1,215 @@
+{
+ "about": "DockHold (iOS DockHold.swift): the trip in the dock that you wait for or get on stays; refreshes only update its times. Times are seconds since 1970; 1796749680 is 8 Dec 2026 18:08 in the Netherlands (Breda bus 5), 1796752680 is 18:58 (the 306 at Den Bosch). speed in m/s, metres from you to its first stop.",
+ "constants": {
+  "waitWindow": 900,
+  "vehicleSpeed": 2.5,
+  "boardMetres": 800,
+  "boardBefore": 180,
+  "brisk": 1.7,
+  "streets": 1.3
+ },
+ "hold": [
+  {
+   "name": "field E1 18:06:40: standing 40 m from the stop, no live time, the planner's walk dropped it: waiting",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 40,
+    "now": 1796749600
+   },
+   "want": "waiting",
+   "verdict": "toCome"
+  },
+  {
+   "name": "field E2 18:59:05: stepped on, 4 m/s, 35 m from the stop, 65 s after its live 18:58: boarding",
+   "in": {
+    "scheduled": 1796752680,
+    "live": 1796752680,
+    "metres": 35,
+    "speed": 4,
+    "now": 1796752745
+   },
+   "want": "boarding"
+  },
+  {
+   "name": "K10 18:09:01 at the stop, no live time: waiting (may be late)",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 15,
+    "now": 1796749741
+   },
+   "want": "waiting",
+   "verdict": "mayBeLate"
+  },
+  {
+   "name": "K10 18:09:10, 250 m away walking to it, no live time: waiting (may be late)",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 250,
+    "speed": 1.3,
+    "now": 1796749750
+   },
+   "want": "waiting",
+   "verdict": "mayBeLate"
+  },
+  {
+   "name": "18:09:10, 2 km away, no live time: it has left for you",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 2000,
+    "now": 1796749750
+   },
+   "want": "none",
+   "verdict": "left"
+  },
+  {
+   "name": "at the stop, five minutes past with no live time: left",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 15,
+    "now": 1796749981
+   },
+   "want": "none",
+   "verdict": "left"
+  },
+  {
+   "name": "at the stop, live 18:11, now 18:10: waiting",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749860,
+    "metres": 30,
+    "now": 1796749800
+   },
+   "want": "waiting",
+   "verdict": "toCome"
+  },
+  {
+   "name": "at the stop, live 18:11 passed by 61 s: left",
+   "in": {
+    "scheduled": 1796749680,
+    "live": 1796749860,
+    "metres": 30,
+    "now": 1796749921
+   },
+   "want": "none",
+   "verdict": "left"
+  },
+  {
+   "name": "at the stop 20 minutes early: the usual rules (a faster one may still come)",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 30,
+    "now": 1796748480
+   },
+   "want": "none",
+   "verdict": "toCome"
+  },
+  {
+   "name": "cancelled: never held",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 30,
+    "cancelled": true,
+    "now": 1796749620
+   },
+   "want": "none"
+  },
+  {
+   "name": "no position: never held",
+   "in": {
+    "scheduled": 1796749680,
+    "now": 1796749620
+   },
+   "want": "none"
+  },
+  {
+   "name": "at vehicle speed 2 km from its stop: not getting on it",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 2000,
+    "speed": 8,
+    "now": 1796749710
+   },
+   "want": "none"
+  },
+  {
+   "name": "at vehicle speed by its stop ten minutes after its time: not this one",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 100,
+    "speed": 6,
+    "now": 1796750280
+   },
+   "want": "none"
+  },
+  {
+   "name": "5 min before, 1.5 km away: can't make it, the usual rules",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 1500,
+    "now": 1796749380
+   },
+   "want": "none",
+   "verdict": "toCome"
+  },
+  {
+   "name": "5 min before, 300 m away walking: on the way, waiting",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 300,
+    "speed": 1.4,
+    "now": 1796749380
+   },
+   "want": "waiting",
+   "verdict": "toCome"
+  },
+  {
+   "name": "the bus came early: at vehicle speed by its stop 2 min before its time: boarding",
+   "in": {
+    "scheduled": 1796749680,
+    "metres": 60,
+    "speed": 5,
+    "now": 1796749560
+   },
+   "want": "boarding"
+  }
+ ],
+ "follows": [
+  {
+   "name": "dock-2: switched at 18:06:40 while bus 5 is still to come: the dock's clock moves to the new one",
+   "old": {
+    "scheduled": 1796749680,
+    "metres": 2000,
+    "now": 1796749600
+   },
+   "want": true
+  },
+  {
+   "name": "the old one left (no live time, far away, 18:09:10): the dock says it has left and offers the next",
+   "old": {
+    "scheduled": 1796749680,
+    "metres": 2000,
+    "now": 1796749750
+   },
+   "want": false
+  },
+  {
+   "name": "the old one may be late (at its stop): moves",
+   "old": {
+    "scheduled": 1796749680,
+    "metres": 20,
+    "now": 1796749770
+   },
+   "want": true
+  },
+  {
+   "name": "the old one's live time passed a minute ago: it left",
+   "old": {
+    "scheduled": 1796749680,
+    "live": 1796749740,
+    "metres": 20,
+    "now": 1796749805
+   },
+   "want": false
+  }
+ ]
+}

@@ -1812,7 +1812,10 @@ struct NewHome: View {
             // (0.43.5) the next trip docks at the bottom, watched till you're on board
             HomeActions.openPlanGo(school: d.school, trip: trip, planner: planner, goStore: goStore, near: near, docked: true)
         } else {
-            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true)
+            // (night fix, dock-17) "Take the 07:52": the card's own trip docks, not Fastest trip's own fastest
+            var card: DoorTrip?
+            if case .trip(let s) = heroContent(now: Date()), s.startTitle != nil { card = s.trip }
+            HomeActions.openGo(live: live, trip: trip, goStore: goStore, near: near, docked: true, chosen: card)
         }
     }
 

@@ -74,17 +74,25 @@ final class ChangeGuideTests: XCTestCase {
     }
 
     func test_noLaterOneFound() {
-        // (0.42.3) on the way with no ride instead from the change: tight, run; at the change, gone: "likely miss"
+        // (0.42.3) on the way with no ride instead from the change: tight, run; at the change, gone: "likely miss".
+        // (night fix, change-4) one that leaves before you're there is missed, not "Tight change · Run"
         let g = ChangeGuide.guide(arrive: at(10), arrivePlatform: nil, fromTrain: true, grade: nil, next: train("p", 8, "7"),
                                   later: [], learned: nil, now: at(0), hhmm: hhmm)
-        XCTAssertFalse(g.missed)
-        XCTAssertEqual(g.call, .tight)
+        XCTAssertTrue(g.missed)
+        XCTAssertEqual(g.call, .missed)
         XCTAssertEqual(g.target.tripId, "p")
         XCTAssertEqual(g.minutes, -2)
-        XCTAssertEqual(g.countdown, "Tight change")
-        XCTAssertEqual(g.note, "Run")
+        XCTAssertEqual(g.countdown, "It leaves before you’re there")
+        XCTAssertNil(g.note)
         XCTAssertTrue(g.tight)
-        XCTAssertNil(g.missText)
+        XCTAssertEqual(g.missText, "You’ll likely miss the +8 IC")
+        // still a chance (it leaves a minute after you're in, with a 3 min walk): tight, run
+        let run = ChangeGuide.guide(arrive: at(10), arrivePlatform: nil, fromTrain: true, grade: nil, next: train("p", 11, "7", walk: 3),
+                                    later: [], learned: nil, now: at(0), hhmm: hhmm)
+        XCTAssertFalse(run.missed)
+        XCTAssertEqual(run.call, .tight)
+        XCTAssertEqual(run.note, "1 min to change — run")
+        XCTAssertNil(run.missText)
         let gone = ChangeGuide.guide(arrive: at(0), arrivePlatform: nil, fromTrain: true, grade: nil, next: train("p", 8, "7"),
                                      later: [], learned: nil, now: at(12), hhmm: hhmm, atChange: true)
         XCTAssertTrue(gone.missed)

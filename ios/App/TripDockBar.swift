@@ -262,7 +262,8 @@ struct TripDockBar: View {
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
         // (0.54.24) past its time with no live time, at its stop: it may be late (`DueLeft`), not gone
-        i.late = go.overdue && t != nil
+        // (night fix, K10) by the clock now, for anyone at or on the way to its stop (`GoStore.dueLate`)
+        i.late = t != nil && go.dueLate(now: now)
         if let f = t?.first, let a = f.fromLat, let o = f.fromLon {
             let away: Double? = go.here.map { $0.distance(from: CLLocation(latitude: a, longitude: o)) }
             i.atStop = TripDock.atStop(walkBefore: f.walkBefore, metres: away)
@@ -358,7 +359,7 @@ struct TripDockBar: View {
         let walkWords: Bool = DockLine.primary(state: s, ask: ask, canWalk: go.standing == nil && walkTarget(t) != nil, hasNext: false,
                                                planned: false, atStop: walkState.waiting) == .walk
         // (0.54.24) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38")
-        let late: Bool = go.overdue && shown == .atStop
+        let late: Bool = go.dueLate(now: now) && shown == .atStop
         let later: String? = go.others.first.map { Fmt.hhmm($0.first.departure) }
         let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end), next: later)
             : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end),

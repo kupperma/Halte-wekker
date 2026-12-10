@@ -142,4 +142,32 @@ enum RideStops {
 
     /// The stop tapped is yours now: "Your stop: Bolkenplein" (with Undo).
     static func setWords(_ name: String) -> String { "Your stop: \(name)" }
+
+    /// (night fix, ride-1) The vehicle's stops for this leg: from where you got on (`start`; 0 when that isn't found)
+    /// up to your stop (`end`), by where they are on the trip, never by the clock. It was the whole trip once your stop's
+    /// time was 2 minutes past (a late bus without live times): stops after yours above "get off", and "Next:" one of
+    /// them. `fresh`: your stop's time is still to come (or at most `staleAfter` past): only then is it your arrival.
+    /// `boarded`: where you got on was found. Nil: your stop isn't within `nearMetres` of any of its timed stops.
+    struct Cut: Equatable, Sendable {
+        let start: Int
+        let end: Int
+        let boarded: Bool
+        let fresh: Bool
+    }
+    static let cutNearMetres: Double = 1500
+    static let staleAfter: Double = 120
+
+    static func legCut(_ calls: [Call], from: GeoPoint, to: GeoPoint, now: Double) -> Cut? {
+        let timed: [Int] = calls.indices.filter { calls[$0].arrival != nil }
+        guard let e = timed.min(by: { Geo.metres(calls[$0].point, to) < Geo.metres(calls[$1].point, to) }),
+              Geo.metres(calls[e].point, to) < cutNearMetres, let arr = calls[e].arrival else { return nil }
+        var start: Int = 0
+        var boarded: Bool = false
+        if let b = timed.min(by: { Geo.metres(calls[$0].point, from) < Geo.metres(calls[$1].point, from) }),
+           Geo.metres(calls[b].point, from) < cutNearMetres, let dep = calls[b].arrival, dep < arr, b <= e {
+            start = b
+            boarded = true
+        }
+        return Cut(start: start, end: e, boarded: boarded, fresh: arr > now - staleAfter)
+    }
 }

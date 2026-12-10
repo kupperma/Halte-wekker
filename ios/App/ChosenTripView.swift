@@ -552,7 +552,7 @@ struct ChosenTripView: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
-        i.late = go.overdue      // (0.54.24) it may be late: not gone (`DueLeft`)
+        i.late = go.dueLate(now: now)      // (0.54.24) it may be late: not gone (`DueLeft`; night fix: by the clock now)
         var away: Double? = nil
         if let a = f.fromLat, let o = f.fromLon, let h = go.here ?? near.position {
             away = h.distance(from: CLLocation(latitude: a, longitude: o))

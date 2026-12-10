@@ -1,0 +1,344 @@
+{
+ "about": "RideStops.legCut (iOS RideStops.swift, night fix ride-1): the vehicle's stops for the leg, from where you got on up to your stop, by position on the trip, never by the clock. Times are seconds (10:00 = 36000); points are lat/lon; within 1500 m counts as the stop.",
+ "cut": [
+  {
+   "name": "live-5: bus 4 min late, no live times, 10:12:30: still only up to your stop (it was the whole trip)",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.589,
+      "lon": 4.78
+     },
+     "arrival": 36300
+    },
+    {
+     "name": "C (yours)",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": 36600
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    },
+    {
+     "name": "E",
+     "point": {
+      "lat": 51.616,
+      "lon": 4.78
+     },
+     "arrival": 37200
+    }
+   ],
+   "from": {
+    "lat": 51.58,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.598,
+    "lon": 4.78
+   },
+   "now": 36750,
+   "want": {
+    "start": 0,
+    "end": 2,
+    "boarded": true,
+    "fresh": false
+   }
+  },
+  {
+   "name": "the same at 10:08: up to your stop, and its time is your arrival",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.589,
+      "lon": 4.78
+     },
+     "arrival": 36300
+    },
+    {
+     "name": "C (yours)",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": 36600
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    },
+    {
+     "name": "E",
+     "point": {
+      "lat": 51.616,
+      "lon": 4.78
+     },
+     "arrival": 37200
+    }
+   ],
+   "from": {
+    "lat": 51.58,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.598,
+    "lon": 4.78
+   },
+   "now": 36480,
+   "want": {
+    "start": 0,
+    "end": 2,
+    "boarded": true,
+    "fresh": true
+   }
+  },
+  {
+   "name": "ride-1: got on at B, your stop C 2.5 min past: B to C",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.589,
+      "lon": 4.78
+     },
+     "arrival": 36300
+    },
+    {
+     "name": "C (yours)",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": 36600
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    },
+    {
+     "name": "E",
+     "point": {
+      "lat": 51.616,
+      "lon": 4.78
+     },
+     "arrival": 37200
+    }
+   ],
+   "from": {
+    "lat": 51.589,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.5981,
+    "lon": 4.78
+   },
+   "now": 36750,
+   "want": {
+    "start": 1,
+    "end": 2,
+    "boarded": true,
+    "fresh": false
+   }
+  },
+  {
+   "name": "where you got on isn't one of its stops: from the start, up to yours",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.589,
+      "lon": 4.78
+     },
+     "arrival": 36300
+    },
+    {
+     "name": "C (yours)",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": 36600
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    },
+    {
+     "name": "E",
+     "point": {
+      "lat": 51.616,
+      "lon": 4.78
+     },
+     "arrival": 37200
+    }
+   ],
+   "from": {
+    "lat": 51.5,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.598,
+    "lon": 4.78
+   },
+   "now": 36480,
+   "want": {
+    "start": 0,
+    "end": 2,
+    "boarded": false,
+    "fresh": true
+   }
+  },
+  {
+   "name": "your stop isn't near any of its stops: no cut",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "B",
+     "point": {
+      "lat": 51.589,
+      "lon": 4.78
+     },
+     "arrival": 36300
+    },
+    {
+     "name": "C (yours)",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": 36600
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    },
+    {
+     "name": "E",
+     "point": {
+      "lat": 51.616,
+      "lon": 4.78
+     },
+     "arrival": 37200
+    }
+   ],
+   "from": {
+    "lat": 51.58,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.7,
+    "lon": 4.78
+   },
+   "now": 36480,
+   "want": null
+  },
+  {
+   "name": "a stop without a time doesn't count",
+   "calls": [
+    {
+     "name": "A",
+     "point": {
+      "lat": 51.58,
+      "lon": 4.78
+     },
+     "arrival": 36000
+    },
+    {
+     "name": "C",
+     "point": {
+      "lat": 51.598,
+      "lon": 4.78
+     },
+     "arrival": null
+    },
+    {
+     "name": "D",
+     "point": {
+      "lat": 51.607,
+      "lon": 4.78
+     },
+     "arrival": 36900
+    }
+   ],
+   "from": {
+    "lat": 51.58,
+    "lon": 4.78
+   },
+   "to": {
+    "lat": 51.598,
+    "lon": 4.78
+   },
+   "now": 36480,
+   "want": {
+    "start": 0,
+    "end": 2,
+    "boarded": true,
+    "fresh": true
+   }
+  }
+ ]
+}
