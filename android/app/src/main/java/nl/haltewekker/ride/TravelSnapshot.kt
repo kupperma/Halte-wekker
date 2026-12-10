@@ -61,10 +61,10 @@ object TravelSnapshot {
     /** SPEC 4.3 `phase`: asleep, awake and ringing are all riding; a finished trip has ended. */
     fun phase(p: Phase): RidePhase = if (p == Phase.FINISHED) RidePhase.ENDED else RidePhase.RIDING
 
-    /** How the vehicle was found (SPEC 4.3 `vehicle.how`): by hand, by its times, else by GPS. */
+    /** How the vehicle was found (SPEC 3.3 `vehicle.how`, the iOS words): by hand, by its timetable, else by GPS. */
     fun how(v: VehicleSource): String = when (v) {
         VehicleSource.BY_HAND -> "hand"
-        VehicleSource.BY_TIMES -> "times"
+        VehicleSource.BY_TIMES -> "timetable"
         else -> "gps"
     }
 
@@ -73,6 +73,15 @@ object TravelSnapshot {
         if (saved) Origin.SAVED else Origin.FETCHED,
         t.stops.map { CallIn(it.name, it.stopId.ifEmpty { it.name }, it.point.lat, it.point.lon, it.arrival ?: it.departure,
             it.scheduledArrival ?: it.scheduledDeparture) })
+
+    /**
+     * (S1b review, K15) The vehicle's calls when the trip look found no call of it near your stop (`wakeTrip` gives
+     * nothing then): from the answer that look just kept, fetched at `kept.second` (no new ask), else from the copy saved
+     * on the phone. So a planned ride that doesn't call at your stop on the trip's last leg says so (calls `no`) instead
+     * of counting down to it by the plan. Null without either.
+     */
+    fun keptCalls(owner: String, kept: Pair<TransitParse.LiveTrip, Double>?, saved: TransitParse.LiveTrip?): CallsIn? =
+        kept?.let { calls(owner, it.first, false, it.second) } ?: saved?.let { calls(owner, it, true, null) }
 
     /**
      * The times at your stop, each with its owner: the trip answer's live time (fetched, its age from when the answer

@@ -56,18 +56,20 @@ object Project {
     }
 
     /**
-     * The Android ride notification's leg fields: the title, the parts ("Next: X" while riding; the delay words; "last
-     * known HH:MM" when stale; "<distance> to go"; "there HH:MM"), the progress (0 when unknown) and the chronometer.
-     * The host adds its own parts (door side, rings before, leg n of m, offline) around these.
+     * The Android ride notification's leg fields: the title, the parts ("Next: X" while riding, and only with `next`;
+     * the delay words; "last known HH:MM" when stale; "<distance> to go"; "there HH:MM"), the progress (0 when unknown)
+     * and the chronometer. The host adds its own parts (door side, rings before, leg n of m, offline) around these.
+     * `next`: the host's own rule for "Next:" (Android: only while asleep, as before S1b; the alarm's and the awake
+     * notification leave it out).
      */
     data class Notification(val title: String, val parts: List<String>, val progress: Double, val chronometer: Long?) {
         val text: String get() = parts.joinToString(" · ")
     }
 
-    fun notification(f: RideFrame, now: Double): Notification {
+    fun notification(f: RideFrame, now: Double, next: Boolean = true): Notification {
         val a = f.arrival
         val parts = mutableListOf<String>()
-        if (f.phase == RidePhase.RIDING) f.nextStop?.let { parts += "Next: ${it.name}" }
+        if (next && f.phase == RidePhase.RIDING) f.nextStop?.let { parts += "Next: ${it.name}" }
         delayWords(a)?.let { parts += it }
         if (a != null && a.stale && a.asOf != null) parts += "last known ${Num.hhmm(a.asOf.toDouble(), f.tz)}"
         f.distanceText?.let { parts += "$it to go" }

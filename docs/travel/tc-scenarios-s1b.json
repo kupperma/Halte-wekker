@@ -2163,6 +2163,302 @@
      "eq": []
     }
    ]
+  },
+  {
+   "id": "s1b-live20-stop-before-near",
+   "covers": [
+    "live-20"
+   ],
+   "regression": [],
+   "source": "synthetic: a city bus whose stop before yours is 363 m from yours (S1b review); the host stamps its live and OVapi times with your stop's own call",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 2,
+      "legCount": 3,
+      "times": [
+       {
+        "owner": "TB1",
+        "at": 1797000420,
+        "scheduled": 1797000180,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1796999960,
+        "callIndex": 12,
+        "stopKey": "stop:t"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Hub H",
+        "short": "Hub H",
+        "key": "stop:hub-h",
+        "lat": 51.52,
+        "lon": 5.177958
+       },
+       "to": {
+        "name": "Stop T",
+        "short": "Stop T",
+        "key": "stop:t",
+        "lat": 51.52,
+        "lon": 5.200523
+       },
+       "kind": "bus",
+       "line": "1",
+       "plannedTripId": "TB1",
+       "plannedDep": 1796999910,
+       "plannedArr": 1797000180,
+       "headsign": "Stop C14"
+      },
+      "vehicle": {
+       "tripId": "TB1",
+       "line": "1",
+       "kind": "bus",
+       "headsign": "Stop C14",
+       "title": "Bus 1",
+       "how": "gps"
+      },
+      "calls": {
+       "owner": "TB1",
+       "asOf": 1796999970,
+       "origin": "fetched",
+       "list": [
+        {
+         "name": "Stop C0",
+         "key": "stop:c0",
+         "lat": 51.52,
+         "lon": 5.1,
+         "arr": 1796999100,
+         "sched": 1796999100
+        },
+        {
+         "name": "Stop C1",
+         "key": "stop:c1",
+         "lat": 51.52,
+         "lon": 5.108662,
+         "arr": 1796999190,
+         "sched": 1796999190
+        },
+        {
+         "name": "Stop C2",
+         "key": "stop:c2",
+         "lat": 51.52,
+         "lon": 5.117324,
+         "arr": 1796999280,
+         "sched": 1796999280
+        },
+        {
+         "name": "Stop C3",
+         "key": "stop:c3",
+         "lat": 51.52,
+         "lon": 5.125986,
+         "arr": 1796999370,
+         "sched": 1796999370
+        },
+        {
+         "name": "Stop C4",
+         "key": "stop:c4",
+         "lat": 51.52,
+         "lon": 5.134648,
+         "arr": 1796999460,
+         "sched": 1796999460
+        },
+        {
+         "name": "Stop C5",
+         "key": "stop:c5",
+         "lat": 51.52,
+         "lon": 5.14331,
+         "arr": 1796999550,
+         "sched": 1796999550
+        },
+        {
+         "name": "Stop C6",
+         "key": "stop:c6",
+         "lat": 51.52,
+         "lon": 5.151972,
+         "arr": 1796999640,
+         "sched": 1796999640
+        },
+        {
+         "name": "Stop C7",
+         "key": "stop:c7",
+         "lat": 51.52,
+         "lon": 5.160634,
+         "arr": 1796999730,
+         "sched": 1796999730
+        },
+        {
+         "name": "Stop C8",
+         "key": "stop:c8",
+         "lat": 51.52,
+         "lon": 5.169296,
+         "arr": 1796999820,
+         "sched": 1796999820
+        },
+        {
+         "name": "Hub H",
+         "key": "stop:hub-h",
+         "lat": 51.52,
+         "lon": 5.177958,
+         "arr": 1796999910,
+         "sched": 1796999910
+        },
+        {
+         "name": "Stop C10",
+         "key": "stop:c10",
+         "lat": 51.52,
+         "lon": 5.18662,
+         "arr": 1797000000,
+         "sched": 1797000000
+        },
+        {
+         "name": "Stop S",
+         "key": "stop:s",
+         "lat": 51.52,
+         "lon": 5.195282,
+         "arr": 1797000090,
+         "sched": 1797000090
+        },
+        {
+         "name": "Stop T",
+         "key": "stop:t",
+         "lat": 51.52,
+         "lon": 5.200523,
+         "arr": 1797000180,
+         "sched": 1797000180
+        },
+        {
+         "name": "Stop U",
+         "key": "stop:u",
+         "lat": 51.52,
+         "lon": 5.206586,
+         "arr": 1797000270,
+         "sched": 1797000270
+        },
+        {
+         "name": "Stop C14",
+         "key": "stop:c14",
+         "lat": 51.52,
+         "lon": 5.216692,
+         "arr": 1797000360,
+         "sched": 1797000360
+        }
+       ]
+      },
+      "boardIndex": 9,
+      "straightM": 1500
+     }
+    },
+    {
+     "t": 1797000030,
+     "ridePatch": {
+      "straightM": 1200,
+      "times": [
+       {
+        "owner": "TB1",
+        "at": 1797000420,
+        "scheduled": 1797000180,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1796999960,
+        "callIndex": 12,
+        "stopKey": "stop:t"
+       },
+       {
+        "owner": "TB1",
+        "at": 1797000360,
+        "scheduled": 1797000180,
+        "kind": "arr",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1797000020,
+        "callIndex": 12,
+        "stopKey": "stop:t"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "ride.to.index",
+     "eq": 12
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.to.calls",
+     "eq": "yes"
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.arrival.at",
+     "eq": 1797000420
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.arrival.label",
+     "eq": "+4"
+    },
+    {
+     "t": 1797000030,
+     "path": "ride.arrival.at",
+     "eq": 1797000360
+    },
+    {
+     "t": 1797000030,
+     "path": "ride.arrival.feed",
+     "eq": "ovapi"
+    },
+    {
+     "t": 1797000030,
+     "path": "project.notification.chronometer",
+     "eq": 1797000360
+    },
+    {
+     "t": 1797000030,
+     "path": "project.activity.legTo",
+     "eq": 1797000360
+    },
+    {
+     "within": [
+      1797000000,
+      1797000060
+     ],
+     "path": "log",
+     "notContains": "INV-02"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000060
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
   }
  ]
 }

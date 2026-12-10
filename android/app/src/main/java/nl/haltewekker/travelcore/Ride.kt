@@ -204,13 +204,34 @@ object Ride {
         val base = ToFrame(to.name, to.short, to.spoken, to.key, Calls.UNKNOWN, null, to.short, false)
         if (calls == null) return base
         val p = to.point
-        val i = if (p == null) -1 else OwnCalls.at(p, to.name, trainCalls(calls), board + 1)
+        val i = if (p == null) -1 else stopCall(p, to.name, trainCalls(calls), board + 1)
         if (i >= 0) return base.copy(calls = Calls.YES, index = i)
         val o = offPlan?.callIndex
         if (offPlan != null && o != null && o > board && o < calls.size) {
             return ToFrame(offPlan.name, offPlan.short, offPlan.short, offPlan.key, Calls.YES, o, to.short, true)
         }
         return base.copy(calls = Calls.NO)
+    }
+
+    /**
+     * Rule 4's call (S1b review): the first run of calls from `from` that are the leg's stop by `OwnCalls.at`'s rule
+     * (within `TrainRules.STAY_NEAR`, or the same station name within `STAY_NAME_NEAR`), and in that run the call nearest
+     * the stop (ties: the lower index). A city bus's stop before yours can lie within 400 m of yours: the first match
+     * would be that one, while the host stamps its times with your stop's own call (the nearest), so they never bound.
+     * A loop's later pass is another run, so the first pass is still taken (live-20). -1: none.
+     */
+    fun stopCall(p: GeoPoint, name: String, calls: List<TrainRules.Call>, from: Int): Int {
+        val first = OwnCalls.at(p, name, calls, from)
+        if (first < 0) return first
+        var best = first
+        var bm = Geo.metres(calls[first].p, p)
+        var j = first + 1
+        while (j < calls.size && OwnCalls.at(p, name, calls, j) == j) {
+            val m = Geo.metres(calls[j].p, p)
+            if (m < bm) { best = j; bm = m }
+            j++
+        }
+        return best
     }
 
     /** The bound inputs by index, and the dropped ones with the kind of mismatch (`owner`, `call`, `stop`). */

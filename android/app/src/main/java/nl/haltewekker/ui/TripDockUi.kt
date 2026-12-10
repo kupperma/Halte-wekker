@@ -464,7 +464,7 @@ fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: 
     LaunchedEffect(Unit) { while (true) { delay(10_000); now = Iso.now() } }
     val leg = r.leg
     val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
-    val dock = frame.ride?.let { nl.haltewekker.travelcore.Project.dockRide(it, now) }
+    val dock = frame.ride?.let { nl.haltewekker.ride.TravelHost.guard("dockRide") { nl.haltewekker.travelcore.Project.dockRide(it, now) } }
     val wake = nl.haltewekker.ride.RideBar.wake(r.phase, r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
     val title = dock?.title ?: nl.haltewekker.ride.RideBar.title(null, leg?.toStop ?: r.destination)
     val detail = dock?.detail ?: nl.haltewekker.ride.RideBar.detail(null, r.index, r.trip.rides.size)

@@ -358,6 +358,12 @@ object Transit {
      */
     fun tripAt(tripId: String, t: TransitParse.LiveTrip): Double? = trips[tripId]?.takeIf { it.trip === t }?.at
 
+    /**
+     * (travel S1b review, K15) The answer kept for `tripId` and when it was fetched, whatever its age: the trip a look
+     * just asked for, read again without a new ask. Null when none is kept.
+     */
+    fun tripKept(tripId: String): Pair<TransitParse.LiveTrip, Double>? = trips[tripId]?.let { it.trip to it.at }
+
     private suspend fun tripHere(tripId: String, maxAge: Double): TransitParse.LiveTrip? {
         val now = Iso.now()
         trips[tripId]?.let { if (now - it.at < maxAge) return it.trip }

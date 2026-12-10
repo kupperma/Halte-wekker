@@ -115,7 +115,8 @@ object Notifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         val leg = s?.leg
         if (s == null || leg == null) return b.setContentTitle("Haltewekker").setContentText("Starting your ride…").build()
-        val n = f?.let { Project.notification(it, now) }
+        // (S1b review) "Next:" only while asleep, as before; an error in the projection leaves the leg's part out
+        val n = f?.let { TravelHost.guard("notification") { Project.notification(it, now, next = s.phase == Phase.SLEEPING) } }
         val title = when (s.phase) {
             Phase.ALARM -> "Wake up: ${leg.toStop}"
             Phase.AWAKE -> "Get ready: ${leg.toStop}"
@@ -150,7 +151,8 @@ object Notifications {
             if (change != null) b.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$change"))
         }
         if (s.changeSwitch != null) b.addAction(0, "Switch", action(context, RideService.ACTION_SWITCH_CHANGE, 17))
-        if (n != null) b.setProgress(100, (n.progress * 100).toInt().coerceIn(0, 100), false)
+        // (S1b review) no bar while the frame has no progress (no road, no start distance, no arrival), never a stuck 0
+        if (n != null && f?.progress != null) b.setProgress(100, (n.progress * 100).toInt().coerceIn(0, 100), false)
         else if (s.phase == Phase.FINISHED) b.setProgress(100, 100, false)
         n?.chronometer?.let { b.setWhen(it * 1000).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
         // (A7) while it rings: Stop alarm, without unlocking (a broadcast, as the alarm's own notification)

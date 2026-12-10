@@ -1,10 +1,13 @@
 package nl.haltewekker
 
+import nl.haltewekker.core.Geo
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.data.Ride
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.data.TripStop
+import nl.haltewekker.match.OwnCalls
+import nl.haltewekker.match.TrainRules
 import nl.haltewekker.ride.Phase
 import nl.haltewekker.ride.RideState
 import nl.haltewekker.ride.TravelSnapshot
@@ -137,7 +140,7 @@ class TravelSnapshotTest {
         assertEquals(RidePhase.RIDING, TravelSnapshot.phase(Phase.ALARM))
         assertEquals(RidePhase.ENDED, TravelSnapshot.phase(Phase.FINISHED))
         assertEquals("hand", TravelSnapshot.how(VehicleSource.BY_HAND))
-        assertEquals("times", TravelSnapshot.how(VehicleSource.BY_TIMES))
+        assertEquals("the iOS word (SPEC 3.3)", "timetable", TravelSnapshot.how(VehicleSource.BY_TIMES))
         assertEquals("gps", TravelSnapshot.how(VehicleSource.BY_GPS))
         val ended = TravelSnapshot.build(state("P", Phase.FINISHED), TravelSnapshot.Kept(), now, 3600)!!
         assertNull(TC.step(State(), Event.Ride(ended)).frame.ride)
@@ -162,5 +165,101 @@ class TravelSnapshotTest {
         assertNotNull(i.legacyArrival)
         // another vehicle than the planned one: not the planned ride's headsign
         assertEquals("", TravelSnapshot.build(state("V"), k, now, 3600)!!.vehicle!!.headsign)
+    }
+
+    // ------------------------------------------------------------------ S1b review
+
+    /** A city bus line (synthetic, the shape of a real city leg): calls every 600 m; you got on at the hub (9); the
+     *  stop before yours (11) is 363 m from yours (12), the one after (13) 420 m. */
+    private val lat = 51.52
+    private fun lonAt(m: Double) = 5.10 + m / (kotlin.math.cos(lat * Math.PI / 180) * 111_320)
+    private val busPos = listOf(0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0, 3600.0, 4200.0, 4800.0, 5400.0, 6000.0, 6600.0, 6963.0, 7383.0, 8083.0)
+    private val stopT = GeoPoint(lat, lonAt(6963.0))
+    private val hub = GeoPoint(lat, lonAt(5400.0))
+    private fun busTrip(shift: Double = 0.0) = TransitParse.LiveTrip("1", "Stop C14", "BUS", "", true,
+        busPos.mapIndexed { i, m -> stop(when (i) { 9 -> "Hub H"; 11 -> "Stop S"; 12 -> "Stop T"; else -> "Stop C$i" }, GeoPoint(lat, lonAt(m)), t0 + 90 * i + shift) },
+        emptyList())
+    private val busLeg = Ride("B1", "1", "1", false, t0 + 810, t0 + 810, t0 + 1080, t0 + 1080, "Hub H", "h", "Stop T",
+        headsign = "Stop C14", fromLat = hub.lat, fromLon = hub.lon, toLat = stopT.lat, toLon = stopT.lon)
+    private fun busState(vehicle: String, line: String) = RideState(
+        trip = DoorTrip(listOf(busLeg), t0, t0 + 1300), destination = "Stop T", phase = Phase.SLEEPING, startedAt = t0, legStart = t0 + 810,
+        wakeKm = listOf(0.8), vehicleTripId = vehicle, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS,
+        distance = 1500.0, legStartMetres = 1563.0, lastFixAt = t0 + 900)
+
+    /** Your stop's call as the host picks it (`OnBoardLook.wakeTrip`'s `mine`, which `etaMine` and the OVapi ask use). */
+    private fun mine(t: TransitParse.LiveTrip): Int = t.stops.indices.minByOrNull { Geo.metres(t.stops[it].point, stopT) }!!
+
+    @Test fun stopBeforeYoursNearStillBindsYourOwnCall() {
+        val trip = busTrip()
+        val calls = trip.stops.map { TrainRules.Call(it.point, it.arrival, it.name) }
+        // the shape of the finding: the first call after the board within 400 m is the stop before yours
+        assertEquals(11, OwnCalls.at(stopT, "Stop T", calls, 10))
+        assertEquals(12, mine(trip))
+        val now = t0 + 900
+        val sched = t0 + 1080
+        val k = TravelSnapshot.Kept(live = (sched + 240) to now - 10, liveOwner = "B1", liveAsOf = now - 40, answerOwner = "B1",
+            schedAt = sched, mine = mine(trip), ov = (sched + 180) to now - 20, ovOwner = "B1", calls = TravelSnapshot.calls("B1", trip, false, now - 40))
+        val i = TravelSnapshot.build(busState("B1", "1"), k, now, 3600)!!
+        assertEquals(listOf(12, 12), i.times.map { it.callIndex })
+        val step = TC.step(State(), Event.Ride(i))
+        assertTrue(step.violations.isEmpty())
+        val r = step.frame.ride!!
+        assertEquals(12, r.to.index)
+        assertEquals(Source.LIVE, r.arrival!!.source)
+        assertEquals(Feed.OVAPI, r.arrival!!.feed)
+        assertEquals((sched + 180).toLong(), r.arrival!!.at)
+        assertFalse(step.effects.toString(), step.effects.toString().contains("INV-02"))
+        val n = Project.notification(r, now)
+        assertEquals(r.arrival!!.at, n.chronometer)
+        assertTrue(n.text, n.parts.contains("3 min late"))
+    }
+
+    @Test fun anotherLineOnTheSameRoadHasItsOwnTimeThere() {
+        // bus 5 instead of the planned 1: its own answer's live time at its own call there is shown, not nothing
+        val trip = busTrip(shift = 300.0)
+        val now = t0 + 900
+        val sched = t0 + 1380
+        val k = TravelSnapshot.Kept(live = (sched + 300) to now, liveOwner = "B5", liveAsOf = now - 40, answerOwner = "B5",
+            schedAt = sched, mine = mine(trip), calls = TravelSnapshot.calls("B5", trip, false, now - 40))
+        val r = TC.step(State(), Event.Ride(TravelSnapshot.build(busState("B5", "5"), k, now, 3600)!!)).frame.ride!!
+        assertFalse(r.planned)
+        assertEquals(12, r.to.index)
+        assertEquals(Source.LIVE, r.arrival!!.source)
+        assertEquals((sched + 300).toLong(), r.arrival!!.at)
+        assertNotNull(Project.dockRide(r, now).countdown)
+    }
+
+    @Test fun lastLegPlannedRideSkippingYourStop() {
+        // the planned Intercity on the trip's last (only) leg runs to Zwolle without Eindhoven; the trip look found no call
+        // near Eindhoven, so the calls come from the answer it kept
+        val k0 = TravelSnapshot.Kept()
+        val before = TC.step(State(), Event.Ride(TravelSnapshot.build(state("P"), k0, now, 3600)!!)).frame.ride!!
+        assertEquals("without its calls it can only count down by the plan", Calls.UNKNOWN, before.to.calls)
+        val calls = TravelSnapshot.keptCalls("P", toZwolle to now - 60, null)!!
+        assertEquals(Origin.FETCHED, calls.origin)
+        assertEquals(now - 60, calls.asOf!!, 0.0)
+        val step = TC.step(State(), Event.Ride(TravelSnapshot.build(state("P").copy(headsign = "Zwolle"), TravelSnapshot.Kept(calls = calls), now, 3600)!!))
+        assertTrue(step.violations.isEmpty())
+        val r = step.frame.ride!!
+        assertTrue(r.planned)
+        assertEquals(Calls.NO, r.to.calls)
+        assertNull(r.arrival)
+        assertNull(r.metres)
+        val n = Project.notification(r, now)
+        assertNull(n.chronometer)
+        assertEquals("Intercity to Zwolle · doesn’t stop at Eindhoven", n.title)
+        for (text in listOf(n.title, n.text, Project.dockRide(r, now).title)) assertFalse(text, text.contains("to Eindhoven"))
+        assertFalse(n.text, n.parts.any { it.startsWith("there ") || it.endsWith(" to go") })
+        assertNull(Project.dockRide(r, now).countdown)
+        // the saved copy when no answer is kept; nothing without either
+        assertEquals(Origin.SAVED, TravelSnapshot.keptCalls("P", null, toZwolle)!!.origin)
+        assertNull(TravelSnapshot.keptCalls("P", null, null))
+    }
+
+    @Test fun nextOnlyWhereTheHostShowsIt() {
+        val k = TravelSnapshot.Kept(answerOwner = "P", schedAt = t0 + 3000, nextStopOwner = "P")
+        val r = TC.step(State(), Event.Ride(TravelSnapshot.build(state("P").copy(nextStop = "Tilburg"), k, now, 3600)!!)).frame.ride!!
+        assertTrue(Project.notification(r, now).parts.contains("Next: Tilburg"))
+        assertFalse("the alarm's and the awake notification leave it out", Project.notification(r, now, next = false).parts.any { it.startsWith("Next:") })
     }
 }
