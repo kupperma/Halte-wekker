@@ -58,3 +58,35 @@ object TravelSteps {
     fun known(step: String): Boolean = step == "d1" || step in order
     fun shipped(step: String): Boolean = step in order && order.indexOf(step) <= order.indexOf(current)
 }
+
+/**
+ * The canonical frame JSON (VECTORS-PLAN 4.2 rule 5, 7.1): sorted keys, nulls left out, integers for times and metres.
+ * Expectations read their paths here, and the runner writes it to build/travel-out for `tools/travel/compare.mjs`.
+ */
+object TravelCanon {
+    fun frame(f: Frame): JsonObject = obj(
+        "t" to JsonPrimitive(f.t),
+        "watch" to f.watch?.let { w ->
+            obj(
+                "watching" to JsonPrimitive(w.watching), "idle" to JsonPrimitive(w.idle), "dockedKey" to w.dockedKey?.let(::JsonPrimitive),
+                "anchor" to w.anchor?.let(::JsonPrimitive), "verdict" to JsonPrimitive(w.verdict.key), "hold" to JsonPrimitive(w.hold.key),
+                "moved" to JsonPrimitive(w.moved), "deadline" to w.deadline?.let(::JsonPrimitive), "mayStop" to JsonPrimitive(w.mayStop),
+            )
+        },
+    )
+
+    /** An object with its keys sorted bytewise (`Num.compareKeys`) and null members left out. */
+    fun obj(vararg members: Pair<String, JsonElement?>): JsonObject =
+        JsonObject(members.filter { it.second != null && it.second !is JsonNull }.sortedWith { a, b -> Num.compareKeys(a.first, b.first) }
+            .associate { it.first to it.second!! })
+
+    /** One line of the output file: compact, in key order. */
+    fun line(o: JsonObject): String = Json.encodeToString(JsonObject.serializer(), o)
+
+    /** The member at a dotted path (`watch.anchor`), null when absent. */
+    fun at(o: JsonObject, path: String): JsonElement? {
+        var x: JsonElement? = o
+        for (p in path.split('.')) x = (x as? JsonObject)?.get(p) ?: return null
+        return x
+    }
+}

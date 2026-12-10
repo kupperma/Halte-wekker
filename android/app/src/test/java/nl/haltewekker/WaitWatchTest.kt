@@ -30,7 +30,7 @@ class WaitWatchTest {
     private val req = WaitWatch.Request("School", "school-id", school, listOf(way))
 
     @Test fun beginsAndEnds_withItsLines_whateverIsOnScreen() {
-        val (on, line) = WaitWatch.begin(WaitWatch.State(), t0, inFront = true, watchedFirst = way.first.departure)
+        val (on, line) = WaitWatch.begin(WaitWatch.State(), t0, inFront = true)
         assertTrue(on.watching)
         assertEquals("wait · watching on · its look at what you get on runs (in front)", line)
         // the screen goes (another screen, the phone locked): nothing to call, it still watches, its looks go on
@@ -39,7 +39,7 @@ class WaitWatchTest {
         assertEquals(WaitWatch.EVERY, WaitWatch.nextLook(looked, fast = false, progress = 0, now = t0 + 6), 0.0)
         // another destination: watching again
         assertEquals("wait · watching again · its look at what you get on runs (behind the screen)",
-            WaitWatch.begin(looked, t0 + 60, inFront = false, watchedFirst = null).second)
+            WaitWatch.begin(looked, t0 + 60, inFront = false).second)
         val (off, offLine) = WaitWatch.end(looked, "the trip started")
         assertFalse(off.watching)
         assertEquals("wait · watching off · the trip started", offLine)
@@ -48,7 +48,7 @@ class WaitWatchTest {
     }
 
     @Test fun looksEvery6s_forTheFirst3MinutesAtBusSpeed_thenBacksOff() {
-        var s = WaitWatch.begin(WaitWatch.State(), t0, inFront = false, watchedFirst = null).first
+        var s = WaitWatch.begin(WaitWatch.State(), t0, inFront = false).first
         val fastMove = WaitStart.Moving(40.0, 9.0)
         var t = t0
         val waits = ArrayList<Double>()
@@ -68,15 +68,18 @@ class WaitWatchTest {
         assertNull(WaitWatch.paced(s, fast = false, moving = WaitStart.Moving(0.0, 0.0), key = null, now = t).fastSince)
     }
 
-    @Test fun stopsByItself_threeHours_gone_there() {
-        val s = WaitWatch.begin(WaitWatch.State(), t0, inFront = true, watchedFirst = way.first.departure).first
+    @Test fun stopsByItself_threeHours_there() {
+        val s = WaitWatch.begin(WaitWatch.State(), t0, inFront = true).first
         assertNull(WaitWatch.autoStop(s, home, 10.0, school, t0 + 60))
         assertEquals("after 3 hours", WaitWatch.autoStop(s, home, 10.0, school, t0 + 3 * 3600 + 1))
-        // the one it watched first left 20 minutes ago and you stayed here
+        // (travel S1a, dock-6) the one it watched first left 20 minutes ago and you stayed here: not this rule's call any
+        // more; the travel core's (`travelcore/Watch.kt`, tc-watch-vectors.json) goes by the ride docked now
         val stayed = WaitWatch.moved(WaitWatch.moved(s, home, 10.0), GeoPoint(51.6175, 5.5445), 10.0)
-        assertEquals("the trip you waited for has gone", WaitWatch.autoStop(stayed, home, 10.0, school, way.first.departure + 20 * 60))
-        // you went (more than 300 m): it keeps watching
+        assertTrue(stayed.movedMax < 300)
+        assertNull(WaitWatch.autoStop(stayed, home, 10.0, school, way.first.departure + 20 * 60))
+        // you went (more than 300 m)
         val went = WaitWatch.moved(stayed, GeoPoint(51.60, 5.52), 10.0)
+        assertTrue(went.movedMax >= 300)
         assertNull(WaitWatch.autoStop(went, GeoPoint(51.60, 5.52), 10.0, school, way.first.departure + 20 * 60))
         assertEquals("you're there", WaitWatch.autoStop(went, GeoPoint(51.4440, 5.4805), 20.0, school, t0 + 600))
         // a rough fix near it isn't

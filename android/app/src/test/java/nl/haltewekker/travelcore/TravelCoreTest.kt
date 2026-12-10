@@ -2,6 +2,8 @@ package nl.haltewekker.travelcore
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import nl.haltewekker.travel.DockHold
+import nl.haltewekker.travel.DueLeft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,14 +11,19 @@ import org.junit.Test
 
 /**
  * L1 unit vectors of the travel core (VECTORS-PLAN 3, 7.1): one test per section of each tc-*-vectors.json. S0: TCNum and
- * TCTime against docs/travel/tc-time-vectors.json (SPEC 4.1, 4.2); the iOS twin is ios/Tests/TravelCoreTests.swift.
+ * TCTime against docs/travel/tc-time-vectors.json (SPEC 4.1, 4.2); the iOS twin is ios/Tests/TravelCoreTests.swift. S1a:
+ * TCWatch (tc-watch-vectors.json, SPEC 4.4) and TCInv INV-05 (tc-inv-vectors.json, SPEC 5), all through `TC.step`.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
+    private val watch: JsonObject by lazy { TravelFiles.json("tc-watch-vectors.json") }
+    private val inv: JsonObject by lazy { TravelFiles.json("tc-inv-vectors.json") }
 
     /** Every section has its test and every test its section (VECTORS-PLAN 3). Grows with each vector file. */
     @Test fun coverage() {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm"), J.sections(time))
+        assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
+        assertEquals("one test per invariant", setOf("INV-05"), J.sections(inv))
     }
 
     @Test fun isLive() {
@@ -94,6 +101,84 @@ class TravelCoreTest {
         }
     }
 
+    /** TCWatch.mayStop (SPEC 4.4): the frame of one look, through `TC.step`. */
+    @Test fun mayStop() {
+        val cs = J.cases(watch, "mayStop")
+        assertTrue(cs.size >= 12)
+        for (c in cs) {
+            val w = watchIn(c["in"]!!.jsonObject)
+            assertEquals(J.str(c["name"]), J.bool(c["want"]!!.jsonObject["mayStop"]), Watch.mayStop(w))
+            assertEquals(J.str(c["name"]), Watch.mayStop(w), TC.step(State(), Event.Watch(w)).frame.watch?.mayStop)
+        }
+    }
+
+    @Test fun anchor() {
+        val cs = J.cases(watch, "anchor")
+        assertTrue(cs.size >= 4)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            assertEquals(J.str(c["name"]), J.long(c["want"]!!.jsonObject["anchor"]), Num.round(Watch.anchor(J.num(i["scheduled"])!!, J.num(i["live"]))))
+        }
+    }
+
+    /** Looks in order through one State: the stopWatching effects and the log lines, with their t. */
+    @Test fun sequence() {
+        val cs = J.cases(watch, "sequence")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val s = State()
+            val effects = mutableListOf<String>()
+            val logs = mutableListOf<String>()
+            for (l in J.arr(c["in"]!!.jsonObject["looks"])) {
+                val w = watchIn(l.jsonObject)
+                val step = TC.step(s, Event.Watch(w))
+                assertEquals("$name: no violation", emptyList<Violation>(), step.violations)
+                for (e in step.effects) when (e) {
+                    is Effect.StopWatching -> effects += "${Num.round(w.t)} stopWatching ${e.why}"
+                    is Effect.Log -> logs += "${Num.round(w.t)} ${e.line}"
+                }
+            }
+            val want = c["want"]!!.jsonObject
+            assertEquals("$name: effects", J.arr(want["effects"]).map { val o = it.jsonObject; "${J.long(o["t"])} ${J.str(o["kind"])} ${J.str(o["why"])}" }, effects)
+            assertEquals("$name: logs", J.arr(want["logs"]).map { val o = it.jsonObject; "${J.long(o["t"])} ${J.str(o["line"])}" }, logs)
+        }
+    }
+
+    /** INV-05 (SPEC 5): the frame and effects in; the violations and the repaired effects (removal only, SPEC 2.5). */
+    @Test fun inv05() {
+        val cs = J.cases(inv, "INV-05")
+        assertTrue(cs.size >= 10)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val got = Inv.check(frame(c["frame"]!!.jsonObject), J.arr(c["effects"]).map { effect(it.jsonObject) })
+            val want = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(want["violations"]), got.violations.map { it.inv })
+            assertEquals("$name: repaired", J.arr(want["repaired"]!!.jsonObject["effects"]).map { effect(it.jsonObject) }, got.effects)
+        }
+    }
+
+    /** The core's watch constants (iOS `GoPace.missedAfter`, `movedEnough`); the host keeps "after 3 hours" and "you're there". */
+    @Test fun watchConstants() {
+        assertEquals(20 * 60.0, Watch.MISSED_AFTER, 0.0)
+        assertEquals(300.0, Watch.MOVED_ENOUGH, 0.0)
+        assertEquals("the trip you waited for has gone", Watch.GONE_WHY)
+    }
+
+    /** A repaired stop logs `ride guard ·` once per (INV, docked key), with the line label, never the trip id. */
+    @Test fun guardOnce() {
+        val s = State()
+        s.watch.first = 0.0
+        val w = WatchIn(1_797_001_500.0, 3600, true, true, "T305b|1797000000", "305·0001", 1_797_001_400.0, DueLeft.Verdict.TO_COME,
+            DockHold.Why.NONE, 0.0, null)
+        val frame = TC.step(s, Event.Watch(w)).frame
+        val forced = Inv.check(frame, listOf(Effect.StopWatching(Watch.GONE_WHY)))
+        assertEquals(listOf("INV-05"), forced.violations.map { it.inv })
+        assertEquals("verdict toCome", forced.violations.single().detail)
+        assertEquals(emptyList<Effect>(), forced.effects)
+        assertEquals("ride guard · INV-05 305·0001 · verdict toCome · keeps watching", Log.guard("INV-05", w.line, "verdict toCome", Inv.repairWords("INV-05")))
+    }
+
     /** TCNum (SPEC 4.1, 2.3) by hand, the same values as iOS TravelCoreTests.test_num. */
     @Test fun num() {
         assertEquals(1L, Num.round(0.5))
@@ -118,6 +203,35 @@ class TravelCoreTest {
     }
 
     companion object {
+        fun watchIn(o: JsonObject) = WatchIn(
+            t = J.num(o["t"])!!,
+            tz = J.int(o["tz"]) ?: 3600,
+            watching = J.bool(o["watching"])!!,
+            idle = J.bool(o["idle"])!!,
+            dockedKey = J.str(o["dockedKey"]),
+            line = J.str(o["line"]) ?: "",
+            anchor = J.num(o["anchor"]),
+            verdict = verdict(J.str(o["verdict"])!!),
+            hold = hold(J.str(o["hold"])!!),
+            movedMax = J.num(o["movedMax"]) ?: 0.0,
+            deadline = J.num(o["deadline"]),
+        )
+
+        fun verdict(k: String) = DueLeft.Verdict.entries.single { it.key == k }
+        fun hold(k: String) = DockHold.Why.entries.single { it.key == k }
+
+        /** A canonical frame (nulls left out). */
+        fun frame(o: JsonObject) = Frame(J.long(o["t"])!!, J.obj(o["watch"])?.let { w ->
+            WatchFrame(J.bool(w["watching"])!!, J.bool(w["idle"])!!, J.str(w["dockedKey"]), J.long(w["anchor"]), verdict(J.str(w["verdict"])!!),
+                hold(J.str(w["hold"])!!), J.bool(w["moved"])!!, J.long(w["deadline"]), J.bool(w["mayStop"])!!)
+        })
+
+        fun effect(o: JsonObject): Effect = when (val k = J.str(o["kind"])) {
+            "stopWatching" -> Effect.StopWatching(J.str(o["why"])!!)
+            "log" -> Effect.Log(LogKind.entries.single { it.key == J.str(o["logKind"]) }, J.str(o["line"])!!)
+            else -> throw AssertionError("unknown effect $k")
+        }
+
         fun timeIn(o: JsonObject) = TimeIn(
             owner = J.str(o["owner"])!!,
             callIndex = J.int(o["callIndex"]),

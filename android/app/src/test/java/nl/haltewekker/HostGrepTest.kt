@@ -11,7 +11,7 @@ import org.junit.Test
 
 /**
  * SPEC A.5: source checks for fixes in host code the core cannot see, from docs/travel/host-greps.json (rule in its
- * `about`). Each android entry gets `@Test fun <method>() = check("<method>")` in the step that adds it. S0: none yet.
+ * `about`). Each android entry gets `@Test fun <method>() = check("<method>")` in the step that adds it. S0: none; S1a: six.
  */
 class HostGrepTest {
     private val file: JsonObject by lazy { TravelFiles.json("host-greps.json") }
@@ -38,6 +38,24 @@ class HostGrepTest {
         for (rx in J.strings(e["mustNotContain"])) Regex(rx).find(scope)?.let { out += "found /$rx/: ${it.value}" }
         return out
     }
+
+    /** (travel S1a, SPEC 4.4) The dock reads the service's live departures; its own fetch loops are gone. */
+    @Test fun dockDueFromService() = check("dockDueFromService")
+
+    /** (travel S1a, dock-6) Every watching look asks the travel core and keeps the watched way's live departure fresh. */
+    @Test fun watchLookAsksCore() = check("watchLookAsksCore")
+
+    /** (travel S1a, dock-6) `WaitWatch.autoStop` keeps "after 3 hours" and "you're there"; "has gone" is the core's. */
+    @Test fun autoStopLeavesGoneToCore() = check("autoStopLeavesGoneToCore")
+
+    /** (travel S1a, dock-7) Watch again on the chosen page never docks the departed trip again. */
+    @Test fun watchAgainNotTheDeparted() = check("watchAgainNotTheDeparted")
+
+    /** (travel S1a, dock-7) Watch again in the dock bar's ENDED pill too. */
+    @Test fun watchAgainInDockBar() = check("watchAgainInDockBar")
+
+    /** (travel S1a review) A sheet or Plan closing keeps the docked trip while the watching runs (`WatchedRide.rewatch`). */
+    @Test fun rewatchKeepsDockedWhileWatching() = check("rewatchKeepsDockedWhileWatching")
 
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {

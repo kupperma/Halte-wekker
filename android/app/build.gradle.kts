@@ -34,8 +34,8 @@ android {
         applicationId = "nl.haltewekker.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 94
-        versionName = "0.21.31"
+        versionCode = 95
+        versionName = "0.22.0"
         // phones: ARM only (the map's native library is 11 MB per ABI; x86 is emulators and a few Chromebooks)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -110,6 +110,8 @@ tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricJars)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    // (travel S1a) TravelFieldReplayTest: -Dtravel.field=<dir> replays local field drafts (VECTORS-PLAN 7.3); unset in CI
+    System.getProperty("travel.field")?.let { systemProperty("travel.field", it) }
 }
 
 dependencies {

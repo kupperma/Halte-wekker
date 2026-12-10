@@ -133,13 +133,40 @@ object TripDockStore {
 
     /**
      * (0.21.3, iOS 0.54.3 `WatchKeep`) A sheet or Plan closed with a trip docked: its watching goes on, on the docked
-     * trip (Plan may have watched its own ways meanwhile). One for later waits for its time (`due`).
+     * trip (Plan may have watched its own ways meanwhile). One for later waits for its time (`due`). (travel S1a, dock-7)
+     * While it watches, the docked trip stays (`WatchedRide.rewatch`: the watching's anchor follows the first way that
+     * has not left by itself; the next one is the dock's Take). When it doesn't, and the docked one has left with a next
+     * one, that one is docked instead, so Watch again starts on it; a watching that stopped by itself is not begun again
+     * here (only Watch again does that).
      */
     fun rewatch(context: Context) {
         val d = _docked.value ?: return
         if (d.planned) return
-        WaitStore.watch(context, WaitWatch.Request(d.place.name, d.place.planId, GeoPoint(d.place.lat, d.place.lon), listOf(d.trip) + d.ways))
+        val now = Iso.now()
+        val t = nl.haltewekker.travel.WatchedRide.rewatch(d.trip, WaitStore.live.value, here(context), now, next(d, now),
+            watching = WaitStore.request.value != null)
+        val rest = (d.ways + d.trip).filter { it.id != t.id }
+        if (t.id != d.trip.id) _docked.value = Docked(t, d.to, d.place, rest, t.first.departure)
+        WaitStore.watch(context, WaitWatch.Request(d.place.name, d.place.planId, GeoPoint(d.place.lat, d.place.lon), listOf(t) + rest))
     }
+
+    /**
+     * (travel S1a, dock-7) Watch again, after the watching stopped by itself: the docked trip while it may still come,
+     * else the next one (`next`), so it never docks the one that has gone again while a later one comes (that stopped
+     * again within one look). With no next one, the same one: the watching stops again at its first look, as before.
+     */
+    fun watchAgain(context: Context, d: Docked) {
+        val t = again(context, d, Iso.now())
+        dock(context, t, d.to, (d.ways + d.trip).filter { it.id != t.id }, d.place)
+    }
+
+    /** `WatchedRide.again` with the service's live departures and where the phone last was. */
+    private fun again(context: Context, d: Docked, now: Double): DoorTrip =
+        nl.haltewekker.travel.WatchedRide.again(d.trip, WaitStore.live.value, here(context), now, next(d, now))
+
+    /** Where the phone last was, standing (the dock's own judge of "at its stop"). */
+    private fun here(context: Context): nl.haltewekker.travel.WatchedRide.Fix? =
+        Locator.last(context)?.let { nl.haltewekker.travel.WatchedRide.Fix(it, 0.0) }
 
     /** The docked departure has gone: dock the next one. */
     fun takeNext(context: Context, next: DoorTrip) {
@@ -343,7 +370,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         control = {
         if (ask == nl.haltewekker.travel.BoardAsk.Prompt.NONE) when (s) {
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
-            TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
+            TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.watchAgain(context, d) }
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP ->
                 if (!d.planned) DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(t) }
             else -> {}
@@ -538,7 +565,7 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
             DockLine.Primary.WALK -> walkTo?.let { nl.haltewekker.ui.screens.WalkNav.open(it) }
             DockLine.Primary.BOARD, DockLine.Primary.ON_IT, DockLine.Primary.PICK, DockLine.Primary.WAIT -> { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) }
             DockLine.Primary.TAKE_NEXT -> next?.let { TripDockStore.takeNext(context, it) }
-            DockLine.Primary.WATCH_AGAIN -> { TripDockStore.dock(context, t, d.to, d.ways, d.place) }
+            DockLine.Primary.WATCH_AGAIN -> TripDockStore.watchAgain(context, d)
             DockLine.Primary.NONE -> {}
         }
     }
@@ -551,43 +578,19 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
 data class DockDue(val departure: Double, val late: Boolean, val cancelled: Boolean = false)
 
 /**
- * (0.21.26, iOS 0.54.24) The docked first ride, by `DueLeft`: when Transitous has no live time for it and it's close
- * (`DueLeft.asks`), OVapi's trip updates are asked once a minute for its time at your stop (`TripUpdatesFeed`); a live
- * time is its time; without one, at its stop past its time, it may be late (not gone) for `DueLeft.GRACE`.
+ * (0.21.26, iOS 0.54.24) The docked first ride, by `DueLeft`: a live time is its time; without one, at its stop past
+ * its time, it may be late (not gone) for `DueLeft.GRACE`. (night fix, dock-4) Its own trip is asked again about once a
+ * minute while it's close (a later or earlier live time, or cancelled), and OVapi's trip updates for a bus with no live
+ * time near its time. (travel S1a, SPEC 4.4) Those asks are `RideService`'s now, made in the watching's looks also with
+ * the phone locked (`DockFreshLoop`, the same gates); the dock reads what it heard (`WaitStore.live`).
  */
 @Composable
 fun rememberDockDue(d: TripDockStore.Docked, now: Double, away: Double?): DockDue {
     val f = d.trip.first
-    var fed by remember(d.trip.id) { mutableStateOf<Double?>(null) }
-    // (night fix, dock-4) its own trip asked again about once a minute while it's close: a later or earlier live time, or
-    // cancelled (the dock kept the time it had when you docked it, and said "has left" while the bus still came)
-    var seen by remember(d.trip.id) { mutableStateOf<DockFresh.Seen?>(null) }
-    val fresh = !d.planned && f.fromId != "onboard" && DockFresh.asks(seen?.departure ?: d.departure, f.scheduledDeparture, now)
-    LaunchedEffect(d.trip.id, fresh) {
-        while (fresh) {
-            val lt = try { nl.haltewekker.data.Transit.trip(f.tripId, maxAge = DockFresh.EVERY / 2) }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-            if (lt != null) {
-                val stops = lt.stops.map { DockFresh.Stop(it.stopId, it.point, it.departure, it.scheduledDeparture, it.cancelled) }
-                DockFresh.at(stops, f.fromId, f.scheduledDeparture, f.from)?.let { k ->
-                    val st = lt.stops[k]
-                    seen = DockFresh.Seen(st.departure, lt.live, st.cancelled)
-                }
-            }
-            delay((DockFresh.EVERY * 1000).toLong())
-        }
-    }
-    val liveNow = seen?.live ?: f.live
-    // (a bus the feed has late is asked on until just after that time, however late)
-    val ask = !d.planned && f.fromId != "onboard" && (DueLeft.asks(f.isTrain, liveNow, f.cancelled, f.scheduledDeparture, now)
-        || fed?.let { now <= it + DueLeft.PASS_GRACE } == true)
-    LaunchedEffect(d.trip.id, ask) {
-        while (ask) {
-            nl.haltewekker.live.TripUpdatesFeed.departure(f)?.let { fed = it }
-            delay((nl.haltewekker.live.TripUpdates.EVERY * 1000).toLong())
-        }
-    }
-    val live = DockFresh.live(seen, fed, if (f.live) d.departure else null)
+    val heard by WaitStore.live.collectAsState()
+    val l = if (d.planned || f.fromId == "onboard") null else heard[nl.haltewekker.travel.WatchedRide.key(d.trip)]
+    val seen = l?.seen
+    val live = DockFresh.live(seen, l?.fed, if (f.live) d.departure else null)
     val i = DueLeft.Input(f.scheduledDeparture, live, away, false, now)
     val v = DueLeft.verdict(i)
     val cancelled = seen?.cancelled == true

@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import nl.haltewekker.core.Geo
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
@@ -14,8 +15,11 @@ import nl.haltewekker.data.DoorTrip
  * it starts when Fastest trip has a way to watch, and from then on the look at what you get on runs in `RideService`
  * (a foreground service with location, started while the app is in front) whatever is on screen: the cards, the stops
  * around you, the walk, another screen, the home screen of the phone, the phone locked. It stops when you go back from
- * Fastest trip, a trip starts (by itself or "I'm on it"), you're there, the way it watched first left 20 minutes ago
- * and you didn't move, or after 3 hours. Tested in `WaitWatchTest`.
+ * Fastest trip, a trip starts (by itself or "I'm on it"), you're there, or after 3 hours. (travel S1a, dock-6) When the
+ * trip you waited for has gone is the travel core's call (`travelcore/Watch.kt`, asked by `RideService.watchLook` on
+ * every look): the ride docked now has left, nothing holds it, 20 minutes after its own departure, and you didn't move.
+ * It went by the departure it watched first (`watchedFirst`), which never moved, so it stopped while the late or the
+ * next bus you waited for still came. Tested in `WaitWatchTest`.
  */
 object WaitWatch {
     const val MAX_HOURS = 3.0
@@ -25,9 +29,6 @@ object WaitWatch {
     const val QUICK_FOR = 180.0
     /** s: iOS `LookBackoff.steps` (the looks in a row that saw the same best). */
     val BACKOFF = listOf(4.0, 8.0, 15.0, 30.0)
-    /** iOS `GoPace.missedAfter` / `movedEnough`. */
-    const val MISSED_AFTER = 20 * 60.0
-    const val MOVED_ENOUGH = 300.0
     /** m: you're there (iOS: within 400 m of the destination, a fix better than 200 m). */
     const val THERE = 400.0
 
@@ -39,7 +40,6 @@ object WaitWatch {
     data class State(
         val watching: Boolean = false,
         val since: Double = 0.0,
-        val watchedFirst: Double? = null,        // the departure it watched first
         val openedFrom: GeoPoint? = null,
         val movedMax: Double = 0.0,
         val fastSince: Double? = null,           // at bus speed since (the pace of the looks)
@@ -50,8 +50,8 @@ object WaitWatch {
     )
 
     /** It begins (or begins again, for another destination): the state and the log line. */
-    fun begin(s: State, now: Double, inFront: Boolean, watchedFirst: Double?): Pair<State, String> =
-        State(watching = true, since = now, watchedFirst = watchedFirst) to WaitStart.onLine(again = s.watching, inFront = inFront)
+    fun begin(s: State, now: Double, inFront: Boolean): Pair<State, String> =
+        State(watching = true, since = now) to WaitStart.onLine(again = s.watching, inFront = inFront)
 
     /** It stops, and why: the log line only when it was watching. */
     fun end(s: State, why: String): Pair<State, String?> = State() to (if (s.watching) WaitStart.offLine(why) else null)
@@ -63,12 +63,13 @@ object WaitWatch {
         return s.copy(movedMax = maxOf(s.movedMax, Geo.metres(o, p)))
     }
 
-    /** It stops by itself (the reason), else null. Nothing about the screen. */
+    /**
+     * It stops by itself (the reason), else null: after [MAX_HOURS], or you're there. Nothing about the screen. (travel
+     * S1a) "The trip you waited for has gone" is the travel core's (`TC.step` with the look, `travelcore/Watch.kt`).
+     */
     fun autoStop(s: State, here: GeoPoint?, accuracy: Double, dest: GeoPoint?, now: Double): String? {
         if (!s.watching) return null
         if (now - s.since > MAX_HOURS * 3600) return "after ${MAX_HOURS.toInt()} hours"
-        val w = s.watchedFirst
-        if (w != null && now - w >= MISSED_AFTER && s.movedMax < MOVED_ENOUGH) return "the trip you waited for has gone"
         if (here != null && dest != null && accuracy >= 0 && accuracy < 200 && Geo.metres(here, dest) < THERE) return "you're there"
         return null
     }
@@ -131,6 +132,17 @@ object WaitStore {
     val watching: StateFlow<Boolean> = _watching
     internal val _atVehicleSpeed = MutableStateFlow(false)
     val atVehicleSpeed: StateFlow<Boolean> = _atVehicleSpeed
+
+    /**
+     * (travel S1a, SPEC 4.4) The ways' live departures as `RideService` last heard them while it watches, also with the
+     * phone locked (`WatchedRide.key` → `DockFresh.Live`): its asks moved here from the dock's own loops
+     * (`rememberDockDue`), which only read this now. Kept for the request's ways only.
+     */
+    private val _live = MutableStateFlow<Map<String, nl.haltewekker.travel.DockFresh.Live>>(emptyMap())
+    val live: StateFlow<Map<String, nl.haltewekker.travel.DockFresh.Live>> = _live
+    internal fun heard(key: String, f: (nl.haltewekker.travel.DockFresh.Live) -> nl.haltewekker.travel.DockFresh.Live) =
+        _live.update { it + (key to f(it[key] ?: nl.haltewekker.travel.DockFresh.Live())) }
+    internal fun keepLive(keys: Set<String>) { if (!keys.containsAll(_live.value.keys)) _live.update { m -> m.filterKeys { it in keys } } }
     /** It stopped by itself (you're there, the trip has gone, 3 hours, a trip started): not again until Fastest trip opens again. */
     @Volatile private var stoppedFor: String? = null
 
