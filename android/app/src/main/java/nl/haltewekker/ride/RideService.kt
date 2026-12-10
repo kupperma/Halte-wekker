@@ -2385,12 +2385,15 @@ class RideService : Service() {
             if (!watch.watching) { WaitStore.ended(); if (lookJob?.isActive != true) stopRide() }
             return
         }
-        if (watch.watching && watchDest == r.destId) return
+        // (travel S1a, dock-7) the same destination and the same first way: it watches it already
+        val first = r.watched?.let(nl.haltewekker.travel.WatchedRide::key)
+        if (watch.watching && watchDest == r.destId && watchFirst == first) return
         lookJob?.cancel(); lookJob = null                                       // the watching looks for it instead
-        val (st, line) = WaitWatch.begin(watch, Iso.now(), nl.haltewekker.friends.FriendChats.foreground, r.watched?.first?.departure)
-        watch = st; watchDest = r.destId
+        val (st, line) = WaitWatch.begin(watch, Iso.now(), nl.haltewekker.friends.FriendChats.foreground)
+        watch = st; watchDest = r.destId; watchFirst = first
         waitLook.reset()
         FieldLog.ride(line)
+        watchOff(Iso.now())                                                     // (travel S1a) the core's watch starts again too
         WaitStore._watching.value = true
         requestLocation(3_000)
         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
@@ -2453,12 +2456,79 @@ class RideService : Service() {
         val (st, line) = WaitWatch.end(watch, why)
         line?.let { FieldLog.ride(it) }
         val was = watchDest
-        watch = st; watchDest = null
+        watch = st; watchDest = null; watchFirst = null
+        watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
+        watchAsked.clear(); fedAsked.clear()
         watchJob?.cancel(); watchJob = null
         waitLook.reset()
         // closed from Fastest trip: nothing held; stopped by itself or from the notification: not again until it opens again
         WaitStore.ended(stopped = if (why == "closed") null else was)
         intervalMs = 0                      // a ride that starts asks for its own GPS pace
+    }
+
+    // MARK: (travel S1a, SPEC 4.4) the watching's look for the travel core, and the watched way's live departure
+
+    private var watchFirst: String? = null                  // the request's first way when the watching began (`startWatch`)
+    private val watchAsked = HashMap<String, Double>()      // way key → when its own trip was last asked
+    private val fedAsked = HashMap<String, Double>()        // way key → when OVapi's trip updates were last asked
+
+    /** The look for the core (`WatchedRide.input`); the reason to stop when the core says the trip has gone, else null. */
+    private fun watchCore(r: WaitWatch.Request, here: nl.haltewekker.travel.WatchedRide.Fix?, now: Double): String? {
+        val w = nl.haltewekker.travel.WatchedRide.input(r.ways, WaitStore.live.value, here, now, TravelHost.tz(now), watching = watch.watching,
+            idle = RideStore.state.value == null, movedMax = watch.movedMax)
+        val effects = TravelHost.send(nl.haltewekker.travelcore.Event.Watch(w))
+        return effects.filterIsInstance<nl.haltewekker.travelcore.Effect.StopWatching>().firstOrNull()?.why
+    }
+
+    /** The watching ended or begins again: one look with it off, so the core's watch forgets its first and logged anchor. */
+    private fun watchOff(now: Double) {
+        TravelHost.send(nl.haltewekker.travelcore.Event.Watch(nl.haltewekker.travel.WatchedRide.input(emptyList(), emptyMap(), null, now,
+            TravelHost.tz(now), watching = false, idle = false, movedMax = 0.0)))
+    }
+
+    /**
+     * The docked way and the watched way (the first not left), each asked about while it's close, as the dock asked
+     * while it was open (`DockFreshLoop`: its own trip once a minute from 20 minutes before it leaves; OVapi's trip
+     * updates for a bus with no live time near its time). The answers go to `WaitStore.live`, which the dock and the
+     * next looks read. Through the existing limiters; no new loop: this runs in the watching's own looks.
+     */
+    private fun freshen(r: WaitWatch.Request, here: nl.haltewekker.travel.WatchedRide.Fix?, now: Double) {
+        val live = WaitStore.live.value
+        WaitStore.keepLive(r.ways.map(nl.haltewekker.travel.WatchedRide::key).toSet())
+        val ways = listOfNotNull(r.ways.firstOrNull(), nl.haltewekker.travel.WatchedRide.watched(r.ways, live, here, now))
+            .distinctBy(nl.haltewekker.travel.WatchedRide::key)
+        for (w in ways) {
+            val f = w.first
+            if (f.fromId == "onboard") continue
+            val k = nl.haltewekker.travel.WatchedRide.key(w)
+            val l = live[k]
+            if (nl.haltewekker.travel.DockFreshLoop.due(watchAsked[k], l?.seen?.departure ?: f.departure, f.scheduledDeparture, now)) {
+                watchAsked[k] = now
+                scope.launch { try { askWay(w, k) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {} }
+            }
+            if (nl.haltewekker.travel.DockFreshLoop.fedDue(fedAsked[k], f.isTrain, l?.seen?.live ?: f.live, f.cancelled, f.scheduledDeparture, l?.fed, now)) {
+                fedAsked[k] = now
+                scope.launch {
+                    try {
+                        nl.haltewekker.live.TripUpdatesFeed.departure(f)?.let { at -> WaitStore.heard(k) { it.copy(fed = at, fedAt = Iso.now()) } }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    /** One ask about a way's own trip (`Transit.trip`, its limiter and cache): its time at your stop, live or not, cancelled. */
+    private suspend fun askWay(w: DoorTrip, k: String) {
+        val f = w.first
+        val lt = Transit.trip(f.tripId, maxAge = nl.haltewekker.travel.DockFresh.EVERY / 2) ?: return
+        val stops = lt.stops.map { nl.haltewekker.travel.DockFresh.Stop(it.stopId, it.point, it.departure, it.scheduledDeparture, it.cancelled) }
+        val at = nl.haltewekker.travel.DockFresh.at(stops, f.fromId, f.scheduledDeparture, f.from) ?: return
+        val st = lt.stops[at]
+        val seen = nl.haltewekker.travel.DockFresh.Seen(st.departure, lt.live, st.cancelled)
+        val now = Iso.now()
+        WaitStore.heard(k) { it.copy(seen = seen, seenAt = now) }
+        FieldLog.ride(nl.haltewekker.travelcore.Log.fresh(nl.haltewekker.travel.WatchedRide.label(w), st.departure ?: f.departure, TravelHost.tz(now),
+            seen.cancelled, seen.live))
     }
 
     private var lookLogged: Pair<String, Double>? = null
@@ -2473,6 +2543,7 @@ class RideService : Service() {
     /** One look while it watches: the seconds to the next one. */
     private suspend fun watchLook(): Double {
         val now = Iso.now()
+        TravelHost.send(nl.haltewekker.travelcore.Event.Clock(now, TravelHost.tz(now)))   // (travel S1a) the core's clock, from this loop (SPEC 3.5)
         val r = WaitStore.request.value ?: run { stopWatch("closed"); return 0.0 }
         if (r.destId != watchDest) { startWatch(); return WaitWatch.EVERY }   // another destination: watching again
         // (0.19.1) the docked trip's trains: one that NS says ends before your stop is told once (`TrainNoticeStore`)
@@ -2481,7 +2552,12 @@ class RideService : Service() {
         val mine = fixes.toList()
         val last = mine.lastOrNull()
         if (last != null) watch = WaitWatch.moved(watch, last.p, last.accuracy)
-        WaitWatch.autoStop(watch, last?.p, last?.accuracy ?: -1.0, r.dest, now)?.let { why ->
+        // (travel S1a, dock-6) the watched way's live departure, asked here (also with the phone locked), and the look
+        // for the travel core, which alone says when the trip you waited for has gone
+        val here = last?.takeIf { it.accuracy >= 0 && it.accuracy < 200 }?.let { nl.haltewekker.travel.WatchedRide.Fix(it.p, maxOf(0.0, it.speed)) }
+        freshen(r, here, now)
+        val gone = watchCore(r, here, now)
+        (WaitWatch.autoStop(watch, last?.p, last?.accuracy ?: -1.0, r.dest, now) ?: gone)?.let { why ->
             stopWatch(why)
             if (why != "you're there") Notifications.news(this, "watch-off", "Stopped watching",
                 (if (why.startsWith("after")) "After ${WaitWatch.MAX_HOURS.toInt()} hours" else "The trip you were waiting for has gone and you stayed here") +

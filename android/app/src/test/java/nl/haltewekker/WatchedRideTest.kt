@@ -120,6 +120,10 @@ class WatchedRideTest {
         assertTrue("OVapi has it later", DockFreshLoop.fedDue(null, false, true, false, a, a + 900, a + 600))
         assertFalse("…until just after that", DockFreshLoop.fedDue(null, false, true, false, a, a + 900, a + 961))
         assertTrue(WatchedRide.cancelled(way("T305a", a), DockFresh.Live(seen = DockFresh.Seen(null, false, true))))
+        // the service's line for each ask (SPEC Appendix B), local clock text from the phone's offset
+        assertEquals("ride dock · fresh 305·0001 16:05 live", nl.haltewekker.travelcore.Log.fresh("305·0001", a + 1500, 3600, false, true))
+        assertEquals("ride dock · fresh 305·0001 15:40 timetable", nl.haltewekker.travelcore.Log.fresh("305·0001", a, 3600, false, false))
+        assertEquals("ride dock · fresh 305·0001 15:40 cancelled", nl.haltewekker.travelcore.Log.fresh("305·0001", a, 3600, true, true))
         assertFalse(WatchedRide.cancelled(way("T305a", a), null))
     }
 }
