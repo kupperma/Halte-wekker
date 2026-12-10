@@ -1,0 +1,139 @@
+{
+ "about": "ChangeGuide on the way to a change (iOS ChangeGuide.swift, Android ride/ChangeGuide.kt): a missed connection with no ride instead is told as missed when it leaves before you're there, never 'Tight change · Run'. Times are minutes after t0 = 1800000000 s; hhmm(t) is '+<minutes>'. learned: none, not at the change.",
+ "t0": 1800000000,
+ "guide": [
+  {
+   "name": "change-4: there at +20, bus 1 leaves at +15, nothing later on the board: missed, said so, never Run",
+   "in": {
+    "arrive": 20,
+    "now": 0,
+    "fresh": true,
+    "next": {
+     "tripId": "bus1-1015",
+     "line": "1",
+     "isTrain": false,
+     "dep": 15,
+     "walk": 2
+    },
+    "later": []
+   },
+   "want": {
+    "missed": true,
+    "tight": true,
+    "target": "bus1-1015",
+    "minutes": -5,
+    "countdown": "It leaves before you’re there",
+    "note": null,
+    "missText": "You’ll likely miss the +15 bus 1"
+   }
+  },
+  {
+   "name": "field 7 Dec 12:05: the 05:27 seven hours before you're there: missed, not 'Tight change · Run'",
+   "in": {
+    "arrive": 0,
+    "now": -5,
+    "fresh": true,
+    "next": {
+     "tripId": "ic-0527",
+     "line": "IC",
+     "isTrain": true,
+     "dep": -398,
+     "walk": 0
+    },
+    "later": []
+   },
+   "want": {
+    "missed": true,
+    "tight": true,
+    "target": "ic-0527",
+    "minutes": -398,
+    "countdown": "It leaves before you’re there",
+    "note": null,
+    "missText": "You’ll likely miss the +-398 IC"
+   }
+  },
+  {
+   "name": "it leaves a minute after you're there, a 3 min walk, nothing later: tight, run",
+   "in": {
+    "arrive": 10,
+    "now": 0,
+    "fresh": true,
+    "next": {
+     "tripId": "bus1-a",
+     "line": "1",
+     "isTrain": false,
+     "dep": 11,
+     "walk": 3
+    },
+    "later": []
+   },
+   "want": {
+    "missed": false,
+    "tight": true,
+    "target": "bus1-a",
+    "minutes": 1,
+    "countdown": "Tight change",
+    "note": "1 min to change — run",
+    "missText": null
+   }
+  },
+  {
+   "name": "the ride you're on has no fresh data and it leaves before you're there: no Run",
+   "in": {
+    "arrive": 10,
+    "now": 0,
+    "fresh": false,
+    "next": {
+     "tripId": "ic-a",
+     "line": "IC",
+     "isTrain": true,
+     "dep": 8,
+     "walk": 0
+    },
+    "later": []
+   },
+   "want": {
+    "missed": false,
+    "tight": true,
+    "target": "ic-a",
+    "minutes": -2,
+    "countdown": "It leaves before you’re there",
+    "note": null,
+    "missText": null
+   }
+  },
+  {
+   "name": "a later one is made: you'll miss it, next +35",
+   "in": {
+    "arrive": 20,
+    "now": 0,
+    "fresh": true,
+    "next": {
+     "tripId": "bus1-1015",
+     "line": "1",
+     "isTrain": false,
+     "dep": 15,
+     "walk": 2
+    },
+    "later": [
+     {
+      "tripId": "bus1-1035",
+      "line": "1",
+      "isTrain": false,
+      "dep": 35,
+      "walk": 2
+     }
+    ]
+   },
+   "want": {
+    "missed": true,
+    "tight": true,
+    "target": "bus1-1035",
+    "minutes": 15,
+    "countdown": "15 min to change",
+    "note": null,
+    "missText": "You’ll miss the +15 bus 1 · next +35"
+   }
+  }
+ ]
+}
