@@ -454,16 +454,20 @@ fun dayWord(t: Double, now: Double): String? {
  * (0.12.0, iOS 0.45.0 `DockRide`) The dock while you ride: the ride made smaller, at the bottom of every screen but the
  * ride's (it was the ride bar at the top of the home). What you're on, the countdown, how the wake-up stands; a tap
  * opens the ride. No ×: the ride is stopped on the ride screen, never by a stray tap here.
+ * (travel S1b, SPEC 3.6) The title, the countdown and the detail are the core's (`Project.dockRide`): one arrival with
+ * the notification, nothing counting to a stop the vehicle doesn't call at ("Next stop …" instead). Without a frame
+ * (the ride just restored) it says where to, and the leg.
  */
 @Composable
 fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { delay(10_000); now = Iso.now() } }
     val leg = r.leg
-    val vehicle = r.vehicleLine?.let { if (leg?.isTrain == true) it else "Bus $it" }
+    val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+    val dock = frame.ride?.let { nl.haltewekker.travelcore.Project.dockRide(it, now) }
     val wake = nl.haltewekker.ride.RideBar.wake(r.phase, r.vehicleSource != nl.haltewekker.ride.VehicleSource.NONE)
-    val title = nl.haltewekker.ride.RideBar.title(vehicle, leg?.toStop ?: r.destination)
-    val detail = nl.haltewekker.ride.RideBar.detail(nl.haltewekker.ride.RideBar.countdown(r.shownArrival, r.distance, now), r.index, r.trip.rides.size)
+    val title = dock?.title ?: nl.haltewekker.ride.RideBar.title(null, leg?.toStop ?: r.destination)
+    val detail = dock?.detail ?: nl.haltewekker.ride.RideBar.detail(null, r.index, r.trip.rides.size)
     val wakeText = nl.haltewekker.ride.RideBar.wakeText(wake, ringAtStop)
     DS.Dock(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
         .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },

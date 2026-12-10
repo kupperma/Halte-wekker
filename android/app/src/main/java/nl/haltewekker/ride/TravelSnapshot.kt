@@ -1,0 +1,142 @@
+package nl.haltewekker.ride
+
+import nl.haltewekker.data.TransitParse
+import nl.haltewekker.travelcore.CallIn
+import nl.haltewekker.travelcore.CallsIn
+import nl.haltewekker.travelcore.EtaStopsIn
+import nl.haltewekker.travelcore.Feed
+import nl.haltewekker.travelcore.LegIn
+import nl.haltewekker.travelcore.NextStopIn
+import nl.haltewekker.travelcore.Origin
+import nl.haltewekker.travelcore.Ride as TCRide
+import nl.haltewekker.travelcore.RideIn
+import nl.haltewekker.travelcore.RidePhase
+import nl.haltewekker.travelcore.StopRef
+import nl.haltewekker.travelcore.TimeIn
+import nl.haltewekker.travelcore.TimeKind
+import nl.haltewekker.travelcore.VehicleIn
+
+/**
+ * (travel S1b, SPEC 3.4 "snapshot building rule", 4.3) The leg as the travel core reads it (`RideIn`), built from the
+ * ride's state and what `RideService` keeps beside its legacy values: every value with its owner (the trip it is of)
+ * and its age. It only reads; nothing here decides, and no alarm or wake input changes (rule A0). The iOS twin is
+ * `TripManager.travelSnapshot()`.
+ */
+object TravelSnapshot {
+    /**
+     * What `RideService` keeps beside the legacy values. `live`: the trip answer's live time at your stop with when it
+     * was asked (`wakeLive`), `liveOwner` whose answer it was, `liveAsOf` when that answer was fetched (a kept answer is
+     * older than the ask). `answerOwner`: whose trip `schedAt` (the timetable's time at your stop), `mine` (your stop's
+     * call in it) and `etaStops` are, `answerSaved` from the copy saved on the phone. `ov`: OVapi's time with when it
+     * was asked, `ovOwner` whose. `along`/`road`: the road left and its length at the last reconcile, `roadOwner` whose
+     * road. `nextStopOwner`: whose answer the next stop came from.
+     */
+    data class Kept(
+        val live: Pair<Double, Double>? = null,
+        val liveOwner: String? = null,
+        val liveAsOf: Double? = null,
+        val answerOwner: String? = null,
+        val answerSaved: Boolean = false,
+        val schedAt: Double? = null,
+        val mine: Int? = null,
+        val etaStops: List<RideEta.Stop> = emptyList(),
+        val ov: Pair<Double, Double>? = null,
+        val ovOwner: String? = null,
+        val calls: CallsIn? = null,
+        val along: Double? = null,
+        val road: Double? = null,
+        val roadOwner: String? = null,
+        val stopsLeft: Int? = null,
+        val nextStopOwner: String? = null,
+        val routeVersion: Int = 0,
+    )
+
+    /** The road left along the vehicle's road at the last reconcile, its length, whose road it is, the stops left. */
+    data class Road(val along: Double?, val total: Double?, val owner: String?, val left: Int)
+
+    /** A stop's key: its rounded place (`ArrivalAlert.stopKey`), else its name. Never logged. */
+    fun stopKey(name: String, lat: Double?, lon: Double?): String =
+        if (lat != null && lon != null) ArrivalAlert.stopKey(lat, lon) else name
+
+    /** SPEC 4.3 `phase`: asleep, awake and ringing are all riding; a finished trip has ended. */
+    fun phase(p: Phase): RidePhase = if (p == Phase.FINISHED) RidePhase.ENDED else RidePhase.RIDING
+
+    /** How the vehicle was found (SPEC 4.3 `vehicle.how`): by hand, by its times, else by GPS. */
+    fun how(v: VehicleSource): String = when (v) {
+        VehicleSource.BY_HAND -> "hand"
+        VehicleSource.BY_TIMES -> "times"
+        else -> "gps"
+    }
+
+    /** A trip answer's stops as the vehicle's calls, owned by `owner` (the trip asked for). */
+    fun calls(owner: String, t: TransitParse.LiveTrip, saved: Boolean, asOf: Double?): CallsIn = CallsIn(owner, asOf,
+        if (saved) Origin.SAVED else Origin.FETCHED,
+        t.stops.map { CallIn(it.name, it.stopId.ifEmpty { it.name }, it.point.lat, it.point.lon, it.arrival ?: it.departure,
+            it.scheduledArrival ?: it.scheduledDeparture) })
+
+    /**
+     * The times at your stop, each with its owner: the trip answer's live time (fetched, its age from when the answer
+     * was fetched; asked at as `fetchedAt` when that is unknown), else its timetable's time there; OVapi's time. A time
+     * of another trip than the answer's carries no call index (it binds by the stop only).
+     */
+    fun times(k: Kept, toKey: String): List<TimeIn> {
+        val out = ArrayList<TimeIn>()
+        val answer = k.answerOwner
+        val live = k.live
+        val liveOwner = k.liveOwner
+        if (live != null && liveOwner != null) out += TimeIn(liveOwner, k.mine.takeIf { liveOwner == answer }, toKey, live.first,
+            k.schedAt.takeIf { liveOwner == answer }, TimeKind.ARR, Feed.TRANSITOUS, k.liveAsOf, Origin.FETCHED, live.second)
+        if (answer != null && k.schedAt != null && (live == null || liveOwner != answer)) out += TimeIn(answer, k.mine, toKey, null,
+            k.schedAt, TimeKind.ARR, Feed.TRANSITOUS, null, if (k.answerSaved) Origin.SAVED else Origin.FETCHED)
+        val ov = k.ov
+        val ovOwner = k.ovOwner
+        if (ov != null && ovOwner != null) out += TimeIn(ovOwner, k.mine.takeIf { ovOwner == answer }, toKey, ov.first,
+            k.schedAt.takeIf { ovOwner == answer }, TimeKind.ARR, Feed.OVAPI, ov.second, Origin.FETCHED)
+        return out
+    }
+
+    /** The snapshot at `now` (null without a leg). The vehicle's kind is the leg's until S1c (`vehicleIsTrain`). */
+    fun build(s: RideState, k: Kept, now: Double, tz: Int): RideIn? {
+        val leg = s.leg ?: return null
+        val toKey = stopKey(leg.toStop, leg.toLat, leg.toLon)
+        val kind = if (leg.isTrain) "train" else "bus"
+        val line = s.vehicleLine ?: leg.line
+        val vehicle = s.vehicleTripId?.let { id ->
+            val sign = s.headsign ?: leg.headsign.takeIf { id == leg.tripId }.orEmpty()
+            VehicleIn(id, line, kind, sign, TCRide.plannedTitle(line, kind), how(s.vehicleSource))
+        }
+        val answer = k.answerOwner
+        val next = s.nextStop
+        val nextOwner = k.nextStopOwner
+        return RideIn(
+            t = now,
+            tz = tz,
+            phase = phase(s.phase),
+            legNo = s.index,
+            legCount = s.trip.rides.size,
+            leg = LegIn(
+                StopRef(leg.fromStop, key = stopKey(leg.fromStop, leg.fromLat, leg.fromLon), lat = leg.fromLat, lon = leg.fromLon),
+                StopRef(leg.toStop, key = toKey, lat = leg.toLat, lon = leg.toLon),
+                kind, leg.line, leg.tripId, leg.departure, leg.arrival, leg.headsign,
+            ),
+            vehicle = vehicle,
+            calls = k.calls,
+            times = times(k, toKey),
+            alongM = k.along,
+            roadOwner = k.roadOwner,
+            roadM = k.road,
+            straightM = s.distance,
+            startStraightM = s.legStartMetres,
+            fixAcc = s.accuracy,
+            fixAge = s.lastFixAt?.let { now - it },
+            speed = s.speed?.takeIf { it > RideEta.MOVING_FROM },
+            stopsLeft = k.stopsLeft,
+            etaStops = answer?.let { EtaStopsIn(it, k.etaStops) },
+            nextStop = if (next != null && nextOwner != null) NextStopIn(nextOwner, next, null) else null,
+            legacyArrival = s.shownArrival,
+            routeVersion = k.routeVersion,
+            choosing = maxOf(1, s.choosing.size),
+            stayOnTo = s.stayOnTo,
+        )
+    }
+}
