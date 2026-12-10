@@ -171,6 +171,19 @@
     "live": false
    },
    "why": "no limit for plan"
+  },
+  {
+   "name": "asOf null is never live",
+   "in": {
+    "source": "ns",
+    "origin": "fetched",
+    "asOf": null,
+    "t": 1797000000
+   },
+   "want": {
+    "live": false
+   },
+   "why": "a fetched value with no age of its own (NS positions stamped with the fetch time) is never live (live-14)"
   }
  ],
  "view": [
@@ -537,6 +550,137 @@
    },
    "want": null,
    "why": "no inputs: no view"
+  },
+  {
+   "name": "tie: irail beats ovapi and transitous on a train",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-B",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "transitous",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     },
+     {
+      "owner": "T-IC-B",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001260,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ovapi",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     },
+     {
+      "owner": "T-IC-B",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001380,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "irail",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001380,
+    "scheduled": 1797001200,
+    "source": "live",
+    "feed": "irail",
+    "asOf": 1796999970,
+    "ageS": 30,
+    "live": true,
+    "stale": false,
+    "delayMin": 3,
+    "label": "+3"
+   },
+   "why": "same asOf: irail > ovapi > transitous for trains, even with the latest at"
+  },
+  {
+   "name": "tie: ns beats irail on a train",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-B",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001260,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "irail",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     },
+     {
+      "owner": "T-IC-B",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001320,
+    "scheduled": 1797001200,
+    "source": "live",
+    "feed": "ns",
+    "asOf": 1796999970,
+    "ageS": 30,
+    "live": true,
+    "stale": false,
+    "delayMin": 2,
+    "label": "+2"
+   },
+   "why": "same asOf: ns > irail for trains, even when irail has the lower at"
+  },
+  {
+   "name": "asOf null: no live value, the timetable",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001200,
+    "scheduled": 1797001200,
+    "source": "timetable",
+    "asOf": null,
+    "ageS": null,
+    "live": false,
+    "stale": false,
+    "delayMin": 0,
+    "label": "timetable"
+   },
+   "why": "a fetched time with no age of its own is never live and lends nothing without an age: the timetable (live-14)"
   }
  ],
  "delay": [
@@ -807,6 +951,17 @@
     "s": "15:40"
    },
    "why": "local clock, minutes cut, not rounded"
+  },
+  {
+   "name": "night trip 24:20:00 is 00:20",
+   "in": {
+    "t": 1797031200,
+    "tz": 3600
+   },
+   "want": {
+    "s": "00:20"
+   },
+   "why": "a GTFS time past midnight on the base day (service date + 24:20:00) prints as the next day's clock"
   }
  ]
 }

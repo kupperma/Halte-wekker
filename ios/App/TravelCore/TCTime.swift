@@ -20,15 +20,13 @@ extension TC {
         var scheduled: Double?
         var kind: Kind = .arr
         var source: Feed
-        /// The source's own time for this value; nil: its age is unknown (never live).
+        /// The source's own time for this value; nil: its age is unknown, so it is never live and lends no delay
+        /// (live-14: NS positions stamped with the fetch time).
         var asOf: Double?
         var origin: Origin = .fetched
-        /// A fetched value without an age of its own (NS positions stamped with the fetch time, live-14): when the host
-        /// fetched it. It may lend its delay as last live for `lastLiveMax` from then; it is never live.
-        var fetchedAt: Double?
 
         init(owner: String, callIndex: Int? = nil, stopKey: String? = nil, at: Double?, scheduled: Double?,
-             kind: Kind = .arr, source: Feed, asOf: Double?, origin: Origin = .fetched, fetchedAt: Double? = nil) {
+             kind: Kind = .arr, source: Feed, asOf: Double?, origin: Origin = .fetched) {
             self.owner = owner
             self.callIndex = callIndex
             self.stopKey = stopKey
@@ -38,7 +36,6 @@ extension TC {
             self.source = source
             self.asOf = asOf
             self.origin = origin
-            self.fetchedAt = fetchedAt
         }
     }
 
@@ -111,7 +108,7 @@ extension TC {
             if let x = first(live, isTrain: isTrain) {
                 return made(.live, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
             }
-            let last: [TimeIn] = inputs.compactMap { lastLive($0, t: t) }
+            let last: [TimeIn] = inputs.filter { lendsDelay($0, t: t) }
             if let x = first(last, isTrain: isTrain) {
                 return made(.lastLive, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
             }
@@ -130,35 +127,29 @@ extension TC {
 
         // MARK: - the parts of `view`
 
-        /// A last-live candidate with the time its age counts from (its `asOf`, or for a fetched value without one its
-        /// `fetchedAt`); nil when it is not one.
-        private static func lastLive(_ x: TimeIn, t: Double) -> TimeIn? {
-            guard x.at != nil else { return nil }
+        /// A value that may lend its delay as last live: fetched and past its limit up to 900 s, or saved up to 900 s;
+        /// always with a time and an age of its own.
+        private static func lendsDelay(_ x: TimeIn, t: Double) -> Bool {
+            guard x.at != nil, let asOf = x.asOf else { return false }
+            let age: Double = t - asOf
             switch x.origin {
             case .fetched:
-                if let asOf = x.asOf {
-                    guard let lim = limit(x.source) else { return nil }
-                    let age: Double = t - asOf
-                    return age > lim && age <= lastLiveMax ? x : nil
-                }
-                guard let fetched = x.fetchedAt, limit(x.source) != nil, t - fetched <= lastLiveMax else { return nil }
-                var y: TimeIn = x
-                y.asOf = fetched
-                return y
+                guard let lim = limit(x.source) else { return false }
+                return age > lim && age <= lastLiveMax
             case .saved:
-                guard let asOf = x.asOf, t - asOf <= lastLiveMax else { return nil }
-                return x
+                return age <= lastLiveMax
             case .planned:
-                return nil
+                return false
             }
         }
 
-        /// Trains: ns and irail before ovapi before transitous; buses: ovapi before transitous.
+        /// Trains: ns before irail before ovapi before transitous; buses: ovapi before transitous.
         private static func rank(_ f: TimeIn.Feed, isTrain: Bool) -> Int {
             switch f {
-            case .ns, .irail: return isTrain ? 0 : 2
-            case .ovapi: return isTrain ? 1 : 0
-            case .transitous: return isTrain ? 2 : 1
+            case .ns: return isTrain ? 0 : 2
+            case .irail: return isTrain ? 1 : 2
+            case .ovapi: return isTrain ? 2 : 0
+            case .transitous: return isTrain ? 3 : 1
             case .plan: return 9
             }
         }

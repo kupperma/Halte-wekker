@@ -25,8 +25,7 @@ final class TravelCoreTests: XCTestCase {
             let at: Double? = i.keys.contains("at") ? num(i["at"]) : t + 600
             let src: TC.TimeIn.Feed = try feed(i["source"], name)
             let org: TC.TimeIn.Origin = try origin(i["origin"], name)
-            let x = TC.TimeIn(owner: "T", at: at, scheduled: nil, source: src, asOf: num(i["asOf"]), origin: org,
-                              fetchedAt: num(i["fetchedAt"]))
+            let x = TC.TimeIn(owner: "T", at: at, scheduled: nil, source: src, asOf: num(i["asOf"]), origin: org)
             let want = c["want"] as? [String: Any] ?? [:]
             XCTAssertEqual(TC.Time.isLive(x, t: t), want["live"] as? Bool, name)
         }
@@ -144,7 +143,7 @@ final class TravelCoreTests: XCTestCase {
         let org: TC.TimeIn.Origin = try origin(r["origin"], name)
         return TC.TimeIn(owner: r["owner"] as? String ?? "", callIndex: int(r["callIndex"]), stopKey: r["stopKey"] as? String,
                          at: num(r["at"]), scheduled: num(r["scheduled"]), kind: kind, source: src, asOf: num(r["asOf"]),
-                         origin: org, fetchedAt: num(r["fetchedAt"]))
+                         origin: org)
     }
 
     /// Every key of `want` against the view; `null` means nil. A key this test doesn't know fails.
