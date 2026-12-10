@@ -4,11 +4,11 @@ import Foundation
 /// place you searched, which the home then keeps as where you're going until your school schedule takes over again.
 /// Plain values (no stores, no SwiftUI), so the rules are tested.
 enum ChosenRide {
-    /// The option to hand to Fastest trip as chosen: the one you moved to, not the one Plan put first by itself (that
-    /// one is the fastest already, and then Fastest trip keeps picking the fastest as before). Nil: no choice made.
+    /// The option to hand to Fastest trip as chosen: the one you took, always. (night fix, plan-1) It was nil for the
+    /// one Plan suggested ("Take the 07:46"), and Fastest trip then docked its own pick by another rule (`Risk.score`,
+    /// a saved answer): another departure or another line. Nil: nothing taken.
     static func pinned(focused: String?, suggested: String?) -> String? {
-        guard let f = focused, f != suggested else { return nil }
-        return f
+        focused
     }
 
     /// Which of `list` (each a trip's ride trip ids, in order) is the ride you chose (`chosen`): the same rides, else

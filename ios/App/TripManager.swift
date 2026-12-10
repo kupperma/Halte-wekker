@@ -4038,10 +4038,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             rideLog("change · tight for the \(at), not missed\(fresh ? "" : " (the ride you're on has no fresh data)")",
                     once: "tight|\(index)|\(planned.tripId)", every: 300)
         }
-        if step.call == .missed, g.call == .tight {
-            rideLog("change · no ride instead from the change: tight, run for the \(at)", once: "noinstead|\(index)|\(planned.tripId)", every: 300)
+        // (night fix, change-4) no ride instead on the way: tight while it leaves after you're there, else missed
+        if step.call == .missed, !atChange, g.target.tripId == planned.tripId {
+            rideLog(g.call == .tight ? "change · no ride instead from the change: tight, run for the \(at)"
+                    : "change · no ride instead from the change: the \(at) leaves before you're there, missed",
+                    once: "noinstead|\(index)|\(planned.tripId)|\(g.missed)", every: 300)
             // (0.54.25) the next ones from when you're there now (`refreshEta` plans from `shownArrival`), once a minute
-            if !atChange, Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
+            if Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
         }
         guard g != changeGuide else { return }
         if g.missed, changeGuide?.missed != true { rideLog("change · \(g.missText ?? "missed")", once: "miss|\(index)|\(planned.tripId)", every: 300) }
@@ -5168,21 +5171,17 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         vehicleAllStops = stops
         updateOwnCalls(stops)                             // (0.54.28) it doesn't stop at this leg's stop: said
         guard let leg else { return }
-        let target = CLLocation(latitude: leg.to.coordinate.latitude, longitude: leg.to.coordinate.longitude)
-        let timed = stops.filter { $0.arrival != nil }
-        func d(_ s: TripStop, _ to: CLLocation) -> Double { to.distance(from: CLLocation(latitude: s.coordinate.latitude, longitude: s.coordinate.longitude)) }
-        guard let s = timed.min(by: { d($0, target) < d($1, target) }), d(s, target) < 1500,
-              s.arrival! > Date().addingTimeInterval(-120) else { vehicleStops = stops; return }
-        legArrival = s.arrival
-        legTo = s.arrival
-        let from = CLLocation(latitude: leg.from.coordinate.latitude, longitude: leg.from.coordinate.longitude)
-        var start = 0
-        if let b = timed.min(by: { d($0, from) < d($1, from) }), d(b, from) < 1500, let dep = b.arrival, dep < s.arrival! {
-            legFrom = dep
-            start = stops.firstIndex(where: { $0.name == b.name && $0.arrival == b.arrival }) ?? 0
-        }
-        // Only the stops from where you got on up to yours.
-        if let end = stops.firstIndex(where: { $0.name == s.name && $0.arrival == s.arrival }), end >= start { vehicleStops = Array(stops[start...end]) } else { vehicleStops = stops }
+        let calls: [RideStops.Call] = stops.map { RideStops.Call(name: $0.name, point: GeoPoint($0.coordinate), arrival: $0.arrival?.timeIntervalSince1970) }
+        guard let cut = RideStops.legCut(calls, from: GeoPoint(leg.from.coordinate), to: GeoPoint(leg.to.coordinate),
+                                         now: Date().timeIntervalSince1970) else { vehicleStops = stops; return }
+        // Only the stops from where you got on up to yours. (night fix, ride-1) Also once your stop's time has passed
+        // (a late bus without live times): it was the whole trip then, stops after yours listed as still to come.
+        vehicleStops = Array(stops[cut.start...cut.end])
+        // (its times only while your stop's is still to come: an old timetable time isn't when you're there)
+        guard cut.fresh, let arr = stops[cut.end].arrival else { return }
+        legArrival = arr
+        legTo = arr
+        if cut.boarded, let dep = stops[cut.start].arrival { legFrom = dep }
         reconcileEta()                                    // (0.54.21) a new prediction against the distance left
         checkTightChange()
     }

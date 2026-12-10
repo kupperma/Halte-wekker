@@ -760,6 +760,10 @@ final class GoStore: ObservableObject {
         }
         // One empty answer keeps what you had (that hasn't left).
         var list = found.isEmpty ? ([best].compactMap { $0 } + others).filter { $0.first.departure > now } : found
+        // (night fix, dock-1 / logs-3) The one you're waiting for at its stop (or on your way to it), or getting on, stays
+        // your trip: this answer only brings its times up to date (`DockHold`). It used to swap in another bus or line
+        // as soon as the planner's walk or a filter dropped it, and the look at what you got on then planned on that one.
+        let held: Held? = heldTrip(list, fed: fed, loc: loc, now: now)
         // The ride you chose: as this answer has it (by its rides' trip ids), else kept as it was while it's still to
         // come (later than this answer reaches). Gone once cancelled, or missing from a few whole answers that reach past it.
         if let c = chosen {
@@ -771,7 +775,7 @@ final class GoStore: ObservableObject {
             }
             if let k = chosen, k.rides.contains(where: \.cancelled) {
                 dropChosen(.cancelled)
-            } else if chosenMisses >= ChosenRide.maxMisses {
+            } else if chosenMisses >= ChosenRide.maxMisses, held == nil {
                 dropChosen(.missing)
             } else if let k = chosen, !list.contains(where: { $0.id == k.id }), k.first.departure > now {
                 list.append(k)
@@ -786,7 +790,7 @@ final class GoStore: ObservableObject {
         // data knowing. Keep it for a few minutes instead of quietly swapping in another bus (or another line).
         // (0.54.24) By `DueLeft`: a live time (Transitous's, else OVapi's trip updates) keeps it until just after that
         // time, however late; without one, "may be late" for `DueLeft.grace` (it was 6 minutes, also past a live time).
-        if let cur0 = best, !cur0.first.cancelled, !ok.contains(where: { $0.first.tripId == cur0.first.tripId }),
+        if held == nil, let cur0 = best, !cur0.first.cancelled, !ok.contains(where: { $0.first.tripId == cur0.first.tripId }),
            let la = cur0.first.fromLat, let lo = cur0.first.fromLon,
            case let cur = Self.fedTrip(cur0, fed),
            min(cur.first.departure, cur.first.scheduledDeparture) < now.addingTimeInterval(60),
@@ -800,10 +804,10 @@ final class GoStore: ObservableObject {
             updated = now
             return
         }
-        overdue = false
+        overdue = held?.late ?? false
         // The one you're on your way to, that the planner now leaves out because at its walking pace you can't make it:
         // at a brisk walk you still can. Keep it (and say hurry) rather than swap in a worse one.
-        if let cur = best, !cur.first.cancelled, !ok.contains(where: { $0.first.tripId == cur.first.tripId }),
+        if held == nil, let cur = best, !cur.first.cancelled, !ok.contains(where: { $0.first.tripId == cur.first.tripId }),
            let la = cur.first.fromLat, let lo = cur.first.fromLon, (trip?.phase ?? .idle) == .idle {
             let m = loc.distance(from: CLLocation(latitude: la, longitude: lo))
             let left = cur.first.departure.timeIntervalSince(now)
@@ -816,8 +820,9 @@ final class GoStore: ObservableObject {
             }
         }
         hurry = nil
-        var pick = ok.min(by: Self.sooner)
-        if let dl = deadline {
+        // (night fix) held: that one, as this answer has it; nothing below picks another
+        var pick: DoorTrip? = held?.trip ?? ok.min(by: Self.sooner)
+        if held == nil, let dl = deadline {
             // be there by a time: the one that leaves the latest and still makes it, with changes you're not likely to
             // miss (or else the soonest there)
             let onTime = ok.filter { $0.end <= dl.addingTimeInterval(60) }
@@ -828,7 +833,7 @@ final class GoStore: ObservableObject {
         }
         // Stay with the one you're catching unless another is clearly better: a minute sooner there (or, for a planned
         // trip, still in time and leaving two minutes later).
-        if let cur = best, let p = pick, p.first.tripId != cur.first.tripId,
+        if held == nil, let cur = best, let p = pick, p.first.tripId != cur.first.tripId,
            let same = ok.filter({ $0.first.tripId == cur.first.tripId }).min(by: Self.sooner) {
             if let dl = deadline {
                 if same.end <= dl.addingTimeInterval(60) && p.start < same.start.addingTimeInterval(120)
@@ -839,7 +844,7 @@ final class GoStore: ObservableObject {
         }
         // The ride you chose stays your trip, whatever's faster (a way that beats it outright is a note, once); one you
         // can't catch any more goes, and then it's the fastest again.
-        if let c = chosen {
+        if held == nil, let c = chosen {
             if let mine = ok.first(where: { $0.id == c.id }) {
                 if !quiet, let p = pick, p.id != mine.id, ChosenRide.beats(start: p.start, end: p.end, chosenStart: mine.start, chosenEnd: mine.end),
                    toldBeats.insert(p.first.tripId).inserted {
@@ -859,9 +864,16 @@ final class GoStore: ObservableObject {
             return
         }
         let prev = best
+        // (night fix, dock-2) A switch takes the dock's "has it left" clock with it (it stayed on the old one: "Your
+        // 18:08 has left · next 18:38" while bus 5 still came), unless the old one has really left (`DockHold.follows`):
+        // then the dock says so and offers this one ("Take 18:38").
+        if docked, let dt = dockedTrip, dt != p.first.tripId, !dockedLeft(prev, loc: loc, now: now) {
+            dockedTrip = p.first.tripId; dockedDeparture = p.first.departure
+        }
         best = p
         others = Self.nextOnes(ok.filter { $0.first.tripId != p.first.tripId }); sameWays = ok
         error = nil
+        if let h = held { logHold(h, loc: loc) }
         if quiet { return }
         if watchedFirst == nil { watchedFirst = p.first.departure }
         updated = now
@@ -880,6 +892,70 @@ final class GoStore: ObservableObject {
             missed = nil
             tell("\(Self.title(m.trip.first)) has left", "Next: \(Self.what(p.first)) at \(Fmt.hhmm(p.first.departure)) from \(Fmt.place(p.first.fromStop)) · \(d.short) \(Fmt.hhmm(p.end))", kind: "late")
         }
+    }
+
+    // MARK: the one you wait for stays (night fix, `DockHold`)
+
+    /// The docked one you're waiting for or getting on, as an answer has it (`heldTrip`).
+    typealias Held = (trip: DoorTrip, why: DockHold.Why, late: Bool)
+    private var holdLogged: String?                 // the last hold in the field log (once per trip and reason)
+
+    /// `DockHold`'s input for a first ride `metres` from you.
+    private func holdInput(_ r: Ride, metres: Double?, now: Date) -> DockHold.Input {
+        var i = DockHold.Input(scheduled: r.scheduledDeparture.timeIntervalSince1970, now: now.timeIntervalSince1970)
+        i.live = r.live ? r.departure.timeIntervalSince1970 : nil
+        i.cancelled = r.cancelled
+        i.metres = metres
+        i.speed = max(0, trip?.currentSpeed ?? 0)
+        return i
+    }
+
+    /// From `loc` to a ride's first stop, in metres (nil: not known).
+    private static func metres(_ loc: CLLocation?, to r: Ride) -> Double? {
+        guard let l = loc, let a = r.fromLat, let o = r.fromLon else { return nil }
+        return l.distance(from: CLLocation(latitude: a, longitude: o))
+    }
+
+    /// The one it watches (or watched, while you were moving; or the one you just took, before its first look) that
+    /// you're waiting for or getting on, as `list` has it (its rides, else its first ride with most of the rest), with
+    /// OVapi's live time; nil: nothing holds it.
+    private func heldTrip(_ list: [DoorTrip], fed: [String: Date], loc: CLLocation, now: Date) -> Held? {
+        guard !demo, (trip?.phase ?? .idle) == .idle, let cur0 = best ?? lastWatched ?? chosen, cur0.first.fromId != "onboard" else { return nil }
+        let ids: [String] = cur0.rides.map(\.tripId)
+        let same: DoorTrip? = ChosenRide.match(ids, in: list.map { $0.rides.map(\.tripId) }).map { list[$0] }
+        let cur: DoorTrip = Self.fedTrip(same ?? cur0, fed)
+        guard !cur.rides.contains(where: \.cancelled) else { return nil }
+        let i: DockHold.Input = holdInput(cur.first, metres: Self.metres(loc, to: cur.first), now: now)
+        let why: DockHold.Why = DockHold.hold(i)
+        guard why != .none else { return nil }
+        let late: Bool = why == .waiting && DockHold.verdict(i) == .mayBeLate
+        return (cur, why, late)
+    }
+
+    /// Has the docked departure really left (`DockHold.follows`)? `prev`: the one it watched until now.
+    private func dockedLeft(_ prev: DoorTrip?, loc: CLLocation, now: Date) -> Bool {
+        guard let p = prev, p.first.tripId == dockedTrip else {
+            // (already past it: the dock says it has left)
+            return (dockedDeparture ?? .distantPast) < now.addingTimeInterval(-DueLeft.passGrace)
+        }
+        return !DockHold.follows(old: holdInput(p.first, metres: Self.metres(loc, to: p.first), now: now))
+    }
+
+    /// One field-log line per held trip and reason: "dock · keeps 5·6852 (waiting, 40 m, may be late)".
+    private func logHold(_ h: Held, loc: CLLocation) {
+        let f: Ride = h.trip.first
+        let key: String = "\(f.tripId)|\(h.why.rawValue)|\(h.late)"
+        guard holdLogged != key else { return }
+        holdLogged = key
+        let m: String = Self.metres(loc, to: f).map { "\(Int($0)) m" } ?? "? m"
+        FieldLog.shared.add(.ride, "dock · keeps \(f.line)·\(String(f.tripId.suffix(4))) (\(h.why.rawValue), \(m)\(h.late ? ", may be late" : ""))")
+    }
+
+    /// (night fix, K10 / dock-3) The one in the dock, past its time with no live time, while you're at or on your way
+    /// to its stop: "due · may be late", by the clock now (it was only by the last plan look's `overdue`).
+    func dueLate(now: Date) -> Bool {
+        guard let b = best, dockedTrip == nil || b.first.tripId == dockedTrip, let m = Self.metres(here, to: b.first) else { return overdue }
+        return DockHold.verdict(holdInput(b.first, metres: m, now: now)) == .mayBeLate
     }
 
     // MARK: has it really left (0.54.24)
