@@ -97,4 +97,45 @@ final class LegacyReaderTests: XCTestCase {
         let missing: [String: Any] = ["file": "x", "within": "func nowhere\\b", "forbidden": ["nextStop"]]
         XCTAssertEqual(try Self.violations(missing, src), ["x: no body for func nowhere\\b"])
     }
+
+    /// An interpolation is code: a legacy read inside `\(…)` counts. Line 1 is RideNew.swift on main (its line 754), which
+    /// reads `trip.distance` only inside an interpolation, as its lines 709 and 757 do; a scanner that blanked whole
+    /// strings let them pass. A string inside an interpolation is a string again; in a raw string `\(` is text and `\#(`
+    /// the interpolation.
+    func test_interpolation() throws {
+        let src = ##"""
+        Text("There at \(Fmt.hhmm(a)) · \(Fmt.distance(trip.distance ?? 0)) to go").font(DS.body).monospacedDigit()
+        Text("\(frame.ride.metres ?? 0) m")
+        Text("\(approach ? "distance to go" : "at the stop")")
+        Text(#"a \(distance) in a raw string is text"#)
+        Text(#"but \#(trip.distance) in a raw string is read"#)
+        let m = """
+            \(s.distance) to go, "\(trip.legTo)"
+            """
+        let n = "\(rows.map { "\($0.distance)" }.joined()) left"
+        """##
+        func lineNumbers(_ hits: [String]) -> [Int] {
+            hits.compactMap { h in
+                h.components(separatedBy: "line ").dropFirst().first?.components(separatedBy: ":").first.flatMap { Int($0) }
+            }
+        }
+        XCTAssertEqual(lineNumbers(try SourceScan.reads(src, ["distance"], roots: ["frame", "Fmt"])), [1, 5, 7, 9])
+        XCTAssertEqual(lineNumbers(try SourceScan.reads(src, ["legTo"])), [7])
+        XCTAssertEqual(lineNumbers(try SourceScan.reads(src, ["metres", "approach"])), [3])
+
+        // Lines and characters stay; with keepStrings a text without comments is unchanged.
+        let blanked = SourceScan.code(src)
+        XCTAssertEqual(SourceScan.lines(blanked).count, SourceScan.lines(src).count)
+        XCTAssertEqual(blanked.count, src.count)
+        XCTAssertEqual(SourceScan.code(src, keepStrings: true), src)
+        XCTAssertFalse(blanked.contains("to go"))
+        XCTAssertTrue(blanked.contains("trip.distance ?? 0"))
+
+        // A brace in a string inside an interpolation is text, the closure's braces are code: the body of f ends on
+        // its own line (a scanner that blanked whole strings found no end at all).
+        let two = "func f() { let n = \"\\(rows.map { \"{\\($0.x)\" })\" }\nfunc g() { }"
+        let body = try XCTUnwrap(try SourceScan.body(two, "func f\\b"))
+        XCTAssertFalse(body.contains("func g"))
+        XCTAssertEqual(SourceScan.lines(body).count, 1)
+    }
 }

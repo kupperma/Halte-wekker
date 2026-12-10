@@ -9,14 +9,43 @@ final class TravelScenarioTests: XCTestCase {
         try TravelFiles.object("tc-claims.json")
     }
 
-    /// The ids each scenario file up to the current step covers (`covers`) or keeps fixed (`regression`), with
-    /// tc-field-rides.json.
-    private func scenarioIds(_ key: String) throws -> Set<String> {
+    /// The scenarios of a file in docs/travel; none if the file is not there yet.
+    private func scenarios(_ name: String) throws -> [[String: Any]] {
+        guard TravelFiles.exists(name) else { return [] }
+        return try TravelFiles.object(name)["scenarios"] as? [[String: Any]] ?? []
+    }
+
+    /// The ids each scenario file up to the current step keeps fixed (`regression`), with tc-field-rides.json.
+    private func keptIds() throws -> Set<String> {
         let files = try TravelSteps.shippedSteps().map { "tc-scenarios-\($0).json" } + ["tc-field-rides.json"]
         var out: Set<String> = []
-        for name in files where TravelFiles.exists(name) {
-            for s in try TravelFiles.object(name)["scenarios"] as? [[String: Any]] ?? [] {
-                out.formUnion(TravelFiles.strings(s[key]))
+        for name in files {
+            for s in try scenarios(name) { out.formUnion(TravelFiles.strings(s["regression"])) }
+        }
+        return out
+    }
+
+    /// Per step, the ids its own scenarios cover (VECTORS-PLAN 4.2 rule 6): those of its tc-scenarios-<step>.json and of
+    /// the field cases whose `step` is that step. A scenario of another step does not count.
+    static func coveredByStep(stepFiles: [String: [[String: Any]]], field: [[String: Any]]) -> [String: Set<String>] {
+        var out: [String: Set<String>] = [:]
+        for (step, list) in stepFiles {
+            for s in list { out[step, default: []].formUnion(TravelFiles.strings(s["covers"])) }
+        }
+        for s in field {
+            guard let step = s["step"] as? String else { continue }
+            out[step, default: []].formUnion(TravelFiles.strings(s["covers"]))
+        }
+        return out
+    }
+
+    /// "<step>: no scenario covers <id>" for every id a step claims that none of its own scenarios covers.
+    static func uncovered(steps: [String], claims: [String: Any], covered: [String: Set<String>]) -> [String] {
+        var out: [String] = []
+        for step in steps {
+            let mine = covered[step] ?? []
+            for id in TravelFiles.strings(claims[step]) where !mine.contains(id) {
+                out.append("\(step): no \(step) scenario (or \(step) field case) covers \(id)")
             }
         }
         return out
@@ -47,14 +76,19 @@ final class TravelScenarioTests: XCTestCase {
         for s in steps.keys { XCTAssertTrue(order.contains(s), "claims for a known step: \(s)") }
         let regression = c["regression"] as? [String: Any] ?? [:]
         let host = try XCTUnwrap(c["hostTests"] as? [String: Any])
-        let covered = try scenarioIds("covers")
-        let kept = try scenarioIds("regression")
-        var bad: [String] = []
-        for step in try TravelSteps.shippedSteps() {
+        let shipped = try TravelSteps.shippedSteps()
+        var stepFiles: [String: [[String: Any]]] = [:]
+        for step in shipped { stepFiles[step] = try scenarios("tc-scenarios-\(step).json") }
+        let covered = Self.coveredByStep(stepFiles: stepFiles, field: try scenarios("tc-field-rides.json"))
+        let coveredAnywhere = covered.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        let kept = try keptIds()
+        var bad: [String] = Self.uncovered(steps: shipped, claims: steps, covered: covered)
+        for step in shipped {
             let claimed = TravelFiles.strings(steps[step])
             let fixed = TravelFiles.strings(regression[step])
-            for id in claimed where !covered.contains(id) { bad.append("\(step): no scenario covers \(id)") }
-            for id in fixed where !kept.contains(id) && !covered.contains(id) { bad.append("\(step): no case keeps \(id) fixed") }
+            for id in fixed where !kept.contains(id) && !coveredAnywhere.contains(id) {
+                bad.append("\(step): no case keeps \(id) fixed")
+            }
             for id in claimed + fixed {
                 guard let ref = (host[id] as? [String: Any])?["ios"] as? String else { continue }
                 if !Self.hostTestExists(ref) { bad.append("\(step): host test \(ref) of \(id) does not exist") }
@@ -76,5 +110,23 @@ final class TravelScenarioTests: XCTestCase {
         XCTAssertFalse(Self.hostTestExists("TravelScenarioTests"))
         XCTAssertTrue(Self.iosRefWellFormed("HostGrepTests/test_goMapStartsHere"))
         XCTAssertFalse(Self.iosRefWellFormed("HostGrepTest/goMapStartsHere"))
+    }
+
+    /// Self-test of the per-step coverage (VECTORS-PLAN 4.2 rule 6): S3a claims ride-4 beside S1b's ride-4 (tc-claims.json),
+    /// so S1b's scenario does not cover S3a's part; an S3a scenario or an S3a field case does.
+    func test_coverageByStep() {
+        let claims: [String: Any] = ["s1b": ["known-K15", "ride-4"], "s3a": ["ride-4", "ride-5"]]
+        let s1b: [[String: Any]] = [["id": "s1b-k15-ic-not-calling", "covers": ["known-K15", "ride-4"]]]
+        let s3a: [[String: Any]] = [["id": "s3a-one-next-ride", "covers": ["ride-5"]]]
+        let none = Self.coveredByStep(stepFiles: ["s1b": s1b, "s3a": s3a], field: [])
+        XCTAssertEqual(Self.uncovered(steps: ["s1b", "s3a"], claims: claims, covered: none),
+                       ["s3a: no s3a scenario (or s3a field case) covers ride-4"])
+        let s1bField: [[String: Any]] = [["id": "F1", "step": "s1b", "covers": ["ride-4"]]]
+        let stillNone = Self.coveredByStep(stepFiles: ["s1b": s1b, "s3a": s3a], field: s1bField)
+        XCTAssertEqual(Self.uncovered(steps: ["s1b", "s3a"], claims: claims, covered: stillNone).count, 1)
+        let s3aField: [[String: Any]] = [["id": "F10", "step": "s3a", "covers": ["ride-4"]]]
+        let both = Self.coveredByStep(stepFiles: ["s1b": s1b, "s3a": s3a], field: s3aField)
+        XCTAssertEqual(Self.uncovered(steps: ["s1b", "s3a"], claims: claims, covered: both), [])
+        XCTAssertEqual(Self.uncovered(steps: ["s1b"], claims: claims, covered: none), [], "only shipped steps count")
     }
 }

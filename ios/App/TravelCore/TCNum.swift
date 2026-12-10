@@ -18,12 +18,21 @@ extension TC {
 
         /// `round` as a whole number (frame seconds, metres, minutes).
         static func whole(_ x: Double) -> Int {
-            Int(floor(x + 0.5))
+            int(floor(x + 0.5))
+        }
+
+        /// A whole `x` as an Int the way Kotlin's `toLong()` makes it, so a bad value never traps and both platforms
+        /// agree: NaN gives 0, a value past either end of Int gives Int.max or Int.min (`Int(x)` would crash).
+        static func int(_ x: Double) -> Int {
+            if x.isNaN { return 0 }
+            if x >= Double(Int.max) { return Int.max }
+            if x <= Double(Int.min) { return Int.min }
+            return Int(x)
         }
 
         /// "HH:MM" of the local time `t + tz` (epoch seconds, offset in seconds); minutes cut, not rounded.
         static func hhmm(_ t: Double, _ tz: Int) -> String {
-            let local: Int = Int(floor(t)) + tz
+            let local: Int = int(floor(t + Double(tz)))
             let day: Int = ((local % 86_400) + 86_400) % 86_400
             let h: Int = day / 3600
             let m: Int = (day % 3600) / 60

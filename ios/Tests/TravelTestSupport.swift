@@ -95,83 +95,126 @@ enum TravelSteps {
 /// Reading Swift sources (Appendix A.2-A.5). Twin of Android's SourceScan.kt.
 enum SourceScan {
     /// The text with comments and string literal contents replaced by spaces, line breaks kept, so lines and columns
-    /// stay. Handles `//`, nested `/* */`, `"…"` with escapes and `"""…"""`. With `keepStrings` only comments go.
+    /// stay. Handles `//`, nested `/* */`, `"…"` with escapes, `"""…"""` and raw strings (`#"…"#`). An interpolation
+    /// (`\(…)`, or `\#(…)` in a raw string) is code, not string: `"\(trip.distance) to go"` reads `trip.distance`, and a
+    /// string inside it is a string again. With `keepStrings` only comments go.
     static func code(_ text: String, keepStrings: Bool = false) -> String {
-        let s: [Character] = Array(text)
-        let n = s.count
+        var scan = CodeScan(Array(text), keepStrings: keepStrings)
+        scan.code(interpolation: false)
+        return String(scan.out)
+    }
+
+    /// The scanner behind `code`: comments blanked, string contents blanked (or kept), each interpolation scanned as
+    /// code up to its closing parenthesis, recursively.
+    private struct CodeScan {
+        let s: [Character]
+        let keepStrings: Bool
         var out: [Character] = []
-        out.reserveCapacity(n)
         var i = 0
-        func blank(_ c: Character) { out.append(c.isNewline ? c : " ") }
-        func inString(_ c: Character) {
-            if keepStrings { out.append(c) } else { blank(c) }
+
+        init(_ s: [Character], keepStrings: Bool) {
+            self.s = s
+            self.keepStrings = keepStrings
+            out.reserveCapacity(s.count)
         }
-        func at(_ k: Int, _ lit: String) -> Bool {
-            var j = k
-            for c in lit {
-                if j >= n || s[j] != c { return false }
-                j += 1
-            }
+
+        func at(_ k: Int, _ lit: [Character]) -> Bool {
+            if k + lit.count > s.count { return false }
+            for (j, c) in lit.enumerated() where s[k + j] != c { return false }
             return true
         }
-        while i < n {
-            let c = s[i]
-            if c == "/" && at(i, "//") {
-                while i < n && !s[i].isNewline {
-                    blank(s[i])
-                    i += 1
+
+        mutating func blank() {
+            out.append(s[i].isNewline ? s[i] : " ")
+            i += 1
+        }
+
+        mutating func keep() {
+            out.append(s[i])
+            i += 1
+        }
+
+        mutating func inString() {
+            if keepStrings { keep() } else { blank() }
+        }
+
+        /// The number of `#` before a string's opening quote at `k`, and whether it opens `"""`; nil if no string
+        /// starts at `k`.
+        func stringStart(_ k: Int) -> (hashes: Int, multi: Bool)? {
+            var h = 0
+            while k + h < s.count && s[k + h] == "#" { h += 1 }
+            guard k + h < s.count, s[k + h] == "\"" else { return nil }
+            return (h, at(k + h, ["\"", "\"", "\""]))
+        }
+
+        /// Code until the end; with `interpolation`, until and with the `)` that closes the `(` just written.
+        mutating func code(interpolation: Bool) {
+            var depth = 0
+            while i < s.count {
+                let c = s[i]
+                if c == "/" && at(i, ["/", "/"]) {
+                    while i < s.count && !s[i].isNewline { blank() }
+                } else if c == "/" && at(i, ["/", "*"]) {
+                    blockComment()
+                } else if c == "\"" || c == "#", let open = stringStart(i) {
+                    string(hashes: open.hashes, multi: open.multi)
+                } else if interpolation && c == ")" && depth == 0 {
+                    keep()
+                    return
+                } else {
+                    if interpolation && c == "(" { depth += 1 }
+                    if interpolation && c == ")" { depth -= 1 }
+                    keep()
                 }
-            } else if c == "/" && at(i, "/*") {
-                var depth = 0
-                while i < n {
-                    if at(i, "/*") {
-                        depth += 1
-                        blank(s[i]); blank(s[i + 1])
-                        i += 2
-                        continue
-                    }
-                    if at(i, "*/") {
-                        depth -= 1
-                        blank(s[i]); blank(s[i + 1])
-                        i += 2
-                        if depth == 0 { break }
-                        continue
-                    }
-                    blank(s[i])
-                    i += 1
-                }
-            } else if c == "\"" && at(i, "\"\"\"") {
-                out.append(contentsOf: "\"\"\"")
-                i += 3
-                while i < n && !at(i, "\"\"\"") {
-                    inString(s[i])
-                    i += 1
-                }
-                if i < n {
-                    out.append(contentsOf: "\"\"\"")
-                    i += 3
-                }
-            } else if c == "\"" {
-                out.append(c)
-                i += 1
-                while i < n && s[i] != "\"" && !s[i].isNewline {
-                    if s[i] == "\\" && i + 1 < n {
-                        inString(s[i])
-                        i += 1
-                    }
-                    inString(s[i])
-                    i += 1
-                }
-                if i < n && s[i] == "\"" {
-                    out.append("\"")
-                    i += 1
-                }
-            } else {
-                out.append(c)
-                i += 1
             }
         }
-        return String(out)
+
+        mutating func blockComment() {
+            var depth = 0
+            while i < s.count {
+                if at(i, ["/", "*"]) {
+                    depth += 1
+                    blank()
+                    blank()
+                } else if at(i, ["*", "/"]) {
+                    depth -= 1
+                    blank()
+                    blank()
+                    if depth == 0 { return }
+                } else {
+                    blank()
+                }
+            }
+        }
+
+        /// A string literal from its opening `#…"` (or `#…"""`): delimiters kept, contents blanked or kept, an escape
+        /// (`\` with the string's hashes, and the character after it) as contents, an interpolation as code. A one-line
+        /// string also ends at a line break (unterminated).
+        mutating func string(hashes: Int, multi: Bool) {
+            let quotes: [Character] = multi ? ["\"", "\"", "\""] : ["\""]
+            let pounds = [Character](repeating: "#", count: hashes)
+            for _ in 0..<(hashes + quotes.count) { keep() }
+            let close: [Character] = quotes + pounds
+            let escape: [Character] = ["\\"] + pounds
+            while i < s.count {
+                if at(i, close) {
+                    for _ in close { keep() }
+                    return
+                }
+                if !multi && s[i].isNewline { return }
+                if at(i, escape) {
+                    for _ in escape { inString() }
+                    if i < s.count && s[i] == "(" {
+                        keep()
+                        code(interpolation: true)
+                    } else if i < s.count && (multi || !s[i].isNewline) {
+                        inString()
+                    }
+                    continue
+                }
+                inString()
+            }
+        }
     }
 
     /// Where the body of the first declaration whose line matches `decl` (a regex on code, for example

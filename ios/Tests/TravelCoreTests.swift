@@ -114,6 +114,31 @@ final class TravelCoreTests: XCTestCase {
         XCTAssertEqual(TC.Num.hhmm(1_797_031_200, 3600), "00:20", "a GTFS 24:20 on the base day")
     }
 
+    /// A bad number never traps. From S1b the host feeds values made by division (metres at a speed of 0, an arrival of
+    /// now + left / speed); `Int(Double.infinity)` would crash the app mid-ride. TCNum turns NaN into 0 and a value
+    /// past either end of Int into Int.max / Int.min, as Kotlin's `toLong()` does in Num.kt, so both platforms agree.
+    func test_nonFinite() {
+        XCTAssertEqual(TC.Num.whole(.nan), 0)
+        XCTAssertEqual(TC.Num.whole(.infinity), Int.max)
+        XCTAssertEqual(TC.Num.whole(-.infinity), Int.min)
+        XCTAssertEqual(TC.Num.whole(1e300), Int.max)
+        XCTAssertEqual(TC.Num.whole(-1e300), Int.min)
+        XCTAssertEqual(TC.Num.int(-2.0), -2)
+        XCTAssertEqual(TC.Num.int(9.007_199_254_740_992e15), 9_007_199_254_740_992)
+        XCTAssertEqual(TC.Num.hhmm(.nan, 3600), "00:00")
+        XCTAssertEqual(TC.Num.hhmm(.infinity, 3600), "15:30", "Long.MAX_VALUE.mod(86400) on Android")
+        XCTAssertEqual(TC.Num.hhmm(-.infinity, 3600), "08:29", "Long.MIN_VALUE.mod(86400) on Android")
+        XCTAssertEqual(TC.Num.minutesRound(at: .infinity, now: 1_797_000_000), Int.max)
+        XCTAssertEqual(TC.Num.minutesRound(at: .nan, now: 1_797_000_000), 0)
+        XCTAssertEqual(TC.Time.delayMin(at: .nan, scheduled: 1_797_000_000), 0)
+        let bad = TC.TimeIn(owner: "T", at: .infinity, scheduled: 1_797_000_600, source: .ovapi, asOf: 1_797_000_000)
+        let v = TC.Time.view([bad], t: 1_797_000_060, isTrain: false)
+        XCTAssertEqual(v?.at, Int.max)
+        XCTAssertEqual(v?.ageS, 60)
+        let noAge = TC.TimeIn(owner: "T", at: 1_797_000_660, scheduled: 1_797_000_600, source: .ovapi, asOf: .nan)
+        XCTAssertNotNil(TC.Time.view([noAge], t: 1_797_000_060, isTrain: false))
+    }
+
     // MARK: - reading the vectors
 
     private func cases(_ section: String) throws -> [[String: Any]] {

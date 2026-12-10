@@ -1,9 +1,9 @@
 import XCTest
 
 /// SPEC 3.7, A.3: every place that starts a ride or sets the vehicle is listed in docs/travel/decider-allow.json (rule
-/// in its `about`), and from its step on it carries `// TC: <tag>` and its count of call lines is pinned, so no new
-/// decider appears unseen. S1c adds `test_vehicleWritesOnlyInSetVehicle`, S2a `test_startsOnlyFromEffects`. S0: the
-/// schema, the (still empty) active list and a self-test. Android's twin is LegacyDeciderTest.kt.
+/// in its `about`): from S0 no app file has a call of a listed pattern without an entry (`test_noUnlistedSites`), and
+/// from its step on each entry carries `// TC: <tag>` and its count of call lines is pinned (`test_sitesTagged`). S1c
+/// adds `test_vehicleWritesOnlyInSetVehicle`, S2a `test_startsOnlyFromEffects`. Android's twin is LegacyDeciderTest.kt.
 final class LegacyDeciderTests: XCTestCase {
     private func file() throws -> [String: Any] {
         try TravelFiles.object("decider-allow.json")
@@ -43,6 +43,44 @@ final class LegacyDeciderTests: XCTestCase {
             bad += try Self.problems(s, TravelFiles.source(path))
         }
         XCTAssertEqual(bad, [], "start and vehicle-write sites (SPEC 3.7, A.3):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// The (file, pattern) pairs with call lines (as `SourceScan.sites` counts them) but no `sites` entry, "<file>
+    /// <pattern>: lines …"; `files` maps a path from the root to its text.
+    static func unlisted(patterns: [String], sites: [[String: Any]], files: [String: String]) throws -> [String] {
+        var listed: Set<String> = []
+        for s in sites {
+            listed.insert((s["file"] as? String ?? "") + "\u{0}" + (s["pattern"] as? String ?? ""))
+        }
+        var out: [String] = []
+        for path in files.keys.sorted() {
+            let text = files[path] ?? ""
+            for p in patterns where !listed.contains(path + "\u{0}" + p) {
+                guard try SourceScan.finds(p, text) != nil else { continue }
+                let lines = try SourceScan.sites(text, p)
+                if lines.isEmpty { continue }
+                out.append("\(path) \(p): lines " + lines.map(String.init).joined(separator: ", "))
+            }
+        }
+        return out
+    }
+
+    /// A.3 point 1 from S0: a start or vehicle-write call in a file with no `sites` entry for its pattern fails, whatever
+    /// the step, so a new decider (a by-hand start in a new view, say) cannot skip the start gate unseen. Every app
+    /// source counts (ios/App outside TravelCore, ios/Shared, ios/Widget).
+    func test_noUnlistedSites() throws {
+        let pats = TravelFiles.strings((try file()["patterns"] as? [String: Any])?["ios"])
+        XCTAssertFalse(pats.isEmpty)
+        var files: [String: String] = [:]
+        for dir in ["ios/App", "ios/Shared", "ios/Widget"] {
+            for f in TravelFiles.files(under: dir, ext: "swift") where !f.hasPrefix("ios/App/TravelCore/") {
+                files[f] = try TravelFiles.source(f)
+            }
+        }
+        XCTAssertNotNil(files["ios/App/TripManager.swift"], "the app sources are read")
+        let bad = try Self.unlisted(patterns: pats, sites: try sites(), files: files)
+        XCTAssertEqual(bad, [], "start or vehicle-write calls not in decider-allow.json (SPEC 3.7, A.3):\n"
+            + bad.joined(separator: "\n"))
     }
 
     /// Every site is well formed: a known step, a pattern that compiles, tags, and a file that exists on this platform.
@@ -100,5 +138,14 @@ final class LegacyDeciderTests: XCTestCase {
         var wrongCount = site
         wrongCount["count"] = 2
         XCTAssertEqual(try Self.problems(wrongCount, src).count, 2)
+
+        // A by-hand start in a file with no entry for its pattern is found; a listed pair, a definition and a comment
+        // are not.
+        let files = ["ios/App/NewRow.swift": "func startByHand(_ t: Trip) {}\nButton { trip.startByHand(t) }\n// startByHand(x)",
+                     "ios/App/Go.swift": "startOn(a)\nstartOn(b)"]
+        let listed: [[String: Any]] = [["file": "ios/App/Go.swift", "pattern": "startOn\\(", "count": 2]]
+        XCTAssertEqual(try Self.unlisted(patterns: ["startOn\\(", "startByHand\\("], sites: listed, files: files),
+                       ["ios/App/NewRow.swift startByHand\\(: lines 2"])
+        XCTAssertEqual(try Self.unlisted(patterns: ["startOn\\("], sites: [], files: files), ["ios/App/Go.swift startOn\\(: lines 1, 2"])
     }
 }
