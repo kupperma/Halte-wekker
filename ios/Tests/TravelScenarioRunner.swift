@@ -1,0 +1,263 @@
+import XCTest
+
+/// The scenario runner (VECTORS-PLAN 4.1-4.3, 7.1), the same rules as Android's TravelScenarioTest: the events of a
+/// scenario through `TC.step` from a fresh state, every invariant after every event (inside `step`), the expectations
+/// on the canonical frame, the effects and the log lines, in `normal` and `sparse` mode. Returns the failures as lines.
+enum TravelScenarioRunner {
+    /// One event of a scenario file: its time, its place in the file, its kind (`watch`, `clock`, …) and its payload.
+    struct Event {
+        let t: Double
+        let index: Int
+        let kind: String
+        let payload: Any
+    }
+
+    /// What one step gave, as JSON values.
+    struct Result {
+        let t: Double
+        let frame: [String: Any]
+        let effects: [[String: Any]]
+        let logs: [String]
+        let violations: [String]
+    }
+
+    /// The event kinds this core takes (S1a). A scenario of a shipped step with another kind fails.
+    static let kinds: Set<String> = ["watch", "clock"]
+    /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
+    static let thinned: Set<String> = ["watch", "look", "dock", "change"]
+
+    // MARK: events and modes
+
+    /// The events of a scenario sorted by `t`, ties in file order (4.2 rule 1).
+    static func events(_ scenario: [String: Any], _ name: String) -> (list: [Event], failures: [String]) {
+        let raw = scenario["events"] as? [[String: Any]] ?? []
+        var out: [Event] = []
+        var bad: [String] = []
+        for (i, e) in raw.enumerated() {
+            guard let t = TravelJSON.num(e["t"]) else {
+                bad.append("\(name): event \(i) has no t")
+                continue
+            }
+            let keys: [String] = e.keys.filter { $0 != "t" && $0 != "note" && $0 != "why" }.sorted()
+            guard keys.count == 1, let kind = keys.first else {
+                bad.append("\(name): event \(i) has kinds \(keys)")
+                continue
+            }
+            out.append(Event(t: t, index: i, kind: kind, payload: e[kind] ?? NSNull()))
+        }
+        out.sort { ($0.t, $0.index) < ($1.t, $1.index) }
+        return (out, bad)
+    }
+
+    /// Sparse mode (4.3): no `clock`; a watch/look/dock/change event less than 60 s after the last kept one of its kind
+    /// goes unless its payload (other than `t`) differs from that one's; the first and last events and every other
+    /// kind stay.
+    static func sparse(_ list: [Event]) -> [Event] {
+        var out: [Event] = []
+        var last: [String: (t: Double, payload: NSDictionary?)] = [:]
+        for (i, e) in list.enumerated() {
+            let edge: Bool = i == 0 || i == list.count - 1
+            let p: NSDictionary? = withoutT(e.payload)
+            var keep = true
+            if !edge {
+                if e.kind == "clock" {
+                    keep = false
+                } else if thinned.contains(e.kind), let l = last[e.kind] {
+                    let before: NSDictionary = l.payload ?? NSDictionary()
+                    let same: Bool = before.isEqual(p ?? NSDictionary())
+                    keep = !same || e.t - l.t >= 60
+                }
+            }
+            if keep {
+                out.append(e)
+                last[e.kind] = (e.t, p)
+            }
+        }
+        return out
+    }
+
+    private static func withoutT(_ o: Any) -> NSDictionary? {
+        guard var d = o as? [String: Any] else { return nil }
+        d["t"] = nil
+        return d as NSDictionary
+    }
+
+    // MARK: running
+
+    /// Every event through the core from a fresh state.
+    static func run(_ list: [Event], _ name: String) -> (results: [Result], failures: [String]) {
+        var s = TC.State()
+        var out: [Result] = []
+        var bad: [String] = []
+        var tz = 3600                           // a clock event's offset: the last look's (the files' `about`)
+        for e in list {
+            guard let event = coreEvent(e, name, tz: &tz, &bad) else { continue }
+            let r: TC.Step = TC.step(&s, event)
+            var effects: [[String: Any]] = []
+            var logs: [String] = []
+            for x in r.effects {
+                effects.append(TravelJSON.effect(x))
+                if case .log(_, let line) = x { logs.append(line) }
+            }
+            out.append(Result(t: e.t, frame: TravelJSON.frame(r.frame), effects: effects, logs: logs,
+                              violations: r.violations.map(\.inv)))
+        }
+        return (out, bad)
+    }
+
+    private static func coreEvent(_ e: Event, _ name: String, tz: inout Int, _ bad: inout [String]) -> TC.Event? {
+        switch e.kind {
+        case "watch":
+            guard let o = e.payload as? [String: Any], let w = try? TravelJSON.watchIn(o, name, t: e.t, tz: tz) else {
+                bad.append("\(name): watch event at \(e.t) does not read")
+                return nil
+            }
+            tz = w.tz
+            return .watch(w)
+        case "clock":
+            let zone: Int = TravelJSON.int((e.payload as? [String: Any])?["tz"]) ?? tz
+            return .clock(t: e.t, tz: zone)
+        default:
+            bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
+            return nil
+        }
+    }
+
+    // MARK: expectations
+
+    /// One expectation (4.1) against the results of a mode; nil when it holds, else why not.
+    static func check(_ x: [String: Any], _ results: [Result], sparse: Bool, _ name: String) -> String? {
+        let path: String = x["path"] as? String ?? ""
+        let shown: String = name + ": " + TravelJSON.canonical(x)
+        let negative: Bool = x["notContains"] != nil || x["notContainsKind"] != nil
+        let targets: [Result]
+        var window = false
+        if let w = x["within"] as? [Any], w.count == 2, let a = TravelJSON.num(w[0]), let b0 = TravelJSON.num(w[1]) {
+            // sparse: a positive expectation (and a count) may come up to 60 s later; a negative one keeps its window
+            let b: Double = sparse && !negative ? b0 + 60 : b0
+            targets = results.filter { $0.t >= a && $0.t <= b }
+            window = true
+            if targets.isEmpty { return shown + " · no event in the window" }
+        } else if let t = TravelJSON.num(x["t"]) {
+            var r: Result?
+            if sparse {
+                r = results.first(where: { $0.t >= t }) ?? results.last
+            } else {
+                r = results.last(where: { $0.t <= t })
+            }
+            guard let one = r else { return shown + " · no event at or before t" }
+            targets = [one]
+        } else {
+            targets = results
+            window = true
+        }
+        if let n = TravelJSON.int(x["count"]) {
+            let got: Int = targets.reduce(0) { $0 + matches(x, path, $1) }
+            return got == n ? nil : shown + " · count \(got)"
+        }
+        if x["once"] as? Bool == true {
+            let all: Int = results.reduce(0) { $0 + matches(x, path, $1) }
+            if all != 1 { return shown + " · \(all) times over the scenario" }
+        }
+        let held: [Bool] = targets.map { holds(x, path, $0) }
+        let every: Bool = negative || !window
+        let ok: Bool = every ? !held.contains(false) : held.contains(true)
+        if ok { return nil }
+        let at: [String] = targets.prefix(3).map { r in "t \(TC.Num.whole(r.t)): " + TravelJSON.canonical(value(path, r) ?? NSNull()) }
+        return shown + " · got " + at.joined(separator: "; ")
+    }
+
+    /// The value at `path` in one result: `effects`, `log`, `violations`, or a frame path (`watch.anchor`).
+    static func value(_ path: String, _ r: Result) -> Any? {
+        switch path {
+        case "effects": return r.effects
+        case "log": return r.logs
+        case "violations": return r.violations
+        case "frame", "": return r.frame
+        default:
+            var cur: Any? = r.frame
+            for part in path.split(separator: ".") {
+                cur = (cur as? [String: Any])?[String(part)]
+            }
+            return cur
+        }
+    }
+
+    /// How many effects (containsKind, with its extra fields) or log lines (contains / prefix) of one result match.
+    private static func matches(_ x: [String: Any], _ path: String, _ r: Result) -> Int {
+        if let kind = (x["containsKind"] ?? x["notContainsKind"]) as? String {
+            return r.effects.filter { effectMatches($0, kind, x) }.count
+        }
+        let lines: [String] = value(path, r) as? [String] ?? []
+        if let p = x["prefix"] as? String { return lines.filter { $0.hasPrefix(p) }.count }
+        if let c = (x["contains"] ?? x["eq"]) as? String { return lines.filter { $0.contains(c) }.count }
+        return lines.count
+    }
+
+    private static func effectMatches(_ e: [String: Any], _ kind: String, _ x: [String: Any]) -> Bool {
+        guard e["kind"] as? String == kind else { return false }
+        for k in ["id", "why", "line", "loud", "vehicleKey"] {
+            guard let want = x[k] else { continue }
+            guard let got = e[k], same(got, want, tolerance: nil) else { return false }
+        }
+        return true
+    }
+
+    private static func holds(_ x: [String: Any], _ path: String, _ r: Result) -> Bool {
+        let v: Any? = value(path, r)
+        if let kind = x["containsKind"] as? String { return r.effects.contains { effectMatches($0, kind, x) } }
+        if let kind = x["notContainsKind"] as? String { return !r.effects.contains { effectMatches($0, kind, x) } }
+        if let isNull = x["isNull"] as? Bool { return (v == nil || v is NSNull) == isNull }
+        if x.keys.contains("eq") {
+            let want: Any = x["eq"] ?? NSNull()
+            if want is NSNull { return v == nil || v is NSNull }
+            guard let got = v else { return false }
+            return same(got, want, tolerance: TravelJSON.num(x["±"]))
+        }
+        if let c = x["contains"] { return contains(v, c) }
+        if let c = x["notContains"] { return !contains(v, c) }
+        return false
+    }
+
+    private static func contains(_ v: Any?, _ want: Any) -> Bool {
+        if let list = v as? [String], let s = want as? String { return list.contains { $0.contains(s) } }
+        if let list = v as? [Any] { return list.contains { same($0, want, tolerance: nil) } }
+        if let s = v as? String, let w = want as? String { return s.contains(w) }
+        if let d = v as? [String: Any] { return d.values.contains { contains($0, want) } }
+        return false
+    }
+
+    /// Equal JSON values: numbers within `tolerance` (whole seconds and metres otherwise), booleans, strings, and
+    /// lists and objects element by element.
+    static func same(_ a: Any, _ b: Any, tolerance: Double?) -> Bool {
+        if TravelJSON.isBool(b) || TravelJSON.isBool(a) {
+            return TravelJSON.isBool(a) && TravelJSON.isBool(b) && (a as? Bool) == (b as? Bool)
+        }
+        if let x = number(a), let y = number(b) { return abs(x - y) <= (tolerance ?? 0) }
+        if let x = a as? String, let y = b as? String { return x == y }
+        if let x = a as? [Any], let y = b as? [Any] {
+            return x.count == y.count && zip(x, y).allSatisfy { same($0, $1, tolerance: tolerance) }
+        }
+        if let x = a as? [String: Any], let y = b as? [String: Any] {
+            return Set(x.keys) == Set(y.keys) && x.keys.allSatisfy { k in same(x[k] ?? NSNull(), y[k] ?? NSNull(), tolerance: tolerance) }
+        }
+        return a is NSNull && b is NSNull
+    }
+
+    private static func number(_ o: Any) -> Double? {
+        if TravelJSON.isBool(o) { return nil }
+        if let i = o as? Int { return Double(i) }
+        return (o as? NSNumber)?.doubleValue
+    }
+
+    // MARK: output (4.2 rule 5)
+
+    /// One canonical frame per event into `<root>/ios/build/travel-out/<id>.<mode>.jsonl` (for tools/travel/compare.mjs);
+    /// a failure to write is not a test failure.
+    static func write(_ id: String, _ mode: String, _ results: [Result]) {
+        let dir = TravelFiles.root().appendingPathComponent("ios/build/travel-out")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let text: String = results.map { TravelJSON.canonical($0.frame) }.joined(separator: "\n") + "\n"
+        try? text.write(to: dir.appendingPathComponent(id + "." + mode + ".jsonl"), atomically: true, encoding: .utf8)
+    }
+}

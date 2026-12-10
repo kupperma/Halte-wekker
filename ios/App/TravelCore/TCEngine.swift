@@ -1,0 +1,91 @@
+import Foundation
+
+/// The travel core's reducer (SPEC 3.3): one deterministic step from a state and an event to a frame, effects and
+/// violations. The same state and event give the same result; there is no clock, store or network here, every time
+/// comes from the event. S1a holds the watch life (`watch`, `clock`); later steps add their events, memories and parts
+/// of the frame. Android's twin is travelcore/Engine.kt.
+extension TC {
+    /// The core's memory, owned by exactly one caller (`TravelHost` or a test).
+    struct State: Equatable {
+        /// S1a: the watch's first and last logged anchor, the docked keys stopped and kept, the last look.
+        var watch = WatchMemory()
+        /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
+        var once: Set<String> = []
+        /// The last event's time, whole seconds (the frame's `t`).
+        var t: Int = 0
+
+        init() {}
+    }
+
+    /// What a host tells the core (S1a: a watch look and the clock).
+    enum Event: Equatable {
+        /// One look of the watching (SPEC 4.4), on every run-loop look and detect pass.
+        case watch(WatchIn)
+        /// Whatever the existing loops deliver (SPEC 3.5): only the time moves; no new timer sends it.
+        case clock(t: Double, tz: Int)
+
+        var t: Double {
+            switch self {
+            case .watch(let w): return w.t
+            case .clock(let t, _): return t
+            }
+        }
+    }
+
+    /// Which field-log kind a line goes to (exported as today).
+    enum LogKind: String, Equatable, Sendable {
+        case ride, match
+    }
+
+    /// What the host does for the core, through its existing code paths.
+    enum Effect: Equatable {
+        /// One field-log line.
+        case log(kind: LogKind, line: String)
+        /// Stop watching (S1a), through the host's own stop and its notice.
+        case stopWatching(why: String)
+    }
+
+    /// A broken invariant (SPEC 5): which, for what key, and what was wrong.
+    struct Violation: Equatable {
+        let inv: String
+        let key: String
+        let detail: String
+    }
+
+    /// The only screen input (SPEC 3.3). S1a: the time and the watch.
+    struct Frame: Equatable {
+        var t: Int = 0
+        var watch: WatchFrame?
+    }
+
+    /// One step's result.
+    struct Step: Equatable {
+        let frame: Frame
+        let effects: [Effect]
+        let violations: [Violation]
+    }
+
+    /// One step: the event's rules, then every invariant of the shipped steps on the result (SPEC 5). A violation is
+    /// repaired (always a removal or downgrade, SPEC 2.5), listed in `violations`, and logged once per key and invariant.
+    static func step(_ s: inout State, _ e: Event) -> Step {
+        s.t = TC.Num.whole(e.t)
+        var effects: [Effect] = []
+        switch e {
+        case .watch(let w):
+            effects = Watch.look(&s.watch, w)
+        case .clock:
+            // S1a: a clock tick moves the frame's time only. Every time rule of S1a needs a fresh look (the verdict and
+            // hold are the host's for that look's time), so the stop comes at the first look past its threshold.
+            break
+        }
+        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame))
+        let violations: [Violation] = Inv.check(frame: frame, effects: effects)
+        guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
+        var out: [Effect] = Inv.repair(effects: effects, violations: violations)
+        for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+            let label: String = s.watch.last?.line ?? v.key
+            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
+        }
+        return Step(frame: frame, effects: out, violations: violations)
+    }
+}
