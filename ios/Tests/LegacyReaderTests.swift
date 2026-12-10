@@ -49,6 +49,8 @@ final class LegacyReaderTests: XCTestCase {
         let own: [[String: Any]] = [
             ["file": "ios/App/TripDockBar.swift", "within": "struct DockRide\\b",
              "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick"]],
+            // (S1b review) no title from the leg's planned stop either, also before the frame has a ride
+            ["file": "ios/App/TripDockBar.swift", "within": "struct DockRide\\b", "forbidden": ["short"]],
             ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
              "forbidden": ["shownArrival", "legTo", "distance", "notStopping", "mode"]],
             ["file": "ios/App/TripManager.swift", "within": "func progress\\(at\\b",

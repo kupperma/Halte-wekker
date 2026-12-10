@@ -85,6 +85,27 @@ final class TravelProjectTests: XCTestCase {
         }
     }
 
+    /// INV-01 at the surfaces themselves (S1b review: `shown` reads the projections, so `test_oneLegTime` cannot see a
+    /// surface that takes its time elsewhere): the Live Activity's leg time and minutes late are the activity
+    /// projection's, the dock row is the dockRide projection, the switch notice says the frame's arrival.
+    func test_surfacesTakeTheProjection() throws {
+        let tm = try TravelFiles.source("ios/App/TripManager.swift")
+        let state = try XCTUnwrap(try SourceScan.body(tm, "private var state: TripAttributes\\.ContentState"))
+        XCTAssertTrue(state.contains("let a: TC.Project.Activity? = travelActivity"), "state takes the activity projection")
+        XCTAssertTrue(state.contains("arrive: a?.arrival"), "the Live Activity's leg time is the projection's arrival")
+        let content = try XCTUnwrap(try SourceScan.body(tm, "private func activityContent\\("))
+        XCTAssertTrue(content.contains("legTo: x.arrive"), "ContentState.legTo is the shown arrival")
+        let act = try XCTUnwrap(try SourceScan.body(tm, "private var travelActivity\\b"))
+        XCTAssertTrue(act.contains("TC.Project.activity(frame"), "travelActivity is the projection of the host's frame")
+        XCTAssertTrue(act.contains("TravelHost.shared.frame"))
+        let extras = try XCTUnwrap(try SourceScan.body(tm, "private var lockExtras\\b"))
+        XCTAssertTrue(extras.contains("riding ? a?.delay : nil"), "the minutes late are the projection's")
+        XCTAssertTrue(SourceScan.code(tm).contains("let when = frame.ride?.arrival.map"), "the switch notice's time is the frame's")
+        let dock = try TravelFiles.source("ios/App/TripDockBar.swift")
+        let row = try XCTUnwrap(try SourceScan.body(dock, "struct DockRide\\b"))
+        XCTAssertTrue(row.contains("TC.Project.dockRide(travel.frame"), "the dock row is the dockRide projection")
+    }
+
     private func input(_ c: [String: Any], _ name: String) throws -> (TC.Frame, Double) {
         let i = try XCTUnwrap(c["in"] as? [String: Any], name + ": in")
         let f: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(i["frame"] as? [String: Any], name + ": frame"), name)

@@ -337,6 +337,31 @@ extension TC {
             }
         }
 
+        /// Rule 4's call: the first run of calls at the leg's stop from `from` (`OwnCalls.at`'s match: within
+        /// `TrainRules.stayNear`, or the same station name within `stayNameNear`), and of that run the nearest one (the
+        /// lower index on a tie). A stop 344 m before yours on the same street is not taken for yours, so the host's
+        /// time at your stop (its own nearest call) binds; a loop still takes its first pass after the board.
+        static func targetIndex(_ p: GeoPoint, name: String, in calls: [TrainRules.StayCall], from: Int) -> Int {
+            let first: Int = OwnCalls.at(p, name: name, in: calls, from: from)
+            guard first >= 0 else { return -1 }
+            let key: String = TrainRules.stationKey(name)
+            var best: Int = first
+            var bestM: Double = Geo.metres(calls[first].p, p)
+            var j: Int = first + 1
+            while j < calls.count {
+                let m: Double = Geo.metres(calls[j].p, p)
+                let near: Bool = m <= TrainRules.stayNear
+                let named: Bool = !key.isEmpty && m <= TrainRules.stayNameNear && TrainRules.stationKey(calls[j].name) == key
+                guard near || named else { break }
+                if m < bestM {
+                    best = j
+                    bestM = m
+                }
+                j += 1
+            }
+            return best
+        }
+
         /// Rule 4 (K15, ride-4, live-20): the stop the vehicle really calls at, for every vehicle, the planned ride too.
         static func target(calls: [RideIn.Call]?, to legTo: StopRef, board: Int, offPlan: RideIn.OffPlan?) -> RideFrame.To {
             let planned: String = legTo.short
@@ -345,7 +370,7 @@ extension TC {
                                     calls: .unknown, index: nil, planned: planned, offPlan: false)
             }
             let p: GeoPoint = legTo.point ?? GeoPoint(lat: 0, lon: 0)
-            let i: Int = legTo.point == nil ? -1 : OwnCalls.at(p, name: legTo.name, in: stayCalls(list), from: board + 1)
+            let i: Int = legTo.point == nil ? -1 : targetIndex(p, name: legTo.name, in: stayCalls(list), from: board + 1)
             if i >= 0 {
                 return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
                                     calls: .yes, index: i, planned: planned, offPlan: false)

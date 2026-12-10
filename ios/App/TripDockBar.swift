@@ -662,7 +662,8 @@ struct DockRide: View {
         let w: RideBar.Wake = RideBar.wake(awake: trip.phase == .awake, waitingToBoard: trip.waitingToBoard, vehicleKnown: v != nil,
                                            byLocation: trip.handLock != nil, asked: trip.stillOnAsk != nil)
         let wake: String = RideBar.wakeText(w, ringAtStop: trip.ringAtStop)
-        let title: String = d?.title ?? RideBar.title(vehicle: v?.title, to: trip.leg?.to.short ?? "")
+        // (no ride in the frame yet: the vehicle's own title, else "Your trip"; never the leg's planned stop)
+        let title: String = d?.title ?? RideBar.title(vehicle: v?.title, to: "")
         let detail: String = d?.detail ?? ""
         let spoken: String = RideBar.spoken(title: title, next: d?.next, yours: d?.yours ?? false, countdown: d?.countdown, wake: wake)
         DS.Dock {
