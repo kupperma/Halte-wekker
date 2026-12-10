@@ -40,6 +40,7 @@ struct HaltewekkerApp: App {
                 .environmentObject(NSStore.shared).environmentObject(WatchStore.shared)
                 .environmentObject(ScoreBook.shared).environmentObject(StopsStore.shared).environmentObject(LineWatchStore.shared)
                 .environmentObject(GoStore.shared)
+                .environmentObject(TravelHost.shared)   // (travel S1a) the travel core's frame (SPEC 3.2)
                 .modifier(LiveViewHost())               // (0.42.5) someone's live link, opened in the app
                 .onOpenURL { url in
                     // (0.42.5) someone's live link: haltewekker://live/<token>#k=… (the page's "Open in Haltewekker")

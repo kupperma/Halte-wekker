@@ -180,6 +180,9 @@ final class GoStore: ObservableObject {
     func retarget(_ d: Place) {
         guard isOpen, d != dest || !watching else { return }
         if d != dest { deadline = nil; deadlineLabel = nil; chosen = nil; chosenByHand = false }      // somewhere else: not the planned trip any more
+        // (travel S1a, dock-8) the dock's trip goes too: the first answer docks the next one to come (it kept the one
+        // that had left, so the watch went on judging that one and stopped again 20 minutes after it)
+        dockedTrip = nil; dockedDeparture = nil
         begin(d)
     }
 
@@ -200,8 +203,12 @@ final class GoStore: ObservableObject {
         if demo { demo = false; Demo.buses = [:] }
     }
 
-    /// Watch again (after it stopped by itself).
-    func again() { begin(dest) }
+    /// Watch again (after it stopped by itself). (travel S1a, dock-8) The dock lets go of the trip that had gone: the
+    /// first answer docks the next one to come, and the watch is about that one.
+    func again() {
+        dockedTrip = nil; dockedDeparture = nil
+        begin(dest)
+    }
 
     /// (0.52.1) The trains NS says end before your stop that "Find another way" asked to leave out (by number, for this
     /// open trip only; the planner itself is asked as always).
@@ -280,7 +287,7 @@ final class GoStore: ObservableObject {
     private var unknown = LookBackoff.State()  // moving at bus speed, not sure which one: the looks so far (4, 8, 15, 30 s)
     private var openedFrom: CLLocation?        // where you were when it opened…
     private var movedMax = 0.0                 // …and the furthest you've been from there
-    private var watchedFirst: Date?            // the departure it watched first: missed and not gone, it stops by itself
+    private var watchSeen: GoWatch.Ride?       // (travel S1a) the docked ride as an answer last had it (`GoWatch.current`)
     private var extrasKept: [DoorTrip] = []    // the extras of the last look in front (behind the screen: no new ones)
     // 0.42.4: getting on wherever you get on (`WaitStart`)
     private var waitState = WaitStart.State()      // the looks so far at what moves with you
@@ -299,7 +306,8 @@ final class GoStore: ObservableObject {
         dest = d
         best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
         firstOnly = false; asOf = nil; emptyLooks = 0
-        unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchedFirst = nil; extrasKept = []
+        unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchSeen = nil; extrasKept = []
+        watchOff(now: Date())                   // (travel S1a) a new watching: the core's watch starts again too
         told = [:]; toldEnd = nil; toldGo = []; missed = nil
         chosenMisses = 0; toldBeats = []
         since = Date()
@@ -331,6 +339,7 @@ final class GoStore: ObservableObject {
             var tried = Date.distantPast            // the last real look (also while it seemed offline)
             while !Task.isCancelled {
                 guard let self, self.watching else { return }
+                self.tick(now: Date())              // (travel S1a) the core's clock, from this loop (SPEC 3.5)
                 if !Net.online, Date().timeIntervalSince(tried) < Self.offlineTry {
                     // No connection: no requests, look again as soon as it's back (or once every half minute anyway: the
                     // phone can be wrong). Meanwhile what's on screen still loses what has left, and it still stops after
@@ -377,6 +386,14 @@ final class GoStore: ObservableObject {
                     unsure = LookBackoff.State(); nextAt = .distantPast
                 }
                 last = await self.checkBoarding(last)
+                // (travel S1a, SPEC 3.4) every pass is a look of the watch too, as the plan look is (not while it is
+                // finding which bus or train you are on, nor before any fix, nor offline: as the plan look); else only
+                // the clock
+                if self.watching, !self.movingUnknown, self.here != nil, Net.online {
+                    if self.stopIfMissed(now: Date()) { return }
+                } else {
+                    self.tick(now: Date())
+                }
                 // (0.42.4) the trains of the way it watches, for a platform change, also before the trip starts
                 self.watchTrains()
                 await WatchStore.shared.check()
@@ -391,6 +408,7 @@ final class GoStore: ObservableObject {
     private func stopWatching(why: String) {
         if watching { FieldLog.shared.add(.ride, WaitStart.offLine(why: why)) }
         watching = false
+        watchOff(now: Date())                   // (travel S1a) the core's watch ends with it
         Motion.shared.live(false, for: "go")
         if atVehicleSpeed { atVehicleSpeed = false }
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; fastSince = nil
@@ -523,15 +541,57 @@ final class GoStore: ObservableObject {
     /// While it seems offline, one real look every this many seconds anyway (the phone can say offline when it isn't).
     static let offlineTry: TimeInterval = 30
 
-    /// The departure it watched first left 20 minutes ago, you haven't moved 300 m since it opened, and nothing else is
-    /// wanted (no deadline, or it has passed): the trip didn't happen. It stops by itself, and says so (0.20.7).
+    /// The trip didn't happen: it stops by itself, and says so (0.20.7). (travel S1a, dock-6) Every look asks the travel
+    /// core (`TC.Watch`, SPEC 4.4), which says so only when the ride docked NOW has left (`DockHold`'s verdict, and
+    /// nothing holds it), 20 minutes after its own expected departure, you haven't moved 300 m since it opened, and
+    /// nothing else is wanted (no deadline, or it has passed). It went by the departure it watched first, which never
+    /// moved: watching stopped while the late or the next bus you were waiting for still came.
     private func stopIfMissed(now: Date) -> Bool {
-        guard !demo, onBoard == nil, trip?.phase == .idle,
-              GoPace.autoStop(watched: watchedFirst, deadline: deadline, movedMetres: movedMax, now: now) else { return false }
-        stopWatching(why: "the trip you waited for has gone")
+        let effects: [TC.Effect] = TravelHost.shared.send(.watch(watchInput(now: now)))
+        guard effects.contains(where: TC.Inv.isStop) else { return false }
+        stopWatching(why: TC.Watch.goneWhy)
         tell("Stopped watching", "The trip you were waiting for has gone and you stayed here · open Fastest trip again when you need it",
              kind: "info", sound: false)
         return true
+    }
+
+    /// (travel S1a) The watch look for the core: the ride docked now (`GoWatch.current`: the dock's own trip as the
+    /// answer on screen has it, else as last seen or as you took it; nothing docked: the one watched), how far you are
+    /// from its stop, and the watching's own state. In the demo nothing stops by itself (as before): it counts as not idle.
+    private func watchInput(now: Date) -> TC.WatchIn {
+        let b: GoWatch.Ride? = best.map { Self.watchRide($0.first) }
+        if let r = b, r.tripId == dockedTrip {
+            watchSeen = r
+        } else if watchSeen?.tripId != dockedTrip, let c = chosen?.first, c.tripId == dockedTrip {
+            watchSeen = Self.watchRide(c)           // (the ride you took, before an answer has it)
+        }
+        let d = GoWatch.Docked(trip: dockedTrip, departure: dockedDeparture?.timeIntervalSince1970)
+        let r: GoWatch.Ride? = GoWatch.current(docked: d, best: b, seen: watchSeen)
+        var m: Double?
+        if let l = here, let a = r?.lat, let o = r?.lon { m = l.distance(from: CLLocation(latitude: a, longitude: o)) }
+        let idle: Bool = !demo && onBoard == nil && trip?.phase == .idle
+        return GoWatch.input(ride: r, metres: m, speed: trip?.currentSpeed ?? 0, now: now.timeIntervalSince1970,
+                             tz: TravelHost.tz(now), watching: watching, idle: idle, movedMax: movedMax,
+                             deadline: deadline?.timeIntervalSince1970)
+    }
+
+    /// (travel S1a) The watching ended or begins again: one look with it off, so the core's watch forgets its first
+    /// anchor and the last one it logged.
+    private func watchOff(now: Date) {
+        let w = GoWatch.input(ride: nil, metres: nil, speed: 0, now: now.timeIntervalSince1970, tz: TravelHost.tz(now),
+                              watching: false, idle: false, movedMax: 0, deadline: nil)
+        TravelHost.shared.send(.watch(w))
+    }
+
+    /// (travel S1a) The time for the core from the loops that run anyway (SPEC 3.5: no new timer).
+    private func tick(now: Date) {
+        TravelHost.shared.send(.clock(t: now.timeIntervalSince1970, tz: TravelHost.tz(now)))
+    }
+
+    /// A first ride in `GoWatch`'s plain values (its live time: Transitous's, else OVapi's, `fedTrip`).
+    static func watchRide(_ r: Ride) -> GoWatch.Ride {
+        GoWatch.Ride(tripId: r.tripId, line: r.line, scheduled: r.scheduledDeparture.timeIntervalSince1970,
+                     live: r.live ? r.departure.timeIntervalSince1970 : nil, cancelled: r.cancelled, lat: r.fromLat, lon: r.fromLon)
     }
 
     /// Watching for `maxHours`: it stops by itself, and says so.
@@ -876,7 +936,6 @@ final class GoStore: ObservableObject {
         error = nil
         if let h = held { logHold(h, loc: loc) }
         if quiet { return }
-        if watchedFirst == nil { watchedFirst = p.first.departure }
         updated = now
         if let prev, prev.first.tripId != p.first.tripId {
             await switched(from: prev, to: p, found: found)
@@ -1232,7 +1291,6 @@ final class GoStore: ObservableObject {
         overdue = false; hurry = nil; missed = nil; error = nil
         told[t.first.tripId] = t.first.live ? t.first.delay : 0
         toldEnd = t.end
-        watchedFirst = t.first.departure
         if t.start <= Date().addingTimeInterval(60) { toldGo.insert(t.first.tripId) }
         remark("You chose \(Self.what(t.first)) at \(Fmt.hhmm(t.first.departure)) · \(dest.short) \(Fmt.hhmm(t.end)) · it watches that one now")
     }

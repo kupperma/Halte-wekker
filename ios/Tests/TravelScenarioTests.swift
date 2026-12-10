@@ -1,9 +1,9 @@
 import XCTest
 
-/// L2/L3a scenarios and the coverage test (VECTORS-PLAN 4, 7.1; SPEC 2.8 point 3). S0 has no engine yet, so it holds the
-/// claims check only: for every step up to `current` in docs/travel/tc-claims.json, every claimed id has a scenario that
-/// covers it, every regression id a case, and every ios host test names a test method that exists (SPEC A.5). S1a adds
-/// the scenario runner (`test_all`) beside it. Android's twin is TravelScenarioTest.kt.
+/// L2/L3a scenarios and the coverage test (VECTORS-PLAN 4, 7.1; SPEC 2.8 point 3): for every step up to `current` in
+/// docs/travel/tc-claims.json, every claimed id has a scenario that covers it, every regression id a case, and every
+/// ios host test names a test method that exists (SPEC A.5); from S1a the scenario runner (`test_all`,
+/// TravelScenarioRunner) runs them. Android's twin is TravelScenarioTest.kt.
 final class TravelScenarioTests: XCTestCase {
     private func claims() throws -> [String: Any] {
         try TravelFiles.object("tc-claims.json")
@@ -99,6 +99,127 @@ final class TravelScenarioTests: XCTestCase {
             if !Self.iosRefWellFormed(ref) { bad.append("\(id): ios host test \(ref) is not Class/test_method") }
         }
         XCTAssertEqual(bad, [], "coverage (SPEC 2.8, A.5):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// L2 and L3a (VECTORS-PLAN 4.2, 7.1): every scenario of every shipped step (tc-scenarios-<step>.json, from S1a) and
+    /// every field case of a shipped step (tc-field-rides.json), in each of its modes, through `TC.step` with every
+    /// invariant after every event; a violation it does not list under `repaired` fails, and so does a listed one that
+    /// never fires. One canonical frame per event goes to ios/build/travel-out for tools/travel/compare.mjs.
+    func test_all() throws {
+        var bad: [String] = []
+        var ran = 0
+        for (step, list) in try runnable(&bad) {
+            for s in list {
+                let id: String = s["id"] as? String ?? "?"
+                let platform: String = s["platform"] as? String ?? "both"
+                guard platform == "both" || platform == "ios" else { continue }
+                let given: [String] = TravelFiles.strings(s["modes"])
+                let modes: [String] = given.isEmpty ? ["normal", "sparse"] : given
+                if Self.sparseRequired.contains(step) && !modes.contains("sparse") {
+                    bad.append("\(id): a \(step) scenario runs in sparse mode too (VECTORS-PLAN 4.3)")
+                }
+                let ev = TravelScenarioRunner.events(s, id)
+                bad += ev.failures
+                for mode in modes {
+                    guard mode == "normal" || mode == "sparse" else {
+                        bad.append("\(id): mode \(mode) is not built before S5")
+                        continue
+                    }
+                    let name: String = id + " (" + mode + ")"
+                    let events = mode == "sparse" ? TravelScenarioRunner.sparse(ev.list) : ev.list
+                    let run = TravelScenarioRunner.run(events, name)
+                    bad += run.failures
+                    bad += Self.violationProblems(run.results, repaired: TravelFiles.strings(s["repaired"]), name)
+                    for x in s["expect"] as? [[String: Any]] ?? [] {
+                        if let f = TravelScenarioRunner.check(x, run.results, sparse: mode == "sparse", name) { bad.append(f) }
+                    }
+                    TravelScenarioRunner.write(id, mode, run.results)
+                    ran += 1
+                }
+            }
+        }
+        if try TravelSteps.shippedSteps().contains(where: { $0 != "s0" }) {
+            XCTAssertGreaterThan(ran, 0, "no scenario ran")
+        }
+        XCTAssertEqual(bad, [], "scenarios (VECTORS-PLAN 4):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// Steps whose scenarios must also hold in sparse mode (VECTORS-PLAN 4.3).
+    static let sparseRequired: Set<String> = ["s1a", "s2a", "s6b"]
+
+    /// The scenarios to run, per step: each shipped step's own file (required from S1a) and its field cases.
+    private func runnable(_ bad: inout [String]) throws -> [(String, [[String: Any]])] {
+        var out: [(String, [[String: Any]])] = []
+        let field: [[String: Any]] = try scenarios("tc-field-rides.json")
+        for step in try TravelSteps.shippedSteps() where step != "s0" {
+            let name = "tc-scenarios-\(step).json"
+            if !TravelFiles.exists(name) { bad.append("\(step): \(name) is missing") }
+            let mine: [[String: Any]] = try scenarios(name) + field.filter { $0["step"] as? String == step }
+            out.append((step, mine))
+        }
+        return out
+    }
+
+    /// A violation a scenario does not list under `repaired`, and a listed one that never fired (4.2 rule 3).
+    static func violationProblems(_ results: [TravelScenarioRunner.Result], repaired: [String], _ name: String) -> [String] {
+        var out: [String] = []
+        var fired: Set<String> = []
+        for r in results {
+            for v in r.violations {
+                fired.insert(v)
+                if !repaired.contains(v) { out.append("\(name): \(v) at t \(TC.Num.whole(r.t))") }
+            }
+        }
+        for v in repaired where !fired.contains(v) { out.append("\(name): \(v) is listed as repaired but never fired") }
+        return out
+    }
+
+    /// Self-test of the runner: sparse mode, the expectation rules and the violation rule on a small made-up scenario.
+    func test_runner() {
+        let a: Double = 1_797_000_000
+        func look(_ t: Double, anchor: Double, verdict: String, key: String = "T305b|1797000000") -> [String: Any] {
+            let w: [String: Any] = ["tz": 3600, "watching": true, "idle": true, "dockedKey": key, "line": "305·0001",
+                                    "anchor": anchor, "verdict": verdict, "hold": "none", "movedMax": 0.0]
+            return ["t": t, "watch": w]
+        }
+        var events: [[String: Any]] = []
+        var t = a
+        while t <= a + 1260 {
+            events.append(look(t, anchor: a, verdict: t <= a + 60 ? "toCome" : "left"))
+            events.append(["t": t + 30, "clock": true])
+            t += 30
+        }
+        let scenario: [String: Any] = ["id": "self-test", "events": events]
+        let ev = TravelScenarioRunner.events(scenario, "self-test")
+        XCTAssertEqual(ev.failures, [])
+        let sparse = TravelScenarioRunner.sparse(ev.list)
+        XCTAssertFalse(sparse.contains { $0.kind == "clock" && $0.index != ev.list.last?.index })
+        XCTAssertTrue(sparse.contains { $0.t == a + 90 }, "the verdict changed at a+90: kept")
+        XCTAssertFalse(sparse.contains { $0.t == a + 120 }, "30 s after a kept look with the same payload: dropped")
+        for (mode, list) in [("normal", ev.list), ("sparse", sparse)] {
+            let run = TravelScenarioRunner.run(list, mode)
+            XCTAssertEqual(run.failures, [])
+            let isSparse = mode == "sparse"
+            let stop: [String: Any] = ["t": a + 1200, "path": "effects", "containsKind": "stopWatching"]
+            XCTAssertNil(TravelScenarioRunner.check(stop, run.results, sparse: isSparse, mode), mode)
+            let once: [String: Any] = ["path": "effects", "containsKind": "stopWatching", "once": true]
+            XCTAssertNil(TravelScenarioRunner.check(once, run.results, sparse: isSparse, mode), mode)
+            let before: [String: Any] = ["within": [a, a + 1199], "path": "effects", "notContainsKind": "stopWatching"]
+            XCTAssertNil(TravelScenarioRunner.check(before, run.results, sparse: false, mode), mode)
+            let anchor: [String: Any] = ["t": a + 600, "path": "watch.anchor", "eq": a, "±": 0]
+            XCTAssertNil(TravelScenarioRunner.check(anchor, run.results, sparse: isSparse, mode), mode)
+            let wrong: [String: Any] = ["t": a + 600, "path": "watch.verdict", "eq": "toCome"]
+            XCTAssertNotNil(TravelScenarioRunner.check(wrong, run.results, sparse: isSparse, mode), mode)
+            let noGuard: [String: Any] = ["path": "log", "prefix": "ride guard", "count": 0]
+            XCTAssertNil(TravelScenarioRunner.check(noGuard, run.results, sparse: isSparse, mode), mode)
+            XCTAssertEqual(Self.violationProblems(run.results, repaired: [], mode), [])
+            XCTAssertEqual(Self.violationProblems(run.results, repaired: ["INV-05"], mode).count, 1)
+        }
+        XCTAssertTrue(TravelScenarioRunner.same(NSNumber(value: 1_797_000_030), 1_797_000_000, tolerance: 60))
+        XCTAssertFalse(TravelScenarioRunner.same(NSNumber(value: 1), true, tolerance: nil))
+        let inner: [String: Any] = ["y": true, "x": NSNull()]
+        XCTAssertEqual(TravelJSON.canonical(["b": 1, "a": inner, "c": "é\""] as [String: Any]),
+                       "{\"a\":{\"y\":true},\"b\":1,\"c\":\"é\\\"\"}")
     }
 
     /// Self-test of the host-test lookup on this target's own methods.
