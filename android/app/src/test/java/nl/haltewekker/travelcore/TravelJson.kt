@@ -48,3 +48,13 @@ object J {
     /** The function sections of a unit vector file: every array member (the envelope keys are not arrays). */
     fun sections(file: JsonObject): Set<String> = file.filterValues { it is JsonArray }.keys
 }
+
+/** The steps in order and the step being built (docs/travel/tc-claims.json `order`, `current`). d1 is never shipped. */
+object TravelSteps {
+    private val claims: JsonObject by lazy { TravelFiles.json("tc-claims.json") }
+    val order: List<String> by lazy { J.strings(claims["order"]) }
+    val current: String by lazy { J.str(claims["current"])!! }
+
+    fun known(step: String): Boolean = step == "d1" || step in order
+    fun shipped(step: String): Boolean = step in order && order.indexOf(step) <= order.indexOf(current)
+}

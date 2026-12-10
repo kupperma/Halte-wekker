@@ -1,0 +1,75 @@
+package nl.haltewekker
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import nl.haltewekker.travelcore.J
+import nl.haltewekker.travelcore.TravelFiles
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * SPEC A.5: source checks for fixes in host code the core cannot see, from docs/travel/host-greps.json (rule in its
+ * `about`). Each android entry gets `@Test fun <method>() = check("<method>")` in the step that adds it. S0: none yet.
+ */
+class HostGrepTest {
+    private val file: JsonObject by lazy { TravelFiles.json("host-greps.json") }
+    private fun greps(): List<JsonObject> = J.arr(file["greps"]).map { it.jsonObject }
+
+    /** Runs the android entry named `method`. */
+    fun check(method: String) {
+        val e = greps().singleOrNull { J.str(it["method"]) == method && J.str(it["file"])!!.startsWith("android/") }
+            ?: throw AssertionError("no android entry $method in host-greps.json")
+        val bad = problems(e, TravelFiles.repo(J.str(e["file"])!!).readText())
+        assertEquals("$method (SPEC A.5):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+    }
+
+    /** The failed rules of one entry on `text`. */
+    fun problems(e: JsonObject, text: String): List<String> {
+        val within = J.str(e["within"])
+        val noComments = SourceScan.code(text, keepStrings = true)
+        val scope = if (within == null) noComments else {
+            val r = SourceScan.bodyRange(text, within) ?: return listOf("no body for $within")
+            noComments.substring(r)
+        }
+        val out = mutableListOf<String>()
+        for (rx in J.strings(e["mustContain"])) if (!Regex(rx).containsMatchIn(scope)) out += "missing /$rx/${within?.let { " in $it" } ?: ""}"
+        for (rx in J.strings(e["mustNotContain"])) Regex(rx).find(scope)?.let { out += "found /$rx/: ${it.value}" }
+        return out
+    }
+
+    /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
+    @Test fun entries() {
+        val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
+        assertEquals("one entry per method", mine.size, mine.toSet().size)
+        val methods = HostGrepTest::class.java.declaredMethods.filter { it.isAnnotationPresent(Test::class.java) }.map { it.name }.toSet()
+        for (m in mine) assertTrue("HostGrepTest.$m() exists", m in methods)
+        for (m in methods - setOf("entries", "harness")) assertTrue("an android entry for $m", m in mine)
+        for (e in greps()) {
+            val path = J.str(e["file"])!!
+            assertTrue("platform folder of $path", path.startsWith("ios/") || path.startsWith("android/"))
+            assertTrue("rules in ${J.str(e["method"])}", J.strings(e["mustContain"]).isNotEmpty() || J.strings(e["mustNotContain"]).isNotEmpty())
+            if (path.startsWith("android/")) assertTrue("$path exists", TravelFiles.repo(path).isFile)
+        }
+    }
+
+    /** Self-test: `within` limits the check to one body; comments never count, strings do. */
+    @Test fun harness() {
+        val src = """
+            fun timeToGo() {
+                RideService.notifyTimeToGo()   // Locator.last in a comment does not count
+                val s = "Leave now"
+            }
+            fun ui() { Locator.last }
+        """.trimIndent()
+        val e = Json.parseToJsonElement(
+            """{"method":"x","file":"android/x.kt","within":"fun timeToGo\\b","mustContain":["RideService\\.notifyTimeToGo","Leave now"],"mustNotContain":["Locator\\.last"]}"""
+        ).jsonObject
+        assertEquals(emptyList<String>(), problems(e, src))
+        val whole = Json.parseToJsonElement(
+            """{"method":"x","file":"android/x.kt","within":null,"mustContain":[],"mustNotContain":["Locator\\.last"]}"""
+        ).jsonObject
+        assertEquals(1, problems(whole, src).size)
+    }
+}
