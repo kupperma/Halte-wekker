@@ -45,7 +45,7 @@ final class HostGrepTests: XCTestCase {
     }
 
     /// Runs the iOS entry named `method`.
-    static func run(_ method: String) throws -> [String] {
+    static func checkEntry(_ method: String) throws -> [String] {
         let all = try entries().filter { $0.method == method && $0.file.hasPrefix("ios/") }
         guard !all.isEmpty else { return ["no iOS entry \(method) in host-greps.json"] }
         var out: [String] = []

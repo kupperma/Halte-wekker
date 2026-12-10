@@ -13,7 +13,7 @@ final class LegacyDeciderTests: XCTestCase {
     }
 
     /// The iOS part of decider-allow.json: the patterns and the sites in ios/.
-    static func load() throws -> (patterns: [String], sites: [Site]) {
+    static func allowList() throws -> (patterns: [String], sites: [Site]) {
         let o = try TravelFiles.object("decider-allow.json")
         let byPlatform = o["patterns"] as? [String: Any] ?? [:]
         let patterns = byPlatform["ios"] as? [String] ?? []
@@ -66,7 +66,7 @@ final class LegacyDeciderTests: XCTestCase {
     }
 
     func test_sites() throws {
-        let allow = try Self.load()
+        let allow = try Self.allowList()
         for site in allow.sites {
             XCTAssertTrue(TravelFiles.sourceExists(site.file), site.file)
             guard TravelFiles.sourceExists(site.file) else { continue }
@@ -75,7 +75,7 @@ final class LegacyDeciderTests: XCTestCase {
     }
 
     func test_patternsListed() throws {
-        let allow = try Self.load()
+        let allow = try Self.allowList()
         guard !allow.patterns.isEmpty else { return }
         var files: [(String, String)] = []
         for dir in ["ios/App", "ios/Shared", "ios/Widget"] {
