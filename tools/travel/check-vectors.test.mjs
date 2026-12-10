@@ -52,6 +52,10 @@ const field = (over) => ({
     events: [{ t: 1797000000, clock: true }], expect: [{ t: 1797000000, path: "ride.to.calls", eq: "no" }], ...over }],
 });
 
+// a passing field case goes beside the committed ones, which keep the shipped steps' claims (from S1b on, a field
+// case keeps a regression id fixed)
+const addField = (o, over) => ({ ...o, scenarios: [...o.scenarios, ...field(over).scenarios] });
+
 expect("clean copy passes", () => {}, true);
 expect("a canonical case changed", (t) => edit(t, "tc-time-vectors.json", (o) => { o.delay[0].want.delayMin = 1; return o; }), false, "is not canonical case");
 expect("a canonical case moved after an added one", (t) => edit(t, "tc-time-vectors.json", (o) => { o.hhmm.unshift({ name: "x", in: {}, want: {} }); return o; }), false, "is not canonical case");
@@ -65,7 +69,7 @@ expect("field case: a trip id", (t) => edit(t, "tc-field-rides.json", () => fiel
 expect("field case: a real epoch time in a number", (t) => edit(t, "tc-field-rides.json", () => field({
   events: [{ t: 1797000000, ride: { times: [{ at: 1600000600, asOf: 1797000000 }] } }] })), false, "is a real time or id");
 expect("field case: an event at a real time", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1600000000, clock: true }] })), false, "is a real time or id");
-expect("field case: synthetic-day numbers and metres pass", (t) => edit(t, "tc-field-rides.json", () => field({
+expect("field case: synthetic-day numbers and metres pass", (t) => edit(t, "tc-field-rides.json", (o) => addField(o, {
   events: [{ t: 1797000000, ride: { times: [{ at: 1797000600, scheduled: 1797000540, asOf: 1796999990 }], metres: 43288 } }] })), true);
 expect("field file: a date in its about", (t) => edit(t, "tc-field-rides.json", () => ({ ...field({}), about: "rides of 2000-01-02" })), false, "date-like");
 expect("unit file: a run number", (t) => edit(t, "tc-time-vectors.json", (o) => { o.hhmm.push({ name: "x", in: {}, want: {}, why: "bus 999·1234" }); return o; }), false, "vehicle run number 999·####");
@@ -81,7 +85,7 @@ expect("denylist: no listed id passes", () => {}, true, undefined, denyFile);
 expect("denylist unset: not checked", (t) => edit(t, "legacy-readers.json", (o) => { o.about += " " + DENIED; return o; }), true);
 expect("field case: a private place", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { to: { name: "Somewhere Else" } } }] })), false, "neither a public stop");
 expect("field case: user coordinates", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, you: { lat: 51.6, lon: 5.5 } }] })), false, "lat/lon outside a public stop");
-expect("field case: public stop and synthetic keys pass", (t) => edit(t, "tc-field-rides.json", () => field({
+expect("field case: public stop and synthetic keys pass", (t) => edit(t, "tc-field-rides.json", (o) => addField(o, {
   events: [{ t: 1797000000, ride: { to: { name: "Eindhoven Centraal", lat: 51.44, lon: 5.48 }, key: "T305b|1797000120" } }] })), true);
 expect("field case: not sparse", (t) => edit(t, "tc-field-rides.json", () => field({ modes: ["normal"] })), false, "sparse");
 expect("covers an id that is not open", (t) => edit(t, "tc-field-rides.json", () => field({ covers: ["dock-1"] })), false, "not an open id");
