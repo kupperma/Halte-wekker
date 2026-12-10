@@ -63,9 +63,10 @@ extension TC {
         var first: Double?
         /// The anchor last written in a `ride dock · clock` line.
         var logged: Double?
-        /// Docked keys `stopWatching` was sent for (once each).
+        /// Docked keys `stopWatching` was sent for (once each within one watching; a look with the watching off
+        /// forgets them, so Watch again on a run that has gone stops again at its first look).
         var stopped: Set<String> = []
-        /// Docked keys the "keeps watching" line was written for (once each).
+        /// Docked keys the "keeps watching" line was written for (once each within one watching).
         var kept: Set<String> = []
         /// The last look; a clock event's frame is still that look's.
         var last: WatchIn?
@@ -109,14 +110,17 @@ extension TC {
                             movedMetres: w.movedMax, now: Date(timeIntervalSince1970: w.t))
         }
 
-        /// One look: the frame, `stopWatching` once per docked key, and the log lines (an anchor moved 60 s or more
-        /// from the one last logged; once per docked key, kept watching where the old rule would have stopped).
+        /// One look: the frame, `stopWatching` once per docked key within one watching, and the log lines (an anchor
+        /// moved 60 s or more from the one last logged; once per docked key, kept watching where the old rule would
+        /// have stopped). A look with the watching off ends the watching: its memory starts again (as Android's).
         static func look(_ m: inout WatchMemory, _ w: WatchIn) -> [Effect] {
             let may: Bool = mayStop(w)
             m.last = w
             guard w.watching else {
                 m.first = nil
                 m.logged = nil
+                m.stopped = []
+                m.kept = []
                 return []
             }
             var out: [Effect] = []

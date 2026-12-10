@@ -87,7 +87,10 @@ expect("field case: not sparse", (t) => edit(t, "tc-field-rides.json", () => fie
 expect("covers an id that is not open", (t) => edit(t, "tc-field-rides.json", () => field({ covers: ["dock-1"] })), false, "not an open id");
 expect("claims: an open id dropped", (t) => edit(t, "tc-claims.json", (o) => { o.steps.s1a = o.steps.s1a.filter((x) => x !== "dock-7"); return o; }), false, "open id dock-7");
 expect("claims: a bad host test ref", (t) => edit(t, "tc-claims.json", (o) => { o.hostTests["dock-6"].android = "WatchedRideTest/test_x"; return o; }), false, "JUnit name");
-expect("claims: current step without its scenarios", (t) => edit(t, "tc-claims.json", (o) => { o.current = "s1a"; return o; }), false, "tc-scenarios-s1a.json does not exist");
+expect("claims: current step without its scenarios", (t) => {
+  edit(t, "tc-claims.json", (o) => { o.current = "s1a"; return o; });
+  fs.rmSync(path.join(t, "docs/travel/tc-scenarios-s1a.json"), { force: true });
+}, false, "tc-scenarios-s1a.json does not exist");
 expect("scenario file: s1a scenario not sparse", (t) => {
   edit(t, "tc-scenarios-s1a.json", () => ({ about: "x", step: "s1a", scenarios: [{ id: "s1a-x", covers: ["dock-6"], modes: ["normal"], events: [], expect: [] }] }));
 }, false, "sparse");

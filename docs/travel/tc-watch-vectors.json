@@ -1746,6 +1746,94 @@
     ]
    },
    "why": "the watched way is the first of the request's ways that has not left; it moves to the next run at T+420"
+  },
+  {
+   "name": "watching off and on again: the same key stops again",
+   "in": {
+    "looks": [
+     {
+      "t": 1797001200,
+      "tz": 3600,
+      "watching": true,
+      "idle": true,
+      "dockedKey": "T305a|1797000000",
+      "line": "305·0001",
+      "anchor": 1797000000,
+      "verdict": "left",
+      "hold": "none",
+      "movedMax": 0.0,
+      "deadline": null
+     },
+     {
+      "t": 1797001230,
+      "tz": 3600,
+      "watching": true,
+      "idle": true,
+      "dockedKey": "T305a|1797000000",
+      "line": "305·0001",
+      "anchor": 1797000000,
+      "verdict": "left",
+      "hold": "none",
+      "movedMax": 0.0,
+      "deadline": null
+     },
+     {
+      "t": 1797001260,
+      "tz": 3600,
+      "watching": false,
+      "idle": false,
+      "dockedKey": null,
+      "line": "",
+      "anchor": null,
+      "verdict": "toCome",
+      "hold": "none",
+      "movedMax": 0.0,
+      "deadline": null
+     },
+     {
+      "t": 1797001290,
+      "tz": 3600,
+      "watching": true,
+      "idle": true,
+      "dockedKey": "T305a|1797000000",
+      "line": "305·0001",
+      "anchor": 1797000000,
+      "verdict": "left",
+      "hold": "none",
+      "movedMax": 0.0,
+      "deadline": null
+     },
+     {
+      "t": 1797001320,
+      "tz": 3600,
+      "watching": true,
+      "idle": true,
+      "dockedKey": "T305a|1797000000",
+      "line": "305·0001",
+      "anchor": 1797000000,
+      "verdict": "left",
+      "hold": "none",
+      "movedMax": 0.0,
+      "deadline": null
+     }
+    ]
+   },
+   "want": {
+    "effects": [
+     {
+      "t": 1797001200,
+      "kind": "stopWatching",
+      "why": "the trip you waited for has gone"
+     },
+     {
+      "t": 1797001290,
+      "kind": "stopWatching",
+      "why": "the trip you waited for has gone"
+     }
+    ],
+    "logs": []
+   },
+   "why": "one stop per docked key within one watching: a look with watching off ends it, so Watch again on the departed run (no next one) stops again at its first look instead of watching for hours (S1a review)"
   }
  ]
 }

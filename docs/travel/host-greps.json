@@ -55,6 +55,31 @@
    "mustNotContain": [
     "WATCH_AGAIN\\s*->\\s*\\{?\\s*TripDockStore\\.dock\\("
    ]
+  },
+  {
+   "method": "watchAgainInDockBar",
+   "step": "s1a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun TripDockBar\\b",
+   "mustContain": [
+    "TripDockStore\\.watchAgain\\("
+   ],
+   "mustNotContain": [
+    "\"Watch again\"\\)\\s*\\{\\s*TripDockStore\\.dock\\("
+   ]
+  },
+  {
+   "method": "rewatchKeepsDockedWhileWatching",
+   "step": "s1a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun rewatch\\b",
+   "mustContain": [
+    "WatchedRide\\.rewatch\\(",
+    "watching\\s*=\\s*WaitStore\\.request\\.value\\s*!=\\s*null"
+   ],
+   "mustNotContain": [
+    "WatchedRide\\.again\\("
+   ]
   }
  ]
 }
