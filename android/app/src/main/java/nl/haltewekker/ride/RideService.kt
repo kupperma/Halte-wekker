@@ -1031,7 +1031,7 @@ class RideService : Service() {
             AutoStart.noteEnd(this, fixes.lastOrNull()?.p ?: if (s.finished) s.trip.last.to else null)
             if (byHand && !s.finished) {
                 // not started again by itself; offered to go on with while you're on the way (TripResume)
-                AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId))
+                AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId, left))      // (0.21.31) at a change: the one you got off
                 val atChange = s.index > 0 && s.vehicleSource == VehicleSource.NONE && s.phase == Phase.SLEEPING
                 TripResume.leg(atChange, false, if (atChange) s.index - 1 else s.index, s.trip.rides.size)?.let {
                     ResumeStore.set(this, ResumeOffer(s.trip, s.destination, it, Iso.now(), s.startedAt, s.firstLeg, s.startLat, s.startLon, s.startFixAt))
