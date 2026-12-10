@@ -3,6 +3,7 @@ package nl.haltewekker
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import nl.haltewekker.travelcore.J
+import nl.haltewekker.travelcore.TravelCanon
 import nl.haltewekker.travelcore.TravelFiles
 import nl.haltewekker.travelcore.TravelSteps
 import org.junit.Assert.assertEquals
@@ -14,7 +15,8 @@ import java.io.File
  * L2/L3a scenarios and the coverage test (VECTORS-PLAN 4, 7.1; SPEC 2.8 point 3). S0 has no engine yet, so it holds the
  * claims check only: for every step up to `current` in docs/travel/tc-claims.json, every claimed id has a scenario that
  * covers it, every regression id a case, and every android host test names a test method that exists (SPEC A.5).
- * S1a adds the scenario runner (`all`) beside it.
+ * S1a: the scenario runner (`all`, rules in [TravelRunner]): every shipped step's tc-scenarios file and the shipped field
+ * cases, in each mode they list; each run's canonical frames go to android/app/build/travel-out/<id>.<mode>.jsonl.
  */
 class TravelScenarioTest {
     private val claims: JsonObject by lazy { TravelFiles.json("tc-claims.json") }
@@ -47,6 +49,51 @@ class TravelScenarioTest {
         val (cls, method) = ref.split('/').let { it[0] to it[1] }
         val f = root.walkTopDown().firstOrNull { it.isFile && it.name == "$cls.kt" } ?: return false
         return Regex("@Test\\s+(?:@\\w+\\s+)*fun\\s+`?" + Regex.escape(method) + "`?\\s*\\(").containsMatchIn(f.readText())
+    }
+
+    /** Every scenario of every shipped step and every shipped field case, in every mode it lists (VECTORS-PLAN 4.2, 7.1). */
+    @Test fun all() {
+        val out = File(TravelFiles.root, "android/app/build/travel-out").apply { mkdirs() }
+        val bad = mutableListOf<String>()
+        val field = scenarios("tc-field-rides.json").filter { TravelSteps.shipped(J.str(it["step"]) ?: "") }
+        val files = TravelSteps.order.filter { TravelSteps.shipped(it) }.map { step -> step to scenarios("tc-scenarios-$step.json") }
+        var runs = 0
+        for ((step, list) in files + listOf("field" to field)) for (sc in list) {
+            val id = J.str(sc["id"])!!
+            val modes = J.strings(sc["modes"]).ifEmpty { listOf("normal", "sparse") }
+            val own = if (step == "field") J.str(sc["step"])!! else step
+            if (own in setOf("s1a", "s2a", "s6b") || step == "field") if ("sparse" !in modes) bad += "$id: no sparse mode (VECTORS-PLAN 4.3)"
+            for (mode in modes) {
+                if (mode == "relaunch") continue // S5 adds the relaunch mode
+                val (problems, rs) = TravelRunner.check(sc, mode)
+                bad += problems
+                File(out, "$id.$mode.jsonl").writeText(rs.joinToString("") { TravelCanon.line(it.frame) + "\n" })
+                runs++
+            }
+        }
+        assertTrue("scenarios ran", runs > 0 || TravelSteps.current == "s0")
+        assertEquals("scenarios (VECTORS-PLAN 4.2):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+    }
+
+    /** The runner's own rules on small cases: sparse thinning, t and within lookups, negatives at every event. */
+    @Test fun runner() {
+        fun ev(t: Long, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = kotlinx.serialization.json.JsonObject(mapOf("t" to kotlinx.serialization.json.JsonPrimitive(t)) + kv)
+        val clock = "clock" to kotlinx.serialization.json.JsonPrimitive(true)
+        fun look(anchor: Long) = "watch" to kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"tz":3600,"watching":true,"idle":true,"dockedKey":"T305a|$anchor","line":"305·0001","anchor":$anchor,"verdict":"left","hold":"none","movedMax":0}""")
+        val events = listOf(ev(0, clock), ev(10, look(0)), ev(20, clock), ev(30, look(0)), ev(70, look(0)), ev(80, look(100)), ev(90, clock))
+        assertEquals(listOf(0L, 10L, 70L, 80L, 90L), TravelRunner.sparse(events).map { J.long(it["t"]) })
+        val stop = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"x","events":[
+            {"t":0,"watch":{"tz":3600,"watching":true,"idle":true,"dockedKey":"T305a|0","line":"305·0001","anchor":0,"verdict":"left","hold":"none","movedMax":0}},
+            {"t":1200,"watch":{"tz":3600,"watching":true,"idle":true,"dockedKey":"T305a|0","line":"305·0001","anchor":0,"verdict":"left","hold":"none","movedMax":0}},
+            {"t":1210,"clock":true}],
+            "expect":[{"t":1205,"path":"effects","containsKind":"stopWatching"},{"t":1210,"path":"effects","notContainsKind":"stopWatching"},
+            {"within":[0,1210],"path":"effects","containsKind":"stopWatching","once":true},{"t":1210,"path":"t","eq":1210},
+            {"within":[0,1199],"path":"effects","notContainsKind":"stopWatching"},{"t":0,"path":"watch.deadline","isNull":true}]}""").jsonObject
+        assertEquals(emptyList<String>(), TravelRunner.check(stop, "normal").first)
+        val wrong = kotlinx.serialization.json.JsonObject(stop + ("expect" to kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"within":[0,1210],"path":"effects","notContainsKind":"stopWatching"},{"t":1199,"path":"effects","containsKind":"stopWatching"}]""")))
+        assertEquals(2, TravelRunner.check(wrong, "normal").first.size)
     }
 
     @Test fun claims() {

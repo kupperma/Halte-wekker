@@ -110,6 +110,8 @@ tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricJars)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    // (travel S1a) TravelFieldReplayTest: -Dtravel.field=<dir> replays local field drafts (VECTORS-PLAN 7.3); unset in CI
+    System.getProperty("travel.field")?.let { systemProperty("travel.field", it) }
 }
 
 dependencies {

@@ -30,6 +30,13 @@ object DockFresh {
     /** What the fresh answer says of your stop: its departure there, live or not, and whether it's cancelled there. */
     data class Seen(val departure: Double?, val live: Boolean, val cancelled: Boolean)
 
+    /**
+     * (travel S1a) What `RideService` last heard of one watched way (`WaitStore.live`, keyed by `WatchedRide.key`): its own
+     * trip's answer ([Seen], asked at `seenAt`) and OVapi's trip updates (`fed`, asked at `fedAt`). The service asks while
+     * it watches, also with the phone locked; the dock only reads it.
+     */
+    data class Live(val seen: Seen? = null, val seenAt: Double? = null, val fed: Double? = null, val fedAt: Double? = null)
+
     /** Ask its trip again: from [ASK_BEFORE] before it leaves until the grace after it (`DueLeft`) has run out. */
     fun asks(departure: Double, scheduled: Double, now: Double): Boolean =
         min(departure, scheduled) - now <= ASK_BEFORE && now - max(departure, scheduled) <= DueLeft.GRACE + DueLeft.PASS_GRACE
