@@ -17,6 +17,7 @@ import java.io.File
  * covers it, every regression id a case, and every android host test names a test method that exists (SPEC A.5).
  * S1a: the scenario runner (`all`, rules in [TravelRunner]): every shipped step's tc-scenarios file and the shipped field
  * cases, in each mode they list; each run's canonical frames go to android/app/build/travel-out/<id>.<mode>.jsonl.
+ * S1b: ride and ridePatch events and project paths (tc-scenarios-s1b.json, F1-F4).
  */
 class TravelScenarioTest {
     private val claims: JsonObject by lazy { TravelFiles.json("tc-claims.json") }
@@ -94,6 +95,10 @@ class TravelScenarioTest {
         val wrong = kotlinx.serialization.json.JsonObject(stop + ("expect" to kotlinx.serialization.json.Json.parseToJsonElement(
             """[{"within":[0,1210],"path":"effects","notContainsKind":"stopWatching"},{"t":1199,"path":"effects","containsKind":"stopWatching"}]""")))
         assertEquals(2, TravelRunner.check(wrong, "normal").first.size)
+        // S1b: ridePatch is an RFC 7386 merge patch (null removes, objects merge, arrays and values replace)
+        val j = kotlinx.serialization.json.Json
+        assertEquals(j.parseToJsonElement("""{"a":1,"b":{"d":4},"e":[2],"f":"x"}"""),
+            TravelRunner.mergePatch(j.parseToJsonElement("""{"a":1,"b":{"c":2,"d":3},"e":[1]}"""), j.parseToJsonElement("""{"b":{"c":null,"d":4},"e":[2],"f":"x"}""")))
     }
 
     @Test fun claims() {

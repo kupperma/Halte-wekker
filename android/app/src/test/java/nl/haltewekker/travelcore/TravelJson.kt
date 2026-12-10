@@ -99,6 +99,23 @@ object TravelCanon {
         "words" to r.words?.let(::JsonPrimitive), "showChange" to JsonPrimitive(r.showChange),
     )
 
+    /** S1b: the TCProject surfaces of a ride frame at `now`, for the scenarios' `project.*` paths. */
+    fun project(r: RideFrame, now: Double): JsonObject {
+        val d = Project.dockRide(r, now)
+        val a = Project.activity(r, now, null)
+        val n = Project.notification(r, now)
+        fun s(x: String?) = x?.let(::JsonPrimitive)
+        return obj(
+            "dockRide" to obj("title" to s(d.title), "countdown" to d.countdown?.let { obj("value" to s(it.value), "unit" to s(it.unit)) },
+                "next" to s(d.next), "detail" to s(d.detail), "arrival" to d.arrival?.let(::JsonPrimitive)),
+            "activity" to obj("legTitle" to s(a.legTitle), "stopName" to s(a.stopName), "legTo" to a.legTo?.let(::JsonPrimitive),
+                "distanceText" to s(a.distanceText), "progress" to JsonPrimitive(a.progress), "isTrain" to JsonPrimitive(a.isTrain),
+                "nextStop" to s(a.nextStop), "delay" to a.delay?.let(::JsonPrimitive), "changeText" to s(a.changeText)),
+            "notification" to obj("title" to s(n.title), "parts" to JsonArray(n.parts.map(::JsonPrimitive)), "text" to s(n.text),
+                "progress" to JsonPrimitive(n.progress), "chronometer" to n.chronometer?.let(::JsonPrimitive)),
+        )
+    }
+
     /** A TimeView (SPEC 4.2). */
     fun time(a: TimeView): JsonObject = obj(
         "at" to JsonPrimitive(a.at), "scheduled" to a.scheduled?.let(::JsonPrimitive), "source" to JsonPrimitive(a.source.key),

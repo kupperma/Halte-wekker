@@ -11,19 +11,23 @@ import kotlinx.serialization.json.jsonObject
 import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.Event
 import nl.haltewekker.travelcore.J
+import nl.haltewekker.travelcore.RideFrame
 import nl.haltewekker.travelcore.State
 import nl.haltewekker.travelcore.TC
 import nl.haltewekker.travelcore.TravelCanon
 import nl.haltewekker.travelcore.TravelCoreTest
+import nl.haltewekker.travelcore.TravelDecode
 import kotlin.math.abs
 
 /**
  * The scenario runner (VECTORS-PLAN 4.2, 4.3, 7.1), shared by `TravelScenarioTest.all` and `TravelFieldReplayTest`. The
  * rules are the scenario files' `about`; the iOS twin is `TravelScenarioTests`' dispatcher. S1a events: `watch`, `clock`.
+ * S1b: `ride` (a full RideIn without t), `ridePatch` (an RFC 7386 merge patch on the last snapshot) and the
+ * `project.<surface>.<field>` paths (TCProject of `frame.ride` at the event's t).
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
-    class Result(val t: Long, val frame: JsonObject, val effects: List<Effect>, val violations: List<String>) {
+    class Result(val t: Long, val frame: JsonObject, val effects: List<Effect>, val violations: List<String>, val ride: RideFrame? = null) {
         val kinds: List<String> get() = effects.map(::kind)
         val lines: List<String> get() = effects.filterIsInstance<Effect.Log>().map { it.line }
     }
@@ -60,9 +64,18 @@ object TravelRunner {
     }
 
     /** Runs the events through a fresh State; `fail` gets every problem. Unknown event kinds fail (a later step adds them). */
+    /** RFC 7386: a member set to null is removed, an object is merged member by member, anything else replaces. */
+    fun mergePatch(target: JsonElement?, patch: JsonElement): JsonElement {
+        if (patch !is JsonObject) return patch
+        val out = (target as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        for ((k, v) in patch) if (v is JsonNull) out.remove(k) else out[k] = mergePatch(out[k], v)
+        return JsonObject(out)
+    }
+
     fun run(events: List<JsonObject>, fail: (String) -> Unit): List<Result> {
         val s = State()
         var tz = 3600
+        var last: JsonObject? = null
         val out = mutableListOf<Result>()
         for (e in events.sortedBy { J.num(it["t"])!! }) {
             val t = J.num(e["t"])!!
@@ -73,10 +86,20 @@ object TravelRunner {
                     Event.Watch(TravelCoreTest.watchIn(JsonObject(w + ("t" to JsonPrimitive(t)))))
                 }
                 "clock" -> Event.Clock(t, tz)
+                "ride", "ridePatch" -> {
+                    val r = if (k == "ride") J.obj(e["ride"])!! else {
+                        val base = last
+                        if (base == null) { fail("ridePatch before a ride at ${J.long(e["t"])}"); continue }
+                        mergePatch(base, e["ridePatch"]!!) as JsonObject
+                    }
+                    last = r
+                    tz = J.int(r["tz"]) ?: tz
+                    Event.Ride(TravelDecode.rideIn(JsonObject(r + ("t" to JsonPrimitive(t)))))
+                }
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
             val step = TC.step(s, ev)
-            out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv })
+            out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv }, step.frame.ride)
         }
         return out
     }
@@ -134,7 +157,9 @@ object TravelRunner {
             }
             "violations" -> if (x.containsKey("eq")) return J.strings(x["eq"]) == r.violations
         }
-        val v = TravelCanon.at(r.frame, J.str(x["path"])!!)
+        val path = J.str(x["path"])!!
+        val v = if (path.startsWith("project.")) r.ride?.let { TravelCanon.at(TravelCanon.project(it, r.t.toDouble()), path.removePrefix("project.")) }
+        else TravelCanon.at(r.frame, path)
         if (x.containsKey("isNull")) return (v == null) == J.bool(x["isNull"])
         if (x.containsKey("eq")) return same(v, x["eq"], J.num(x["±"]) ?: 0.0)
         J.str(x["contains"])?.let { c -> return v is JsonPrimitive && v.isString && c in v.content }
