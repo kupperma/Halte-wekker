@@ -130,7 +130,7 @@
     "detailNotContains": [],
     "arrival": 1797001080
    },
-   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 16:58, the change shown"
+   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 15:58, the change shown"
   },
   {
    "name": "stale live time",
@@ -843,7 +843,7 @@
     "delay": 3,
     "changeText": "Change at 's-Hertogenbosch: bus 306 in 6 min"
    },
-   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 16:58, the change shown"
+   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 15:58, the change shown"
   },
   {
    "name": "stale live time",
@@ -1558,7 +1558,7 @@
     "progress": 0.536,
     "chronometer": 1797001080
    },
-   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 16:58, the change shown"
+   "why": "a fresh OVapi time: 13 min, +3, 4.2 km to go, there 15:58, the change shown"
   },
   {
    "name": "stale live time",

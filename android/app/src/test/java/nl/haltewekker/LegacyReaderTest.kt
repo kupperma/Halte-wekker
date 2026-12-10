@@ -12,7 +12,7 @@ import org.junit.Test
 /**
  * SPEC 2.6, A.2: once a step moves a screen's fields to the frame, the listed files and builder bodies no longer read
  * the legacy fields. The lists are shared with iOS in docs/travel/legacy-readers.json (rule in its `about`). Each step
- * adds `@Test fun <step>() = checkStep("<step>")` with its entries; S0 has none, only the harness self-test.
+ * adds `@Test fun <step>()` calling `checkStep("<step>")` with its entries; S0 has none, only the harness self-test.
  */
 class LegacyReaderTest {
     private val file: JsonObject by lazy { TravelFiles.json("legacy-readers.json") }
@@ -38,6 +38,20 @@ class LegacyReaderTest {
         }
         val roots = J.strings(c["roots"]).ifEmpty { listOf("frame") }
         return SourceScan.reads(scope, J.strings(c["forbidden"]), roots).map { "$path${within?.let { " ($it)" } ?: ""} $it" }
+    }
+
+    /**
+     * S1b (SPEC 3.6, A.2): the ride notification (`Notifications.ride`) and the dock ride row (`TripDockRide`) read the
+     * core's frame; and no screen reads a lock title of its own: `RideState.lockTitle` moved into the core (`TCRide` rule
+     * 8), so no app file outside `travelcore` reads a `lockTitle` that isn't the frame's.
+     */
+    @Test fun s1b() {
+        checkStep("s1b")
+        val root = TravelFiles.repo("android/app/src/main/java/nl/haltewekker")
+        val bad = root.walk().filter { it.isFile && it.extension == "kt" && it.parentFile.name != "travelcore" }.flatMap { f ->
+            SourceScan.reads(f.readText(), listOf("lockTitle")).map { "${f.relativeTo(root)} $it" }
+        }.toList()
+        assertEquals("lock titles read outside the frame (S1b):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
     }
 
     /** Every entry is well formed, and every step with android entries has its test method here. */

@@ -162,13 +162,7 @@ data class RideState(
         val v = vehicleTitle ?: return null
         return nl.haltewekker.match.TrainRules.headline(v, sign, l.toStop, stayOnTo)
     }
-    /** The same on one line, for the ride's notification: "Intercity to Zwolle · get off at Tilburg". */
-    val lockTitle: String? get() {
-        val l = leg ?: return null
-        val v = vehicleTitle ?: return null
-        if (offWords != null) return nl.haltewekker.match.OwnCalls.lockHeadline(v, sign, l.toStop)     // (0.21.30)
-        return nl.haltewekker.match.TrainRules.lockHeadline(v, sign, l.toStop, stayOnTo)
-    }
+    // (travel S1b) the one-line title for the notification moved to the core (`TCRide` rule 8, `frame.ride.lockTitle`)
     val wakeMetres: Double get() = (wakeKm.getOrNull(index) ?: WakeRules.BUS_KM) * 1000
     val finished: Boolean get() = phase == Phase.FINISHED
     /** When this leg gets you to your stop: live once it's known, else the plan's. */

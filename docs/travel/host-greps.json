@@ -80,6 +80,69 @@
    "mustNotContain": [
     "WatchedRide\\.again\\("
    ]
+  },
+  {
+   "method": "ownCallsWithoutAnswer",
+   "step": "s1b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun tickLoop\\b",
+   "mustContain": [
+    "else keptOwnCalls\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "ownCallsNoNewAsk",
+   "step": "s1b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun keptOwnCalls\\b",
+   "mustContain": [
+    "Transit\\.tripKept\\(",
+    "RideCacheStore\\.live\\(",
+    "sendTravel\\(\\)"
+   ],
+   "mustNotContain": [
+    "Transit\\.trip\\(",
+    "Transit\\.plan\\(",
+    "launch"
+   ]
+  },
+  {
+   "method": "coreAfterTheRing",
+   "step": "s1b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun ring\\b",
+   "mustContain": [
+    "AlarmPlayer\\.ring\\([\\s\\S]*ringAgain\\(\\)[\\s\\S]*sendTravel\\(\\)"
+   ],
+   "mustNotContain": [
+    "sendTravel\\(\\)\\s*stopReckon\\(\\)"
+   ]
+  },
+  {
+   "method": "coreAfterTheGentleRing",
+   "step": "s1b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun gentleRing\\b",
+   "mustContain": [
+    "strongBuzz\\(\\)[\\s\\S]*checkAlert\\(\\)[\\s\\S]*sendTravel\\(\\)"
+   ],
+   "mustNotContain": [
+    "sendTravel\\(\\)\\s*stopReckon\\(\\)"
+   ]
+  },
+  {
+   "method": "coreAfterTheBackup",
+   "step": "s1b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun legDone\\b",
+   "mustContain": [
+    "scheduleBackup\\(\\)\\s*sendTravel\\(\\)",
+    "cancelBackup\\(\\)[\\s\\S]*sendTravel\\(\\)"
+   ],
+   "mustNotContain": [
+    "sendTravel\\(\\)\\s*requestLocation\\("
+   ]
   }
  ]
 }

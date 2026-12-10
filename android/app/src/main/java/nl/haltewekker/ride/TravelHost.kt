@@ -19,17 +19,26 @@ import java.util.TimeZone
  * existing code (S1a: `stopWatching`, run by `RideService` with its own stop and notice). It never decides anything
  * itself. A violated invariant is already repaired by the core (SPEC 2.5) and logged once; a debug build stops on it
  * (on the main thread, so no sender's catch hides it).
+ * (S1b review) The core sits on the alarm's paths (a ring, a leg's end): an error in it, or in the glue around it
+ * ([guard]), never stops the sender. It degrades (SPEC 2.5): nothing of the core is shown (the frame is emptied, the
+ * state starts again from the next event), no effect runs (so the watching goes on), and it is logged once per kind.
  * The iOS twin is `TravelHost.swift`.
  */
 object TravelHost {
-    private val state = State()
+    private var state = State()
     private val _frame = MutableStateFlow(Frame(0, null))
     val frame: StateFlow<Frame> = _frame
+    private val failed = mutableSetOf<String>()
 
     /** Runs one event: the frame is published, `log` lines go to the field log, the other effects come back. */
     @Synchronized
     fun send(e: Event): List<Effect> {
-        val r = TC.step(state, e)
+        val r = try { TC.step(state, e) } catch (x: Exception) {
+            state = State()
+            _frame.value = Frame(_frame.value.t, null, null)
+            note("step", x)
+            return emptyList()
+        }
         if (_frame.value != r.frame) _frame.value = r.frame
         val out = mutableListOf<Effect>()
         for (x in r.effects) when (x) {
@@ -47,6 +56,19 @@ object TravelHost {
      */
     private fun fail(v: nl.haltewekker.travelcore.Violation) {
         android.os.Handler(android.os.Looper.getMainLooper()).post { check(false) { "travel core: ${v.inv} ${v.key} · ${v.detail}" } }
+    }
+
+    /**
+     * Host glue for the core (a snapshot, a projection) that must never stop its caller: its value, or null when it
+     * threw (logged once per kind). (S1b review)
+     */
+    fun <T> guard(what: String, block: () -> T): T? = try { block() } catch (x: Exception) { note(what, x); null }
+
+    /** One `ride guard ·` line per place and kind of error; a debug build stops on it, as on a violated invariant. */
+    @Synchronized
+    private fun note(what: String, x: Exception) {
+        if (failed.add("$what|${x.javaClass.name}")) FieldLog.ride("ride guard · core $what failed · ${x.javaClass.simpleName} · nothing of it shown")
+        if (BuildConfig.DEBUG) android.os.Handler(android.os.Looper.getMainLooper()).post { throw IllegalStateException("travel core: $what", x) }
     }
 
     /** The phone's offset from UTC at `t` (epoch s), for the core's clock text. */

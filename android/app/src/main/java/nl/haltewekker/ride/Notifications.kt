@@ -9,6 +9,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import nl.haltewekker.R
+import nl.haltewekker.travelcore.Project
+import nl.haltewekker.travelcore.RideFrame
 import nl.haltewekker.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,8 +97,15 @@ object Notifications {
     fun action(context: Context, action: String, code: Int): PendingIntent = PendingIntent.getService(context, code,
         Intent(context, RideService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** "Bus 306 to Breda, Nassausingel · 4.2 km to go · there 16:47". */
-    fun ride(context: Context, s: RideState?): Notification {
+    /**
+     * "Intercity to Zwolle · get off at Tilburg", "Next: Breda · 4.2 km to go · there HH:MM". (travel S1b, SPEC 3.6)
+     * The leg's part comes from the core's frame `f` (`Project.notification`): its title, "Next:", the delay, "last known", the distance,
+     * "there", the progress and the time the chronometer counts to, one arrival with the dock; nothing counts to a stop
+     * the vehicle doesn't call at. This keeps its own parts around them (door side, no GPS, rings before, leg n of m,
+     * offline) and the titles while it rings, after and at the end. Without a frame (a ride just restored, or ended) the
+     * leg's part is left out.
+     */
+    fun ride(context: Context, s: RideState?, f: RideFrame?, now: Double = nl.haltewekker.core.Iso.now()): Notification {
         val b = NotificationCompat.Builder(context, RIDE)
             .setSmallIcon(R.drawable.ic_stat_ride)
             .setOngoing(true)
@@ -106,21 +115,20 @@ object Notifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         val leg = s?.leg
         if (s == null || leg == null) return b.setContentTitle("Haltewekker").setContentText("Starting your ride…").build()
-        val what = s.vehicleLine?.let { if (leg.isTrain) it else "Bus $it" } ?: if (leg.isTrain) leg.line else "Bus ${leg.line}"
+        // (S1b review) "Next:" only while asleep, as before; an error in the projection leaves the leg's part out
+        val n = f?.let { TravelHost.guard("notification") { Project.notification(it, now, next = s.phase == Phase.SLEEPING) } }
         val title = when (s.phase) {
             Phase.ALARM -> "Wake up: ${leg.toStop}"
             Phase.AWAKE -> "Get ready: ${leg.toStop}"
             Phase.FINISHED -> "You're there"
-            // (0.10.7, iOS 0.42.9) where it really goes, and where you get off ("Intercity to Zwolle · get off at Tilburg")
-            else -> s.lockTitle ?: "$what to ${leg.toStop}"
+            // (0.10.7, iOS 0.42.9) where it really goes, and where you get off ("Intercity to Zwolle · get off at Tilburg");
+            // (0.21.30) "… · doesn’t stop at Eindhoven" when it doesn't
+            else -> n?.title ?: RideBar.title(null, leg.toStop)
         }
         val parts = ArrayList<String>()
-        // (A8, iOS 0.39) the next stop (not yours), how late at your stop
-        s.nextStop?.takeIf { s.phase == Phase.SLEEPING }?.let { parts.add("Next: $it") }
-        s.shownDelay?.let { parts.add(if (it >= 1) "$it min late" else if (it <= -1) "${-it} min early" else "on time") }
+        // (A8, iOS 0.39) the next stop (not yours), how late at your stop, the distance and the time there: the frame's
+        n?.let { parts.addAll(it.parts) }
         s.doorSide?.let { parts.add(it) }                 // (0.10.6) "Exit on the left · platform 4"
-        s.distance?.let { parts.add("${WakeRules.distanceText(it)} to go") }
-        s.shownArrival?.let { parts.add("there ${time(it)}") }
         if (s.reckoning) parts.add("no GPS here: following its route")
         if (s.phase == Phase.SLEEPING) {
             val w = (context.applicationContext as nl.haltewekker.App).store.settings.value.wake
@@ -143,10 +151,10 @@ object Notifications {
             if (change != null) b.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$change"))
         }
         if (s.changeSwitch != null) b.addAction(0, "Switch", action(context, RideService.ACTION_SWITCH_CHANGE, 17))
-        val total = (leg.arrival - leg.departure).coerceAtLeast(60.0)
-        val done = ((nl.haltewekker.core.Iso.now() - leg.departure) / total).coerceIn(0.0, 1.0)
-        b.setProgress(100, (done * 100).toInt(), false)
-        s.shownArrival?.let { b.setWhen((it * 1000).toLong()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
+        // (S1b review) no bar while the frame has no progress (no road, no start distance, no arrival), never a stuck 0
+        if (n != null && f?.progress != null) b.setProgress(100, (n.progress * 100).toInt().coerceIn(0, 100), false)
+        else if (s.phase == Phase.FINISHED) b.setProgress(100, 100, false)
+        n?.chronometer?.let { b.setWhen(it * 1000).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
         // (A7) while it rings: Stop alarm, without unlocking (a broadcast, as the alarm's own notification)
         if (s.phase == Phase.ALARM) b.addAction(0, WristNotice.STOP_TITLE, StopReceiver.intent(context, WristNotice.ALARM_ID, 10))
         b.setGroup(group(s))

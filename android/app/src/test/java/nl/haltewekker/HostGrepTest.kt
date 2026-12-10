@@ -57,6 +57,21 @@ class HostGrepTest {
     /** (travel S1a review) A sheet or Plan closing keeps the docked trip while the watching runs (`WatchedRide.rewatch`). */
     @Test fun rewatchKeepsDockedWhileWatching() = check("rewatchKeepsDockedWhileWatching")
 
+    /** (travel S1b review, K15) No call near your stop in the trip look: the vehicle's calls still reach the core. */
+    @Test fun ownCallsWithoutAnswer() = check("ownCallsWithoutAnswer")
+
+    /** (travel S1b review, K15) Those calls come from the answer just kept or the saved copy: no new ask. */
+    @Test fun ownCallsNoNewAsk() = check("ownCallsNoNewAsk")
+
+    /** (travel S1b review) The core hears of a ring only after the alarm rings and its repeat is set. */
+    @Test fun coreAfterTheRing() = check("coreAfterTheRing")
+
+    /** (travel S1b review) The core hears of the gentle wake-up only after it is out and watched. */
+    @Test fun coreAfterTheGentleRing() = check("coreAfterTheGentleRing")
+
+    /** (travel S1b review) At a leg's end the next leg's backup is set (or the last one cancelled) before the core hears. */
+    @Test fun coreAfterTheBackup() = check("coreAfterTheBackup")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

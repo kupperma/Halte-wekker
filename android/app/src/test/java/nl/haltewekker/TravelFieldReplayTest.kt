@@ -7,7 +7,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import nl.haltewekker.travelcore.J
+import nl.haltewekker.travelcore.Ride
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -20,7 +22,11 @@ import java.io.File
  *
  * S1a replays the dock sessions' `watch` fragments (watching on/off, the docked vehicle, live or not, held) and `look`
  * lines as watch looks. The log has no departure at your stop, so the looks have no anchor: the "keeps watching" score
- * (dock-6 evidence) is n/a until S1b's ride times. Ride sessions wait for S1b.
+ * (dock-6 evidence) is n/a until S1b's ride times.
+ * S1b replays the ride sessions with `ride eta` lines ([rides]): each line is a ride snapshot of the vehicle the session
+ * started on (its predicted time a live Transitous time at your stop, the metres left, the speed, the stops left), every
+ * other line of the session a clock tick. Scored: the longest swing of the frame's arrival between two events with no
+ * new time (VECTORS-PLAN 7.3: at most 60 s), against the legacy shown time's over the same lines, and the violations.
  */
 class TravelFieldReplayTest {
     /** One session draft as watch looks (VECTORS-PLAN 4.1 event shape); null for a session S1a does not replay. */
@@ -59,6 +65,100 @@ class TravelFieldReplayTest {
         return out
     }
 
+    /** "IC", "SPR", "Sprinter" … from a logged vehicle key ("IC·…"): a train. */
+    private val trainLine = Regex("^(IC|ICD|ICE|ICNG|SPR|Sprinter|Intercity|EC|THA|EST|RE|RB|NS|IR)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * One ride session's `ride eta` lines as ride events (S1b), with a clock tick at every other line of the session after
+     * the first; null without a `ride eta` line. The leg has neutral stops (the log has none); the times bind by the
+     * leg's stop key. `shown` keeps the legacy shown time of each line for the legacy swing.
+     */
+    fun rides(draft: JsonObject): List<JsonObject>? {
+        if (J.str(draft["session"])?.startsWith("ride") != true) return null
+        val tz = J.int(draft["tz"]) ?: 3600
+        val events = J.arr(draft["events"]).map { it.jsonObject }.sortedBy { J.num(it["t"])!! }
+        if (events.none { it["ridePatch"] != null }) return null
+        val start = events.firstNotNullOfOrNull { J.obj(it["start"]) }
+        val key = start?.let { J.str(it["vehicleKey"]) } ?: J.obj(events.first { it["ridePatch"] != null }["ridePatch"])
+            ?.let { p -> J.arr(p["times"]).firstOrNull()?.let { J.str(it.jsonObject["owner"]) } } ?: "V"
+        val line = key.substringBefore("·")
+        val kind = if (trainLine.matches(line)) "train" else "bus"
+        val title = Ride.plannedTitle(line, kind)
+        val to = buildJsonObject { put("name", "To"); put("short", "To"); put("key", "stop:to") }
+        val base = buildJsonObject {
+            put("tz", tz); put("phase", "riding")
+            put("legNo", J.int(start?.get("legNo")) ?: 0); put("legCount", J.int(start?.get("legCount")) ?: 1)
+            put("leg", buildJsonObject {
+                put("from", buildJsonObject { put("name", "From"); put("short", "From"); put("key", "stop:from") })
+                put("to", to); put("kind", kind); put("line", line); put("plannedTripId", key); put("headsign", "")
+            })
+            put("vehicle", buildJsonObject { put("tripId", key); put("line", line); put("kind", kind); put("headsign", ""); put("title", title); put("how", "gps") })
+            put("routeVersion", 0); put("choosing", 1)
+        }
+        val out = mutableListOf<JsonObject>()
+        var riding = false
+        for (e in events) {
+            val t = J.num(e["t"])!!
+            val p = J.obj(e["ridePatch"])
+            if (p == null) {
+                if (riding) out += buildJsonObject { put("t", t); put("clock", true) }
+                continue
+            }
+            riding = true
+            // A line without the owner logged is the session's own vehicle's time (the legacy wake time).
+            val times = J.arr(p["times"]).map { x ->
+                JsonObject(mapOf("owner" to JsonPrimitive(key)) + x.jsonObject.filterValues { it != kotlinx.serialization.json.JsonNull } + ("stopKey" to JsonPrimitive("stop:to")))
+            }
+            val ride = JsonObject(base + listOfNotNull(
+                "times" to kotlinx.serialization.json.JsonArray(times),
+                J.num(p["straightM"])?.let { "straightM" to JsonPrimitive(it) },
+                J.num(p["speedKmh"])?.let { "speed" to JsonPrimitive(it / 3.6) },
+                J.int(p["stopsLeft"])?.let { "stopsLeft" to JsonPrimitive(it) },
+                J.num(p["shown"])?.let { "legacyArrival" to JsonPrimitive(it) },
+            ))
+            out += buildJsonObject { put("t", t); put("ride", ride) }
+        }
+        return out
+    }
+
+    /** The longest arrival jumps between two events in a row with the same time inputs ([swings]). */
+    data class Swings(val same: Long, val switched: Long, val legacy: Long)
+
+    /**
+     * The longest jump of the arrival between two events in a row with the same time inputs (`at` of every time; a new
+     * `asOf` of the same time is no new time): [Swings.same] where the arrival keeps its source, [Swings.switched] where
+     * it changes source (a live time aging out, live-9), and [Swings.legacy] for the legacy shown time over the ride events.
+     */
+    fun swings(events: List<JsonObject>, results: List<TravelRunner.Result>): Swings {
+        var core = 0L
+        var switched = 0L
+        var legacy = 0L
+        var prevSource: Any? = null
+        var input: List<Double?>? = null
+        var prevInput: List<Double?>? = null
+        var prevAt: Long? = null
+        var prevShown: Double? = null
+        for ((e, r) in events.sortedBy { J.num(it["t"])!! }.zip(results)) {
+            val ride = J.obj(e["ride"])
+            if (ride != null) input = J.arr(ride["times"]).map { J.num(it.jsonObject["at"]) }
+            val at = r.ride?.arrival?.at
+            val source = r.ride?.arrival?.source
+            if (at != null && prevAt != null && input == prevInput) {
+                val d = kotlin.math.abs(at - prevAt)
+                if (source == prevSource) core = maxOf(core, d) else switched = maxOf(switched, d)
+            }
+            if (ride != null) {
+                val shown = J.num(ride["legacyArrival"])
+                if (shown != null && prevShown != null && input == prevInput) legacy = maxOf(legacy, kotlin.math.abs(shown - prevShown).toLong())
+                prevShown = shown
+            }
+            prevAt = at
+            prevSource = source
+            prevInput = input
+        }
+        return Swings(core, switched, legacy)
+    }
+
     @Test fun replay() {
         val dir = System.getProperty("travel.field")
         assumeTrue("set -Dtravel.field=<dir> to replay field drafts", !dir.isNullOrBlank())
@@ -70,8 +170,28 @@ class TravelFieldReplayTest {
         var drift = 0
         val violations = sortedMapOf<String, Int>()
         val problems = mutableListOf<String>()
+        var rideSessions = 0
+        var rideEvents = 0
+        var swing = 0L
+        var switchSwing = 0L
+        var legacySwing = 0L
+        var over = 0
         for (f in files) {
-            val list = looks(Json.parseToJsonElement(f.readText()).jsonObject)
+            val draft = Json.parseToJsonElement(f.readText()).jsonObject
+            val rl = rides(draft)
+            if (rl != null) {
+                rideSessions++
+                rideEvents += rl.size
+                val normal = TravelRunner.run(rl) { problems += it }
+                for (r in normal) for (v in r.violations) violations.merge(v, 1, Int::plus)
+                val sw = swings(rl, normal)
+                swing = maxOf(swing, sw.same); switchSwing = maxOf(switchSwing, sw.switched); legacySwing = maxOf(legacySwing, sw.legacy)
+                if (maxOf(sw.same, sw.switched) > 60) over++
+                val sparse = TravelRunner.run(TravelRunner.sparse(rl)) { problems += it }
+                for (r in sparse) for (v in r.violations) violations.merge(v, 1, Int::plus)
+                continue
+            }
+            val list = looks(draft)
             if (list == null || list.isEmpty()) { skipped++; continue }
             sessions++
             events += list.size
@@ -84,9 +204,11 @@ class TravelFieldReplayTest {
             if ((a.keys + b.keys).sumOf { k -> kotlin.math.abs((a[k] ?: 0) - (b[k] ?: 0)) } > 1) drift++
         }
         val table = listOf(
-            "field replay (S1a, aggregates only)",
-            "sessions replayed: $sessions (not replayed in S1a: $skipped)",
+            "field replay (S1a, S1b, aggregates only)",
+            "sessions replayed: ${sessions + rideSessions} (dock $sessions, ride $rideSessions; not replayed: $skipped)",
             "watch looks: $events",
+            "ride events: $rideEvents",
+            "longest arrival swing without a new time: $swing s same source, $switchSwing s at a source change (legacy shown: $legacySwing s); ride sessions over 60 s: $over",
             "violations: " + (violations.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "0" }),
             "stopWatching: $stops",
             "keeps watching: n/a (no departure in the log)",
@@ -97,6 +219,7 @@ class TravelFieldReplayTest {
         assertEquals(emptyList<String>(), problems)
         assertEquals("violations (VECTORS-PLAN 7.3: 0)", emptyMap<String, Int>(), violations.toMap())
         assertEquals("sparse drift (VECTORS-PLAN 7.3: 0)", 0, drift)
+        assertTrue("longest arrival swing $swing s with the same source (VECTORS-PLAN 7.3: at most 60 s)", swing <= 60)
     }
 
     /** The draft mapping on a small session: fragments set the look's fields; ride sessions are not replayed. */
@@ -115,5 +238,23 @@ class TravelFieldReplayTest {
         assertEquals(JsonPrimitive(true), w[0]["watching"])
         assertEquals(null, looks(Json.parseToJsonElement("""{"session":"ride","events":[]}""").jsonObject))
         assertEquals(emptyList<String>(), TravelRunner.run(l) { throw AssertionError(it) }.flatMap { it.violations })
+    }
+
+    /** (S1b) A ride session's `ride eta` lines: ride snapshots of its vehicle; the steady live time gives no swing. */
+    @Test fun rideMapping() {
+        val draft = Json.parseToJsonElement("""{"session":"ride","tz":3600,"events":[
+            {"t":100,"start":{"vehicleKey":"IC·0001","how":"Go board","legNo":0,"legCount":2,"stopM":30000}},
+            {"t":110,"look":{"place":"on board","candidates":[]}},
+            {"t":120,"ridePatch":{"shown":2900,"times":[{"owner":"IC·0001","callIndex":null,"stopKey":null,"at":2400,"scheduled":null,"kind":"arr","source":"transitous","asOf":120,"origin":"fetched"}],"straightM":30000,"speedKmh":100,"stopsLeft":2}},
+            {"t":124,"ridePatch":{"shown":2500,"times":[{"owner":"IC·0001","callIndex":null,"stopKey":null,"at":2400,"scheduled":null,"kind":"arr","source":"transitous","asOf":124,"origin":"fetched"}],"straightM":29900,"speedKmh":100,"stopsLeft":2}},
+            {"t":130,"look":{"place":"on board","candidates":[]}}]}""").jsonObject
+        val ev = rides(draft)!!
+        assertEquals(listOf("ride", "ride", "clock"), ev.map { TravelRunner.kindOf(it) })
+        val r = TravelRunner.run(ev) { throw AssertionError(it) }
+        assertEquals(emptyList<String>(), r.flatMap { it.violations })
+        assertEquals("train", r.last().ride!!.vehicle.kind)
+        assertEquals(2400L, r.last().ride!!.arrival!!.at)
+        assertEquals(Swings(0, 0, 400), swings(ev, r))
+        assertEquals(null, rides(Json.parseToJsonElement("""{"session":"ride","events":[{"t":1,"start":{}}]}""").jsonObject))
     }
 }

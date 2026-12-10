@@ -1,0 +1,522 @@
+package nl.haltewekker.travelcore
+
+import nl.haltewekker.core.Geo
+import nl.haltewekker.core.GeoPoint
+import nl.haltewekker.match.OwnCalls
+import nl.haltewekker.match.TrainRules
+import nl.haltewekker.ride.RideBar
+import nl.haltewekker.ride.RideEta
+import kotlin.math.abs
+
+/** SPEC 4.3 `RideIn.phase`: the host maps `SLEEPING`/`AWAKE`/`ALARM` to `riding`. */
+enum class RidePhase(val key: String) {
+    IDLE("idle"), BOARDING("boarding"), RIDING("riding"), TRANSFER("transfer"), ENDED("ended");
+
+    companion object {
+        fun of(key: String): RidePhase = entries.first { it.key == key }
+    }
+}
+
+/** A public stop (SPEC 4.3 `StopRef`). */
+data class StopRef(
+    val name: String,
+    val short: String = name,
+    val spoken: String = short,
+    val key: String,
+    val lat: Double? = null,
+    val lon: Double? = null,
+) {
+    val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null
+}
+
+/** The planned leg: its stops, its ride and the planner's times. */
+data class LegIn(
+    val from: StopRef,
+    val to: StopRef,
+    val kind: String,
+    val line: String,
+    val plannedTripId: String,
+    val plannedDep: Double? = null,
+    val plannedArr: Double? = null,
+    val headsign: String = "",
+)
+
+/** The vehicle the ride is on (its own kind, line, title and headsign; `how` it was found). */
+data class VehicleIn(
+    val tripId: String,
+    val line: String,
+    val kind: String,
+    val headsign: String,
+    val title: String,
+    val how: String = "gps",
+    val source: String? = null,
+)
+
+data class CallIn(val name: String, val key: String, val lat: Double, val lon: Double, val arr: Double?, val sched: Double?)
+
+/** A trip's calls, with their owner (the trip they are of) and their age. */
+data class CallsIn(val owner: String, val asOf: Double?, val origin: Origin, val list: List<CallIn>)
+
+/** `RideEta.Stop`s of the leg (metres along its road to your stop, timetable time), with their owner. */
+data class EtaStopsIn(val owner: String, val list: List<RideEta.Stop>)
+
+/** The existing off-plan pick (SPEC 4.3 `offPlan`). */
+data class OffPlanIn(val name: String, val short: String, val key: String, val callIndex: Int?)
+
+/** The host's next stop, kept until S4, with its owner. */
+data class NextStopIn(val owner: String, val name: String, val at: Double?)
+
+/**
+ * One full snapshot of the leg (SPEC 4.3), the same keys as iOS `TC.RideIn`. `legNo` is 0-based; `choosing` how many
+ * candidates the matcher still weighs; `stayOnTo` the stay-on headline's stop; `roadM` the road length of the leg (owned
+ * by `roadOwner`, as `alongM`). `legacyArrival` is read only for the `ride truth` line and never enters the frame;
+ * `routeVersion` never enters the key (INV-08).
+ */
+data class RideIn(
+    val t: Double,
+    val tz: Int,
+    val phase: RidePhase = RidePhase.RIDING,
+    val legNo: Int = 0,
+    val legCount: Int = 1,
+    val leg: LegIn,
+    val vehicle: VehicleIn? = null,
+    val calls: CallsIn? = null,
+    val boardIndex: Int? = null,
+    val times: List<TimeIn> = emptyList(),
+    val alongM: Double? = null,
+    val roadOwner: String? = null,
+    val roadM: Double? = null,
+    val straightM: Double? = null,
+    val startStraightM: Double? = null,
+    val fixAcc: Double? = null,
+    val fixAge: Double? = null,
+    val speed: Double? = null,
+    val stopsLeft: Int? = null,
+    val etaStops: EtaStopsIn? = null,
+    val offPlan: OffPlanIn? = null,
+    val nextStop: NextStopIn? = null,
+    val legacyArrival: Double? = null,
+    val routeVersion: Int = 0,
+    val choosing: Int = 1,
+    val stayOnTo: String? = null,
+)
+
+enum class Calls(val key: String) {
+    YES("yes"), NO("no"), UNKNOWN("unknown");
+
+    companion object {
+        fun of(key: String): Calls = entries.first { it.key == key }
+    }
+}
+
+data class VehicleFrame(val key: String, val line: String, val kind: String, val headsign: String, val title: String, val how: String, val source: String?)
+
+/** Where the leg ends on this vehicle (SPEC 4.3 rule 4): `planned` the leg's own stop (short), `index` its call. */
+data class ToFrame(
+    val name: String,
+    val short: String,
+    val spoken: String,
+    val key: String,
+    val calls: Calls,
+    val index: Int?,
+    val planned: String,
+    val offPlan: Boolean,
+)
+
+data class NextStopFrame(val name: String, val at: Long?)
+
+/**
+ * `frame.ride` (SPEC 3.3), S1b. `legNo` is 1-based; `known` a vehicle is known; `planned` it is the planned trip (or none
+ * yet); `boardIndex` the board call (null without the vehicle's own calls); whole seconds and metres.
+ */
+data class RideFrame(
+    val key: String,
+    val legNo: Int,
+    val legCount: Int,
+    val phase: RidePhase,
+    val tz: Int,
+    val known: Boolean,
+    val planned: Boolean,
+    val boardIndex: Int?,
+    val vehicle: VehicleFrame,
+    val to: ToFrame,
+    val arrival: TimeView?,
+    val metres: Long?,
+    val distanceText: String?,
+    val progress: Double?,
+    val nextStop: NextStopFrame?,
+    val lockTitle: String,
+    val dockTitle: String,
+    val kicker: String?,
+    val words: String?,
+    val showChange: Boolean,
+) {
+    /** It doesn't call at the leg's stop and there is no off-plan pick (INV-03). */
+    val notCalling: Boolean get() = to.calls == Calls.NO && !to.offPlan
+}
+
+/** The ride's memory (SPEC 3.3 `RideMemory`): the last snapshot and frame, the frame's own Trust per key, the truth log. */
+class RideMemory {
+    var last: RideIn? = null
+    var frame: RideFrame? = null
+    /** The inputs the frame's arrival rests on (INV-02); empty without an arrival. */
+    var used: List<TimeIn> = emptyList()
+    var key: String? = null
+    var trust = RideEta.Trust()
+    var late = RideEta.Late()
+    val samples = mutableListOf<RideEta.Sample>()
+    val truthAt = mutableMapOf<String, Double>()
+    val truthSource = mutableMapOf<String, String>()
+}
+
+/** TCRide (SPEC 4.3, iOS `TC.Ride`): the leg, its target, its one time. Vectors: docs/travel/tc-ride-vectors.json. */
+object Ride {
+    const val BOARD_NEAR = 1500.0
+    const val SAMPLE_EVERY = 5.0
+
+    fun isPlanned(i: RideIn): Boolean = i.vehicle == null || i.vehicle.tripId == i.leg.plannedTripId
+
+    fun vehicleKey(i: RideIn): String = i.vehicle?.tripId ?: i.leg.plannedTripId
+
+    /** Rule 2: the calls, only if the vehicle's own and at least two; else null (unknown). */
+    fun calls(c: CallsIn?, vehicleKey: String): List<CallIn>? = c?.takeIf { it.owner == vehicleKey && it.list.size >= 2 }?.list
+
+    fun trainCalls(list: List<CallIn>): List<TrainRules.Call> = list.map { TrainRules.Call(GeoPoint(it.lat, it.lon), it.arr, it.name) }
+
+    /** Rule 3: the host's index; else the call nearest `from` within 1500 m (ties: the lower index); else 0. */
+    fun boardIndex(calls: List<CallIn>, from: GeoPoint?, given: Int?): Int {
+        if (given != null) return given
+        if (from == null) return 0
+        var best = 0
+        var bm: Double? = null
+        for ((i, c) in calls.withIndex()) {
+            val m = Geo.metres(GeoPoint(c.lat, c.lon), from)
+            if (m <= BOARD_NEAR && (bm == null || m < bm)) { best = i; bm = m }
+        }
+        return best
+    }
+
+    /**
+     * Rule 4 (K15, ride-4, live-20): the leg's stop among the calls after the board one, for every vehicle; else the
+     * off-plan pick when its call comes after the board one; else not called at. Unknown calls: unknown.
+     */
+    fun target(calls: List<CallIn>?, to: StopRef, board: Int, offPlan: OffPlanIn?): ToFrame {
+        val base = ToFrame(to.name, to.short, to.spoken, to.key, Calls.UNKNOWN, null, to.short, false)
+        if (calls == null) return base
+        val p = to.point
+        val i = if (p == null) -1 else stopCall(p, to.name, trainCalls(calls), board + 1)
+        if (i >= 0) return base.copy(calls = Calls.YES, index = i)
+        val o = offPlan?.callIndex
+        if (offPlan != null && o != null && o > board && o < calls.size) {
+            return ToFrame(offPlan.name, offPlan.short, offPlan.short, offPlan.key, Calls.YES, o, to.short, true)
+        }
+        return base.copy(calls = Calls.NO)
+    }
+
+    /**
+     * Rule 4's call (S1b review): the first run of calls from `from` that are the leg's stop by `OwnCalls.at`'s rule
+     * (within `TrainRules.STAY_NEAR`, or the same station name within `STAY_NAME_NEAR`), and in that run the call nearest
+     * the stop (ties: the lower index). A city bus's stop before yours can lie within 400 m of yours: the first match
+     * would be that one, while the host stamps its times with your stop's own call (the nearest), so they never bound.
+     * A loop's later pass is another run, so the first pass is still taken (live-20). -1: none.
+     */
+    fun stopCall(p: GeoPoint, name: String, calls: List<TrainRules.Call>, from: Int): Int {
+        val first = OwnCalls.at(p, name, calls, from)
+        if (first < 0) return first
+        var best = first
+        var bm = Geo.metres(calls[first].p, p)
+        var j = first + 1
+        while (j < calls.size && OwnCalls.at(p, name, calls, j) == j) {
+            val m = Geo.metres(calls[j].p, p)
+            if (m < bm) { best = j; bm = m }
+            j++
+        }
+        return best
+    }
+
+    /** The bound inputs by index, and the dropped ones with the kind of mismatch (`owner`, `call`, `stop`). */
+    data class Bound(val used: List<Int>, val dropped: List<Pair<Int, String>>)
+
+    /**
+     * Rule 5 (INV-02): a time binds only if the vehicle's own and at the target by call index (or, without one, by stop
+     * key). Before a vehicle is known, or on the planned ride with unknown calls, the planned trip's time at `leg.to`
+     * binds too.
+     */
+    fun bind(times: List<TimeIn>, vehicleKey: String, plannedTripId: String, known: Boolean, planned: Boolean, to: ToFrame, legToKey: String): Bound {
+        val used = mutableListOf<Int>()
+        val dropped = mutableListOf<Pair<Int, String>>()
+        val fallback = fallback(known, planned, to.calls)
+        for ((i, x) in times.withIndex()) {
+            val kind = when {
+                x.owner != vehicleKey -> "owner"
+                x.callIndex != null -> if (to.index != null && x.callIndex == to.index) null else "call"
+                x.stopKey == to.key -> null
+                else -> "stop"
+            }
+            if (kind == null || (fallback && x.owner == plannedTripId && x.stopKey == legToKey)) used += i else dropped += i to kind
+        }
+        return Bound(used, dropped)
+    }
+
+    /** The planned trip's time at the leg's stop binds: no vehicle yet, or the planned one with unknown calls. */
+    fun fallback(known: Boolean, planned: Boolean, calls: Calls): Boolean = !known || (planned && calls == Calls.UNKNOWN)
+
+    /** Rule 7 (INV-08, ride-11): `legNo + 1 | vehicle | target`, no route version. */
+    fun trustKey(legNo: Int, vehicleKey: String, toKey: String): String = "${legNo + 1}|$vehicleKey|$toKey"
+
+    /** The planned ride's title before a vehicle is known: Intercity, Sprinter or the line (train); Bus <line>. */
+    fun plannedTitle(line: String, kind: String): String {
+        val train = kind == "train"
+        if (line.isEmpty()) return if (train) "Train" else "Bus"
+        if (!train) return "Bus $line"
+        return when (line) {
+            "IC" -> "Intercity"
+            "SPR" -> "Sprinter"
+            else -> line
+        }
+    }
+
+    data class Titles(val lockTitle: String, val dockTitle: String, val kicker: String?)
+
+    /**
+     * Rule 8: the lock and dock titles and the kicker. Not called at: the OwnCalls headline to the leg's own stop
+     * ("… · doesn’t stop at X") on both; else TrainRules' lock headline and RideBar's title ("To X" before a vehicle).
+     */
+    fun titles(title: String, known: Boolean, headsign: String, how: String, to: ToFrame, legToShort: String, stayOnTo: String?, choosing: Int, isTrain: Boolean): Titles {
+        val notCalling = to.calls == Calls.NO
+        val lock = if (notCalling) OwnCalls.lockHeadline(title, headsign, legToShort) else TrainRules.lockHeadline(title, headsign, to.short, stayOnTo)
+        val dock = if (notCalling) lock else RideBar.title(if (known) title else null, to.short)
+        val kicker = when {
+            !known -> null
+            how == "hand" -> "You picked"
+            choosing > 1 -> if (isTrain) "Checking which train" else "Checking which bus"
+            else -> "You’re on"
+        }
+        return Titles(lock, dock, kicker)
+    }
+
+    /** SPEC 4.3 rule 10 and `Fmt.distance`: "850 m", "18.4 km", "120 km", from whole metres. */
+    fun distanceText(metres: Long): String {
+        val m = maxOf(0L, metres)
+        if (m < 1000) return "${Num.round(m / 10.0) * 10} m"
+        if (m < 100_000) {
+            val tenths = Num.round(m / 100.0)
+            return "${tenths / 10}.${tenths % 10} km"
+        }
+        return "${Num.round(m / 1000.0)} km"
+    }
+
+    /** The scheduled arrival the Trust counts from: an arrival before a departure, then the newest asOf, then input order. */
+    fun scheduledInput(used: List<TimeIn>): TimeIn? {
+        var best: TimeIn? = null
+        for (x in used) {
+            if (x.scheduled == null || x.source == Feed.PLAN || x.origin == Origin.PLANNED) continue
+            val b = best
+            if (b == null) { best = x; continue }
+            if (x.kind == TimeKind.ARR && b.kind != TimeKind.ARR) { best = x; continue }
+            if (x.kind != b.kind) continue
+            if ((x.asOf ?: 0.0) > (b.asOf ?: 0.0)) best = x
+        }
+        return best
+    }
+
+    private fun fin(x: Double?): Double? = x?.takeIf { it.isFinite() }
+
+    /** One result of the rules on a snapshot: the frame and the log lines. */
+    data class Out(val frame: RideFrame?, val logs: List<String>)
+
+    /**
+     * The frame of `i` at `i.t` (rules 1-10, 12). `fresh`: the snapshot carries new input (a ride event), so a sample may
+     * be added and `RideEta.Late` notes it; a clock tick only moves the time. Mutates `m` and `once`.
+     */
+    fun step(m: RideMemory, once: MutableSet<String>, i: RideIn, fresh: Boolean): Out {
+        if (i.phase == RidePhase.IDLE || i.phase == RidePhase.ENDED) {
+            m.frame = null
+            m.used = emptyList()
+            return Out(null, emptyList())
+        }
+        val t = i.t
+        val logs = mutableListOf<String>()
+        val leg = i.leg
+        val v = i.vehicle
+        val vKey = vehicleKey(i)
+        val known = v != null
+        val planned = isPlanned(i)
+        val kind = v?.kind ?: leg.kind
+        val isTrain = kind == "train"
+        val line = v?.line ?: leg.line
+        val label = Log.label(line, vKey)
+
+        // rules 2-4
+        val own = calls(i.calls, vKey)
+        val c = i.calls
+        if (c != null && c.owner != vKey && once.add("inv02calls|$vKey|${c.owner}")) logs += Log.inv02("calls", c.owner, vKey)
+        val board = own?.let { boardIndex(it, leg.from.point, i.boardIndex) } ?: (i.boardIndex ?: 0)
+        val to = target(own, leg.to, board, i.offPlan)
+        val key = trustKey(i.legNo, vKey, to.key)
+        if (m.key != key) {
+            m.key = key
+            m.trust = RideEta.Trust()
+            m.late = RideEta.Late()
+            m.samples.clear()
+        }
+
+        // rule 5
+        val clean = i.times.map(Time::finite)
+        val bound = bind(clean, vKey, leg.plannedTripId, known, planned, to, leg.to.key)
+        for ((idx, why) in bound.dropped) {
+            val owner = clean[idx].owner
+            if (once.add("inv02|$key|$why|$owner")) logs += Log.inv02(why, owner, vKey)
+        }
+        val used = bound.used.map { clean[it] }
+        val notCalling = to.calls == Calls.NO
+
+        // rule 10: the distance left (along the vehicle's own road, else straight), the samples and the stops passed
+        val roadOk = i.roadOwner == null || i.roadOwner == vKey
+        val along = if (roadOk) fin(i.alongM) else null
+        val remaining = along ?: fin(i.straightM)
+        val es = i.etaStops
+        val stops = if (es != null && es.owner == vKey) es.list else emptyList()
+        if (fresh) {
+            if (remaining != null) {
+                val lastT = m.samples.lastOrNull()?.t
+                if (lastT == null || t - lastT >= SAMPLE_EVERY) m.samples += RideEta.Sample(t, remaining)
+                m.samples.removeAll { t - it.t > RideEta.SPEED_WINDOW + 60 }
+            }
+            if (along != null && stops.isNotEmpty()) m.late.note(RideEta.Sample(t, along), stops)
+        }
+
+        // rule 6
+        val arrival: TimeView? = when {
+            notCalling -> null
+            !known -> {
+                val pa = fin(leg.plannedArr)
+                val plan = pa?.let { TimeIn(leg.plannedTripId, null, leg.to.key, it, it, TimeKind.ARR, Feed.PLAN, null, Origin.PLANNED) }
+                Time.view(t, isTrain, used + listOfNotNull(plan))
+            }
+            else -> trusted(m, i, t, used, planned, remaining, isTrain, along, stops)
+        }
+        m.used = if (arrival != null) used else emptyList()
+
+        // rules 8-10
+        val title = v?.title ?: plannedTitle(leg.line, leg.kind)
+        val headsign = v?.headsign ?: leg.headsign
+        val how = v?.how ?: "none"
+        val titles = titles(title, known, headsign, how, to, leg.to.short, i.stayOnTo, i.choosing, isTrain)
+        val metres = if (notCalling) null else remaining?.let(Num::round)
+        val nextStop = if (notCalling) {
+            own?.let { list -> OwnCalls.next(trainCalls(list), t).takeIf { it >= 0 }?.let { NextStopFrame(list[it].name, list[it].arr?.let(Num::round)) } }
+        } else i.nextStop?.takeIf { it.owner == vKey }?.let { NextStopFrame(it.name, fin(it.at)?.let(Num::round)) }
+        val frame = RideFrame(
+            key = key,
+            legNo = i.legNo + 1,
+            legCount = i.legCount,
+            phase = i.phase,
+            tz = i.tz,
+            known = known,
+            planned = planned,
+            boardIndex = if (own != null) board else null,
+            vehicle = VehicleFrame(vKey, line, kind, headsign, title, how, v?.source),
+            to = to,
+            arrival = arrival,
+            metres = metres,
+            distanceText = metres?.let(::distanceText),
+            progress = progress(i, along, arrival, t),
+            nextStop = nextStop,
+            lockTitle = titles.lockTitle,
+            dockTitle = titles.dockTitle,
+            kicker = titles.kicker,
+            words = if (notCalling) OwnCalls.words(isTrain, leg.to.short) else null,
+            showChange = !notCalling && i.legNo + 1 < i.legCount,
+        )
+        m.frame = frame
+
+        // rule 12
+        if (notCalling && once.add("inv03|$key")) logs += Log.inv03(label, leg.to.short)
+        truth(m, i, frame, key, label)?.let { logs += it }
+        return Out(frame, logs)
+    }
+
+    /**
+     * Rule 6, a vehicle known: the frame's own `RideEta.Trust` over the bound inputs. Live is the view's live input;
+     * scheduled the bound non-plan input with a scheduled time (else, with no live value on the planned ride, the plan);
+     * late the stops passed late (60 s or more), else the delay a lastLive input lends (shown as lastLive).
+     */
+    private fun trusted(m: RideMemory, i: RideIn, t: Double, used: List<TimeIn>, planned: Boolean, remaining: Double?, isTrain: Boolean,
+                        along: Double?, stops: List<RideEta.Stop>): TimeView? {
+        val w = Time.winner(t, isTrain, used)
+        val liveIn = w?.takeIf { it.first == Source.LIVE }?.second
+        val lastIn = w?.takeIf { it.first == Source.LAST_LIVE }?.second
+        val live = liveIn?.at
+        val sIn = scheduledInput(used)
+        var sched = sIn?.scheduled
+        var schedFeed = sIn?.source
+        val pa = fin(i.leg.plannedArr)
+        if (sched == null && live == null && planned && pa != null) { sched = pa; schedFeed = Feed.PLAN }
+        val lateness = if (along != null && stops.isNotEmpty()) m.late.lateness(stops, t) else null
+        val observed = lateness != null && lateness >= RideEta.LATE_FROM
+        val lentDelay = lastIn?.let { x -> (x.scheduled ?: sched)?.let { x.at!! - it } }
+        val fromLent = !observed && lentDelay != null
+        val late = if (observed) lateness else lentDelay ?: lateness
+        val speed = RideEta.speed(m.samples, t) ?: fin(i.speed)
+        val pick = m.trust.update(t, live, sched, late, remaining, speed, maxOf(0, i.stopsLeft ?: 0), isTrain) ?: return null
+        val at = Num.round(pick.eta)
+        val s = sched?.let(Num::round)
+        val d = s?.let { Time.delayMin(at.toDouble(), it.toDouble()) }
+        return when (pick.source) {
+            RideEta.Source.LIVE -> {
+                val x = liveIn!!
+                TimeView(at, s, Source.LIVE, x.source, Num.round(x.asOf!!), Num.round(t - x.asOf), true, false, d, Time.label(Source.LIVE, d))
+            }
+            RideEta.Source.LATE -> if (fromLent) {
+                val x = lastIn!!
+                val stamp = x.asOf ?: x.fetchedAt
+                TimeView(at, s, Source.LAST_LIVE, x.source, x.asOf?.let(Num::round), stamp?.let { Num.round(t - it) }, false, true, d,
+                    Time.label(Source.LAST_LIVE, d))
+            } else TimeView(at, s, Source.LATE, null, null, null, false, false, d, Time.label(Source.LATE, d))
+            RideEta.Source.TIMETABLE -> {
+                val src = if (schedFeed == Feed.PLAN) Source.PLAN else Source.TIMETABLE
+                TimeView(at, s, src, schedFeed, null, null, false, false, 0, Time.label(src, 0))
+            }
+            RideEta.Source.PHYSICS -> TimeView(at, s, Source.PHYSICS, null, null, null, false, false, d, "")
+        }
+    }
+
+    /**
+     * Rule 10 (ride-13): by the vehicle's own road when its length is known; else by the straight line from where the leg
+     * started; else by the clock between the leg's departure and the arrival. Three decimals.
+     */
+    fun progress(i: RideIn, along: Double?, arrival: TimeView?, t: Double): Double? {
+        val p = RideEta.progress(along, fin(i.roadM)) ?: run {
+            val s = fin(i.straightM)
+            val s0 = fin(i.startStraightM)
+            val dep = fin(i.leg.plannedDep)
+            when {
+                s != null && s0 != null && s0 > 0 -> (1 - s / s0).coerceIn(0.0, 1.0)
+                arrival != null && dep != null && arrival.at - dep > 0 -> ((t - dep) / (arrival.at - dep)).coerceIn(0.0, 1.0)
+                else -> null
+            }
+        }
+        return p?.let { Num.round(it * 1000) / 1000.0 }
+    }
+
+    /**
+     * Rule 12: `ride truth ·` when the frame's arrival differs 60 s or more from the legacy one (or one of them is
+     * missing), or its source changes; at most once a minute per key.
+     */
+    private fun truth(m: RideMemory, i: RideIn, f: RideFrame, key: String, label: String): String? {
+        val a = f.arrival
+        val source = a?.source?.key ?: "none"
+        val was = fin(i.legacyArrival)
+        val differs = (a != null && was != null && abs(a.at - was) >= 60) || ((a == null) != (was == null))
+        val seen = m.truthSource[key]
+        val changed = seen != null && seen != source
+        if (seen == null) m.truthSource[key] = source
+        if (!differs && !changed) return null
+        val last = m.truthAt[key]
+        if (last != null && i.t - last < 60) return null
+        m.truthAt[key] = i.t
+        m.truthSource[key] = source
+        return Log.truth(f, label, was)
+    }
+}

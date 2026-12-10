@@ -1855,6 +1855,402 @@
     "key": "stop:eindhoven"
    },
    "why": "a pick behind the board is not reachable"
+  },
+  {
+   "name": "the stop before yours 363 m away: yours, the nearer of the run",
+   "in": {
+    "calls": {
+     "owner": "TB1",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Stop C0",
+       "key": "stop:c0",
+       "lat": 51.52,
+       "lon": 5.1,
+       "arr": 1796999100,
+       "sched": 1796999100
+      },
+      {
+       "name": "Stop C1",
+       "key": "stop:c1",
+       "lat": 51.52,
+       "lon": 5.108662,
+       "arr": 1796999190,
+       "sched": 1796999190
+      },
+      {
+       "name": "Stop C2",
+       "key": "stop:c2",
+       "lat": 51.52,
+       "lon": 5.117324,
+       "arr": 1796999280,
+       "sched": 1796999280
+      },
+      {
+       "name": "Stop C3",
+       "key": "stop:c3",
+       "lat": 51.52,
+       "lon": 5.125986,
+       "arr": 1796999370,
+       "sched": 1796999370
+      },
+      {
+       "name": "Stop C4",
+       "key": "stop:c4",
+       "lat": 51.52,
+       "lon": 5.134648,
+       "arr": 1796999460,
+       "sched": 1796999460
+      },
+      {
+       "name": "Stop C5",
+       "key": "stop:c5",
+       "lat": 51.52,
+       "lon": 5.14331,
+       "arr": 1796999550,
+       "sched": 1796999550
+      },
+      {
+       "name": "Stop C6",
+       "key": "stop:c6",
+       "lat": 51.52,
+       "lon": 5.151972,
+       "arr": 1796999640,
+       "sched": 1796999640
+      },
+      {
+       "name": "Stop C7",
+       "key": "stop:c7",
+       "lat": 51.52,
+       "lon": 5.160634,
+       "arr": 1796999730,
+       "sched": 1796999730
+      },
+      {
+       "name": "Stop C8",
+       "key": "stop:c8",
+       "lat": 51.52,
+       "lon": 5.169296,
+       "arr": 1796999820,
+       "sched": 1796999820
+      },
+      {
+       "name": "Hub H",
+       "key": "stop:hub-h",
+       "lat": 51.52,
+       "lon": 5.177958,
+       "arr": 1796999910,
+       "sched": 1796999910
+      },
+      {
+       "name": "Stop C10",
+       "key": "stop:c10",
+       "lat": 51.52,
+       "lon": 5.18662,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1797000090,
+       "sched": 1797000090
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1797000180,
+       "sched": 1797000180
+      },
+      {
+       "name": "Stop U",
+       "key": "stop:u",
+       "lat": 51.52,
+       "lon": 5.206586,
+       "arr": 1797000270,
+       "sched": 1797000270
+      },
+      {
+       "name": "Stop C14",
+       "key": "stop:c14",
+       "lat": 51.52,
+       "lon": 5.216692,
+       "arr": 1797000360,
+       "sched": 1797000360
+      }
+     ]
+    },
+    "vehicleKey": "TB1",
+    "to": {
+     "name": "Stop T",
+     "short": "Stop T",
+     "key": "stop:t",
+     "lat": 51.52,
+     "lon": 5.200523
+    },
+    "board": 9
+   },
+   "want": {
+    "calls": "yes",
+    "index": 12,
+    "offPlan": false,
+    "key": "stop:t"
+   },
+   "why": "calls 11 (363 m before) and 12 (yours) are both within 400 m: the nearest of that first run, as the host's own index"
+  },
+  {
+   "name": "a loop past the stop before yours and yours twice, board 2: the first pass",
+   "in": {
+    "calls": {
+     "owner": "TB1",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Stop C0",
+       "key": "stop:c0",
+       "lat": 51.52,
+       "lon": 5.1,
+       "arr": 1796999100,
+       "sched": 1796999100
+      },
+      {
+       "name": "Stop C1",
+       "key": "stop:c1",
+       "lat": 51.52,
+       "lon": 5.108662,
+       "arr": 1796999190,
+       "sched": 1796999190
+      },
+      {
+       "name": "Hub H",
+       "key": "stop:hub-h",
+       "lat": 51.52,
+       "lon": 5.117324,
+       "arr": 1796999280,
+       "sched": 1796999280
+      },
+      {
+       "name": "Stop C3",
+       "key": "stop:c3",
+       "lat": 51.52,
+       "lon": 5.125986,
+       "arr": 1796999370,
+       "sched": 1796999370
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1796999460,
+       "sched": 1796999460
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1796999550,
+       "sched": 1796999550
+      },
+      {
+       "name": "Stop C6",
+       "key": "stop:c6",
+       "lat": 51.52,
+       "lon": 5.216937,
+       "arr": 1796999640,
+       "sched": 1796999640
+      },
+      {
+       "name": "Stop C7",
+       "key": "stop:c7",
+       "lat": 51.52,
+       "lon": 5.22993,
+       "arr": 1796999730,
+       "sched": 1796999730
+      },
+      {
+       "name": "Stop C8",
+       "key": "stop:c8",
+       "lat": 51.52,
+       "lon": 5.216937,
+       "arr": 1796999820,
+       "sched": 1796999820
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1796999910,
+       "sched": 1796999910
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Stop C11",
+       "key": "stop:c11",
+       "lat": 51.52,
+       "lon": 5.177958,
+       "arr": 1797000090,
+       "sched": 1797000090
+      }
+     ]
+    },
+    "vehicleKey": "TB1",
+    "to": {
+     "name": "Stop T",
+     "short": "Stop T",
+     "key": "stop:t",
+     "lat": 51.52,
+     "lon": 5.200523
+    },
+    "board": 2
+   },
+   "want": {
+    "calls": "yes",
+    "index": 5,
+    "offPlan": false,
+    "key": "stop:t"
+   },
+   "why": "the run 4-5 comes first; the later run 9-10 is not looked at (live-20)"
+  },
+  {
+   "name": "the same loop, board 5: the second pass",
+   "in": {
+    "calls": {
+     "owner": "TB1",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Stop C0",
+       "key": "stop:c0",
+       "lat": 51.52,
+       "lon": 5.1,
+       "arr": 1796999100,
+       "sched": 1796999100
+      },
+      {
+       "name": "Stop C1",
+       "key": "stop:c1",
+       "lat": 51.52,
+       "lon": 5.108662,
+       "arr": 1796999190,
+       "sched": 1796999190
+      },
+      {
+       "name": "Hub H",
+       "key": "stop:hub-h",
+       "lat": 51.52,
+       "lon": 5.117324,
+       "arr": 1796999280,
+       "sched": 1796999280
+      },
+      {
+       "name": "Stop C3",
+       "key": "stop:c3",
+       "lat": 51.52,
+       "lon": 5.125986,
+       "arr": 1796999370,
+       "sched": 1796999370
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1796999460,
+       "sched": 1796999460
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1796999550,
+       "sched": 1796999550
+      },
+      {
+       "name": "Stop C6",
+       "key": "stop:c6",
+       "lat": 51.52,
+       "lon": 5.216937,
+       "arr": 1796999640,
+       "sched": 1796999640
+      },
+      {
+       "name": "Stop C7",
+       "key": "stop:c7",
+       "lat": 51.52,
+       "lon": 5.22993,
+       "arr": 1796999730,
+       "sched": 1796999730
+      },
+      {
+       "name": "Stop C8",
+       "key": "stop:c8",
+       "lat": 51.52,
+       "lon": 5.216937,
+       "arr": 1796999820,
+       "sched": 1796999820
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1796999910,
+       "sched": 1796999910
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Stop C11",
+       "key": "stop:c11",
+       "lat": 51.52,
+       "lon": 5.177958,
+       "arr": 1797000090,
+       "sched": 1797000090
+      }
+     ]
+    },
+    "vehicleKey": "TB1",
+    "to": {
+     "name": "Stop T",
+     "short": "Stop T",
+     "key": "stop:t",
+     "lat": 51.52,
+     "lon": 5.200523
+    },
+    "board": 5
+   },
+   "want": {
+    "calls": "yes",
+    "index": 10,
+    "offPlan": false,
+    "key": "stop:t"
+   },
+   "why": "after the first pass the next run is 9-10, and its nearest is 10"
   }
  ],
  "bind": [
@@ -4552,6 +4948,421 @@
     "words": null
    },
    "why": "with a call index the index decides, not the stop key"
+  },
+  {
+   "name": "the stop before yours 363 m away: live at your own call binds",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 2,
+    "legCount": 3,
+    "times": [
+     {
+      "owner": "TB1",
+      "at": 1797000420,
+      "scheduled": 1797000180,
+      "kind": "arr",
+      "source": "transitous",
+      "origin": "fetched",
+      "asOf": 1796999960,
+      "callIndex": 12,
+      "stopKey": "stop:t"
+     },
+     {
+      "owner": "TB1",
+      "at": 1797000360,
+      "scheduled": 1797000180,
+      "kind": "arr",
+      "source": "ovapi",
+      "origin": "fetched",
+      "asOf": 1796999980,
+      "callIndex": 12,
+      "stopKey": "stop:t"
+     }
+    ],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Hub H",
+      "short": "Hub H",
+      "key": "stop:hub-h",
+      "lat": 51.52,
+      "lon": 5.177958
+     },
+     "to": {
+      "name": "Stop T",
+      "short": "Stop T",
+      "key": "stop:t",
+      "lat": 51.52,
+      "lon": 5.200523
+     },
+     "kind": "bus",
+     "line": "1",
+     "plannedTripId": "TB1",
+     "plannedDep": 1796999910,
+     "plannedArr": 1797000180,
+     "headsign": "Stop C14"
+    },
+    "vehicle": {
+     "tripId": "TB1",
+     "line": "1",
+     "kind": "bus",
+     "headsign": "Stop C14",
+     "title": "Bus 1",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "TB1",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Stop C0",
+       "key": "stop:c0",
+       "lat": 51.52,
+       "lon": 5.1,
+       "arr": 1796999100,
+       "sched": 1796999100
+      },
+      {
+       "name": "Stop C1",
+       "key": "stop:c1",
+       "lat": 51.52,
+       "lon": 5.108662,
+       "arr": 1796999190,
+       "sched": 1796999190
+      },
+      {
+       "name": "Stop C2",
+       "key": "stop:c2",
+       "lat": 51.52,
+       "lon": 5.117324,
+       "arr": 1796999280,
+       "sched": 1796999280
+      },
+      {
+       "name": "Stop C3",
+       "key": "stop:c3",
+       "lat": 51.52,
+       "lon": 5.125986,
+       "arr": 1796999370,
+       "sched": 1796999370
+      },
+      {
+       "name": "Stop C4",
+       "key": "stop:c4",
+       "lat": 51.52,
+       "lon": 5.134648,
+       "arr": 1796999460,
+       "sched": 1796999460
+      },
+      {
+       "name": "Stop C5",
+       "key": "stop:c5",
+       "lat": 51.52,
+       "lon": 5.14331,
+       "arr": 1796999550,
+       "sched": 1796999550
+      },
+      {
+       "name": "Stop C6",
+       "key": "stop:c6",
+       "lat": 51.52,
+       "lon": 5.151972,
+       "arr": 1796999640,
+       "sched": 1796999640
+      },
+      {
+       "name": "Stop C7",
+       "key": "stop:c7",
+       "lat": 51.52,
+       "lon": 5.160634,
+       "arr": 1796999730,
+       "sched": 1796999730
+      },
+      {
+       "name": "Stop C8",
+       "key": "stop:c8",
+       "lat": 51.52,
+       "lon": 5.169296,
+       "arr": 1796999820,
+       "sched": 1796999820
+      },
+      {
+       "name": "Hub H",
+       "key": "stop:hub-h",
+       "lat": 51.52,
+       "lon": 5.177958,
+       "arr": 1796999910,
+       "sched": 1796999910
+      },
+      {
+       "name": "Stop C10",
+       "key": "stop:c10",
+       "lat": 51.52,
+       "lon": 5.18662,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1797000090,
+       "sched": 1797000090
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1797000180,
+       "sched": 1797000180
+      },
+      {
+       "name": "Stop U",
+       "key": "stop:u",
+       "lat": 51.52,
+       "lon": 5.206586,
+       "arr": 1797000270,
+       "sched": 1797000270
+      },
+      {
+       "name": "Stop C14",
+       "key": "stop:c14",
+       "lat": 51.52,
+       "lon": 5.216692,
+       "arr": 1797000360,
+       "sched": 1797000360
+      }
+     ]
+    },
+    "boardIndex": 9,
+    "straightM": 1500
+   },
+   "want": {
+    "arrival": {
+     "ageS": 20,
+     "asOf": 1796999980,
+     "at": 1797000360,
+     "delayMin": 3,
+     "feed": "ovapi",
+     "label": "+3",
+     "live": true,
+     "scheduled": 1797000180,
+     "source": "live",
+     "stale": false
+    },
+    "metres": 1500,
+    "showChange": false,
+    "words": null
+   },
+   "why": "the host stamps your stop's call (12); the target is 12, not the stop 363 m before it: OVapi's newer live time, +3"
+  },
+  {
+   "name": "another run, the stop before yours 363 m away: its own live time",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 2,
+    "legCount": 3,
+    "times": [
+     {
+      "owner": "TB2",
+      "at": 1797000720,
+      "scheduled": 1797000480,
+      "kind": "arr",
+      "source": "transitous",
+      "origin": "fetched",
+      "asOf": 1796999960,
+      "callIndex": 12,
+      "stopKey": "stop:t"
+     }
+    ],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Hub H",
+      "short": "Hub H",
+      "key": "stop:hub-h",
+      "lat": 51.52,
+      "lon": 5.177958
+     },
+     "to": {
+      "name": "Stop T",
+      "short": "Stop T",
+      "key": "stop:t",
+      "lat": 51.52,
+      "lon": 5.200523
+     },
+     "kind": "bus",
+     "line": "1",
+     "plannedTripId": "TB1",
+     "plannedDep": 1796999910,
+     "plannedArr": 1797000180,
+     "headsign": "Stop C14"
+    },
+    "vehicle": {
+     "tripId": "TB2",
+     "line": "5",
+     "kind": "bus",
+     "headsign": "Stop C14",
+     "title": "Bus 5",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "TB2",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Stop C0",
+       "key": "stop:c0",
+       "lat": 51.52,
+       "lon": 5.1,
+       "arr": 1796999400,
+       "sched": 1796999400
+      },
+      {
+       "name": "Stop C1",
+       "key": "stop:c1",
+       "lat": 51.52,
+       "lon": 5.108662,
+       "arr": 1796999490,
+       "sched": 1796999490
+      },
+      {
+       "name": "Stop C2",
+       "key": "stop:c2",
+       "lat": 51.52,
+       "lon": 5.117324,
+       "arr": 1796999580,
+       "sched": 1796999580
+      },
+      {
+       "name": "Stop C3",
+       "key": "stop:c3",
+       "lat": 51.52,
+       "lon": 5.125986,
+       "arr": 1796999670,
+       "sched": 1796999670
+      },
+      {
+       "name": "Stop C4",
+       "key": "stop:c4",
+       "lat": 51.52,
+       "lon": 5.134648,
+       "arr": 1796999760,
+       "sched": 1796999760
+      },
+      {
+       "name": "Stop C5",
+       "key": "stop:c5",
+       "lat": 51.52,
+       "lon": 5.14331,
+       "arr": 1796999850,
+       "sched": 1796999850
+      },
+      {
+       "name": "Stop C6",
+       "key": "stop:c6",
+       "lat": 51.52,
+       "lon": 5.151972,
+       "arr": 1796999940,
+       "sched": 1796999940
+      },
+      {
+       "name": "Stop C7",
+       "key": "stop:c7",
+       "lat": 51.52,
+       "lon": 5.160634,
+       "arr": 1797000030,
+       "sched": 1797000030
+      },
+      {
+       "name": "Stop C8",
+       "key": "stop:c8",
+       "lat": 51.52,
+       "lon": 5.169296,
+       "arr": 1797000120,
+       "sched": 1797000120
+      },
+      {
+       "name": "Hub H",
+       "key": "stop:hub-h",
+       "lat": 51.52,
+       "lon": 5.177958,
+       "arr": 1797000210,
+       "sched": 1797000210
+      },
+      {
+       "name": "Stop C10",
+       "key": "stop:c10",
+       "lat": 51.52,
+       "lon": 5.18662,
+       "arr": 1797000300,
+       "sched": 1797000300
+      },
+      {
+       "name": "Stop S",
+       "key": "stop:s",
+       "lat": 51.52,
+       "lon": 5.195282,
+       "arr": 1797000390,
+       "sched": 1797000390
+      },
+      {
+       "name": "Stop T",
+       "key": "stop:t",
+       "lat": 51.52,
+       "lon": 5.200523,
+       "arr": 1797000480,
+       "sched": 1797000480
+      },
+      {
+       "name": "Stop U",
+       "key": "stop:u",
+       "lat": 51.52,
+       "lon": 5.206586,
+       "arr": 1797000570,
+       "sched": 1797000570
+      },
+      {
+       "name": "Stop C14",
+       "key": "stop:c14",
+       "lat": 51.52,
+       "lon": 5.216692,
+       "arr": 1797000660,
+       "sched": 1797000660
+      }
+     ]
+    },
+    "boardIndex": 9,
+    "straightM": 1500
+   },
+   "want": {
+    "arrival": {
+     "ageS": 40,
+     "asOf": 1796999960,
+     "at": 1797000720,
+     "delayMin": 4,
+     "feed": "transitous",
+     "label": "+4",
+     "live": true,
+     "scheduled": 1797000480,
+     "source": "live",
+     "stale": false
+    },
+    "metres": 1500,
+    "showChange": false,
+    "words": null
+   },
+   "why": "a bus of another line on the same road: its own time at its own call 12 is live (on main it bound nothing: no time at all)"
   }
  ],
  "nextStop": [

@@ -351,6 +351,19 @@ object Transit {
     /** One trip with its live times, remembered for `maxAge` seconds. */
     suspend fun trip(tripId: String, maxAge: Double = 20.0): TransitParse.LiveTrip? = withContext(Dispatchers.Default) { tripHere(tripId, maxAge) }
 
+    /**
+     * (travel S1b, SPEC 3.4) When `t`, an answer [trip] gave for `tripId`, was fetched: its age for the travel core (a
+     * kept answer, or the old one given when the ask failed, is older than the ask). Null when the kept answer is
+     * another one by now. Reads the kept answers only; never asks.
+     */
+    fun tripAt(tripId: String, t: TransitParse.LiveTrip): Double? = trips[tripId]?.takeIf { it.trip === t }?.at
+
+    /**
+     * (travel S1b review, K15) The answer kept for `tripId` and when it was fetched, whatever its age: the trip a look
+     * just asked for, read again without a new ask. Null when none is kept.
+     */
+    fun tripKept(tripId: String): Pair<TransitParse.LiveTrip, Double>? = trips[tripId]?.let { it.trip to it.at }
+
     private suspend fun tripHere(tripId: String, maxAge: Double): TransitParse.LiveTrip? {
         val now = Iso.now()
         trips[tripId]?.let { if (now - it.at < maxAge) return it.trip }

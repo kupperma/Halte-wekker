@@ -207,7 +207,25 @@ class RideService : Service() {
     private var ovLive: Pair<Double, Double>? = null            // (arrival, asked at)
     private var ovAskedAt = 0.0
     private var etaTripId: String? = null                       // whose trip these are
-    private fun etaTripReset() { etaTripStops = emptyList(); etaSchedAt = null; etaStopId = ""; etaTripLive = false; ovLive = null; ovAskedAt = 0.0; etaTripId = null }
+    private fun etaTripReset() { etaTripStops = emptyList(); etaSchedAt = null; etaStopId = ""; etaTripLive = false; ovLive = null; ovAskedAt = 0.0; etaTripId = null; etaTripOwnersReset() }
+    private fun etaTripOwnersReset() { etaMine = null; etaTripSaved = false; ownCalls = null }
+    // (travel S1b, SPEC 3.4) beside the legacy values, whose they are and how old, for the core's snapshot
+    // (`TravelSnapshot`): whose trip answer `wakeLive`, `wakeRoute` and the next stop came from and when that answer was
+    // fetched, whose OVapi time `ovLive` is, your stop's call in the answer (`etaMine`) and whether it was the saved copy,
+    // the vehicle's own calls, the road left at the last reconcile, and how often the trip's rides were rewritten
+    // (`routeVersion`, never part of the core's key). Each is written on a line of its own beside the legacy write.
+    private var wakeLiveOwner: String? = null
+    private var wakeLiveAsOf: Double? = null
+    private var wakeRouteOwner: String? = null
+    private var nextStopOwner: String? = null
+    private var ovLiveOwner: String? = null
+    private var etaMine: Int? = null
+    private var etaTripSaved = false
+    private var ownCalls: nl.haltewekker.travelcore.CallsIn? = null
+    private var travelRoad: TravelSnapshot.Road? = null
+    private var routeVersion = 0
+    private var travelSent: String? = null
+    private var travelLast: nl.haltewekker.travelcore.RideIn? = null
     // (0.21.23, iOS 0.54.21 `ArrivalAlert`) the gentle wake-up's watch (every 5 s)
     private var alertJob: Job? = null
     // (A6, iOS 0.34) dead reckoning: the newest good fix (≤ 100 m), and where the reckoning started on the route
@@ -342,7 +360,7 @@ class RideService : Service() {
 
     private fun goForeground(looking: Boolean = false, watching: Boolean = false): Boolean {
         val n = if (watching) Notifications.watching(this, WaitStore.request.value?.destName)
-            else if (looking) Notifications.looking(this) else Notifications.ride(this, RideStore.state.value)
+            else if (looking) Notifications.looking(this) else Notifications.ride(this, RideStore.state.value, travelFrame())
         return try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(Notifications.RIDE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(Notifications.RIDE_ID, n)
@@ -646,26 +664,33 @@ class RideService : Service() {
                     }
                     if (w != null) {
                         wakeRoute = w.route
+                        wakeRouteOwner = v                              // (travel S1b) whose road
                         etaStops = w.trip?.stops?.map { it.point } ?: etaStops
                         noteEtaTrip(w, v)                               // (0.21.27) its stops' times, your stop's id
+                        w.trip?.let { ownCalls = TravelSnapshot.calls(v, it, w.saved, w.asOf) }   // (travel S1b) its calls, whose
                         askTripUpdate(now)
                         wakeLive = w.arrival?.takeIf { w.live && !w.saved }?.let { it to Iso.now() }
+                        wakeLiveOwner = v; wakeLiveAsOf = w.asOf        // (travel S1b) whose answer, fetched when
                         // (0.10.20, iOS 0.42.25) a stop passed: "started by itself" and the like are old
                         val was = RideStore.state.value?.nextStop
                         if (was != null && w.nextStop != null && w.nextStop != was) Notifications.drop(this, NoticeExpiry.Moment.STOP_PASSED)
                         RideStore.update(this) { it.copy(eta = w.arrival ?: it.eta, nextStop = w.nextStop, delayMin = w.delayMin) }
+                        nextStopOwner = v                               // (travel S1b) whose next stop
                         reconcileEta(fixes.lastOrNull()?.p, now)        // (0.21.23) a new prediction against the distance left
                         wakeBeforeAt = w.beforeAt
                         if (!w.saved && w.trip != null) doorLook(w.trip, leg)
                         checkGetReady(w, now)
                         if (!w.saved && w.trip != null) RideStore.state.value?.let { st -> if (RideCacheStore.due(v, now)) RideCacheStore.put(this, v, w.trip, st.startedAt, now) }
-                    }
+                    } else keptOwnCalls(v, cur0, now)                   // (travel S1b review, K15) it may not call near your stop
                     saveRidesAhead(now)
                     updateChangeGuide(now)
                     // (0.10.1) every train of the trip: a new platform or a cancelled train, told at once
                     scope.launch { platformLook(now) }
                     scheduleBackup()
                 }
+                // (travel S1b, SPEC 3.4/3.5) the core's ride: a new snapshot when the leg, its vehicle or the phase moved
+                // without one, else its clock (no samples: nothing new was measured)
+                if (!travelSync()) TravelHost.send(nl.haltewekker.travelcore.Event.Clock(now, TravelHost.tz(now)))
                 gpsTier(now)                    // (0.10.9: time brings the stop, or the next ride, near without a fix)
                 notifyRide(force = false)
                 // (A3) the ride's network tick: friends get your trip (and their trips and lines come in), no loop of its own
@@ -683,6 +708,7 @@ class RideService : Service() {
         if (key != null && key in s.ackedStops) {
             rideLogOnce("acked|$key", 120.0, "alert · not again: acknowledged for this stop · $why")
             RideStore.update(this) { it.copy(phase = Phase.AWAKE) }
+            sendTravel()                                    // (travel S1b) a phase change
             notifyRide(force = true)
             return
         }
@@ -709,6 +735,7 @@ class RideService : Service() {
             loudLater = WakeRules.loudLater(quiet, st.outLoudLater))
         RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.alarm(this, it, backup = why.startsWith("backup")), WristNotice.ALARM_ID) }
         scope.launch { delay((WristNotice.AGAIN_AFTER * 1000).toLong() + 500); ringAgain() }
+        sendTravel()                                        // (travel S1b) a phase change, once the alarm rings (S1b review)
         notifyRide(force = true)
     }
 
@@ -731,6 +758,7 @@ class RideService : Service() {
         requestLocation(RideGPS.intervalMs(false))
         if (level == ArrivalAlert.Level.IN_APP) strongBuzz() else RideStore.state.value?.let { Notifications.post(this, Notifications.ALARM_ID, Notifications.gentle(this, it), WristNotice.ALARM_ID) }
         alertJob = scope.launch { while (isActive) { delay(5_000); if (!checkAlert()) break } }
+        sendTravel()                                        // (travel S1b) a phase change, once the wake-up is out (S1b review)
         notifyRide(force = true)
     }
 
@@ -803,6 +831,7 @@ class RideService : Service() {
         if (s.vehicleTripId == null || to == null || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE || s.phase == Phase.ALARM)) {
             if (s.shownEta != null || s.routeProgress != null || s.etaSource != null)
                 RideStore.update(this) { it.copy(shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null) }
+            travelRoad = null; sendTravel()                 // (travel S1b) no vehicle yet, or not riding
             return
         }
         val route = wakeRoute.takeIf { it.size >= 2 }
@@ -846,6 +875,8 @@ class RideService : Service() {
             notifyRide(force = true)
         }
         if (next != was && (next == null || was == null || abs(next - was) >= 30)) scheduleBackup()
+        travelRoad = TravelSnapshot.Road(along, total, wakeRouteOwner.takeIf { route != null }, left)   // (travel S1b)
+        sendTravel()
     }
 
     /** (0.21.27, iOS 0.54.25) This leg of its own trip: its stops from where you got on to yours, by the metres along its
@@ -869,6 +900,7 @@ class RideService : Service() {
         etaSchedAt = t.stops[mine].scheduledArrival ?: t.stops[mine].scheduledDeparture
         etaStopId = t.stops[mine].stopId
         etaTripLive = t.live && !w.saved
+        etaMine = mine; etaTripSaved = w.saved              // (travel S1b) your stop's call in it
         if (etaTripLive) ovLive = null
     }
 
@@ -886,6 +918,7 @@ class RideService : Service() {
             val a = try { kotlinx.coroutines.withTimeoutOrNull(8_000) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
             if (RideStore.state.value?.vehicleTripId != id || etaTripId != id) return@launch
             if (a != null) ovLive = a to Iso.now()
+            if (a != null) ovLiveOwner = id                 // (travel S1b) whose time it is
             reconcileEta(fixes.lastOrNull()?.p, Iso.now())
         }
     }
@@ -915,6 +948,7 @@ class RideService : Service() {
             ackedStops = if (key == null || key in it.ackedStops) it.ackedStops else it.ackedStops + key) }
         noteWakeOutcome(s, stopped = true)
         if (app.store.settings.value.ringAtStop) RideStore.update(this) { it.copy(phase = Phase.AWAKE) } else legDone("alarm stopped")
+        sendTravel()                                        // (travel S1b) a phase change
         notifyRide(force = true)
     }
 
@@ -989,12 +1023,14 @@ class RideService : Service() {
             requestLocation(RideGPS.intervalMs(false))
             waitAnchor = null                   // (0.10.9) standing at the change counts from here
             scheduleBackup()
+            sendTravel()                                    // (travel S1b) the next leg, asleep, once its backup is set (S1b review)
         } else {
             RideStore.update(this) { it.copy(phase = Phase.FINISHED) }
             // (A4) a trip from Home to School (or back) on your own board, for the leaderboard with friends
             RideStore.state.value?.let { nl.haltewekker.friends.ScoreLog.finished(this, it, now); delayClaim(it) }
             cancelBackup()
             scope.launch { delay(90_000); if (RideStore.state.value?.finished == true) end(byHand = false) }
+            sendTravel()                                    // (travel S1b) a phase change, after the backup is off (S1b review)
         }
         notifyRide(force = true)
     }
@@ -1048,6 +1084,7 @@ class RideService : Service() {
         choice.clear(); chooseJob?.cancel()
         RideCacheStore.clear(this)
         RideStore.set(this, null)
+        travelEnd()                                         // (travel S1b) the core's ride ends with it
         stopRide()
     }
 
@@ -1082,6 +1119,64 @@ class RideService : Service() {
     }
 
     /**
+     * (travel S1b, SPEC 3.4) The leg as the core reads it, sent as a `ride` event (`TravelSnapshot`): after each
+     * `reconcileEta` (each good fix, each trip answer, each OVapi answer), on every phase change, when the vehicle's own
+     * calls come in, and from the tick or the notification when the leg, its vehicle or the phase moved without one
+     * ([travelSync]). Nothing it sends changes an alarm or wake input; the frame it gets back feeds the dock and the
+     * notification.
+     */
+    private fun sendTravel() {
+        val s = RideStore.state.value ?: return
+        val now = Iso.now()
+        val road = travelRoad
+        val kept = TravelSnapshot.Kept(wakeLive, wakeLiveOwner, wakeLiveAsOf, etaTripId, etaTripSaved, etaSchedAt, etaMine, etaTripStops,
+            ovLive, ovLiveOwner, ownCalls, road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion)
+        // (S1b review) an error building the snapshot never stops the caller (a ring, the next leg's backup): logged once
+        val i = TravelHost.guard("snapshot") { TravelSnapshot.build(s, kept, now, TravelHost.tz(now)) } ?: return
+        travelLast = i
+        travelSent = travelSig(s)
+        TravelHost.send(nl.haltewekker.travelcore.Event.Ride(i))
+    }
+
+    /**
+     * (travel S1b review, K15) The trip look found no call of the vehicle near your stop (`wakeTrip` gave nothing): it
+     * may not call there at all, also the planned ride on the trip's last leg, where `betterStopLook` asks nothing. Its
+     * calls from the answer that look just kept (no new ask), else from the copy saved on the phone, go to the core, so
+     * it says "doesn't stop at X" instead of counting down to it by the plan. Nothing else changes.
+     */
+    private fun keptOwnCalls(v: String, s: RideState?, now: Double) {
+        val c = TravelSnapshot.keptCalls(v, Transit.tripKept(v), RideCacheStore.live(v, s?.startedAt, now)) ?: return
+        ownCalls = c
+        sendTravel()
+    }
+
+    /** What, when it moves without a fix or an answer, needs a new snapshot: the phase, the leg, its vehicle, the route. */
+    private fun travelSig(s: RideState): String =
+        "${s.startedAt}|${s.phase}|${s.index}|${s.vehicleTripId}|${s.vehicleLine}|${s.vehicleSource}|${s.headsign}|${s.stayOnTo}|${s.choosing.size}|$routeVersion"
+
+    /** A new snapshot when [travelSig] moved since the last one; true when one went. */
+    private fun travelSync(): Boolean {
+        val s = RideStore.state.value ?: return false
+        if (travelSig(s) == travelSent) return false
+        sendTravel()
+        return true
+    }
+
+    /** The core's ride as it stands now (brought up to date first), for the notification. */
+    private fun travelFrame(): nl.haltewekker.travelcore.RideFrame? {
+        travelSync()
+        return TravelHost.frame.value.ride
+    }
+
+    /** The ride ended: the core's ride ends with it (the frame has no ride; nothing shows a leg). */
+    private fun travelEnd() {
+        val last = travelLast ?: return
+        travelLast = null; travelSent = null; travelRoad = null
+        val now = Iso.now()
+        TravelHost.send(nl.haltewekker.travelcore.Event.Ride(last.copy(t = now, tz = TravelHost.tz(now), phase = nl.haltewekker.travelcore.RidePhase.ENDED)))
+    }
+
+    /**
      * The ongoing notification, again (0.10.9, iOS 0.42.12 `ActivityCadence`): what it says (the phase, the change
      * miss) at once; a meaningful change (the arrival minute, the next stop, the delay, the vehicle, the change line)
      * at most once a minute far from the stop; the distance alone every 3 minutes; anything every 20 s in the last 5
@@ -1090,10 +1185,16 @@ class RideService : Service() {
     private fun notifyRide(force: Boolean) {
         val s = RideStore.state.value
         val now = Iso.now()
+        // (travel S1b) the leg's words, arrival and distance come from the core's frame (`Project.notification`): what
+        // changes when goes by them too
+        val f = travelFrame()
+        val n = f?.let { TravelHost.guard("notification") { nl.haltewekker.travelcore.Project.notification(it, now) } }
         val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}"
-        val key = "${ActivityCadence.minute(s?.shownArrival)}|${s?.nextStop}|${s?.shownDelay}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
-        val look = "${s?.distance?.let { WakeRules.distanceText(it) }}"
-        val near = ActivityCadence.near(s?.legArrival?.let { it - now }, s?.phase != Phase.SLEEPING)
+        val key = "${ActivityCadence.minute(n?.chronometer?.toDouble())}|${f?.nextStop?.name}|${f?.let { nl.haltewekker.travelcore.Project.delayWords(it.arrival) }}|" +
+            "${f?.arrival?.stale}|${n?.title}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
+        val look = "${f?.distanceText}"
+        // (S1b review) how often it goes: by the frame's arrival, else (none bound yet) by the leg's own, as before
+        val near = ActivityCadence.near((n?.chronometer?.toDouble() ?: s?.legArrival)?.let { it - now }, s?.phase != Phase.SLEEPING)
         val change = if (force || s?.phase != lastPhase) ActivityCadence.Change.SAY
             else ActivityCadence.change(say != shownSay, key != shownKey, look != shownLook)
         if (!ActivityCadence.send(change, near, now - lastNotify)) {
@@ -1104,7 +1205,7 @@ class RideService : Service() {
         }
         notifyLater?.cancel(); notifyLater = null
         lastNotify = now; lastPhase = s?.phase; shownSay = say; shownKey = key; shownLook = look
-        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s))
+        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now))
         nl.haltewekker.logs.BatteryLogStore.update()
     }
 
@@ -1222,6 +1323,7 @@ class RideService : Service() {
         RideStore.update(this) { it.copy(phase = Phase.AWAKE, quietLeg = true,
             note = if (short) "A short ride: a quiet word before your stop, no alarm." else "You started close to your stop: it tells you when you're there.") }
         cancelBackup()
+        sendTravel()                                        // (travel S1b) a phase change, after the backup is off (S1b review)
         notifyRide(force = true)
     }
 
@@ -1570,6 +1672,7 @@ class RideService : Service() {
         val rides = s.trip.rides.toMutableList().also { it[k] = ride }
         val end = if (k == rides.size - 1) o.arrival + (s.trip.end - next.arrival).coerceAtLeast(0.0) else s.trip.end
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = end), changeFaster = null, changeMiss = null, changeSwitch = null) }
+        routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         FieldLog.ride("change · took the faster one: ${FieldFormat.vehicle(o.line, o.tripId, o.isTrain)} at ${Notifications.time(o.departure)}" +
             (if (o.letter.isEmpty()) "" else " from ${o.letter}") + " instead of the ${next.line}")
         pendingSwitch = null
@@ -1629,6 +1732,7 @@ class RideService : Service() {
         val rides = cur.trip.rides.take(k) + p.rides
         val kms = cur.wakeKm.take(k) + p.rides.map { WakeRules.wakeKm(it.isTrain, st.busKm, st.trainKm) }
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = p.end), wakeKm = kms, changeMiss = null, changeSwitch = null) }
+        routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         FieldLog.ride("change · switched to ${FieldFormat.vehicle(instead.line, instead.tripId, instead.isTrain)} at ${Notifications.time(instead.departure)}")
         pendingSwitch = null
         changeBoard = null
@@ -1931,6 +2035,7 @@ class RideService : Service() {
             wakeKm = kms, eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, stayOnTo = name.takeIf { stay }, better = null, offWords = null, offLooking = false, offNone = false, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) Phase.SLEEPING else it.phase,
             quietLeg = if (it.phase == Phase.AWAKE || it.phase == Phase.ALARM) false else it.quietLeg, legStartMetres = null, rangAt = null) }
+        routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
         backupScheduledFor = null; scheduleBackup()
@@ -1969,10 +2074,12 @@ class RideService : Service() {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end),
                     eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, better = null, offWords = null, offLooking = false, offNone = false, doorSide = null, doorKey = null,
                     phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
+                routeVersion += 1                           // (travel S1b)
                 etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
                 legClosest = null; awayLooked = false; wakeBeforeAt = null
             } else {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end)) }
+                routeVersion += 1                           // (travel S1b)
             }
             homeLooked = "${s.startedAt}|${t.last.tripId}|${cur.trip.rides.size}"
             notifyRide(force = true)
@@ -1989,6 +2096,7 @@ class RideService : Service() {
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + r, end = end),
             eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, better = null, offWords = null, offLooking = false, offNone = false, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
+        routeVersion += 1                                   // (travel S1b)
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
         notifyRide(force = true)
@@ -2085,6 +2193,9 @@ class RideService : Service() {
      */
     private fun updateOwnCalls(s: RideState, leg: nl.haltewekker.data.Ride, tripId: String, t: TransitParse.LiveTrip, now: Double): Boolean {
         val legTo = leg.to ?: return false
+        // (travel S1b) the vehicle's own calls, with whose they are, for the core's snapshot
+        ownCalls = TravelSnapshot.calls(tripId, t, false, Transit.tripAt(tripId, t))
+        sendTravel()
         val calls = t.stops.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
         val off = leg.tripId != tripId && nl.haltewekker.match.OwnCalls.doesntStop(legTo, leg.toStop, calls)
         val stop = nl.haltewekker.ui.Fmt.place(leg.toStop)
@@ -2837,6 +2948,7 @@ class RideService : Service() {
         val mineLeg = leg.copy(fromStop = st.name, fromId = "onboard", fromLat = st.point.lat, fromLon = st.point.lon, departure = at,
             scheduledDeparture = ts.scheduledDeparture ?: (at - (leg.departure - leg.scheduledDeparture)), walkBefore = 0, platform = null)
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = listOf(mineLeg) + it.trip.rides.drop(1)), legStartMetres = null) }
+        routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         FieldLog.ride("board · ${FieldFormat.vehicle(line, tripId, isTrain)} got on at its stop ${i + 1} of ${stops.size}, ${WaitStart.offMetres(leg.from, st.point)} m from where the leg was planned from")
     }
