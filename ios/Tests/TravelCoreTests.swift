@@ -4,7 +4,7 @@ import XCTest
 /// and (S1a) tc-watch-vectors.json and tc-inv-vectors.json, shared with Android's TravelCoreTest. One test per section; a
 /// section without a test, or a test without a section, fails.
 final class TravelCoreTests: XCTestCase {
-    private static let timeSections: Set<String> = ["isLive", "view", "delay", "label", "hhmm"]
+    private static let timeSections: Set<String> = ["isLive", "view", "delay", "label", "hhmm", "minutesRound"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -98,6 +98,20 @@ final class TravelCoreTests: XCTestCase {
     }
 
     /// TCNum's rounding (SPEC 4.1): floor(x + 0.5), not away from zero; the countdown minutes never below 0.
+    /// S1b (SPEC 4.1): whole minutes from now, `floor(x + 0.5)`, never below 0; the minute value both countdowns show.
+    func test_minutesRound() throws {
+        let list = try cases("minutesRound")
+        XCTAssertGreaterThanOrEqual(list.count, 8)
+        for c in list {
+            let name = c["name"] as? String ?? ""
+            let i = c["in"] as? [String: Any] ?? [:]
+            let at = try XCTUnwrap(num(i["at"]), name)
+            let now = try XCTUnwrap(num(i["now"]), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(TC.Num.minutesRound(at: at, now: now), int(want["minutes"]), name)
+        }
+    }
+
     func test_num() {
         XCTAssertEqual(TC.Num.round(0.5), 1)
         XCTAssertEqual(TC.Num.round(-0.5), 0)
@@ -134,10 +148,37 @@ final class TravelCoreTests: XCTestCase {
         XCTAssertEqual(TC.Time.delayMin(at: .nan, scheduled: 1_797_000_000), 0)
         let bad = TC.TimeIn(owner: "T", at: .infinity, scheduled: 1_797_000_600, source: .ovapi, asOf: 1_797_000_000)
         let v = TC.Time.view([bad], t: 1_797_000_060, isTrain: false)
-        XCTAssertEqual(v?.at, Int.max)
-        XCTAssertEqual(v?.ageS, 60)
+        // S1b (DECISIONS): a non-finite time is dropped before the view, so the trip's own timetable shows.
+        XCTAssertEqual(v?.at, 1_797_000_600)
+        XCTAssertEqual(v?.source, .timetable)
+        XCTAssertNil(v?.ageS)
         let noAge = TC.TimeIn(owner: "T", at: 1_797_000_660, scheduled: 1_797_000_600, source: .ovapi, asOf: .nan)
         XCTAssertNotNil(TC.Time.view([noAge], t: 1_797_000_060, isTrain: false))
+    }
+
+    /// S1b (DECISIONS): every non-finite `at`, `scheduled`, `asOf` and `fetchedAt` is dropped before `Time.view`, so a
+    /// value made by a division never reaches a delay or a clock text; finite values pass unchanged.
+    func test_finiteBeforeView() {
+        let x = TC.TimeIn(owner: "T", at: .nan, scheduled: .infinity, source: .ns, asOf: -.infinity, fetchedAt: .nan)
+        let y: TC.TimeIn = TC.Time.finite([x])[0]
+        XCTAssertNil(y.at)
+        XCTAssertNil(y.scheduled)
+        XCTAssertNil(y.asOf)
+        XCTAssertNil(y.fetchedAt)
+        XCTAssertNil(TC.Time.view([x], t: 1_797_000_000, isTrain: true))
+        let ok = TC.TimeIn(owner: "T", at: 1_797_000_600, scheduled: 1_797_000_540, source: .ns, asOf: 1_797_000_000,
+                           fetchedAt: 1_797_000_000)
+        XCTAssertEqual(TC.Time.finite([ok]), [ok])
+        // a live value whose `at` is infinite: not live, not lent; its schedule is the timetable
+        let inf = TC.TimeIn(owner: "T", at: .infinity, scheduled: 1_797_000_540, source: .ns, asOf: 1_797_000_000)
+        let v = TC.Time.view([inf, ok], t: 1_797_000_060, isTrain: true)
+        XCTAssertEqual(v?.at, 1_797_000_600)
+        XCTAssertEqual(v?.source, .live)
+        XCTAssertEqual(v?.delayMin, 1)
+        // a time made by dividing by a speed of 0
+        let speed0 = TC.TimeIn(owner: "T", at: Double.infinity, scheduled: 1_797_000_540, source: .ovapi,
+                               asOf: 1_797_000_000)
+        XCTAssertEqual(TC.Time.view([speed0], t: 1_797_000_060, isTrain: false)?.source, .timetable)
     }
 
     // MARK: - watch life (SPEC 4.4, VECTORS-PLAN 3.3): docs/travel/tc-watch-vectors.json
@@ -310,7 +351,7 @@ final class TravelCoreTests: XCTestCase {
         let org: TC.TimeIn.Origin = try origin(r["origin"], name)
         return TC.TimeIn(owner: r["owner"] as? String ?? "", callIndex: int(r["callIndex"]), stopKey: r["stopKey"] as? String,
                          at: num(r["at"]), scheduled: num(r["scheduled"]), kind: kind, source: src, asOf: num(r["asOf"]),
-                         origin: org)
+                         origin: org, fetchedAt: num(r["fetchedAt"]))
     }
 
     /// Every key of `want` against the view; `null` means nil. A key this test doesn't know fails.

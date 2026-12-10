@@ -20,14 +20,16 @@ extension TC {
         var scheduled: Double?
         var kind: Kind = .arr
         var source: Feed
-        /// The source's own time for this value; nil: its age is unknown, so it is never live and lends no delay
-        /// (live-14: NS positions stamped with the fetch time). SPEC 4.2's `fetchedAt`, which lets such a value lend
-        /// its delay as last live for 900 s, comes in S1b with the host that sends it (DECISIONS).
+        /// The source's own time for this value; nil: its age is unknown, so it is never live (live-14: NS positions
+        /// stamped with the fetch time).
         var asOf: Double?
         var origin: Origin = .fetched
+        /// (S1b) When the host fetched a value whose own age is unknown (`asOf` nil): it lends its delay as last live
+        /// for 900 s from then, never live (SPEC 4.2, DECISIONS). Nil: not said; such a value lends nothing.
+        var fetchedAt: Double?
 
         init(owner: String, callIndex: Int? = nil, stopKey: String? = nil, at: Double?, scheduled: Double?,
-             kind: Kind = .arr, source: Feed, asOf: Double?, origin: Origin = .fetched) {
+             kind: Kind = .arr, source: Feed, asOf: Double?, origin: Origin = .fetched, fetchedAt: Double? = nil) {
             self.owner = owner
             self.callIndex = callIndex
             self.stopKey = stopKey
@@ -37,6 +39,7 @@ extension TC {
             self.source = source
             self.asOf = asOf
             self.origin = origin
+            self.fetchedAt = fetchedAt
         }
     }
 
@@ -104,7 +107,8 @@ extension TC {
         /// The one view of a set of bound inputs at `t`: the freshest live value; else the newest last live (a fetched
         /// value past its limit up to 900 s, or a saved one up to 900 s); else the owner trip's timetable; else the
         /// plan. Nil when there is nothing.
-        static func view(_ inputs: [TimeIn], t: Double, isTrain: Bool) -> TimeView? {
+        static func view(_ given: [TimeIn], t: Double, isTrain: Bool) -> TimeView? {
+            let inputs: [TimeIn] = finite(given)
             let live: [TimeIn] = inputs.filter { isLive($0, t: t) }
             if let x = first(live, isTrain: isTrain) {
                 return made(.live, x, at: x.at ?? 0, scheduled: x.scheduled, asOf: x.asOf, t: t)
@@ -126,12 +130,38 @@ extension TC {
             return nil
         }
 
+        /// (S1b, DECISIONS) The inputs with every non-finite `at`, `scheduled`, `asOf` and `fetchedAt` left out (nil),
+        /// so a value made by a division (a speed of 0) never reaches a delay or a clock text: a time without its value
+        /// is simply not known. `view` applies it first.
+        static func finite(_ xs: [TimeIn]) -> [TimeIn] {
+            xs.map { x in
+                var y: TimeIn = x
+                y.at = ok(x.at)
+                y.scheduled = ok(x.scheduled)
+                y.asOf = ok(x.asOf)
+                y.fetchedAt = ok(x.fetchedAt)
+                return y
+            }
+        }
+
+        private static func ok(_ v: Double?) -> Double? {
+            guard let x = v, x.isFinite else { return nil }
+            return x
+        }
+
         // MARK: - the parts of `view`
 
         /// A value that may lend its delay as last live: fetched and past its limit up to 900 s, or saved up to 900 s;
-        /// always with a time and an age of its own.
+        /// always with a time and an age of its own. (S1b) A fetched value with no age of its own (`asOf` nil) lends
+        /// its delay up to 900 s after `fetchedAt`.
         private static func lendsDelay(_ x: TimeIn, t: Double) -> Bool {
-            guard x.at != nil, let asOf = x.asOf else { return false }
+            guard x.at != nil else { return false }
+            if x.asOf == nil {
+                guard x.origin == .fetched, let f = x.fetchedAt, limit(x.source) != nil else { return false }
+                let since: Double = t - f
+                return since >= 0 && since <= lastLiveMax
+            }
+            guard let asOf = x.asOf else { return false }
             let age: Double = t - asOf
             switch x.origin {
             case .fetched:
@@ -167,7 +197,7 @@ extension TC {
         }
 
         private static func before(_ a: TimeIn, _ b: TimeIn, isTrain: Bool) -> Bool {
-            let aAsOf: Double = a.asOf ?? 0, bAsOf: Double = b.asOf ?? 0
+            let aAsOf: Double = a.asOf ?? a.fetchedAt ?? 0, bAsOf: Double = b.asOf ?? b.fetchedAt ?? 0
             if aAsOf != bAsOf { return aAsOf > bAsOf }
             let ra: Int = rank(a.source, isTrain: isTrain), rb: Int = rank(b.source, isTrain: isTrain)
             if ra != rb { return ra < rb }
@@ -217,7 +247,8 @@ extension TC {
             } else if let s = scheduled {
                 d = delayMin(at: at, scheduled: s)
             }
-            let age: Int? = asOf.map { TC.Num.whole(t - $0) }
+            let stamp: Double? = asOf ?? (source == .lastLive ? x.fetchedAt : nil)
+            let age: Int? = stamp.map { TC.Num.whole(t - $0) }
             return TimeView(at: TC.Num.whole(at), scheduled: scheduled.map { TC.Num.whole($0) }, source: source,
                             feed: x.source, asOf: asOf.map { TC.Num.whole($0) }, ageS: age,
                             live: source == .live, stale: source == .lastLive, delayMin: d, label: label(source, d))

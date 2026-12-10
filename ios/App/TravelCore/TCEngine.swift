@@ -2,13 +2,15 @@ import Foundation
 
 /// The travel core's reducer (SPEC 3.3): one deterministic step from a state and an event to a frame, effects and
 /// violations. The same state and event give the same result; there is no clock, store or network here, every time
-/// comes from the event. S1a holds the watch life (`watch`, `clock`); later steps add their events, memories and parts
-/// of the frame. Android's twin is travelcore/Engine.kt.
+/// comes from the event. S1a holds the watch life (`watch`, `clock`); S1b the ride (`ride`); later steps add their
+/// events, memories and parts of the frame. Android's twin is travelcore/Engine.kt.
 extension TC {
     /// The core's memory, owned by exactly one caller (`TravelHost` or a test).
     struct State: Equatable {
         /// S1a: the watch's first and last logged anchor, the docked keys stopped and kept, the last look.
         var watch = WatchMemory()
+        /// S1b: the last ride snapshot, the frame's own Trust, Late and samples, the `ride truth` memory.
+        var ride = RideMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -17,16 +19,19 @@ extension TC {
         init() {}
     }
 
-    /// What a host tells the core (S1a: a watch look and the clock).
+    /// What a host tells the core (S1a: a watch look and the clock; S1b: the ride snapshot).
     enum Event: Equatable {
         /// One look of the watching (SPEC 4.4), on every run-loop look and detect pass.
         case watch(WatchIn)
+        /// The ride's snapshot (SPEC 3.4, 4.3) at each of the host's ride sites.
+        case ride(RideIn)
         /// Whatever the existing loops deliver (SPEC 3.5): only the time moves; no new timer sends it.
         case clock(t: Double, tz: Int)
 
         var t: Double {
             switch self {
             case .watch(let w): return w.t
+            case .ride(let r): return r.t
             case .clock(let t, _): return t
             }
         }
@@ -52,10 +57,11 @@ extension TC {
         let detail: String
     }
 
-    /// The only screen input (SPEC 3.3). S1a: the time and the watch.
+    /// The only screen input (SPEC 3.3). S1a: the time and the watch. S1b: the ride.
     struct Frame: Equatable {
         var t: Int = 0
         var watch: WatchFrame?
+        var ride: RideFrame?
     }
 
     /// One step's result.
@@ -70,22 +76,42 @@ extension TC {
     static func step(_ s: inout State, _ e: Event) -> Step {
         s.t = TC.Num.whole(e.t)
         var effects: [Effect] = []
+        var ride: RideFrame? = s.ride.frame
         switch e {
         case .watch(let w):
             effects = Watch.look(&s.watch, w)
+        case .ride(let r):
+            s.ride.last = r
+            let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: true)
+            ride = made.frame
+            effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
         case .clock:
             // S1a: a clock tick moves the frame's time only. Every time rule of S1a needs a fresh look (the verdict and
             // hold are the host's for that look's time), so the stop comes at the first look past its threshold.
-            break
+            // S1b: the ride frame is made again at the new time (a live time ages into last live, then out), from the
+            // last snapshot; no new sample is taken.
+            if let r = s.ride.last {
+                let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: false)
+                ride = made.frame
+                effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
+            }
         }
-        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame))
-        let violations: [Violation] = Inv.check(frame: frame, effects: effects)
+        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride)
+        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
         var out: [Effect] = Inv.repair(effects: effects, violations: violations)
+        let fixed: Frame = Inv.repair(frame: frame, violations: violations)
+        s.ride.frame = fixed.ride
         for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
-            let label: String = s.watch.last?.line ?? v.key
-            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
+            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v))))
         }
-        return Step(frame: frame, effects: out, violations: violations)
+        return Step(frame: fixed, effects: out, violations: violations)
+    }
+
+    /// The guard line's label: the watch's line for INV-05; the ride's `line·last4` for a ride invariant.
+    static func label(_ s: State, _ v: Violation) -> String {
+        if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
+        if let f = s.ride.frame { return Log.label(line: f.vehicle.line, key: f.vehicle.key) }
+        return v.key
     }
 }

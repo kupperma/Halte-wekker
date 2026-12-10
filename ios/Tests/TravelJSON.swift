@@ -49,7 +49,151 @@ enum TravelJSON {
     static func frame(_ f: TC.Frame) -> [String: Any] {
         var out: [String: Any] = ["t": f.t]
         if let w = f.watch { out["watch"] = watch(w) }
+        if let r = f.ride { out["ride"] = ride(r) }
         return out
+    }
+
+    /// The ride part (SPEC 3.3, S1b): only the keys SPEC 3.3 names, nils left out.
+    static func ride(_ r: TC.RideFrame) -> [String: Any] {
+        var v: [String: Any] = ["key": r.vehicle.key, "line": r.vehicle.line, "kind": r.vehicle.kind.rawValue,
+                                "headsign": r.vehicle.headsign, "title": r.vehicle.title, "how": r.vehicle.how]
+        if let s = r.vehicle.source { v["source"] = s.rawValue }
+        var to: [String: Any] = ["name": r.to.name, "short": r.to.short, "spoken": r.to.spoken, "key": r.to.key,
+                                 "calls": r.to.calls.rawValue, "planned": r.to.planned, "offPlan": r.to.offPlan]
+        if let i = r.to.index { to["index"] = i }
+        if let c = r.to.cutAt { to["cutAt"] = c }
+        var out: [String: Any] = ["key": r.key, "legNo": r.legNo, "legCount": r.legCount, "vehicle": v, "to": to,
+                                  "lockTitle": r.lockTitle, "dockTitle": r.dockTitle, "showChange": r.showChange]
+        if let a = r.arrival { out["arrival"] = timeView(a) }
+        if let m = r.metres { out["metres"] = m }
+        if let d = r.distanceText { out["distanceText"] = d }
+        if let p = r.progress { out["progress"] = p }
+        if let n = r.nextStop {
+            var next: [String: Any] = ["name": n.name]
+            if let at = n.at { next["at"] = at }
+            out["nextStop"] = next
+        }
+        if let k = r.kicker { out["kicker"] = k }
+        if let w = r.words { out["words"] = w }
+        return out
+    }
+
+    /// A `TimeView` (SPEC 3.3), nils left out.
+    static func timeView(_ a: TC.TimeView) -> [String: Any] {
+        var out: [String: Any] = ["at": a.at, "source": a.source.rawValue, "live": a.live, "stale": a.stale,
+                                  "label": a.label]
+        if let s = a.scheduled { out["scheduled"] = s }
+        if let f = a.feed { out["feed"] = f.rawValue }
+        if let x = a.asOf { out["asOf"] = x }
+        if let x = a.ageS { out["ageS"] = x }
+        if let d = a.delayMin { out["delayMin"] = d }
+        return out
+    }
+
+    // MARK: S1b inputs
+
+    /// A `TimeIn` (VECTORS-PLAN 3.1): `kind` defaults to `arr`, `origin` to `fetched`.
+    static func timeIn(_ r: [String: Any], _ name: String) throws -> TC.TimeIn {
+        let kindName: String = r["kind"] as? String ?? "arr"
+        let kind = try XCTUnwrap(TC.TimeIn.Kind(rawValue: kindName), name + ": kind " + kindName)
+        let feedName: String = r["source"] as? String ?? ""
+        let src = try XCTUnwrap(TC.TimeIn.Feed(rawValue: feedName), name + ": source " + feedName)
+        let originName: String = r["origin"] as? String ?? "fetched"
+        let org = try XCTUnwrap(TC.TimeIn.Origin(rawValue: originName), name + ": origin " + originName)
+        return TC.TimeIn(owner: r["owner"] as? String ?? "", callIndex: int(r["callIndex"]), stopKey: r["stopKey"] as? String,
+                         at: num(r["at"]), scheduled: num(r["scheduled"]), kind: kind, source: src, asOf: num(r["asOf"]),
+                         origin: org, fetchedAt: num(r["fetchedAt"]))
+    }
+
+    /// A `StopRef` (SPEC 4.3): `short` and `spoken` default to the name, `key` to "".
+    static func stopRef(_ o: [String: Any]) -> TC.StopRef {
+        TC.StopRef(name: o["name"] as? String ?? "", short: o["short"] as? String, spoken: o["spoken"] as? String,
+                   key: o["key"] as? String ?? "", lat: num(o["lat"]), lon: num(o["lon"]))
+    }
+
+    static func kind(_ o: Any?, _ name: String) throws -> TC.Kind {
+        let k: String = o as? String ?? "bus"
+        return try XCTUnwrap(TC.Kind(rawValue: k), name + ": kind " + k)
+    }
+
+    /// A vehicle's calls (`[{name, key, lat, lon, arr?, sched?}]`).
+    static func callList(_ o: Any?) -> [TC.RideIn.Call] {
+        let list = o as? [[String: Any]] ?? []
+        return list.map { c in
+            TC.RideIn.Call(name: c["name"] as? String ?? "", key: c["key"] as? String ?? "", lat: num(c["lat"]),
+                           lon: num(c["lon"]), arr: num(c["arr"]), sched: num(c["sched"]))
+        }
+    }
+
+    static func calls(_ o: Any?, _ name: String) throws -> TC.RideIn.Calls? {
+        guard let c = o as? [String: Any] else { return nil }
+        let originName: String = c["origin"] as? String ?? "fetched"
+        let org = try XCTUnwrap(TC.TimeIn.Origin(rawValue: originName), name + ": calls origin " + originName)
+        return TC.RideIn.Calls(owner: c["owner"] as? String ?? "", asOf: num(c["asOf"]), origin: org,
+                               list: callList(c["list"]))
+    }
+
+    static func offPlan(_ o: Any?) -> TC.RideIn.OffPlan? {
+        guard let p = o as? [String: Any], let i = int(p["callIndex"]) else { return nil }
+        let n: String = p["name"] as? String ?? ""
+        return TC.RideIn.OffPlan(name: n, short: p["short"] as? String ?? n, key: p["key"] as? String ?? "", callIndex: i)
+    }
+
+    /// A `RideIn` (SPEC 4.3). `t` and `tz` may come from the event around it.
+    static func rideIn(_ o: [String: Any], _ name: String, t: Double? = nil, tz: Int? = nil) throws -> TC.RideIn {
+        let at: Double = try XCTUnwrap(num(o["t"]) ?? t, name + ": ride t")
+        let zone: Int = int(o["tz"]) ?? tz ?? 3600
+        let phaseName: String = o["phase"] as? String ?? "riding"
+        let phase = try XCTUnwrap(TC.RideIn.Phase(rawValue: phaseName), name + ": phase " + phaseName)
+        let l = try XCTUnwrap(o["leg"] as? [String: Any], name + ": leg")
+        let leg = TC.RideIn.Leg(from: stopRef(l["from"] as? [String: Any] ?? [:]), to: stopRef(l["to"] as? [String: Any] ?? [:]),
+                                kind: try kind(l["kind"], name), line: l["line"] as? String ?? "",
+                                plannedTripId: l["plannedTripId"] as? String ?? "", plannedDep: num(l["plannedDep"]),
+                                plannedArr: num(l["plannedArr"]), headsign: l["headsign"] as? String ?? "")
+        var r = TC.RideIn(t: at, tz: zone, phase: phase, legNo: int(o["legNo"]) ?? 0, legCount: int(o["legCount"]) ?? 1,
+                          leg: leg)
+        if let v = o["vehicle"] as? [String: Any] {
+            var feed: TC.TimeIn.Feed?
+            if let f = v["source"] as? String { feed = try XCTUnwrap(TC.TimeIn.Feed(rawValue: f), name + ": vehicle source") }
+            r.vehicle = TC.RideIn.Vehicle(tripId: v["tripId"] as? String ?? "", line: v["line"] as? String ?? "",
+                                          kind: try kind(v["kind"], name), headsign: v["headsign"] as? String ?? "",
+                                          title: v["title"] as? String ?? "", how: v["how"] as? String ?? "gps",
+                                          source: feed)
+        }
+        r.calls = try calls(o["calls"], name)
+        if let c = o["cutAt"] as? [String: Any] {
+            r.cutAt = TC.RideIn.Cut(owner: c["owner"] as? String ?? "", stopKey: c["stopKey"] as? String ?? "",
+                                    name: c["name"] as? String ?? "")
+        }
+        r.boardIndex = int(o["boardIndex"])
+        var times: [TC.TimeIn] = []
+        for x in o["times"] as? [[String: Any]] ?? [] { times.append(try timeIn(x, name)) }
+        r.times = times
+        r.alongM = num(o["alongM"])
+        r.roadOwner = o["roadOwner"] as? String
+        r.roadM = num(o["roadM"])
+        r.straightM = num(o["straightM"])
+        r.startStraightM = num(o["startStraightM"])
+        r.fixAcc = num(o["fixAcc"])
+        r.fixAge = num(o["fixAge"])
+        r.speed = num(o["speed"])
+        r.stopsLeft = int(o["stopsLeft"])
+        if let e = o["etaStops"] as? [String: Any] {
+            let list = (e["list"] as? [[String: Any]] ?? []).map { s in
+                RideEta.Stop(remaining: num(s["remainingM"]) ?? num(s["remaining"]) ?? 0, scheduled: num(s["scheduled"]) ?? 0)
+            }
+            r.etaStops = TC.RideIn.EtaStops(owner: e["owner"] as? String ?? "", list: list)
+        }
+        r.offPlan = offPlan(o["offPlan"])
+        if let n = o["nextStop"] as? [String: Any] {
+            r.nextStop = TC.RideIn.NextStop(owner: n["owner"] as? String ?? "", name: n["name"] as? String ?? "",
+                                            at: num(n["at"]))
+        }
+        r.legacyArrival = num(o["legacyArrival"])
+        r.routeVersion = int(o["routeVersion"]) ?? 0
+        r.choosing = int(o["choosing"]) ?? 1
+        r.stayOnTo = o["stayOnTo"] as? String
+        return r
     }
 
     static func watch(_ w: TC.WatchFrame) -> [String: Any] {

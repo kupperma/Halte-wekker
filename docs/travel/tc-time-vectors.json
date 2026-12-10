@@ -726,6 +726,333 @@
     "label": "+2"
    },
    "why": "same asOf, feed and at: the stop keys' UTF-8 bytes decide, upper case before lower case ('stop:Z' < 'stop:a'), so the second input wins (SPEC 2.3)"
+  },
+  {
+   "name": "S1b fetchedAt given: lastLive, never live",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999940
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001320,
+    "scheduled": 1797001200,
+    "source": "lastLive",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": 60,
+    "live": false,
+    "stale": true,
+    "delayMin": 2,
+    "label": "+2"
+   },
+   "why": "a fetched NS time with no age of its own, fetched 60 s ago: never live, it lends its delay as lastLive; asOf stays null and ageS counts from fetchedAt (live-14, DECISIONS)"
+  },
+  {
+   "name": "S1b fetchedAt 900 s: still lent",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999100
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001320,
+    "scheduled": 1797001200,
+    "source": "lastLive",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": 900,
+    "live": false,
+    "stale": true,
+    "delayMin": 2,
+    "label": "+2"
+   },
+   "why": "0 <= t - fetchedAt <= 900, inclusive"
+  },
+  {
+   "name": "S1b fetchedAt 901 s: the timetable",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999099
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001200,
+    "scheduled": 1797001200,
+    "source": "timetable",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": null,
+    "live": false,
+    "stale": false,
+    "delayMin": 0,
+    "label": "timetable"
+   },
+   "why": "lent for 900 s from the fetch only; then the trip's own timetable"
+  },
+  {
+   "name": "S1b fetchedAt absent: the timetable",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001200,
+    "scheduled": 1797001200,
+    "source": "timetable",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": null,
+    "live": false,
+    "stale": false,
+    "delayMin": 0,
+    "label": "timetable"
+   },
+   "why": "no asOf and no fetchedAt: lends nothing (same as the S0 case)"
+  },
+  {
+   "name": "S1b fetchedAt ahead of t: the timetable",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1797000005
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001200,
+    "scheduled": 1797001200,
+    "source": "timetable",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": null,
+    "live": false,
+    "stale": false,
+    "delayMin": 0,
+    "label": "timetable"
+   },
+   "why": "a fetch stamp after t is not a fetch yet (t - fetchedAt < 0): lends nothing"
+  },
+  {
+   "name": "S1b fetchedAt on a saved value: the timetable",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001320,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "saved",
+      "fetchedAt": 1796999940
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001200,
+    "scheduled": 1797001200,
+    "source": "timetable",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": null,
+    "live": false,
+    "stale": false,
+    "delayMin": 0,
+    "label": "timetable"
+   },
+   "why": "fetchedAt lends only for a fetched value; a saved one needs its own asOf"
+  },
+  {
+   "name": "S1b fetched live beats a fetchedAt value",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001440,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999990
+     },
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001260,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "transitous",
+      "asOf": 1796999970,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001260,
+    "scheduled": 1797001200,
+    "source": "live",
+    "feed": "transitous",
+    "asOf": 1796999970,
+    "ageS": 30,
+    "live": true,
+    "stale": false,
+    "delayMin": 1,
+    "label": "+1"
+   },
+   "why": "a value with a fresh asOf is live and wins over one that can only be lent"
+  },
+  {
+   "name": "S1b newest stamp lends: asOf against fetchedAt",
+   "in": {
+    "t": 1797000000,
+    "isTrain": true,
+    "inputs": [
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001440,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "ns",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999900
+     },
+     {
+      "owner": "T-IC-A",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797001500,
+      "scheduled": 1797001200,
+      "kind": "arr",
+      "source": "transitous",
+      "asOf": 1796999600,
+      "origin": "fetched"
+     }
+    ]
+   },
+   "want": {
+    "at": 1797001440,
+    "scheduled": 1797001200,
+    "source": "lastLive",
+    "feed": "ns",
+    "asOf": null,
+    "ageS": 100,
+    "live": false,
+    "stale": true,
+    "delayMin": 4,
+    "label": "+4"
+   },
+   "why": "lastLive order: the newest asOf, a value without one by its fetchedAt (100 s beats 400 s)"
+  },
+  {
+   "name": "S1b fetchedAt with no scheduled: lastLive, no delay",
+   "in": {
+    "t": 1797000000,
+    "isTrain": false,
+    "inputs": [
+     {
+      "owner": "T305a",
+      "callIndex": null,
+      "stopKey": "stop:b",
+      "at": 1797000600,
+      "scheduled": null,
+      "kind": "arr",
+      "source": "ovapi",
+      "asOf": null,
+      "origin": "fetched",
+      "fetchedAt": 1796999970
+     }
+    ]
+   },
+   "want": {
+    "at": 1797000600,
+    "scheduled": null,
+    "source": "lastLive",
+    "feed": "ovapi",
+    "asOf": null,
+    "ageS": 30,
+    "live": false,
+    "stale": true,
+    "delayMin": null,
+    "label": ""
+   },
+   "why": "no scheduled time: no delay and an empty label, the time itself is shown"
   }
  ],
  "delay": [
@@ -1007,6 +1334,118 @@
     "s": "00:20"
    },
    "why": "a GTFS time past midnight on the base day (service date + 24:20:00) prints as the next day's clock"
+  }
+ ],
+ "minutesRound": [
+  {
+   "name": "90 s: 2 min",
+   "in": {
+    "at": 1797000090,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 2
+   },
+   "why": "round = floor(x + 0.5): 1.5 is 2"
+  },
+  {
+   "name": "29 s: 0 min",
+   "in": {
+    "at": 1797000029,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 0
+   },
+   "why": "under half a minute"
+  },
+  {
+   "name": "30 s: 1 min",
+   "in": {
+    "at": 1797000030,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 1
+   },
+   "why": "half a minute rounds up"
+  },
+  {
+   "name": "31 s: 1 min",
+   "in": {
+    "at": 1797000031,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 1
+   },
+   "why": "just over half"
+  },
+  {
+   "name": "-30 s: 0, never negative",
+   "in": {
+    "at": 1796999970,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 0
+   },
+   "why": "max(0, …): -0.5 rounds to 0"
+  },
+  {
+   "name": "-1000 s: 0",
+   "in": {
+    "at": 1796999000,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 0
+   },
+   "why": "a time in the past is 0"
+  },
+  {
+   "name": "89 s: 1 min",
+   "in": {
+    "at": 1797000089,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 1
+   },
+   "why": "1.48 is 1"
+  },
+  {
+   "name": "12 min",
+   "in": {
+    "at": 1797000720,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 12
+   },
+   "why": "whole minutes"
+  },
+  {
+   "name": "59 min 30 s: 60",
+   "in": {
+    "at": 1797003570,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 60
+   },
+   "why": "59.5 is 60"
+  },
+  {
+   "name": "2 h",
+   "in": {
+    "at": 1797007200,
+    "now": 1797000000
+   },
+   "want": {
+    "minutes": 120
+   },
+   "why": "no cap"
   }
  ]
 }
