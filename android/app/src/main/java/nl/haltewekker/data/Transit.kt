@@ -345,38 +345,73 @@ object Transit {
         ask("/v1/map/trips", q)?.let { TransitParse.parseMapTrips(it, allTrips) } ?: emptyList()
     }
 
-    private class KeptTrip(val at: Double, val trip: TransitParse.LiveTrip)
-    private val trips = ConcurrentHashMap<String, KeptTrip>()
+    /**
+     * (travel S1c, SPEC 3.4, live-7) A trip answer with its own age: `asOf` when it was fetched, `cached` when the ask
+     * gave a kept answer instead of a new one (one younger than `maxAge`, or the old one when the ask failed), which
+     * keeps the age it had: a stale kept answer is never stamped as fetched now.
+     */
+    data class Aged(val trip: TransitParse.LiveTrip, val asOf: Double, val cached: Boolean) {
+        companion object {
+            /**
+             * The answer for one ask at `now` (pure): `kept` when it is younger than `maxAge`; else what `fetch` gets
+             * (fetched now); else, when that fails, `kept` however old. A kept answer comes back `cached`, with its age.
+             */
+            inline fun of(kept: Aged?, now: Double, maxAge: Double, fetch: () -> TransitParse.LiveTrip?): Aged? {
+                if (kept != null && now - kept.asOf < maxAge) return kept.copy(cached = true)
+                val t = fetch() ?: return kept?.copy(cached = true)
+                return Aged(t, now, false)
+            }
+        }
+    }
+    private val trips = ConcurrentHashMap<String, Aged>()
+    /** (travel S1c, rule 11) The trips whose answer `IRail.overlay` patched: the ride's vehicle then has source irail. */
+    private val overlaidTrips: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** One trip with its live times, remembered for `maxAge` seconds. */
-    suspend fun trip(tripId: String, maxAge: Double = 20.0): TransitParse.LiveTrip? = withContext(Dispatchers.Default) { tripHere(tripId, maxAge) }
+    suspend fun trip(tripId: String, maxAge: Double = 20.0): TransitParse.LiveTrip? = withContext(Dispatchers.Default) { tripHere(tripId, maxAge)?.trip }
+
+    /**
+     * (travel S1c, SPEC 3.4, live-7) [trip] with the answer's own age: when it was fetched and whether it was a kept one
+     * (`Aged`). The same asks and the same kept answers as [trip].
+     */
+    suspend fun tripAged(tripId: String, maxAge: Double = 20.0): Aged? = withContext(Dispatchers.Default) { tripHere(tripId, maxAge) }
 
     /**
      * (travel S1b, SPEC 3.4) When `t`, an answer [trip] gave for `tripId`, was fetched: its age for the travel core (a
      * kept answer, or the old one given when the ask failed, is older than the ask). Null when the kept answer is
      * another one by now. Reads the kept answers only; never asks.
      */
-    fun tripAt(tripId: String, t: TransitParse.LiveTrip): Double? = trips[tripId]?.takeIf { it.trip === t }?.at
+    fun tripAt(tripId: String, t: TransitParse.LiveTrip): Double? = trips[tripId]?.takeIf { it.trip === t }?.asOf
 
     /**
      * (travel S1b review, K15) The answer kept for `tripId` and when it was fetched, whatever its age: the trip a look
      * just asked for, read again without a new ask. Null when none is kept.
      */
-    fun tripKept(tripId: String): Pair<TransitParse.LiveTrip, Double>? = trips[tripId]?.let { it.trip to it.at }
+    fun tripKept(tripId: String): Pair<TransitParse.LiveTrip, Double>? = trips[tripId]?.let { it.trip to it.asOf }
 
-    private suspend fun tripHere(tripId: String, maxAge: Double): TransitParse.LiveTrip? {
+    /** (travel S1c, rule 11) `IRail.overlay` patched an answer of `tripId` (a Belgian train with iRail's times). Never asks. */
+    fun overlaid(tripId: String): Boolean = tripId in overlaidTrips
+
+    private suspend fun tripHere(tripId: String, maxAge: Double): Aged? {
         val now = Iso.now()
-        trips[tripId]?.let { if (now - it.at < maxAge) return it.trip }
-        var body = ask("/v5/trip", listOf("tripId" to tripId))
-        // (0.10.13, iOS 0.42.17) a train in Belgium: iRail's platforms, cancellations and (when Transitous has none)
-        // live times laid over it (`IRail.overlay`)
-        if (body != null) IRail.trainNumber(body)?.let { n -> IRail.vehicleParams(tripId, n) }?.let { p ->
-            val v = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/vehicle", p)
-            if (v.ok) IRail.overlay(body, v.text)?.let { body = it }
+        val a = Aged.of(trips[tripId], now, maxAge) {
+            var body = ask("/v5/trip", listOf("tripId" to tripId))
+            // (0.10.13, iOS 0.42.17) a train in Belgium: iRail's platforms, cancellations and (when Transitous has none)
+            // live times laid over it (`IRail.overlay`)
+            if (body != null) IRail.trainNumber(body)?.let { n -> IRail.vehicleParams(tripId, n) }?.let { p ->
+                val v = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/vehicle", p)
+                if (v.ok) IRail.overlay(body, v.text)?.let {
+                    body = it
+                    if (overlaidTrips.size >= 200) overlaidTrips.clear()
+                    overlaidTrips.add(tripId)                  // (travel S1c) its source is irail
+                }
+            }
+            body?.let(TransitParse::parseTrip)
+        } ?: return null
+        if (!a.cached) {
+            if (trips.size > 50) trips.clear()
+            trips[tripId] = a
         }
-        val t = body?.let(TransitParse::parseTrip) ?: return trips[tripId]?.trip
-        if (trips.size > 50) trips.clear()
-        trips[tripId] = KeptTrip(now, t)
-        return t
+        return a
     }
 }

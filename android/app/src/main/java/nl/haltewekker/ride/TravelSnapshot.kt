@@ -3,6 +3,7 @@ package nl.haltewekker.ride
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.travelcore.CallIn
 import nl.haltewekker.travelcore.CallsIn
+import nl.haltewekker.travelcore.CutAtIn
 import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.EtaStopsIn
 import nl.haltewekker.travelcore.Feed
@@ -31,7 +32,9 @@ object TravelSnapshot {
      * older than the ask). `answerOwner`: whose trip `schedAt` (the timetable's time at your stop), `mine` (your stop's
      * call in it) and `etaStops` are, `answerSaved` from the copy saved on the phone. `ov`: OVapi's time with when it
      * was asked, `ovOwner` whose. `along`/`road`: the road left and its length at the last reconcile, `roadOwner` whose
-     * road. `nextStopOwner`: whose answer the next stop came from.
+     * road. `nextStopOwner`: whose answer the next stop came from. (S1c) `liveCached`: the live time's answer was a kept
+     * one (`Transit.Aged.cached`, live-7); `overlaid`: iRail laid its times over the vehicle's answer (`Transit.overlaid`,
+     * rule 11); `cutAt`: NS's "ends early" for the leg's planned train ([cutAt], rule 2).
      */
     data class Kept(
         val live: Pair<Double, Double>? = null,
@@ -51,6 +54,9 @@ object TravelSnapshot {
         val stopsLeft: Int? = null,
         val nextStopOwner: String? = null,
         val routeVersion: Int = 0,
+        val liveCached: Boolean = false,
+        val overlaid: Boolean = false,
+        val cutAt: CutAtIn? = null,
     )
 
     /** The road left along the vehicle's road at the last reconcile, its length, whose road it is, the stops left. */
@@ -108,8 +114,10 @@ object TravelSnapshot {
         val answer = k.answerOwner
         val live = k.live
         val liveOwner = k.liveOwner
+        // (S1c, live-7) a kept answer was not got at the ask: it lends no fetch time of the ask's (its own age is asOf)
         if (live != null && liveOwner != null) out += TimeIn(liveOwner, k.mine.takeIf { liveOwner == answer }, toKey, live.first,
-            k.schedAt.takeIf { liveOwner == answer }, TimeKind.ARR, Feed.TRANSITOUS, k.liveAsOf, Origin.FETCHED, live.second)
+            k.schedAt.takeIf { liveOwner == answer }, TimeKind.ARR, Feed.TRANSITOUS, k.liveAsOf, Origin.FETCHED,
+            if (k.liveCached) k.liveAsOf else live.second)
         if (answer != null && k.schedAt != null && (live == null || liveOwner != answer)) out += TimeIn(answer, k.mine, toKey, null,
             k.schedAt, TimeKind.ARR, Feed.TRANSITOUS, null, if (k.answerSaved) Origin.SAVED else Origin.FETCHED)
         val ov = k.ov
@@ -146,15 +154,57 @@ object TravelSnapshot {
             b.offPlan && b.owner == e.vehicleKey && stopKey(b.stop, b.lat, b.lon) == e.stopKey && b.reachesAt > now + WAY_ON_AHEAD
     }
 
-    /** The snapshot at `now` (null without a leg). The vehicle's kind is the leg's until S1c (`vehicleIsTrain`). */
+    /**
+     * (S1c, rule 8, INV-07, match-12) The vehicle's own kind (`Ride.kindOf`): by what it is (`isTrain`, written with it by
+     * `RideService.setVehicle`; null: not known, the leg's), and a bus on a train leg that carries that train's own line
+     * (a bus "IC" on an IC leg) is the bus that runs instead of it (`replacementBus`), as iOS. Android knows no route
+     * type of the vehicle or NS "bus instead of train" flag; another bus taken instead (the 305) stays a bus.
+     */
+    fun kind(isTrain: Boolean?, line: String, legIsTrain: Boolean, legLine: String): String =
+        TCRide.kindOf(if (legIsTrain) "train" else "bus", null, null, busInstead(isTrain, line, legIsTrain, legLine), isTrain)
+
+    /** (S1c) A bus that runs instead of the leg's train: a bus (not a train, and known) on a train leg with its own line. */
+    fun busInstead(isTrain: Boolean?, line: String, legIsTrain: Boolean, legLine: String): Boolean {
+        if (isTrain != false || !legIsTrain) return false
+        val a = line.trim().uppercase()
+        return a.isNotEmpty() && a == legLine.trim().uppercase()
+    }
+
+    /**
+     * (S1c, rule 11) Where the vehicle `owner`'s own times come from: the feed of its newest own time at your stop (by
+     * `asOf`; not the plan's); null: none of its own.
+     */
+    fun ownFeed(times: List<TimeIn>, owner: String): String? =
+        times.filter { it.owner == owner && it.source != Feed.PLAN }.maxByOrNull { it.asOf ?: -1.0 }?.source?.key
+
+    /**
+     * (S1c, rule 2) NS's "ends early" (`TrainNotice.early`) among the notices of the leg's planned train, owned by the
+     * planned trip (`plannedTripId`): the core cuts the calls only while that trip is the one you're on. The call is found
+     * by NS's station name (no key). Null without one.
+     */
+    fun cutAt(notices: List<TrainNotice.Notice>, plannedTripId: String): CutAtIn? {
+        if (plannedTripId.isEmpty()) return null
+        val st = TrainNotice.early(notices)?.station?.trim()
+        return if (st.isNullOrEmpty()) null else CutAtIn(plannedTripId, null, st)
+    }
+
+    /**
+     * The snapshot at `now` (null without a leg). (S1c) The vehicle's own kind ([kind]), its title by that kind, and the
+     * source of its own times: `irail` when iRail laid them over its answer (`Kept.overlaid`), else [ownFeed]. `offPlan`
+     * stays null: a taken off-plan way on rewrites the leg to that stop (`takeBetterStop`), so the leg's own stop is the
+     * pick (rule 4 finds it in the vehicle's calls), and an offer not taken is the way on (rule 13), never a target.
+     */
     fun build(s: RideState, k: Kept, now: Double, tz: Int): RideIn? {
         val leg = s.leg ?: return null
         val toKey = stopKey(leg.toStop, leg.toLat, leg.toLon)
-        val kind = if (leg.isTrain) "train" else "bus"
+        val legKind = if (leg.isTrain) "train" else "bus"
         val line = s.vehicleLine ?: leg.line
+        val times = times(k, toKey)
         val vehicle = s.vehicleTripId?.let { id ->
             val sign = s.headsign ?: leg.headsign.takeIf { id == leg.tripId }.orEmpty()
-            VehicleIn(id, line, kind, sign, TCRide.plannedTitle(line, kind), how(s.vehicleSource, s.vehicleOwnGps == id))
+            val kind = kind(s.vehicleIsTrain, line, leg.isTrain, leg.line)
+            VehicleIn(id, line, kind, sign, TCRide.plannedTitle(line, kind), how(s.vehicleSource, s.vehicleOwnGps == id),
+                TCRide.sourceOf(ownFeed(times, id), if (k.overlaid) Feed.IRAIL.key else null))
         }
         val answer = k.answerOwner
         val next = s.nextStop
@@ -168,11 +218,11 @@ object TravelSnapshot {
             leg = LegIn(
                 StopRef(leg.fromStop, key = stopKey(leg.fromStop, leg.fromLat, leg.fromLon), lat = leg.fromLat, lon = leg.fromLon),
                 StopRef(leg.toStop, key = toKey, lat = leg.toLat, lon = leg.toLon),
-                kind, leg.line, leg.tripId, leg.departure, leg.arrival, leg.headsign,
+                legKind, leg.line, leg.tripId, leg.departure, leg.arrival, leg.headsign,
             ),
             vehicle = vehicle,
             calls = k.calls,
-            times = times(k, toKey),
+            times = times,
             alongM = k.along,
             roadOwner = k.roadOwner,
             roadM = k.road,
@@ -189,6 +239,7 @@ object TravelSnapshot {
             choosing = maxOf(1, s.choosing.size),
             stayOnTo = s.stayOnTo,
             wayOn = wayOn(s),
+            cutAt = k.cutAt,
         )
     }
 }

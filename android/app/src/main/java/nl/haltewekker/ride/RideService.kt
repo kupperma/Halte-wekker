@@ -227,6 +227,7 @@ class RideService : Service() {
     // (`routeVersion`, never part of the core's key). Each is written on a line of its own beside the legacy write.
     private var wakeLiveOwner: String? = null
     private var wakeLiveAsOf: Double? = null
+    private var wakeLiveCached = false                          // (travel S1c, live-7) that answer was a kept one
     private var wakeRouteOwner: String? = null
     private var nextStopOwner: String? = null
     private var ovLiveOwner: String? = null
@@ -683,6 +684,7 @@ class RideService : Service() {
                         askTripUpdate(now)
                         wakeLive = w.arrival?.takeIf { w.live && !w.saved }?.let { it to Iso.now() }
                         wakeLiveOwner = v; wakeLiveAsOf = w.asOf        // (travel S1b) whose answer, fetched when
+                        wakeLiveCached = w.cached                       // (travel S1c, live-7) a kept answer keeps its age
                         // (0.10.20, iOS 0.42.25) a stop passed: "started by itself" and the like are old
                         val was = RideStore.state.value?.nextStop
                         if (was != null && w.nextStop != null && w.nextStop != was) Notifications.drop(this, NoticeExpiry.Moment.STOP_PASSED)
@@ -1143,12 +1145,28 @@ class RideService : Service() {
         val now = Iso.now()
         val road = travelRoad
         val kept = TravelSnapshot.Kept(wakeLive, wakeLiveOwner, wakeLiveAsOf, etaTripId, etaTripSaved, etaSchedAt, etaMine, etaTripStops,
-            ovLive, ovLiveOwner, ownCalls, road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion)
+            ovLive, ovLiveOwner, ownCalls, road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion,
+            liveCached = wakeLiveCached,
+            // (travel S1c, rules 2 and 11) iRail laid its times over the vehicle's answer; NS's "ends early" for the
+            // leg's planned train, from its board as already read (no new ask)
+            overlaid = s.vehicleTripId?.let(Transit::overlaid) ?: false,
+            cutAt = travelCutAt(s))
         // (S1b review) an error building the snapshot never stops the caller (a ring, the next leg's backup): logged once
         val i = TravelHost.guard("snapshot") { TravelSnapshot.build(s, kept, now, TravelHost.tz(now)) } ?: return
         travelLast = i
         travelSent = travelSig(s)
         travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Ride(i)))
+    }
+
+    /**
+     * (travel S1c, rule 2) NS's "ends early" for this leg's planned train (`TrainNotice.early` on its departure board, as
+     * [platformLook]'s `TrainNoticeStore.look` last read it; no new ask), owned by the planned trip: the core cuts the
+     * calls only while that trip is the one you're on. Null for a bus leg, a Belgian station or no such notice.
+     */
+    private fun travelCutAt(s: RideState): nl.haltewekker.travelcore.CutAtIn? {
+        val leg = s.leg ?: return null
+        val code = TrainNoticeStore.code(this, leg) ?: return null
+        return TravelSnapshot.cutAt(TrainNoticeStore.notices(TrainNoticeStore.rows.value, code, leg.num, leg.scheduledDeparture), leg.tripId)
     }
 
     /**

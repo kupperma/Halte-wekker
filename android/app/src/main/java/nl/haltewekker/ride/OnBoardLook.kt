@@ -154,12 +154,16 @@ class OnBoardLook {
                         val delayMin: Int? = null, val saved: Boolean = false, val trip: nl.haltewekker.data.TransitParse.LiveTrip? = null,
                         /** (0.21.27) where you got on and your stop, in `trip`'s stops. */
                         val board: Int = 0, val mine: Int = -1,
-                        /** (travel S1b) when the answer was fetched (`Transit.tripAt`); null for the saved copy or unknown. */
-                        val asOf: Double? = null)
+                        /** (travel S1b) when the answer was fetched (S1c: `Transit.tripAged`); null for the saved copy or unknown. */
+                        val asOf: Double? = null,
+                        /** (travel S1c, live-7) the answer was a kept one (`Transit.Aged.cached`), not fetched by this look. */
+                        val cached: Boolean = false)
 
     suspend fun wakeTrip(tripId: String, from: GeoPoint?, stop: GeoPoint, here: GeoPoint? = null, now: Double = nl.haltewekker.core.Iso.now(),
                          saved: ((String) -> nl.haltewekker.data.TransitParse.LiveTrip?)? = null): WakeTrip? {
-        val fresh = try { Transit.trip(tripId, maxAge = 60.0) } catch (_: Exception) { null }
+        // (travel S1c, live-7) the answer with its own age: a kept one keeps when it was fetched
+        val aged = try { Transit.tripAged(tripId, maxAge = 60.0) } catch (_: Exception) { null }
+        val fresh = aged?.trip
         val t = fresh ?: saved?.invoke(tripId) ?: return null
         if (t.stops.size < 2) return null
         val mine = t.stops.indices.minByOrNull { Geo.metres(t.stops[it].point, stop) } ?: return null
@@ -178,7 +182,7 @@ class OnBoardLook {
         val delay = if (t.live && sched != null && arrival != null) Math.round((arrival - sched) / 60).toInt() else null
         return WakeTrip(WakeRoad.cut(t.path, t.stops[board].point, s.point) ?: t.stops.subList(board, mine + 1).map { it.point }, arrival, t.live,
             next, beforeI?.let { t.stops[it].name }, beforeI?.let { time(it) }, delay, fresh == null, t, board, mine,
-            fresh?.let { Transit.tripAt(tripId, it) })
+            aged?.asOf, aged?.cached ?: false)
     }
 }
 

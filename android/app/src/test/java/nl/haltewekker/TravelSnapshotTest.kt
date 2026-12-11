@@ -13,6 +13,8 @@ import nl.haltewekker.ride.RideState
 import nl.haltewekker.ride.TravelSnapshot
 import nl.haltewekker.ride.VehicleSource
 import nl.haltewekker.ride.BetterCard
+import nl.haltewekker.ride.TrainNotice
+import nl.haltewekker.travelcore.CutAtIn
 import nl.haltewekker.travelcore.Calls
 import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.Event
@@ -392,5 +394,103 @@ class TravelSnapshotTest {
         assertFalse("it calls there", TravelSnapshot.coreSkips(frame(state("P"), TravelSnapshot.Kept(calls = TravelSnapshot.calls("P", calling, false, now - 30))), 0, "P"))
         // a hand pick's way on stays a "Do this"
         assertTrue(adoptions(hand.copy(better = card("P")), k).isEmpty())
+    }
+
+    // ------------------------------------------------------------------ S1c
+
+    /** (S1c, INV-07, match-12) The vehicle's own kind and its title by it, not the leg's. */
+    @Test fun vehicleOwnKindAndTitle() {
+        fun vehicle(s: RideState) = TravelSnapshot.build(s, TravelSnapshot.Kept(), now, 3600)!!.vehicle!!
+        // not known (the funnel had no kind): the leg's
+        assertEquals("train", vehicle(state("V")).kind)
+        // a train found on a bus leg is a train
+        val busLeg = leg.copy(line = "305", name = "", isTrain = false)
+        val train = vehicle(state("V").copy(trip = DoorTrip(listOf(busLeg), t0, t0 + 3300), vehicleLine = "IC", vehicleIsTrain = true))
+        assertEquals("train", train.kind)
+        assertEquals("Intercity", train.title)
+        // the bus that runs instead of the leg's IC carries its line: a replacement bus, never "Intercity"
+        val instead = vehicle(state("V").copy(vehicleLine = "IC", vehicleIsTrain = false))
+        assertEquals("replacementBus", instead.kind)
+        assertEquals("Bus", instead.title)
+        // another bus taken instead of the train keeps its own line
+        val bus = vehicle(state("V").copy(vehicleLine = "305", vehicleIsTrain = false))
+        assertEquals("bus", bus.kind)
+        assertEquals("Bus 305", bus.title)
+        // the leg itself still says what was planned
+        assertEquals("train", TravelSnapshot.build(state("V").copy(vehicleLine = "305", vehicleIsTrain = false), TravelSnapshot.Kept(), now, 3600)!!.leg.kind)
+        assertFalse(TravelSnapshot.busInstead(null, "IC", true, "IC"))
+        assertFalse(TravelSnapshot.busInstead(false, "IC", false, "IC"))
+        assertTrue(TravelSnapshot.busInstead(false, " ic", true, "IC"))
+        assertFalse(TravelSnapshot.busInstead(false, "", true, ""))
+    }
+
+    /** (S1c, rule 11) The vehicle's source: irail when iRail laid its times over the answer, else its newest own time's feed. */
+    @Test fun vehicleSourceIrailOrOwnFeed() {
+        fun source(k: TravelSnapshot.Kept, v: String = "P") = TravelSnapshot.build(state(v), k, now, 3600)!!.vehicle!!.source
+        val live = TravelSnapshot.Kept(live = (now + 1800) to now, liveOwner = "P", liveAsOf = now - 60, answerOwner = "P", schedAt = t0 + 3000)
+        assertEquals("transitous", source(live))
+        assertEquals("irail", source(live.copy(overlaid = true)))
+        assertEquals("the newest own time", "ovapi", source(live.copy(ov = (now + 1700) to now - 20, ovOwner = "P")))
+        assertEquals("transitous", source(live.copy(ov = (now + 1700) to now - 200, ovOwner = "P")))
+        assertNull("no own times: none", source(live, "V"))
+        assertEquals("not another trip's", "transitous", source(live.copy(ov = (now + 1700) to now - 20, ovOwner = "Q")))
+        val i = TravelSnapshot.build(state("P"), live.copy(overlaid = true), now, 3600)!!
+        assertEquals("irail", TC.step(State(), Event.Ride(i)).frame.ride!!.vehicle.source)
+    }
+
+    /** (S1c, rule 2, INV-03) NS's "ends early" for the planned train cuts its calls while it is the one you're on. */
+    @Test fun endsEarlyCutsThePlannedTrain() {
+        val early = listOf(TrainNotice.Notice(TrainNotice.Kind.BUSY), TrainNotice.Notice(TrainNotice.Kind.ENDS_EARLY, "'s-Hertogenbosch"))
+        val cut = TravelSnapshot.cutAt(early, "P")!!
+        assertEquals(CutAtIn("P", null, "'s-Hertogenbosch"), cut)
+        assertNull(TravelSnapshot.cutAt(early, ""))
+        assertNull(TravelSnapshot.cutAt(listOf(TrainNotice.Notice(TrainNotice.Kind.BUSY)), "P"))
+        assertNull(TravelSnapshot.cutAt(listOf(TrainNotice.Notice(TrainNotice.Kind.ENDS_EARLY, " ")), "P"))
+        val toEindhoven = TransitParse.LiveTrip("IC", "Eindhoven", "RAIL", "", true, toZwolle.stops.take(3) + stop("Eindhoven", eindhoven, t0 + 3000), emptyList())
+        fun frame(v: String) = TC.step(State(), Event.Ride(TravelSnapshot.build(state(v),
+            TravelSnapshot.Kept(calls = TravelSnapshot.calls(v, toEindhoven, false, now - 30), cutAt = cut), now, 3600)!!)).frame.ride!!
+        val r = frame("P")
+        assertEquals(Calls.NO, r.to.calls)
+        assertEquals("'s-Hertogenbosch", r.to.cutAt)
+        assertNull(r.arrival)
+        assertTrue(r.words.orEmpty(), r.words.orEmpty().startsWith("This train ends at 's-Hertogenbosch today"))
+        // another vehicle than the planned train: its own calls, no cut
+        val v = frame("V")
+        assertEquals(Calls.YES, v.to.calls)
+        assertNull(v.to.cutAt)
+    }
+
+    /**
+     * (S1c, SPEC 4.3 `offPlan`, Android task 3) A taken off-plan way on rewrites the leg to that stop (`takeBetterStop`),
+     * so the leg's own stop is the pick and the core finds it in the vehicle's calls (calls yes, a countdown to it);
+     * `offPlan` stays null. An offer not taken is the way on (rule 13), never the target.
+     */
+    @Test fun offPlanTakenIsTheLegsStop() {
+        val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", toZwolle, false, now - 30))
+        val taken = state("V").copy(trip = state("V").trip.copy(rides = listOf(leg.copy(tripId = "V", toStop = "'s-Hertogenbosch",
+            toLat = bosch.lat, toLon = bosch.lon, arrival = t0 + 1800))))
+        val i = TravelSnapshot.build(taken, k, now, 3600)!!
+        assertNull(i.offPlan)
+        val r = TC.step(State(), Event.Ride(i)).frame.ride!!
+        assertEquals("'s-Hertogenbosch", r.to.name)
+        assertEquals(Calls.YES, r.to.calls)
+        assertFalse(r.notCalling)
+        assertNotNull(r.arrival)
+        val offered = TravelSnapshot.build(state("V").copy(better = card("V")), k, now, 3600)!!
+        assertNull(offered.offPlan)
+        assertNotNull(offered.wayOn)
+        assertEquals(Calls.NO, TC.step(State(), Event.Ride(offered)).frame.ride!!.to.calls)
+    }
+
+    /** (S1c, live-7) A live time from a kept answer keeps that answer's age; it lends no fetch time of the ask's. */
+    @Test fun keptAnswerKeepsItsAge() {
+        val k = TravelSnapshot.Kept(live = (now + 2400) to now, liveOwner = "P", liveAsOf = now - 600, liveCached = true, answerOwner = "P", schedAt = t0 + 3000)
+        val i = TravelSnapshot.build(state("P"), k, now, 3600)!!
+        assertEquals(now - 600, i.times[0].asOf!!, 0.0)
+        assertEquals(now - 600, i.times[0].fetchedAt!!, 0.0)
+        val r = TC.step(State(), Event.Ride(i)).frame.ride!!
+        assertEquals(Source.LAST_LIVE, r.arrival!!.source)
+        assertEquals(600L, r.arrival!!.ageS)
+        assertEquals(now, TravelSnapshot.build(state("P"), k.copy(liveCached = false), now, 3600)!!.times[0].fetchedAt!!, 0.0)
     }
 }
