@@ -313,8 +313,16 @@ object LiveTripV2 {
      * The trip as the ride has it (`DoorTrip`, the leg it's on): its rides with the walks between them, the leg you're on
      * (its stops and road from the saved copy of its ride, cut to your part), the vehicle's fix, the coach you shared.
      */
+    /**
+     * (travel S1c, K12, INV-01, SPEC 4.5) The leg you're on as the frame has it (`Project.liveLink`): its arrival (null:
+     * none, the one you're on doesn't call at your stop or its time isn't known: never the plan's), and where it ends
+     * instead of your stop while it doesn't call there (`to`, `toPt`; null `to`: the leg's own stop). Its minutes late
+     * are the page's own (`LiveState.late`), so the leg itself carries none.
+     */
+    data class Current(val arr: Double?, val to: String? = null, val toPt: GeoPoint? = null)
+
     fun fromRide(
-        trip: DoorTrip, index: Int, destination: String, legArrival: Double?, saved: SavedRide?, vehicle: Vehicle?,
+        trip: DoorTrip, index: Int, destination: String, current: Current?, saved: SavedRide?, vehicle: Vehicle?,
         coach: Pair<String, TravelState.Coach>?, face: String?, now: Double, music: LiveMusic? = null,
         roads: (String) -> List<GeoPoint>? = { null }, pic: Int? = null,
         later: (String) -> SavedRide? = { null }, notes: (Int, Ride) -> List<LiveNote> = { _, _ -> emptyList() },
@@ -330,10 +338,11 @@ object LiveTripV2 {
             if (k == index) cur = legs.size
             val mode = if (r.isTrain) "train" else r.mode.uppercase().let { m -> if (m.contains("TRAM")) "tram" else if (m.contains("SUBWAY") || m.contains("METRO")) "metro" else if (m.contains("FERRY")) "ferry" else "bus" }
             val c = coach?.takeIf { it.first == r.tripId && r.isTrain }?.second
-            legs.add(LegIn(mode, line = if (r.isTrain) TransitLabel.train(r.line, r.name) else r.line, num = r.num.ifEmpty { null }, from = r.fromStop, to = r.toStop,
-                dep = r.departure, arr = if (k == index) legArrival ?: r.arrival else r.arrival, depPlatform = r.platform ?: r.plannedPlatform,
-                coach = c?.n, deck = c?.seat?.deck, late = if (r.live) r.delay else null,
-                fromPt = r.from, toPt = r.to, road = if (k >= index) roads(r.tripId) ?: emptyList() else emptyList(),
+            val cur = current?.takeIf { k == index }
+            legs.add(LegIn(mode, line = if (r.isTrain) TransitLabel.train(r.line, r.name) else r.line, num = r.num.ifEmpty { null }, from = r.fromStop,
+                to = cur?.to ?: r.toStop, dep = r.departure, arr = if (cur != null) cur.arr else r.arrival, depPlatform = r.platform ?: r.plannedPlatform,
+                coach = c?.n, deck = c?.seat?.deck, late = if (cur == null && r.live) r.delay else null,
+                fromPt = r.from, toPt = if (cur?.to != null) cur.toPt else r.to, road = if (k >= index) roads(r.tripId) ?: emptyList() else emptyList(),
                 stops = if (k > index) later(r.tripId)?.let { cut(it, r, planned = true) } ?: emptyList() else emptyList(),
                 notes = if (k < index) emptyList() else (if (r.cancelled) listOf(LiveNote("cancelled")) else emptyList()) + notes(k, r)))
         }

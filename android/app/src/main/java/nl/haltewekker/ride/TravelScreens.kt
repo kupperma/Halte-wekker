@@ -1,0 +1,159 @@
+package nl.haltewekker.ride
+
+import nl.haltewekker.data.VehicleKind
+import nl.haltewekker.travelcore.Frame
+import nl.haltewekker.travelcore.Project
+import nl.haltewekker.travelcore.RideFrame
+import nl.haltewekker.travelcore.Source
+
+/**
+ * (travel S1c, SPEC 4.5) What the ride screen, the ride tabs and stops and friends' Wait for me and trip card read for
+ * the leg you're on: the frame and its projections (`Project.tab`, `friends`), never the legacy times, words or kind
+ * (`LegacyReaderTest.s1c`). Only a frame of this leg counts (`legNo == index + 1`); with none (yet) the surfaces show
+ * no time, never another leg's. Pure; the iOS twin is `TravelScreens.swift`.
+ */
+object TravelScreens {
+    /** The frame's ride when it is the leg you're on (`index`, 0-based); else null. */
+    fun ride(f: Frame, index: Int): RideFrame? = f.ride?.takeIf { it.legNo == index + 1 }
+
+    /** The vehicle you're on doesn't call at this leg's stop (its own calls, the planned ride too) and no other stop was picked. */
+    fun notCalling(r: RideFrame?): Boolean = r?.notCalling == true
+
+    /** The leg's arrival is a live time now (the minutes may be green; "on time" only then). */
+    fun live(r: RideFrame?): Boolean = r?.arrival?.source == Source.LIVE
+
+    /** (ride-8) The current tab's delay and label: the same as the lock screen's and the notification's. */
+    fun shown(r: RideFrame, now: Double): RideTabs.Shown =
+        RideTabs.Shown(Project.late(r.arrival), Project.tab(r, now).label.orEmpty(), r.arrival?.stale == true, !r.notCalling)
+
+    /**
+     * (match-12, match-14) How the ride screen says the vehicle is known: by the frame's own kind, line and `how` (its
+     * own GPS, by hand, else its times: live ones when the leg's arrival is live), never by the legacy source or the
+     * leg's kind. Null before one is known (the screen then says it is looking).
+     */
+    fun howWords(r: RideFrame?): String? {
+        if (r == null || !r.known) return null
+        val v = r.vehicle
+        val what = if (v.kind == "train") v.line.ifEmpty { "the train" } else if (v.line.isEmpty()) "the bus" else "bus ${v.line}"
+        return when (v.how) {
+            "hand" -> "On $what (you said so)."
+            "gps" -> "Found you on $what."
+            else -> if (live(r)) "On $what, by its live times." else "On $what, by its times."
+        }
+    }
+
+    /** "train" or "bus": the word for the one you're on, or are looking for (every kind but a train is a bus here). */
+    fun kindWord(r: RideFrame?, legIsTrain: Boolean): String = if ((r?.vehicle?.kind ?: if (legIsTrain) "train" else "bus") == "train") "train" else "bus"
+
+    /**
+     * The line pill's kind by the frame's own kind (a replacement bus is a bus); null kind: the leg's. (S1c review) The
+     * frame knows trains and buses only, so its "bus" with the leg's own line on a tram or metro leg is that tram or metro
+     * (the planned one, or one of its line): the leg's kind, as before S1c.
+     */
+    fun pillKind(kind: String?, line: String, legKind: VehicleKind, legLine: String = ""): VehicleKind = when (kind) {
+        null -> legKind
+        "train" -> VehicleKind.of("", line, true)
+        "tram" -> VehicleKind.TRAM
+        "metro" -> VehicleKind.METRO
+        "bus" -> if ((legKind == VehicleKind.TRAM || legKind == VehicleKind.METRO) && line.trim().equals(legLine.trim(), ignoreCase = true)) legKind
+            else VehicleKind.BUS
+        else -> VehicleKind.BUS
+    }
+
+    /**
+     * (rule 2) The vehicle's own stops up to the one NS says it ends at today (`cutAt`, by its station name; the first
+     * such stop); all of them with no cut, or a cut stop not among them (as iOS `TravelSnap.ownCalls`).
+     */
+    fun ownCalls(stops: List<nl.haltewekker.data.TripStop>, cutAt: String?): List<nl.haltewekker.data.TripStop> {
+        val c = cutAt ?: return stops
+        val k = nl.haltewekker.match.TrainRules.stationKey(c)
+        if (k.isEmpty()) return stops
+        val i = stops.indexOfFirst { nl.haltewekker.match.TrainRules.stationKey(it.name) == k }
+        return if (i < 0) stops else stops.subList(0, i + 1)
+    }
+
+    /**
+     * Where the vehicle you're on ends while it doesn't call at your stop: the stop NS says it ends at today, else where it
+     * goes (`headsign`), else its last stop; with its time there (from its own stops). Null while it calls there.
+     */
+    fun ownEnd(r: RideFrame?, headsign: String?, stops: List<nl.haltewekker.data.TripStop>): Pair<String, Double?>? {
+        if (!notCalling(r)) return null
+        val cut = r?.to?.cutAt
+        val own = ownCalls(stops, cut)
+        val last = own.lastOrNull()
+        val at = last?.let { it.arrival ?: it.departure }
+        if (cut != null) return cut to at
+        val name = headsign?.takeIf { it.isNotBlank() } ?: last?.name ?: return null
+        return name to at
+    }
+
+    /** (K12, INV-01) The current leg's arrival for friends (`Project.friends`); none when it doesn't call there, or no frame of this leg. */
+    fun friendsAt(f: Frame, index: Int): Double? = ride(f, index)?.let { Project.friends(it).eta?.toDouble() }
+
+    /**
+     * (travel S1c, K12, INV-01, SPEC 4.5) The leg you're on as friends and the live link send it: the frame's arrival
+     * (`Project.friends`/`liveLink`), the page's minutes late (`pageLate`: 0 "on time" only from a live time), and, while
+     * the one you're on doesn't call at your stop, where it ends instead (`ownEnd`: NS's cut, else where it goes, else its
+     * last stop) with that stop's place when its stops are known. `eta` null: no time (it doesn't call there).
+     */
+    data class Share(val eta: Double?, val pageLate: Int?, val endsAt: String?, val endPoint: nl.haltewekker.core.GeoPoint?)
+
+    /** [Share] for the leg at `index` (0-based); null without a frame of that leg (no time then, never another leg's). */
+    fun share(f: Frame, index: Int, headsign: String?, stops: List<nl.haltewekker.data.TripStop>): Share? {
+        val r = ride(f, index) ?: return null
+        val p = Project.liveLink(r)
+        val end = if (p.to == null) ownEnd(r, headsign, stops) else null
+        // the place of its last own call (the cut stop with a cut; none when the cut stop isn't among its stops)
+        val cut = r.to.cutAt
+        val last = ownCalls(stops, cut).lastOrNull()
+        val point = if (end == null || last == null) null
+            else if (cut == null || nl.haltewekker.match.TrainRules.stationKey(last.name) == nl.haltewekker.match.TrainRules.stationKey(cut)) last.point
+            else null
+        return Share(p.eta?.toDouble(), p.pageLate, end?.first, point)
+    }
+
+    /**
+     * (0.21.30, iOS 0.54.28 `OwnNext`; S1c review) While the one you're on doesn't call at your stop, the hero counts to
+     * its own next call: that call (its index in `stops`, its time) and the call before it (its time), among its own calls
+     * up to the stop NS says it ends at today (`cutAt`): never a stop past the cut. Null: none still to come.
+     */
+    data class Next(val index: Int, val name: String, val at: Double, val before: Double?)
+
+    fun ownNext(stops: List<nl.haltewekker.data.TripStop>, cutAt: String?, now: Double): Next? {
+        val own = ownCalls(stops, cutAt)
+        val calls = own.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
+        val i = nl.haltewekker.match.OwnCalls.next(calls, now)
+        if (i < 0) return null
+        val at = calls[i].arrival ?: return null
+        return Next(i, own[i].name, at, calls.getOrNull(i - 1)?.arrival)
+    }
+
+    /** What the off-plan panel shows under its title (S1c review). */
+    enum class OffBody { OFFER, NONE_FOUND, LOOKING, TITLE_ONLY }
+
+    /**
+     * (S1c review) The off-plan panel's body: the offer, "none found yet", the spinner only while a look runs
+     * (`RideState.offLooking`), else the title alone: the core's "doesn't stop" shows the panel before (or without) a look.
+     */
+    fun offBody(offer: Boolean, looking: Boolean, none: Boolean): OffBody = when {
+        offer -> OffBody.OFFER
+        none -> OffBody.NONE_FOUND
+        looking -> OffBody.LOOKING
+        else -> OffBody.TITLE_ONLY
+    }
+
+    /**
+     * (S1c review) The current tab's footer while the one you're on doesn't call at your stop: NS's cut in the frame's own
+     * words ("This train ends at Tilburg today"), else why there is no change there ("No change at Eindhoven: this train
+     * doesn't stop there", `OwnCalls.footer`). Null while it calls there.
+     */
+    fun footer(r: RideFrame?, legIsTrain: Boolean, stop: String): String? {
+        if (!notCalling(r)) return null
+        if (r?.to?.cutAt != null) r.words?.let { return it }
+        return nl.haltewekker.match.OwnCalls.footer(kindWord(r, legIsTrain) == "train", stop)
+    }
+
+    /** The title and the line under it ("Intercity to Zwolle" / "Get off at Tilburg"), by the frame's vehicle. */
+    fun headline(r: RideFrame, legTo: String, stayOnTo: String?): Pair<String, String?> =
+        nl.haltewekker.match.TrainRules.headline(r.vehicle.title, r.vehicle.headsign, legTo, stayOnTo)
+}

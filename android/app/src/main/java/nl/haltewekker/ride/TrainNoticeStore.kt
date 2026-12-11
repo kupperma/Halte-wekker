@@ -10,7 +10,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * (0.19.1, iOS 0.52.1) What NS says about the trains on screen and of your trip (`TrainNotice`): each station's board
- * from the relay (`/ns/departures`, at most once per 55 s), the rows that carry a notice, and a train's stops when it
+ * from the relay (`/ns/departures`, at most once per 55 s), its rows (S1c review: every train on it, so a lifted notice
+ * tells from a train gone from the board), and a train's stops when it
  * ends early (whether it ends before your stop). The ride and the docked trip's watching look too (`look`): a train cut
  * short is told once, at normal priority, once per train per day.
  */
@@ -40,10 +41,9 @@ object TrainNoticeStore {
         val a = try { Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to code)) } catch (_: Exception) { null } ?: return
         if (a.status != 200) return
         val list = PlatformWatch.parse(a.text) ?: return
-        val rows = list.mapNotNull { d ->
-            val n = TrainNotice.notices(d.messages, cancelled = false)
-            if (n.isEmpty()) null else Row(d.num, d.planned, d.direction, n)
-        }
+        // (S1c review) every row, a notice or not: [row] tells "no notice now" from "left the board"; the readers of
+        // notices ([notices], [boardLines]) still read only the rows that carry one
+        val rows = list.map { d -> Row(d.num, d.planned, d.direction, TrainNotice.notices(d.messages, cancelled = false)) }
         if (_rows.value[code] != rows) _rows.value = _rows.value + (code to rows)
     }
 
@@ -59,9 +59,20 @@ object TrainNoticeStore {
     }
 
     fun notices(rows: Map<String, List<Row>>, code: String, num: String, planned: Double): List<TrainNotice.Notice> {
-        val list = rows[code] ?: return emptyList()
+        val list = rows[code]?.filter { it.notices.isNotEmpty() } ?: return emptyList()
         val row = if (num.isNotEmpty()) list.firstOrNull { it.num == num } else list.firstOrNull { r -> r.planned?.let { kotlin.math.abs(it - planned) < 60 } ?: false }
         return row?.notices ?: emptyList()
+    }
+
+    /**
+     * (S1c review) The planned train's own row on the station's last read board, notice or not: by its number (with its
+     * time, when the board gives one, within 10 minutes: a number runs once a day), else by its time within a minute.
+     * Null when the board isn't read yet or the train has left it.
+     */
+    fun row(rows: Map<String, List<Row>>, code: String, num: String, planned: Double): Row? {
+        val list = rows[code] ?: return null
+        return if (num.isNotEmpty()) list.firstOrNull { r -> r.num == num && (r.planned?.let { kotlin.math.abs(it - planned) < 600 } ?: true) }
+            else list.firstOrNull { r -> r.planned?.let { kotlin.math.abs(it - planned) < 60 } ?: false }
     }
 
     private fun dutch() = TrainNotice.dutch(listOf(java.util.Locale.getDefault().toLanguageTag()))
@@ -80,6 +91,7 @@ object TrainNoticeStore {
     /** A board's row (no train number, no exit): by its planned time and where it goes. */
     fun boardLines(rows: Map<String, List<Row>>, code: String, planned: Double, headsign: String): List<Line> {
         val row = rows[code]?.firstOrNull { r ->
+            if (r.notices.isEmpty()) return@firstOrNull false
             val p = r.planned ?: return@firstOrNull false
             kotlin.math.abs(p - planned) < 60 && (headsign.isEmpty() || r.direction.isEmpty() || TrainNotice.same(r.direction, headsign))
         } ?: return emptyList()

@@ -162,11 +162,25 @@ object FriendTravelShare {
 
     private fun round(x: Double) = Math.round(x * 100_000) / 100_000.0
 
+    /**
+     * (travel S1c, K12, INV-01, SPEC 4.5) The leg you're on as friends and the live link get it, from the frame
+     * (`TravelScreens.share`: `Project.friends`/`liveLink`): its one arrival (none when the one you're on doesn't call at
+     * your stop), the page's minutes late, and where it ends instead of your stop then (its own stops from the kept
+     * answer: no new ask). Null without a frame of this leg (yet): no time then, never another leg's.
+     */
+    fun current(s: RideState): nl.haltewekker.ride.TravelScreens.Share? {
+        val leg = s.leg ?: return null
+        val stops = Transit.tripKept(s.vehicleTripId ?: leg.tripId)?.first?.stops.orEmpty()
+        return nl.haltewekker.ride.TravelScreens.share(nl.haltewekker.ride.TravelHost.frame.value, s.index, s.headsign, stops)
+    }
+
     /** The trip as friends get it (null: no leg). Home is never sent as a place. */
-    fun build(s: RideState, now: Double): TravelState? {
+    fun build(s: RideState, now: Double, share: nl.haltewekker.ride.TravelScreens.Share? = current(s)): TravelState? {
         val leg = s.leg ?: return null
         val st = stage(s, now)
         fun spot(name: String, lat: Double?, lon: Double?) = TravelState.Spot(name, lat?.let(::round), lon?.let(::round))
+        // (travel S1c) the one you're on doesn't call at your stop: where it ends instead (its time is not sent)
+        val ends = share?.endsAt?.let { spot(nl.haltewekker.ui.Fmt.place(it), share.endPoint?.lat, share.endPoint?.lon) }
         val last = s.trip.rides.last()
         val dest = when {
             s.destination == "Home" -> TravelState.Spot("Home")
@@ -185,9 +199,9 @@ object FriendTravelShare {
             num = leg.num.ifEmpty { null } ?: numbers[tripId],
             trip = tripId.ifEmpty { null },
             from = spot(leg.fromStop, leg.fromLat, leg.fromLon),
-            to = spot(leg.toStop, leg.toLat, leg.toLon),
+            to = ends ?: spot(leg.toStop, leg.toLat, leg.toLon),
             dest = dest,
-            eta = s.shownArrival?.let { Math.floor(it) },
+            eta = share?.eta?.let { Math.floor(it) },
             end = Math.floor(s.trip.end),
             pos = pos,
             leg = s.index + 1,

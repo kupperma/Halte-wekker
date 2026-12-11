@@ -131,7 +131,8 @@ object SourceScan {
      * Forbidden reads (SPEC A.2, as tightened in docs/travel/legacy-readers.json): every use of `name` as a whole
      * identifier in code (not a comment or string) unless the member chain it ends is rooted at one of `roots`.
      * `frame.ride.nextStop` passes with roots {frame}; `nextStop`, `self.nextStop`, `trip.shownArrival`, `s?.eta` fail.
-     * Returns "line N: <line>" per hit, 1-based.
+     * A name written with a leading dot (`.eta`) counts only as a member read: `s?.eta` fails, a bare `eta` (a local, a
+     * named argument `eta =`) passes. Returns "line N: <line>" per hit, 1-based.
      */
     fun reads(text: String, names: Collection<String>, roots: Collection<String> = listOf("frame"), kotlin: Boolean = true): List<String> {
         val c = code(text, kotlin)
@@ -139,9 +140,13 @@ object SourceScan {
         val raw = text.split('\n')
         val hits = mutableListOf<String>()
         for ((ln, line) in lines.withIndex()) {
-            for (name in names) {
+            for (entry in names) {
+                val member = entry.startsWith(".")
+                val name = entry.removePrefix(".")
                 for (m in Regex("(?<![A-Za-z0-9_\$])" + Regex.escape(name) + "(?![A-Za-z0-9_])").findAll(line)) {
-                    if (root(line, m.range.first) !in roots) hits += "line ${ln + 1}: ${raw.getOrElse(ln) { "" }.trim()}"
+                    val r = root(line, m.range.first)
+                    if (member && r == null) continue
+                    if (r !in roots) hits += "line ${ln + 1}: ${raw.getOrElse(ln) { "" }.trim()}"
                 }
             }
         }

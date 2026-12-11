@@ -90,6 +90,9 @@ class HostGrepTest {
     /** (travel S1u, U7) Taking the better stop or the way on gives each new ride the wake distance your settings give it. */
     @Test fun wayOnKmsBySettings() = check("wayOnKmsBySettings")
 
+    /** (travel S1c, K12, INV-01) Wait for me's arrival on board is the frame's (`Project.friends`), never the legacy arrival. */
+    @Test fun friendsReadFrame() = check("friendsReadFrame")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

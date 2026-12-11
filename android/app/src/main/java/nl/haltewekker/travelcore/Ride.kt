@@ -60,6 +60,12 @@ data class CallsIn(val owner: String, val asOf: Double?, val origin: Origin, val
 /** `RideEta.Stop`s of the leg (metres along its road to your stop, timetable time), with their owner. */
 data class EtaStopsIn(val owner: String, val list: List<RideEta.Stop>)
 
+/**
+ * S1c: an NS "ends early" notice for a vehicle (`TrainNotice.endsEarly`, SPEC 4.3 rule 2): owned by the trip it is of;
+ * `stopKey` the call's key when the host found it, `name` the station NS names (the call is found by key, else by name).
+ */
+data class CutAtIn(val owner: String, val stopKey: String?, val name: String)
+
 /** The existing off-plan pick (SPEC 4.3 `offPlan`). */
 data class OffPlanIn(val name: String, val short: String, val key: String, val callIndex: Int?)
 
@@ -110,6 +116,8 @@ data class RideIn(
     val stayOnTo: String? = null,
     /** S1u: the host's way on (rule 13); null without one. */
     val wayOn: WayOnIn? = null,
+    /** S1c: the vehicle's NS "ends early" notice (rule 2); null without one. */
+    val cutAt: CutAtIn? = null,
 )
 
 enum class Calls(val key: String) {
@@ -132,6 +140,8 @@ data class ToFrame(
     val index: Int?,
     val planned: String,
     val offPlan: Boolean,
+    /** S1c: the stop the vehicle ends at today (an NS "ends early" notice) when it no longer reaches yours; else null. */
+    val cutAt: String? = null,
 )
 
 data class NextStopFrame(val name: String, val at: Long?)
@@ -216,7 +226,7 @@ object Ride {
      * Rule 4 (K15, ride-4, live-20): the leg's stop among the calls after the board one, for every vehicle; else the
      * off-plan pick when its call comes after the board one; else not called at. Unknown calls: unknown.
      */
-    fun target(calls: List<CallIn>?, to: StopRef, board: Int, offPlan: OffPlanIn?): ToFrame {
+    fun target(calls: List<CallIn>?, to: StopRef, board: Int, offPlan: OffPlanIn?, cutName: String? = null): ToFrame {
         val base = ToFrame(to.name, to.short, to.spoken, to.key, Calls.UNKNOWN, null, to.short, false)
         if (calls == null) return base
         val p = to.point
@@ -226,8 +236,61 @@ object Ride {
         if (offPlan != null && o != null && o > board && o < calls.size) {
             return ToFrame(offPlan.name, offPlan.short, offPlan.short, offPlan.key, Calls.YES, o, to.short, true)
         }
-        return base.copy(calls = Calls.NO)
+        return base.copy(calls = Calls.NO, cutAt = cutName)
     }
+
+    /**
+     * Rule 2 (S1c): the call an NS "ends early" notice cuts the list after: owned by the vehicle, naming one of its calls
+     * after the board call by key, else by station name (`TrainRules.stationKey`). -1: no cut. Rule 4 then runs on
+     * `calls.take(i + 1)` with the notice's name, so a leg's stop past the cut is not called at (`to.cutAt`).
+     */
+    fun cutIndex(calls: List<CallIn>?, cut: CutAtIn?, vehicleKey: String, board: Int): Int {
+        if (calls == null || cut == null || cut.owner != vehicleKey) return -1
+        for (i in board + 1 until calls.size) if (cut.stopKey != null && calls[i].key == cut.stopKey) return i
+        val want = TrainRules.stationKey(cut.name)
+        if (want.isNotEmpty()) for (i in board + 1 until calls.size) if (TrainRules.stationKey(calls[i].name) == want) return i
+        return -1
+    }
+
+    /** S1c: "This train ends at 's-Hertogenbosch today" ("This bus …" for every other kind). */
+    fun cutWords(isTrain: Boolean, cut: String): String = "This ${if (isTrain) "train" else "bus"} ends at $cut today"
+
+    /** S1c: the lock and dock title when the vehicle ends before your stop: "Intercity · ends at 's-Hertogenbosch today". */
+    fun cutTitle(title: String, cut: String): String = "$title · ends at $cut today"
+
+    /**
+     * S1c (SPEC 4.3 `vehicle.kind`, INV-07, match-12): the vehicle's own kind. The NS "bus instead of train" flag or GTFS
+     * route type 714: `replacementBus`; else the route type (0, 900-999 tram; 1, 400-499 metro; 2, 100-199 train; 3,
+     * 200-299, 700-799 bus; 4, 1000-1099, 1200 ferry); else the trip's mode words; else `isTrain`; else the leg's kind.
+     */
+    fun kindOf(legKind: String, mode: String?, routeType: Int?, busInstead: Boolean, isTrain: Boolean?): String {
+        if (busInstead || routeType == 714) return "replacementBus"
+        if (routeType != null) when {
+            routeType == 0 || routeType in 900..999 -> return "tram"
+            routeType == 1 || routeType in 400..499 -> return "metro"
+            routeType == 2 || routeType in 100..199 -> return "train"
+            routeType == 3 || routeType in 200..299 || routeType in 700..799 -> return "bus"
+            routeType == 4 || routeType in 1000..1099 || routeType == 1200 -> return "ferry"
+        }
+        val m = mode.orEmpty().uppercase()
+        if (m.isNotEmpty()) when {
+            "TRAM" in m -> return "tram"
+            "SUBWAY" in m || "METRO" in m -> return "metro"
+            "FERRY" in m -> return "ferry"
+            "BUS" in m || "COACH" in m -> return "bus"
+            TRAIN_MODES.any { it in m } -> return "train"
+        }
+        if (isTrain != null) return if (isTrain) "train" else "bus"
+        return legKind
+    }
+
+    private val TRAIN_MODES = listOf("RAIL", "TRAIN", "HIGHSPEED", "LONG_DISTANCE", "SUBURBAN")
+
+    /** S1c rule 11: the source of the vehicle's own times: the overlay ("irail" when IRail.overlay patched it), else its feed. */
+    fun sourceOf(feed: String?, overlay: String?): String? = overlay ?: feed
+
+    /** Rule 8's kicker word while candidates are weighed: train for a train, bus for every other kind (match-16c). */
+    fun checking(kind: String): String = if (kind == "train") "Checking which train" else "Checking which bus"
 
     /**
      * Rule 4's call (S1b review): the first run of calls from `from` that are the leg's stop by `OwnCalls.at`'s rule
@@ -280,16 +343,22 @@ object Ride {
     /** Rule 7 (INV-08, ride-11): `legNo + 1 | vehicle | target`, no route version. */
     fun trustKey(legNo: Int, vehicleKey: String, toKey: String): String = "${legNo + 1}|$vehicleKey|$toKey"
 
-    /** The planned ride's title before a vehicle is known: Intercity, Sprinter or the line (train); Bus <line>. */
+    /**
+     * A ride's title by its kind (the planned ride's before a vehicle is known; S1c: the vehicle's own): Intercity,
+     * Sprinter or the line ("Train" without one) for a train; "Bus" for a replacement bus; "Tram 1", "Metro E",
+     * "Ferry F3"; "Bus <line>" ("Bus" without one).
+     */
     fun plannedTitle(line: String, kind: String): String {
-        val train = kind == "train"
-        if (line.isEmpty()) return if (train) "Train" else "Bus"
-        if (!train) return "Bus $line"
-        return when (line) {
-            "IC" -> "Intercity"
-            "SPR" -> "Sprinter"
-            else -> line
+        when (kind) {
+            "train" -> return if (line.isEmpty()) "Train" else when (line) {
+                "IC" -> "Intercity"
+                "SPR" -> "Sprinter"
+                else -> line
+            }
+            "replacementBus" -> return "Bus"
         }
+        val word = when (kind) { "tram" -> "Tram"; "metro" -> "Metro"; "ferry" -> "Ferry"; else -> "Bus" }
+        return if (line.isEmpty()) word else "$word $line"
     }
 
     data class Titles(val lockTitle: String, val dockTitle: String, val kicker: String?)
@@ -300,12 +369,17 @@ object Ride {
      */
     fun titles(title: String, known: Boolean, headsign: String, how: String, to: ToFrame, legToShort: String, stayOnTo: String?, choosing: Int, isTrain: Boolean): Titles {
         val notCalling = to.calls == Calls.NO
-        val lock = if (notCalling) OwnCalls.lockHeadline(title, headsign, legToShort) else TrainRules.lockHeadline(title, headsign, to.short, stayOnTo)
+        val cut = to.cutAt
+        val lock = when {
+            notCalling && cut != null -> cutTitle(title, cut)
+            notCalling -> OwnCalls.lockHeadline(title, headsign, legToShort)
+            else -> TrainRules.lockHeadline(title, headsign, to.short, stayOnTo)
+        }
         val dock = if (notCalling) lock else RideBar.title(if (known) title else null, to.short)
         val kicker = when {
             !known -> null
             how == "hand" -> "You picked"
-            choosing > 1 -> if (isTrain) "Checking which train" else "Checking which bus"
+            choosing > 1 -> checking(if (isTrain) "train" else "bus")
             else -> "You’re on"
         }
         return Titles(lock, dock, kicker)
@@ -419,12 +493,14 @@ object Ride {
         val line = v?.line ?: leg.line
         val label = Log.label(line, vKey)
 
-        // rules 2-4
-        val own = calls(i.calls, vKey)
+        // rules 2-4 (S1c: the list cut after an NS "ends early" call)
+        val full = calls(i.calls, vKey)
         val c = i.calls
         if (c != null && c.owner != vKey && once.add("inv02calls|$vKey|${c.owner}")) logs += Log.inv02("calls", c.owner, vKey)
-        val board = own?.let { boardIndex(it, leg.from.point, i.boardIndex) } ?: (i.boardIndex ?: 0)
-        val to = target(own, leg.to, board, i.offPlan)
+        val board = full?.let { boardIndex(it, leg.from.point, i.boardIndex) } ?: (i.boardIndex ?: 0)
+        val cut = cutIndex(full, i.cutAt, vKey, board)
+        val own = if (cut >= 0) full!!.take(cut + 1) else full
+        val to = target(own, leg.to, board, i.offPlan, if (cut >= 0) i.cutAt!!.name else null)
         val key = trustKey(i.legNo, vKey, to.key)
         if (m.key != key) {
             m.key = key
@@ -487,7 +563,7 @@ object Ride {
             tz = i.tz,
             known = known,
             planned = planned,
-            boardIndex = if (own != null) board else null,
+            boardIndex = if (full != null) board else null,
             vehicle = VehicleFrame(vKey, line, kind, headsign, title, how, v?.source),
             to = to,
             arrival = arrival,
@@ -498,7 +574,11 @@ object Ride {
             lockTitle = titles.lockTitle,
             dockTitle = titles.dockTitle,
             kicker = titles.kicker,
-            words = if (notCalling) OwnCalls.words(isTrain, leg.to.short) else null,
+            words = when {
+                notCalling && to.cutAt != null -> cutWords(isTrain, to.cutAt)
+                notCalling -> OwnCalls.words(isTrain, leg.to.short)
+                else -> null
+            },
             showChange = !notCalling && i.legNo + 1 < i.legCount,
         )
         m.frame = frame

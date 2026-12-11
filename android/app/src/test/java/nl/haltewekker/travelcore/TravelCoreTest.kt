@@ -16,6 +16,7 @@ import org.junit.Test
  * TCWatch (tc-watch-vectors.json, SPEC 4.4) and TCInv INV-05 (tc-inv-vectors.json, SPEC 5), all through `TC.step`.
  * S1b: TCRide (tc-ride-vectors.json, SPEC 4.3; arrival and nextStop through a fresh `State`), TCProject
  * (tc-project-vectors.json, SPEC 3.6, 4.5) and TCInv INV-01, 02, 03, 04, 06, 08. S1u: TCRide rule 13 (`wayOn`, U3).
+ * S1c: the cut (`target` cases with cutAt), `kind`, `source`; rideHero, tab, bus, friends, liveLink; INV-07.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -28,9 +29,9 @@ class TravelCoreTest {
     @Test fun coverage() {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
-        assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-08"), J.sections(inv))
-        assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn"), J.sections(ride))
-        assertEquals(setOf("dockRide", "activity", "notification"), J.sections(project))
+        assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08"), J.sections(inv))
+        assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
+        assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink"), J.sections(project))
     }
 
     @Test fun isLive() {
@@ -234,18 +235,54 @@ class TravelCoreTest {
 
     @Test fun target() {
         val cs = J.cases(ride, "target")
-        assertTrue(cs.size >= 12)
+        assertTrue(cs.size >= 21)
         for (c in cs) {
             val name = J.str(c["name"])
             val i = c["in"]!!.jsonObject
-            val own = Ride.calls(TravelDecode.calls(i["calls"]!!.jsonObject), J.str(i["vehicleKey"])!!)
+            val vKey = J.str(i["vehicleKey"])!!
+            val own = Ride.calls(TravelDecode.calls(i["calls"]!!.jsonObject), vKey)
             val offPlan = J.obj(i["offPlan"])?.let { p -> OffPlanIn(J.str(p["name"])!!, J.str(p["short"]) ?: J.str(p["name"])!!, J.str(p["key"])!!, J.int(p["callIndex"])) }
-            val got = Ride.target(own, TravelDecode.stop(i["to"]!!.jsonObject), J.int(i["board"])!!, offPlan)
+            val board = J.int(i["board"])!!
+            val cutAt = J.obj(i["cutAt"])?.let(TravelDecode::cutAt)
+            val cut = Ride.cutIndex(own, cutAt, vKey, board)
+            val got = Ride.target(if (cut >= 0) own!!.take(cut + 1) else own, TravelDecode.stop(i["to"]!!.jsonObject), board, offPlan,
+                if (cut >= 0) cutAt!!.name else null)
             val w = c["want"]!!.jsonObject
             assertEquals("$name: calls", J.str(w["calls"]), got.calls.key)
             assertEquals("$name: index", J.int(w["index"]), got.index)
             assertEquals("$name: offPlan", J.bool(w["offPlan"]), got.offPlan)
             assertEquals("$name: key", J.str(w["key"]), got.key)
+            assertEquals("$name: cutAt", J.str(w["cutAt"]), got.cutAt)
+        }
+    }
+
+    /** S1c (INV-07, match-12): the vehicle's own kind, its title and the kicker word while candidates are weighed. */
+    @Test fun kind() {
+        val cs = J.cases(ride, "kind")
+        assertTrue(cs.size >= 15)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val i = c["in"]!!.jsonObject
+            val leg = i["leg"]!!.jsonObject
+            val v = i["vehicle"]!!.jsonObject
+            val kind = Ride.kindOf(J.str(leg["kind"])!!, J.str(v["mode"]), J.int(v["routeType"]), J.bool(v["busInstead"]) ?: false, J.bool(v["isTrain"]))
+            val title = Ride.plannedTitle(J.str(v["line"]) ?: J.str(leg["line"]) ?: "", kind)
+            val to = ToFrame("Stop B", "Stop B", "Stop B", "stop:b", Calls.UNKNOWN, null, "Stop B", false)
+            val titles = Ride.titles(title, true, "", "gps", to, "Stop B", null, J.int(i["choosing"]) ?: 1, kind == "train")
+            val w = c["want"]!!.jsonObject
+            assertEquals("$name: kind", J.str(w["kind"]), kind)
+            assertEquals("$name: title", J.str(w["title"]), title)
+            assertEquals("$name: kicker", J.str(w["kicker"]), titles.kicker)
+        }
+    }
+
+    /** S1c rule 11: the source of the vehicle's own times (irail when IRail.overlay patched the answer). */
+    @Test fun source() {
+        val cs = J.cases(ride, "source")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val a = J.obj(c["in"]!!.jsonObject["answer"])
+            assertEquals(J.str(c["name"]), J.str(c["want"]!!.jsonObject["source"]), a?.let { Ride.sourceOf(J.str(it["feed"]), J.str(it["overlay"])) })
         }
     }
 
@@ -416,6 +453,70 @@ class TravelCoreTest {
         }
     }
 
+    // ------------------------------------------------------------------ S1c: TCProject
+
+    private fun hero(name: String?, w: JsonObject, got: Project.Hero) {
+        assertEquals("$name: arrival", J.long(w["arrival"]), got.arrival)
+        assertEquals("$name: label", J.str(w["label"]), got.label)
+        assertEquals("$name: kicker", J.str(w["kicker"]), got.kicker)
+    }
+
+    private fun leg(name: String?, w: JsonObject, got: Project.Leg, f: RideFrame) {
+        assertEquals("$name: to", J.str(w["to"]), got.to)
+        assertEquals("$name: eta", J.long(w["eta"]), got.eta)
+        assertEquals("$name: late", J.int(w["late"]), got.late)
+        // the live link's page: "on time" (0) only from a live time (as iOS's test checks it)
+        if (got.pageLate == 0) assertEquals("$name: page on time only live", Source.LIVE, f.arrival?.source)
+        assertEquals("$name: pageLate", Project.pageLate(got.late, f.arrival?.source == Source.LIVE), got.pageLate)
+    }
+
+    /** (S1c review) The page's minutes (iOS `pageLate`): 1 or more as they are, 0 only live, else none. */
+    @Test fun pageLate() {
+        assertEquals(3, Project.pageLate(3, live = false))
+        assertEquals(3, Project.pageLate(3, live = true))
+        assertEquals(600, Project.pageLate(900, live = true))
+        assertEquals(0, Project.pageLate(0, live = true))
+        assertEquals(0, Project.pageLate(-2, live = true))         // live and early: the page says "on time"
+        assertNull(Project.pageLate(0, live = false))               // a last live or late time at 0: nothing
+        assertNull(Project.pageLate(-2, live = false))              // early, not live: nothing (never "on time")
+        assertNull(Project.pageLate(null, live = true))
+    }
+
+    @Test fun rideHero() {
+        val cs = J.cases(project, "rideHero")
+        assertTrue(cs.size >= 10)
+        for (c in cs) { val (f, now) = projected(c); hero(J.str(c["name"]), c["want"]!!.jsonObject, Project.rideHero(f, now)) }
+    }
+
+    @Test fun tab() {
+        val cs = J.cases(project, "tab")
+        assertTrue(cs.size >= 10)
+        for (c in cs) { val (f, now) = projected(c); hero(J.str(c["name"]), c["want"]!!.jsonObject, Project.tab(f, now)) }
+    }
+
+    @Test fun bus() {
+        val cs = J.cases(project, "bus")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val (f, now) = projected(c)
+            val sh = c["in"]!!.jsonObject["sheet"]!!.jsonObject
+            val sheet = Project.Sheet(J.str(sh["key"])!!, J.long(sh["at"]), J.bool(sh["live"]) ?: false, J.int(sh["delayMin"]))
+            hero(J.str(c["name"]), c["want"]!!.jsonObject, Project.bus(f, now, sheet))
+        }
+    }
+
+    @Test fun friends() {
+        val cs = J.cases(project, "friends")
+        assertTrue(cs.size >= 10)
+        for (c in cs) { val r = frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!; leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.friends(r), r) }
+    }
+
+    @Test fun liveLink() {
+        val cs = J.cases(project, "liveLink")
+        assertTrue(cs.size >= 10)
+        for (c in cs) { val r = frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!; leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.liveLink(r), r) }
+    }
+
     // ------------------------------------------------------------------ S1b: TCInv on frame.ride
 
     /** The ride invariants: the violations that fire, the repaired ride (canonical) and the surfaces after INV-01. */
@@ -426,7 +527,8 @@ class TravelCoreTest {
             val name = J.str(c["name"])
             val used = if (c.containsKey("used")) J.arr(c["used"]).map { TravelDecode.timeIn(it.jsonObject) } else null
             val shown = J.obj(c["shown"])?.let { o -> o.mapValues { J.long(it.value) } }
-            val got = Inv.check(frame(c["frame"]!!.jsonObject), emptyList(), used, shown)
+            val vehicle = J.obj(c["vehicle"])?.let(TravelDecode::vehicle)
+            val got = Inv.check(frame(c["frame"]!!.jsonObject), emptyList(), used, shown, vehicle)
             val want = c["want"]!!.jsonObject
             assertEquals("$name: violations", J.strings(want["violations"]), got.violations.map { it.inv })
             val rep = want["repaired"]!!.jsonObject
@@ -442,6 +544,7 @@ class TravelCoreTest {
     @Test fun inv03() = rideInv("INV-03", 4)
     @Test fun inv04() = rideInv("INV-04", 4)
     @Test fun inv06() = rideInv("INV-06", 4)
+    @Test fun inv07() = rideInv("INV-07", 7)
     @Test fun inv08() = rideInv("INV-08", 3)
 
     /** The core's watch constants (iOS `GoPace.missedAfter`, `movedEnough`); the host keeps "after 3 hours" and "you're there". */

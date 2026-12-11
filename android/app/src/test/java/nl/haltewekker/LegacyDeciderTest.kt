@@ -76,6 +76,47 @@ class LegacyDeciderTest {
         assertEquals("start and vehicle-write sites (SPEC 3.7, A.3):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
     }
 
+    /**
+     * The writes of the vehicle fields (a named argument or an assignment, in code: comments and strings left out; a
+     * `val`/`var` of the same name is a declaration, not a write) in each file, "path:line name", leaving out those in
+     * `home`'s `keep` range (a character range of its text).
+     */
+    fun vehicleWrites(files: Map<String, String>, home: String, keep: IntRange?): List<String> {
+        val rx = Regex("(?<![A-Za-z0-9_\$])(?<!val )(?<!var )(vehicleTripId|vehicleLine|vehicleIsTrain|vehicleSource)\\s*=(?!=)")
+        val out = mutableListOf<String>()
+        for ((path, text) in files) {
+            val c = SourceScan.code(text)
+            for (m in rx.findAll(c)) {
+                if (path == home && keep != null && m.range.first in keep) continue
+                out += "$path:${c.substring(0, m.range.first).count { it == '\n' } + 1} ${m.groupValues[1]}"
+            }
+        }
+        return out
+    }
+
+    /**
+     * S1c (SPEC 3.7, A.3, Android task 1; ride-3, live-8): the vehicle you're on is written in one place,
+     * `RideService.setVehicle`, which writes its trip, line, own kind (`vehicleIsTrain`) and source together. No app
+     * file writes those fields anywhere else, and the former sites (8 on main, the two starts among them) call it.
+     */
+    @Test fun vehicleWritesOnlyInSetVehicle() {
+        val service = "android/app/src/main/java/nl/haltewekker/ride/RideService.kt"
+        val files = appFiles()
+        val text = files.getValue(service)
+        val body = SourceScan.bodyRange(text, "fun setVehicle\\(")
+        assertTrue("RideService.setVehicle has a body", body != null)
+        val bad = vehicleWrites(files, service, body)
+        assertEquals("vehicle writes outside RideService.setVehicle (SPEC 3.7, A.3):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+        val inside = vehicleWrites(mapOf(service to text.substring(body!!)), "", null).map { it.substringAfter(' ') }.toSet()
+        assertEquals(setOf("vehicleTripId", "vehicleLine", "vehicleIsTrain", "vehicleSource"), inside)
+        val calls = SourceScan.sites(text, "(?<![A-Za-z0-9_])setVehicle\\(")
+        assertTrue("the vehicle sites call setVehicle: ${calls.size} lines", calls.size >= 8)
+        for (start in listOf("private suspend fun autoStartDoor\\b", "private fun boardOn\\b")) {
+            val b = SourceScan.body(text, start)
+            assertTrue("$start sets its vehicle through setVehicle", b != null && "setVehicle(" in b)
+        }
+    }
+
     /** Every site is well formed: a known step, a pattern that compiles, tags, and a file that exists on this platform. */
     @Test fun schema() {
         val pats = J.obj(file["patterns"])!!
@@ -131,5 +172,11 @@ class LegacyDeciderTest {
         assertEquals(listOf("a/Two.kt startOn\\(: 0 call lines listed, 1 found at 2"), one)
         assertEquals(1, unlisted(files, listOf("startOn\\("), mapOf(("a/One.kt" to "startOn\\(") to 2, ("a/Two.kt" to "startOn\\(") to 1)).size)
         assertEquals(1, unlisted(mapOf("a/One.kt" to src), listOf("startOn\\("), mapOf(("a/One.kt" to "startOn\\(") to 3, ("a/Gone.kt" to "startOn\\(") to 1)).size)
+        // S1c: vehicle writes outside the kept range; declarations, comparisons, reads, comments and strings are not writes.
+        val w = "fun set(s: S) {\n    s.copy(vehicleTripId = 1, vehicleLine = 2)\n}\nfun b() {\n    val vehicleLine = s.vehicleLine\n" +
+            "    if (s.vehicleTripId == null) log(\"vehicleTripId = x\") // vehicleSource = y\n    t.copy(vehicleSource = z)\n}"
+        val keep = SourceScan.bodyRange(w, "fun set\\(")
+        assertEquals(listOf("a/W.kt:7 vehicleSource"), vehicleWrites(mapOf("a/W.kt" to w), "a/W.kt", keep))
+        assertEquals(listOf("a/W.kt:2 vehicleTripId", "a/W.kt:2 vehicleLine", "a/W.kt:7 vehicleSource"), vehicleWrites(mapOf("a/W.kt" to w), "", null))
     }
 }

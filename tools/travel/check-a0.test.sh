@@ -10,6 +10,9 @@
 #      changed outside ride/ is not a record
 #   7. (v2.1) a line edited in place that keeps its writes (the S1c setVehicle funnel) -> exit 0
 #   8. (v2.1) the same edit with another value for the write                          -> exit 1, the "+"/"-" pair
+#      (v2.2: and every write of that hunk, since its code changed beyond the funnel)
+#   9. (v2.2) a write kept with the same value while its condition changes            -> exit 1, the "+"/"-" pair
+#  10. (v2.2) a write only reflowed over two lines                                    -> exit 0
 # and that the pure core folder is left out. Usage: sh tools/travel/check-a0.test.sh (from the repository root).
 set -eu
 export LC_ALL=C
@@ -112,6 +115,23 @@ BASE=base3 run "edited in place, writes kept" 0 "A0: clean"
 # 8. (v2.1) the same edit, but a write gets another value: still a record
 (cd "$tmp/repo" && sed 's/offWords = null, offLooking/offWords = "x", offLooking/' "$ride" > t && mv t "$ride")
 g commit -q -am "another value"
-BASE=base3 run "edited in place, value changed" 1 "LINE $ride - offWords" "LINE $ride + offWords" "!index" "!eta"
+BASE=base3 run "edited in place, value changed" 1 "LINE $ride - offWords" "LINE $ride + offWords" "LINE $ride - eta" "LINE $ride + eta"
+
+# 9. (v2.2) the same write under another condition: its value is kept but when it runs is not, so it is a record
+reset
+(cd "$tmp/repo" && mkdir -p "$(dirname "$ride")" \
+  && printf 'fun g() {\n    if (live) RideStore.update(this) { it.copy(eta = null, note = 1) }\n}\n' > "$ride")
+g add -A && g commit -q -m "android base 4"
+g branch -q -f base4
+(cd "$tmp/repo" && printf 'fun g() {\n    if (!live) RideStore.update(this) { it.copy(eta = null, note = 1) }\n}\n' > "$ride")
+g commit -q -am "another condition"
+BASE=base4 run "kept value, condition changed" 1 "LINE $ride - eta" "LINE $ride + eta"
+
+# 10. (v2.2) the same write reflowed over two lines: the code is the same, not a record
+reset
+g checkout -q -B work base4
+(cd "$tmp/repo" && printf 'fun g() {\n    if (live) RideStore.update(this) {\n        it.copy(eta = null,   note = 1)\n    }\n}\n' > "$ride")
+g commit -q -am "reflowed"
+BASE=base4 run "reflowed only" 0 "A0: clean"
 
 [ $fail = 0 ] && echo "check-a0.test: all passed" || { echo "check-a0.test: FAILED"; exit 1; }
