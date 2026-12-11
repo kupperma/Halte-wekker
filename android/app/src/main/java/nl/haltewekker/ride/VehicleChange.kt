@@ -1,5 +1,7 @@
 package nl.haltewekker.ride
 
+import nl.haltewekker.core.GeoPoint
+
 /**
  * (U1, SPEC 7.3; the user's yes of 10 Dec) A change of the vehicle you're on, as `RideService.setVehicle` takes it: the
  * old one's times are not the new one's (iOS `TripManager.vehicle` didSet, TripManager.swift:48-51). ride-3: a bus found
@@ -24,11 +26,14 @@ object VehicleChange {
     fun real(s: RideState, id: String?): Boolean = owner(s) != (id ?: s.leg?.tripId)
 
     /**
-     * True when a trip answer asked for `v` on leg `index` is still that leg's own now (`s`: the ride as it is when the
-     * answer came): the same leg, and `v` still owns its wake inputs. False after a real vehicle change or the leg's end
-     * while it was asked (the answer is another one's: none of it is written), and with no ride.
+     * True when a trip answer asked for `v` on leg `index`, for its stop `to`, is still that leg's own now (`s`: the ride
+     * as it is when the answer came): the same leg, `v` still owns its wake inputs, and the leg still ends at `to`. False
+     * after a real vehicle change or the leg's end while it was asked, and after the leg's stop moved meanwhile (a stay-on,
+     * a better stop, the home stop, the last stop moved): the answer is another one's, so none of it is written. False
+     * with no ride.
      */
-    fun answerFor(s: RideState?, v: String, index: Int?): Boolean = s != null && s.index == index && owner(s) == v
+    fun answerFor(s: RideState?, v: String, index: Int?, to: GeoPoint): Boolean =
+        s != null && s.index == index && owner(s) == v && s.leg?.to == to
 
     /**
      * The ride state without the old vehicle's own times: its arrival at your stop (`eta`), its next stop and its delay.

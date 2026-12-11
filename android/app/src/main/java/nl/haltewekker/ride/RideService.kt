@@ -683,9 +683,10 @@ class RideService : Service() {
                         FieldLog.ride(if (offline) "offline · going by the stops and times saved on the phone" else "online · asking again")
                         RideStore.update(this) { it.copy(offline = offline) }
                     }
-                    // (U1) the vehicle or the leg changed while this was asked (a pick, a switch, the leg's end): the
-                    // answer is the old one's, and none of it is written; the new one's comes with the next look
-                    val fresh = VehicleChange.answerFor(RideStore.state.value, v, cur0?.index)
+                    // (U1) the vehicle, the leg or its stop changed while this was asked (a pick, a switch, the leg's
+                    // end, a stay-on, a better or home stop): the answer is for the old one, and none of it is written,
+                    // its calls neither; the new one's comes with the next look
+                    val fresh = VehicleChange.answerFor(RideStore.state.value, v, s.index, leg.to!!)
                     if (w != null && fresh) {
                         wakeRoute = w.route
                         wakeRouteOwner = v                              // (travel S1b) whose road
@@ -706,7 +707,7 @@ class RideService : Service() {
                         if (!w.saved && w.trip != null) doorLook(w.trip, leg)
                         checkGetReady(w, now)
                         if (!w.saved && w.trip != null) RideStore.state.value?.let { st -> if (RideCacheStore.due(v, now)) RideCacheStore.put(this, v, w.trip, st.startedAt, now) }
-                    } else keptOwnCalls(v, cur0, now)                   // (travel S1b review, K15) it may not call near your stop
+                    } else if (fresh) keptOwnCalls(v, cur0, now)        // (travel S1b review, K15) it may not call near your stop
                     saveRidesAhead(now)
                     updateChangeGuide(now)
                     // (0.10.1) every train of the trip: a new platform or a cancelled train, told at once

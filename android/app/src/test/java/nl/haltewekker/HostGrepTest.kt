@@ -101,13 +101,17 @@ class HostGrepTest {
     @Test fun vehicleChangeLetsGo() = check("vehicleChangeLetsGo")
 
     /**
-     * (U1) A trip answer that comes after the vehicle or the leg changed while it was asked is the old one's: the tick
-     * writes none of it (`VehicleChange.answerFor`), so a pick or a switch during the ask can't bring the old times back.
+     * (U1) A trip answer that comes after the vehicle, the leg or the leg's stop changed while it was asked is the old
+     * one's: the tick writes none of it (`VehicleChange.answerFor`, with the stop it was asked for), its kept calls
+     * neither, so a pick, a switch or a stay-on during the ask can't bring the old times back.
      */
     @Test fun staleAnswerKeptOut() = check("staleAnswerKeptOut")
 
     /** (U8, SPEC 7.3, R5) The school wake-up for coming days plans from your saved Home, never from where the phone last was. */
     @Test fun schoolPlansFromHome() = check("schoolPlansFromHome")
+
+    /** (U8, review low) The school morning check's other way to school plans from your saved Home too, never from the last fix. */
+    @Test fun morningCheckPlansFromHome() = check("morningCheckPlansFromHome")
 
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
