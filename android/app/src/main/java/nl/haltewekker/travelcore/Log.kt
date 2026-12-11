@@ -35,6 +35,9 @@ object Log {
      */
     fun inv02(kind: String, owner: String, vehicleKey: String): String = "ride guard · INV-02 $kind owner ${short(owner)} ≠ ${short(vehicleKey)}"
 
+    /** S1u (rule 13, Appendix B `ride edit ·`): `ride edit · wayOn → 's-Hertogenbosch · IC·0001 doesn’t call at Eindhoven · by engine`. */
+    fun wayOn(short: String, label: String, stop: String): String = "ride edit · wayOn → $short · $label doesn’t call at $stop · by engine"
+
     /** S1b (SPEC 4.3 rule 12): `ride guard · INV-03 IC·0001 doesn’t call at Eindhoven · no countdown`, once per key. */
     fun inv03(label: String, stop: String): String = "ride guard · INV-03 $label doesn’t call at $stop · no countdown"
 

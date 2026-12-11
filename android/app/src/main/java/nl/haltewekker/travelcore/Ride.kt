@@ -67,6 +67,15 @@ data class OffPlanIn(val name: String, val short: String, val key: String, val c
 data class NextStopIn(val owner: String, val name: String, val at: Double?)
 
 /**
+ * (S1u, U3) The host's way on from the vehicle's own calls, owned by the trip whose calls it was planned from: the stop to
+ * get off at (Android: the off-plan better-stop card "Get off at 's-Hertogenbosch · bus 306 · home";
+ * iOS: the OwnCalls way-on offer). Rule 13 adopts it.
+ */
+data class WayOnIn(val owner: String, val name: String, val short: String, val key: String, val lat: Double?, val lon: Double?) {
+    val point: GeoPoint? get() = if (lat != null && lon != null) GeoPoint(lat, lon) else null
+}
+
+/**
  * One full snapshot of the leg (SPEC 4.3), the same keys as iOS `TC.RideIn`. `legNo` is 0-based; `choosing` how many
  * candidates the matcher still weighs; `stayOnTo` the stay-on headline's stop; `roadM` the road length of the leg (owned
  * by `roadOwner`, as `alongM`). `legacyArrival` is read only for the `ride truth` line and never enters the frame;
@@ -99,6 +108,8 @@ data class RideIn(
     val routeVersion: Int = 0,
     val choosing: Int = 1,
     val stayOnTo: String? = null,
+    /** S1u: the host's way on (rule 13); null without one. */
+    val wayOn: WayOnIn? = null,
 )
 
 enum class Calls(val key: String) {
@@ -167,7 +178,12 @@ class RideMemory {
     val samples = mutableListOf<RideEta.Sample>()
     val truthAt = mutableMapOf<String, Double>()
     val truthSource = mutableMapOf<String, String>()
+    /** S1u: the way on adopted and not yet seen in the host's snapshot (rule 13); null: none. */
+    var adopted: Adopted? = null
 }
+
+/** S1u: an adopted way on, waiting for the host's snapshot of the moved leg (`from`: the leg's stop it replaced). */
+data class Adopted(val legNo: Int, val vehicleKey: String, val stopKey: String, val short: String, val from: String, val isTrain: Boolean)
 
 /** TCRide (SPEC 4.3, iOS `TC.Ride`): the leg, its target, its one time. Vectors: docs/travel/tc-ride-vectors.json. */
 object Ride {
@@ -321,6 +337,62 @@ object Ride {
     }
 
     private fun fin(x: Double?): Double? = x?.takeIf { it.isFinite() }
+
+    /** S1u: a vehicle confirmed by its own GPS or bound live data (SPEC 6 S1u, U3); never its times, a hand pick or location. */
+    val CONFIRMED = setOf("gps", "live")
+
+    /**
+     * Rule 13 (S1u, U3), conditions 1-4 on one snapshot: the way-on stop's call index when the core adopts it, else null.
+     * While riding, on a known vehicle confirmed (`how` gps or live) with no other candidate weighed, whose own target
+     * (rule 4) says it doesn't call at the leg's stop (no off-plan pick), a way on of its own calls after the board call.
+     */
+    fun wayOn(i: RideIn): Int? {
+        val w = i.wayOn ?: return null
+        if (i.phase != RidePhase.RIDING) return null
+        val v = i.vehicle ?: return null
+        if (v.how !in CONFIRMED || i.choosing > 1) return null
+        val vKey = vehicleKey(i)
+        val own = calls(i.calls, vKey) ?: return null
+        val board = boardIndex(own, i.leg.from.point, i.boardIndex)
+        val to = target(own, i.leg.to, board, i.offPlan)
+        if (to.calls != Calls.NO || to.offPlan || w.owner != vKey) return null
+        val p = w.point ?: return null
+        return stopCall(p, w.name, trainCalls(own), board + 1).takeIf { it >= 0 }
+    }
+
+    /** S1u: the id of an adopted way on (its adoption and its notice): `ride.wayOn|<legNo+1>|<vehicleKey>|<stopKey>`. */
+    fun wayOnId(legNo: Int, vehicleKey: String, stopKey: String): String = "ride.wayOn|${legNo + 1}|$vehicleKey|$stopKey"
+
+    /** S1u: the notice once the wake target moved: "Your stop changed to 's-Hertogenbosch; the alarm moved". */
+    fun wayOnTitle(short: String): String = "Your stop changed to $short; the alarm moved"
+
+    /**
+     * Rule 13 (S1u, U3) on a ride snapshot, after rules 1-12. First the notice: the first snapshot of the same leg and
+     * vehicle whose leg ends at the adopted stop (the host moved the wake target there) says so, once; another leg or
+     * vehicle drops it unsaid. Then the adoption (once per leg, vehicle and leg stop): `adoptWayOn` for the host's
+     * existing way-on edit, and one `ride edit ·` line. The frame stays rule 1-12's: the target moves with the host's
+     * snapshot, never before.
+     */
+    fun adopt(m: RideMemory, once: MutableSet<String>, i: RideIn): List<Effect> {
+        val out = mutableListOf<Effect>()
+        val vKey = vehicleKey(i)
+        m.adopted?.let { a ->
+            if (i.legNo != a.legNo || vKey != a.vehicleKey) m.adopted = null
+            else if (i.leg.to.key == a.stopKey) {
+                m.adopted = null
+                val id = wayOnId(a.legNo, a.vehicleKey, a.stopKey)
+                if (once.add("notice|$id")) out += Effect.Notice(id, "wayOn", wayOnTitle(a.short), OwnCalls.words(a.isTrain, a.from))
+            }
+        }
+        val j = wayOn(i) ?: return out
+        if (!once.add("wayOn|${i.legNo}|$vKey|${i.leg.to.key}")) return out
+        val w = i.wayOn!!
+        val v = i.vehicle!!
+        out += Effect.AdoptWayOn(wayOnId(i.legNo, vKey, w.key), i.legNo, vKey, w.key, w.name, j)
+        out += Effect.Log(LogKind.RIDE, Log.wayOn(w.short, Log.label(v.line, vKey), i.leg.to.short))
+        m.adopted = Adopted(i.legNo, vKey, w.key, w.short, i.leg.to.short, v.kind == "train")
+        return out
+    }
 
     /** One result of the rules on a snapshot: the frame and the log lines. */
     data class Out(val frame: RideFrame?, val logs: List<String>)

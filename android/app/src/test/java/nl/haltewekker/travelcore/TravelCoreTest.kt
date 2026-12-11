@@ -15,7 +15,7 @@ import org.junit.Test
  * TCTime against docs/travel/tc-time-vectors.json (SPEC 4.1, 4.2); the iOS twin is ios/Tests/TravelCoreTests.swift. S1a:
  * TCWatch (tc-watch-vectors.json, SPEC 4.4) and TCInv INV-05 (tc-inv-vectors.json, SPEC 5), all through `TC.step`.
  * S1b: TCRide (tc-ride-vectors.json, SPEC 4.3; arrival and nextStop through a fresh `State`), TCProject
- * (tc-project-vectors.json, SPEC 3.6, 4.5) and TCInv INV-01, 02, 03, 04, 06, 08.
+ * (tc-project-vectors.json, SPEC 3.6, 4.5) and TCInv INV-01, 02, 03, 04, 06, 08. S1u: TCRide rule 13 (`wayOn`, U3).
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -29,7 +29,7 @@ class TravelCoreTest {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-08"), J.sections(inv))
-        assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop"), J.sections(ride))
+        assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification"), J.sections(project))
     }
 
@@ -198,6 +198,7 @@ class TravelCoreTest {
                 for (e in step.effects) when (e) {
                     is Effect.StopWatching -> effects += "${Num.round(w.t)} stopWatching ${e.why}"
                     is Effect.Log -> logs += "${Num.round(w.t)} ${e.line}"
+                    else -> effects += "${Num.round(w.t)} $e"     // (S1u) a ride effect from a watch look: never wanted
                 }
             }
             val want = c["want"]!!.jsonObject
@@ -326,6 +327,32 @@ class TravelCoreTest {
             val w = J.obj(c["want"]!!.jsonObject["nextStop"])
             assertEquals("$name: name", J.str(w?.get("name")), r.nextStop?.name)
             assertEquals("$name: at", J.long(w?.get("at")), r.nextStop?.at)
+        }
+    }
+
+    // ------------------------------------------------------------------ S1u: TCRide rule 13 (U3)
+
+    /** The way on adopted (or not) on one snapshot: the pure rule, and the effects of that snapshot through `TC.step`. */
+    @Test fun wayOn() {
+        val cs = J.cases(ride, "wayOn")
+        assertTrue(cs.size >= 18)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val i = TravelDecode.rideIn(c["in"]!!.jsonObject)
+            val w = c["want"]!!.jsonObject
+            val adopt = J.bool(w["adopt"])!!
+            assertEquals("$name: callIndex", J.int(w["callIndex"]), Ride.wayOn(i))
+            val step = TC.step(State(), Event.Ride(i))
+            val a = step.effects.filterIsInstance<Effect.AdoptWayOn>()
+            assertEquals("$name: adopt", adopt, a.isNotEmpty())
+            if (adopt) {
+                val x = a.single()
+                assertEquals(name, J.int(w["callIndex"]), x.callIndex)
+                assertEquals(name, i.wayOn!!.key, x.stopKey)
+                assertEquals(name, Ride.wayOnId(i.legNo, i.vehicle!!.tripId, i.wayOn!!.key), x.id)
+                assertEquals(name, 1, step.effects.count { it is Effect.Log && it.line.startsWith("ride edit · wayOn → ") })
+            }
+            assertTrue("$name: no notice before the host moved the leg", step.effects.none { it is Effect.Notice })
         }
     }
 

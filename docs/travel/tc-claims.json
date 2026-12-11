@@ -6,6 +6,7 @@
   "s0",
   "s1a",
   "s1b",
+  "s1u",
   "s1c",
   "s2a",
   "s2b",
@@ -19,7 +20,7 @@
   "s8a",
   "s8b"
  ],
- "current": "s1b",
+ "current": "s1u",
  "steps": {
   "s1a": [
    "dock-6",
@@ -35,6 +36,9 @@
    "ride-11",
    "ride-13",
    "live-20"
+  ],
+  "s1u": [
+   "known-K15"
   ],
   "s1c": [
    "ride-3",
