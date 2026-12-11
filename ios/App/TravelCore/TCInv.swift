@@ -4,17 +4,22 @@ extension TC {
     /// The invariants (SPEC 5), checked at the end of every step on the frame and the effects. Tests fail on any
     /// violation a scenario does not list; the app repairs it (a removal or downgrade, SPEC 2.5) and logs it once per
     /// key. S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on the ride. S1c: INV-07, and INV-01/06 over the ride screen,
-    /// the current tab, friends and the live link. Android's twin is travelcore/Inv.kt.
+    /// the current tab, friends and the live link. S2a: INV-09, 10 and 38 on the start gate's look. Android's twin is
+    /// travelcore/Inv.kt.
     enum Inv {
         /// The invariants this core checks, in order.
-        static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08"]
+        static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
+                                    "INV-09", "INV-10", "INV-38"]
+        /// The start gate's (S2a).
+        static let startInvs: Set<String> = ["INV-09", "INV-10", "INV-38"]
 
         /// Every violation of the frame and the effects, the ride's in the order INV-01, 02, 03, 04, 06, 07, 08 (as
         /// Android's). `used`: the inputs the ride's arrival was made from (INV-02); nil: not known here, so INV-02 is
         /// not checked. `shown`: what the surfaces it names showed as the leg's arrival (INV-01); nil: the frame's own
         /// projections. `vehicle`: the snapshot's vehicle input (INV-07); nil: not known here, so INV-07 is not checked.
+        /// `look`: the start gate's look of this step (INV-09, 10, 38); nil: not a look, so they are not checked.
         static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil,
-                          vehicle: RideIn.Vehicle? = nil) -> [Violation] {
+                          vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
                 if let v = inv01(frame, shown: shown) { out.append(v) }
@@ -28,21 +33,103 @@ extension TC {
                 if let v = inv07(r, vehicle: vehicle) { out.append(v) }
                 if let v = inv08(r) { out.append(v) }
             }
+            if let l = look {
+                if let v = inv09(l, effects: effects) { out.append(v) }
+                if let st = frame.start {
+                    if let v = inv10(st, l) { out.append(v) }
+                    if let v = inv38(st, l, effects: effects) { out.append(v) }
+                }
+            }
             return out
         }
 
         /// The effects with every violation's repair applied (the frame's repairs are `repair(frame:violations:)`).
-        static func repair(effects: [Effect], violations: [Violation]) -> [Effect] {
+        /// `frame` and `look`: the step's (the start gate's repairs need them).
+        static func repair(effects: [Effect], violations: [Violation], frame: Frame? = nil, look: LookIn? = nil) -> [Effect] {
             var out: [Effect] = effects
-            for v in violations where v.inv == "INV-05" {
-                out = out.filter { !isStop($0) }
+            for v in violations {
+                switch v.inv {
+                case "INV-05":
+                    out = out.filter { !isStop($0) }
+                case "INV-09":
+                    // the start becomes an ask
+                    out = out.map { e in
+                        guard case .startRide(let k, _, _) = e, k == v.key else { return e }
+                        return .ask(AskIn(rows: [k], loud: false, why: "evidence"))
+                    }
+                case "INV-10":
+                    out.append(.startRide(vehicleKey: v.key, why: livenessWhy, allowLongWayRefusal: false))
+                case "INV-38":
+                    let tied: Set<String> = Set(look.map { Start.tie(Start.ranked(Start.filter($0))).map(\.key) } ?? [])
+                    out = out.filter { e in
+                        guard case .startRide(let k, _, _) = e else { return true }
+                        return !tied.contains(k)
+                    }
+                    if let a = frame?.start?.ask, !out.contains(where: isLoudAsk) {
+                        out.append(.ask(AskIn(rows: a.rows, loud: true, why: a.why)))
+                    }
+                default:
+                    break
+                }
             }
             return out
         }
 
         /// The frame with every violation's repair applied: always a removal or a downgrade (SPEC 2.5). `vehicle`: the
-        /// snapshot's vehicle input (INV-07's repair takes the vehicle's own values from it).
-        static func repair(frame: Frame, violations: [Violation], vehicle: RideIn.Vehicle? = nil) -> Frame {
+        /// snapshot's vehicle input (INV-07's repair takes the vehicle's own values from it). `look`: the step's look
+        /// (the start gate's repairs).
+        static func repair(frame: Frame, violations: [Violation], vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil) -> Frame {
+            var g: Frame = frame
+            if var st = frame.start {
+                for v in violations {
+                    switch v.inv {
+                    case "INV-09":
+                        st.decision = .ask
+                        st.key = nil
+                        st.longWay = false
+                        st.why = "evidence"
+                        st.ask = AskIn(rows: [v.key], loud: false, why: "evidence")
+                    case "INV-10":
+                        st.decision = .start
+                        st.key = v.key
+                        st.longWay = false
+                        st.why = livenessWhy
+                        st.ask = nil
+                    case "INV-38":
+                        st.decision = .ask
+                        st.key = nil
+                        st.longWay = false
+                        let rows: [String] = look.map { Start.rows(Start.tie(Start.ranked(Start.filter($0)))).map(\.key) } ?? st.tie
+                        st.ask = AskIn(rows: rows, loud: true, why: String(rows.count) + " go different ways")
+                        st.why = st.ask?.why ?? ""
+                    default:
+                        break
+                    }
+                }
+                g.start = st
+            }
+            return repairRide(frame: g, violations: violations, vehicle: vehicle)
+        }
+
+        /// The start memory after the repairs: a start the repair emitted (INV-10) is the one started; a start the
+        /// repair dropped (INV-09, INV-38) was never emitted.
+        static func repairMemory(_ m: inout StartMemory, violations: [Violation], frame: Frame) {
+            for v in violations {
+                switch v.inv {
+                case "INV-10":
+                    m.started = v.key
+                    m.startedFlag = false
+                case "INV-09", "INV-38":
+                    if m.started == v.key || v.inv == "INV-38" { m.started = nil }
+                    m.ask = frame.start?.ask
+                default:
+                    break
+                }
+            }
+        }
+
+        /// The ride's repairs (S1b, S1c).
+        static func repairRide(frame: Frame, violations: [Violation], vehicle: RideIn.Vehicle?) -> Frame {
             guard var r = frame.ride else { return frame }
             for v in violations {
                 switch v.inv {
@@ -280,6 +367,82 @@ extension TC {
             return Violation(inv: "INV-05", key: w.dockedKey ?? "", detail: why)
         }
 
+        // MARK: the start gate (S2a)
+
+        /// The why of a start by liveness (rule 5).
+        static let livenessWhy: String = "liveness " + String(Start.liveLooks) + " looks"
+
+        /// A start caused by liveness or an unanswered tie (rule 5) or a pick: INV-09 does not ask evidence of it.
+        static func byLiveness(_ why: String) -> Bool {
+            why.hasPrefix("liveness") || why.hasPrefix("tie unanswered") || why == "picked"
+        }
+
+        static func isLoudAsk(_ e: Effect) -> Bool {
+            if case .ask(let a) = e { return a.loud }
+            return false
+        }
+
+        /// INV-09 Start evidence: a start is never on a ride just ended or a bus on rough fixes; one not caused by
+        /// liveness is on the single top candidate at E3 or E2, or E1 for the planned or docked ride inside
+        /// `TimetableStart.allowed`, with the place's rule ready (never a timetable-only one beside an E3: rule 2).
+        /// Repair: the start becomes an ask.
+        static func inv09(_ l: LookIn, effects: [Effect]) -> Violation? {
+            for e in effects {
+                guard case .startRide(let key, let why, _) = e else { continue }
+                if l.justEnded.contains(key) { return Violation(inv: "INV-09", key: key, detail: "a ride just ended on it") }
+                if let c = l.candidates.first(where: { $0.key == key }), let h = Start.hardRefusal(c, l) {
+                    return Violation(inv: "INV-09", key: key, detail: h)
+                }
+                if byLiveness(why) { continue }
+                let left: [LookIn.Candidate] = Start.ranked(Start.filter(l))
+                guard let best = left.first, best.key == key else {
+                    return Violation(inv: "INV-09", key: key, detail: "not the top candidate")
+                }
+                if !Start.tie(left).isEmpty { return Violation(inv: "INV-09", key: key, detail: "a tie") }
+                if !(l.ready && Start.mayStart(best, l)) {
+                    return Violation(inv: "INV-09", key: key, detail: "E" + String(Start.level(best)) + (l.ready ? "" : " not ready"))
+                }
+            }
+            return nil
+        }
+
+        /// The key liveness starts on a look (rule 5): the best without a tie; in a tie the planned or docked row, else
+        /// the first row when every row calls at the target; nil in rule 5.3's tie (INV-38's) or with nothing left.
+        static func livenessKey(_ l: LookIn) -> String? {
+            let left: [LookIn.Candidate] = Start.ranked(Start.filter(l))
+            let tied: [LookIn.Candidate] = Start.tie(left)
+            if tied.isEmpty { return left.first?.key }
+            if Start.loudTie(tied) { return nil }
+            let rows: [LookIn.Candidate] = Start.rows(tied)
+            return (rows.first(where: { $0.planned || $0.docked }) ?? rows.first)?.key
+        }
+
+        /// INV-10 Start liveness: from the 3rd look in a row with the same best (or tied set), ready at vehicle speed,
+        /// the gate starts it, never with a long-way refusal; except rule 5.3's tie (INV-38) or a pick. Repair: the start.
+        static func inv10(_ st: StartFrame, _ l: LookIn) -> Violation? {
+            guard st.looks >= Start.liveLooks, st.why != "picked", let k = livenessKey(l) else { return nil }
+            if st.decision == .start, st.key == k, !st.longWay { return nil }
+            return Violation(inv: "INV-10", key: k, detail: "no start by look " + String(st.looks))
+        }
+
+        /// INV-38 Loud ask in a non-equivalent tie: from the 3rd look the ask is loud and no tied row is started.
+        /// Repair: the ask; the start dropped.
+        static func inv38(_ st: StartFrame, _ l: LookIn, effects: [Effect]) -> Violation? {
+            guard st.looks >= Start.liveLooks, st.why != "picked" else { return nil }
+            let tied: [LookIn.Candidate] = Start.tie(Start.ranked(Start.filter(l)))
+            guard Start.loudTie(tied) else { return nil }
+            let keys: Set<String> = Set(tied.map(\.key))
+            for e in effects {
+                if case .startRide(let k, _, _) = e, keys.contains(k) {
+                    return Violation(inv: "INV-38", key: k, detail: "start in a tie that goes different ways")
+                }
+            }
+            if st.decision != .ask || st.ask?.loud != true {
+                return Violation(inv: "INV-38", key: tied.first?.key ?? "", detail: "no loud ask")
+            }
+            return nil
+        }
+
         /// What the release repair did, for the `ride guard ·` line.
         static func repairWords(_ inv: String) -> String {
             switch inv {
@@ -291,6 +454,9 @@ extension TC {
             case "INV-06": return "recomputed"
             case "INV-07": return "recomputed"
             case "INV-08": return "reset"
+            case "INV-09": return "asks instead"
+            case "INV-10": return "started"
+            case "INV-38": return "asks loudly"
             default: return "repaired"
             }
         }

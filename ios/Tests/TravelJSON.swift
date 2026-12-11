@@ -43,6 +43,41 @@ enum TravelJSON {
                           verdict: verdict, hold: hold, movedMax: num(o["movedMax"]) ?? 0, deadline: num(o["deadline"]))
     }
 
+    /// (S2a) A `LookIn` (SPEC 4.6). `t` and `tz` may come from the event around it.
+    static func lookIn(_ o: [String: Any], _ name: String, t: Double? = nil, tz: Int? = nil) throws -> TC.LookIn {
+        let at: Double = try XCTUnwrap(num(o["t"]) ?? t, name + ": look t")
+        var w: TC.LookIn.Watched?
+        if let x = o["watched"] as? [String: Any] {
+            w = TC.LookIn.Watched(rideKey: x["rideKey"] as? String ?? "", line: x["line"] as? String ?? "",
+                                  verdict: x["verdict"] as? String ?? "toCome")
+        }
+        var cs: [TC.LookIn.Candidate] = []
+        for (i, c) in (o["candidates"] as? [[String: Any]] ?? []).enumerated() {
+            cs.append(try candidate(c, name + ": candidate \(i)"))
+        }
+        return TC.LookIn(t: at, tz: int(o["tz"]) ?? tz ?? 3600, place: o["place"] as? String ?? "board",
+                         movingMps: num(o["movingMps"]) ?? 0, movingS: num(o["movingS"]) ?? 0, roughAcc: num(o["roughAcc"]),
+                         ready: o["ready"] as? Bool ?? false, watched: w, justEnded: o["justEnded"] as? [String] ?? [],
+                         timetableAllowed: o["timetableAllowed"] as? Bool ?? false, target: o["target"] as? String,
+                         candidates: cs)
+    }
+
+    /// (S2a) One candidate of a look (SPEC 4.6); missing flags are false, a missing `callsAtTarget` unknown.
+    static func candidate(_ c: [String: Any], _ name: String) throws -> TC.LookIn.Candidate {
+        let kindName: String = c["kind"] as? String ?? "bus"
+        let kind: TC.Kind = try XCTUnwrap(TC.Kind(rawValue: kindName), name + ": kind " + kindName)
+        let evName: String = c["evidence"] as? String ?? "speed"
+        let ev: TC.LookIn.Evidence = try XCTUnwrap(TC.LookIn.Evidence(rawValue: evName), name + ": evidence " + evName)
+        let callsName: String = c["callsAtTarget"] as? String ?? "unknown"
+        let calls: TC.RideFrame.Calls = try XCTUnwrap(TC.RideFrame.Calls(rawValue: callsName), name + ": callsAtTarget " + callsName)
+        return TC.LookIn.Candidate(key: try XCTUnwrap(c["key"] as? String, name + ": key"), line: c["line"] as? String ?? "",
+                                   kind: kind, evidence: ev, costS: num(c["costS"]), fail: c["fail"] as? String,
+                                   gpsAgeS: num(c["gpsAgeS"]), movesWithYou: c["movesWithYou"] as? Bool ?? false,
+                                   onYourRoad: c["onYourRoad"] as? Bool ?? false, planned: c["planned"] as? Bool ?? false,
+                                   docked: c["docked"] as? Bool ?? false, nearStop: c["nearStop"] as? Bool ?? false,
+                                   callsAtTarget: calls, source: c["source"] as? String ?? "")
+    }
+
     // MARK: the canonical frame
 
     /// The frame as a JSON object: keys as in SPEC 3.3, nils left out.
@@ -50,6 +85,18 @@ enum TravelJSON {
         var out: [String: Any] = ["t": f.t]
         if let w = f.watch { out["watch"] = watch(w) }
         if let r = f.ride { out["ride"] = ride(r) }
+        if let st = f.start { out["start"] = start(st) }
+        return out
+    }
+
+    /// (S2a) The start gate's part (SPEC 4.6), nils left out.
+    static func start(_ st: TC.StartFrame) -> [String: Any] {
+        var out: [String: Any] = ["place": st.place, "tie": st.tie, "looks": st.looks, "decision": st.decision.rawValue,
+                                  "why": st.why, "longWay": st.longWay]
+        if let b = st.best { out["best"] = b }
+        if let l = st.level { out["level"] = l }
+        if let k = st.key { out["key"] = k }
+        if let a = st.ask { out["ask"] = ["rows": a.rows, "loud": a.loud, "why": a.why] }
         return out
     }
 
@@ -304,6 +351,13 @@ enum TravelJSON {
             case "notice":
                 out.append(.notice(id: e["id"] as? String ?? "", kind: e["noticeKind"] as? String ?? "",
                                    title: e["title"] as? String ?? "", body: e["body"] as? String ?? ""))
+            case "startRide":
+                out.append(.startRide(vehicleKey: try XCTUnwrap(e["vehicleKey"] as? String, name + ": startRide vehicleKey"),
+                                      why: e["why"] as? String ?? "",
+                                      allowLongWayRefusal: e["allowLongWayRefusal"] as? Bool ?? false))
+            case "ask":
+                out.append(.ask(TC.AskIn(rows: e["rows"] as? [String] ?? [], loud: e["loud"] as? Bool ?? false,
+                                         why: e["why"] as? String ?? "")))
             default:
                 XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
             }
@@ -321,6 +375,10 @@ enum TravelJSON {
                     "name": stop, "callIndex": callIndex]
         case .notice(let id, let kind, let title, let body):
             return ["kind": "notice", "id": id, "noticeKind": kind, "title": title, "body": body]
+        case .startRide(let key, let why, let flag):
+            return ["kind": "startRide", "vehicleKey": key, "why": why, "allowLongWayRefusal": flag]
+        case .ask(let a):
+            return ["kind": "ask", "rows": a.rows, "loud": a.loud, "why": a.why]
         }
     }
 

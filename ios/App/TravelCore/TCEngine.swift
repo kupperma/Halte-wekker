@@ -3,7 +3,8 @@ import Foundation
 /// The travel core's reducer (SPEC 3.3): one deterministic step from a state and an event to a frame, effects and
 /// violations. The same state and event give the same result; there is no clock, store or network here, every time
 /// comes from the event. S1a holds the watch life (`watch`, `clock`); S1b the ride (`ride`); S1u the way on adopted
-/// (rule 13, U3); later steps add their events, memories and parts of the frame. Android's twin is travelcore/Engine.kt.
+/// (rule 13, U3); S2a the start gate before boarding (`look`, `startResult`, `user` pick); later steps add their events,
+/// memories and parts of the frame. Android's twin is travelcore/Engine.kt.
 extension TC {
     /// The core's memory, owned by exactly one caller (`TravelHost` or a test).
     struct State: Equatable {
@@ -11,6 +12,8 @@ extension TC {
         var watch = WatchMemory()
         /// S1b: the last ride snapshot, the frame's own Trust, Late and samples, the `ride truth` memory.
         var ride = RideMemory()
+        /// S2a: the start gate's run of looks, its open ask, what was started or refused.
+        var start = StartMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -27,12 +30,21 @@ extension TC {
         case ride(RideIn)
         /// Whatever the existing loops deliver (SPEC 3.5): only the time moves; no new timer sends it.
         case clock(t: Double, tz: Int)
+        /// (S2a) One matcher look before boarding, at each start site (SPEC 3.7, 4.6).
+        case look(LookIn)
+        /// (S2a) What the host's start path did with a `startRide`.
+        case startResult(StartResultIn)
+        /// (S2a: the answer to "Which one?") What you did on a screen.
+        case user(UserIn)
 
         var t: Double {
             switch self {
             case .watch(let w): return w.t
             case .ride(let r): return r.t
             case .clock(let t, _): return t
+            case .look(let l): return l.t
+            case .startResult(let r): return r.t
+            case .user(let u): return u.t
             }
         }
     }
@@ -54,6 +66,11 @@ extension TC {
         case adoptWayOn(id: String, legNo: Int, vehicleKey: String, stopKey: String, name: String, callIndex: Int)
         /// (S1u; S6b adds the dock's) A notice for the host to post once (`kind`: `wayOn`).
         case notice(id: String, kind: String, title: String, body: String)
+        /// (S2a) Start the ride on `vehicleKey` through the host's existing start path; it may refuse "a long way round"
+        /// only with `allowLongWayRefusal` (SPEC 4.6 rule 6), and says what it did with `startResult`.
+        case startRide(vehicleKey: String, why: String, allowLongWayRefusal: Bool)
+        /// (S2a) "Which one?" through the host's existing ask; a loud one also as a heads-up notice (never the alarm).
+        case ask(AskIn)
     }
 
     /// A broken invariant (SPEC 5): which, for what key, and what was wrong.
@@ -68,6 +85,8 @@ extension TC {
         var t: Int = 0
         var watch: WatchFrame?
         var ride: RideFrame?
+        /// (S2a) The start gate's last decision; nil before the first look.
+        var start: StartFrame?
     }
 
     /// One step's result.
@@ -103,24 +122,42 @@ extension TC {
                 ride = made.frame
                 effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
             }
+        case .look(let l):
+            effects = Start.look(&s.start, once: &s.once, l).effects
+        case .startResult(let r):
+            effects = Start.result(&s.start, once: &s.once, r)
+        case .user(let u):
+            if let k = u.pick { effects = Start.pick(&s.start, once: &s.once, k).effects }
         }
-        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride)
+        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame)
         // (S1c) the vehicle input of the snapshot the ride frame was made from, for INV-07
         let vehicle: RideIn.Vehicle? = ride != nil ? s.ride.last?.vehicle : nil
-        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle)
+        // (S2a) the look the start part was made from, for INV-09/10/38; only on a look (a result or a pick decides
+        // nothing of the gate's own)
+        var look: LookIn?
+        if case .look(let l) = e { look = l }
+        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle,
+                                                look: look)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
-        var out: [Effect] = Inv.repair(effects: effects, violations: violations)
-        let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle)
+        var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look)
+        let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)
         s.ride.frame = fixed.ride
+        s.start.frame = fixed.start
+        Inv.repairMemory(&s.start, violations: violations, frame: fixed)
         for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
             out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v))))
         }
         return Step(frame: fixed, effects: out, violations: violations)
     }
 
-    /// The guard line's label: the watch's line for INV-05; the ride's `line·last4` for a ride invariant.
+    /// The guard line's label: the watch's line for INV-05; the vehicle's `line·last4` for a start invariant (INV-09,
+    /// 10, 38); the ride's `line·last4` for a ride invariant.
     static func label(_ s: State, _ v: Violation) -> String {
         if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
+        if Inv.startInvs.contains(v.inv) {
+            let line: String = s.start.last?.candidates.first(where: { $0.key == v.key })?.line ?? ""
+            return v.key.isEmpty ? "gate" : Log.label(line: line, key: v.key)
+        }
         if let f = s.ride.frame { return Log.label(line: f.vehicle.line, key: f.vehicle.key) }
         return v.key
     }

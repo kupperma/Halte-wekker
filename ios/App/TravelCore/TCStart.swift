@@ -1,0 +1,530 @@
+import Foundation
+
+extension TC {
+    /// One matcher look before boarding (SPEC 4.6), as the `match …` log line prints it: where it looked, how you move,
+    /// whether the place's own rule (`WaitStart` looks, Go's confirm, the region's count) would start the best now, the
+    /// ride watched for you, the rides just ended, and each candidate with its own evidence. No coordinates: only keys,
+    /// lines, ages in seconds and metres.
+    struct LookIn: Equatable, Sendable {
+        /// How a candidate fits you: its own GPS, its live times, its timetable, or your speed alone.
+        enum Evidence: String, Equatable, Sendable {
+            case gps, live, timetable, speed
+        }
+
+        /// The ride watched or docked for you, with its `DueLeft` verdict (`toCome|mayBeLate|left`).
+        struct Watched: Equatable, Sendable {
+            var rideKey: String
+            var line: String
+            var verdict: String
+
+            init(rideKey: String, line: String = "", verdict: String) {
+                self.rideKey = rideKey
+                self.line = line
+                self.verdict = verdict
+            }
+        }
+
+        /// One vehicle the look found, judged on its own evidence (its own GPS age, never the last shared look's).
+        struct Candidate: Equatable, Sendable {
+            var key: String
+            var line: String
+            var kind: Kind
+            var evidence: Evidence
+            /// s off its times (the matcher's cost); nil: not known.
+            var costS: Double?
+            /// Why it does not fit you ("off its path 311 m"); nil: it fits.
+            var fail: String?
+            /// s: the age of its own GPS fix in this look's judgement; nil: no position of its own with an age (an NS
+            /// position stamped at fetch time, a Belgian train): never E3 (live-14).
+            var gpsAgeS: Double?
+            var movesWithYou: Bool
+            var onYourRoad: Bool
+            var planned: Bool
+            var docked: Bool
+            var nearStop: Bool
+            /// Whether its own calls reach the leg's target stop (`OwnCalls.at`): `yes|no|unknown`.
+            var callsAtTarget: RideFrame.Calls
+            var source: String
+
+            init(key: String, line: String, kind: Kind, evidence: Evidence, costS: Double? = nil, fail: String? = nil,
+                 gpsAgeS: Double? = nil, movesWithYou: Bool = false, onYourRoad: Bool = false, planned: Bool = false,
+                 docked: Bool = false, nearStop: Bool = false, callsAtTarget: RideFrame.Calls = .unknown,
+                 source: String = "") {
+                self.key = key
+                self.line = line
+                self.kind = kind
+                self.evidence = evidence
+                self.costS = costS
+                self.fail = fail
+                self.gpsAgeS = gpsAgeS
+                self.movesWithYou = movesWithYou
+                self.onYourRoad = onYourRoad
+                self.planned = planned
+                self.docked = docked
+                self.nearStop = nearStop
+                self.callsAtTarget = callsAtTarget
+                self.source = source
+            }
+        }
+
+        var t: Double
+        var tz: Int
+        /// `board|confirm|detect|home|wait|region|line|nextLeg`.
+        var place: String
+        var movingMps: Double
+        var movingS: Double
+        /// m: the accuracy of your fixes when only rough ones came (nil: good fixes).
+        var roughAcc: Double?
+        /// The place's own rule would start the best now (`WaitStart` said start, Go's confirm agreed, the region's
+        /// count is reached).
+        var ready: Bool
+        var watched: Watched?
+        var justEnded: [String]
+        /// `TimetableStart.allowed` for the planned ride.
+        var timetableAllowed: Bool
+        /// The leg's target stop key (rule 5's equivalence).
+        var target: String?
+        var candidates: [Candidate]
+
+        init(t: Double, tz: Int = 3600, place: String, movingMps: Double = 0, movingS: Double = 0,
+             roughAcc: Double? = nil, ready: Bool = false, watched: Watched? = nil, justEnded: [String] = [],
+             timetableAllowed: Bool = false, target: String? = nil, candidates: [Candidate] = []) {
+            self.t = t
+            self.tz = tz
+            self.place = place
+            self.movingMps = movingMps
+            self.movingS = movingS
+            self.roughAcc = roughAcc
+            self.ready = ready
+            self.watched = watched
+            self.justEnded = justEnded
+            self.timetableAllowed = timetableAllowed
+            self.target = target
+            self.candidates = candidates
+        }
+    }
+
+    /// What the host's start path did with a `startRide` (SPEC 4.6 rule 6): started (`refused` nil), or why not ("a
+    /// long way round", "you just ended a ride on it", …).
+    struct StartResultIn: Equatable, Sendable {
+        var t: Double
+        var key: String
+        var refused: String?
+
+        init(t: Double, key: String, refused: String? = nil) {
+            self.t = t
+            self.key = key
+            self.refused = refused
+        }
+    }
+
+    /// (S2a: the answer to "Which one?"; S2b adds the by-hand starts) What you did on a screen.
+    struct UserIn: Equatable, Sendable {
+        var t: Double
+        /// The vehicle you picked.
+        var pick: String?
+
+        init(t: Double, pick: String? = nil) {
+            self.t = t
+            self.pick = pick
+        }
+    }
+
+    /// "Which one?": the rows in the order rule 4 gives them; `loud`: also a heads-up notification (rule 5.3), never the
+    /// alarm.
+    struct AskIn: Equatable, Sendable {
+        var rows: [String]
+        var loud: Bool
+        var why: String
+    }
+
+    /// The start gate's part of the frame (SPEC 4.6).
+    struct StartFrame: Equatable, Sendable {
+        enum Decision: String, Equatable, Sendable {
+            case start, ask, wait, refuse
+        }
+
+        var place: String
+        /// The best candidate's key after the refusals and the GPS rule; nil: none left.
+        var best: String?
+        /// Its evidence level, 0-3 (E0-E3).
+        var level: Int?
+        /// The keys tied with the best (rule 3), the best first; empty: no tie.
+        var tie: [String]
+        /// Looks in a row with this best (or tied set), ready, at vehicle speed, not refused (rule 5).
+        var looks: Int
+        var decision: Decision
+        /// The key the decision names (start, refuse); nil for ask and wait.
+        var key: String?
+        var why: String
+        /// The open ask ("Which one?"), loud once rule 5.3 holds; nil: none.
+        var ask: AskIn?
+        /// A start's `allowLongWayRefusal` (rule 6); false for every other decision.
+        var longWay: Bool = false
+    }
+
+    /// The start gate's memory: the run of looks, the open ask, what was started or refused, the logged lines.
+    struct StartMemory: Equatable {
+        /// The last look (INV-09/10/38 read it), and the frame it gave.
+        var last: LookIn?
+        var frame: StartFrame?
+        /// The run's identity: the best's key, or the tied keys sorted, joined by "|".
+        var run: String = ""
+        var looks: Int = 0
+        /// The ask open now, and when a loud one was last emitted.
+        var ask: AskIn?
+        var loudAt: Double?
+        /// The last `startRide` emitted (key and flag) not refused since; nil: none.
+        var started: String?
+        var startedFlag: Bool = false
+        /// Refusals by the host per key ("a long way round").
+        var refused: [String: Int] = [:]
+        /// A pick answered the ask (S2a, `user`): that key, until the candidate set changes.
+        var picked: String?
+    }
+
+    /// The start gate before boarding (SPEC 4.6 rules 1-6 and 9; S2b adds 7, 8 and 10): evidence levels, the hard
+    /// refusals, GPS over timetable, the tie, who may start, liveness with U4's default and the loud ask, the long-way
+    /// flag. Android's twin is travelcore/Start.kt.
+    enum Start {
+        /// s: a candidate's own GPS fix at most this old, moving with you, is E3 (`WaitStart.gpsFresh`).
+        static let gpsFresh: Double = 90
+        /// m: a bus is never started on fixes rougher than this (the night fixes).
+        static let roughMax: Double = 300
+        /// s: two candidates of the same kind and level this close in cost are a tie.
+        static let tieS: Double = 20
+        /// Looks in a row before liveness starts (INV-10).
+        static let liveLooks: Int = 3
+        /// s: a loud ask at most this often (INV-38).
+        static let loudEvery: Double = 60
+        /// m/s and s: at vehicle speed (`WaitStart.vehicleSpeed`, `WaitStart.movingFor`).
+        static let vehicleSpeed: Double = 6
+        static let movingFor: Double = 30
+
+        // MARK: evidence (the `evidence` vectors)
+
+        /// E3: its own GPS, at most 90 s old in its own judgement, moving with you. E2: its live times fit and it is
+        /// on your road (a position with no age of its own counts as live at most). E1: its timetable fits and it is on
+        /// your road. E0: anything else (speed only).
+        static func level(_ c: LookIn.Candidate) -> Int {
+            switch c.evidence {
+            case .gps:
+                if let a = c.gpsAgeS, a.isFinite, a <= gpsFresh, c.movesWithYou { return 3 }
+                return c.onYourRoad ? 2 : 0
+            case .live:
+                return c.onYourRoad ? 2 : 0
+            case .timetable:
+                return c.onYourRoad ? 1 : 0
+            case .speed:
+                return 0
+            }
+        }
+
+        /// A bus (or a rail-replacement bus): never started on rough fixes.
+        static func isBus(_ k: Kind) -> Bool {
+            k == .bus || k == .replacementBus
+        }
+
+        /// Rule 1: why `c` is refused outright (a ride just ended on it; a bus on fixes rougher than 300 m), else nil.
+        static func hardRefusal(_ c: LookIn.Candidate, _ l: LookIn) -> String? {
+            if l.justEnded.contains(c.key) { return "you just ended a ride on it" }
+            if isBus(c.kind), let a = l.roughAcc, a > roughMax { return "a bus on rough fixes ±" + String(TC.Num.whole(a)) + " m" }
+            return nil
+        }
+
+        // MARK: filter (the `filter` vectors)
+
+        /// Rules 1-2: the candidates left after the hard refusals and the ones that do not fit (`fail`), and with an E3
+        /// among them, without the E1 and E0 ones (GPS over timetable, logs-17, match-9).
+        static func filter(_ l: LookIn) -> [LookIn.Candidate] {
+            let fit: [LookIn.Candidate] = l.candidates.filter { $0.fail == nil && hardRefusal($0, l) == nil }
+            guard fit.contains(where: { level($0) == 3 }) else { return fit }
+            return fit.filter { level($0) >= 2 }
+        }
+
+        /// The best first: evidence level, then cost (unknown last), then the key bytewise.
+        static func ranked(_ cs: [LookIn.Candidate]) -> [LookIn.Candidate] {
+            cs.sorted { a, b in
+                let la: Int = level(a), lb: Int = level(b)
+                if la != lb { return la > lb }
+                let ca: Double = a.costS ?? .infinity, cb: Double = b.costS ?? .infinity
+                if ca != cb { return ca < cb }
+                return TC.Num.bytesLess(a.key, b.key)
+            }
+        }
+
+        // MARK: tie (the `tie` vectors)
+
+        /// Rule 3: the candidates tied with the best (the best included, the best first): the same kind and evidence
+        /// level, costs within 20 s (two unknown costs tie). Fewer than two: no tie. E3 against E2 is never a tie.
+        static func tie(_ ranked: [LookIn.Candidate]) -> [LookIn.Candidate] {
+            guard let b = ranked.first else { return [] }
+            let lb: Int = level(b)
+            let tied: [LookIn.Candidate] = ranked.filter { c in
+                guard c.kind == b.kind, level(c) == lb else { return false }
+                if c.key == b.key { return true }
+                switch (c.costS, b.costS) {
+                case let (x?, y?): return abs(x - y) <= tieS
+                case (nil, nil): return true
+                default: return false
+                }
+            }
+            return tied.count >= 2 ? tied : []
+        }
+
+        /// Rule 4's order of the rows of an ask: planned, docked, E3, cost, key.
+        static func rows(_ cs: [LookIn.Candidate]) -> [LookIn.Candidate] {
+            cs.sorted { a, b in
+                if a.planned != b.planned { return a.planned }
+                if a.docked != b.docked { return a.docked }
+                let a3: Bool = level(a) == 3, b3: Bool = level(b) == 3
+                if a3 != b3 { return a3 }
+                let ca: Double = a.costS ?? .infinity, cb: Double = b.costS ?? .infinity
+                if ca != cb { return ca < cb }
+                return TC.Num.bytesLess(a.key, b.key)
+            }
+        }
+
+        /// Rule 4: the single top candidate may be started on its evidence (E3, E2; E1 only for the planned or docked
+        /// ride inside `TimetableStart.allowed`).
+        static func mayStart(_ c: LookIn.Candidate, _ l: LookIn) -> Bool {
+            let lv: Int = level(c)
+            if lv >= 2 { return true }
+            return lv == 1 && (c.planned || c.docked) && l.timetableAllowed
+        }
+
+        /// Rule 5: a look that counts toward liveness: the place's rule is ready and you move at vehicle speed.
+        static func counts(_ l: LookIn) -> Bool {
+            l.ready && (l.movingMps >= vehicleSpeed || l.movingS >= movingFor)
+        }
+
+        /// Rule 6: a start may be refused as "a long way round" only while the ride watched for you is still to come
+        /// (or may be late) and the start is not on E3.
+        static func longWayFlag(_ c: LookIn.Candidate, _ l: LookIn) -> Bool {
+            guard let w = l.watched, w.verdict == "toCome" || w.verdict == "mayBeLate" else { return false }
+            return level(c) < 3
+        }
+
+        /// Rule 5.3: a tie with no planned or docked row whose rows do not all call at the target.
+        static func loudTie(_ tied: [LookIn.Candidate]) -> Bool {
+            guard tied.count >= 2 else { return false }
+            if tied.contains(where: { $0.planned || $0.docked }) { return false }
+            return !tied.allSatisfy { $0.callsAtTarget == .yes }
+        }
+
+        // MARK: decide (the `decide` and `liveness` vectors)
+
+        /// One look through the gate: the frame's start part and the effects (`startRide`, `ask`, `ride gate ·` lines).
+        static func look(_ m: inout StartMemory, once: inout Set<String>, _ l: LookIn) -> (frame: StartFrame, effects: [Effect]) {
+            m.last = l
+            var out: [Effect] = []
+            // rule 1: the hard refusals, logged once per key and why
+            var refusedTop: (key: String, why: String)?
+            for c in ranked(l.candidates) where c.fail == nil {
+                guard let why = hardRefusal(c, l) else { continue }
+                if refusedTop == nil { refusedTop = (c.key, why) }
+                if once.insert("gate|refuse|" + c.key + "|" + why).inserted {
+                    out.append(.log(kind: .ride, line: Log.gateRefuse(label: Log.label(line: c.line, key: c.key), why: why)))
+                }
+            }
+            let left: [LookIn.Candidate] = ranked(filter(l))
+            guard let best = left.first else {
+                m.run = ""
+                m.looks = 0
+                m.ask = nil
+                m.picked = nil
+                let f: StartFrame
+                if let r = refusedTop {
+                    f = StartFrame(place: l.place, best: nil, level: nil, tie: [], looks: 0, decision: .refuse, key: r.key,
+                                   why: r.why, ask: nil)
+                } else {
+                    f = StartFrame(place: l.place, best: nil, level: nil, tie: [], looks: 0, decision: .wait,
+                                   key: nil, why: "nothing fits", ask: nil)
+                }
+                m.frame = f
+                return (f, out)
+            }
+            let tied: [LookIn.Candidate] = tie(left)
+            let run: String = tied.isEmpty ? best.key : tied.map(\.key).sorted { TC.Num.bytesLess($0, $1) }.joined(separator: "|")
+            if run != m.run {
+                // another best or another tied set: the run of looks, the ask and a pick start again
+                m.run = run
+                m.looks = 0
+                m.ask = nil
+                m.loudAt = nil
+                m.picked = nil
+            }
+            if counts(l) { m.looks += 1 } else { m.looks = 0 }
+            let lv: Int = level(best)
+            var f = StartFrame(place: l.place, best: best.key, level: lv, tie: tied.map(\.key), looks: m.looks,
+                               decision: .wait, key: nil, why: "", ask: nil)
+            // a pick answered the ask: that one
+            if let p = m.picked, let c = left.first(where: { $0.key == p }) {
+                f.decision = .start
+                f.key = c.key
+                f.why = "picked"
+                out += emitStart(&m, once: &once, c, why: "picked", flag: false)
+                m.frame = f
+                return (f, out)
+            }
+            if !tied.isEmpty {
+                let order: [LookIn.Candidate] = rows(tied)
+                if m.looks >= liveLooks {
+                    // rule 5, the tie unanswered at the 3rd look: the planned or docked row (U4); rows equivalent for
+                    // the wake: the first; else a loud ask on this look and every look after, no start
+                    if let p = order.first(where: { $0.planned || $0.docked }) {
+                        let why: String = p.planned ? "tie unanswered · the planned ride" : "tie unanswered · the docked ride"
+                        f.decision = .start
+                        f.key = p.key
+                        f.why = why
+                        out += emitStart(&m, once: &once, p, why: why, flag: false)
+                    } else if !loudTie(tied), let first = order.first {
+                        let why: String = "tie unanswered · all call at your stop"
+                        f.decision = .start
+                        f.key = first.key
+                        f.why = why
+                        out += emitStart(&m, once: &once, first, why: why, flag: false)
+                    } else {
+                        let a = AskIn(rows: order.map(\.key), loud: true, why: String(order.count) + " go different ways")
+                        f.decision = .ask
+                        f.why = a.why
+                        f.ask = a
+                        out += emitAsk(&m, once: &once, a, order, t: l.t)
+                    }
+                } else {
+                    let a = AskIn(rows: order.map(\.key), loud: false, why: "equal fit")
+                    f.decision = .ask
+                    f.why = a.why
+                    f.ask = a
+                    out += emitAsk(&m, once: &once, a, order, t: l.t)
+                }
+                m.frame = f
+                return (f, out)
+            }
+            m.ask = nil
+            if m.looks >= liveLooks {
+                // rule 5: the same best, ready at vehicle speed for 3 looks: a ride, never a long-way refusal (INV-10)
+                let why: String = "liveness " + String(liveLooks) + " looks"
+                f.decision = .start
+                f.key = best.key
+                f.why = why
+                out += emitStart(&m, once: &once, best, why: why, flag: false)
+            } else if l.ready && mayStart(best, l) {
+                let why: String = "E" + String(lv)
+                f.decision = .start
+                f.key = best.key
+                f.why = why
+                f.longWay = longWayFlag(best, l)
+                out += emitStart(&m, once: &once, best, why: why, flag: f.longWay)
+            } else {
+                f.why = l.ready ? "E" + String(lv) + " · " + String(m.looks) + " of " + String(liveLooks) + " looks" : "not ready"
+            }
+            m.frame = f
+            return (f, out)
+        }
+
+        /// A `startRide`, unless the same key and flag were emitted and not refused since (one start per decision); a
+        /// `ride gate · start` line once per key and why.
+        static func emitStart(_ m: inout StartMemory, once: inout Set<String>, _ c: LookIn.Candidate, why: String,
+                              flag: Bool) -> [Effect] {
+            var out: [Effect] = []
+            if m.started != c.key || m.startedFlag != flag {
+                m.started = c.key
+                m.startedFlag = flag
+                out.append(.startRide(vehicleKey: c.key, why: why, allowLongWayRefusal: flag))
+            }
+            if once.insert("gate|start|" + c.key + "|" + why).inserted {
+                out.append(.log(kind: .ride, line: Log.gateStart(label: Log.label(line: c.line, key: c.key), why: why)))
+            }
+            return out
+        }
+
+        /// An ask: the effect on every look it holds (the host's "Which one?" stays up); a loud one at most once per 60 s,
+        /// a plain one between; a `ride gate · ask` line once per tied set (and once more when it turns loud).
+        static func emitAsk(_ m: inout StartMemory, once: inout Set<String>, _ a: AskIn, _ order: [LookIn.Candidate],
+                            t: Double) -> [Effect] {
+            var out: [Effect] = []
+            var emitted: AskIn = a
+            if a.loud {
+                if let at = m.loudAt, t - at < loudEvery {
+                    emitted.loud = false
+                } else {
+                    m.loudAt = t
+                }
+            }
+            m.ask = a
+            out.append(.ask(emitted))
+            let labels: [String] = order.map { Log.label(line: $0.line, key: $0.key) }
+            let set: String = order.map(\.key).sorted { TC.Num.bytesLess($0, $1) }.joined(separator: "|")
+            if a.loud {
+                if once.insert("gate|loud|" + set).inserted { out.append(.log(kind: .ride, line: Log.gateLoud(a.why))) }
+            } else if once.insert("gate|ask|" + set).inserted {
+                let costs: [Double] = order.compactMap(\.costS)
+                let gap: Int? = costs.count == order.count ? TC.Num.whole((costs.max() ?? 0) - (costs.min() ?? 0)) : nil
+                out.append(.log(kind: .ride, line: Log.gateAsk(labels: labels, gapS: gap)))
+            }
+            return out
+        }
+
+        /// The host's start path answered a `startRide`: started, or refused (logged once per key and why); a refusal
+        /// lets the next decision emit its start again.
+        static func result(_ m: inout StartMemory, once: inout Set<String>, _ r: StartResultIn) -> [Effect] {
+            guard let why = r.refused else {
+                m.started = r.key
+                return []
+            }
+            m.refused[r.key, default: 0] += 1
+            if m.started == r.key { m.started = nil }
+            let line: String = m.last?.candidates.first(where: { $0.key == r.key })?.line ?? ""
+            let n: Int = m.refused[r.key] ?? 1
+            guard once.insert("gate|refused|" + r.key + "|" + why + "|" + String(n)).inserted else { return [] }
+            return [.log(kind: .ride, line: Log.gateRefused(label: Log.label(line: line, key: r.key), why: why))]
+        }
+
+        /// (S2a) You picked one of the ask's rows: that one starts now (a pick is never refused as a long way round).
+        static func pick(_ m: inout StartMemory, once: inout Set<String>, _ key: String) -> (frame: StartFrame?, effects: [Effect]) {
+            m.picked = key
+            m.ask = nil
+            let line: String = m.last?.candidates.first(where: { $0.key == key })?.line ?? ""
+            let c = LookIn.Candidate(key: key, line: line, kind: m.last?.candidates.first(where: { $0.key == key })?.kind ?? .bus,
+                                     evidence: .speed)
+            let out: [Effect] = emitStart(&m, once: &once, c, why: "picked", flag: false)
+            guard var f = m.frame else { return (nil, out) }
+            f.decision = .start
+            f.key = key
+            f.why = "picked"
+            f.ask = nil
+            m.frame = f
+            return (f, out)
+        }
+    }
+}
+
+extension TC.Log {
+    /// `ride gate · start 305·0001 · E3` (once per key and why).
+    static func gateStart(label: String, why: String) -> String {
+        "ride gate · start " + label + " · " + why
+    }
+
+    /// `ride gate · ask 157·0001 vs 305·0002 · equal fit 9 s` (once per tied set).
+    static func gateAsk(labels: [String], gapS: Int?) -> String {
+        var s: String = "ride gate · ask " + labels.joined(separator: " vs ") + " · equal fit"
+        if let g = gapS { s += " " + String(g) + " s" }
+        return s
+    }
+
+    /// `ride gate · ask loud · 2 go different ways` (once per tied set).
+    static func gateLoud(_ why: String) -> String {
+        "ride gate · ask loud · " + why
+    }
+
+    /// `ride gate · refuse 3·0001 · a bus on rough fixes ±1103 m` (rule 1, once per key and why).
+    static func gateRefuse(label: String, why: String) -> String {
+        "ride gate · refuse " + label + " · " + why
+    }
+
+    /// `ride gate · refused 305·0001 · a long way round` (the host's start path said no; one line per refusal).
+    static func gateRefused(label: String, why: String) -> String {
+        "ride gate · refused " + label + " · " + why
+    }
+}

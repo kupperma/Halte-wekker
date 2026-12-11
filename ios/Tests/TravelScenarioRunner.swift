@@ -22,8 +22,9 @@ enum TravelScenarioRunner {
         let violations: [String]
     }
 
-    /// The event kinds this core takes (S1a, S1b). A scenario of a shipped step with another kind fails.
-    static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch"]
+    /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick). A scenario of a
+    /// shipped step with another kind fails.
+    static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
     static let thinned: Set<String> = ["watch", "look", "dock", "change"]
 
@@ -144,6 +145,25 @@ enum TravelScenarioRunner {
         case "clock":
             let zone: Int = TravelJSON.int((e.payload as? [String: Any])?["tz"]) ?? tz
             return .clock(t: e.t, tz: zone)
+        case "look":
+            guard let o = e.payload as? [String: Any], let l = try? TravelJSON.lookIn(o, name, t: e.t, tz: tz) else {
+                bad.append("\(name): look event at \(e.t) does not read")
+                return nil
+            }
+            tz = l.tz
+            return .look(l)
+        case "startResult":
+            guard let o = e.payload as? [String: Any], let k = o["key"] as? String else {
+                bad.append("\(name): startResult at \(e.t) has no key")
+                return nil
+            }
+            return .startResult(TC.StartResultIn(t: e.t, key: k, refused: o["refused"] as? String))
+        case "user":
+            guard let o = e.payload as? [String: Any], let k = o["pick"] as? String else {
+                bad.append("\(name): user event at \(e.t) has no pick")
+                return nil
+            }
+            return .user(TC.UserIn(t: e.t, pick: k))
         default:
             bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
             return nil
@@ -313,7 +333,8 @@ enum TravelScenarioRunner {
     /// and a notice's `title`, as Android's `TravelRunner.matches`); `once` counts these over the whole run.
     private static func effectMatches(_ e: [String: Any], _ kind: String, _ x: [String: Any]) -> Bool {
         guard e["kind"] as? String == kind else { return false }
-        for k in ["id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body"] {
+        for k in ["id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body",
+                  "allowLongWayRefusal", "rows"] {
             guard let want = x[k] else { continue }
             guard let got = e[k], same(got, want, tolerance: nil) else { return false }
         }
