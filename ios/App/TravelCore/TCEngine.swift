@@ -105,10 +105,12 @@ extension TC {
             }
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride)
-        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used)
+        // (S1c) the snapshot the ride frame was made from, for INV-07 (nil when the frame is not this snapshot's)
+        let input: RideIn? = ride != nil ? s.ride.last : nil
+        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used, input: input)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
         var out: [Effect] = Inv.repair(effects: effects, violations: violations)
-        let fixed: Frame = Inv.repair(frame: frame, violations: violations)
+        let fixed: Frame = Inv.repair(frame: frame, violations: violations, input: input)
         s.ride.frame = fixed.ride
         for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
             out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v))))

@@ -3,15 +3,18 @@ import Foundation
 extension TC {
     /// The invariants (SPEC 5), checked at the end of every step on the frame and the effects. Tests fail on any
     /// violation a scenario does not list; the app repairs it (a removal or downgrade, SPEC 2.5) and logs it once per
-    /// key. S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on the ride. Android's twin is travelcore/Inv.kt.
+    /// key. S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on the ride. S1c: INV-07, and INV-01/06 over the ride screen,
+    /// the current tab, friends and the live link. Android's twin is travelcore/Inv.kt.
     enum Inv {
         /// The invariants this core checks, in order.
-        static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-08"]
+        static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08"]
 
         /// Every violation of the frame and the effects. `used`: the inputs the ride's arrival was made from (INV-02);
         /// nil: not known here, so INV-02 is not checked. `shown`: what each surface showed as the leg's arrival
-        /// (INV-01); nil: the frame's own projections.
-        static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil) -> [Violation] {
+        /// (INV-01); nil: the frame's own projections. `input`: the snapshot the ride was made from (INV-07); nil: not
+        /// known here, so INV-07 checks only the kicker against the kind.
+        static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil,
+                          input: RideIn? = nil) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
                 if let v = inv01(frame, shown: shown) { out.append(v) }
@@ -21,7 +24,8 @@ extension TC {
             }
             if effects.contains(where: isStop), let v = inv05(frame) { out.append(v) }
             if let r = frame.ride {
-                if let v = inv06(r) { out.append(v) }
+                if let v = inv06(r) ?? inv06Share(frame) { out.append(v) }
+                if let v = inv07(r, input: input) { out.append(v) }
                 if let v = inv08(r) { out.append(v) }
             }
             return out
@@ -36,8 +40,9 @@ extension TC {
             return out
         }
 
-        /// The frame with every violation's repair applied: always a removal or a downgrade (SPEC 2.5).
-        static func repair(frame: Frame, violations: [Violation]) -> Frame {
+        /// The frame with every violation's repair applied: always a removal or a downgrade (SPEC 2.5). `input`: the
+        /// snapshot the ride was made from (INV-07's repair takes the vehicle's own values from it).
+        static func repair(frame: Frame, violations: [Violation], input: RideIn? = nil) -> Frame {
             guard var r = frame.ride else { return frame }
             for v in violations {
                 switch v.inv {
@@ -45,6 +50,7 @@ extension TC {
                 case "INV-03": r = notCalling(r)
                 case "INV-04": r.arrival = downgraded(r.arrival)
                 case "INV-06": r.arrival = recomputed(r.arrival)
+                case "INV-07": r = ownVehicle(r, input: input)
                 case "INV-08": r.key = wantKey(r)
                 default: break
                 }
@@ -62,10 +68,17 @@ extension TC {
             guard let r = f.ride else { return nil }
             let want: Int? = r.arrival?.at
             let s: Project.Shown = shown ?? Project.shown(f, now: Double(f.t))
+            // (S1c) not calling: the surfaces that name your stop show no time (INV-03 holds the frame's to nil)
+            let calling: Bool = r.to.calls != .no || r.to.offPlan
+            let named: Int? = calling ? want : nil
             var bad: [String] = []
             if s.dockRide != want { bad.append("dock") }
             if s.activity != want { bad.append("activity") }
             if s.notification != want { bad.append("notification") }
+            if shown == nil || s.hero != nil, s.hero != named { bad.append("hero") }
+            if shown == nil || s.tab != nil, s.tab != named { bad.append("tab") }
+            if shown == nil || s.friends != nil, s.friends != named { bad.append("friends") }
+            if shown == nil || s.liveLink != nil, s.liveLink != named { bad.append("live link") }
             guard !bad.isEmpty else { return nil }
             return Violation(inv: "INV-01", key: r.key, detail: bad.joined(separator: ", ") + " differ")
         }
@@ -136,6 +149,49 @@ extension TC {
             return nil
         }
 
+        /// INV-06 (S1c) friends and the live link: `late` follows 4.5 (0 only from a live time; from a last live or late
+        /// time only when not 0), and the page gets 0 only from a live time.
+        static func inv06Share(_ f: Frame) -> Violation? {
+            guard let r = f.ride, let s = Project.friends(f) else { return nil }
+            let a: TimeView? = (r.to.calls != .no || r.to.offPlan) ? r.arrival : nil
+            let live: Bool = a?.source == .live
+            if let l = s.late, l == 0, !live { return Violation(inv: "INV-06", key: r.key, detail: "friends on time from " + (a?.source.rawValue ?? "none")) }
+            if s.pageLate == 0, !live { return Violation(inv: "INV-06", key: r.key, detail: "live link on time from " + (a?.source.rawValue ?? "none")) }
+            return nil
+        }
+
+        /// INV-07 Kind from the vehicle: with a vehicle known, the frame's kind, line, title, headsign and source are the
+        /// vehicle's own (a replacement bus is never a train); the kicker's word is its kind's.
+        static func inv07(_ r: RideFrame, input: RideIn?) -> Violation? {
+            if let v = input?.vehicle {
+                let f: RideFrame.Vehicle = r.vehicle
+                var bad: [String] = []
+                if f.kind != v.kind { bad.append("kind " + f.kind.rawValue + " ≠ " + v.kind.rawValue) }
+                if f.line != v.line { bad.append("line") }
+                if f.title != v.title { bad.append("title") }
+                if f.headsign != v.headsign { bad.append("headsign") }
+                if f.source != v.source { bad.append("source") }
+                if !bad.isEmpty { return Violation(inv: "INV-07", key: r.key, detail: bad.joined(separator: ", ")) }
+            }
+            if let k = r.kicker {
+                let train: Bool = r.vehicle.kind == .train
+                if (k.contains("train") && !train) || (k.contains("bus") && train) {
+                    return Violation(inv: "INV-07", key: r.key, detail: "kicker " + k + " on a " + r.vehicle.kind.rawValue)
+                }
+            }
+            return nil
+        }
+
+        /// INV-07's repair: the vehicle's own values from the snapshot again, and the kicker's word from its kind.
+        static func ownVehicle(_ r: RideFrame, input: RideIn?) -> RideFrame {
+            var x: RideFrame = r
+            if let i = input, i.vehicle != nil { x.vehicle = Ride.frameVehicle(i, key: r.vehicle.key) }
+            if let k = x.kicker, k.hasPrefix("Checking which ") {
+                x.kicker = x.vehicle.kind == .train ? "Checking which train" : "Checking which bus"
+            }
+            return x
+        }
+
         /// The delay a view must carry: 0 on a timetable or planned time; else the rounded minutes from its scheduled
         /// time when known, else whatever it has (nothing to check against).
         static func wantDelay(_ a: TimeView) -> Int? {
@@ -168,7 +224,7 @@ extension TC {
             let isTrain: Bool = x.vehicle.kind == .train
             x.lockTitle = OwnCalls.lockHeadline(vehicle: x.vehicle.title, headsign: x.vehicle.headsign, stop: x.to.planned)
             x.dockTitle = x.lockTitle
-            x.words = OwnCalls.words(isTrain: isTrain, stop: x.to.planned)
+            x.words = Ride.notCallingWords(x.to, isTrain: isTrain, stop: x.to.planned)
             return x
         }
 
@@ -230,6 +286,7 @@ extension TC {
             case "INV-03": return "no countdown"
             case "INV-04": return "downgraded"
             case "INV-06": return "recomputed"
+            case "INV-07": return "recomputed"
             case "INV-08": return "reset"
             default: return "repaired"
             }

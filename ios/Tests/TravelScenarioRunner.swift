@@ -242,6 +242,35 @@ enum TravelScenarioRunner {
             var o: [String: Any] = ["title": n.title, "parts": n.parts, "text": n.text, "progress": n.progress]
             put(&o, "chronometer", n.chronometer)
             return o
+        case "rideHero":
+            guard let h = TC.Project.rideHero(f, now: now) else { return nil }
+            var o: [String: Any] = ["calling": h.calling]
+            put(&o, "arrival", h.arrival)
+            put(&o, "label", h.label)
+            put(&o, "delay", h.delay)
+            put(&o, "delayWords", h.delayWords)
+            put(&o, "kicker", h.kicker)
+            if let c = h.countdown { o["countdown"] = ["value": c.value, "unit": c.unit] }
+            put(&o, "words", h.words)
+            put(&o, "how", h.how)
+            return o
+        case "tab":
+            guard let x = TC.Project.tab(f) else { return nil }
+            var o: [String: Any] = ["calling": x.calling, "stale": x.stale]
+            put(&o, "arrival", x.arrival)
+            put(&o, "scheduled", x.scheduled)
+            put(&o, "label", x.label)
+            put(&o, "delay", x.delay)
+            put(&o, "to", x.to)
+            return o
+        case "friends", "liveLink":
+            guard let x = fn == "friends" ? TC.Project.friends(f) : TC.Project.liveLink(f) else { return nil }
+            var o: [String: Any] = [:]
+            put(&o, "to", x.to)
+            put(&o, "eta", x.eta)
+            put(&o, "late", x.late)
+            put(&o, "pageLate", x.pageLate)
+            return o
         default:
             return nil
         }

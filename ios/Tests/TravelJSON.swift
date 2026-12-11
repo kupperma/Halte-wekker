@@ -62,6 +62,7 @@ enum TravelJSON {
         var to: [String: Any] = ["name": r.to.name, "short": r.to.short, "spoken": r.to.spoken, "key": r.to.key,
                                  "calls": r.to.calls.rawValue, "planned": r.to.planned, "offPlan": r.to.offPlan]
         if let i = r.to.index { to["index"] = i }
+        if let c = r.to.cutAt { to["cutAt"] = c }
         var out: [String: Any] = ["key": r.key, "legNo": r.legNo, "legCount": r.legCount, "vehicle": v, "to": to,
                                   "lockTitle": r.lockTitle, "dockTitle": r.dockTitle, "showChange": r.showChange,
                                   "phase": r.phase.rawValue, "tz": r.tz, "known": r.known, "planned": r.planned]
@@ -192,7 +193,14 @@ enum TravelJSON {
         r.choosing = int(o["choosing"]) ?? 1
         r.stayOnTo = o["stayOnTo"] as? String
         r.wayOn = wayOn(o["wayOn"])
+        r.cutAt = cutAt(o["cutAt"])
         return r
+    }
+
+    /// (S1c) NS's "ends early" for one trip (rule 2): `{owner, stopKey?, name}`.
+    static func cutAt(_ o: Any?) -> TC.RideIn.CutAt? {
+        guard let c = o as? [String: Any], let owner = c["owner"] as? String, let name = c["name"] as? String else { return nil }
+        return TC.RideIn.CutAt(owner: owner, stopKey: c["stopKey"] as? String ?? "", name: name)
     }
 
     /// (S1u) The host's way on (rule 13): `{owner, name, short?, key, lat?, lon?}`.
@@ -246,7 +254,7 @@ enum TravelJSON {
                                  spoken: t["spoken"] as? String ?? "", key: t["key"] as? String ?? "",
                                  calls: try XCTUnwrap(TC.RideFrame.Calls(rawValue: callsName), name + ": calls " + callsName),
                                  index: int(t["index"]), planned: t["planned"] as? String ?? "",
-                                 offPlan: t["offPlan"] as? Bool ?? false)
+                                 offPlan: t["offPlan"] as? Bool ?? false, cutAt: t["cutAt"] as? String)
         var next: TC.RideFrame.Next?
         if let n = o["nextStop"] as? [String: Any] { next = TC.RideFrame.Next(name: n["name"] as? String ?? "", at: int(n["at"])) }
         let phaseName: String = o["phase"] as? String ?? "riding"

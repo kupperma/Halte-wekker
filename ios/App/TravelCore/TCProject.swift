@@ -52,11 +52,109 @@ extension TC {
             var chronometer: Int?
         }
 
+        /// The ride screen's hero (S1c): the frame's arrival with its label and delay, the kicker, the countdown (the
+        /// dock's rule) and, when the vehicle doesn't call at your stop, the words instead.
+        struct Hero: Equatable {
+            /// The leg's arrival (INV-01); nil when not calling or not known.
+            var arrival: Int?
+            /// The arrival's label (SPEC 4.2): "on time" only for a live time; nil: no arrival.
+            var label: String?
+            /// Minutes late, only from a live, last live or late time.
+            var delay: Int?
+            /// "3 min late", "2 min early", "on time" (live only); nil: nothing to say.
+            var delayWords: String?
+            /// "You’re on", "Checking which train/bus", "You picked"; nil before a vehicle is known (the screen's words).
+            var kicker: String?
+            var countdown: RideAhead.Countdown?
+            /// The vehicle calls at your stop (or at the stop picked instead).
+            var calling: Bool
+            /// Not calling: "This train doesn’t stop at Eindhoven", "This train ends at 's-Hertogenbosch today".
+            var words: String?
+            /// How the vehicle is known (`frame.ride.vehicle.how`: gps, live, timetable, hand, location; nil: none yet).
+            var how: String?
+        }
+
+        /// The current tab of the ride tabs (S1c): the frame's arrival, scheduled time, delay and label.
+        struct Tab: Equatable {
+            var arrival: Int?
+            var scheduled: Int?
+            var label: String?
+            var delay: Int?
+            /// A last live time (the label's words then say "last known").
+            var stale: Bool
+            var calling: Bool
+            /// Your stop's short name; nil when the vehicle doesn't call there.
+            var to: String?
+        }
+
+        /// What the live-bus sheet shows for one vehicle at one stop (S1c, live-11): the host's printed time there.
+        struct BusIn: Equatable {
+            /// The vehicle's trip id.
+            var vehicleKey: String
+            /// The stop the sheet times (your stop on it): its name and, when known, its key.
+            var stopName: String
+            var stopKey: String
+            /// The time the sheet prints there and its timetable time.
+            var at: Int?
+            var scheduled: Int?
+            /// Where the printed time comes from: `live` (a live answer), `late` (its own GPS made it later), else
+            /// `timetable`.
+            var source: TimeView.Source
+
+            init(vehicleKey: String, stopName: String, stopKey: String = "", at: Int?, scheduled: Int?,
+                 source: TimeView.Source) {
+                self.vehicleKey = vehicleKey
+                self.stopName = stopName
+                self.stopKey = stopKey
+                self.at = at
+                self.scheduled = scheduled
+                self.source = source
+            }
+        }
+
+        /// The live-bus sheet's line at your stop (S1c).
+        struct Bus: Equatable {
+            /// The sheet shows the ride's own vehicle at the ride's own stop: the frame's time and words.
+            var own: Bool
+            var at: Int?
+            var delay: Int?
+            /// "3 min late", "2 min early", "on time" (live only); nil: nothing to say.
+            var words: String?
+        }
+
+        /// Friends and the live link, the leg you're on (S1c; S3a adds the change and the trip end).
+        struct Share: Equatable {
+            /// Your stop's short name; nil when the vehicle doesn't call there.
+            var to: String?
+            var eta: Int?
+            /// Minutes late (negative: early): from a live time, or a last live or late one that is not 0; nil otherwise.
+            var late: Int?
+            /// What the live link's page gets (0: "on time", only from a live time; it shows no "early"): `late` when
+            /// 1 or more (at most 600), 0 for a live time at or before its timetable, else nil.
+            var pageLate: Int?
+        }
+
         /// Each surface's leg arrival (INV-01): they all show the frame's.
         struct Shown: Equatable {
             var dockRide: Int?
             var activity: Int?
             var notification: Int?
+            /// (S1c) the ride screen's hero, the current tab, friends and the live link.
+            var hero: Int?
+            var tab: Int?
+            var friends: Int?
+            var liveLink: Int?
+
+            init(dockRide: Int?, activity: Int?, notification: Int?, hero: Int? = nil, tab: Int? = nil,
+                 friends: Int? = nil, liveLink: Int? = nil) {
+                self.dockRide = dockRide
+                self.activity = activity
+                self.notification = notification
+                self.hero = hero
+                self.tab = tab
+                self.friends = friends
+                self.liveLink = liveLink
+            }
         }
 
         /// The dock's ride row: the frame's dock title; the minutes (`RideAhead.countdown`) to the frame's arrival,
@@ -109,10 +207,8 @@ extension TC {
 
         /// "3 min late", "2 min early", "on time" (only from a live time); nil: nothing to say.
         static func delayWords(_ a: TimeView?) -> String? {
-            guard let x = a, let d = delay(x) else { return nil }
-            if d >= 1 { return String(d) + " min late" }
-            if d <= -1 { return String(-d) + " min early" }
-            return x.source == .live ? "on time" : nil
+            guard let x = a else { return nil }
+            return words(source: x.source, delay: x.delayMin)
         }
 
         /// The ride notification: the lock title; "Next: X" while riding; the delay's words; "last known HH:MM" for a
@@ -133,7 +229,95 @@ extension TC {
         /// What each surface shows as the leg's arrival (INV-01).
         static func shown(_ f: Frame, now: Double) -> Shown {
             Shown(dockRide: dockRide(f, now: now)?.arrival, activity: activity(f, now: now, legacyChange: nil)?.arrival,
-                  notification: notification(f, now: now)?.chronometer)
+                  notification: notification(f, now: now)?.chronometer, hero: rideHero(f, now: now)?.arrival,
+                  tab: tab(f)?.arrival, friends: friends(f)?.eta, liveLink: liveLink(f)?.eta)
+        }
+
+        // MARK: S1c
+
+        /// The ride screen's hero: the frame's arrival, label, delay and kicker; the countdown by the dock's rule (minutes
+        /// to the arrival, else the metres; none while waiting to board or not calling); not calling: the words.
+        static func rideHero(_ f: Frame, now: Double) -> Hero? {
+            guard let r = f.ride else { return nil }
+            let calling: Bool = r.to.calls != .no || r.to.offPlan
+            let a: TimeView? = calling ? r.arrival : nil
+            var c: RideAhead.Countdown?
+            if calling && r.phase != .boarding {
+                c = RideAhead.countdown(eta: a.map { Date(timeIntervalSince1970: Double($0.at)) },
+                                        metres: r.metres.map { Double($0) }, now: Date(timeIntervalSince1970: now))
+            }
+            return Hero(arrival: a?.at, label: a?.label, delay: delay(a), delayWords: delayWords(a), kicker: r.kicker,
+                        countdown: c, calling: calling, words: calling ? nil : r.words, how: r.known ? r.vehicle.how : nil)
+        }
+
+        /// The current tab: the frame's arrival, scheduled time, delay and label (never the leg's own live flag).
+        static func tab(_ f: Frame) -> Tab? {
+            guard let r = f.ride else { return nil }
+            let calling: Bool = r.to.calls != .no || r.to.offPlan
+            let a: TimeView? = calling ? r.arrival : nil
+            return Tab(arrival: a?.at, scheduled: a?.scheduled, label: a?.label, delay: delay(a), stale: a?.stale ?? false,
+                       calling: calling, to: calling ? r.to.short : nil)
+        }
+
+        /// The live-bus sheet's line at your stop: the ride's own vehicle at the ride's own stop shows the frame's time
+        /// and words; any other shows its printed time, "on time" only when that time is live, late or early only when
+        /// it is live or its GPS made it later (live-11).
+        static func bus(_ f: Frame, sheet: BusIn) -> Bus {
+            if let r = f.ride, r.vehicle.key == sheet.vehicleKey, r.to.calls != .no || r.to.offPlan, sameStop(r.to, sheet) {
+                return Bus(own: true, at: r.arrival?.at, delay: delay(r.arrival), words: delayWords(r.arrival))
+            }
+            var d: Int?
+            if sheet.source == .live || sheet.source == .late, let a = sheet.at, let s = sheet.scheduled {
+                d = Time.delayMin(at: Double(a), scheduled: Double(s))
+            }
+            return Bus(own: false, at: sheet.at, delay: d, words: words(source: sheet.source, delay: d))
+        }
+
+        /// The sheet's stop is the ride's target: the same key, else the same station name.
+        static func sameStop(_ to: RideFrame.To, _ b: BusIn) -> Bool {
+            if !b.stopKey.isEmpty && !to.key.isEmpty { return b.stopKey == to.key }
+            let k: String = TrainRules.stationKey(b.stopName)
+            return !k.isEmpty && (k == TrainRules.stationKey(to.name) || k == TrainRules.stationKey(to.short))
+        }
+
+        /// Friends, the leg you're on: your stop (none when the vehicle doesn't call there), the frame's arrival and how
+        /// late (the share rule of 4.5).
+        static func friends(_ f: Frame) -> Share? {
+            guard let r = f.ride else { return nil }
+            let calling: Bool = r.to.calls != .no || r.to.offPlan
+            let a: TimeView? = calling ? r.arrival : nil
+            let late: Int? = shareLate(a)
+            return Share(to: calling ? r.to.short : nil, eta: a?.at, late: late, pageLate: pageLate(late, live: a?.source == .live))
+        }
+
+        /// The live link, the leg you're on: as friends (4.5); the page gets `pageLate`.
+        static func liveLink(_ f: Frame) -> Share? { friends(f) }
+
+        /// 4.5: minutes late from a live time; from a last live or late time only when not 0; nil otherwise.
+        static func shareLate(_ a: TimeView?) -> Int? {
+            guard let x = a, let d = x.delayMin else { return nil }
+            switch x.source {
+            case .live: return d
+            case .lastLive, .late: return d != 0 ? d : nil
+            default: return nil
+            }
+        }
+
+        /// The live link page's minutes: 1 or more as they are (at most 600); 0 ("on time") only from a live time at or
+        /// before its timetable; else nil (the page shows nothing).
+        static func pageLate(_ late: Int?, live: Bool) -> Int? {
+            guard let l = late else { return nil }
+            if l >= 1 { return min(600, l) }
+            return live ? 0 : nil
+        }
+
+        /// A delay's words by its source: "3 min late", "2 min early" from a live, last live or late time; "on time"
+        /// only from a live one; nil otherwise.
+        static func words(source: TimeView.Source, delay d: Int?) -> String? {
+            guard let d, source == .live || source == .lastLive || source == .late else { return nil }
+            if d >= 1 { return String(d) + " min late" }
+            if d <= -1 { return String(-d) + " min early" }
+            return source == .live ? "on time" : nil
         }
 
         /// The Live Activity's distance words (`Fmt.distance`'s rule on whole metres): "180 m", "4.2 km", "120 km".

@@ -160,6 +160,19 @@ extension TC {
             var at: Double?
         }
 
+        /// (S1c) NS says this train ends early today (`TrainNotice.endsEarly`): where, owned by the trip it was said of.
+        struct CutAt: Equatable, Sendable {
+            var owner: String
+            var stopKey: String
+            var name: String
+
+            init(owner: String, stopKey: String = "", name: String) {
+                self.owner = owner
+                self.stopKey = stopKey
+                self.name = name
+            }
+        }
+
         var t: Double
         var tz: Int
         var phase: Phase
@@ -196,6 +209,8 @@ extension TC {
         var stayOnTo: String?
         /// (S1u) The host's way on (rule 13); nil: none (yet).
         var wayOn: WayOn?
+        /// (S1c) Where the vehicle ends today when NS says it ends early (rule 2); nil: no such notice.
+        var cutAt: CutAt?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
              vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
@@ -203,7 +218,7 @@ extension TC {
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
              legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil,
-             wayOn: WayOn? = nil) {
+             wayOn: WayOn? = nil, cutAt: CutAt? = nil) {
             self.t = t
             self.tz = tz
             self.phase = phase
@@ -231,6 +246,7 @@ extension TC {
             self.choosing = choosing
             self.stayOnTo = stayOnTo
             self.wayOn = wayOn
+            self.cutAt = cutAt
         }
     }
 
@@ -260,6 +276,21 @@ extension TC {
             /// The planned stop's short name (`leg.to`), also when the target is another one.
             var planned: String
             var offPlan: Bool
+            /// (S1c) Not calling because the vehicle ends early at this stop today (NS); nil: no cut.
+            var cutAt: String?
+
+            init(name: String, short: String, spoken: String, key: String, calls: Calls, index: Int?, planned: String,
+                 offPlan: Bool, cutAt: String? = nil) {
+                self.name = name
+                self.short = short
+                self.spoken = spoken
+                self.key = key
+                self.calls = calls
+                self.index = index
+                self.planned = planned
+                self.offPlan = offPlan
+                self.cutAt = cutAt
+            }
         }
 
         struct Next: Equatable, Sendable {
@@ -342,10 +373,52 @@ extension TC {
             return v.tripId == r.leg.plannedTripId
         }
 
-        /// Rule 2: the calls, when they are the vehicle's own and at least two. Nil: not known.
+        /// Rule 2: the calls, when they are the vehicle's own and at least two, cut after the call NS says it ends at
+        /// today (S1c, `cutAt` of the same vehicle). Nil: not known.
         static func calls(_ r: RideIn) -> [RideIn.Call]? {
             guard let c = r.calls, c.owner == vehicleKey(r), c.list.count >= 2 else { return nil }
-            return c.list
+            return cut(c.list, r.cutAt, vehicleKey: vehicleKey(r)).list
+        }
+
+        /// (S1c, rule 2) The calls up to the one where the vehicle ends today, when NS says so for this vehicle (`cutAt`
+        /// owned by `vehicleKey`) and it names one of its calls (by its key, else by its station name; the first such
+        /// call). `name`: the cut stop's name when the list was cut; nil when nothing applies (another trip's notice, or
+        /// a stop not among its calls).
+        static func cut(_ list: [RideIn.Call], _ cutAt: RideIn.CutAt?, vehicleKey: String) -> (list: [RideIn.Call], name: String?) {
+            guard let c = cutAt, c.owner == vehicleKey else { return (list, nil) }
+            var at: Int? = c.stopKey.isEmpty ? nil : list.firstIndex { $0.key == c.stopKey }
+            if at == nil {
+                let k: String = TrainRules.stationKey(c.name)
+                if !k.isEmpty { at = list.firstIndex { TrainRules.stationKey($0.name) == k } }
+            }
+            guard let i = at else { return (list, nil) }
+            return (Array(list[...i]), c.name)
+        }
+
+        /// (S1c, rule 2) The stop the vehicle ends at today, when that cut applies to its own calls; nil otherwise.
+        static func cutName(_ r: RideIn) -> String? {
+            guard let c = r.calls, c.owner == vehicleKey(r), c.list.count >= 2 else { return nil }
+            return cut(c.list, r.cutAt, vehicleKey: vehicleKey(r)).name
+        }
+
+        /// (S1c, rule 8, INV-07) A vehicle's own kind: a train, or a bus; a bus of a rail-replacement route (GTFS route
+        /// type 714, or the NS "bus instead of train" flag) is a `replacementBus`, never a `train`, also on a train leg.
+        static func kind(isTrain: Bool, routeType: Int?, busInstead: Bool) -> Kind {
+            if routeType == 714 || busInstead { return .replacementBus }
+            return isTrain ? .train : .bus
+        }
+
+        /// (S1c, rule 11) The source of the vehicle's own times: `irail` for a Belgian train whose answer
+        /// `IRail.overlay` patched (`overlay`), else the answer's own feed (nil: not said).
+        static func source(overlay: String?, feed: TimeIn.Feed?) -> TimeIn.Feed? {
+            if overlay == TimeIn.Feed.irail.rawValue { return .irail }
+            return feed
+        }
+
+        /// (S1c, rule 6) The words when NS says the vehicle ends before your stop today: "This train ends at
+        /// 's-Hertogenbosch today".
+        static func endsWords(isTrain: Bool, at stop: String) -> String {
+            "This " + (isTrain ? "train" : "bus") + " ends at " + stop + " today"
         }
 
         /// Rule 3: where you got on: the host's index; else the call nearest the leg's first stop within 1500 m (the
@@ -405,7 +478,9 @@ extension TC {
         }
 
         /// Rule 4 (K15, ride-4, live-20): the stop the vehicle really calls at, for every vehicle, the planned ride too.
-        static func target(calls: [RideIn.Call]?, to legTo: StopRef, board: Int, offPlan: RideIn.OffPlan?) -> RideFrame.To {
+        /// `cutAt` (S1c): the stop it ends at today when its calls were cut there (rule 2); not calling then says so.
+        static func target(calls: [RideIn.Call]?, to legTo: StopRef, board: Int, offPlan: RideIn.OffPlan?,
+                           cutAt: String? = nil) -> RideFrame.To {
             let planned: String = legTo.short
             guard let list = calls else {
                 return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
@@ -422,7 +497,7 @@ extension TC {
                                     calls: .yes, index: o.callIndex, planned: planned, offPlan: true)
             }
             return RideFrame.To(name: legTo.name, short: legTo.short, spoken: legTo.spoken, key: legTo.key,
-                                calls: .no, index: nil, planned: planned, offPlan: false)
+                                calls: .no, index: nil, planned: planned, offPlan: false, cutAt: cutAt)
         }
 
         /// Why a time was left out (the `<kind>` of the `ride guard · INV-02` line).
@@ -529,7 +604,7 @@ extension TC {
                 logs.append(Log.ownerDrop(kind: "calls", owner: c.owner, vehicleKey: vKey))
             }
             let board: Int = own.map { boardIndex(calls: $0, from: r.leg.from, given: r.boardIndex) } ?? (r.boardIndex ?? 0)
-            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan)
+            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: cutName(r))
             let key: String = trustKey(legNo: r.legNo, vehicleKey: vKey, toKey: to.key)
             if key != m.key {
                 m.key = key
@@ -579,7 +654,7 @@ extension TC {
                               progress: progress(r, along: along, arrival: arrival, t: t),
                               nextStop: nextStop(r, own: own, notCalling: notCalling, vehicleKey: vKey, t: t),
                               lockTitle: tt.lock, dockTitle: tt.dock, kicker: tt.kicker,
-                              words: notCalling ? OwnCalls.words(isTrain: isTrain, stop: r.leg.to.short) : nil,
+                              words: notCalling ? notCallingWords(to, isTrain: isTrain, stop: r.leg.to.short) : nil,
                               showChange: !notCalling && r.legNo + 1 < r.legCount, tz: r.tz)
             m.frame = f
             if notCalling, once.insert("inv03|" + key).inserted {
@@ -587,6 +662,13 @@ extension TC {
             }
             if let line = truth(&m, f, r: r, t: t, label: label) { logs.append(line) }
             return (f, logs)
+        }
+
+        /// Rule 6: the words when the vehicle doesn't call at your stop: "This train doesn’t stop at Eindhoven"; with a
+        /// cut (S1c) "This train ends at 's-Hertogenbosch today".
+        static func notCallingWords(_ to: RideFrame.To, isTrain: Bool, stop: String) -> String {
+            if let c = to.cutAt { return endsWords(isTrain: isTrain, at: c) }
+            return OwnCalls.words(isTrain: isTrain, stop: stop)
         }
 
         /// The vehicle's own values; before one is known, the planned ride's.
