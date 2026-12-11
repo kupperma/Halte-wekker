@@ -89,6 +89,8 @@ class RideService : Service() {
         const val ACTION_LOUD_RIDE = "nl.haltewekker.ride.LOUD_RIDE"
         /** (0.13.1, iOS 0.46.1) "Take the 158": the next leg expects the faster one offered at the change. */
         const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
+        /** (travel S2a) A row of the start gate's loud "Which one?" picked (`EXTRA_TRIP`): the gate's `user pick`. */
+        const val ACTION_GATE_PICK = "nl.haltewekker.ride.GATE_PICK"
         const val EXTRA_TRIP = "trip"
         const val EXTRA_WHAT = "what"
         /** (0.19.9, iOS 0.52.5) "I'm on this one" (the dock's short list, the map's card, "I'm actually on…"): that bus or
@@ -301,6 +303,16 @@ class RideService : Service() {
         if (intent?.action == ACTION_UNWATCH) {
             stopWatch(intent.getStringExtra(EXTRA_WHAT) ?: "stopped from the notification")
             if (RideStore.state.value == null && lookJob?.isActive != true) stopRide()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_GATE_PICK) {
+            // (travel S2a) only while the watching or the region look that asked still runs; else nothing to answer
+            val key = intent.getStringExtra(EXTRA_TRIP)
+            if (key != null && RideStore.state.value == null && (watch.watching || lookJob?.isActive == true)) scope.launch { gatePick(key) }
+            else {
+                Notifications.cancelGateAsk(this)
+                if (RideStore.state.value == null && !watch.watching && lookJob?.isActive != true) stopSelf()
+            }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_LOOK) {
@@ -2565,6 +2577,7 @@ class RideService : Service() {
         if (lookJob?.isActive == true) return
         lookRegion = region; lookFrom = Iso.now()
         autoLook.reset()
+        regionWays = emptyMap(); regionWaysAt = null; lastRegion = null; gateToldAt = null
         requestLocation(3_000)
         lookJob = scope.launch {
             repeat(AutoRules.LOOKS) {
@@ -2576,11 +2589,23 @@ class RideService : Service() {
                 val f = withContext(Dispatchers.Default) { try { autoLook.look(mine, null, now, real) } catch (_: Exception) { null } }
                 if (RideStore.state.value != null) return@launch
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row, `AutoRules.mayStart`) is
-                // the start gate's `ready`; the trip starts only on its `startRide` (`runRegion`)
+                // the start gate's `ready` for its own pick (`pick`, the find); the trip starts only on its `startRide`
+                // (`runRegion`)
                 val ready = f != null && AutoRules.mayStart(f.tripId, idle = true, running = null, blocked = AutoStart.blocked(this@RideService).keys)
-                val look = regionLook(f, mine, now)
-                if (runRegion(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look.copy(ready = ready && StartLook.ready(f?.tripId, look)))), region, f)) return@launch
+                var look = regionLook(f, mine, now).copy(ready = ready, pick = f?.tripId)
+                // (S2a fix) rows run as a tie: whether each gets you off where the find does, from the plan the start
+                // itself asks (`autoStartDoor`), so two that do start by rule 5.2 and only two that don't are asked loudly
+                val rows = nl.haltewekker.travelcore.Start.tied(look)
+                if (rows.size >= 2 && rows.any { it.callsAtTarget == nl.haltewekker.travelcore.Calls.UNKNOWN }) {
+                    val ways = regionWays(region, rows.map { it.key })
+                    if (RideStore.state.value != null) return@launch
+                    look = look.copy(candidates = StartLook.regionRows(look.candidates, f?.tripId, ways.second, ways.first))
+                }
+                lastRegion = region to f
+                if (runRegion(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), region, f)) return@launch
             }
+            lastRegion = null
+            Notifications.cancelGateAsk(this@RideService)
             if (RideStore.state.value == null) stopRide()                          // nothing found: back to watching cheaply
         }
     }
@@ -2588,7 +2613,8 @@ class RideService : Service() {
     /**
      * (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`, iOS `regionLook`): the one it found and
      * the ones it can't tell from it, each on its own evidence from this look's judgement; none when it found none (the
-     * gate's run of looks ends). The rides just ended, how you move. Not `ready` yet (`StartLook.ready` sets it).
+     * gate's run of looks ends). The rides just ended, how you move. Not `ready` yet (the region's rule sets it, with
+     * its `pick`).
      */
     private fun regionLook(f: OnBoardLook.Found?, mine: List<Fix>, now: Double): nl.haltewekker.travelcore.LookIn {
         val cs = ArrayList<nl.haltewekker.travelcore.LookIn.Candidate>()
@@ -2622,9 +2648,57 @@ class RideService : Service() {
             val ok = on != null && autoStartDoor(region, on) // TC: look S2a
             TravelHost.send(nl.haltewekker.travelcore.Event.StartResult(nl.haltewekker.travelcore.StartResultIn(Iso.now(), e.vehicleKey,
                 if (ok) null else "not on a way of yours from here")))
-            if (ok) return true
+            if (ok) { Notifications.cancelGateAsk(this); return true }
         }
         return false
+    }
+
+    /** (S2a fix) The region look's last look: its region and find, for a pick on the loud ask (`gatePick`). */
+    private var lastRegion: Pair<String, OnBoardLook.Found?>? = null
+    /** (S2a fix) Where each asked row's way to the other place gets you off (null: no way on it), this region look's. */
+    private var regionWays: Map<String, StartLook.Alight?> = emptyMap()
+    private var regionWaysAt: Double? = null
+
+    /**
+     * (S2a fix, SPEC 4.6 callsAtTarget) The other place's name and where the ways to it on `keys` get you off: the plan
+     * `autoStartDoor` asks (the same question, so the planner's 45 s memo answers its start), at most once a minute and
+     * only for rows not had yet in this region look; a row the plan has no way on is null. A plan that failed leaves them
+     * unknown.
+     */
+    private suspend fun regionWays(region: String, keys: List<String>): Pair<String, Map<String, StartLook.Alight?>> {
+        val prof = app.store.profile.value
+        val role = AutoRules.role(region) ?: return "" to regionWays
+        val dest = (if (role == AutoRules.Role.HOME) prof.school else prof.home) ?: return "" to regionWays
+        val destName = if (role == AutoRules.Role.HOME) dest.name.ifBlank { "School" } else "Home"
+        val now = Iso.now()
+        val missing = keys.filter { it !in regionWays }
+        if (missing.isEmpty() || regionWaysAt?.let { now - it in 0.0..60.0 } == true) return destName to regionWays
+        regionWaysAt = now
+        val spec = Regions.current(this).firstOrNull { it.id == region }
+        val here = fixes.lastOrNull()?.p
+        val tries = listOfNotNull(spec?.let { "${it.lat},${it.lon}" to lookFrom - 15 * 60 }, here?.let { "${it.lat},${it.lon}" to now - 5 * 60 })
+        val trips = tries.flatMap { (from, at) -> try { Transit.plan(from, dest.planId, at, count = 6, detailed = false) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+            .filter { it.end >= now }
+        if (trips.isEmpty()) return destName to regionWays
+        val m = HashMap(regionWays)
+        for (k in missing) m[k] = trips.firstNotNullOfOrNull { t -> t.rides.firstOrNull { it.tripId == k } }?.let { StartLook.Alight(it.toStop, it.toLat, it.toLon) }
+        regionWays = m
+        return destName to m
+    }
+
+    /**
+     * (S2a fix) A row of the loud "Which one?" picked on its notification: the gate's `user pick` (only a row of the ask
+     * it holds), its `startRide` run where the look came from (the watching's `runGate`, the region's `runRegion`).
+     */
+    private suspend fun gatePick(key: String) {
+        Notifications.cancelGateAsk(this)
+        if (RideStore.state.value != null) return
+        if (key !in (TravelHost.frame.value.start?.ask?.rows ?: emptyList())) return
+        val pick = nl.haltewekker.travelcore.Event.User(nl.haltewekker.travelcore.UserIn(Iso.now(), pick = key))
+        val g = lastGate
+        val reg = lastRegion
+        if (watch.watching && g != null) runGate(TravelHost.send(pick), GateLook(g.seen, g.r, fixes.toList(), g.how))
+        else if (lookJob?.isActive == true && reg != null) runRegion(TravelHost.send(pick), reg.first, reg.second)
     }
 
     /** Off the corridor (iOS `autoStartDoor`): the trip to the other place that rides this bus or train, started. */
@@ -2754,6 +2828,8 @@ class RideService : Service() {
         watch = st; watchDest = null
         watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
         watchAsked.clear(); fedAsked.clear()
+        lastGate = null
+        Notifications.cancelGateAsk(this)
         watchJob?.cancel(); watchJob = null
         waitLook.reset()
         // closed from Fastest trip: nothing held; stopped by itself or from the notification: not again until it opens again
@@ -2880,7 +2956,9 @@ class RideService : Service() {
         // (0.10.26, iOS 0.43.5) standing at its stop next to the bus (`StandingWith`): asked Yes / No; once it leaves with
         // you, started at once
         // (travel S2a, SPEC 4.6) the stand rule's "it left with you" is a look at the start gate with that one alone, by
-        // its own GPS (`ready`); it starts only on the gate's `startRide` (`runGate`)
+        // its own GPS (`ready`); it starts only on the gate's `startRide` (`runGate`). (S2a fix) While it holds, it is the
+        // pass's only gate look: a second look with other rows would end the gate's run each pass, and liveness never come
+        var standSent = false
         standLook(r, mine, now, WaitStart.movingRule(moving, hint) == null)?.let { (t, age) ->
             val id = t.first.tripId
             val seen0 = WaitLook.Seen(emptyList(), emptyList(), mapOf(id to t.first.line), mapOf(id to t.first.isTrain))
@@ -2888,8 +2966,11 @@ class RideService : Service() {
                 evidence = nl.haltewekker.travelcore.LookIn.Evidence.GPS, costS = 0.0, gpsAgeS = age, movesWithYou = true, onYourRoad = true,
                 planned = planned?.tripId == id, docked = StartLook.dockedTrip(TravelHost.frame.value.watch) == id,
                 callsAtTarget = nl.haltewekker.travelcore.Calls.YES, source = if (age == null) "ns" else "ovapi")
-            val look = gateLook(listOf(c), true, r, last, moving, now)
-            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), GateLook(seen0, r, mine) { "standing with it, then moving with it" }) != null) return WaitWatch.EVERY
+            val look = gateLook(listOf(c), true, id, r, last, moving, now)
+            val g = GateLook(seen0, r, mine) { "standing with it, then moving with it" }
+            lastGate = g
+            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), g) != null) return WaitWatch.EVERY
+            standSent = true
         }
         if (!watch.watching || RideStore.state.value != null) return 0.0
         // (0.10.17, iOS 0.42.21) maybe on a bus or train (a fix's own speed, or rough fixes far apart): GPS every second,
@@ -2943,15 +3024,19 @@ class RideService : Service() {
         }
         if (!watch.watching || RideStore.state.value != null) return 0.0
         // (travel S2a, SPEC 4.6) the start gate decides: every candidate on its own evidence, `WaitStart`'s call as the
-        // place's own rule (`ready` when it names the gate's best or one tied with it); a start only on the gate's
-        // `startRide` (`runGate`), never by `WaitStart` alone
-        val docked = StartLook.dockedTrip(TravelHost.frame.value.watch)
-        val look0 = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, false, r, last, moving, now)
-        val look = look0.copy(ready = StartLook.ready((out.call as? WaitStart.Call.Start)?.id, look0))
-        val byRoute = seen.cands.firstOrNull { it.byRoute }?.id
-        val routeHow = BoardStart.how(moving, route?.along ?: 0.0)
-        val speedHow = VehicleSpeed.how(moving, kind)
-        if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), GateLook(seen, r, mine) { if (it == byRoute) routeHow else speedHow }) != null) return 0.0
+        // place's own rule (`ready`, for its own `pick`: the gate runs it with its best as one tie when they differ, S2a
+        // fix); a start only on the gate's `startRide` (`runGate`), never by `WaitStart` alone
+        if (!standSent) {
+            val docked = StartLook.dockedTrip(TravelHost.frame.value.watch)
+            val pick = (out.call as? WaitStart.Call.Start)?.id
+            val look = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, pick != null, pick, r, last, moving, now)
+            val byRoute = seen.cands.firstOrNull { it.byRoute }?.id
+            val routeHow = BoardStart.how(moving, route?.along ?: 0.0)
+            val speedHow = VehicleSpeed.how(moving, kind)
+            val g = GateLook(seen, r, mine) { if (it == byRoute) routeHow else speedHow }
+            lastGate = g
+            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), g) != null) return 0.0
+        }
         if (!watch.watching || RideStore.state.value != null) return 0.0
         val key: String? = when (val call = out.call) {
             // the gate holds it (a tie asked, a look short, refused): a new key each look keeps the looks quick
@@ -2968,11 +3053,11 @@ class RideService : Service() {
      * watched ride docked in the core's frame with its verdict, the rides just ended, how you move and how rough your
      * fixes are, and whether the planned ride may start by its timetable now (`TimetableStart.allowed`).
      */
-    private fun gateLook(cs: List<nl.haltewekker.travelcore.LookIn.Candidate>, ready: Boolean, r: WaitWatch.Request, last: Fix?,
+    private fun gateLook(cs: List<nl.haltewekker.travelcore.LookIn.Candidate>, ready: Boolean, pick: String?, r: WaitWatch.Request, last: Fix?,
                          moving: WaitStart.Moving, now: Double): nl.haltewekker.travelcore.LookIn {
         val planned = r.watched?.first
         return nl.haltewekker.travelcore.LookIn(t = now, tz = TravelHost.tz(now), place = "board", movingMps = moving.speed,
-            movingS = moving.seconds, roughAcc = StartLook.roughAcc(last?.accuracy), ready = ready,
+            movingS = moving.seconds, roughAcc = StartLook.roughAcc(last?.accuracy), ready = ready, pick = pick,
             watched = StartLook.watched(TravelHost.frame.value.watch, planned?.line ?: ""),
             justEnded = StartLook.ended(WaitStart.ended(endedRides, now)),
             timetableAllowed = planned?.let { TimetableStart.allowed(now, it.departure) } ?: false, target = planned?.toStop,
@@ -2981,6 +3066,9 @@ class RideService : Service() {
 
     /** What a watching look's `startRide` starts with: the look's vehicles, the way it watches, your fixes, how it knew. */
     private class GateLook(val seen: WaitLook.Seen, val r: WaitWatch.Request, val mine: List<Fix>, val how: (String) -> String)
+
+    /** (S2a fix) The watching's last gate look, for a pick on the loud ask (`gatePick`). */
+    private var lastGate: GateLook? = null
 
     /**
      * (travel S2a, SPEC 3.7, A.3) The gate's effects for a watching look, run through the existing path: `startRide`
@@ -2996,7 +3084,7 @@ class RideService : Service() {
             val id = e.vehicleKey
             val why = startOn(id, g.seen, g.r, g.mine, g.how(id), e.allowLongWayRefusal) // TC: effect S2a
             TravelHost.send(nl.haltewekker.travelcore.Event.StartResult(nl.haltewekker.travelcore.StartResultIn(Iso.now(), id, why)))
-            if (why == null) started = id
+            if (why == null) { started = id; Notifications.cancelGateAsk(this) }
             else FieldLog.match("wait · ${FieldFormat.vehicle(g.seen.lines[id] ?: "", id, g.seen.trains[id] ?: false)} · not started: $why")
         }
         return started
@@ -3008,7 +3096,9 @@ class RideService : Service() {
         if (gateToldAt?.let { now - it < nl.haltewekker.travelcore.Start.LOUD_EVERY && now >= it } == true) return
         gateToldAt = now
         val names = a.rows.map { StartLook.name(lines[it] ?: "", trains[it] ?: false) }
-        Notifications.news(this, "gate-ask", StartLook.ASK_TITLE, StartLook.askWords(names))
+        // (S2a fix) each row a button that picks it (`ACTION_GATE_PICK`): the words promise a pick, so there is one
+        Notifications.gateAsk(this, StartLook.ASK_TITLE, StartLook.askWords(names),
+            a.rows.map { StartLook.button(lines[it] ?: "", trains[it] ?: false) }, a.rows)
     }
 
     /**

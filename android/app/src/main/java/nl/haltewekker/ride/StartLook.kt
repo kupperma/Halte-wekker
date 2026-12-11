@@ -1,9 +1,10 @@
 package nl.haltewekker.ride
 
+import nl.haltewekker.core.Geo
+import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.travelcore.Calls
 import nl.haltewekker.travelcore.LookIn
 import nl.haltewekker.travelcore.Num
-import nl.haltewekker.travelcore.Start
 import nl.haltewekker.travelcore.WatchFrame
 
 /**
@@ -91,18 +92,36 @@ object StartLook {
 
     const val OTHER_KIND = "another kind than planned, no sure GPS of its own"
 
+    /** m: two stops this close (or of one name) are one stop to get off at. */
+    const val SAME_STOP = 150.0
+
+    /** Where a row's way to the other place gets you off (its first ride on that vehicle). */
+    data class Alight(val name: String, val lat: Double? = null, val lon: Double? = null)
+
+    /** Whether two ways get you off at one stop: the same name, or within 150 m. */
+    fun sameStop(a: Alight, b: Alight): Boolean {
+        if (a.name.isNotBlank() && a.name.trim().equals(b.name.trim(), ignoreCase = true)) return true
+        if (a.lat == null || a.lon == null || b.lat == null || b.lon == null) return false
+        return Geo.metres(GeoPoint(a.lat, a.lon), GeoPoint(b.lat, b.lon)) <= SAME_STOP
+    }
+
     /**
-     * The look's `ready` (SPEC 4.6 LookIn): the place's own rule said yes (`pick`, the one `WaitStart` or the region's
-     * count would start) for the gate's best, or for one tied with it, as the gate ranks them (`Start.filter`, `ranked`,
-     * `tie`). A start the place's rule gave another one is not ready: the gate never starts a vehicle that rule did not
-     * choose (the field log's bunched buses: `WaitStart` on the planned 375, live 30 s off, while the 370 fitted its live
-     * times 1 s off; it was the 375).
+     * (travel S2a fix, SPEC 4.6 callsAtTarget) The region look's rows with whether each gets you off where the place's own
+     * pick does: `ways` maps a trip id to where its way to `dest` gets you off (null: the plan has no way on it, so it does
+     * not fit: "no way to School on it"). The pick's stop is the target: a row off at it calls there (yes), one off
+     * elsewhere not (no). Rows not in `ways` (not asked, or the plan failed) stay unknown, as does every row while the
+     * pick has no way of its own: the gate then asks loudly rather than start one that may go elsewhere.
      */
-    fun ready(pick: String?, l: LookIn): Boolean {
-        if (pick == null) return false
-        val left = Start.ranked(Start.filter(l))
-        val best = left.firstOrNull() ?: return false
-        return pick == best.key || Start.tie(left).any { it.key == pick }
+    fun regionRows(cs: List<LookIn.Candidate>, pick: String?, ways: Map<String, Alight?>, dest: String): List<LookIn.Candidate> {
+        val target = pick?.let { ways[it] }
+        return cs.map { c ->
+            when {
+                c.key !in ways -> c
+                ways[c.key] == null -> c.copy(fail = c.fail ?: "no way to $dest on it")
+                target == null -> c
+                else -> c.copy(callsAtTarget = if (sameStop(target, ways[c.key]!!)) Calls.YES else Calls.NO)
+            }
+        }
     }
 
     /** The trip id of the ride docked in the core's watch frame (`tripId|scheduledDeparture`), else null. */
@@ -124,8 +143,9 @@ object StartLook {
     const val ASK_TITLE = "Which one are you on?"
 
     /**
-     * The loud "Which one?" (rule 5.3): "The 157 and the 305 both fit where you are. Open Haltewekker and pick yours so
-     * your trip starts on the right one." `names`: "bus 157", "Intercity 3000" or a line.
+     * The loud "Which one?" (rule 5.3), iOS's words: "The bus 157 and the bus 305 both fit where you are. Pick yours so
+     * your trip starts on the right one." `names`: "bus 157", "Intercity" or a line. Each row is a button that picks it
+     * (`button`).
      */
     fun askWords(names: List<String>): String {
         val the = names.map { "the $it" }
@@ -135,9 +155,15 @@ object StartLook {
             else -> the.dropLast(1).joinToString(", ") + " and " + the.last()
         }
         return list.replaceFirstChar { it.uppercase() } + (if (the.size > 2) " all" else " both") +
-            " fit where you are. Open Haltewekker and pick yours so your trip starts on the right one."
+            " fit where you are. Pick yours so your trip starts on the right one."
     }
 
     /** A row's name in the loud ask: "bus 157", or a train's line ("Intercity"). */
     fun name(line: String, isTrain: Boolean): String = if (isTrain) line.ifBlank { "train" } else "bus ${line.ifBlank { "?" }}"
+
+    /** A row's button on the loud ask: "Bus 157", "Intercity". */
+    fun button(line: String, isTrain: Boolean): String = name(line, isTrain).replaceFirstChar { it.uppercase() }
+
+    /** A notification holds at most this many buttons: the loud ask's first rows (rule 4's order). */
+    const val MAX_BUTTONS = 3
 }
