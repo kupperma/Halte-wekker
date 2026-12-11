@@ -93,6 +93,26 @@ class HostGrepTest {
     /** (travel S1c, K12, INV-01) Wait for me's arrival on board is the frame's (`Project.friends`), never the legacy arrival. */
     @Test fun friendsReadFrame() = check("friendsReadFrame")
 
+    /**
+     * (U1, SPEC 7.3, ride-3) `setVehicle` lets go of the old vehicle's wake inputs on a real change: its live arrival, road,
+     * stops and trip times in the service, its `eta`, next stop and delay in the state (`VehicleChangeTest`), and asks
+     * nothing new for that (the new one's answer comes with the next trip look).
+     */
+    @Test fun vehicleChangeLetsGo() = check("vehicleChangeLetsGo")
+
+    /**
+     * (U1) A trip answer that comes after the vehicle, the leg or the leg's stop changed while it was asked is the old
+     * one's: the tick writes none of it (`VehicleChange.answerFor`, with the stop it was asked for), its kept calls
+     * neither, so a pick, a switch or a stay-on during the ask can't bring the old times back.
+     */
+    @Test fun staleAnswerKeptOut() = check("staleAnswerKeptOut")
+
+    /** (U8, SPEC 7.3, R5) The school wake-up for coming days plans from your saved Home, never from where the phone last was. */
+    @Test fun schoolPlansFromHome() = check("schoolPlansFromHome")
+
+    /** (U8, review low) The school morning check's other way to school plans from your saved Home too, never from the last fix. */
+    @Test fun morningCheckPlansFromHome() = check("morningCheckPlansFromHome")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

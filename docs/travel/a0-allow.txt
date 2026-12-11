@@ -13,7 +13,10 @@ s1c U10 LINE android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.
 # s1c U1 (Android, step U1U8; the user's yes of 10 Dec, SPEC 7.3 and S1c Android task 1): RideService.setVehicle, the one
 #   vehicle write, lets go of the old vehicle's wake inputs on a real change (another trip owns them after it,
 #   VehicleChange.real), as iOS's vehicle didSet does: wakeLive, wakeRoute (and etaStops, etaTripReset) in the service, and
-#   eta, nextStop, delayMin in the state (VehicleChange.cleared). The writes are new; no other write moved or changed.
+#   eta, nextStop, delayMin in the state (VehicleChange.cleared). These writes are new. The tick's existing writes of
+#   wakeRoute, wakeLive, etaStops, eta, nextStop and delayMin (and its kept calls) now run only for an answer still owned
+#   by the leg, the vehicle and the stop it was asked for (VehicleChange.answerFor); check-a0 prints no record for that
+#   condition, which sits on its own line. No other write moved or changed.
 s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/RideService.kt + wakeLive
 s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/RideService.kt + wakeRoute
 s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/RideService.kt wakeLive 7->8

@@ -87,7 +87,7 @@
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "private suspend fun tickLoop\\b",
    "mustContain": [
-    "else keptOwnCalls\\("
+    "else (?:if \\(fresh\\) )?keptOwnCalls\\("
    ],
    "mustNotContain": []
   },
@@ -275,16 +275,34 @@
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "private suspend fun tickLoop\\b",
    "mustContain": [
-    "val fresh = VehicleChange\\.answerFor\\(RideStore\\.state\\.value, v, cur0\\?\\.index\\)",
-    "if \\(w != null && fresh\\) \\{\\s*wakeRoute = w\\.route"
+    "val fresh = VehicleChange\\.answerFor\\(RideStore\\.state\\.value, v, s\\.index, leg\\.to!!\\)",
+    "if \\(w != null && fresh\\) \\{\\s*wakeRoute = w\\.route",
+    "\\} else if \\(fresh\\) keptOwnCalls\\(v, cur0, now\\)"
    ],
-   "mustNotContain": []
+   "mustNotContain": [
+    "\\} else keptOwnCalls\\("
+   ]
   },
   {
    "method": "schoolPlansFromHome",
    "step": "u1u8",
    "file": "android/app/src/main/java/nl/haltewekker/school/SchoolAlarm.kt",
    "within": "private suspend fun plan\\(",
+   "mustContain": [
+    "Transit\\.plan\\(home\\.planId, school\\.planId"
+   ],
+   "mustNotContain": [
+    "Locator",
+    "lastFix",
+    "lastLat",
+    "lastLon"
+   ]
+  },
+  {
+   "method": "morningCheckPlansFromHome",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/school/MorningCheckStore.kt",
+   "within": "private suspend fun another\\(",
    "mustContain": [
     "Transit\\.plan\\(home\\.planId, school\\.planId"
    ],
