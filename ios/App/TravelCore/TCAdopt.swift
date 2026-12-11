@@ -8,6 +8,10 @@ extension TC.Ride {
     /// The notice's kind (the host files it with its trip notices).
     static let wayOnKind = "wayOn"
 
+    /// s: the host takes an adopted way on only while the vehicle reaches that stop more than this from now, never a
+    /// stop it already passed (S1u review; Android `TravelSnapshot.adoptable`: `reachesAt > now + 60`).
+    static let wayOnAhead: Double = 60
+
     /// Rule 13 (S1u, U3), conditions 1-4 on one snapshot: the way-on stop's call index when the core adopts it, else
     /// nil. While riding, on a known vehicle confirmed (`how` gps or live) with no other candidate weighed, whose own
     /// target (rule 4) says it doesn't call at the leg's stop (no off-plan pick), a way on of its own calls after the

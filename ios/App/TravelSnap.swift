@@ -48,12 +48,54 @@ enum TravelSnap {
         return s.nth < hits.count ? hits[s.nth] : nil
     }
 
-    /// (travel S1u) The frame says the vehicle you're on (`tripId`) never reaches the leg's stop, by its own calls (the
-    /// planned ride too, which the legacy `notStopping` leaves out, rule A0): the way on is then looked for from its
-    /// calls, as for `notStopping`.
-    static func notCalling(_ f: TC.RideFrame?, tripId: String) -> Bool {
-        guard let r = f, r.known, r.vehicle.key == tripId else { return false }
+    /// (travel S1u) The frame says the vehicle you're on (`tripId`) never reaches the stop of this leg (`legIndex`,
+    /// 0-based; the frame's `legNo` is 1-based), by its own calls (the planned ride too, which the legacy `notStopping`
+    /// leaves out, rule A0): the way on is then looked for from its calls, as for `notStopping`. A frame of another leg
+    /// says nothing about this one.
+    static func notCalling(_ f: TC.RideFrame?, tripId: String, legIndex: Int) -> Bool {
+        guard let r = f, r.known, r.vehicle.key == tripId, r.legNo == legIndex + 1 else { return false }
         return r.to.calls == .no && !r.to.offPlan
+    }
+
+    /// (travel S1u review, U3) How the vehicle you're on is known now, by the host's own evidence and never by the path
+    /// the ride started on (a matcher pick judged by its times alone is a guess): picked by hand; its own GPS fitted
+    /// you lately (`ownGPS`: `TripManager.gpsWithYou`); its own live data bound to your stop (`ownLive`) when the
+    /// matcher, not the "took the planned one" fallback (`byTimetable`), chose it; else by its times. The core adopts a
+    /// way on only for "gps" and "live" (`TC.Ride.confirmed`).
+    static func how(byHand: Bool, byTimetable: Bool, ownGPS: Bool, ownLive: Bool) -> String {
+        if byHand { return "hand" }
+        if ownGPS { return "gps" }
+        if ownLive, !byTimetable { return "live" }
+        return "timetable"
+    }
+
+    /// (travel S1u review) Why the host doesn't take a way on the core adopted (nil: it takes it, "Do this"): the offer
+    /// is no longer that one, you're on another vehicle, the alarm rings (`riding` false), the vehicle you're on isn't
+    /// confirmed by its own GPS or live data now (`how`), or it reaches that stop within `TC.Ride.wayOnAhead` or already
+    /// passed it (`reachesIn`, s from now).
+    static func wayOnRefusal(sameOffer: Bool, sameVehicle: Bool, riding: Bool, how: String, reachesIn: Double) -> String? {
+        if !sameOffer { return "the offer moved on" }
+        if !sameVehicle { return "another vehicle now" }
+        if !riding { return "the alarm rings" }
+        if !TC.Ride.confirmed.contains(how) { return "not confirmed by its own GPS or live data (" + how + ")" }
+        if !(reachesIn > TC.Ride.wayOnAhead) { return "it reaches that stop within a minute, or passed it" }
+        return nil
+    }
+
+    /// (travel S1u review) m: a vehicle whose own calls come this close to the leg's stop is a near miss (a stop under
+    /// another name, or across the road; `noteWakeTrip` takes such a call as your stop), not one that never gets there:
+    /// its way on is not taken by itself.
+    static let nearMiss: Double = 1500
+
+    /// Some call comes within `nearMiss` of the leg's stop.
+    static func passesNear(_ calls: [GeoPoint], stop: GeoPoint) -> Bool {
+        calls.contains { Geo.metres($0, stop) < nearMiss }
+    }
+
+    /// (travel S1u review) Live data of the vehicle `owner` bound to your stop: one of the snapshot's times at your stop
+    /// is its own, fetched (never the copy saved on the phone) and within its source's limit (`TC.Time.isLive`).
+    static func ownLive(_ times: [TC.TimeIn], owner: String, t: Double) -> Bool {
+        times.contains { $0.owner == owner && TC.Time.isLive($0, t: t) }
     }
 
     /// The times at your stop (`toKey`), each with its owner: the vehicle's own answer (live, else its timetable `sched`;

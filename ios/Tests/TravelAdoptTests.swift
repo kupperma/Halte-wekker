@@ -143,15 +143,93 @@ final class TravelAdoptTests: XCTestCase {
         XCTAssertEqual(TC.Ride.wayOn(ride(t0)), 2)
     }
 
-    /// The frame's "never reaches the leg's stop" for the vehicle you're on (the planned ride too).
+    /// The frame's "never reaches the leg's stop" for the vehicle you're on (the planned ride too), on this leg only.
     func test_notCalling() {
         var s = TC.State()
         let f = TC.step(&s, .ride(ride(t0, wayOn: false))).frame.ride
-        XCTAssertTrue(TravelSnap.notCalling(f, tripId: "T-IC-A"))
-        XCTAssertFalse(TravelSnap.notCalling(f, tripId: "T-IC-B"))
-        XCTAssertFalse(TravelSnap.notCalling(nil, tripId: "T-IC-A"))
+        XCTAssertTrue(TravelSnap.notCalling(f, tripId: "T-IC-A", legIndex: 0))
+        XCTAssertFalse(TravelSnap.notCalling(f, tripId: "T-IC-A", legIndex: 1), "a frame of another leg")
+        XCTAssertFalse(TravelSnap.notCalling(f, tripId: "T-IC-B", legIndex: 0))
+        XCTAssertFalse(TravelSnap.notCalling(nil, tripId: "T-IC-A", legIndex: 0))
         let shbFrame = TC.step(&s, .ride(ride(t0 + 30, wayOn: false, to: shb))).frame.ride
-        XCTAssertFalse(TravelSnap.notCalling(shbFrame, tripId: "T-IC-A"))
+        XCTAssertFalse(TravelSnap.notCalling(shbFrame, tripId: "T-IC-A", legIndex: 0))
+    }
+
+    /// (review, high) The `how` the host sends comes from its own evidence now, never from the path the ride started
+    /// on. The reviewer's case: the matcher's best was a candidate judged by its times alone (no GPS of its own, no live
+    /// data), started with `byTimetable` false. It used to go as "gps" and the core
+    /// moved the wake target to a stop on that guessed vehicle's route; now it goes as "timetable" and the offer waits
+    /// for "Do this".
+    func test_howIsTheHostsOwnEvidence() {
+        let guess: String = TravelSnap.how(byHand: false, byTimetable: false, ownGPS: false, ownLive: false)
+        XCTAssertEqual(guess, "timetable")
+        var s = TC.State()
+        XCTAssertEqual(adopts(TC.step(&s, .ride(ride(t0, how: guess))).effects), [], "a guess: no adoption")
+        XCTAssertNil(s.ride.adopted)
+        // its own GPS fitted you lately: confirmed, adopted (the F1 shape)
+        let gps: String = TravelSnap.how(byHand: false, byTimetable: false, ownGPS: true, ownLive: false)
+        XCTAssertEqual(gps, "gps")
+        var g = TC.State()
+        XCTAssertEqual(adopts(TC.step(&g, .ride(ride(t0, how: gps))).effects).count, 2)
+        // its own fresh live data at your stop, chosen by the matcher: confirmed
+        XCTAssertEqual(TravelSnap.how(byHand: false, byTimetable: false, ownGPS: false, ownLive: true), "live")
+        // "took the planned one" with no match: live data of that trip says nothing about you being on it
+        XCTAssertEqual(TravelSnap.how(byHand: false, byTimetable: true, ownGPS: false, ownLive: true), "timetable")
+        // ...until its own GPS fits you
+        XCTAssertEqual(TravelSnap.how(byHand: false, byTimetable: true, ownGPS: true, ownLive: false), "gps")
+        // by hand stays by hand (the kicker "You picked"; never adopted)
+        XCTAssertEqual(TravelSnap.how(byHand: true, byTimetable: false, ownGPS: true, ownLive: true), "hand")
+    }
+
+    /// (review) Live data bound to your stop: the vehicle's own time there, fetched and within its source's limit; the
+    /// copy saved on the phone, another trip's time, an old time or a timetable time are not.
+    func test_ownLive() {
+        func wake(_ owner: String = "T-IC-A", at: Double? = 1_797_002_000, asOf: Double, origin: TC.TimeIn.Origin = .fetched)
+            -> TC.TimeIn {
+            TC.TimeIn(owner: owner, stopKey: "stop:x", at: at, scheduled: 1_797_001_900, source: .transitous, asOf: asOf,
+                      origin: origin)
+        }
+        XCTAssertTrue(TravelSnap.ownLive([wake(asOf: t0 - 240)], owner: "T-IC-A", t: t0), "at the limit")
+        XCTAssertFalse(TravelSnap.ownLive([wake(asOf: t0 - 241)], owner: "T-IC-A", t: t0), "older than its limit")
+        XCTAssertFalse(TravelSnap.ownLive([wake(asOf: t0 - 10, origin: .saved)], owner: "T-IC-A", t: t0), "saved copy")
+        XCTAssertFalse(TravelSnap.ownLive([wake("T-IC-B", asOf: t0 - 10)], owner: "T-IC-A", t: t0), "another trip")
+        XCTAssertFalse(TravelSnap.ownLive([wake(at: nil, asOf: t0 - 10)], owner: "T-IC-A", t: t0), "timetable only")
+        XCTAssertFalse(TravelSnap.ownLive([], owner: "T-IC-A", t: t0), "nothing")
+        let ov = TC.TimeIn(owner: "T-IC-A", stopKey: "stop:x", at: t0 + 600, scheduled: nil, source: .ovapi, asOf: t0 - 300)
+        XCTAssertTrue(TravelSnap.ownLive([ov], owner: "T-IC-A", t: t0), "OVapi's trip update within 300 s")
+    }
+
+    /// (review) A vehicle whose own calls come within 1500 m of the leg's stop is a near miss (another name, across the
+    /// road), where "it never gets there" may be a wrong verdict: not taken by itself. The F1 shape is far from it.
+    func test_nearMiss() {
+        let eindhoven = GeoPoint(lat: 51.443106, lon: 5.481364)
+        let ic: [GeoPoint] = calls().map { GeoPoint(lat: $0.lat ?? 0, lon: $0.lon ?? 0) }
+        XCTAssertFalse(TravelSnap.passesNear(ic, stop: eindhoven), "the IC to Zwolle never comes near Eindhoven")
+        let across = GeoPoint(lat: 51.443106 + 0.0072, lon: 5.481364)       // about 800 m north
+        XCTAssertTrue(TravelSnap.passesNear(ic + [across], stop: eindhoven))
+        let further = GeoPoint(lat: 51.443106 + 0.0144, lon: 5.481364)      // about 1600 m north
+        XCTAssertFalse(TravelSnap.passesNear([further], stop: eindhoven))
+        XCTAssertFalse(TravelSnap.passesNear([], stop: eindhoven))
+    }
+
+    /// (review) The host takes an adopted way on only for that offer and vehicle, riding (not while it rings), on a
+    /// vehicle confirmed now, and a stop still more than a minute ahead; else the offer stays, and it says why.
+    func test_hostRefusal() {
+        func why(sameOffer: Bool = true, sameVehicle: Bool = true, riding: Bool = true, how: String = "gps",
+                 reachesIn: Double = 600) -> String? {
+            TravelSnap.wayOnRefusal(sameOffer: sameOffer, sameVehicle: sameVehicle, riding: riding, how: how,
+                                    reachesIn: reachesIn)
+        }
+        XCTAssertNil(why())
+        XCTAssertNil(why(how: "live"))
+        XCTAssertEqual(why(sameOffer: false), "the offer moved on")
+        XCTAssertEqual(why(sameVehicle: false), "another vehicle now")
+        XCTAssertEqual(why(riding: false), "the alarm rings")
+        XCTAssertEqual(why(how: "timetable"), "not confirmed by its own GPS or live data (timetable)")
+        XCTAssertEqual(why(how: "hand"), "not confirmed by its own GPS or live data (hand)")
+        XCTAssertEqual(why(reachesIn: 60), "it reaches that stop within a minute, or passed it")
+        XCTAssertEqual(why(reachesIn: -300), "it reaches that stop within a minute, or passed it", "already passed")
+        XCTAssertNil(why(reachesIn: 61))
     }
 
     /// The host: the snapshot carries the offer with its owner, the effect runs "Do this" (never while it rings, only
@@ -168,6 +246,9 @@ final class TravelAdoptTests: XCTestCase {
         XCTAssertNotNil(try SourceScan.finds("wayOnNotice\\(", run))
         let adopt = try body("private func adoptWayOn\\(")
         XCTAssertNotNil(try SourceScan.finds("takeBetterStop\\(byItself:\\s*true\\)", adopt))
+        XCTAssertNotNil(try SourceScan.finds("how\\s*=\\s*travelHow\\(", adopt), "confirmed by its evidence now (review)")
+        XCTAssertNotNil(try SourceScan.finds("TravelSnap\\.wayOnRefusal\\(", adopt))
+        XCTAssertNotNil(try SourceScan.finds("postBetterStopNotice\\(", adopt), "not taken: its quiet word after all")
         XCTAssertNotNil(try SourceScan.finds("phase\\s*==\\s*\\.sleeping\\s*\\|\\|\\s*phase\\s*==\\s*\\.awake", adopt),
                         "never while the alarm rings")
         XCTAssertNotNil(try SourceScan.finds("o\\.stop\\.key\\s*==\\s*stopKey", adopt))
@@ -175,9 +256,27 @@ final class TravelAdoptTests: XCTestCase {
         let notice = try body("private func wayOnNotice\\(")
         XCTAssertNil(try SourceScan.finds("\\.sound\\s*=\\s*\\.", notice), "a quiet notice: no sound")
         let snap = try body("func travelSnapshot\\(")
-        XCTAssertNotNil(try SourceScan.finds("wayOn\\s*=\\s*travelWayOn\\(\\)", snap))
+        XCTAssertNotNil(try SourceScan.finds("wayOn\\s*=\\s*travelWayOn\\(now:", snap))
+        XCTAssertNotNil(try SourceScan.finds("how:\\s*String\\s*=\\s*travelHow\\(", snap), "the host's evidence (review)")
+        let snapRange: ClosedRange<Int> = try XCTUnwrap(try SourceScan.bodyRange(text, "func travelSnapshot\\("))
+        let snapRaw: String = SourceScan.slice(text, snapRange)
+        XCTAssertNil(try SourceScan.finds("byTimetable\\s*\\?\\s*\"timetable\"\\s*:\\s*\"gps\"", snapRaw),
+                     "never \"gps\" by the start path")
+        let how = try body("private func travelHow\\(")
+        XCTAssertNotNil(try SourceScan.finds("WrongBus\\.sure\\(gpsRuns\\[v\\.tripId\\]", how), "its own GPS, sure")
+        XCTAssertNotNil(try SourceScan.finds("TravelSnap\\.ownLive\\(", how))
+        XCTAssertNotNil(try SourceScan.finds("TravelSnap\\.how\\(", how))
         let way = try body("private func travelWayOn\\(")
         XCTAssertNotNil(try SourceScan.finds("owner:\\s*o\\.vehicleId", way))
+        XCTAssertNotNil(try SourceScan.finds("phase\\s*==\\s*\\.sleeping\\s*\\|\\|\\s*phase\\s*==\\s*\\.awake", way),
+                        "no way on while it rings (review)")
+        XCTAssertNotNil(try SourceScan.finds("TC\\.Ride\\.wayOnAhead", way), "no way on to a stop behind (review)")
+        XCTAssertNotNil(try SourceScan.finds("TravelSnap\\.passesNear\\(", way), "no way on taken by itself on a near miss")
+        XCTAssertNotNil(try SourceScan.finds("vehicleStopsOwner\\s*==\\s*o\\.vehicleId", way))
+        let take = try body("func takeBetterStop\\(")
+        let check = try XCTUnwrap(take.range(of: "betterStopApplies("), "plan checked by itself (review)")
+        let clear = try XCTUnwrap(take.range(of: "betterOffer = nil"))
+        XCTAssertLessThan(check.lowerBound, clear.lowerBound, "checked before the offer is cleared")
         let look = try body("private func lookForBetterStop\\(")
         XCTAssertNotNil(try SourceScan.finds("TravelSnap\\.notCalling\\(", look))
         XCTAssertNotNil(try SourceScan.finds("owner:\\s*v\\.tripId", look), "the way on's owner: the calls' trip")

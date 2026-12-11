@@ -2973,6 +2973,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var betterOffer: BetterOffer?
     /// (travel S1u) The way-on stop the travel core took by itself, being taken now (its offer isn't told meanwhile).
     private var wayOnPending: String?
+    /// (travel S1u review) That offer's quiet word, held while it is being taken: told after all when it isn't taken.
+    private var wayOnHeld: UNMutableNotificationContent?
     private var betterAt = Date.distantPast
     private var betterTask: Task<Void, Never>?
     private var betterKept: Set<String> = []        // stops you said "Keep my plan" to, this trip
@@ -3022,7 +3024,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let calls: [TrainRules.StayCall] = stops.map { TrainRules.StayCall(name: $0.name, p: GeoPoint($0.coordinate), arrival: $0.arrival) }
         let stop: Int = TrainRules.callAt(GeoPoint(l.to.coordinate), name: l.to.name, in: calls, now: now) ?? -1
         // (travel S1u) also when the frame says it never reaches the leg's stop by its own calls: the planned ride too
-        let frameOff: Bool = TravelSnap.notCalling(TravelHost.shared.frame.ride, tripId: v.tripId)
+        let frameOff: Bool = TravelSnap.notCalling(TravelHost.shared.frame.ride, tripId: v.tripId, legIndex: index)
         let off: Bool = (notStopping != nil || frameOff) && stop < 0
         let offPlan: Bool = off || (plannedRide(index).map { $0.tripId != v.tripId } ?? false)
         // (as before: with legs after this one, or off the plan; never on a leg whose stop it already passed)
@@ -3093,15 +3095,20 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         rideLog(log)
         sendTravel()                                      // (travel S1u) on a confirmed vehicle the core takes it by itself
         pushActivity(force: true)
-        guard wayOnPending == nil else { return }         // (taken by itself: its own notice says so, not this one)
         // a quiet word (no sound): the card on the ride screen has the buttons
         let c = UNMutableNotificationContent()
-        let words: String? = notStopping ?? TravelHost.shared.frame.ride?.words
-        c.title = offPlan ? (words ?? "A faster way \(destWord)") : "Stay on to \(name)"
+        c.title = offPlan ? (notStopping ?? "A faster way \(destWord)") : "Stay on to \(name)"
         c.body = text
         c.sound = nil
         c.interruptionLevel = .passive
         c.userInfo = ["kind": "info"]
+        // (travel S1u) being taken by itself: its own notice says so, not this one (held, told if it isn't taken)
+        guard wayOnPending == nil else { wayOnHeld = c; return }
+        postBetterStopNotice(c)
+    }
+
+    /// The better-stop offer's quiet word, with the trip's notices.
+    private func postBetterStopNotice(_ c: UNMutableNotificationContent) {
         tripNotice(c, .headsUp, category: WristNotice.tripCategory)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "betterstop", content: c, trigger: nil)) { _ in }
     }
@@ -3109,9 +3116,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// "Do this": this leg goes on to that stop (the wake-up there), then the new plan from there.
     /// (0.54.28) On your own two routes too: the trip becomes a planned one, the vehicle you're on as this leg's ride.
     /// (travel S1u) `byItself`: the travel core took it (U3, `adoptWayOn`), not a tap. True: taken.
+    /// (review) Taken by itself, the plan is checked first: when it can't be applied the offer stays for "Do this",
+    /// with a line saying so.
     @discardableResult
     func takeBetterStop(byItself: Bool = false) -> Bool {
         guard let o = betterOffer else { return false }
+        if byItself, !betterStopApplies(o) {
+            rideLog("better stop · not taken by itself: the plan can’t be applied · Do this stays")
+            return false
+        }
         betterOffer = nil
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["betterstop"])
         guard let r = route, r.single == nil, index < legs.count,
@@ -3139,18 +3152,43 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return true
     }
 
+    /// (travel S1u review) `takeBetterStop`'s own checks of the plan, before anything is cleared: a route of legs, and
+    /// the offer's plan can be made a route of this one's length.
+    private func betterStopApplies(_ o: BetterOffer) -> Bool {
+        guard let r = route, r.single == nil, index < legs.count, let from = RoutePlan.from(o.trip),
+              from.custom != nil, from.planned != nil else { return false }
+        let customCount: Int = r.custom?.count ?? legs.count
+        let plannedCount: Int = r.planned?.count ?? legs.count
+        return plannedCount == customCount && index < customCount
+    }
+
     /// (travel S1u, user decision U3) The travel core adopted the way on (`adoptWayOn`): "Do this" runs here when it
-    /// is still that offer, for the same vehicle, and the alarm isn't ringing; the wake-up goes to that stop. The core
-    /// then sees the moved leg in the next snapshot and gives its notice ("Your stop changed to 's-Hertogenbosch; the
-    /// alarm moved", `wayOnNotice`). Else the offer stays for a tap, and no notice comes.
+    /// is still that offer, for the same vehicle, the alarm isn't ringing, the vehicle you're on is confirmed by its own
+    /// GPS or live data now (`travelHow`, review: never a pick by its times alone) and it reaches that stop more than a
+    /// minute from now (review: never a stop it already passed); the wake-up goes to that stop. The core then sees the
+    /// moved leg in the next snapshot and gives its notice ("Your stop changed to 's-Hertogenbosch; the alarm moved",
+    /// `wayOnNotice`). Else the offer stays for a tap, with its quiet word, and no notice comes.
     private func adoptWayOn(vehicleKey: String, stopKey: String) {
         wayOnPending = nil
-        guard let o = betterOffer, o.offPlan, o.stop.key == stopKey, let v = vehicle, v.tripId == vehicleKey,
-              phase == .sleeping || phase == .awake else {
-            rideLog("better stop · not taken by itself: the offer, the ride or the alarm moved on · Do this stays")
+        let held: UNMutableNotificationContent? = wayOnHeld
+        wayOnHeld = nil
+        let now = Date()
+        let offer: BetterOffer? = betterOffer
+        var how = "none"
+        if let v = vehicle, let l = leg { how = travelHow(v, times: travelTimes(l), now: now) }
+        let sameOffer: Bool = offer.map { o in o.offPlan && o.stop.key == stopKey } ?? false
+        let reachesIn: Double = offer.map { o in o.reachesAt.timeIntervalSince(now) } ?? 0
+        let riding: Bool = phase == .sleeping || phase == .awake
+        if let why = TravelSnap.wayOnRefusal(sameOffer: sameOffer, sameVehicle: vehicle?.tripId == vehicleKey,
+                                             riding: riding, how: how, reachesIn: reachesIn) {
+            rideLog("better stop · not taken by itself: \(why) · Do this stays")
+            if let c = held, sameOffer, betterOffer != nil { postBetterStopNotice(c) }
             return
         }
-        guard takeBetterStop(byItself: true) else { return }
+        guard takeBetterStop(byItself: true) else {
+            if let c = held, sameOffer, betterOffer != nil { postBetterStopNotice(c) }
+            return
+        }
         sendTravel()                                      // the moved leg to the core: its notice
     }
 
@@ -6351,8 +6389,9 @@ extension TripManager {
                                   plannedDep: dep?.timeIntervalSince1970, plannedArr: planned?.arrival?.timeIntervalSince1970,
                                   headsign: planned.map { Fmt.place($0.headsign) } ?? "")
         var r = TC.RideIn(t: t, tz: TravelHost.tz(now), phase: phaseIn, legNo: index, legCount: legs.count, leg: legIn)
+        r.times = travelTimes(l)
         if let v = vehicle {
-            let how: String = pickedByHand ? "hand" : byTimetable ? "timetable" : "gps"
+            let how: String = travelHow(v, times: r.times, now: now)
             r.vehicle = TC.RideIn.Vehicle(tripId: v.tripId, line: v.line, kind: v.isTrain ? .train : .bus, headsign: headsign,
                                           title: v.title, how: how)
         }
@@ -6360,7 +6399,6 @@ extension TripManager {
             r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched,
                                       list: vehicleAllStops.map(Self.travelCall))
         }
-        r.times = travelTimes(l)
         if !wakeRoute.isEmpty {
             r.alongM = travelAlong
             r.roadOwner = wakeLiveOwner
@@ -6380,14 +6418,34 @@ extension TripManager {
         r.routeVersion = routeVersion
         r.choosing = max(1, choosing.count)
         r.stayOnTo = stayOnTo
-        r.wayOn = travelWayOn()
+        r.wayOn = travelWayOn(now: now)
         return r
+    }
+
+    /// (travel S1u review, U3) How the vehicle you're on is known now (`TravelSnap.how`): by its own GPS, sure it's that
+    /// one (`WrongBus.sure`: its GPS has fitted you 75 s, the newest fit at most 120 s old, as for "You're on the 154,
+    /// not your 306"), or its own fresh live data at your stop; else by hand or by its times. Never "gps" for a pick
+    /// judged by its times alone. Only the way on (`TC.Ride.wayOn`, `adoptWayOn`) reads more than "hand" of it.
+    private func travelHow(_ v: Vehicle, times: [TC.TimeIn], now: Date) -> String {
+        TravelSnap.how(byHand: pickedByHand, byTimetable: byTimetable,
+                       ownGPS: WrongBus.sure(gpsRuns[v.tripId], split: false, now: now),
+                       ownLive: TravelSnap.ownLive(times, owner: v.tripId, t: now.timeIntervalSince1970))
     }
 
     /// (travel S1u, U3) The way on offered from the calls of the vehicle you're on (`betterOffer`, off the plan),
     /// owned by the trip whose calls it was planned from; nil: none. The core finds its call itself (rule 13).
-    private func travelWayOn() -> TC.RideIn.WayOn? {
-        guard let o = betterOffer, o.offPlan, !o.vehicleId.isEmpty else { return nil }
+    /// (review) Only while you ride and the alarm isn't ringing (as Android): the core spends its once-per-leg adoption
+    /// on it, which the host would refuse while it rings.
+    /// Nor once the vehicle reaches that stop within a minute or has passed it (`TC.Ride.wayOnAhead`), nor when its own
+    /// calls come within `TravelSnap.nearMiss` of the leg's stop (a stop under another name or across the road, where
+    /// "it never gets there" may be wrong): those wait for "Do this".
+    private func travelWayOn(now: Date) -> TC.RideIn.WayOn? {
+        guard phase == .sleeping || phase == .awake, let l = leg else { return nil }
+        guard let o = betterOffer, o.offPlan, !o.vehicleId.isEmpty,
+              o.reachesAt.timeIntervalSince(now) > TC.Ride.wayOnAhead else { return nil }
+        guard vehicleStopsOwner == o.vehicleId,
+              !TravelSnap.passesNear(vehicleAllStops.map { GeoPoint($0.coordinate) }, stop: GeoPoint(l.to.coordinate))
+        else { return nil }
         return TC.RideIn.WayOn(owner: o.vehicleId, name: o.stop.name, short: o.stop.short, key: o.stop.key,
                                lat: o.stop.coordinate.latitude, lon: o.stop.coordinate.longitude)
     }
