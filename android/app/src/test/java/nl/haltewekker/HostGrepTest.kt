@@ -100,6 +100,12 @@ class HostGrepTest {
      */
     @Test fun vehicleChangeLetsGo() = check("vehicleChangeLetsGo")
 
+    /**
+     * (U1) A trip answer that comes after the vehicle or the leg changed while it was asked is the old one's: the tick
+     * writes none of it (`VehicleChange.answerFor`), so a pick or a switch during the ask can't bring the old times back.
+     */
+    @Test fun staleAnswerKeptOut() = check("staleAnswerKeptOut")
+
     /** (U8, SPEC 7.3, R5) The school wake-up for coming days plans from your saved Home, never from where the phone last was. */
     @Test fun schoolPlansFromHome() = check("schoolPlansFromHome")
 

@@ -60,6 +60,22 @@ class VehicleChangeTest {
         assertTrue(VehicleChange.real(riding(null), "Q"))
     }
 
+    @Test fun answerOnlyForTheLegAndVehicleItWasAskedFor() {
+        // asked for the planned 306 (no vehicle yet) on leg 1, still so: written
+        assertTrue(VehicleChange.answerFor(riding(null), "P", 0))
+        // the planned 306 found while asked: still its own answer
+        assertTrue(VehicleChange.answerFor(riding("P"), "P", 0))
+        // a 158 found, picked or switched to while the 306's answer was on its way: not written
+        assertFalse(VehicleChange.answerFor(riding("Q"), "P", 0))
+        assertFalse(VehicleChange.answerFor(riding(null), "Q", 0))
+        // the leg ended while asked: the old leg's answer is not the next leg's
+        assertFalse(VehicleChange.answerFor(riding(null, index = 1), "P", 0))
+        assertFalse(VehicleChange.answerFor(riding("P", index = 1), "P", 0))
+        // the ride ended, or no leg when asked
+        assertFalse(VehicleChange.answerFor(null, "P", 0))
+        assertFalse(VehicleChange.answerFor(riding(null), "P", null))
+    }
+
     @Test fun clearedDropsOnlyTheOldTimes() {
         val s = riding("Q")
         val c = VehicleChange.cleared(s)

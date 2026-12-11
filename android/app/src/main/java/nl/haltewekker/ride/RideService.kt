@@ -683,7 +683,10 @@ class RideService : Service() {
                         FieldLog.ride(if (offline) "offline · going by the stops and times saved on the phone" else "online · asking again")
                         RideStore.update(this) { it.copy(offline = offline) }
                     }
-                    if (w != null) {
+                    // (U1) the vehicle or the leg changed while this was asked (a pick, a switch, the leg's end): the
+                    // answer is the old one's, and none of it is written; the new one's comes with the next look
+                    val fresh = VehicleChange.answerFor(RideStore.state.value, v, cur0?.index)
+                    if (w != null && fresh) {
                         wakeRoute = w.route
                         wakeRouteOwner = v                              // (travel S1b) whose road
                         etaStops = w.trip?.stops?.map { it.point } ?: etaStops
