@@ -155,14 +155,7 @@ enum TravelJSON {
                                 plannedArr: num(l["plannedArr"]), headsign: l["headsign"] as? String ?? "")
         var r = TC.RideIn(t: at, tz: zone, phase: phase, legNo: int(o["legNo"]) ?? 0, legCount: int(o["legCount"]) ?? 1,
                           leg: leg)
-        if let v = o["vehicle"] as? [String: Any] {
-            var feed: TC.TimeIn.Feed?
-            if let f = v["source"] as? String { feed = try XCTUnwrap(TC.TimeIn.Feed(rawValue: f), name + ": vehicle source") }
-            r.vehicle = TC.RideIn.Vehicle(tripId: v["tripId"] as? String ?? "", line: v["line"] as? String ?? "",
-                                          kind: try kind(v["kind"], name), headsign: v["headsign"] as? String ?? "",
-                                          title: v["title"] as? String ?? "", how: v["how"] as? String ?? "gps",
-                                          source: feed)
-        }
+        if let v = o["vehicle"] as? [String: Any] { r.vehicle = try vehicleIn(v, name) }
         r.calls = try calls(o["calls"], name)
         r.boardIndex = int(o["boardIndex"])
         var times: [TC.TimeIn] = []
@@ -237,6 +230,15 @@ enum TravelJSON {
         }
         if let r = o["ride"] as? [String: Any] { f.ride = try rideFrameIn(r, name) }
         return f
+    }
+
+    /// The snapshot's vehicle input (a ride input's `vehicle`, an INV-07 case's `vehicle`).
+    static func vehicleIn(_ v: [String: Any], _ name: String) throws -> TC.RideIn.Vehicle {
+        var feed: TC.TimeIn.Feed?
+        if let f = v["source"] as? String { feed = try XCTUnwrap(TC.TimeIn.Feed(rawValue: f), name + ": vehicle source") }
+        return TC.RideIn.Vehicle(tripId: v["tripId"] as? String ?? "", line: v["line"] as? String ?? "",
+                                 kind: try kind(v["kind"], name), headsign: v["headsign"] as? String ?? "",
+                                 title: v["title"] as? String ?? "", how: v["how"] as? String ?? "gps", source: feed)
     }
 
     /// The ride part of a frame from its canonical JSON (tc-project-vectors.json, tc-inv-vectors.json), as `ride`

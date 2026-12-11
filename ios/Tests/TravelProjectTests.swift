@@ -4,7 +4,8 @@ import XCTest
 /// Android's TravelCoreTest. Each case is a canonical frame and `now`; the dock row's detail layout is this platform's,
 /// so only the substrings it must and must not hold are shared.
 final class TravelProjectTests: XCTestCase {
-    private static let sections: Set<String> = ["dockRide", "activity", "notification"]
+    private static let sections: Set<String> = ["dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends",
+                                                "liveLink"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -77,10 +78,13 @@ final class TravelProjectTests: XCTestCase {
         for s in Self.sections {
             for c in try cases(s) {
                 let name = s + "/" + (c["name"] as? String ?? "")
-                let (f, now) = try input(c, name)
+                let i = try XCTUnwrap(c["in"] as? [String: Any], name + ": in")
+                let f: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(i["frame"] as? [String: Any], name + ": frame"), name)
+                let now: Double = TravelJSON.num(i["now"]) ?? Double(f.t)
                 let x: TC.Project.Shown = TC.Project.shown(f, now: now)
                 let want: Int? = f.ride?.arrival?.at
-                XCTAssertEqual(x, TC.Project.Shown(dockRide: want, activity: want, notification: want), name)
+                XCTAssertEqual(x, TC.Project.Shown(dockRide: want, activity: want, notification: want, rideHero: want,
+                                                   tab: want, friends: want, liveLink: want), name)
             }
         }
     }
@@ -104,6 +108,83 @@ final class TravelProjectTests: XCTestCase {
         let dock = try TravelFiles.source("ios/App/TripDockBar.swift")
         let row = try XCTUnwrap(try SourceScan.body(dock, "struct DockRide\\b"))
         XCTAssertTrue(row.contains("TC.Project.dockRide(travel.frame"), "the dock row is the dockRide projection")
+    }
+
+    // MARK: S1c
+
+    /// The ride screen's hero: the frame's arrival, its label and the kicker.
+    func test_rideHero() throws {
+        let cs = try cases("rideHero")
+        XCTAssertGreaterThanOrEqual(cs.count, 10)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let (f, now) = try input(c, name)
+            let h = try XCTUnwrap(TC.Project.rideHero(f, now: now), name)
+            hero(name, c, arrival: h.arrival, label: h.label, kicker: h.kicker)
+        }
+    }
+
+    /// The current tab: the same arrival, label and kicker (never its own "on time").
+    func test_tab() throws {
+        let cs = try cases("tab")
+        XCTAssertGreaterThanOrEqual(cs.count, 10)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let (f, _) = try input(c, name)
+            let x = try XCTUnwrap(TC.Project.tab(f), name)
+            hero(name, c, arrival: x.arrival, label: x.label, kicker: x.kicker)
+        }
+    }
+
+    /// The live-bus sheet (live-11): the ride's own vehicle shows the hero; another its printed time, "on time" only
+    /// when that time is live, else "timetable".
+    func test_bus() throws {
+        let cs = try cases("bus")
+        XCTAssertGreaterThanOrEqual(cs.count, 5)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let (f, now) = try input(c, name)
+            let sh = try XCTUnwrap((c["in"] as? [String: Any])?["sheet"] as? [String: Any], name + ": sheet")
+            let sheet = TC.Project.Sheet(key: sh["key"] as? String ?? "", at: TravelJSON.int(sh["at"]),
+                                         live: sh["live"] as? Bool ?? false, delayMin: TravelJSON.int(sh["delayMin"]))
+            let b = TC.Project.bus(f, now: now, sheet: sheet)
+            hero(name, c, arrival: b.arrival, label: b.label, kicker: b.kicker)
+        }
+    }
+
+    /// Friends, the leg you're on: your stop (none when not calling), the frame's arrival, and late only from a live
+    /// time, or a last live or late one that is not 0.
+    func test_friends() throws {
+        try share("friends") { TC.Project.friends($0) }
+    }
+
+    /// The live link, the leg you're on: as friends.
+    func test_liveLink() throws {
+        try share("liveLink") { TC.Project.liveLink($0) }
+    }
+
+    private func share(_ section: String, _ fn: (TC.Frame) -> TC.Project.Share?) throws {
+        let cs = try cases(section)
+        XCTAssertGreaterThanOrEqual(cs.count, 10)
+        for c in cs {
+            let name = section + "/" + (c["name"] as? String ?? "")
+            let i = try XCTUnwrap(c["in"] as? [String: Any], name + ": in")
+            let f: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(i["frame"] as? [String: Any], name + ": frame"), name)
+            let x = try XCTUnwrap(fn(f), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(x.to, want["to"] as? String, name + ": to")
+            XCTAssertEqual(x.eta, TravelJSON.int(want["eta"]), name + ": eta")
+            XCTAssertEqual(x.late, TravelJSON.int(want["late"]), name + ": late")
+            // the live link's page: "on time" (0) only from a live time
+            if x.pageLate == 0 { XCTAssertEqual(f.ride?.arrival?.source, .live, name + ": page on time only live") }
+        }
+    }
+
+    private func hero(_ name: String, _ c: [String: Any], arrival: Int?, label: String?, kicker: String?) {
+        let want = c["want"] as? [String: Any] ?? [:]
+        XCTAssertEqual(arrival, TravelJSON.int(want["arrival"]), name + ": arrival")
+        XCTAssertEqual(label, want["label"] as? String, name + ": label")
+        XCTAssertEqual(kicker, want["kicker"] as? String, name + ": kicker")
     }
 
     private func input(_ c: [String: Any], _ name: String) throws -> (TC.Frame, Double) {

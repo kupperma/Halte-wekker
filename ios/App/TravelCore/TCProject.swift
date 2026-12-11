@@ -79,6 +79,8 @@ extension TC {
             var arrival: Int?
             var scheduled: Int?
             var label: String?
+            /// The frame's kicker (the tab's header words; nil before a vehicle is known).
+            var kicker: String?
             var delay: Int?
             /// A last live time (the label's words then say "last known").
             var stale: Bool
@@ -87,36 +89,40 @@ extension TC {
             var to: String?
         }
 
-        /// What the live-bus sheet shows for one vehicle at one stop (S1c, live-11): the host's printed time there.
-        struct BusIn: Equatable {
+        /// What the live-bus sheet prints for one vehicle at your stop (S1c, live-11; vectors `bus` `sheet`).
+        struct Sheet: Equatable {
             /// The vehicle's trip id.
-            var vehicleKey: String
-            /// The stop the sheet times (your stop on it): its name and, when known, its key.
-            var stopName: String
-            var stopKey: String
-            /// The time the sheet prints there and its timetable time.
+            var key: String
+            /// The time it prints there.
             var at: Int?
-            var scheduled: Int?
-            /// Where the printed time comes from: `live` (a live answer), `late` (its own GPS made it later), else
-            /// `timetable`.
-            var source: TimeView.Source
+            /// That time is the vehicle's own live answer.
+            var live: Bool
+            /// Its minutes against the timetable there.
+            var delayMin: Int?
+            /// (iOS host) The sheet's stop, when the host knows it: the ride's own time is shown only at the ride's own
+            /// stop (its key, else its station name). Nil: not said (the shared vectors), so the key alone decides.
+            var stopKey: String?
+            var stopName: String?
 
-            init(vehicleKey: String, stopName: String, stopKey: String = "", at: Int?, scheduled: Int?,
-                 source: TimeView.Source) {
-                self.vehicleKey = vehicleKey
-                self.stopName = stopName
-                self.stopKey = stopKey
+            init(key: String, at: Int?, live: Bool, delayMin: Int?, stopKey: String? = nil, stopName: String? = nil) {
+                self.key = key
                 self.at = at
-                self.scheduled = scheduled
-                self.source = source
+                self.live = live
+                self.delayMin = delayMin
+                self.stopKey = stopKey
+                self.stopName = stopName
             }
         }
 
-        /// The live-bus sheet's line at your stop (S1c).
+        /// The live-bus sheet's line at your stop (S1c): the time, its label (SPEC 4.2) and the kicker (the frame's for
+        /// the ride's own vehicle; nil otherwise), with the words and minutes the sheet prints.
         struct Bus: Equatable {
-            /// The sheet shows the ride's own vehicle at the ride's own stop: the frame's time and words.
+            /// The sheet shows the ride's own vehicle (at the ride's own stop): the frame's time and label.
             var own: Bool
-            var at: Int?
+            var arrival: Int?
+            var label: String?
+            var kicker: String?
+            /// Minutes late, only from a live, last live or late time.
             var delay: Int?
             /// "3 min late", "2 min early", "on time" (live only); nil: nothing to say.
             var words: String?
@@ -136,24 +142,54 @@ extension TC {
 
         /// Each surface's leg arrival (INV-01): they all show the frame's.
         struct Shown: Equatable {
+            /// The surfaces INV-01 looks at (the shared vectors' `shown` keys).
+            enum Surface: String, CaseIterable, Sendable {
+                case dockRide, activity, notification, rideHero, tab, friends, liveLink
+            }
+
             var dockRide: Int?
             var activity: Int?
             var notification: Int?
             /// (S1c) the ride screen's hero, the current tab, friends and the live link.
-            var hero: Int?
+            var rideHero: Int?
             var tab: Int?
             var friends: Int?
             var liveLink: Int?
+            /// The surfaces that were looked at; INV-01 checks only these (a vector case may name a few).
+            var named: Set<Surface>
 
-            init(dockRide: Int?, activity: Int?, notification: Int?, hero: Int? = nil, tab: Int? = nil,
-                 friends: Int? = nil, liveLink: Int? = nil) {
+            init(dockRide: Int? = nil, activity: Int? = nil, notification: Int? = nil, rideHero: Int? = nil,
+                 tab: Int? = nil, friends: Int? = nil, liveLink: Int? = nil,
+                 named: Set<Surface> = Set(Surface.allCases)) {
                 self.dockRide = dockRide
                 self.activity = activity
                 self.notification = notification
-                self.hero = hero
+                self.rideHero = rideHero
                 self.tab = tab
                 self.friends = friends
                 self.liveLink = liveLink
+                self.named = named
+            }
+
+            /// One surface's leg arrival.
+            func at(_ s: Surface) -> Int? {
+                switch s {
+                case .dockRide: return dockRide
+                case .activity: return activity
+                case .notification: return notification
+                case .rideHero: return rideHero
+                case .tab: return tab
+                case .friends: return friends
+                case .liveLink: return liveLink
+                }
+            }
+
+            /// The same values on `surfaces` only (the others left out).
+            func only(_ surfaces: Set<Surface>) -> Shown {
+                func pick(_ s: Surface) -> Int? { surfaces.contains(s) ? at(s) : nil }
+                return Shown(dockRide: pick(.dockRide), activity: pick(.activity), notification: pick(.notification),
+                             rideHero: pick(.rideHero), tab: pick(.tab), friends: pick(.friends),
+                             liveLink: pick(.liveLink), named: surfaces)
             }
         }
 
@@ -229,18 +265,23 @@ extension TC {
         /// What each surface shows as the leg's arrival (INV-01).
         static func shown(_ f: Frame, now: Double) -> Shown {
             Shown(dockRide: dockRide(f, now: now)?.arrival, activity: activity(f, now: now, legacyChange: nil)?.arrival,
-                  notification: notification(f, now: now)?.chronometer, hero: rideHero(f, now: now)?.arrival,
+                  notification: notification(f, now: now)?.chronometer, rideHero: rideHero(f, now: now)?.arrival,
                   tab: tab(f)?.arrival, friends: friends(f)?.eta, liveLink: liveLink(f)?.eta)
         }
 
         // MARK: S1c
 
+        /// The vehicle doesn't call at your stop and no other stop was picked (a cut included).
+        static func notCalling(_ r: RideFrame) -> Bool {
+            r.to.calls == .no && !r.to.offPlan
+        }
+
         /// The ride screen's hero: the frame's arrival, label, delay and kicker; the countdown by the dock's rule (minutes
         /// to the arrival, else the metres; none while waiting to board or not calling); not calling: the words.
         static func rideHero(_ f: Frame, now: Double) -> Hero? {
             guard let r = f.ride else { return nil }
-            let calling: Bool = r.to.calls != .no || r.to.offPlan
-            let a: TimeView? = calling ? r.arrival : nil
+            let calling: Bool = !notCalling(r)
+            let a: TimeView? = r.arrival
             var c: RideAhead.Countdown?
             if calling && r.phase != .boarding {
                 c = RideAhead.countdown(eta: a.map { Date(timeIntervalSince1970: Double($0.at)) },
@@ -253,30 +294,31 @@ extension TC {
         /// The current tab: the frame's arrival, scheduled time, delay and label (never the leg's own live flag).
         static func tab(_ f: Frame) -> Tab? {
             guard let r = f.ride else { return nil }
-            let calling: Bool = r.to.calls != .no || r.to.offPlan
-            let a: TimeView? = calling ? r.arrival : nil
-            return Tab(arrival: a?.at, scheduled: a?.scheduled, label: a?.label, delay: delay(a), stale: a?.stale ?? false,
-                       calling: calling, to: calling ? r.to.short : nil)
+            let calling: Bool = !notCalling(r)
+            let a: TimeView? = r.arrival
+            return Tab(arrival: a?.at, scheduled: a?.scheduled, label: a?.label, kicker: r.kicker, delay: delay(a),
+                       stale: a?.stale ?? false, calling: calling, to: calling ? r.to.short : nil)
         }
 
-        /// The live-bus sheet's line at your stop: the ride's own vehicle at the ride's own stop shows the frame's time
-        /// and words; any other shows its printed time, "on time" only when that time is live, late or early only when
-        /// it is live or its GPS made it later (live-11).
-        static func bus(_ f: Frame, sheet: BusIn) -> Bus {
-            if let r = f.ride, r.vehicle.key == sheet.vehicleKey, r.to.calls != .no || r.to.offPlan, sameStop(r.to, sheet) {
-                return Bus(own: true, at: r.arrival?.at, delay: delay(r.arrival), words: delayWords(r.arrival))
+        /// The live-bus sheet's line at your stop (live-11): the ride's own vehicle shows the frame's time, label and
+        /// kicker (the hero's); any other its own printed time, labelled as a live time when it is one ("on time" only
+        /// then), else "timetable". iOS host: with the sheet's stop given, the frame's time only at the ride's own stop.
+        static func bus(_ f: Frame, now: Double, sheet: Sheet) -> Bus {
+            if let r = f.ride, r.vehicle.key == sheet.key, sameStop(r.to, sheet), let h = rideHero(f, now: now) {
+                return Bus(own: true, arrival: h.arrival, label: h.label, kicker: h.kicker, delay: h.delay,
+                           words: h.delayWords)
             }
-            var d: Int?
-            if sheet.source == .live || sheet.source == .late, let a = sheet.at, let s = sheet.scheduled {
-                d = Time.delayMin(at: Double(a), scheduled: Double(s))
-            }
-            return Bus(own: false, at: sheet.at, delay: d, words: words(source: sheet.source, delay: d))
+            let d: Int = sheet.live ? (sheet.delayMin ?? 0) : 0
+            let source: TimeView.Source = sheet.live ? .live : .timetable
+            return Bus(own: false, arrival: sheet.at, label: Time.label(source, d), kicker: nil,
+                       delay: sheet.live ? d : nil, words: words(source: source, delay: d))
         }
 
-        /// The sheet's stop is the ride's target: the same key, else the same station name.
-        static func sameStop(_ to: RideFrame.To, _ b: BusIn) -> Bool {
-            if !b.stopKey.isEmpty && !to.key.isEmpty { return b.stopKey == to.key }
-            let k: String = TrainRules.stationKey(b.stopName)
+        /// The sheet's stop is the ride's target: not said (true); the same key; else the same station name.
+        static func sameStop(_ to: RideFrame.To, _ s: Sheet) -> Bool {
+            if let k = s.stopKey, !k.isEmpty, !to.key.isEmpty, k == to.key { return true }
+            guard let n = s.stopName else { return s.stopKey == nil }
+            let k: String = TrainRules.stationKey(n)
             return !k.isEmpty && (k == TrainRules.stationKey(to.name) || k == TrainRules.stationKey(to.short))
         }
 
@@ -284,10 +326,10 @@ extension TC {
         /// late (the share rule of 4.5).
         static func friends(_ f: Frame) -> Share? {
             guard let r = f.ride else { return nil }
-            let calling: Bool = r.to.calls != .no || r.to.offPlan
-            let a: TimeView? = calling ? r.arrival : nil
+            let a: TimeView? = r.arrival
             let late: Int? = shareLate(a)
-            return Share(to: calling ? r.to.short : nil, eta: a?.at, late: late, pageLate: pageLate(late, live: a?.source == .live))
+            return Share(to: notCalling(r) ? nil : r.to.short, eta: a?.at, late: late,
+                         pageLate: pageLate(late, live: a?.source == .live))
         }
 
         /// The live link, the leg you're on: as friends (4.5); the page gets `pageLate`.

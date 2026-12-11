@@ -6392,8 +6392,8 @@ extension TripManager {
         r.times = travelTimes(l)
         if let v = vehicle {
             let how: String = travelHow(v, times: r.times, now: now)
-            r.vehicle = TravelSnap.vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain, title: v.title,
-                                           legIsTrain: l.mode == .train, headsign: headsign, how: how, times: r.times,
+            r.vehicle = TravelSnap.vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain, legIsTrain: l.mode == .train,
+                                           legLine: legIn.line, headsign: headsign, how: how, times: r.times,
                                            overlaid: Transit.overlaid.has(v.tripId))
         }
         r.cutAt = travelCutAt(l, planned: planned)

@@ -126,16 +126,29 @@ enum TravelSnap {
         times.filter { $0.owner == owner && $0.source != .plan }.max { ($0.asOf ?? -1) < ($1.asOf ?? -1) }?.source
     }
 
-    /// (travel S1c, rules 8 and 11) The vehicle you're on as the core takes it: its own kind (a bus on a train leg is
-    /// the bus that runs instead of the train, `replacementBus`, never a train; iOS has no route type of its own) and the
-    /// source of its own times (`irail` when `IRail.overlay` patched its answer).
-    static func vehicle(tripId: String, line: String, isTrain: Bool, title: String, legIsTrain: Bool, headsign: String,
+    /// (travel S1c, rules 8 and 11) The vehicle you're on as the core takes it: its own kind (`TC.Ride.kind`), its title
+    /// by that kind (`TC.Ride.plannedTitle`: "Bus" for a replacement bus, never "Intercity") and the source of its own
+    /// times (`irail` when `IRail.overlay` patched its answer, else the feed of its newest own time). iOS knows no route
+    /// type or NS "bus instead of train" flag of the vehicle, so a bus on a train leg counts as the bus that runs instead
+    /// of that train (`busInstead`) only when it carries the leg's own train line (a bus "IC" on an IC leg); another bus
+    /// taken instead (the 305) stays a bus with its own line.
+    static func vehicle(tripId: String, line: String, isTrain: Bool, legIsTrain: Bool, legLine: String, headsign: String,
                         how: String, times: [TC.TimeIn], overlaid: Bool) -> TC.RideIn.Vehicle {
-        let kind: TC.Kind = TC.Ride.kind(isTrain: isTrain, routeType: nil, busInstead: !isTrain && legIsTrain)
-        let source: TC.TimeIn.Feed? = TC.Ride.source(overlay: overlaid ? TC.TimeIn.Feed.irail.rawValue : nil,
-                                                     feed: ownFeed(times, owner: tripId))
-        return TC.RideIn.Vehicle(tripId: tripId, line: line, kind: kind, headsign: headsign, title: title, how: how,
-                                 source: source)
+        let kind: TC.Kind = TC.Ride.kind(legKind: legIsTrain ? .train : .bus, mode: nil, routeType: nil,
+                                         busInstead: busInstead(isTrain: isTrain, line: line, legIsTrain: legIsTrain,
+                                                                legLine: legLine),
+                                         isTrain: isTrain)
+        let source: TC.TimeIn.Feed? = TC.Ride.source(feed: ownFeed(times, owner: tripId), overlay: overlaid ? .irail : nil)
+        return TC.RideIn.Vehicle(tripId: tripId, line: line, kind: kind, headsign: headsign,
+                                 title: TC.Ride.plannedTitle(line: line, kind: kind), how: how, source: source)
+    }
+
+    /// (travel S1c) A bus that runs instead of the leg's train: a bus on a train leg with that train's own line.
+    static func busInstead(isTrain: Bool, line: String, legIsTrain: Bool, legLine: String) -> Bool {
+        guard !isTrain, legIsTrain else { return false }
+        let a: String = line.trimmingCharacters(in: .whitespaces).uppercased()
+        let b: String = legLine.trimmingCharacters(in: .whitespaces).uppercased()
+        return !a.isEmpty && a == b
     }
 
     /// (travel S1c, rule 2) NS's "ends early" for the planned train of this leg (`TrainNotice.endsEarly` on its

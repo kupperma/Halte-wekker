@@ -181,24 +181,37 @@ final class TravelSnapTests: XCTestCase {
         for c in calls { XCTAssertTrue(c.contains("owner:"), "applyStops without its owner: " + c) }
     }
 
-    /// (S1c, rules 8 and 11) The vehicle's own kind and source: a bus on a train leg is the bus instead of the train,
-    /// never a train; a Belgian train whose answer iRail patched says `irail`; else the feed of its newest own time.
+    /// (S1c, rules 8 and 11) The vehicle's own kind, title and source: a bus with the leg's own train line on a train leg
+    /// is the bus instead of the train ("Bus", never a train); another bus taken instead keeps its line; a Belgian train
+    /// whose answer iRail patched says `irail`; else the feed of its newest own time.
     func test_vehicleKindAndSource() {
         let ns = TC.TimeIn(owner: "A", stopKey: "k", at: 10, scheduled: 10, source: .ns, asOf: 50)
         let tr = TC.TimeIn(owner: "A", stopKey: "k", at: 10, scheduled: 10, source: .transitous, asOf: 40)
         let other = TC.TimeIn(owner: "B", stopKey: "k", at: 10, scheduled: 10, source: .ovapi, asOf: 90)
         XCTAssertEqual(TravelSnap.ownFeed([tr, ns, other], owner: "A"), .ns)
         XCTAssertNil(TravelSnap.ownFeed([other], owner: "A"))
-        let bus = TravelSnap.vehicle(tripId: "A", line: "", isTrain: false, title: "Bus ", legIsTrain: true, headsign: "",
-                                     how: "gps", times: [tr], overlaid: false)
-        XCTAssertEqual(bus.kind, .replacementBus)
-        XCTAssertEqual(bus.source, .transitous)
-        XCTAssertEqual(TravelSnap.vehicle(tripId: "A", line: "305", isTrain: false, title: "Bus 305", legIsTrain: false,
+        let instead = TravelSnap.vehicle(tripId: "A", line: "IC", isTrain: false, legIsTrain: true, legLine: "IC",
+                                         headsign: "", how: "gps", times: [tr], overlaid: false)
+        XCTAssertEqual(instead.kind, .replacementBus)
+        XCTAssertEqual(instead.title, "Bus")
+        XCTAssertEqual(instead.source, .transitous)
+        let bus305 = TravelSnap.vehicle(tripId: "A", line: "305", isTrain: false, legIsTrain: true, legLine: "IC",
+                                        headsign: "", how: "gps", times: [], overlaid: false)
+        XCTAssertEqual(bus305.kind, .bus)
+        XCTAssertEqual(bus305.title, "Bus 305")
+        XCTAssertNil(bus305.source)
+        XCTAssertEqual(TravelSnap.vehicle(tripId: "A", line: "305", isTrain: false, legIsTrain: false, legLine: "305",
                                           headsign: "", how: "gps", times: [], overlaid: false).kind, .bus)
-        let be = TravelSnap.vehicle(tripId: "A", line: "IC", isTrain: true, title: "Intercity", legIsTrain: true,
+        let train = TravelSnap.vehicle(tripId: "A", line: "IC", isTrain: true, legIsTrain: false, legLine: "306",
+                                       headsign: "", how: "gps", times: [], overlaid: false)
+        XCTAssertEqual(train.kind, .train)
+        XCTAssertEqual(train.title, "Intercity")
+        let be = TravelSnap.vehicle(tripId: "A", line: "IC", isTrain: true, legIsTrain: true, legLine: "IC",
                                     headsign: "", how: "timetable", times: [tr], overlaid: true)
         XCTAssertEqual(be.kind, .train)
         XCTAssertEqual(be.source, .irail)
+        XCTAssertFalse(TravelSnap.busInstead(isTrain: false, line: "", legIsTrain: true, legLine: ""))
+        XCTAssertTrue(TravelSnap.busInstead(isTrain: false, line: "spr", legIsTrain: true, legLine: "SPR"))
     }
 
     /// (S1c, rule 2) NS's "ends early" becomes the cut, owned by the planned trip; no early end, or no planned trip: none.

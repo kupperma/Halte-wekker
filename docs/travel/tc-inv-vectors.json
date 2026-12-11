@@ -769,6 +769,363 @@
     }
    },
    "why": "the chronometer must run to the same arrival"
+  },
+  {
+   "name": "S1c: the friends ETA from the legacy arrival",
+   "inv": "INV-01",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "source": "ovapi",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "shown": {
+    "dockRide": 1797001080,
+    "activity": 1797001080,
+    "notification": 1797001080,
+    "rideHero": 1797001080,
+    "tab": 1797001080,
+    "friends": 1797001380,
+    "liveLink": 1797001080
+   },
+   "want": {
+    "violations": [
+     "INV-01"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     },
+     "shown": {
+      "dockRide": 1797001080,
+      "activity": 1797001080,
+      "notification": 1797001080,
+      "rideHero": 1797001080,
+      "tab": 1797001080,
+      "friends": 1797001080,
+      "liveLink": 1797001080
+     }
+    }
+   },
+   "why": "K12: Wait for me read legArrival: rebuilt from the frame"
+  },
+  {
+   "name": "S1c: the hero and the live link from shownArrival",
+   "inv": "INV-01",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "source": "ovapi",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "shown": {
+    "rideHero": 1797001200,
+    "liveLink": null
+   },
+   "want": {
+    "violations": [
+     "INV-01"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     },
+     "shown": {
+      "rideHero": 1797001080,
+      "liveLink": 1797001080
+     }
+    }
+   },
+   "why": "K12, ride-7: every surface shows the one time"
+  },
+  {
+   "name": "S1c: every surface agrees",
+   "inv": "INV-01",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "source": "ovapi",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "shown": {
+    "dockRide": 1797001080,
+    "activity": 1797001080,
+    "notification": 1797001080,
+    "rideHero": 1797001080,
+    "tab": 1797001080,
+    "friends": 1797001080,
+    "liveLink": 1797001080
+   },
+   "want": {
+    "violations": [],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     }
+    }
+   },
+   "why": "the S1c surfaces of the frame itself"
   }
  ],
  "INV-02": [
@@ -1477,6 +1834,203 @@
     }
    },
    "why": "the search starts after the board call"
+  },
+  {
+   "name": "clean: ends early, nothing counts down",
+   "inv": "INV-03",
+   "frame": {
+    "ride": {
+     "boardIndex": 0,
+     "dockTitle": "Intercity · ends at 's-Hertogenbosch today",
+     "key": "1|T-IC-E|stop:eindhoven",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 2,
+     "legNo": 1,
+     "lockTitle": "Intercity · ends at 's-Hertogenbosch today",
+     "nextStop": {
+      "at": 1797000960,
+      "name": "Tilburg"
+     },
+     "phase": "riding",
+     "planned": true,
+     "showChange": false,
+     "to": {
+      "calls": "no",
+      "cutAt": "'s-Hertogenbosch",
+      "key": "stop:eindhoven",
+      "name": "Eindhoven Centraal",
+      "offPlan": false,
+      "planned": "Eindhoven",
+      "short": "Eindhoven",
+      "spoken": "Eindhoven"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Eindhoven",
+      "how": "gps",
+      "key": "T-IC-E",
+      "kind": "train",
+      "line": "IC",
+      "source": "ns",
+      "title": "Intercity"
+     },
+     "words": "This train ends at 's-Hertogenbosch today"
+    },
+    "t": 1797000600
+   },
+   "effects": [],
+   "want": {
+    "violations": [],
+    "repaired": {
+     "ride": {
+      "boardIndex": 0,
+      "dockTitle": "Intercity · ends at 's-Hertogenbosch today",
+      "key": "1|T-IC-E|stop:eindhoven",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Intercity · ends at 's-Hertogenbosch today",
+      "nextStop": {
+       "at": 1797000960,
+       "name": "Tilburg"
+      },
+      "phase": "riding",
+      "planned": true,
+      "showChange": false,
+      "to": {
+       "calls": "no",
+       "cutAt": "'s-Hertogenbosch",
+       "key": "stop:eindhoven",
+       "name": "Eindhoven Centraal",
+       "offPlan": false,
+       "planned": "Eindhoven",
+       "short": "Eindhoven",
+       "spoken": "Eindhoven"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Eindhoven",
+       "how": "gps",
+       "key": "T-IC-E",
+       "kind": "train",
+       "line": "IC",
+       "source": "ns",
+       "title": "Intercity"
+      },
+      "words": "This train ends at 's-Hertogenbosch today"
+     }
+    }
+   },
+   "why": "the cut frame as the core makes it"
+  },
+  {
+   "name": "a countdown past the cut",
+   "inv": "INV-03",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000590,
+      "at": 1797003120,
+      "delayMin": 1,
+      "feed": "ns",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797003060,
+      "source": "live",
+      "stale": false
+     },
+     "boardIndex": 0,
+     "distanceText": "40.0 km",
+     "dockTitle": "Intercity · ends at 's-Hertogenbosch today",
+     "key": "1|T-IC-E|stop:eindhoven",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 2,
+     "legNo": 1,
+     "lockTitle": "Intercity · ends at 's-Hertogenbosch today",
+     "metres": 40000,
+     "nextStop": {
+      "at": 1797000960,
+      "name": "Tilburg"
+     },
+     "phase": "riding",
+     "planned": true,
+     "showChange": false,
+     "to": {
+      "calls": "yes",
+      "cutAt": "'s-Hertogenbosch",
+      "index": 3,
+      "key": "stop:eindhoven",
+      "name": "Eindhoven Centraal",
+      "offPlan": false,
+      "planned": "Eindhoven",
+      "short": "Eindhoven",
+      "spoken": "Eindhoven"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Eindhoven",
+      "how": "gps",
+      "key": "T-IC-E",
+      "kind": "train",
+      "line": "IC",
+      "source": "ns",
+      "title": "Intercity"
+     },
+     "words": "This train ends at 's-Hertogenbosch today"
+    },
+    "t": 1797000600
+   },
+   "effects": [],
+   "want": {
+    "violations": [
+     "INV-03"
+    ],
+    "repaired": {
+     "ride": {
+      "boardIndex": 0,
+      "dockTitle": "Intercity · ends at 's-Hertogenbosch today",
+      "key": "1|T-IC-E|stop:eindhoven",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Intercity · ends at 's-Hertogenbosch today",
+      "nextStop": {
+       "at": 1797000960,
+       "name": "Tilburg"
+      },
+      "phase": "riding",
+      "planned": true,
+      "showChange": false,
+      "to": {
+       "calls": "no",
+       "cutAt": "'s-Hertogenbosch",
+       "key": "stop:eindhoven",
+       "name": "Eindhoven Centraal",
+       "offPlan": false,
+       "planned": "Eindhoven",
+       "short": "Eindhoven",
+       "spoken": "Eindhoven"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Eindhoven",
+       "how": "gps",
+       "key": "T-IC-E",
+       "kind": "train",
+       "line": "IC",
+       "source": "ns",
+       "title": "Intercity"
+      },
+      "words": "This train ends at 's-Hertogenbosch today"
+     }
+    }
+   },
+   "why": "a cutAt before leg.to gives no: the time and metres removed, the cut's words"
   }
  ],
  "INV-04": [
@@ -2661,6 +3215,909 @@
     }
    },
    "why": "ride-11: a new target is a new key"
+  }
+ ],
+ "aboutS1c": "S1c (gen_s1c.py, ref_core_s1c.py): a case may carry vehicle (the snapshot's vehicle input {tripId, line, kind, headsign, title, how, source}); INV-07 is checked only with it, on a frame whose vehicle is known: the frame's vehicle kind, line, title, headsign and source equal the input's, and a 'Checking which …' kicker says train for a train and bus otherwise; repair: those recomputed from the input. INV-03 adds: to.cutAt set implies calls no (repair: the not-calling fields, with the cut's words and title). INV-01 surfaces now include rideHero, tab, friends and liveLink; a case with shown is checked on the surfaces it names, and want.repaired.shown has the same surfaces. Check and repair order: INV-01, 02, 03, 04, 06, 07, 08.",
+ "INV-07": [
+  {
+   "name": "clean: the vehicle's own kind and title",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000590,
+      "at": 1797002040,
+      "delayMin": 0,
+      "feed": "ns",
+      "label": "on time",
+      "live": true,
+      "scheduled": 1797002040,
+      "source": "live",
+      "stale": false
+     },
+     "boardIndex": 0,
+     "distanceText": "30.0 km",
+     "dockTitle": "Intercity to 's-Hertogenbosch",
+     "key": "1|T-IC-A|stop:shertogenbosch",
+     "kicker": "Checking which train",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+     "metres": 30000,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.314,
+     "showChange": false,
+     "to": {
+      "calls": "yes",
+      "index": 2,
+      "key": "stop:shertogenbosch",
+      "name": "'s-Hertogenbosch",
+      "offPlan": false,
+      "planned": "'s-Hertogenbosch",
+      "short": "'s-Hertogenbosch",
+      "spoken": "'s-Hertogenbosch"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Zwolle",
+      "how": "gps",
+      "key": "T-IC-A",
+      "kind": "train",
+      "line": "IC",
+      "title": "Intercity"
+     }
+    },
+    "t": 1797000600
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T-IC-A",
+    "line": "IC",
+    "kind": "train",
+    "headsign": "Zwolle",
+    "title": "Intercity",
+    "how": "gps"
+   },
+   "want": {
+    "violations": [],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000590,
+       "at": 1797002040,
+       "delayMin": 0,
+       "feed": "ns",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797002040,
+       "source": "live",
+       "stale": false
+      },
+      "boardIndex": 0,
+      "distanceText": "30.0 km",
+      "dockTitle": "Intercity to 's-Hertogenbosch",
+      "key": "1|T-IC-A|stop:shertogenbosch",
+      "kicker": "Checking which train",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+      "metres": 30000,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.314,
+      "showChange": false,
+      "to": {
+       "calls": "yes",
+       "index": 2,
+       "key": "stop:shertogenbosch",
+       "name": "'s-Hertogenbosch",
+       "offPlan": false,
+       "planned": "'s-Hertogenbosch",
+       "short": "'s-Hertogenbosch",
+       "spoken": "'s-Hertogenbosch"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Zwolle",
+       "how": "gps",
+       "key": "T-IC-A",
+       "kind": "train",
+       "line": "IC",
+       "title": "Intercity"
+      }
+     }
+    }
+   },
+   "why": "the frame as the core makes it"
+  },
+  {
+   "name": "clean: no vehicle input given",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "source": "ovapi",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "want": {
+    "violations": [],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     }
+    }
+   },
+   "why": "INV-07 is checked only with the vehicle input"
+  },
+  {
+   "name": "clean: no vehicle yet",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "at": 1797000900,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797000900,
+      "source": "plan",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "To Stop B",
+     "key": "1|T305a|stop:b",
+     "known": false,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.6,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "none",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "want": {
+    "violations": [],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "at": 1797000900,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797000900,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "To Stop B",
+      "key": "1|T305a|stop:b",
+      "known": false,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.6,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "none",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "title": "Bus 305"
+      }
+     }
+    }
+   },
+   "why": "before a vehicle is known the planned ride's own"
+  },
+  {
+   "name": "the leg's kind on a train",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000590,
+      "at": 1797002040,
+      "delayMin": 0,
+      "feed": "ns",
+      "label": "on time",
+      "live": true,
+      "scheduled": 1797002040,
+      "source": "live",
+      "stale": false
+     },
+     "boardIndex": 0,
+     "distanceText": "30.0 km",
+     "dockTitle": "Intercity to 's-Hertogenbosch",
+     "key": "1|T-IC-A|stop:shertogenbosch",
+     "kicker": "Checking which bus",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+     "metres": 30000,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.314,
+     "showChange": false,
+     "to": {
+      "calls": "yes",
+      "index": 2,
+      "key": "stop:shertogenbosch",
+      "name": "'s-Hertogenbosch",
+      "offPlan": false,
+      "planned": "'s-Hertogenbosch",
+      "short": "'s-Hertogenbosch",
+      "spoken": "'s-Hertogenbosch"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Zwolle",
+      "how": "gps",
+      "key": "T-IC-A",
+      "kind": "bus",
+      "line": "IC",
+      "title": "Bus IC"
+     }
+    },
+    "t": 1797000600
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T-IC-A",
+    "line": "IC",
+    "kind": "train",
+    "headsign": "Zwolle",
+    "title": "Intercity",
+    "how": "gps"
+   },
+   "want": {
+    "violations": [
+     "INV-07"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000590,
+       "at": 1797002040,
+       "delayMin": 0,
+       "feed": "ns",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797002040,
+       "source": "live",
+       "stale": false
+      },
+      "boardIndex": 0,
+      "distanceText": "30.0 km",
+      "dockTitle": "Intercity to 's-Hertogenbosch",
+      "key": "1|T-IC-A|stop:shertogenbosch",
+      "kicker": "Checking which train",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+      "metres": 30000,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.314,
+      "showChange": false,
+      "to": {
+       "calls": "yes",
+       "index": 2,
+       "key": "stop:shertogenbosch",
+       "name": "'s-Hertogenbosch",
+       "offPlan": false,
+       "planned": "'s-Hertogenbosch",
+       "short": "'s-Hertogenbosch",
+       "spoken": "'s-Hertogenbosch"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Zwolle",
+       "how": "gps",
+       "key": "T-IC-A",
+       "kind": "train",
+       "line": "IC",
+       "title": "Intercity"
+      }
+     }
+    }
+   },
+   "why": "match-12: kind and title from the leg; the kicker word follows"
+  },
+  {
+   "name": "a replacement bus shown as the train",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "at": 1797001500,
+      "delayMin": 0,
+      "feed": "transitous",
+      "label": "timetable",
+      "live": false,
+      "scheduled": 1797001500,
+      "source": "timetable",
+      "stale": false
+     },
+     "distanceText": "12.0 km",
+     "dockTitle": "Bus to Tilburg",
+     "key": "1|T-RB-1|stop:tilburg",
+     "kicker": "Checking which train",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus to Tilburg",
+     "metres": 12000,
+     "phase": "riding",
+     "planned": false,
+     "progress": 0.231,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:tilburg",
+      "name": "Tilburg",
+      "offPlan": false,
+      "planned": "Tilburg",
+      "short": "Tilburg",
+      "spoken": "Tilburg"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Tilburg",
+      "how": "gps",
+      "key": "T-RB-1",
+      "kind": "train",
+      "line": "IC",
+      "title": "Intercity"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T-RB-1",
+    "line": "IC",
+    "kind": "replacementBus",
+    "headsign": "Tilburg",
+    "title": "Bus",
+    "how": "gps"
+   },
+   "want": {
+    "violations": [
+     "INV-07"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "at": 1797001500,
+       "delayMin": 0,
+       "feed": "transitous",
+       "label": "timetable",
+       "live": false,
+       "scheduled": 1797001500,
+       "source": "timetable",
+       "stale": false
+      },
+      "distanceText": "12.0 km",
+      "dockTitle": "Bus to Tilburg",
+      "key": "1|T-RB-1|stop:tilburg",
+      "kicker": "Checking which bus",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus to Tilburg",
+      "metres": 12000,
+      "phase": "riding",
+      "planned": false,
+      "progress": 0.231,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "gps",
+       "key": "T-RB-1",
+       "kind": "replacementBus",
+       "line": "IC",
+       "title": "Bus"
+      }
+     }
+    }
+   },
+   "why": "a replacement bus is never train"
+  },
+  {
+   "name": "the kicker word of a bus on a train",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000590,
+      "at": 1797002040,
+      "delayMin": 0,
+      "feed": "ns",
+      "label": "on time",
+      "live": true,
+      "scheduled": 1797002040,
+      "source": "live",
+      "stale": false
+     },
+     "boardIndex": 0,
+     "distanceText": "30.0 km",
+     "dockTitle": "Intercity to 's-Hertogenbosch",
+     "key": "1|T-IC-A|stop:shertogenbosch",
+     "kicker": "Checking which bus",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+     "metres": 30000,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.314,
+     "showChange": false,
+     "to": {
+      "calls": "yes",
+      "index": 2,
+      "key": "stop:shertogenbosch",
+      "name": "'s-Hertogenbosch",
+      "offPlan": false,
+      "planned": "'s-Hertogenbosch",
+      "short": "'s-Hertogenbosch",
+      "spoken": "'s-Hertogenbosch"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Zwolle",
+      "how": "gps",
+      "key": "T-IC-A",
+      "kind": "train",
+      "line": "IC",
+      "title": "Intercity"
+     }
+    },
+    "t": 1797000600
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T-IC-A",
+    "line": "IC",
+    "kind": "train",
+    "headsign": "Zwolle",
+    "title": "Intercity",
+    "how": "gps"
+   },
+   "want": {
+    "violations": [
+     "INV-07"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000590,
+       "at": 1797002040,
+       "delayMin": 0,
+       "feed": "ns",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797002040,
+       "source": "live",
+       "stale": false
+      },
+      "boardIndex": 0,
+      "distanceText": "30.0 km",
+      "dockTitle": "Intercity to 's-Hertogenbosch",
+      "key": "1|T-IC-A|stop:shertogenbosch",
+      "kicker": "Checking which train",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Intercity to Zwolle · get off at 's-Hertogenbosch",
+      "metres": 30000,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.314,
+      "showChange": false,
+      "to": {
+       "calls": "yes",
+       "index": 2,
+       "key": "stop:shertogenbosch",
+       "name": "'s-Hertogenbosch",
+       "offPlan": false,
+       "planned": "'s-Hertogenbosch",
+       "short": "'s-Hertogenbosch",
+       "spoken": "'s-Hertogenbosch"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Zwolle",
+       "how": "gps",
+       "key": "T-IC-A",
+       "kind": "train",
+       "line": "IC",
+       "title": "Intercity"
+      }
+     }
+    }
+   },
+   "why": "match-16c: 'Checking which train'"
+  },
+  {
+   "name": "the source of another answer",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop Z",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "305",
+      "source": "transitous",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T305a",
+    "line": "305",
+    "kind": "bus",
+    "headsign": "Stop Z",
+    "title": "Bus 305",
+    "how": "gps",
+    "source": "ovapi"
+   },
+   "want": {
+    "violations": [
+     "INV-07"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     }
+    }
+   },
+   "why": "the vehicle's own times came from OVapi"
+  },
+  {
+   "name": "the planned line and headsign on another bus",
+   "inv": "INV-07",
+   "frame": {
+    "ride": {
+     "arrival": {
+      "ageS": 10,
+      "asOf": 1797000290,
+      "at": 1797001080,
+      "delayMin": 3,
+      "feed": "ovapi",
+      "label": "+3",
+      "live": true,
+      "scheduled": 1797000900,
+      "source": "live",
+      "stale": false
+     },
+     "distanceText": "4.2 km",
+     "dockTitle": "Bus 305 to Stop B",
+     "key": "1|T305a|stop:b",
+     "kicker": "You’re on",
+     "known": true,
+     "legCount": 1,
+     "legNo": 1,
+     "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+     "metres": 4200,
+     "phase": "riding",
+     "planned": true,
+     "progress": 0.536,
+     "showChange": false,
+     "to": {
+      "calls": "unknown",
+      "key": "stop:b",
+      "name": "Stop B",
+      "offPlan": false,
+      "planned": "Stop B",
+      "short": "Stop B",
+      "spoken": "Stop B"
+     },
+     "tz": 3600,
+     "vehicle": {
+      "headsign": "Stop X",
+      "how": "gps",
+      "key": "T305a",
+      "kind": "bus",
+      "line": "306",
+      "source": "ovapi",
+      "title": "Bus 305"
+     }
+    },
+    "t": 1797000300
+   },
+   "effects": [],
+   "vehicle": {
+    "tripId": "T305a",
+    "line": "305",
+    "kind": "bus",
+    "headsign": "Stop Z",
+    "title": "Bus 305",
+    "how": "gps",
+    "source": "ovapi"
+   },
+   "want": {
+    "violations": [
+     "INV-07"
+    ],
+    "repaired": {
+     "ride": {
+      "arrival": {
+       "ageS": 10,
+       "asOf": 1797000290,
+       "at": 1797001080,
+       "delayMin": 3,
+       "feed": "ovapi",
+       "label": "+3",
+       "live": true,
+       "scheduled": 1797000900,
+       "source": "live",
+       "stale": false
+      },
+      "distanceText": "4.2 km",
+      "dockTitle": "Bus 305 to Stop B",
+      "key": "1|T305a|stop:b",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 1,
+      "legNo": 1,
+      "lockTitle": "Bus 305 to Stop Z · get off at Stop B",
+      "metres": 4200,
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.536,
+      "showChange": false,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:b",
+       "name": "Stop B",
+       "offPlan": false,
+       "planned": "Stop B",
+       "short": "Stop B",
+       "spoken": "Stop B"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Stop Z",
+       "how": "gps",
+       "key": "T305a",
+       "kind": "bus",
+       "line": "305",
+       "source": "ovapi",
+       "title": "Bus 305"
+      }
+     }
+    }
+   },
+   "why": "ride-3: the vehicle's own line and headsign"
   }
  ]
 }

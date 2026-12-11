@@ -373,52 +373,80 @@ extension TC {
             return v.tripId == r.leg.plannedTripId
         }
 
-        /// Rule 2: the calls, when they are the vehicle's own and at least two, cut after the call NS says it ends at
-        /// today (S1c, `cutAt` of the same vehicle). Nil: not known.
+        /// Rule 2: the calls, when they are the vehicle's own and at least two. Nil: not known. (S1c: `cutIndex` says where
+        /// an NS "ends early" notice cuts them.)
         static func calls(_ r: RideIn) -> [RideIn.Call]? {
             guard let c = r.calls, c.owner == vehicleKey(r), c.list.count >= 2 else { return nil }
-            return cut(c.list, r.cutAt, vehicleKey: vehicleKey(r)).list
+            return c.list
         }
 
-        /// (S1c, rule 2) The calls up to the one where the vehicle ends today, when NS says so for this vehicle (`cutAt`
-        /// owned by `vehicleKey`) and it names one of its calls (by its key, else by its station name; the first such
-        /// call). `name`: the cut stop's name when the list was cut; nil when nothing applies (another trip's notice, or
-        /// a stop not among its calls).
-        static func cut(_ list: [RideIn.Call], _ cutAt: RideIn.CutAt?, vehicleKey: String) -> (list: [RideIn.Call], name: String?) {
-            guard let c = cutAt, c.owner == vehicleKey else { return (list, nil) }
-            var at: Int? = c.stopKey.isEmpty ? nil : list.firstIndex { $0.key == c.stopKey }
-            if at == nil {
-                let k: String = TrainRules.stationKey(c.name)
-                if !k.isEmpty { at = list.firstIndex { TrainRules.stationKey($0.name) == k } }
+        /// (S1c, rule 2) The call an NS "ends early" notice cuts the list after: owned by the vehicle (`vehicleKey`),
+        /// naming one of its calls after the board call by key, else by station name (`TrainRules.stationKey`). -1: no
+        /// cut (another trip's notice, a stop not among its later calls, or the board call itself). Rule 4 then runs on
+        /// the calls up to it, so a leg's stop past the cut is not called at (`to.cutAt`). Android: `Ride.cutIndex`.
+        static func cutIndex(calls: [RideIn.Call]?, cutAt: RideIn.CutAt?, vehicleKey: String, board: Int) -> Int {
+            guard let list = calls, let c = cutAt, c.owner == vehicleKey else { return -1 }
+            let from: Int = max(0, board + 1)
+            guard from < list.count else { return -1 }
+            if !c.stopKey.isEmpty, let i = (from..<list.count).first(where: { list[$0].key == c.stopKey }) { return i }
+            let want: String = TrainRules.stationKey(c.name)
+            guard !want.isEmpty else { return -1 }
+            return (from..<list.count).first { TrainRules.stationKey(list[$0].name) == want } ?? -1
+        }
+
+        /// GTFS mode words of a train (`kind(legKind:…)`).
+        static let trainModes: [String] = ["RAIL", "TRAIN", "HIGHSPEED", "LONG_DISTANCE", "SUBURBAN"]
+
+        /// (S1c, rule 8, INV-07, match-12) A vehicle's own kind. The NS "bus instead of train" flag or GTFS route type
+        /// 714: `replacementBus` (never `train`, also on a train leg); else the route type (0, 900-999 tram; 1, 400-499
+        /// metro; 2, 100-199 train; 3, 200-299, 700-799 bus; 4, 1000-1099, 1200 ferry); else the trip's mode words;
+        /// else `isTrain`; else the leg's kind. Android: `Ride.kindOf`.
+        static func kind(legKind: Kind, mode: String?, routeType: Int?, busInstead: Bool, isTrain: Bool?) -> Kind {
+            if busInstead || routeType == 714 { return .replacementBus }
+            if let rt = routeType, let k = kind(routeType: rt) { return k }
+            let m: String = (mode ?? "").uppercased()
+            if !m.isEmpty {
+                if m.contains("TRAM") { return .tram }
+                if m.contains("SUBWAY") || m.contains("METRO") { return .metro }
+                if m.contains("FERRY") { return .ferry }
+                if m.contains("BUS") || m.contains("COACH") { return .bus }
+                if trainModes.contains(where: { m.contains($0) }) { return .train }
             }
-            guard let i = at else { return (list, nil) }
-            return (Array(list[...i]), c.name)
+            if let t = isTrain { return t ? .train : .bus }
+            return legKind
         }
 
-        /// (S1c, rule 2) The stop the vehicle ends at today, when that cut applies to its own calls; nil otherwise.
-        static func cutName(_ r: RideIn) -> String? {
-            guard let c = r.calls, c.owner == vehicleKey(r), c.list.count >= 2 else { return nil }
-            return cut(c.list, r.cutAt, vehicleKey: vehicleKey(r)).name
+        /// A GTFS route type's kind (basic and extended types); nil: not one of them.
+        static func kind(routeType rt: Int) -> Kind? {
+            if rt == 0 || (900...999).contains(rt) { return .tram }
+            if rt == 1 || (400...499).contains(rt) { return .metro }
+            if rt == 2 || (100...199).contains(rt) { return .train }
+            if rt == 3 || (200...299).contains(rt) || (700...799).contains(rt) { return .bus }
+            if rt == 4 || (1000...1099).contains(rt) || rt == 1200 { return .ferry }
+            return nil
         }
 
-        /// (S1c, rule 8, INV-07) A vehicle's own kind: a train, or a bus; a bus of a rail-replacement route (GTFS route
-        /// type 714, or the NS "bus instead of train" flag) is a `replacementBus`, never a `train`, also on a train leg.
-        static func kind(isTrain: Bool, routeType: Int?, busInstead: Bool) -> Kind {
-            if routeType == 714 || busInstead { return .replacementBus }
-            return isTrain ? .train : .bus
-        }
-
-        /// (S1c, rule 11) The source of the vehicle's own times: `irail` for a Belgian train whose answer
-        /// `IRail.overlay` patched (`overlay`), else the answer's own feed (nil: not said).
-        static func source(overlay: String?, feed: TimeIn.Feed?) -> TimeIn.Feed? {
-            if overlay == TimeIn.Feed.irail.rawValue { return .irail }
-            return feed
+        /// (S1c, rule 11) The source of the vehicle's own times: the overlay (`irail` when `IRail.overlay` patched the
+        /// answer), else the answer's own feed; nil: no answer of its own. Android: `Ride.sourceOf`.
+        static func source(feed: TimeIn.Feed?, overlay: TimeIn.Feed?) -> TimeIn.Feed? {
+            overlay ?? feed
         }
 
         /// (S1c, rule 6) The words when NS says the vehicle ends before your stop today: "This train ends at
-        /// 's-Hertogenbosch today".
-        static func endsWords(isTrain: Bool, at stop: String) -> String {
-            "This " + (isTrain ? "train" : "bus") + " ends at " + stop + " today"
+        /// 's-Hertogenbosch today" ("This bus …" for every other kind).
+        static func cutWords(isTrain: Bool, cut: String) -> String {
+            "This " + (isTrain ? "train" : "bus") + " ends at " + cut + " today"
+        }
+
+        /// (S1c, rule 8) The lock and dock title when the vehicle ends before your stop: "Intercity · ends at
+        /// 's-Hertogenbosch today" (never "to <planned stop>", INV-03).
+        static func cutTitle(title: String, cut: String) -> String {
+            title + " · ends at " + cut + " today"
+        }
+
+        /// Rule 8's kicker word while candidates are weighed: train for a train, bus for every other kind (match-16c).
+        static func checking(_ kind: Kind) -> String {
+            kind == .train ? "Checking which train" : "Checking which bus"
         }
 
         /// Rule 3: where you got on: the host's index; else the call nearest the leg's first stop within 1500 m (the
@@ -544,22 +572,34 @@ extension TC {
 
         // MARK: rule 8: titles and kicker
 
-        /// The planned ride's title before a vehicle is known (iOS `Vehicle.title`'s rule).
+        /// A ride's title by its kind (the planned ride's before a vehicle is known; S1c: a vehicle's own): Intercity,
+        /// Sprinter or the line ("Train" without one) for a train; "Bus" for a replacement bus; "Tram 1", "Metro E",
+        /// "Ferry F3" (the word alone without a line); "Bus <line>" ("Bus"). Android: `Ride.plannedTitle`.
         static func plannedTitle(line: String, kind: Kind) -> String {
-            let train: Bool = kind == .train
-            if line.isEmpty { return train ? "Train" : "Bus" }
-            if train { return line == "IC" ? "Intercity" : line == "SPR" ? "Sprinter" : line }
-            return "Bus " + line
+            switch kind {
+            case .train:
+                if line.isEmpty { return "Train" }
+                return line == "IC" ? "Intercity" : line == "SPR" ? "Sprinter" : line
+            case .replacementBus:
+                return "Bus"
+            case .tram, .metro, .ferry, .bus:
+                let word: String = kind == .tram ? "Tram" : kind == .metro ? "Metro" : kind == .ferry ? "Ferry" : "Bus"
+                return line.isEmpty ? word : word + " " + line
+            }
         }
 
-        /// The lock screen's and the dock's titles and the kicker (INV-07, match-12, match-16c).
+        /// The lock screen's and the dock's titles and the kicker (INV-07, match-12, match-16c). S1c: a vehicle that
+        /// ends before your stop today (`to.cutAt`) is "<title> · ends at <cut> today".
         static func titles(title: String, headsign: String, how: String, known: Bool, to: RideFrame.To,
                            legToShort: String, stayOnTo: String?, choosing: Int,
                            isTrain: Bool) -> (lock: String, dock: String, kicker: String?) {
             let notCalling: Bool = to.calls == .no && !to.offPlan
             let lock: String
             let dock: String
-            if notCalling {
+            if notCalling, let cut = to.cutAt {
+                lock = cutTitle(title: title, cut: cut)
+                dock = lock
+            } else if notCalling {
                 lock = OwnCalls.lockHeadline(vehicle: title, headsign: headsign, stop: legToShort)
                 dock = lock
             } else {
@@ -571,7 +611,7 @@ extension TC {
                 if how == "hand" {
                     kicker = "You picked"
                 } else if choosing > 1 {
-                    kicker = isTrain ? "Checking which train" : "Checking which bus"
+                    kicker = checking(isTrain ? .train : .bus)
                 } else {
                     kicker = "You’re on"
                 }
@@ -599,12 +639,20 @@ extension TC {
             let v: RideFrame.Vehicle = frameVehicle(r, key: vKey)
             let isTrain: Bool = v.kind == .train
             let label: String = Log.label(line: v.line, key: vKey)
-            let own: [RideIn.Call]? = calls(r)
+            let full: [RideIn.Call]? = calls(r)
             if let c = r.calls, c.owner != vKey, once.insert("inv02calls|" + vKey + "|" + c.owner).inserted {
                 logs.append(Log.ownerDrop(kind: "calls", owner: c.owner, vehicleKey: vKey))
             }
-            let board: Int = own.map { boardIndex(calls: $0, from: r.leg.from, given: r.boardIndex) } ?? (r.boardIndex ?? 0)
-            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: cutName(r))
+            let board: Int = full.map { boardIndex(calls: $0, from: r.leg.from, given: r.boardIndex) } ?? (r.boardIndex ?? 0)
+            // (S1c) an NS "ends early" notice cuts the calls after its stop; rule 4 runs on what is left
+            let cut: Int = cutIndex(calls: full, cutAt: r.cutAt, vehicleKey: vKey, board: board)
+            var own: [RideIn.Call]? = full
+            var cutName: String?
+            if cut >= 0, let list = full, let c = r.cutAt {
+                own = Array(list[...cut])
+                cutName = c.name
+            }
+            let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: cutName)
             let key: String = trustKey(legNo: r.legNo, vehicleKey: vKey, toKey: to.key)
             if key != m.key {
                 m.key = key
@@ -649,7 +697,7 @@ extension TC {
                             legToShort: r.leg.to.short, stayOnTo: r.stayOnTo, choosing: r.choosing, isTrain: isTrain)
             let metres: Int? = notCalling ? nil : remaining.map { TC.Num.whole($0) }
             let f = RideFrame(key: key, legNo: r.legNo + 1, legCount: r.legCount, phase: r.phase, vehicle: v, known: known,
-                              planned: planned, to: to, boardIndex: own == nil ? nil : board, arrival: arrival, metres: metres,
+                              planned: planned, to: to, boardIndex: full == nil ? nil : board, arrival: arrival, metres: metres,
                               distanceText: metres.map { Project.distanceText($0) },
                               progress: progress(r, along: along, arrival: arrival, t: t),
                               nextStop: nextStop(r, own: own, notCalling: notCalling, vehicleKey: vKey, t: t),
@@ -667,7 +715,7 @@ extension TC {
         /// Rule 6: the words when the vehicle doesn't call at your stop: "This train doesn’t stop at Eindhoven"; with a
         /// cut (S1c) "This train ends at 's-Hertogenbosch today".
         static func notCallingWords(_ to: RideFrame.To, isTrain: Bool, stop: String) -> String {
-            if let c = to.cutAt { return endsWords(isTrain: isTrain, at: c) }
+            if let c = to.cutAt { return cutWords(isTrain: isTrain, cut: c) }
             return OwnCalls.words(isTrain: isTrain, stop: stop)
         }
 

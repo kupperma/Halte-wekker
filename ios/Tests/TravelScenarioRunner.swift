@@ -260,8 +260,20 @@ enum TravelScenarioRunner {
             put(&o, "arrival", x.arrival)
             put(&o, "scheduled", x.scheduled)
             put(&o, "label", x.label)
+            put(&o, "kicker", x.kicker)
             put(&o, "delay", x.delay)
             put(&o, "to", x.to)
+            return o
+        case "bus":
+            // the live-bus sheet of the ride's own vehicle (tc-scenarios-s1c.json about: sheet {key: vehicle.key})
+            guard let r = f.ride else { return nil }
+            let b = TC.Project.bus(f, now: now, sheet: TC.Project.Sheet(key: r.vehicle.key, at: nil, live: false, delayMin: nil))
+            var o: [String: Any] = ["own": b.own]
+            put(&o, "arrival", b.arrival)
+            put(&o, "label", b.label)
+            put(&o, "kicker", b.kicker)
+            put(&o, "delay", b.delay)
+            put(&o, "words", b.words)
             return o
         case "friends", "liveLink":
             guard let x = fn == "friends" ? TC.Project.friends(f) : TC.Project.liveLink(f) else { return nil }

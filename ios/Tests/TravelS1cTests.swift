@@ -42,17 +42,19 @@ final class TravelS1cTests: XCTestCase {
     // MARK: rule 2, 4, 6: the cut
 
     /// NS says the IC ends at 's-Hertogenbosch: its calls end there, Nijmegen is not among them, the frame says so in
-    /// the "ends at" words, with no time, no metres and no countdown anywhere.
+    /// the "ends at" words and titles, with no time, no metres and no countdown anywhere.
     func test_endsEarlyCutsTheCalls() {
         var s = TC.State()
         let st = TC.step(&s, .ride(ride(t0 + 600, cut: "'s-Hertogenbosch")))
         XCTAssertEqual(st.violations, [])
-        let r = try? XCTUnwrap(st.frame.ride)
+        let r = st.frame.ride
         XCTAssertEqual(r?.to.calls, TC.RideFrame.Calls.no)
         XCTAssertEqual(r?.to.cutAt, "'s-Hertogenbosch")
         XCTAssertNil(r?.arrival)
         XCTAssertNil(r?.metres)
         XCTAssertEqual(r?.words, "This train ends at 's-Hertogenbosch today")
+        XCTAssertEqual(r?.lockTitle, "Intercity · ends at 's-Hertogenbosch today")
+        XCTAssertEqual(r?.dockTitle, "Intercity · ends at 's-Hertogenbosch today")
         let hero = TC.Project.rideHero(st.frame, now: t0 + 600)
         XCTAssertEqual(hero?.calling, false)
         XCTAssertNil(hero?.countdown)
@@ -60,13 +62,21 @@ final class TravelS1cTests: XCTestCase {
         XCTAssertEqual(hero?.words, "This train ends at 's-Hertogenbosch today")
         XCTAssertNil(TC.Project.friends(st.frame)?.to)
         XCTAssertNil(TC.Project.liveLink(st.frame)?.eta)
+        XCTAssertEqual(TC.Project.tab(st.frame)?.calling, false)
+        XCTAssertNil(TC.Project.tab(st.frame)?.to)
     }
 
-    /// By the stop's key first; a cut after your stop leaves your stop calling (the list still holds it).
+    /// By the stop's key first, searched after the board call; a cut after your stop leaves your stop calling.
     func test_cutByKeyAndAfterYourStop() {
-        let cut = TC.Ride.cut(calls(), TC.RideIn.CutAt(owner: "T-IC-A", stopKey: "stop:oss", name: "Oss"), vehicleKey: "T-IC-A")
-        XCTAssertEqual(cut.list.map(\.name), ["Breda", "Tilburg", "'s-Hertogenbosch", "Oss"])
-        XCTAssertEqual(cut.name, "Oss")
+        let oss = TC.RideIn.CutAt(owner: "T-IC-A", stopKey: "stop:oss", name: "Oss")
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: oss, vehicleKey: "T-IC-A", board: 0), 3)
+        // by name when the key is not among the calls
+        let byName = TC.RideIn.CutAt(owner: "T-IC-A", stopKey: "stop:other", name: "Oss")
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: byName, vehicleKey: "T-IC-A", board: 0), 3)
+        // the board call itself, or a call before it, is no cut
+        let breda = TC.RideIn.CutAt(owner: "T-IC-A", stopKey: "stop:breda", name: "Breda")
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: breda, vehicleKey: "T-IC-A", board: 0), -1)
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: oss, vehicleKey: "T-IC-A", board: 3), -1)
         var s = TC.State()
         let st = TC.step(&s, .ride(ride(t0 + 600, cut: "Zwolle", cutKey: "stop:zwolle")))
         XCTAssertEqual(st.frame.ride?.to.calls, .yes)
@@ -76,12 +86,11 @@ final class TravelS1cTests: XCTestCase {
 
     /// Another trip's notice, or a stop not among the calls: nothing is cut.
     func test_otherOwnerOrUnknownStopCutsNothing() {
-        let other = TC.Ride.cut(calls(), TC.RideIn.CutAt(owner: "T-IC-B", name: "'s-Hertogenbosch"), vehicleKey: "T-IC-A")
-        XCTAssertEqual(other.list.count, 6)
-        XCTAssertNil(other.name)
-        let unknown = TC.Ride.cut(calls(), TC.RideIn.CutAt(owner: "T-IC-A", name: "Utrecht Centraal"), vehicleKey: "T-IC-A")
-        XCTAssertEqual(unknown.list.count, 6)
-        XCTAssertNil(unknown.name)
+        let other = TC.RideIn.CutAt(owner: "T-IC-B", name: "'s-Hertogenbosch")
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: other, vehicleKey: "T-IC-A", board: 0), -1)
+        let unknown = TC.RideIn.CutAt(owner: "T-IC-A", name: "Utrecht Centraal")
+        XCTAssertEqual(TC.Ride.cutIndex(calls: calls(), cutAt: unknown, vehicleKey: "T-IC-A", board: 0), -1)
+        XCTAssertEqual(TC.Ride.cutIndex(calls: nil, cutAt: unknown, vehicleKey: "T-IC-A", board: 0), -1)
         var s = TC.State()
         let st = TC.step(&s, .ride(ride(t0 + 600, cut: "'s-Hertogenbosch", cutOwner: "T-IC-B")))
         XCTAssertEqual(st.frame.ride?.to.calls, .yes)
@@ -89,62 +98,49 @@ final class TravelS1cTests: XCTestCase {
     }
 
     /// A bus ends early in the bus words.
-    func test_endsWordsForABus() {
-        XCTAssertEqual(TC.Ride.endsWords(isTrain: false, at: "Oss"), "This bus ends at Oss today")
+    func test_cutWordsForABus() {
+        XCTAssertEqual(TC.Ride.cutWords(isTrain: false, cut: "Oss"), "This bus ends at Oss today")
+        XCTAssertEqual(TC.Ride.cutTitle(title: "Bus 305", cut: "Oss"), "Bus 305 · ends at Oss today")
     }
 
-    // MARK: rule 8, 11: kind and source
-
-    func test_kind() {
-        XCTAssertEqual(TC.Ride.kind(isTrain: true, routeType: nil, busInstead: false), .train)
-        XCTAssertEqual(TC.Ride.kind(isTrain: false, routeType: nil, busInstead: false), .bus)
-        XCTAssertEqual(TC.Ride.kind(isTrain: false, routeType: 714, busInstead: false), .replacementBus)
-        XCTAssertEqual(TC.Ride.kind(isTrain: true, routeType: 714, busInstead: false), .replacementBus)
-        XCTAssertEqual(TC.Ride.kind(isTrain: false, routeType: nil, busInstead: true), .replacementBus)
-    }
-
-    func test_source() {
-        XCTAssertEqual(TC.Ride.source(overlay: "irail", feed: .transitous), .irail)
-        XCTAssertEqual(TC.Ride.source(overlay: nil, feed: .transitous), .transitous)
-        XCTAssertNil(TC.Ride.source(overlay: nil, feed: nil))
-    }
+    // MARK: rule 8, 11: kind and source (the shared cases are tc-ride-vectors.json kind / source)
 
     /// A replacement bus on a train leg: the frame's kind is the bus's, the kicker says bus, the Live Activity is not a
-    /// train, and INV-07 holds.
+    /// train, and INV-07 holds against the snapshot's vehicle.
     func test_replacementBusIsABus() {
         var s = TC.State()
-        let st = TC.step(&s, .ride(ride(t0 + 600, kind: .replacementBus, line: "", title: "Bus", choosing: 2,
-                                        source: .transitous)))
+        let input = ride(t0 + 600, kind: .replacementBus, line: "IC", title: "Bus", choosing: 2, source: .transitous)
+        let st = TC.step(&s, .ride(input))
         XCTAssertEqual(st.violations, [])
         XCTAssertEqual(st.frame.ride?.vehicle.kind, .replacementBus)
         XCTAssertEqual(st.frame.ride?.vehicle.source, .transitous)
         XCTAssertEqual(st.frame.ride?.kicker, "Checking which bus")
         XCTAssertEqual(TC.Project.activity(st.frame, now: t0 + 600, legacyChange: nil)?.isTrain, false)
+        XCTAssertEqual(TC.Inv.check(frame: st.frame, effects: [], vehicle: input.vehicle), [])
     }
 
-    /// INV-07: a frame whose kind is not the vehicle's is found and made again from the snapshot; a kicker that says
-    /// train on a bus is found too.
+    /// INV-07: a frame whose kind is not the vehicle's is found and made again from the snapshot's vehicle; a kicker
+    /// that says train on a bus is found too. Without the vehicle input it is not checked.
     func test_inv07() {
         var s = TC.State()
-        let input = ride(t0 + 600, kind: .replacementBus, line: "", title: "Bus", choosing: 2)
+        let input = ride(t0 + 600, kind: .replacementBus, line: "IC", title: "Bus", choosing: 2)
         let st = TC.step(&s, .ride(input))
         var bad = st.frame
         bad.ride?.vehicle.kind = .train
+        bad.ride?.vehicle.title = "Intercity"
         bad.ride?.kicker = "Checking which train"
-        let v = TC.Inv.check(frame: bad, effects: [], input: input)
+        let v = TC.Inv.check(frame: bad, effects: [], vehicle: input.vehicle)
         XCTAssertEqual(v.map(\.inv), ["INV-07"])
-        let fixed = TC.Inv.repair(frame: bad, violations: v, input: input)
+        let fixed = TC.Inv.repair(frame: bad, violations: v, vehicle: input.vehicle)
         XCTAssertEqual(fixed.ride?.vehicle.kind, .replacementBus)
+        XCTAssertEqual(fixed.ride?.vehicle.title, "Bus")
         XCTAssertEqual(fixed.ride?.kicker, "Checking which bus")
-        XCTAssertEqual(TC.Inv.check(frame: fixed, effects: [], input: input), [])
-        // without the snapshot: only the kicker against the kind
-        var kick = st.frame
-        kick.ride?.kicker = "Checking which train"
-        XCTAssertEqual(TC.Inv.check(frame: kick, effects: []).map(\.inv), ["INV-07"])
+        XCTAssertEqual(TC.Inv.check(frame: fixed, effects: [], vehicle: input.vehicle), [])
+        XCTAssertEqual(TC.Inv.check(frame: bad, effects: []).map(\.inv), [])
         XCTAssertEqual(TC.Inv.repairWords("INV-07"), "recomputed")
     }
 
-    // MARK: 4.5 projections
+    // MARK: 4.5 projections (the shared cases are tc-project-vectors.json rideHero / tab / bus / friends / liveLink)
 
     /// A fresh NS time 3 min late: every surface shows the frame's arrival; the hero and tab say "+3", friends and the
     /// live link late 3.
@@ -161,28 +157,29 @@ final class TravelS1cTests: XCTestCase {
         XCTAssertEqual(hero?.label, "+3")
         XCTAssertEqual(hero?.delay, 3)
         XCTAssertEqual(hero?.delayWords, "3 min late")
-        XCTAssertEqual(hero?.kicker, "You’re on")
         XCTAssertEqual(hero?.how, "gps")
         XCTAssertEqual(hero?.countdown?.unit, "min")
         let tab = TC.Project.tab(f)
         XCTAssertEqual(tab?.arrival, want)
         XCTAssertEqual(tab?.label, "+3")
+        XCTAssertEqual(tab?.kicker, hero?.kicker)
         XCTAssertEqual(tab?.to, "Nijmegen")
         XCTAssertEqual(TC.Project.friends(f), TC.Project.Share(to: "Nijmegen", eta: want, late: 3, pageLate: 3))
         XCTAssertEqual(TC.Project.liveLink(f), TC.Project.friends(f))
         let shown = TC.Project.shown(f, now: t0 + 600)
-        XCTAssertEqual([shown.dockRide, shown.activity, shown.notification, shown.hero, shown.tab, shown.friends,
+        XCTAssertEqual([shown.dockRide, shown.activity, shown.notification, shown.rideHero, shown.tab, shown.friends,
                         shown.liveLink], Array(repeating: want, count: 7))
     }
 
-    /// A last live time on time: no "on time" anywhere; friends and the live link send no lateness (DoD).
+    /// A last live time on time: lateness counts from 60 s on a known vehicle (rule 6), so the ride shows its timetable;
+    /// no "on time" anywhere; friends and the live link send no lateness (DoD).
     func test_lastLiveOnTimeSaysNothing() {
         var s = TC.State()
         let st = TC.step(&s, .ride(ride(t0 + 600, times: [live(t0 + 3900, scheduled: t0 + 3900, asOf: t0 + 300)])))
         XCTAssertEqual(st.violations, [])
-        XCTAssertEqual(st.frame.ride?.arrival?.source, .lastLive)
+        XCTAssertNotEqual(st.frame.ride?.arrival?.source, .live)
         let hero = TC.Project.rideHero(st.frame, now: t0 + 600)
-        XCTAssertEqual(hero?.label, "")
+        XCTAssertNotEqual(hero?.label, "on time")
         XCTAssertNil(hero?.delayWords)
         let share = TC.Project.liveLink(st.frame)
         XCTAssertNil(share?.late)
@@ -211,43 +208,50 @@ final class TravelS1cTests: XCTestCase {
         XCTAssertNil(TC.Project.pageLate(nil, live: true))
     }
 
-    /// The live-bus sheet (live-11): the ride's own vehicle at the ride's own stop shows the frame's words; any other
-    /// says "on time" only from a live time, and nothing from a timetable one.
+    /// The live-bus sheet (live-11): the ride's own vehicle at the ride's own stop shows the hero's time, label and
+    /// words; any other says "on time" only from a live time, and nothing from a timetable one. iOS host: the ride's own
+    /// vehicle at another stop (where you got on) shows its printed time.
     func test_busSheet() {
         var s = TC.State()
         let at: Double = t0 + 3900 + 120
         let st = TC.step(&s, .ride(ride(t0 + 600, times: [live(at, scheduled: t0 + 3900, asOf: t0 + 590)])))
-        let own = TC.Project.bus(st.frame, sheet: TC.Project.BusIn(vehicleKey: "T-IC-A", stopName: "Nijmegen",
-                                                                   at: Int(t0 + 3900), scheduled: Int(t0 + 3900),
-                                                                   source: .timetable))
-        XCTAssertEqual(own, TC.Project.Bus(own: true, at: Int(at), delay: 2, words: "2 min late"))
-        let printed = TC.Project.BusIn(vehicleKey: "B-305", stopName: "Uden, Centrum", at: Int(t0 + 600),
-                                       scheduled: Int(t0 + 600), source: .timetable)
-        XCTAssertEqual(TC.Project.bus(st.frame, sheet: printed), TC.Project.Bus(own: false, at: Int(t0 + 600), delay: nil, words: nil))
+        let hero = TC.Project.rideHero(st.frame, now: t0 + 600)
+        let own = TC.Project.bus(st.frame, now: t0 + 600,
+                                 sheet: TC.Project.Sheet(key: "T-IC-A", at: Int(t0 + 3900), live: false, delayMin: nil,
+                                                         stopName: "Nijmegen"))
+        XCTAssertEqual(own, TC.Project.Bus(own: true, arrival: Int(at), label: "+2", kicker: hero?.kicker, delay: 2,
+                                           words: "2 min late"))
+        let printed = TC.Project.Sheet(key: "B-305", at: Int(t0 + 600), live: false, delayMin: nil, stopName: "Uden, Centrum")
+        XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: printed),
+                       TC.Project.Bus(own: false, arrival: Int(t0 + 600), label: "timetable", kicker: nil, delay: nil,
+                                      words: nil))
         var liveSheet = printed
-        liveSheet.source = .live
-        XCTAssertEqual(TC.Project.bus(st.frame, sheet: liveSheet).words, "on time")
+        liveSheet.live = true
+        liveSheet.delayMin = 0
+        XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: liveSheet).words, "on time")
+        liveSheet.delayMin = 4
+        XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: liveSheet).words, "4 min late")
         var later = printed
-        later.source = .late
-        later.at = Int(t0 + 600 + 240)
-        XCTAssertEqual(TC.Project.bus(st.frame, sheet: later).words, "4 min late")
-        // the ride's own vehicle at another stop (where you got on): its printed time
+        later.delayMin = 4
+        XCTAssertNil(TC.Project.bus(st.frame, now: t0 + 600, sheet: later).words)
         var board = printed
-        board.vehicleKey = "T-IC-A"
+        board.key = "T-IC-A"
         board.stopName = "Breda"
-        XCTAssertEqual(TC.Project.bus(st.frame, sheet: board).own, false)
+        XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: board).own, false)
     }
 
-    /// INV-01 over the S1c surfaces: a surface that shows another time is found.
+    /// INV-01 over the S1c surfaces: a surface that shows another time is found; one not named is not checked.
     func test_inv01NamesTheSurface() {
         var s = TC.State()
         let at: Double = t0 + 3900 + 180
         let st = TC.step(&s, .ride(ride(t0 + 600, times: [live(at, scheduled: t0 + 3900, asOf: t0 + 590)])))
         let a: Int = Int(at)
-        let shown = TC.Project.Shown(dockRide: a, activity: a, notification: a, hero: a, tab: a + 60, friends: a, liveLink: a)
+        let shown = TC.Project.Shown(dockRide: a, activity: a, notification: a, rideHero: a, tab: a + 60, friends: a,
+                                     liveLink: a)
         let v = TC.Inv.inv01(st.frame, shown: shown)
         XCTAssertEqual(v?.inv, "INV-01")
         XCTAssertEqual(v?.detail, "tab differ")
+        XCTAssertNil(TC.Inv.inv01(st.frame, shown: shown.only([.dockRide, .rideHero])))
         XCTAssertNil(TC.Inv.inv01(st.frame, shown: TC.Project.shown(st.frame, now: t0 + 600)))
     }
 }

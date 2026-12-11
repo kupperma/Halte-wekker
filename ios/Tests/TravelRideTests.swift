@@ -4,7 +4,7 @@ import XCTest
 /// TravelCoreTest. One test per section; a section without a test, or a test without a section, fails.
 final class TravelRideTests: XCTestCase {
     private static let sections: Set<String> = ["boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop",
-                                                "wayOn"]
+                                                "wayOn", "kind", "source"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -29,9 +29,12 @@ final class TravelRideTests: XCTestCase {
         }
     }
 
-    /// Rule 2 and 4: the vehicle's own calls (owner, at least 2) and the stop it really calls at after the board.
+    /// Rule 2 and 4: the vehicle's own calls (owner, at least 2), cut after an NS "ends early" call of the same vehicle
+    /// after the board call (S1c), and the stop it really calls at after the board.
     func test_target() throws {
-        for c in try cases("target") {
+        let cs = try cases("target")
+        XCTAssertGreaterThanOrEqual(cs.count, 21)
+        for c in cs {
             let name = c["name"] as? String ?? ""
             let i = c["in"] as? [String: Any] ?? [:]
             let vKey: String = i["vehicleKey"] as? String ?? ""
@@ -41,13 +44,65 @@ final class TravelRideTests: XCTestCase {
                 own = calls.list
             }
             let board: Int = TravelJSON.int(i["board"]) ?? 0
-            let got: TC.RideFrame.To = TC.Ride.target(calls: own, to: legTo, board: board,
-                                                      offPlan: TravelJSON.offPlan(i["offPlan"]))
+            let cutAt: TC.RideIn.CutAt? = TravelJSON.cutAt(i["cutAt"])
+            let cut: Int = TC.Ride.cutIndex(calls: own, cutAt: cutAt, vehicleKey: vKey, board: board)
+            var list: [TC.RideIn.Call]? = own
+            if cut >= 0, let o = own { list = Array(o[...cut]) }
+            let got: TC.RideFrame.To = TC.Ride.target(calls: list, to: legTo, board: board,
+                                                      offPlan: TravelJSON.offPlan(i["offPlan"]),
+                                                      cutAt: cut >= 0 ? cutAt?.name : nil)
             let want = c["want"] as? [String: Any] ?? [:]
             XCTAssertEqual(got.calls.rawValue, want["calls"] as? String, name + ": calls")
             XCTAssertEqual(got.index, TravelJSON.int(want["index"]), name + ": index")
             XCTAssertEqual(got.offPlan, want["offPlan"] as? Bool, name + ": offPlan")
             XCTAssertEqual(got.key, want["key"] as? String, name + ": key")
+            XCTAssertEqual(got.cutAt, want["cutAt"] as? String, name + ": cutAt")
+        }
+    }
+
+    /// S1c (rule 8, INV-07, match-12): the vehicle's own kind (route type 714 or the NS flag: a replacement bus; else the
+    /// route type, the mode words, its isTrain, the leg's kind), its title by that kind, and the kicker word while
+    /// candidates are weighed.
+    func test_kind() throws {
+        let cs = try cases("kind")
+        XCTAssertGreaterThanOrEqual(cs.count, 15)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let i = c["in"] as? [String: Any] ?? [:]
+            let leg = i["leg"] as? [String: Any] ?? [:]
+            let v = i["vehicle"] as? [String: Any] ?? [:]
+            let legKind = try XCTUnwrap(TC.Kind(rawValue: leg["kind"] as? String ?? ""), name + ": leg kind")
+            let kind: TC.Kind = TC.Ride.kind(legKind: legKind, mode: v["mode"] as? String, routeType: TravelJSON.int(v["routeType"]),
+                                             busInstead: v["busInstead"] as? Bool ?? false, isTrain: v["isTrain"] as? Bool)
+            let line: String = v["line"] as? String ?? leg["line"] as? String ?? ""
+            let title: String = TC.Ride.plannedTitle(line: line, kind: kind)
+            let to = TC.RideFrame.To(name: "Stop B", short: "Stop B", spoken: "Stop B", key: "stop:b", calls: .unknown,
+                                     index: nil, planned: "Stop B", offPlan: false)
+            let t = TC.Ride.titles(title: title, headsign: "", how: "gps", known: true, to: to, legToShort: "Stop B",
+                                   stayOnTo: nil, choosing: TravelJSON.int(i["choosing"]) ?? 1, isTrain: kind == .train)
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(kind.rawValue, want["kind"] as? String, name + ": kind")
+            XCTAssertEqual(title, want["title"] as? String, name + ": title")
+            XCTAssertEqual(t.kicker, want["kicker"] as? String, name + ": kicker")
+        }
+    }
+
+    /// S1c (rule 11): the source of the vehicle's own times: the overlay (`irail` when IRail.overlay patched the answer),
+    /// else its feed; none without an answer.
+    func test_source() throws {
+        let cs = try cases("source")
+        XCTAssertGreaterThanOrEqual(cs.count, 5)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let a = (c["in"] as? [String: Any])?["answer"] as? [String: Any]
+            var got: TC.TimeIn.Feed?
+            if let x = a {
+                let feed: TC.TimeIn.Feed? = (x["feed"] as? String).flatMap(TC.TimeIn.Feed.init(rawValue:))
+                let overlay: TC.TimeIn.Feed? = (x["overlay"] as? String).flatMap(TC.TimeIn.Feed.init(rawValue:))
+                got = TC.Ride.source(feed: feed, overlay: overlay)
+            }
+            let want = c["want"] as? [String: Any] ?? [:]
+            XCTAssertEqual(got?.rawValue, want["source"] as? String, name)
         }
     }
 

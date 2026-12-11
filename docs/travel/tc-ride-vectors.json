@@ -2251,6 +2251,601 @@
     "key": "stop:t"
    },
    "why": "after the first pass the next run is 9-10, and its nearest is 10"
+  },
+  {
+   "name": "ends early at 's-Hertogenbosch, leg to Eindhoven: no + cutAt",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "no",
+    "index": null,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": "'s-Hertogenbosch"
+   },
+   "why": "NS 'ends early' for this train: the calls end at 's-Hertogenbosch, so Eindhoven is not reached (INV-03)"
+  },
+  {
+   "name": "ends early by station name (NS code as key)",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "ns:ht",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "no",
+    "index": null,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": "'s-Hertogenbosch"
+   },
+   "why": "the notice's stop key is NS's own: the cut call is found by its station name"
+  },
+  {
+   "name": "ends early, leg to 's-Hertogenbosch itself: yes 2",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "lat": 51.690327,
+     "lon": 5.293951
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "yes",
+    "index": 2,
+    "offPlan": false,
+    "key": "stop:shertogenbosch",
+    "cutAt": null
+   },
+   "why": "the cut call is kept: it still calls at its last stop"
+  },
+  {
+   "name": "ends early at Tilburg, leg to 's-Hertogenbosch: no + cutAt",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "lat": 51.690327,
+     "lon": 5.293951
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:tilburg",
+     "name": "Tilburg"
+    }
+   },
+   "want": {
+    "calls": "no",
+    "index": null,
+    "offPlan": false,
+    "key": "stop:shertogenbosch",
+    "cutAt": "Tilburg"
+   },
+   "why": "a cut before the leg's stop"
+  },
+  {
+   "name": "the notice is of another train: yes 3",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-B",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "yes",
+    "index": 3,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": null
+   },
+   "why": "cutAt owned by another trip is not this vehicle's"
+  },
+  {
+   "name": "the cut stop is not one of its calls: yes 3",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:oss",
+     "name": "Oss"
+    }
+   },
+   "want": {
+    "calls": "yes",
+    "index": 3,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": null
+   },
+   "why": "nothing to cut after"
+  },
+  {
+   "name": "the cut at the board call is no cut: yes 3",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 2,
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "yes",
+    "index": 3,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": null
+   },
+   "why": "only a call after the board call cuts the list"
+  },
+  {
+   "name": "ends early, an off-plan pick before the cut: yes + offPlan",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0,
+    "offPlan": {
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "callIndex": 2
+    },
+    "cutAt": {
+     "owner": "T-IC-E",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "calls": "yes",
+    "index": 2,
+    "offPlan": true,
+    "key": "stop:shertogenbosch",
+    "cutAt": null
+   },
+   "why": "the way on at 's-Hertogenbosch (call 2) is within the cut list"
+  },
+  {
+   "name": "no notice: yes 3",
+   "in": {
+    "calls": {
+     "owner": "T-IC-E",
+     "asOf": 1796999970,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Eindhoven Centraal",
+       "key": "stop:eindhoven",
+       "lat": 51.443106,
+       "lon": 5.481364,
+       "arr": 1797003060,
+       "sched": 1797003060
+      }
+     ]
+    },
+    "vehicleKey": "T-IC-E",
+    "to": {
+     "name": "Eindhoven Centraal",
+     "short": "Eindhoven",
+     "key": "stop:eindhoven",
+     "lat": 51.443106,
+     "lon": 5.481364
+    },
+    "board": 0
+   },
+   "want": {
+    "calls": "yes",
+    "index": 3,
+    "offPlan": false,
+    "key": "stop:eindhoven",
+    "cutAt": null
+   },
+   "why": "the full list reaches Eindhoven"
   }
  ],
  "bind": [
@@ -8523,6 +9118,414 @@
     "callIndex": 2
    },
    "why": "a bus too: its call 2"
+  }
+ ],
+ "aboutS1c": "S1c (Android builder, generated by navrebuild/spec-gen/gen_s1c.py from ref_core_s1c.py). target: cases appended with cutAt {owner, stopKey, name} (RideIn.cutAt from TrainNotice.endsEarly): when owner == vehicleKey and it names one of the calls after the board call (by key, else by station name), the calls are cut after it and rule 4 runs on the cut list; want.cutAt is cutAt.name when that says no (no off-plan pick), else null. A frame with to.cutAt has words 'This train ends at <cut> today' ('This bus …' when not a train) and lockTitle = dockTitle = '<title> · ends at <cut> today'; its next stop (not calling) is from the cut list. kind: in {leg {kind, line}, vehicle {mode, routeType, busInstead, isTrain, line}, choosing}; want {kind, title, kicker}: kind = replacementBus for busInstead or route type 714; else by GTFS route type (0, 900-999 tram; 1, 400-499 metro; 2, 100-199 train; 3, 200-299, 700-799 bus; 4, 1000-1099, 1200 ferry); else by mode words (TRAM; SUBWAY/METRO metro; FERRY; BUS/COACH bus; RAIL/TRAIN/HIGHSPEED/LONG_DISTANCE/SUBURBAN train); else isTrain; else the leg's kind. title: train Intercity (IC), Sprinter (SPR), the line, 'Train' without one; replacementBus 'Bus'; tram/metro/ferry 'Tram 1', 'Metro E', 'Ferry F3' (the word alone without a line); bus 'Bus <line>' ('Bus'). The title's line is the vehicle's, else the leg's. kicker (a known vehicle found by GPS): choosing > 1 'Checking which train' for train, 'Checking which bus' otherwise; else 'You’re on'. source: in {answer {feed, overlay} or null}; want source = overlay ('irail' when IRail.overlay patched the answer) else feed; null without an answer.",
+ "kind": [
+  {
+   "name": "route type 714 on a train leg: replacementBus",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "routeType": 714,
+     "mode": "BUS",
+     "line": "IC"
+    },
+    "choosing": 2
+   },
+   "want": {
+    "kind": "replacementBus",
+    "title": "Bus",
+    "kicker": "Checking which bus"
+   },
+   "why": "a rail-replacement bus is a bus, never the leg's train (match-12): 'Checking which bus'"
+  },
+  {
+   "name": "NS bus instead of train flag: replacementBus",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "busInstead": true,
+     "mode": "RAIL",
+     "line": "IC"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "replacementBus",
+    "title": "Bus",
+    "kicker": "You’re on"
+   },
+   "why": "the NS 'bus instead of train' flag wins over the mode"
+  },
+  {
+   "name": "a train found on a bus leg: train",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "RAIL",
+     "line": "IC",
+     "isTrain": true
+    },
+    "choosing": 2
+   },
+   "want": {
+    "kind": "train",
+    "title": "Intercity",
+    "kicker": "Checking which train"
+   },
+   "why": "match-12: the vehicle's own kind, not the leg's: Intercity, 'Checking which train'"
+  },
+  {
+   "name": "a bus on a bus leg",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "BUS",
+     "line": "306"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "bus",
+    "title": "Bus 306",
+    "kicker": "You’re on"
+   },
+   "why": "Bus 306"
+  },
+  {
+   "name": "tram by its mode",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "TRAM",
+     "line": "1"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "tram",
+    "title": "Tram 1",
+    "kicker": "You’re on"
+   },
+   "why": "Tram 1, not 'Bus 1'"
+  },
+  {
+   "name": "metro by its mode",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "mode": "SUBWAY",
+     "line": "E"
+    },
+    "choosing": 2
+   },
+   "want": {
+    "kind": "metro",
+    "title": "Metro E",
+    "kicker": "Checking which bus"
+   },
+   "why": "Metro E; the kicker word is bus for every non-train"
+  },
+  {
+   "name": "ferry by its mode",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "FERRY",
+     "line": "F3"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "ferry",
+    "title": "Ferry F3",
+    "kicker": "You’re on"
+   },
+   "why": "Ferry F3"
+  },
+  {
+   "name": "coach by its mode",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "mode": "COACH",
+     "line": "400"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "bus",
+    "title": "Bus 400",
+    "kicker": "You’re on"
+   },
+   "why": "a coach is a bus"
+  },
+  {
+   "name": "high-speed rail by its mode",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "HIGHSPEED_RAIL",
+     "line": "ICE"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "train",
+    "title": "ICE",
+    "kicker": "You’re on"
+   },
+   "why": "ICE"
+  },
+  {
+   "name": "route type over mode",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "routeType": 2,
+     "mode": "BUS",
+     "line": "SPR"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "train",
+    "title": "Sprinter",
+    "kicker": "You’re on"
+   },
+   "why": "GTFS 2 is rail: Sprinter"
+  },
+  {
+   "name": "extended route type 109: train",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "routeType": 109,
+     "line": "SPR"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "train",
+    "title": "Sprinter",
+    "kicker": "You’re on"
+   },
+   "why": "suburban railway"
+  },
+  {
+   "name": "extended route type 900: tram",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "routeType": 900,
+     "line": "4"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "tram",
+    "title": "Tram 4",
+    "kicker": "You’re on"
+   },
+   "why": "tram service"
+  },
+  {
+   "name": "extended route type 700: bus",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "routeType": 700,
+     "line": "158"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "bus",
+    "title": "Bus 158",
+    "kicker": "You’re on"
+   },
+   "why": "bus service"
+  },
+  {
+   "name": "only isTrain on a bus leg",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "isTrain": true,
+     "line": "SPR"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "train",
+    "title": "Sprinter",
+    "kicker": "You’re on"
+   },
+   "why": "no mode or type: its own isTrain"
+  },
+  {
+   "name": "only isTrain false on a train leg",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {
+     "isTrain": false,
+     "line": "306"
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "bus",
+    "title": "Bus 306",
+    "kicker": "You’re on"
+   },
+   "why": "a bus found for a train leg"
+  },
+  {
+   "name": "nothing known: the leg's kind",
+   "in": {
+    "leg": {
+     "kind": "train",
+     "line": "IC"
+    },
+    "vehicle": {},
+    "choosing": 2
+   },
+   "want": {
+    "kind": "train",
+    "title": "Intercity",
+    "kicker": "Checking which train"
+   },
+   "why": "before the vehicle tells: the planned train"
+  },
+  {
+   "name": "a train without a line",
+   "in": {
+    "leg": {
+     "kind": "bus",
+     "line": "306"
+    },
+    "vehicle": {
+     "mode": "RAIL",
+     "line": ""
+    },
+    "choosing": 1
+   },
+   "want": {
+    "kind": "train",
+    "title": "Train",
+    "kicker": "You’re on"
+   },
+   "why": "Train"
+  }
+ ],
+ "source": [
+  {
+   "name": "Transitous answer",
+   "in": {
+    "answer": {
+     "feed": "transitous",
+     "overlay": null
+    }
+   },
+   "want": {
+    "source": "transitous"
+   },
+   "why": "the feed of its own times"
+  },
+  {
+   "name": "Belgian IC patched by IRail.overlay",
+   "in": {
+    "answer": {
+     "feed": "transitous",
+     "overlay": "irail"
+    }
+   },
+   "want": {
+    "source": "irail"
+   },
+   "why": "the IRail overlay replaced its times: irail"
+  },
+  {
+   "name": "OVapi answer",
+   "in": {
+    "answer": {
+     "feed": "ovapi",
+     "overlay": null
+    }
+   },
+   "want": {
+    "source": "ovapi"
+   },
+   "why": "a bus's own OVapi times"
+  },
+  {
+   "name": "NS answer",
+   "in": {
+    "answer": {
+     "feed": "ns",
+     "overlay": null
+    }
+   },
+   "want": {
+    "source": "ns"
+   },
+   "why": "NS trip info"
+  },
+  {
+   "name": "no answer yet",
+   "in": {
+    "answer": null
+   },
+   "want": {
+    "source": null
+   },
+   "why": "no times of its own: no source"
   }
  ]
 }

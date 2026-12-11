@@ -228,7 +228,7 @@ struct LiveBusSheet: View {
                 Text(status(trip, w, now)).font(DS.title).monospacedDigit().foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
                 if let m = mine, m < printed.stops.count, let a = atMine(printed.arrival(m)), shownMetres(trip, now) <= trip.metres(ofStop: m) + 20,
                    !w.done || !LiveTimes.hasLeft(trip.stops[m].times, now: now) {
-                    let b = busLine(printed, m, at: a)
+                    let b = busLine(printed, m, at: a, now: now)
                     let mins = Int((b.at.timeIntervalSince(now) / 60).rounded())
                     Text("At \(Fmt.place(trip.stops[m].name)) \(Fmt.hhmm(b.at))\(mins > 0 ? " · in \(mins) min" : "")\(b.words.map { " · " + $0 } ?? "")")
                         .font(DS.calloutStrong).monospacedDigit().foregroundStyle((b.delay ?? 0) >= 1 ? DS.warning : DS.accentText)
@@ -312,16 +312,15 @@ struct LiveBusSheet: View {
     }
 
     /// (travel S1c, live-11) The line at your stop by `TC.Project.bus`: the ride's own vehicle at the ride's own stop
-    /// says the frame's time and words; any other its printed time (`at`: the answer's, or the later one its GPS allows),
-    /// "on time" only when that time is live, late only when it is live or its GPS made it later.
-    private func busLine(_ printed: LiveTrip, _ m: Int, at a: Date) -> (at: Date, delay: Int?, words: String?) {
-        let given: Date? = printed.arrival(m)
-        let later: Bool = given.map { a.timeIntervalSince($0) >= 30 } ?? false
-        let source: TC.TimeView.Source = printed.live ? .live : (later ? .late : .timetable)
-        let sheet = TC.Project.BusIn(vehicleKey: target.tripId, stopName: printed.stops[m].name, at: Int(a.timeIntervalSince1970),
-                                     scheduled: printed.stops[m].scheduled.map { Int($0.timeIntervalSince1970) }, source: source)
-        let b: TC.Project.Bus = TC.Project.bus(TravelHost.shared.frame, sheet: sheet)
-        return (b.at.map { Date(timeIntervalSince1970: Double($0)) } ?? a, b.delay, b.words)
+    /// says the frame's time and words; any other its printed time (`at`: the answer's, or the later one its GPS allows)
+    /// with its minutes against the timetable said only when the answer is live ("on time" only then).
+    private func busLine(_ printed: LiveTrip, _ m: Int, at a: Date, now: Date) -> (at: Date, delay: Int?, words: String?) {
+        let sched: Date? = printed.stops[m].scheduled
+        let d: Int? = sched.map { TC.Time.delayMin(at: a.timeIntervalSince1970, scheduled: $0.timeIntervalSince1970) }
+        let sheet = TC.Project.Sheet(key: target.tripId, at: Int(a.timeIntervalSince1970), live: printed.live, delayMin: d,
+                                     stopName: printed.stops[m].name)
+        let b: TC.Project.Bus = TC.Project.bus(TravelHost.shared.frame, now: now.timeIntervalSince1970, sheet: sheet)
+        return (b.arrival.map { Date(timeIntervalSince1970: Double($0)) } ?? a, b.delay, b.words)
     }
 
     /// The time it's at your stop: the answer's, or the later one its GPS allows (0.24.5, `Approach.Steady`).
