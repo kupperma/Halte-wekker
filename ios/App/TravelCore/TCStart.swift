@@ -305,6 +305,16 @@ extension TC {
             return level(c) < 3
         }
 
+        /// The host's `ready` rule (`StartLook.ready`; Android's `StartLook.ready`): `pick`, the one the place's own rule
+        /// would start, is the gate's best or one tied with it, as the gate ranks them. A yes the place's rule gave
+        /// another one does not make the look ready.
+        static func names(_ pick: String?, _ l: LookIn) -> Bool {
+            guard let p = pick else { return false }
+            let left: [LookIn.Candidate] = ranked(filter(l))
+            guard let best = left.first else { return false }
+            return p == best.key || tie(left).contains { $0.key == p }
+        }
+
         /// Rule 5.3: a tie with no planned or docked row whose rows do not all call at the target.
         static func loudTie(_ tied: [LookIn.Candidate]) -> Bool {
             guard tied.count >= 2 else { return false }

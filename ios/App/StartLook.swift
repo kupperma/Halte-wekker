@@ -30,10 +30,7 @@ enum StartLook {
     /// 30 s off while another line fitted its live times 1 s off; you were on the planned one). Android's
     /// `StartLook.ready`.
     nonisolated static func ready(_ pick: String?, _ l: TC.LookIn) -> Bool {
-        guard let p = pick else { return false }
-        let left: [TC.LookIn.Candidate] = TC.Start.ranked(TC.Start.filter(l))
-        guard let best = left.first else { return false }
-        return p == best.key || TC.Start.tie(left).contains { $0.key == p }
+        TC.Start.names(pick, l)
     }
 
     /// Whether its own calls get you to the leg's stop: yes, no, or not known (its stops not had).
