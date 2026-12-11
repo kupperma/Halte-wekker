@@ -1161,13 +1161,21 @@ class RideService : Service() {
     /**
      * (travel S1c, rule 2) NS's "ends early" for this leg's planned train (`TrainNotice.early` on its departure board, as
      * [platformLook]'s `TrainNoticeStore.look` last read it; no new ask), owned by the planned trip: the core cuts the
-     * calls only while that trip is the one you're on. Null for a bus leg, a Belgian station or no such notice.
+     * calls only while that trip is the one you're on. Null for a bus leg, a Belgian station or no such notice. (S1c
+     * review) Kept for the leg while its train is off the board ([travelCut], `TravelSnapshot.keepCut`): NS drops a train
+     * once it has left, so an empty read is not a lifted notice; a row without one is.
      */
     private fun travelCutAt(s: RideState): nl.haltewekker.travelcore.CutAtIn? {
         val leg = s.leg ?: return null
         val code = TrainNoticeStore.code(this, leg) ?: return null
-        return TravelSnapshot.cutAt(TrainNoticeStore.notices(TrainNoticeStore.rows.value, code, leg.num, leg.scheduledDeparture), leg.tripId)
+        val row = TrainNoticeStore.row(TrainNoticeStore.rows.value, code, leg.num, leg.scheduledDeparture)
+        val kept = TravelSnapshot.keepCut(travelCut, "${s.index}|${leg.tripId}|${leg.scheduledDeparture}", row, leg.tripId)
+        travelCut = kept
+        return kept.cut
     }
+
+    /** (S1c review) The last cut read for the leg ([travelCutAt]); in memory only, a restart reads the board again. */
+    private var travelCut: TravelSnapshot.KeptCut? = null
 
     /**
      * (travel S1u, U3) What the core asks of the host after a ride snapshot. `adoptWayOn` runs after the call that sent the
@@ -2323,7 +2331,7 @@ class RideService : Service() {
         // (travel S1u, U3) `skips`: it doesn't call at this leg's stop, by the old look (not the planned ride) or by the
         // core's (the vehicle you're on, the planned one too) when this answer has no call there either (`stop < 0`: the
         // two agree, so a way on is never planned past a stop it calls at): its way on is planned off the plan, for rule
-        // 13 to adopt on a confirmed vehicle, else a "Do this". The "looking"/"none found" words stay the old look's.
+        // 13 to adopt on a confirmed vehicle, else a "Do this".
         val skips = off || (coreSkips(s, tripId) && stop < 0)
         val offPlan = skips || (leg.tripId.isNotEmpty() && leg.tripId != tripId)
         val lastLeg = s.index + 1 >= s.trip.rides.size
@@ -2332,14 +2340,15 @@ class RideService : Service() {
         if (!skips && stop < 0) return
         val picks = nl.haltewekker.match.OwnCalls.picks(calls, stop, offPlan, dest, now).filter { t.stops[it].name !in betterKept }
         if (picks.isEmpty()) {
-            if (off) RideStore.update(this) { it.copy(offNone = true, offLooking = false) }
+            if (skips) RideStore.update(this) { it.copy(offNone = true, offLooking = false) }
             return
         }
         betterAt = now
         val current = if (skips) Double.MAX_VALUE else s.trip.rides.last().arrival
         val changes = if (skips) Int.MAX_VALUE else s.trip.rides.size - s.index - 1
         betterBusy = true
-        if (off) RideStore.update(this) { it.copy(offLooking = true) }
+        // (S1c review) "looking" and "none found" go with `skips`, the core's "doesn't stop" too: the panel shows for it
+        if (skips) RideStore.update(this) { it.copy(offLooking = true) }
         try {
             val options = ArrayList<nl.haltewekker.match.BetterStop.Option>()
             val plans = HashMap<Int, DoorTrip>()
@@ -2355,7 +2364,7 @@ class RideService : Service() {
             }
             val o = nl.haltewekker.match.BetterStop.best(current, changes, options)
             if (o == null) {
-                if (off) RideStore.update(this) { it.copy(offNone = true) }
+                if (skips) RideStore.update(this) { it.copy(offNone = true) }
                 return
             }
             val plan = plans[o.stop] ?: return
@@ -2386,7 +2395,7 @@ class RideService : Service() {
             notifyRide(force = true)
         } finally {
             betterBusy = false
-            if (off) RideStore.update(this) { it.copy(offLooking = false) }
+            if (skips) RideStore.update(this) { it.copy(offLooking = false) }
         }
     }
 

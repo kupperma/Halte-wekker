@@ -258,9 +258,10 @@ private fun Panel(s: RideState, l: RideTabs.LegIn, k: Int, legs: List<RideTabs.L
         val walkAfter = Math.max(0, Math.round((s.trip.end - (s.trip.rides.lastOrNull()?.arrival ?: s.trip.end)) / 60).toInt())
         // (0.21.30, iOS 0.54.28) the one you're on doesn't stop at this leg's stop: no change there, said in orange
         // (travel S1c) by the frame: the planned ride too
+        // (S1c review) NS's cut in the frame's own words ("This train ends at Tilburg today"), never "doesn't stop there"
         val offHere = cur && TravelScreens.notCalling(ride)
         val line = when {
-            offHere -> nl.haltewekker.match.OwnCalls.footer(TravelScreens.kindWord(ride, l.train) == "train", Fmt.place(s.leg?.toStop ?: l.to))
+            offHere -> TravelScreens.footer(ride, l.train, Fmt.place(s.leg?.toStop ?: l.to))
             c != null -> c.text
             next == null -> RideTabs.end(walkAfter, s.destination, l.arr?.let { it + walkAfter * 60 }, clock)
             else -> null

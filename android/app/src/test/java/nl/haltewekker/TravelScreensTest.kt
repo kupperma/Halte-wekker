@@ -2,6 +2,7 @@ package nl.haltewekker
 
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.TripStop
+import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.ride.TravelScreens
 import nl.haltewekker.travelcore.Calls
 import nl.haltewekker.travelcore.Feed
@@ -28,12 +29,12 @@ class TravelScreensTest {
         TimeView(at, at - 60L * (delay ?: 0), source, Feed.OVAPI, at - 30, 30, source == Source.LIVE, stale, delay, "")
 
     private fun ride(legNo: Int = 1, calls: Calls = Calls.YES, cutAt: String? = null, arrival: TimeView? = time(1_000_000, Source.LIVE, 3),
-                     how: String = "live", kind: String = "bus", line: String = "4") = RideFrame(
+                     how: String = "live", kind: String = "bus", line: String = "4", words: String? = null) = RideFrame(
         key = "k", legNo = legNo, legCount = 2, phase = RidePhase.RIDING, tz = 60, known = true, planned = true, boardIndex = 0,
         vehicle = VehicleFrame("v", line, kind, "Centraal", if (kind == "train") "Intercity" else "Bus $line", how, "ovapi"),
         to = ToFrame("Stop A", "A", "A", "a", calls, null, "A", false, cutAt),
         arrival = if (calls == Calls.NO) null else arrival, metres = 900, distanceText = "900 m", progress = 0.5, nextStop = null,
-        lockTitle = "", dockTitle = "", kicker = "You’re on", words = null, showChange = false,
+        lockTitle = "", dockTitle = "", kicker = "You’re on", words = words, showChange = false,
     )
 
     @Test fun onlyTheLegYoureOn() {
@@ -77,5 +78,85 @@ class TravelScreensTest {
         assertEquals("Found you on bus 4.", TravelScreens.howWords(ride(how = "gps")))
         assertEquals("bus", TravelScreens.kindWord(ride(kind = "bus"), legIsTrain = true))
         assertEquals("train", TravelScreens.kindWord(null, legIsTrain = true))
+    }
+
+    private fun stop(n: String, t: Double, lat: Double = 52.0) = TripStop(n, GeoPoint(lat, 5.0), t, t)
+    private val icStops = listOf(stop("Utrecht Centraal", 100.0, 52.09), stop("'s-Hertogenbosch", 200.0, 51.69), stop("Eindhoven Centraal", 300.0, 51.44))
+
+    /**
+     * (S1c review, high: K12, INV-01, INV-06) Friends and the live link send the frame's leg: its arrival and the page's
+     * minutes late (0 "on time" only from a live time), and while it doesn't call at your stop no time and where it ends.
+     */
+    @Test fun shareIsTheFramesLeg() {
+        val live = TravelScreens.share(Frame(1_000_000, null, ride(arrival = time(1_000_000, Source.LIVE, 0))), 0, null, emptyList())!!
+        assertEquals(1_000_000.0, live.eta!!, 0.0)
+        assertEquals(0, live.pageLate)                              // on time: live
+        assertNull(live.endsAt)
+        val lastLive0 = TravelScreens.share(Frame(1_000_000, null, ride(arrival = time(1_000_000, Source.LAST_LIVE, 0, stale = true))), 0, null, emptyList())!!
+        assertNull(lastLive0.pageLate)                              // a last live time at 0: the page says nothing
+        val timetable = TravelScreens.share(Frame(1_000_000, null, ride(arrival = time(1_000_000, Source.TIMETABLE, 0))), 0, null, emptyList())!!
+        assertEquals(1_000_000.0, timetable.eta!!, 0.0)
+        assertNull(timetable.pageLate)                              // never "on time" from a timetable
+        val physics = TravelScreens.share(Frame(1_000_000, null, ride(arrival = time(1_000_000, Source.PHYSICS, null))), 0, null, emptyList())!!
+        assertNull(physics.pageLate)
+        val late = TravelScreens.share(Frame(1_000_000, null, ride(arrival = time(1_000_000, Source.LATE, 4))), 0, null, emptyList())!!
+        assertEquals(4, late.pageLate)
+        // no frame of this leg: nothing (never another leg's time)
+        assertNull(TravelScreens.share(Frame(1_000_000, null, ride(legNo = 2)), 0, null, emptyList()))
+        // the planned IC that doesn't call at your stop: no time, where it goes and its last stop's place
+        val off = TravelScreens.share(Frame(1_000_000, null, ride(calls = Calls.NO, kind = "train", line = "IC")), 0, "Eindhoven Centraal", icStops)!!
+        assertNull(off.eta)
+        assertNull(off.pageLate)
+        assertEquals("Eindhoven Centraal", off.endsAt)
+        assertEquals(51.44, off.endPoint!!.lat, 0.0)
+        // NS says it ends at 's-Hertogenbosch today: there, at its place
+        val cut = TravelScreens.share(Frame(1_000_000, null, ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", kind = "train", line = "IC")), 0, "Eindhoven Centraal", icStops)!!
+        assertEquals("'s-Hertogenbosch", cut.endsAt)
+        assertEquals(51.69, cut.endPoint!!.lat, 0.0)
+        // a cut stop not among its known stops: its name, no place
+        val far = TravelScreens.share(Frame(1_000_000, null, ride(calls = Calls.NO, cutAt = "Tilburg", kind = "train", line = "IC")), 0, null, icStops)!!
+        assertEquals("Tilburg", far.endsAt)
+        assertNull(far.endPoint)
+    }
+
+    /** (S1c review, K15) The hero's count while it doesn't call at your stop goes to its own next call, never past NS's cut. */
+    @Test fun ownNextStopsAtTheCut() {
+        assertEquals("Eindhoven Centraal", TravelScreens.ownNext(icStops, null, 250.0)?.name)
+        assertNull(TravelScreens.ownNext(icStops, "'s-Hertogenbosch", 250.0))     // past the last stop it reaches today
+        val n = TravelScreens.ownNext(icStops, "'s-Hertogenbosch", 150.0)!!
+        assertEquals("'s-Hertogenbosch", n.name)
+        assertEquals(200.0, n.at, 0.0)
+        assertEquals(100.0, n.before!!, 0.0)
+    }
+
+    /** (S1c review) The tab's footer for a cut says the frame's words, not "doesn't stop there". */
+    @Test fun footerSaysTheCut() {
+        val cut = ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", kind = "train", line = "IC", words = "This train ends at 's-Hertogenbosch today")
+        assertEquals("This train ends at 's-Hertogenbosch today", TravelScreens.footer(cut, true, "Breda"))
+        assertEquals("No change at Breda: this train doesn’t stop there",
+            TravelScreens.footer(ride(calls = Calls.NO, kind = "train", line = "IC", words = "This train doesn’t stop at Breda"), true, "Breda"))
+        assertNull(TravelScreens.footer(ride(), false, "Breda"))
+        assertNull(TravelScreens.footer(null, false, "Breda"))
+    }
+
+    /** (S1c review) A planned tram or metro keeps its own pill (the frame knows trains and buses only); a bus instead is a bus. */
+    @Test fun pillKindKeepsTramAndMetro() {
+        assertEquals(VehicleKind.TRAM, TravelScreens.pillKind("bus", "1", VehicleKind.TRAM, "1"))
+        assertEquals(VehicleKind.METRO, TravelScreens.pillKind("bus", "E", VehicleKind.METRO, "E"))
+        assertEquals(VehicleKind.BUS, TravelScreens.pillKind("bus", "305", VehicleKind.TRAM, "1"))
+        assertEquals(VehicleKind.BUS, TravelScreens.pillKind("replacementBus", "IC", VehicleKind.IC, "IC"))
+        assertEquals(VehicleKind.BUS, TravelScreens.pillKind("bus", "305", VehicleKind.BUS, "305"))
+        assertEquals(VehicleKind.TRAM, TravelScreens.pillKind(null, "1", VehicleKind.TRAM, "1"))
+    }
+
+    /**
+     * (S1c review) The core says the one you're on doesn't stop at your stop while the old look doesn't (the planned train,
+     * a cut): the panel shows, and its spinner turns only while a look runs, never as its resting state.
+     */
+    @Test fun offPanelSpinsOnlyWhileLooking() {
+        assertEquals(TravelScreens.OffBody.TITLE_ONLY, TravelScreens.offBody(offer = false, looking = false, none = false))
+        assertEquals(TravelScreens.OffBody.LOOKING, TravelScreens.offBody(offer = false, looking = true, none = false))
+        assertEquals(TravelScreens.OffBody.NONE_FOUND, TravelScreens.offBody(offer = false, looking = false, none = true))
+        assertEquals(TravelScreens.OffBody.OFFER, TravelScreens.offBody(offer = true, looking = true, none = true))
     }
 }

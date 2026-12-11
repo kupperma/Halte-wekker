@@ -45,4 +45,17 @@ class TransitAgedTest {
         // the limit is exclusive: an answer exactly maxAge old is asked again
         assertFalse(Transit.Aged.of(Transit.Aged(old, t0 - 60, false), t0, 60.0) { new }!!.cached)
     }
+
+    /**
+     * (S1c review, rule 11) A train once laid over by iRail, whose newest fetched answer is Transitous's own (iRail had
+     * nothing this time), is no longer irail: the mark follows the answer kept.
+     */
+    @Test fun overlaidFollowsTheNewestAnswer() {
+        val id = "test:overlaid:1"
+        assertFalse(Transit.overlaid(id))
+        Transit.markOverlaid(id, true)
+        assertTrue(Transit.overlaid(id))
+        Transit.markOverlaid(id, false)
+        assertFalse(Transit.overlaid(id))
+    }
 }

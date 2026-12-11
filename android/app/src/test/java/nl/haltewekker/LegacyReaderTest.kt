@@ -55,9 +55,9 @@ class LegacyReaderTest {
     }
 
     /**
-     * S1c (SPEC 4.5, 2.6, A.2; ride-8, K12): the ride screen, its tabs and stops, and friends' Wait for me arrival and trip
-     * card read the frame (`TravelScreens`: `Project.tab`, `friends`), never the legacy times, delay, titles, words or
-     * distance. (The shared trip and the live link move whole to the next step: see the S1c notes.)
+     * S1c (SPEC 4.5, 2.6, A.2; ride-8, K12): the ride screen, its tabs and stops, friends' Wait for me arrival and trip
+     * card, the shared trip (`FriendTravelShare`) and the live link (`LiveLinkStore`) read the frame (`TravelScreens`:
+     * `Project.tab`, `friends`, `liveLink`), never the legacy times, delay, titles, words or distance.
      */
     @Test fun s1c() {
         checkStep("s1c")
@@ -98,6 +98,20 @@ class LegacyReaderTest {
         assertEquals("self", SourceScan.root("self.nextStop", 5))
         assertEquals(null, SourceScan.root("nextStop", 0))
         assertEquals("?", SourceScan.root("rows[0].nextStop", 8))
+        // a leading dot: member reads only, so a local or a named argument of that name passes (legacy-readers.json `about`)
+        val member = listOf(
+            "val a = Spot(eta = share?.eta)",   // 1: a named argument, and a read rooted at share
+            "val b = s?.eta ?: 0",              // 2: hit
+            "val eta = 1",                      // 3: a local
+            "val c = frame.ride.eta + eta",     // 4: rooted at frame, and a local
+            "val d = rows[0].eta",              // 5: hit, no named root
+        ).joinToString("\n")
+        assertEquals(listOf(2, 5), SourceScan.reads(member, listOf(".eta"), listOf("frame", "share")).map {
+            it.substringAfter("line ").substringBefore(":").toInt()
+        })
+        assertEquals("without the dot a bare name is a hit", listOf(1, 2, 3, 4, 5), SourceScan.reads(member, listOf("eta"), listOf("frame", "share")).map {
+            it.substringAfter("line ").substringBefore(":").toInt()
+        })
     }
 
     /** Interpolations are code (legacy-readers.json `about`): a legacy read inside a Kotlin or Swift template is a hit. */

@@ -216,7 +216,7 @@ class LiveTripV2Test {
             SavedRide.Stop("Eindhoven Centraal", 51.45, 5.48, now + 900, now + 900),
         ), listOf(GeoPoint(51.66, 5.62), GeoPoint(51.6, 5.5), GeoPoint(51.52, 5.49), GeoPoint(51.45, 5.48)))
         val coach = "ic" to TravelState.Coach(3, 6, true, seat = TravelState.Seat("upper", 4, 11))
-        val t = LiveTripV2.fromRide(trip, 0, "Campus", now + 960, saved, null, coach, "3DD598", now)
+        val t = LiveTripV2.fromRide(trip, 0, "Campus", LiveTripV2.Current(now + 960), saved, null, coach, "3DD598", now)
         assertEquals(listOf("bus", "walk", "train", "walk"), t.legs.map { it.mode })
         assertEquals(0, t.leg)
         assertEquals(now + 960, t.legs[0].arr!!, 0.0)
@@ -227,6 +227,18 @@ class LiveTripV2Test {
         assertEquals("Campus", t.legs[3].to)
         assertEquals(listOf("Veghel, Busstation", "Son", "Eindhoven Centraal"), t.stops.map { it.name })
         assertEquals(2, LiveTripV2.fromRide(trip, 1, "Campus", null, null, null, null, null, now).leg)
+        // (travel S1c, liveLink) the leg you're on is the frame's: its arrival (none when the frame has none, never the
+        // plan's), where the one you're on ends when it isn't the plan's stop, and no delay of the plan's ride
+        val late = trip.copy(rides = listOf(trip.rides[0].copy(departure = now - 120, live = true), trip.rides[1]))
+        val cut = LiveTripV2.fromRide(late, 0, "Campus", LiveTripV2.Current(null, "Son", GeoPoint(51.52, 5.49)), saved, null, null, null, now)
+        assertNull(cut.legs[0].arr)
+        assertEquals("Son", cut.legs[0].to)
+        assertEquals(51.52, cut.legs[0].toPt!!.lat, 0.0)
+        assertNull(cut.legs[0].late)
+        assertEquals("the next leg keeps its plan", now + 3800, cut.legs[2].arr!!, 0.0)
+        val old = LiveTripV2.fromRide(late, 0, "Campus", null, saved, null, null, null, now)
+        assertEquals("without the frame: the plan's arrival and delay", now + 900, old.legs[0].arr!!, 0.0)
+        assertEquals(3, old.legs[0].late)
         assertEquals("0E7A55", LiveTripV2.face(null))
         assertNotNull(LiveTripV2.face("3c157621a97cf055f5804a9826c6d1e1"))
     }

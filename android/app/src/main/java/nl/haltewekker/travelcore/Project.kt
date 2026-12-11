@@ -114,14 +114,20 @@ object Project {
         return Hero(sheet.at, Time.label(source, if (sheet.live) sheet.delayMin else 0), null)
     }
 
-    /** S1c: the current leg for friends and the live link: where it ends (short), when, and how late (4.5). */
-    data class Leg(val to: String?, val eta: Long?, val late: Int?)
+    /**
+     * S1c: the current leg for friends and the live link: where it ends (short), when, and how late (4.5). `pageLate`:
+     * what the live link's page gets (iOS `Share.pageLate`; the page says "on time" at 0 and shows no "early").
+     */
+    data class Leg(val to: String?, val eta: Long?, val late: Int?, val pageLate: Int? = null)
 
     /**
      * S1c (K12, INV-01, INV-06): `to` the target's short name (null when it doesn't call there), `eta` the frame's
      * arrival, `late` its delay only from a live time, or a last live time or the stops passed late when not 0.
      */
-    fun friends(f: RideFrame): Leg = Leg(if (f.notCalling) null else f.to.short, f.arrival?.at, late(f.arrival))
+    fun friends(f: RideFrame): Leg {
+        val late = late(f.arrival)
+        return Leg(if (f.notCalling) null else f.to.short, f.arrival?.at, late, pageLate(late, f.arrival?.source == Source.LIVE))
+    }
 
     /** S1c: the live link's current leg (the same as friends; S3a adds the change and later legs). */
     fun liveLink(f: RideFrame): Leg = friends(f)
@@ -132,6 +138,17 @@ object Project {
         a.source == Source.LIVE -> a.delayMin
         (a.source == Source.LAST_LIVE || a.source == Source.LATE) && a.delayMin != null && a.delayMin != 0 -> a.delayMin
         else -> null
+    }
+
+    /**
+     * The live link page's minutes (iOS `pageLate`): 1 or more as they are (at most 600); 0 ("on time") only from a live
+     * time at or before its timetable; else null (the page shows nothing: never "on time" from a timetable, a last live
+     * or a late time at 0, nor from an early one that isn't live).
+     */
+    fun pageLate(late: Int?, live: Boolean): Int? {
+        val l = late ?: return null
+        if (l >= 1) return minOf(600, l)
+        return if (live) 0 else null
     }
 
     /** INV-01: the leg arrival each surface shows, by surface (null: it shows none). S1b: dock, LA, notification; S1c: hero, tab, friends, live link. */

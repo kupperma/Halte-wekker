@@ -210,7 +210,12 @@ object LiveLinkStore {
         }
         // (0.10.19) a new delay or departure time: at once when it changes what the page says
         scope.launch {
-            RideStore.state.map { it?.let { s -> "${s.delayMin}|${s.leg?.departure}|${s.leg?.delay}|${s.leg?.platform}|${s.eta}" } ?: "none" }
+            RideStore.state.map { it?.let { s -> "${s.delayMin}|${s.leg?.departure}|${s.leg?.delay}|${s.leg?.platform}" } ?: "none" }
+                .distinctUntilChanged().debounce(2000).collect { tick() }
+        }
+        // (travel S1c) the leg's arrival as the page shows it is the frame's (`Project.liveLink`): at once when it moves
+        scope.launch {
+            nl.haltewekker.ride.TravelHost.frame.map { f -> f.ride?.let { r -> "${r.legNo}|${r.to.calls}|${r.arrival?.at}|${r.arrival?.source}|${r.arrival?.delayMin}" } ?: "none" }
                 .distinctUntilChanged().debounce(2000).collect { tick() }
         }
         settle()
@@ -301,15 +306,20 @@ object LiveLinkStore {
     /** The trip as the page shows it: the state friends get (0.26), with how late and when the next ride leaves. */
     fun state(s: RideState, l: Link): LiveState? {
         val now = now()
-        val tr = FriendTravelShare.build(s, now) ?: return null
+        // (travel S1c, K12, INV-01, INV-06) the leg you're on from the frame (`Project.liveLink`): its one arrival, where
+        // it ends instead of your stop when it doesn't call there, and how late as the page takes it
+        val share = FriendTravelShare.current(s)
+        val tr = FriendTravelShare.build(s, now, share) ?: return null
         val leg = s.leg ?: return null
         var dep: Double? = null
         var late: Int? = null
         if (tr.stage != TravelState.Stage.RIDING) {
             dep = leg.departure
             if (leg.live) late = maxOf(0, leg.delay)
-        } else if (s.eta != null) {
-            late = LiveRules.late(s.eta, leg.scheduledArrival)
+        } else {
+            // 1 or more as it is, 0 ("on time") only from a live time, else none: never "on time" from a timetable, a
+            // physics estimate, or a last live or late time at 0 (`Project.pageLate`)
+            late = share?.pageLate
         }
         val base = LiveRules.state(tr, l.name, dep, late, now)
         // (v2, relay 2026-11-27) the whole trip: its legs, the leg you're on (its stops and road), the vehicle's own GPS
@@ -320,7 +330,8 @@ object LiveLinkStore {
             val fix = if (s.vehicleTripId == null) null else nl.haltewekker.live.RealPositions.usable(nl.haltewekker.live.LiveFeeds.buses.fixes, tripId, now)
                 ?: num.toIntOrNull()?.let { nl.haltewekker.live.LiveFeeds.trains[it] }?.let { nl.haltewekker.live.RealPositions.usable(it, tripId, now) }
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
-            val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, s.shownArrival, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
+            val cur = LiveTripV2.Current(share?.eta, share?.endsAt?.let(nl.haltewekker.ui.Fmt::place), share?.endPoint)
+            val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, cur, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
                 coach, LiveTripV2.face(FriendStore.myAccount), now, MusicShareStore.forLink(running(s)),
                 roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 },
                 later = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now) }, notes = { _, r -> notes(r) })

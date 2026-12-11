@@ -527,8 +527,9 @@ object FriendExtrasStore {
             if (k == s.index) {
                 val v = s.vehicleTripId
                 if (v != null && v != r.tripId) ride = ride.copy(trip = v, line = s.vehicleLine ?: ride.line, num = null)
-                // (travel S1c, K12) the leg's one arrival (`Project.friends`), else the planned one
-                ride = ride.copy(arr = maxOf(ride.dep, nl.haltewekker.ride.TravelScreens.friendsAt(nl.haltewekker.ride.TravelHost.frame.value, s.index) ?: ride.arr))
+                // (travel S1c, K12) the leg's one arrival (`Project.friends`), else the trip's end (as iOS): never the plan's
+                // time at a stop the one you're on doesn't call at
+                ride = ride.copy(arr = maxOf(ride.dep, nl.haltewekker.ride.TravelScreens.friendsAt(nl.haltewekker.ride.TravelHost.frame.value, s.index) ?: s.trip.end))
             }
             if (ride.trip.isNotEmpty() && out.none { it.trip == ride.trip }) out.add(ride)
         }

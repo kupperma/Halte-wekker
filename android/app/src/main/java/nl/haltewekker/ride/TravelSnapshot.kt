@@ -188,6 +188,19 @@ object TravelSnapshot {
         return if (st.isNullOrEmpty()) null else CutAtIn(plannedTripId, null, st)
     }
 
+    /** (S1c review) The cut kept for one leg (`key`: its index, planned trip and planned time). */
+    data class KeptCut(val key: String, val cut: CutAtIn?)
+
+    /**
+     * (S1c review, rule 2) The leg's cut over board reads. The planned train's row ([TrainNoticeStore.row]) decides: its
+     * "ends early" ([cutAt]), or none once NS lifts it. With no row (NS drops a train from its board once it has left, or
+     * the board isn't read yet) the cut kept for the same leg stays; another leg starts from none.
+     */
+    fun keepCut(kept: KeptCut?, key: String, row: TrainNoticeStore.Row?, plannedTripId: String): KeptCut {
+        if (row != null) return KeptCut(key, cutAt(row.notices, plannedTripId))
+        return if (kept != null && kept.key == key) kept else KeptCut(key, null)
+    }
+
     /**
      * The snapshot at `now` (null without a leg). (S1c) The vehicle's own kind ([kind]), its title by that kind, and the
      * source of its own times: `irail` when iRail laid them over its answer (`Kept.overlaid`), else [ownFeed]. `offPlan`

@@ -109,7 +109,8 @@ object TravelCanon {
         val n = Project.notification(r, now)
         fun s(x: String?) = x?.let(::JsonPrimitive)
         fun hero(h: Project.Hero) = obj("arrival" to h.arrival?.let(::JsonPrimitive), "label" to s(h.label), "kicker" to s(h.kicker))
-        fun leg(l: Project.Leg) = obj("to" to s(l.to), "eta" to l.eta?.let(::JsonPrimitive), "late" to l.late?.let(::JsonPrimitive))
+        fun leg(l: Project.Leg) = obj("to" to s(l.to), "eta" to l.eta?.let(::JsonPrimitive), "late" to l.late?.let(::JsonPrimitive),
+            "pageLate" to l.pageLate?.let(::JsonPrimitive))
         return obj(
             "rideHero" to hero(Project.rideHero(r, now)),
             "tab" to hero(Project.tab(r, now)),

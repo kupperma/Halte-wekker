@@ -392,8 +392,19 @@ object Transit {
     /** (travel S1c, rule 11) `IRail.overlay` patched an answer of `tripId` (a Belgian train with iRail's times). Never asks. */
     fun overlaid(tripId: String): Boolean = tripId in overlaidTrips
 
+    /**
+     * (S1c review) Marks whether `tripId`'s newest fetched answer is iRail's overlay (`laid`): one that isn't (iRail had
+     * nothing, or its ask failed) unmarks it, so the source follows the answer kept. Kept answers change nothing.
+     */
+    fun markOverlaid(tripId: String, laid: Boolean) {
+        if (!laid) { overlaidTrips.remove(tripId); return }
+        if (overlaidTrips.size >= 200) overlaidTrips.clear()
+        overlaidTrips.add(tripId)
+    }
+
     private suspend fun tripHere(tripId: String, maxAge: Double): Aged? {
         val now = Iso.now()
+        var laid = false
         val a = Aged.of(trips[tripId], now, maxAge) {
             var body = ask("/v5/trip", listOf("tripId" to tripId))
             // (0.10.13, iOS 0.42.17) a train in Belgium: iRail's platforms, cancellations and (when Transitous has none)
@@ -402,8 +413,7 @@ object Transit {
                 val v = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/vehicle", p)
                 if (v.ok) IRail.overlay(body, v.text)?.let {
                     body = it
-                    if (overlaidTrips.size >= 200) overlaidTrips.clear()
-                    overlaidTrips.add(tripId)                  // (travel S1c) its source is irail
+                    laid = true                                // (travel S1c) its source is irail
                 }
             }
             body?.let(TransitParse::parseTrip)
@@ -411,6 +421,7 @@ object Transit {
         if (!a.cached) {
             if (trips.size > 50) trips.clear()
             trips[tripId] = a
+            markOverlaid(tripId, laid)
         }
         return a
     }

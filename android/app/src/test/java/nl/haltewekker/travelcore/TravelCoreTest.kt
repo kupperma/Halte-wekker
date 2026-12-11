@@ -461,10 +461,25 @@ class TravelCoreTest {
         assertEquals("$name: kicker", J.str(w["kicker"]), got.kicker)
     }
 
-    private fun leg(name: String?, w: JsonObject, got: Project.Leg) {
+    private fun leg(name: String?, w: JsonObject, got: Project.Leg, f: RideFrame) {
         assertEquals("$name: to", J.str(w["to"]), got.to)
         assertEquals("$name: eta", J.long(w["eta"]), got.eta)
         assertEquals("$name: late", J.int(w["late"]), got.late)
+        // the live link's page: "on time" (0) only from a live time (as iOS's test checks it)
+        if (got.pageLate == 0) assertEquals("$name: page on time only live", Source.LIVE, f.arrival?.source)
+        assertEquals("$name: pageLate", Project.pageLate(got.late, f.arrival?.source == Source.LIVE), got.pageLate)
+    }
+
+    /** (S1c review) The page's minutes (iOS `pageLate`): 1 or more as they are, 0 only live, else none. */
+    @Test fun pageLate() {
+        assertEquals(3, Project.pageLate(3, live = false))
+        assertEquals(3, Project.pageLate(3, live = true))
+        assertEquals(600, Project.pageLate(900, live = true))
+        assertEquals(0, Project.pageLate(0, live = true))
+        assertEquals(0, Project.pageLate(-2, live = true))         // live and early: the page says "on time"
+        assertNull(Project.pageLate(0, live = false))               // a last live or late time at 0: nothing
+        assertNull(Project.pageLate(-2, live = false))              // early, not live: nothing (never "on time")
+        assertNull(Project.pageLate(null, live = true))
     }
 
     @Test fun rideHero() {
@@ -493,13 +508,13 @@ class TravelCoreTest {
     @Test fun friends() {
         val cs = J.cases(project, "friends")
         assertTrue(cs.size >= 10)
-        for (c in cs) leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.friends(frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!))
+        for (c in cs) { val r = frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!; leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.friends(r), r) }
     }
 
     @Test fun liveLink() {
         val cs = J.cases(project, "liveLink")
         assertTrue(cs.size >= 10)
-        for (c in cs) leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.liveLink(frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!))
+        for (c in cs) { val r = frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!; leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.liveLink(r), r) }
     }
 
     // ------------------------------------------------------------------ S1b: TCInv on frame.ride

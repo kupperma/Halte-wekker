@@ -121,14 +121,14 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 DS.Symbol("bell.badge.fill", size = 32.dp, tint = DS.t.warning)
                 Text(nl.haltewekker.ride.ArrivalAlert.cardTitle(leg?.toStop ?: "your stop"), style = DSType.largeTitle, color = DS.t.text,
                     modifier = Modifier.semantics { heading() })
-                Text(listOfNotNull(lf?.arrival?.let { "There at ${Fmt.time(it.at.toDouble())}" }, "${Fmt.metres(lf?.metres?.toDouble() ?: s.wakeMetres)} to go").joinToString(" · "),
-                    color = DS.t.secondary, style = DSType.body)
+                // (SPEC 3.6) the alarm's own words: its legacy values (A0), as the alarm screen has them
+                Text(nl.haltewekker.ride.AlarmWords.alertLine(s), color = DS.t.secondary, style = DSType.body)
                 s.doorSide?.let { Text(it, color = DS.t.text, style = DSType.bodyStrong) }
                 Text("No alarm while you’re on your phone. Not tapped within a minute, it rings as usual.", color = DS.t.secondary, style = DSType.footnote)
                 BigButton(nl.haltewekker.ride.ArrivalAlert.GOT_IT) { RideService.send(context, RideService.ACTION_STOP_ALARM) }
             } else Panel {
                 Text("Wake up", style = DSType.largeTitle, color = DS.t.warning)
-                Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(lf?.metres?.toDouble() ?: s.wakeMetres)}.", color = DS.t.text, style = DSType.body)
+                Text(nl.haltewekker.ride.AlarmWords.wakeLine(s), color = DS.t.text, style = DSType.body)
                 if (s.quiet) Text("No headphones: it only vibrates, until you stop it.", color = DS.t.secondary, style = DSType.footnote)
                 BigButton("Stop alarm") { RideService.send(context, RideService.ACTION_STOP_ALARM) }
             }
@@ -188,7 +188,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 val head = lf?.let { TravelScreens.headline(it, leg.toStop, s.stayOnTo) } ?: s.headline
                 val pillLine = lf?.vehicle?.line ?: s.vehicleLine ?: leg.line
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LinePill(pillLine, TravelScreens.pillKind(lf?.vehicle?.kind, pillLine, leg.kind))
+                    LinePill(pillLine, TravelScreens.pillKind(lf?.vehicle?.kind, pillLine, leg.kind, leg.line))
                     Text(head?.first ?: "${if (TravelScreens.kindWord(lf, leg.isTrain) == "train") "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,
                         modifier = Modifier.semantics { heading() })
                 }
@@ -211,19 +211,20 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             // ("Arriving" near the stop); the bar by the distance along the road (8 December: 0 min, a full bar, 4.2 km out)
             // (0.21.30, iOS 0.54.28) it doesn't stop at your stop: the count goes to its own next call, by time
             // (travel S1c, INV-01) the frame's arrival and metres, as the dock and the notification count them
-            val own = if (notCalling) ownNext(vehicleStops, now) else null
-            val arrivalAt = if (notCalling) own?.second else lf?.arrival?.at?.toDouble()
+            // (S1c review) its own calls up to where NS says it ends today: never a count to a stop past the cut
+            val own = if (notCalling) TravelScreens.ownNext(vehicleStops, lf?.to?.cutAt, now) else null
+            val arrivalAt = if (notCalling) own?.at else lf?.arrival?.at?.toDouble()
             val metresLeft = if (notCalling) null else lf?.metres?.toDouble()
             val cd = nl.haltewekker.ride.RideBar.countdown(arrivalAt, metresLeft, now)
             val mins = cd?.takeIf { it.unit == "min" }?.value?.toIntOrNull()
             val arriving = cd != null && cd.unit.isEmpty()
-            val start = own?.third ?: legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
+            val start = own?.before ?: legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
             val end = arrivalAt ?: legStops.lastOrNull()?.arrival ?: leg.arrival
             val byTime = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
             val legSpan = leg.from?.let { f -> leg.to?.let { t -> nl.haltewekker.core.Geo.metres(f, t) } }
             val byDistance = metresLeft?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
             val p = if (notCalling) byTime else lf?.progress ?: byDistance ?: byTime
-            val toName = own?.first ?: leg.toStop
+            val toName = own?.let { Fmt.place(it.name) } ?: leg.toStop
             Panel(padding = 20) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
@@ -359,15 +360,6 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     }
 }
 
-/** (0.21.30, iOS 0.54.28 `OwnNext`) its own next call (name, time) and the call before it (its time), for the count. */
-private fun ownNext(stops: List<nl.haltewekker.data.TripStop>, now: Double): Triple<String, Double, Double?>? {
-    val calls = stops.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
-    val i = nl.haltewekker.match.OwnCalls.next(calls, now)
-    if (i < 0) return null
-    val at = calls[i].arrival ?: return null
-    return Triple(Fmt.place(stops[i].name), at, calls.getOrNull(i - 1)?.arrival)
-}
-
 /**
  * (0.21.30, iOS 0.54.28 `OffPlanCard`) The one you're on doesn't stop at your stop ("This train doesn't stop at
  * Eindhoven", orange: a warning), or it's another one than planned ("A faster way home"): the best way on from its own
@@ -383,17 +375,20 @@ private fun OffPlanPanel(s: RideState, words: String?) {
             DS.Symbol("exclamationmark.triangle.fill", size = 20.dp, tint = DS.t.warning)
             Text(words, style = DSType.headline, color = DS.t.warning, modifier = Modifier.semantics { heading() })
         } else Text("A faster way $dest", style = DSType.headline, color = DS.t.text, modifier = Modifier.semantics { heading() })
-        when {
-            b != null -> {
+        // (S1c review) the spinner only while it looks (`offLooking`), never as the resting state
+        when (nl.haltewekker.ride.TravelScreens.offBody(b != null, s.offLooking, s.offNone)) {
+            nl.haltewekker.ride.TravelScreens.OffBody.OFFER -> if (b != null) {
                 Text(b.text, color = DS.t.text, style = DSType.bodyStrong.copy(fontFeatureSettings = "tnum"))
                 BigButton("Do this", Modifier.semantics { contentDescription = "Do this: ${b.text}" }) { RideService.send(context, RideService.ACTION_BETTER_TAKE) }
                 if (words == null) QuietButton("Keep my plan") { RideService.send(context, RideService.ACTION_BETTER_KEEP) }
             }
-            s.offNone -> Text("No way $dest from its stops found yet. It looks again in a few minutes.", color = DS.t.secondary, style = DSType.sub)
-            else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            nl.haltewekker.ride.TravelScreens.OffBody.NONE_FOUND ->
+                Text("No way $dest from its stops found yet. It looks again in a few minutes.", color = DS.t.secondary, style = DSType.sub)
+            nl.haltewekker.ride.TravelScreens.OffBody.LOOKING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = DS.t.secondary, strokeWidth = 2.dp)
                 Text("Finding the best way $dest from its stops…", color = DS.t.secondary, style = DSType.sub)
             }
+            nl.haltewekker.ride.TravelScreens.OffBody.TITLE_ONLY -> {}
         }
     }
 }

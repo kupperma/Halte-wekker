@@ -14,6 +14,7 @@ import nl.haltewekker.ride.TravelSnapshot
 import nl.haltewekker.ride.VehicleSource
 import nl.haltewekker.ride.BetterCard
 import nl.haltewekker.ride.TrainNotice
+import nl.haltewekker.ride.TrainNoticeStore
 import nl.haltewekker.travelcore.CutAtIn
 import nl.haltewekker.travelcore.Calls
 import nl.haltewekker.travelcore.Effect
@@ -458,6 +459,49 @@ class TravelSnapshotTest {
         val v = frame("V")
         assertEquals(Calls.YES, v.to.calls)
         assertNull(v.to.cutAt)
+    }
+
+    /**
+     * (S1c review, rule 2) The cut outlives its train leaving the board: NS drops a train once it has left, so the next
+     * read (the ride's look, the live link's notes) has no row for it, and the cut stays for that leg. A row without the
+     * notice lifts it; another leg starts from none.
+     */
+    @Test fun cutStaysWhenTheTrainLeavesTheBoard() {
+        val early = listOf(TrainNotice.Notice(TrainNotice.Kind.ENDS_EARLY, "'s-Hertogenbosch"))
+        val t = t0 + 600
+        fun board(vararg r: TrainNoticeStore.Row) = mapOf("ut" to r.toList())
+        val withNotice = board(TrainNoticeStore.Row("0001", t, "Eindhoven", early), TrainNoticeStore.Row("0002", t + 900, "Venlo", emptyList()))
+        val gone = board(TrainNoticeStore.Row("0002", t + 900, "Venlo", emptyList()))
+        val lifted = board(TrainNoticeStore.Row("0001", t, "Eindhoven", emptyList()))
+        // the planned train's row: by number and time, else by time; not another train's, not a number from another day
+        assertEquals("0001", TrainNoticeStore.row(withNotice, "ut", "0001", t)?.num)
+        assertNull(TrainNoticeStore.row(gone, "ut", "0001", t))
+        assertNull("the same number hours off", TrainNoticeStore.row(withNotice, "ut", "0001", t + 7200))
+        assertEquals("0001", TrainNoticeStore.row(withNotice, "ut", "", t + 30)?.num)
+        assertNull(TrainNoticeStore.row(withNotice, "nope", "0001", t))
+        // what the screens read stays: only the rows with a notice
+        assertEquals(early, TrainNoticeStore.notices(withNotice, "ut", "0001", t))
+        assertEquals(emptyList<TrainNotice.Notice>(), TrainNoticeStore.notices(withNotice, "ut", "", t + 900))
+        assertEquals(emptyList<TrainNotice.Notice>(), TrainNoticeStore.notices(lifted, "ut", "0001", t))
+
+        val key = "0|P|$t"
+        fun keep(k: TravelSnapshot.KeptCut?, rows: Map<String, List<TrainNoticeStore.Row>>, key: String = "0|P|$t") =
+            TravelSnapshot.keepCut(k, key, TrainNoticeStore.row(rows, "ut", "0001", t), "P")
+        val first = keep(null, withNotice)
+        assertEquals(CutAtIn("P", null, "'s-Hertogenbosch"), first.cut)
+        val left = keep(first, gone)
+        assertEquals("the train left the board: the cut stays", first.cut, left.cut)
+        assertEquals(first.cut, keep(left, emptyMap()).cut)
+        assertNull("NS lifted it", keep(left, lifted).cut)
+        assertNull("another leg starts from none", keep(left, gone, key = "1|Q|$t").cut)
+        assertNull("no read yet, no cut", keep(null, gone).cut)
+        assertEquals(key, first.key)
+        // the frame keeps the cut while the train is off the board
+        val toEindhoven = TransitParse.LiveTrip("IC", "Eindhoven", "RAIL", "", true, toZwolle.stops.take(3) + stop("Eindhoven", eindhoven, t0 + 3000), emptyList())
+        val r = TC.step(State(), Event.Ride(TravelSnapshot.build(state("P"),
+            TravelSnapshot.Kept(calls = TravelSnapshot.calls("P", toEindhoven, false, now - 30), cutAt = left.cut), now, 3600)!!)).frame.ride!!
+        assertEquals(Calls.NO, r.to.calls)
+        assertEquals("'s-Hertogenbosch", r.to.cutAt)
     }
 
     /**
