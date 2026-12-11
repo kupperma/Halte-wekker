@@ -143,6 +143,57 @@
    "mustNotContain": [
     "sendTravel\\(\\)\\s*requestLocation\\("
    ]
+  },
+  {
+   "method": "wayOnEffectsRun",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun sendTravel\\b",
+   "mustContain": [
+    "travelEffects\\(TravelHost\\.send\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "wayOnTakenOnlyWhenItFits",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun travelEffects\\b",
+   "mustContain": [
+    "TravelSnapshot\\.adoptable\\([\\s\\S]*takeBetterStop\\(auto = true\\)",
+    "Notifications\\.quiet\\("
+   ],
+   "mustNotContain": [
+    "Notifications\\.news\\(",
+    "AlarmPlayer",
+    "scheduleBackup\\(",
+    "wakeKm"
+   ]
+  },
+  {
+   "method": "wayOnCardForTheCore",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun betterStopLook\\b",
+   "mustContain": [
+    "owner = tripId",
+    "coreSkips\\(s, tripId\\)",
+    "if \\(offPlan\\) sendTravel\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "wayOnKmsBySettings",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun takeBetterStop\\b",
+   "mustContain": [
+    "WayOn\\.takenKms\\(s\\.wakeKm, s\\.index, [^\\n]*st\\.busKm, st\\.trainKm\\)"
+   ],
+   "mustNotContain": [
+    "WakeRules\\.BUS_KM",
+    "WakeRules\\.TRAIN_KM"
+   ]
   }
  ]
 }
