@@ -12,7 +12,9 @@ import nl.haltewekker.ride.Phase
 import nl.haltewekker.ride.RideState
 import nl.haltewekker.ride.TravelSnapshot
 import nl.haltewekker.ride.VehicleSource
+import nl.haltewekker.ride.BetterCard
 import nl.haltewekker.travelcore.Calls
+import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.Event
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.Origin
@@ -261,5 +263,73 @@ class TravelSnapshotTest {
         val r = TC.step(State(), Event.Ride(TravelSnapshot.build(state("P").copy(nextStop = "Tilburg"), k, now, 3600)!!)).frame.ride!!
         assertTrue(Project.notification(r, now).parts.contains("Next: Tilburg"))
         assertFalse("the alarm's and the awake notification leave it out", Project.notification(r, now, next = false).parts.any { it.startsWith("Next:") })
+    }
+
+    // ------------------------------------------------------------------ S1u (U3): the way on adopted
+
+    /** The off-plan card the host makes for a vehicle that doesn't call at Eindhoven: off at 's-Hertogenbosch, on by bus. */
+    private fun card(owner: String?, offPlan: Boolean = true) = BetterCard("'s-Hertogenbosch", bosch.lat, bosch.lon, t0 + 1800,
+        DoorTrip(listOf(Ride("B", "1", "", false, t0 + 2100, t0 + 2100, t0 + 3000, t0 + 3000, "'s-Hertogenbosch", "", "Eindhoven",
+            fromLat = bosch.lat, fromLon = bosch.lon, toLat = eindhoven.lat, toLon = eindhoven.lon)), t0 + 2100, t0 + 3100),
+        "Get off at 's-Hertogenbosch", "better stop", offPlan = offPlan, owner = owner)
+
+    private fun adoptions(s: RideState, k: TravelSnapshot.Kept, st: State = State()): List<Effect.AdoptWayOn> =
+        TC.step(st, Event.Ride(TravelSnapshot.build(s, k, now, 3600)!!)).effects.filterIsInstance<Effect.AdoptWayOn>()
+
+    @Test fun wayOnAdoptedThenNoticeOnceTheLegMoved() {
+        for (v in listOf("V", "P")) {           // another one, and the planned ride itself (F1), both not calling at Eindhoven
+            val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls(v, toZwolle, false, now - 30))
+            val s = state(v).copy(better = card(v))
+            val w = TravelSnapshot.wayOn(s)!!
+            assertEquals(v, w.owner)
+            assertEquals(TravelSnapshot.stopKey("'s-Hertogenbosch", bosch.lat, bosch.lon), w.key)
+            val st = State()
+            val a = adoptions(s, k, st).single()
+            assertEquals(2, a.callIndex)
+            assertEquals(0, a.legNo)
+            assertEquals(v, a.vehicleKey)
+            assertTrue(TravelSnapshot.adoptable(s, a))
+            assertTrue("once per leg, vehicle and stop", adoptions(s, k, st).isEmpty())
+            // the host's "Do this" without the tap: this leg ends at 's-Hertogenbosch, the card goes
+            val moved = s.copy(better = null, trip = s.trip.copy(rides = listOf(leg.copy(tripId = v, toStop = "'s-Hertogenbosch",
+                toLat = bosch.lat, toLon = bosch.lon, arrival = t0 + 1800))))
+            val next = TC.step(st, Event.Ride(TravelSnapshot.build(moved, k, now + 5, 3600)!!))
+            val n = next.effects.filterIsInstance<Effect.Notice>().single()
+            assertEquals("Your stop changed to 's-Hertogenbosch; the alarm moved", n.title)
+            assertEquals("This train doesn’t stop at Eindhoven", n.body)
+            assertEquals(a.id, n.id)
+            assertEquals(Calls.YES, next.frame.ride!!.to.calls)
+            assertTrue(next.violations.isEmpty())
+            assertTrue("the notice once", TC.step(st, Event.Ride(TravelSnapshot.build(moved, k, now + 10, 3600)!!)).effects.none { it is Effect.Notice })
+        }
+    }
+
+    @Test fun wayOnOnlyAsleepOrAwakeOnItsOwnersConfirmedVehicle() {
+        val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", toZwolle, false, now - 30))
+        val s = state("V").copy(better = card("V"))
+        val a = adoptions(s, k).single()
+        assertNotNull(TravelSnapshot.wayOn(s.copy(phase = Phase.AWAKE)))
+        // while it rings nothing moves (and no way on goes to the core)
+        assertNull(TravelSnapshot.wayOn(s.copy(phase = Phase.ALARM)))
+        assertFalse(TravelSnapshot.adoptable(s.copy(phase = Phase.ALARM), a))
+        // a card that isn't off the plan, or of no vehicle (from before S1u): none
+        assertNull(TravelSnapshot.wayOn(s.copy(better = card("V", offPlan = false))))
+        assertNull(TravelSnapshot.wayOn(s.copy(better = card(null))))
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("V", offPlan = false)), a))
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = null), a))
+        // another vehicle's card, another vehicle now, another leg, another stop: not taken
+        assertTrue(adoptions(state("V").copy(better = card("W")), k).isEmpty())
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("W")), a))
+        assertFalse(TravelSnapshot.adoptable(s.copy(vehicleTripId = "W"), a))
+        assertFalse(TravelSnapshot.adoptable(s.copy(index = 1), a))
+        assertFalse(TravelSnapshot.adoptable(s, a.copy(stopKey = "elsewhere")))
+        // not confirmed: found by its timetable or picked by hand, the card stays a "Do this"
+        assertTrue(adoptions(s.copy(vehicleSource = VehicleSource.BY_TIMES), k).isEmpty())
+        assertTrue(adoptions(s.copy(vehicleSource = VehicleSource.BY_HAND), k).isEmpty())
+        // still weighing two: none
+        assertTrue(adoptions(s.copy(choosing = listOf("V", "W")), k).isEmpty())
+        // it calls at Eindhoven after all: an ordinary faster way, never adopted
+        val calling = TransitParse.LiveTrip("IC", "Eindhoven", "RAIL", "", true, toZwolle.stops.take(3) + stop("Eindhoven", eindhoven, t0 + 3000), emptyList())
+        assertTrue(adoptions(s, TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", calling, false, now - 30))).isEmpty())
     }
 }

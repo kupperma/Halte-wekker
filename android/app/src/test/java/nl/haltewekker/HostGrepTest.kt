@@ -72,6 +72,15 @@ class HostGrepTest {
     /** (travel S1b review) At a leg's end the next leg's backup is set (or the last one cancelled) before the core hears. */
     @Test fun coreAfterTheBackup() = check("coreAfterTheBackup")
 
+    /** (travel S1u, U3) The core's effects after a ride snapshot are run (the way on, its notice). */
+    @Test fun wayOnEffectsRun() = check("wayOnEffectsRun")
+
+    /** (travel S1u, U3) The way on is taken only while it fits the ride, through "Do this"; its notice is quiet. */
+    @Test fun wayOnTakenOnlyWhenItFits() = check("wayOnTakenOnlyWhenItFits")
+
+    /** (travel S1u, U3) The off-plan card names its vehicle, also when only the core sees it skip your stop, and the core hears of it. */
+    @Test fun wayOnCardForTheCore() = check("wayOnCardForTheCore")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

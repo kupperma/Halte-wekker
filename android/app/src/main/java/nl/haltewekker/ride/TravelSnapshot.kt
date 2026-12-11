@@ -3,6 +3,7 @@ package nl.haltewekker.ride
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.travelcore.CallIn
 import nl.haltewekker.travelcore.CallsIn
+import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.EtaStopsIn
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.LegIn
@@ -15,6 +16,7 @@ import nl.haltewekker.travelcore.StopRef
 import nl.haltewekker.travelcore.TimeIn
 import nl.haltewekker.travelcore.TimeKind
 import nl.haltewekker.travelcore.VehicleIn
+import nl.haltewekker.travelcore.WayOnIn
 
 /**
  * (travel S1b, SPEC 3.4 "snapshot building rule", 4.3) The leg as the travel core reads it (`RideIn`), built from the
@@ -104,6 +106,28 @@ object TravelSnapshot {
         return out
     }
 
+    /**
+     * (S1u, U3) The way on for the core's rule 13: the off-plan better-stop card ("Get off at X · then the next ride"),
+     * owned by the trip whose calls it was planned from, while asleep or awake (never while it rings). Null without one.
+     * The core decides whether to take it; this only reads.
+     */
+    fun wayOn(s: RideState): WayOnIn? {
+        val b = s.better ?: return null
+        if (!b.offPlan || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) return null
+        val owner = b.owner ?: return null
+        return WayOnIn(owner, b.stop, b.stop, stopKey(b.stop, b.lat, b.lon), b.lat, b.lon)
+    }
+
+    /**
+     * (S1u, U3) The core's `adoptWayOn` still fits the ride as it stands when the host runs it: the same leg and vehicle,
+     * asleep or awake, and the off-plan card for that vehicle at that stop. Else nothing is taken (and no notice comes).
+     */
+    fun adoptable(s: RideState, e: Effect.AdoptWayOn): Boolean {
+        val b = s.better ?: return false
+        return (s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) && s.index == e.legNo && s.vehicleTripId == e.vehicleKey &&
+            b.offPlan && b.owner == e.vehicleKey && stopKey(b.stop, b.lat, b.lon) == e.stopKey
+    }
+
     /** The snapshot at `now` (null without a leg). The vehicle's kind is the leg's until S1c (`vehicleIsTrain`). */
     fun build(s: RideState, k: Kept, now: Double, tz: Int): RideIn? {
         val leg = s.leg ?: return null
@@ -146,6 +170,7 @@ object TravelSnapshot {
             routeVersion = k.routeVersion,
             choosing = maxOf(1, s.choosing.size),
             stayOnTo = s.stayOnTo,
+            wayOn = wayOn(s),
         )
     }
 }

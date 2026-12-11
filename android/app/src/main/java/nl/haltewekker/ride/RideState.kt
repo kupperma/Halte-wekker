@@ -177,7 +177,9 @@ data class FasterCard(val option: ChangeChoices.Option, val sooner: Int, val tex
 @Serializable
 data class BetterCard(val stop: String, val lat: Double, val lon: Double, val reachesAt: Double, val trip: DoorTrip, val text: String, val log: String,
     /** (0.21.30) off the plan: another one than planned, or one that doesn't stop at your stop ("Get off at …"). */
-    val offPlan: Boolean = false)
+    val offPlan: Boolean = false,
+    /** (travel S1u) the trip whose own calls the way on was planned from (the core adopts only its own vehicle's, U3). */
+    val owner: String? = null)
 
 @Serializable
 data class AskCard(val title: String, val body: String, val ids: List<String>, val answers: List<String>, val lines: List<String>, val train: Boolean)
