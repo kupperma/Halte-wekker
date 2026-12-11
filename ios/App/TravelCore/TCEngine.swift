@@ -2,9 +2,8 @@ import Foundation
 
 /// The travel core's reducer (SPEC 3.3): one deterministic step from a state and an event to a frame, effects and
 /// violations. The same state and event give the same result; there is no clock, store or network here, every time
-/// comes from the event. S1a holds the watch life (`watch`, `clock`); S1b the ride (`ride`); S1u the way on taken by
-/// itself (U3, `Adopt`); later steps add their events, memories and parts of the frame. Android's twin is
-/// travelcore/Engine.kt.
+/// comes from the event. S1a holds the watch life (`watch`, `clock`); S1b the ride (`ride`); S1u the way on adopted
+/// (rule 13, U3); later steps add their events, memories and parts of the frame. Android's twin is travelcore/Engine.kt.
 extension TC {
     /// The core's memory, owned by exactly one caller (`TravelHost` or a test).
     struct State: Equatable {
@@ -49,10 +48,11 @@ extension TC {
         case log(kind: LogKind, line: String)
         /// Stop watching (S1a), through the host's own stop and its notice.
         case stopWatching(why: String)
-        /// (S1u, U3) Take the way on: the host runs its own "Do this" for the offer of that stop (`stopKey`, the
-        /// vehicle's call `callIndex`), so the leg and the wake-up go to it.
-        case adoptWayOn(vehicleKey: String, stopKey: String, callIndex: Int)
-        /// A notice the host shows with its own trip notices (S1u: the alarm moved to the way-on stop).
+        /// (S1u, U3) Take the way on at `stopKey` (the vehicle's call `callIndex`) through the host's existing way-on
+        /// edit (iOS "Do this" for the `OwnCalls` offer, Android `takeBetterStop`); that moves the wake target. `legNo`
+        /// is 0-based.
+        case adoptWayOn(id: String, legNo: Int, vehicleKey: String, stopKey: String, name: String, callIndex: Int)
+        /// (S1u; S6b adds the dock's) A notice for the host to post once (`kind`: `wayOn`).
         case notice(id: String, kind: String, title: String, body: String)
     }
 
@@ -91,8 +91,8 @@ extension TC {
             let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: true)
             ride = made.frame
             effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
-            // (S1u, U3) a confirmed vehicle that never reaches the leg's stop: the way on is taken, once
-            effects += Adopt.step(r, frame: made.frame, own: Ride.calls(r), once: &s.once)
+            // S1u: then rule 13, the way on adopted (U3)
+            effects += Ride.adopt(&s.ride, once: &s.once, r)
         case .clock:
             // S1a: a clock tick moves the frame's time only. Every time rule of S1a needs a fresh look (the verdict and
             // hold are the host's for that look's time), so the stop comes at the first look past its threshold.

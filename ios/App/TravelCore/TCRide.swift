@@ -127,24 +127,29 @@ extension TC {
             var callIndex: Int
         }
 
-        /// (S1u, U3) The way on the host planned from the vehicle's own calls when they never reach the leg's stop
-        /// (the `OwnCalls` offer): get off at that call (`callIndex` in `calls`), `at` when the vehicle is there, and the
-        /// offer's words ("Get off at 's-Hertogenbosch · bus 306 · home") for the notice.
+        /// (S1u, U3) The host's way on from the vehicle's own calls, owned by the trip whose calls it was planned from:
+        /// the stop to get off at (iOS: the `OwnCalls` way-on offer "Get off at 's-Hertogenbosch · bus 306 · home";
+        /// Android: the off-plan better-stop card). Rule 13 adopts it; the core finds its call itself.
         struct WayOn: Equatable, Sendable {
+            var owner: String
             var name: String
             var short: String
             var key: String
-            var callIndex: Int
-            var at: Double?
-            var text: String?
+            var lat: Double?
+            var lon: Double?
 
-            init(name: String, short: String? = nil, key: String, callIndex: Int, at: Double? = nil, text: String? = nil) {
+            init(owner: String, name: String, short: String? = nil, key: String, lat: Double? = nil, lon: Double? = nil) {
+                self.owner = owner
                 self.name = name
                 self.short = short ?? name
                 self.key = key
-                self.callIndex = callIndex
-                self.at = at
-                self.text = text
+                self.lat = lat
+                self.lon = lon
+            }
+
+            var point: GeoPoint? {
+                guard let a = lat, let o = lon, a.isFinite, o.isFinite else { return nil }
+                return GeoPoint(lat: a, lon: o)
             }
         }
 
@@ -189,7 +194,7 @@ extension TC {
         var choosing: Int
         /// The leg stays on the vehicle past a planned change ("Stay on to Eindhoven"); nil: no such change.
         var stayOnTo: String?
-        /// (S1u) The way on from the vehicle's calls, planned by the host; nil: none (yet).
+        /// (S1u) The host's way on (rule 13); nil: none (yet).
         var wayOn: WayOn?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
@@ -303,6 +308,18 @@ extension TC {
         /// Per key: the time and source of the last `ride truth` line.
         var truthAt: [String: Double] = [:]
         var truthSource: [String: String] = [:]
+        /// (S1u) The way on adopted and not yet seen in the host's snapshot (rule 13); nil: none.
+        var adopted: Adopted?
+    }
+
+    /// (S1u) An adopted way on, waiting for the host's snapshot of the moved leg (`from`: the leg's stop it replaced).
+    struct Adopted: Equatable, Sendable {
+        var legNo: Int
+        var vehicleKey: String
+        var stopKey: String
+        var short: String
+        var from: String
+        var isTrain: Bool
     }
 
     /// The leg, its target and its one time (SPEC 4.3; K15, ride-4, ride-9, ride-11, ride-13, live-9, live-10, live-20).

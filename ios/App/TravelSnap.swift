@@ -48,28 +48,6 @@ enum TravelSnap {
         return s.nth < hits.count ? hits[s.nth] : nil
     }
 
-    /// (travel S1u) A stop of the vehicle's calls, or the way-on stop the host's offer gets you off at: its name, where
-    /// it is and when the vehicle is there.
-    struct Stop: Equatable, Sendable {
-        var name: String
-        var point: GeoPoint
-        var arrival: Double?
-    }
-
-    /// (travel S1u, U3) The way-on stop's index in the vehicle's calls (`vehicleAllStops`): the offer's own index when
-    /// that call is the same place; else the call at that place with the same time (within a minute: a loop passes the
-    /// same place twice); else the one call at that place. Nil: none, or a pass of a loop that can't be told: then
-    /// nothing is taken by itself and the offer stays for "Do this".
-    static func wayOnIndex(_ s: Stop, hint: Int?, in calls: [Stop]) -> Int? {
-        func same(_ c: Stop) -> Bool { Geo.metres(c.point, s.point) < samePlace }
-        if let h = hint, calls.indices.contains(h), same(calls[h]) { return h }
-        let here: [Int] = calls.indices.filter { same(calls[$0]) }
-        if let a = s.arrival, let i = here.first(where: { j in calls[j].arrival.map { abs($0 - a) < 60 } ?? false }) {
-            return i
-        }
-        return here.count == 1 ? here[0] : nil
-    }
-
     /// (travel S1u) The frame says the vehicle you're on (`tripId`) never reaches the leg's stop, by its own calls (the
     /// planned ride too, which the legacy `notStopping` leaves out, rule A0): the way on is then looked for from its
     /// calls, as for `notStopping`.

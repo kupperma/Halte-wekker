@@ -3,7 +3,8 @@ import XCTest
 /// The ride's unit vectors (SPEC 4.3, VECTORS-PLAN 3.2): docs/travel/tc-ride-vectors.json, shared with Android's
 /// TravelCoreTest. One test per section; a section without a test, or a test without a section, fails.
 final class TravelRideTests: XCTestCase {
-    private static let sections: Set<String> = ["boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop"]
+    private static let sections: Set<String> = ["boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop",
+                                                "wayOn"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -144,6 +145,51 @@ final class TravelRideTests: XCTestCase {
                 return TravelJSON.canonical(o)
             }
             XCTAssertEqual(got, (want["nextStop"] as? [String: Any]).map { TravelJSON.canonical($0) }, name)
+        }
+    }
+
+    /// Rule 13 (S1u, U3): the way on adopted (or not) on one snapshot: the pure rule, and the effects of that snapshot
+    /// through `TC.step` (one `adoptWayOn` with its call and id, one `ride edit · wayOn → ` line, no notice yet: the
+    /// host has not moved the leg).
+    func test_wayOn() throws {
+        let cs = try cases("wayOn")
+        XCTAssertGreaterThanOrEqual(cs.count, 18)
+        for c in cs {
+            let name = c["name"] as? String ?? ""
+            let r: TC.RideIn = try TravelJSON.rideIn(try XCTUnwrap(c["in"] as? [String: Any], name + ": in"), name)
+            let want = c["want"] as? [String: Any] ?? [:]
+            let adopt: Bool = try XCTUnwrap(want["adopt"] as? Bool, name + ": adopt")
+            XCTAssertEqual(TC.Ride.wayOn(r), TravelJSON.int(want["callIndex"]), name + ": callIndex")
+            var s = TC.State()
+            let step: TC.Step = TC.step(&s, .ride(r))
+            XCTAssertEqual(step.violations, [], name + ": violations")
+            var taken: [(id: String, legNo: Int, vehicleKey: String, stopKey: String, callIndex: Int)] = []
+            var notices = 0
+            for e in step.effects {
+                switch e {
+                case .adoptWayOn(let id, let legNo, let vehicleKey, let stopKey, _, let callIndex):
+                    taken.append((id, legNo, vehicleKey, stopKey, callIndex))
+                case .notice:
+                    notices += 1
+                default:
+                    break
+                }
+            }
+            XCTAssertEqual(!taken.isEmpty, adopt, name + ": adopt")
+            if adopt, let w = r.wayOn, let v = r.vehicle {
+                XCTAssertEqual(taken.count, 1, name)
+                XCTAssertEqual(taken.first?.callIndex, TravelJSON.int(want["callIndex"]), name)
+                XCTAssertEqual(taken.first?.stopKey, w.key, name)
+                XCTAssertEqual(taken.first?.legNo, r.legNo, name)
+                XCTAssertEqual(taken.first?.vehicleKey, v.tripId, name)
+                XCTAssertEqual(taken.first?.id, TC.Ride.wayOnId(legNo: r.legNo, vehicleKey: v.tripId, stopKey: w.key), name)
+                let lines: [String] = step.effects.compactMap { e in
+                    if case .log(_, let line) = e, line.hasPrefix("ride edit · wayOn → ") { return line }
+                    return nil
+                }
+                XCTAssertEqual(lines.count, 1, name + ": one ride edit line")
+            }
+            XCTAssertEqual(notices, 0, name + ": no notice before the host moved the leg")
         }
     }
 

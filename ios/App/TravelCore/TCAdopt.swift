@@ -1,61 +1,67 @@
 import Foundation
 
-extension TC {
-    /// (S1u, user decision U3) The way on, taken by itself. On a confirmed vehicle (its own GPS or its own live data,
-    /// not a guess and not a pick between candidates) whose own calls never reach the leg's stop (`frame.ride.to.calls
-    /// == no`, the planned ride too), the way on the host planned from its calls (the `OwnCalls` offer, "Get off at
-    /// 's-Hertogenbosch · bus 306 · home") is adopted without "Do this": one `adoptWayOn` effect, which
-    /// the host runs through its own "Do this" path (the wake-up moves to that stop), one notice "Your stop changed to
-    /// 's-Hertogenbosch; the alarm moved" and one `ride edit ·` line, once per leg, vehicle and stop. The frame keeps
-    /// following the host's snapshot: once the host has moved the leg, its stop is the way-on stop and calls `yes`.
-    /// Android's twin is travelcore/Adopt.kt.
-    enum Adopt {
-        /// The `how` words of a vehicle known by its own data: its live position (`gps`) or its live times (`live`).
-        /// A pick by hand, by its timetable alone, by your location or nothing is not enough to move the alarm.
-        static let confirmedHow: Set<String> = ["gps", "live"]
-        /// The notice's kind (the host files it with its trip notices).
-        static let noticeKind = "wayOn"
+extension TC.Ride {
+    /// (S1u, U3) A vehicle confirmed by its own GPS or bound live data (SPEC 6 S1u); never its times, a hand pick or
+    /// your location.
+    static let confirmed: Set<String> = ["gps", "live"]
 
-        /// The vehicle is confirmed: known by its own data, and not one of several still being chosen between.
-        static func confirmed(_ r: RideIn) -> Bool {
-            guard let v = r.vehicle else { return false }
-            return confirmedHow.contains(v.how) && r.choosing <= 1
-        }
+    /// The notice's kind (the host files it with its trip notices).
+    static let wayOnKind = "wayOn"
 
-        /// The way on to adopt now, or nil. `f` is this step's ride frame, `own` the vehicle's own calls (rule 2).
-        static func pick(_ r: RideIn, frame f: RideFrame, own: [RideIn.Call]?) -> RideIn.WayOn? {
-            guard r.phase == .riding, f.known, confirmed(r) else { return nil }
-            guard f.to.calls == .no, !f.to.offPlan, let w = r.wayOn, let list = own else { return nil }
-            let board: Int = f.boardIndex ?? 0
-            guard w.callIndex > board, w.callIndex < list.count else { return nil }
-            // (a call already passed is no way on: the wake-up would aim behind you)
-            if let a = Ride.finite(list[w.callIndex].arr), !(a > r.t) { return nil }
-            return w
-        }
+    /// Rule 13 (S1u, U3), conditions 1-4 on one snapshot: the way-on stop's call index when the core adopts it, else
+    /// nil. While riding, on a known vehicle confirmed (`how` gps or live) with no other candidate weighed, whose own
+    /// target (rule 4) says it doesn't call at the leg's stop (no off-plan pick), a way on of its own calls after the
+    /// board call. Vectors: tc-ride-vectors.json `wayOn`.
+    static func wayOn(_ r: TC.RideIn) -> Int? {
+        guard let w = r.wayOn, r.phase == .riding, let v = r.vehicle else { return nil }
+        guard confirmed.contains(v.how), r.choosing <= 1 else { return nil }
+        let vKey: String = vehicleKey(r)
+        guard let own = calls(r) else { return nil }
+        let board: Int = boardIndex(calls: own, from: r.leg.from, given: r.boardIndex)
+        let to: TC.RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan)
+        guard to.calls == .no, !to.offPlan, w.owner == vKey, let p = w.point else { return nil }
+        let i: Int = targetIndex(p, name: w.name, in: stayCalls(own), from: board + 1)
+        return i >= 0 ? i : nil
+    }
 
-        /// One ride snapshot's adoption: the `ride edit ·` line, the `adoptWayOn` effect and the notice, once per frame
-        /// key (leg | vehicle | the leg's stop); none when nothing is to be adopted.
-        static func step(_ r: RideIn, frame f: RideFrame?, own: [RideIn.Call]?, once: inout Set<String>) -> [Effect] {
-            guard let fr = f, let w = pick(r, frame: fr, own: own) else { return [] }
-            guard once.insert("adopt|" + fr.key).inserted else { return [] }
-            let label: String = Log.label(line: fr.vehicle.line, key: fr.vehicle.key)
-            let title: String = noticeTitle(stop: w.short)
-            let body: String = w.text ?? OwnCalls.words(isTrain: fr.vehicle.kind == .train, stop: fr.to.planned)
-            return [
-                .log(kind: .ride, line: Log.adopt(stop: w.short, label: label, planned: fr.to.planned, routeVersion: r.routeVersion)),
-                .adoptWayOn(vehicleKey: fr.vehicle.key, stopKey: w.key, callIndex: w.callIndex),
-                .notice(id: noticeId(key: fr.key), kind: noticeKind, title: title, body: body),
-            ]
-        }
+    /// The id of an adopted way on (its adoption and its notice): `ride.wayOn|<legNo+1>|<vehicleKey>|<stopKey>`.
+    static func wayOnId(legNo: Int, vehicleKey: String, stopKey: String) -> String {
+        "ride.wayOn|" + String(legNo + 1) + "|" + vehicleKey + "|" + stopKey
+    }
 
-        /// "Your stop changed to 's-Hertogenbosch; the alarm moved".
-        static func noticeTitle(stop: String) -> String {
-            "Your stop changed to " + stop + "; the alarm moved"
-        }
+    /// The notice once the wake target moved: "Your stop changed to 's-Hertogenbosch; the alarm moved".
+    static func wayOnTitle(_ short: String) -> String {
+        "Your stop changed to " + short + "; the alarm moved"
+    }
 
-        /// The notice's id: one per leg, vehicle and stop given up.
-        static func noticeId(key: String) -> String {
-            "ride.wayOn|" + key
+    /// Rule 13 (S1u, U3) on a ride snapshot, after rules 1-12. First the notice: the first snapshot of the same leg and
+    /// vehicle whose leg ends at the adopted stop (the host moved the wake target there) says so, once; another leg or
+    /// vehicle drops it unsaid. Then the adoption (once per leg, vehicle and leg stop): `adoptWayOn` for the host's
+    /// existing way-on edit ("Do this"), and one `ride edit ·` line. The frame stays rule 1-12's: the target moves with
+    /// the host's snapshot, never before. Android's twin is `Ride.adopt` in travelcore/Ride.kt.
+    static func adopt(_ m: inout TC.RideMemory, once: inout Set<String>, _ r: TC.RideIn) -> [TC.Effect] {
+        var out: [TC.Effect] = []
+        let vKey: String = vehicleKey(r)
+        if let a = m.adopted {
+            if r.legNo != a.legNo || vKey != a.vehicleKey {
+                m.adopted = nil
+            } else if r.leg.to.key == a.stopKey {
+                m.adopted = nil
+                let id: String = wayOnId(legNo: a.legNo, vehicleKey: a.vehicleKey, stopKey: a.stopKey)
+                if once.insert("notice|" + id).inserted {
+                    out.append(.notice(id: id, kind: wayOnKind, title: wayOnTitle(a.short),
+                                       body: OwnCalls.words(isTrain: a.isTrain, stop: a.from)))
+                }
+            }
         }
+        guard let j = wayOn(r), let w = r.wayOn, let v = r.vehicle else { return out }
+        guard once.insert("wayOn|" + String(r.legNo) + "|" + vKey + "|" + r.leg.to.key).inserted else { return out }
+        out.append(.adoptWayOn(id: wayOnId(legNo: r.legNo, vehicleKey: vKey, stopKey: w.key), legNo: r.legNo,
+                               vehicleKey: vKey, stopKey: w.key, name: w.name, callIndex: j))
+        out.append(.log(kind: .ride, line: TC.Log.wayOn(short: w.short, label: TC.Log.label(line: v.line, key: vKey),
+                                                        stop: r.leg.to.short)))
+        m.adopted = TC.Adopted(legNo: r.legNo, vehicleKey: vKey, stopKey: w.key, short: w.short, from: r.leg.to.short,
+                               isTrain: v.kind == .train)
+        return out
     }
 }

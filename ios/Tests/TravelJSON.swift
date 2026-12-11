@@ -195,11 +195,12 @@ enum TravelJSON {
         return r
     }
 
-    /// (S1u) The way on the host planned from the vehicle's calls: `{name, short?, key, callIndex, at?, text?}`.
+    /// (S1u) The host's way on (rule 13): `{owner, name, short?, key, lat?, lon?}`.
     static func wayOn(_ o: Any?) -> TC.RideIn.WayOn? {
-        guard let w = o as? [String: Any], let i = int(w["callIndex"]) else { return nil }
-        return TC.RideIn.WayOn(name: w["name"] as? String ?? "", short: w["short"] as? String, key: w["key"] as? String ?? "",
-                               callIndex: i, at: num(w["at"]), text: w["text"] as? String)
+        guard let w = o as? [String: Any], let owner = w["owner"] as? String, let name = w["name"] as? String,
+              let key = w["key"] as? String else { return nil }
+        return TC.RideIn.WayOn(owner: owner, name: name, short: w["short"] as? String, key: key, lat: num(w["lat"]),
+                               lon: num(w["lon"]))
     }
 
     static func watch(_ w: TC.WatchFrame) -> [String: Any] {
@@ -286,7 +287,9 @@ enum TravelJSON {
                 let k: TC.LogKind = try XCTUnwrap(TC.LogKind(rawValue: logKind), name + ": logKind " + logKind)
                 out.append(.log(kind: k, line: try XCTUnwrap(e["line"] as? String, name + ": log line")))
             case "adoptWayOn":
-                out.append(.adoptWayOn(vehicleKey: e["vehicleKey"] as? String ?? "", stopKey: e["stopKey"] as? String ?? "",
+                out.append(.adoptWayOn(id: e["id"] as? String ?? "", legNo: int(e["legNo"]) ?? 0,
+                                       vehicleKey: e["vehicleKey"] as? String ?? "", stopKey: e["stopKey"] as? String ?? "",
+                                       name: e["name"] as? String ?? "",
                                        callIndex: try XCTUnwrap(int(e["callIndex"]), name + ": adoptWayOn callIndex")))
             case "notice":
                 out.append(.notice(id: e["id"] as? String ?? "", kind: e["noticeKind"] as? String ?? "",
@@ -303,8 +306,9 @@ enum TravelJSON {
         switch e {
         case .log(let kind, let line): return ["kind": "log", "logKind": kind.rawValue, "line": line]
         case .stopWatching(let why): return ["kind": "stopWatching", "why": why]
-        case .adoptWayOn(let vehicleKey, let stopKey, let callIndex):
-            return ["kind": "adoptWayOn", "vehicleKey": vehicleKey, "stopKey": stopKey, "callIndex": callIndex]
+        case .adoptWayOn(let id, let legNo, let vehicleKey, let stopKey, let stop, let callIndex):
+            return ["kind": "adoptWayOn", "id": id, "legNo": legNo, "vehicleKey": vehicleKey, "stopKey": stopKey,
+                    "name": stop, "callIndex": callIndex]
         case .notice(let id, let kind, let title, let body):
             return ["kind": "notice", "id": id, "noticeKind": kind, "title": title, "body": body]
         }

@@ -268,6 +268,8 @@ enum TravelScenarioRunner {
         return lines.count
     }
 
+    /// An effect of `kind` with every extra field the expectation names (S1u: an `adoptWayOn` or `notice` effect's `id`
+    /// and a notice's `title`, as Android's `TravelRunner.matches`); `once` counts these over the whole run.
     private static func effectMatches(_ e: [String: Any], _ kind: String, _ x: [String: Any]) -> Bool {
         guard e["kind"] as? String == kind else { return false }
         for k in ["id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body"] {

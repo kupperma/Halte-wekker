@@ -2967,11 +2967,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let text: String
         let log: String
         var offPlan: Bool = false
-        /// (travel S1u) The vehicle it was planned for, the stop's index in the stops it was planned from, and when the
-        /// vehicle is there by those stops: the way on the travel core may take by itself (U3).
+        /// (travel S1u) The trip whose calls it was planned from: the way on's owner for the travel core (U3).
         var vehicleId: String = ""
-        var call: Int?
-        var arrival: Date?
     }
     @Published private(set) var betterOffer: BetterOffer?
     /// (travel S1u) The way-on stop the travel core took by itself, being taken now (its offer isn't told meanwhile).
@@ -3070,12 +3067,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 return
             }
             self.offNone = false
-            self.offerBetterStop(stops[o.stop], trip: t, current: current, destWord: destWord, offPlan: offPlan, call: o.stop)
+            self.offerBetterStop(stops[o.stop], trip: t, current: current, destWord: destWord, offPlan: offPlan, owner: v.tripId)
         }
     }
 
     private func offerBetterStop(_ s: TripStop, trip t: DoorTrip, current: Date, destWord: String, offPlan: Bool = false,
-                                 call: Int? = nil) {
+                                 owner: String = "") {
         let name = Fmt.place(s.name)
         let stop = Place(key: "s:\(s.name)|\(s.coordinate.latitude),\(s.coordinate.longitude)", name: s.name, short: name,
                          ids: ["\(s.coordinate.latitude),\(s.coordinate.longitude)"], coordinate: s.coordinate, spoken: name)
@@ -3092,7 +3089,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let minutes: Int = current == Date.distantFuture ? 0 : BetterStop.minutesSooner(current: current, better: t.last.arrival)
         let log = BetterStop.log(stop: name, dest: destWord, newAt: newAt, minutes: minutes) + (offPlan ? " · off the plan" : "")
         betterOffer = BetterOffer(stop: stop, reachesAt: reaches, trip: t, text: text, log: log, offPlan: offPlan,
-                                  vehicleId: vehicle?.tripId ?? "", call: call, arrival: s.arrival)
+                                  vehicleId: owner)
         rideLog(log)
         sendTravel()                                      // (travel S1u) on a confirmed vehicle the core takes it by itself
         pushActivity(force: true)
@@ -3142,20 +3139,27 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return true
     }
 
-    /// (travel S1u, user decision U3) The travel core took the way on by itself (`adoptWayOn`): "Do this" runs here when
-    /// it is still that offer, for the same vehicle, and the alarm isn't ringing; then its notice ("Your stop changed to
-    /// 's-Hertogenbosch; the alarm moved"), quiet like the offer it replaces. Else the offer stays for a tap.
-    private func adoptWayOn(vehicleKey: String, stopKey: String, notice: (title: String, body: String)?) {
+    /// (travel S1u, user decision U3) The travel core adopted the way on (`adoptWayOn`): "Do this" runs here when it
+    /// is still that offer, for the same vehicle, and the alarm isn't ringing; the wake-up goes to that stop. The core
+    /// then sees the moved leg in the next snapshot and gives its notice ("Your stop changed to 's-Hertogenbosch; the
+    /// alarm moved", `wayOnNotice`). Else the offer stays for a tap, and no notice comes.
+    private func adoptWayOn(vehicleKey: String, stopKey: String) {
         wayOnPending = nil
         guard let o = betterOffer, o.offPlan, o.stop.key == stopKey, let v = vehicle, v.tripId == vehicleKey,
               phase == .sleeping || phase == .awake else {
             rideLog("better stop · not taken by itself: the offer, the ride or the alarm moved on · Do this stays")
             return
         }
-        guard takeBetterStop(byItself: true), let n = notice else { return }
+        guard takeBetterStop(byItself: true) else { return }
+        sendTravel()                                      // the moved leg to the core: its notice
+    }
+
+    /// (travel S1u) The core's notice that the wake-up moved: quiet (no sound) like the offer it replaces, with the
+    /// trip's notices.
+    private func wayOnNotice(title: String, body: String) {
         let c = UNMutableNotificationContent()
-        c.title = n.title
-        c.body = n.body
+        c.title = title
+        c.body = body
         c.sound = nil
         c.interruptionLevel = .active
         c.userInfo = ["kind": "info"]
@@ -6307,24 +6311,21 @@ extension TripManager {
     }
 
     /// (travel S1u) The core's effects for the ride, through the existing paths: `adoptWayOn` (U3) runs "Do this" for
-    /// that offer just after this (never inside the didSet or the step that sent the snapshot), with its notice.
+    /// that offer just after this (never inside the didSet or the step that sent the snapshot); `notice` (the wake-up
+    /// moved) is posted.
     private func runTravel(_ fx: [TC.Effect]) {
-        var take: (vehicleKey: String, stopKey: String)?
-        var notice: (title: String, body: String)?
         for e in fx {
             switch e {
-            case .adoptWayOn(let vehicleKey, let stopKey, _):
-                take = (vehicleKey, stopKey)
+            case .adoptWayOn(_, _, let vehicleKey, let stopKey, _, _):
+                wayOnPending = stopKey
+                Task { @MainActor [weak self] in
+                    self?.adoptWayOn(vehicleKey: vehicleKey, stopKey: stopKey)
+                }
             case .notice(_, let kind, let title, let body):
-                if kind == TC.Adopt.noticeKind { notice = (title, body) }
+                if kind == TC.Ride.wayOnKind { wayOnNotice(title: title, body: body) }
             default:
                 break
             }
-        }
-        guard let a = take else { return }
-        wayOnPending = a.stopKey
-        Task { @MainActor [weak self] in
-            self?.adoptWayOn(vehicleKey: a.vehicleKey, stopKey: a.stopKey, notice: notice)
         }
     }
 
@@ -6383,17 +6384,12 @@ extension TripManager {
         return r
     }
 
-    /// (travel S1u, U3) The way on offered from the calls of the vehicle you're on (`betterOffer`, off the plan), with
-    /// its stop's index in those calls; nil: none, or not this vehicle's.
+    /// (travel S1u, U3) The way on offered from the calls of the vehicle you're on (`betterOffer`, off the plan),
+    /// owned by the trip whose calls it was planned from; nil: none. The core finds its call itself (rule 13).
     private func travelWayOn() -> TC.RideIn.WayOn? {
-        guard let o = betterOffer, o.offPlan, let v = vehicle, o.vehicleId == v.tripId, vehicleStopsOwner == v.tripId else { return nil }
-        let calls: [TravelSnap.Stop] = vehicleAllStops.map {
-            TravelSnap.Stop(name: $0.name, point: GeoPoint($0.coordinate), arrival: $0.arrival?.timeIntervalSince1970)
-        }
-        let at = TravelSnap.Stop(name: o.stop.name, point: GeoPoint(o.stop.coordinate), arrival: o.arrival?.timeIntervalSince1970)
-        guard let i = TravelSnap.wayOnIndex(at, hint: o.call, in: calls) else { return nil }
-        return TC.RideIn.WayOn(name: o.stop.name, short: o.stop.short, key: o.stop.key, callIndex: i,
-                               at: o.reachesAt.timeIntervalSince1970, text: o.text)
+        guard let o = betterOffer, o.offPlan, !o.vehicleId.isEmpty else { return nil }
+        return TC.RideIn.WayOn(owner: o.vehicleId, name: o.stop.name, short: o.stop.short, key: o.stop.key,
+                               lat: o.stop.coordinate.latitude, lon: o.stop.coordinate.longitude)
     }
 
     /// The times at your stop, each with its owner: the vehicle's own answer (live, else its timetable; from the copy
