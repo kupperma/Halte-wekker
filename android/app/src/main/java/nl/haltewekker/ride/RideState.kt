@@ -26,6 +26,12 @@ data class RideState(
     val vehicleTripId: String? = null,
     val vehicleLine: String? = null,
     val vehicleSource: VehicleSource = VehicleSource.NONE,
+    /**
+     * (travel S1u, U3) The vehicle whose own GPS fitted you when the ride took it (the matcher's evidence: a look that
+     * passed it by its own position, not by its times or its route alone); null: none. It counts only while it is
+     * [vehicleTripId]. `BY_GPS` alone says less: it is also written for a find by its times while you move.
+     */
+    val vehicleOwnGps: String? = null,
     val distance: Double? = null,
     val accuracy: Double? = null,
     val speed: Double? = null,

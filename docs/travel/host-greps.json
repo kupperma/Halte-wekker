@@ -158,10 +158,9 @@
    "method": "wayOnTakenOnlyWhenItFits",
    "step": "s1u",
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
-   "within": "private fun travelEffects\\b",
+   "within": "private fun adoptWayOn\\b",
    "mustContain": [
-    "TravelSnapshot\\.adoptable\\([\\s\\S]*takeBetterStop\\(auto = true\\)",
-    "Notifications\\.quiet\\("
+    "TravelSnapshot\\.adoptable\\(s, e, Iso\\.now\\(\\)\\)[\\s\\S]*takeBetterStop\\(auto = true\\)"
    ],
    "mustNotContain": [
     "Notifications\\.news\\(",
@@ -171,14 +170,42 @@
    ]
   },
   {
+   "method": "wayOnAfterTheCaller",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun travelEffects\\b",
+   "mustContain": [
+    "scope\\.launch \\{ adoptWayOn\\(e\\) \\}",
+    "Notifications\\.quiet\\("
+   ],
+   "mustNotContain": [
+    "takeBetterStop\\(",
+    "sendTravel\\(\\)"
+   ]
+  },
+  {
+   "method": "confirmedOnlyByOwnGps",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelSnapshot.kt",
+   "within": "fun how\\b",
+   "mustContain": [
+    "v == VehicleSource\\.BY_GPS && ownGps -> \"gps\"",
+    "else -> \"timetable\""
+   ],
+   "mustNotContain": [
+    "\"live\""
+   ]
+  },
+  {
    "method": "wayOnCardForTheCore",
    "step": "s1u",
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "private suspend fun betterStopLook\\b",
    "mustContain": [
     "owner = tripId",
-    "coreSkips\\(s, tripId\\)",
-    "if \\(offPlan\\) sendTravel\\(\\)"
+    "coreSkips\\(s, tripId\\) && stop < 0",
+    "if \\(offPlan\\) sendTravel\\(\\)[\\s\\S]*if \\(wayOnPending == null\\) Notifications\\.quiet\\(this, \"betterstop\"",
+    "\\?\\.words"
    ],
    "mustNotContain": []
   },

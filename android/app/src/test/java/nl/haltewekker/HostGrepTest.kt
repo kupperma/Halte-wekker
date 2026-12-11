@@ -75,8 +75,14 @@ class HostGrepTest {
     /** (travel S1u, U3) The core's effects after a ride snapshot are run (the way on, its notice). */
     @Test fun wayOnEffectsRun() = check("wayOnEffectsRun")
 
-    /** (travel S1u, U3) The way on is taken only while it fits the ride, through "Do this"; its notice is quiet. */
+    /** (travel S1u, U3) The way on is taken only while it fits the ride (its stop still ahead), through "Do this". */
     @Test fun wayOnTakenOnlyWhenItFits() = check("wayOnTakenOnlyWhenItFits")
+
+    /** (travel S1u review) The way on is taken after the call that sent the snapshot returns, never inside it; notices are quiet. */
+    @Test fun wayOnAfterTheCaller() = check("wayOnAfterTheCaller")
+
+    /** (travel S1u review) Only the vehicle's own GPS makes it "gps" (confirmed); Android never says "live". */
+    @Test fun confirmedOnlyByOwnGps() = check("confirmedOnlyByOwnGps")
 
     /** (travel S1u, U3) The off-plan card names its vehicle, also when only the core sees it skip your stop, and the core hears of it. */
     @Test fun wayOnCardForTheCore() = check("wayOnCardForTheCore")

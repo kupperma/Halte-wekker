@@ -50,7 +50,7 @@ class TravelSnapshotTest {
     private fun state(vehicle: String? = null, phase: Phase = Phase.SLEEPING, metres: Double? = 20_000.0) = RideState(
         trip = DoorTrip(listOf(leg), t0, t0 + 3300), destination = "Eindhoven", phase = phase, startedAt = t0, legStart = t0,
         wakeKm = listOf(5.0), vehicleTripId = vehicle, vehicleLine = vehicle?.let { "IC" }, vehicleSource = if (vehicle == null) VehicleSource.NONE else VehicleSource.BY_GPS,
-        distance = metres, legStartMetres = 40_000.0, lastFixAt = t0 + 1020)
+        vehicleOwnGps = vehicle, distance = metres, legStartMetres = 40_000.0, lastFixAt = t0 + 1020)
 
     private fun stop(name: String, p: GeoPoint, at: Double) = TripStop(name, p, at, at, at, scheduledArrival = at)
 
@@ -141,9 +141,14 @@ class TravelSnapshotTest {
         assertEquals(RidePhase.RIDING, TravelSnapshot.phase(Phase.AWAKE))
         assertEquals(RidePhase.RIDING, TravelSnapshot.phase(Phase.ALARM))
         assertEquals(RidePhase.ENDED, TravelSnapshot.phase(Phase.FINISHED))
-        assertEquals("hand", TravelSnapshot.how(VehicleSource.BY_HAND))
-        assertEquals("the iOS word (SPEC 3.3)", "timetable", TravelSnapshot.how(VehicleSource.BY_TIMES))
-        assertEquals("gps", TravelSnapshot.how(VehicleSource.BY_GPS))
+        assertEquals("hand", TravelSnapshot.how(VehicleSource.BY_HAND, false))
+        assertEquals("by hand, whatever the matcher saw", "hand", TravelSnapshot.how(VehicleSource.BY_HAND, true))
+        assertEquals("the iOS word (SPEC 3.3)", "timetable", TravelSnapshot.how(VehicleSource.BY_TIMES, false))
+        assertEquals("timetable", TravelSnapshot.how(VehicleSource.BY_TIMES, true))
+        assertEquals("timetable", TravelSnapshot.how(VehicleSource.NONE, true))
+        assertEquals("gps", TravelSnapshot.how(VehicleSource.BY_GPS, true))
+        // (S1u review) BY_GPS is also written for a find by its times while you move: without its own GPS, its timetable
+        assertEquals("timetable", TravelSnapshot.how(VehicleSource.BY_GPS, false))
         val ended = TravelSnapshot.build(state("P", Phase.FINISHED), TravelSnapshot.Kept(), now, 3600)!!
         assertNull(TC.step(State(), Event.Ride(ended)).frame.ride)
     }
@@ -185,7 +190,7 @@ class TravelSnapshotTest {
         headsign = "Stop C14", fromLat = hub.lat, fromLon = hub.lon, toLat = stopT.lat, toLon = stopT.lon)
     private fun busState(vehicle: String, line: String) = RideState(
         trip = DoorTrip(listOf(busLeg), t0, t0 + 1300), destination = "Stop T", phase = Phase.SLEEPING, startedAt = t0, legStart = t0 + 810,
-        wakeKm = listOf(0.8), vehicleTripId = vehicle, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS,
+        wakeKm = listOf(0.8), vehicleTripId = vehicle, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, vehicleOwnGps = vehicle,
         distance = 1500.0, legStartMetres = 1563.0, lastFixAt = t0 + 900)
 
     /** Your stop's call as the host picks it (`OnBoardLook.wakeTrip`'s `mine`, which `etaMine` and the OVapi ask use). */
@@ -288,7 +293,7 @@ class TravelSnapshotTest {
             assertEquals(2, a.callIndex)
             assertEquals(0, a.legNo)
             assertEquals(v, a.vehicleKey)
-            assertTrue(TravelSnapshot.adoptable(s, a))
+            assertTrue(TravelSnapshot.adoptable(s, a, now))
             assertTrue("once per leg, vehicle and stop", adoptions(s, k, st).isEmpty())
             // the host's "Do this" without the tap: this leg ends at 's-Hertogenbosch, the card goes
             val moved = s.copy(better = null, trip = s.trip.copy(rides = listOf(leg.copy(tripId = v, toStop = "'s-Hertogenbosch",
@@ -311,18 +316,18 @@ class TravelSnapshotTest {
         assertNotNull(TravelSnapshot.wayOn(s.copy(phase = Phase.AWAKE)))
         // while it rings nothing moves (and no way on goes to the core)
         assertNull(TravelSnapshot.wayOn(s.copy(phase = Phase.ALARM)))
-        assertFalse(TravelSnapshot.adoptable(s.copy(phase = Phase.ALARM), a))
+        assertFalse(TravelSnapshot.adoptable(s.copy(phase = Phase.ALARM), a, now))
         // a card that isn't off the plan, or of no vehicle (from before S1u): none
         assertNull(TravelSnapshot.wayOn(s.copy(better = card("V", offPlan = false))))
         assertNull(TravelSnapshot.wayOn(s.copy(better = card(null))))
-        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("V", offPlan = false)), a))
-        assertFalse(TravelSnapshot.adoptable(s.copy(better = null), a))
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("V", offPlan = false)), a, now))
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = null), a, now))
         // another vehicle's card, another vehicle now, another leg, another stop: not taken
         assertTrue(adoptions(state("V").copy(better = card("W")), k).isEmpty())
-        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("W")), a))
-        assertFalse(TravelSnapshot.adoptable(s.copy(vehicleTripId = "W"), a))
-        assertFalse(TravelSnapshot.adoptable(s.copy(index = 1), a))
-        assertFalse(TravelSnapshot.adoptable(s, a.copy(stopKey = "elsewhere")))
+        assertFalse(TravelSnapshot.adoptable(s.copy(better = card("W")), a, now))
+        assertFalse(TravelSnapshot.adoptable(s.copy(vehicleTripId = "W"), a, now))
+        assertFalse(TravelSnapshot.adoptable(s.copy(index = 1), a, now))
+        assertFalse(TravelSnapshot.adoptable(s, a.copy(stopKey = "elsewhere"), now))
         // not confirmed: found by its timetable or picked by hand, the card stays a "Do this"
         assertTrue(adoptions(s.copy(vehicleSource = VehicleSource.BY_TIMES), k).isEmpty())
         assertTrue(adoptions(s.copy(vehicleSource = VehicleSource.BY_HAND), k).isEmpty())
@@ -331,5 +336,61 @@ class TravelSnapshotTest {
         // it calls at Eindhoven after all: an ordinary faster way, never adopted
         val calling = TransitParse.LiveTrip("IC", "Eindhoven", "RAIL", "", true, toZwolle.stops.take(3) + stop("Eindhoven", eindhoven, t0 + 3000), emptyList())
         assertTrue(adoptions(s, TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", calling, false, now - 30))).isEmpty())
+    }
+
+    // ------------------------------------------------------------------ S1u review
+
+    /**
+     * (S1u review, blocker) Only the vehicle's own GPS confirms it. The tick's detect writes `BY_GPS` also for a find by
+     * its times while you move (the morning's bus 8 or 5 on bus 1's first stretch), the watch start for the planned bus by
+     * its route alone: those stay "timetable", so the core never takes their way on by itself (the card stays a "Do
+     * this", which the core still asks for: it doesn't call at your stop).
+     */
+    @Test fun foundByItsTimesWhileMovingIsNotConfirmed() {
+        val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", toZwolle, false, now - 30))
+        val byTimes = state("V").copy(better = card("V"), vehicleSource = VehicleSource.BY_GPS, vehicleOwnGps = null)
+        val i = TravelSnapshot.build(byTimes, k, now, 3600)!!
+        assertEquals("timetable", i.vehicle!!.how)
+        assertNotNull("the way on still goes to the core", i.wayOn)
+        val step = TC.step(State(), Event.Ride(i))
+        assertTrue(step.effects.none { it is Effect.AdoptWayOn })
+        assertTrue("not calling: its way on is looked for (a Do this)", TravelSnapshot.coreSkips(step.frame.ride, byTimes.index, "V"))
+        assertEquals("You’re on", step.frame.ride!!.kicker)
+        // own GPS evidence of another vehicle (the one before a switch) counts for nothing
+        assertTrue(adoptions(byTimes.copy(vehicleOwnGps = "W"), k).isEmpty())
+        // its own GPS: confirmed, taken by itself
+        assertEquals(1, adoptions(byTimes.copy(vehicleOwnGps = "V"), k).size)
+    }
+
+    /** (S1u review) An offer made early is not taken once the vehicle is about at (or past) its stop: the card stays. */
+    @Test fun wayOnNotTakenWhenItsStopIsNoLongerAhead() {
+        val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls("V", toZwolle, false, now - 30))
+        val s = state("V").copy(better = card("V"))
+        val a = adoptions(s, k).single()
+        val at = t0 + 1800                                  // the card's time at 's-Hertogenbosch
+        assertTrue(TravelSnapshot.adoptable(s, a, at - TravelSnapshot.WAY_ON_AHEAD - 1))
+        assertFalse(TravelSnapshot.adoptable(s, a, at - TravelSnapshot.WAY_ON_AHEAD))
+        assertFalse(TravelSnapshot.adoptable(s, a, at + 120))
+    }
+
+    /**
+     * (S1u review, parity with iOS `TravelSnap.notCalling`) Its way on is looked for on any known vehicle the frame says
+     * doesn't call at this leg's stop, the planned one and one picked by hand too; never for another leg, another
+     * vehicle, one that calls there, or before a vehicle is known.
+     */
+    @Test fun coreSkipsAnyKnownVehicleNotCalling() {
+        val k = TravelSnapshot.Kept(calls = TravelSnapshot.calls("P", toZwolle, false, now - 30))
+        fun frame(s: RideState, kk: TravelSnapshot.Kept = k) = TC.step(State(), Event.Ride(TravelSnapshot.build(s, kk, now, 3600)!!)).frame.ride
+        val hand = state("P").copy(vehicleSource = VehicleSource.BY_HAND, vehicleOwnGps = null)
+        assertTrue("the planned ride, picked by hand (F1)", TravelSnapshot.coreSkips(frame(hand), 0, "P"))
+        assertTrue(TravelSnapshot.coreSkips(frame(state("P")), 0, "P"))
+        assertFalse("another leg", TravelSnapshot.coreSkips(frame(state("P")), 1, "P"))
+        assertFalse("another vehicle", TravelSnapshot.coreSkips(frame(state("P")), 0, "V"))
+        assertFalse("no vehicle yet", TravelSnapshot.coreSkips(frame(state(null)), 0, "P"))
+        assertFalse(TravelSnapshot.coreSkips(null, 0, "P"))
+        val calling = TransitParse.LiveTrip("IC", "Eindhoven", "RAIL", "", true, toZwolle.stops.take(3) + stop("Eindhoven", eindhoven, t0 + 3000), emptyList())
+        assertFalse("it calls there", TravelSnapshot.coreSkips(frame(state("P"), TravelSnapshot.Kept(calls = TravelSnapshot.calls("P", calling, false, now - 30))), 0, "P"))
+        // a hand pick's way on stays a "Do this"
+        assertTrue(adoptions(hand.copy(better = card("P")), k).isEmpty())
     }
 }
