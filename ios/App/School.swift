@@ -505,18 +505,20 @@ final class SchoolAlarm: ObservableObject {
         }
     }
 
-    /// From home: where you are now if that's within 6 km of Home (in Veghel; and it remembers it), else where it last saw
-    /// you there, else your home stops.
+    /// From home: (U8, logs-20) the Home you saved (`SchoolOrigin`), never where the phone is now, so the wake alarm for
+    /// the coming days no longer moves with where the phone re-planned; with no Home saved, your home stops. Where it
+    /// last saw you at home (a fix within 6 km of Home) is still remembered exactly as before, for the on-the-way rule
+    /// only (`homeFix`); it no longer decides where the trip starts.
     private func homeStart() -> Place {
         let home = CLLocation(latitude: Place.home.coordinate.latitude, longitude: Place.home.coordinate.longitude)
         if let l = trip?.lastFix, l.timestamp.timeIntervalSinceNow > -2 * 3600, l.horizontalAccuracy < 200, l.distance(from: home) < 6000 {
             d.set(l.coordinate.latitude, forKey: "school.homeLat"); d.set(l.coordinate.longitude, forKey: "school.homeLon")
-            return .here(l.coordinate)
         }
-        if let a = d.object(forKey: "school.homeLat") as? Double, let o = d.object(forKey: "school.homeLon") as? Double {
-            return .here(.init(latitude: a, longitude: o))
+        let saved: (lat: Double, lon: Double)? = PlacesStore.shared.home.map { (lat: $0.lat, lon: $0.lon) }
+        switch SchoolOrigin.from(savedHome: saved) {
+        case .spot(let lat, let lon): return .here(.init(latitude: lat, longitude: lon))
+        case .homeStops: return StopsStore.shared.homePlace
         }
-        return StopsStore.shared.homePlace
     }
 
     static let backgroundId = "nl.haltewekker.app.plan"
