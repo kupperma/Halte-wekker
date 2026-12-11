@@ -184,9 +184,10 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(listOfNotNull(legWord, kicker).joinToString(" · "), color = DS.t.secondary, style = DSType.subStrong)
                 // (travel S1c, match-12) the title and the pill by the frame's own vehicle: a train found on a bus leg is a
-                // train, the bus that runs instead of a train a bus
-                val head = lf?.let { TravelScreens.headline(it, leg.toStop, s.stayOnTo) } ?: s.headline
-                val pillLine = lf?.vehicle?.line ?: s.vehicleLine ?: leg.line
+                // train, the bus that runs instead of a train a bus. (U1U8) Before the leg's first frame: the plan's leg
+                // (its kind, line and stop), never the legacy headline or line of a vehicle the frame hasn't taken yet
+                val head = lf?.let { TravelScreens.headline(it, leg.toStop, s.stayOnTo) }
+                val pillLine = lf?.vehicle?.line ?: leg.line
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     LinePill(pillLine, TravelScreens.pillKind(lf?.vehicle?.kind, pillLine, leg.kind, leg.line))
                     Text(head?.first ?: "${if (TravelScreens.kindWord(lf, leg.isTrain) == "train") "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,

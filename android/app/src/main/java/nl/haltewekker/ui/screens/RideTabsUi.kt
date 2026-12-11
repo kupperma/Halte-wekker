@@ -349,7 +349,8 @@ private fun trainName(line: String) = when (line) { "IC" -> "Intercity"; "SPR" -
 private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String, List<TrainNoticeStore.Row>>, stops: Map<String, List<String>>,
                   own: List<TripStop> = emptyList(), ride: RideFrame? = null, now: Double = nl.haltewekker.core.Iso.now()): RideTabs.LegIn {
     val cur = k == s.index
-    val line = if (cur) ride?.vehicle?.line ?: s.vehicleLine ?: r.line else r.line
+    // (U1U8) the leg you're on by its frame's line; before its first frame, the plan's (never the legacy vehicle line)
+    val line = if (cur) ride?.vehicle?.line ?: r.line else r.line
     // (travel S1c, match-12) the leg you're on by its own vehicle's title: never "Intercity" for the bus that runs instead
     val name = if (cur && ride?.known == true) ride.vehicle.title else if (r.isTrain) trainName(line) else if (line.isEmpty()) "Bus" else "Bus $line"
     var l = RideTabs.LegIn(r.isTrain, line, name, r.fromStop, r.toStop, walkBefore = if (k == 0) 0 else r.walkBefore, depPlatform = r.platform ?: r.plannedPlatform)
