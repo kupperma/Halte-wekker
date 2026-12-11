@@ -16,7 +16,8 @@ import org.junit.Test
  * TCWatch (tc-watch-vectors.json, SPEC 4.4) and TCInv INV-05 (tc-inv-vectors.json, SPEC 5), all through `TC.step`.
  * S1b: TCRide (tc-ride-vectors.json, SPEC 4.3; arrival and nextStop through a fresh `State`), TCProject
  * (tc-project-vectors.json, SPEC 3.6, 4.5) and TCInv INV-01, 02, 03, 04, 06, 08. S1u: TCRide rule 13 (`wayOn`, U3).
- * S1c: the cut (`target` cases with cutAt), `kind`, `source`; rideHero, tab, bus, friends, liveLink; INV-07.
+ * S1c: the cut (`target` cases with cutAt), `kind`, `source`; rideHero, tab, bus, friends, liveLink; INV-07. S2a: rule 13 on
+ * the cut list (`wayOn`), TCStart (tc-start-vectors.json, SPEC 4.6) and INV-09, 10, 38.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -24,14 +25,17 @@ class TravelCoreTest {
     private val inv: JsonObject by lazy { TravelFiles.json("tc-inv-vectors.json") }
     private val ride: JsonObject by lazy { TravelFiles.json("tc-ride-vectors.json") }
     private val project: JsonObject by lazy { TravelFiles.json("tc-project-vectors.json") }
+    private val start: JsonObject by lazy { TravelFiles.json("tc-start-vectors.json") }
 
     /** Every section has its test and every test its section (VECTORS-PLAN 3). Grows with each vector file. */
     @Test fun coverage() {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
-        assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08"), J.sections(inv))
+        assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
+            "INV-09", "INV-10", "INV-38"), J.sections(inv))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink"), J.sections(project))
+        assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness"), J.sections(start))
     }
 
     @Test fun isLive() {
@@ -391,6 +395,113 @@ class TravelCoreTest {
             }
             assertTrue("$name: no notice before the host moved the leg", step.effects.none { it is Effect.Notice })
         }
+    }
+
+    // ------------------------------------------------------------------ S2a: TCStart (SPEC 4.6)
+
+    /** Each candidate's level and hard refusal (rules 1, 9). */
+    @Test fun evidence() {
+        val cs = J.cases(start, "evidence")
+        assertTrue(cs.size >= 12)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val l = TravelDecode.lookIn(c["in"]!!.jsonObject)
+            val w = c["want"]!!.jsonObject
+            assertEquals("$name: levels", J.obj(w["levels"])!!.mapValues { J.int(it.value) }, l.candidates.associate { it.key to Start.level(it) })
+            assertEquals("$name: refused", J.obj(w["refused"])!!.mapValues { J.str(it.value) },
+                l.candidates.mapNotNull { x -> Start.hardRefusal(x, l)?.let { x.key to it } }.toMap())
+        }
+    }
+
+    /** The candidates left, best first (rules 1-2, the rank). */
+    @Test fun filter() {
+        val cs = J.cases(start, "filter")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val l = TravelDecode.lookIn(c["in"]!!.jsonObject)
+            assertEquals(J.str(c["name"]), J.strings(c["want"]!!.jsonObject["left"]), Start.ranked(Start.filter(l)).map { it.key })
+        }
+    }
+
+    /** The tie (rule 3), the ask's rows (rule 4) and rule 5.3's case. */
+    @Test fun tie() {
+        val cs = J.cases(start, "tie")
+        assertTrue(cs.size >= 8)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val l = TravelDecode.lookIn(c["in"]!!.jsonObject)
+            val w = c["want"]!!.jsonObject
+            val t = Start.tie(Start.ranked(Start.filter(l)))
+            assertEquals("$name: tie", J.strings(w["tie"]), t.map { it.key })
+            assertEquals("$name: rows", J.strings(w["rows"]), Start.rows(t).map { it.key })
+            assertEquals("$name: loudTie", J.bool(w["loudTie"]), Start.loudTie(t))
+        }
+    }
+
+    /** Events through a fresh State with `TC.step`: the last step's frame.start, effects (no logs), logs and violations. */
+    private fun gate(section: String, min: Int) {
+        val cs = J.cases(start, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val s = State()
+            var last: Step? = null
+            var tz = 3600
+            for (e in J.arr(c["in"]!!.jsonObject["events"]).map { it.jsonObject }) {
+                val ev = TravelDecode.gateEvent(e, J.num(e["t"])!!, tz)!!
+                if (ev is Event.Look) tz = ev.i.tz
+                last = TC.step(s, ev)
+            }
+            val step = last!!
+            val w = c["want"]!!.jsonObject
+            val got = step.frame.start?.let(TravelCanon::start)
+            assertTrue("$name: start $got", TravelCanon.same(w["start"], got))
+            assertEquals("$name: effects", J.arr(w["effects"]).map { TravelDecode.effect(it.jsonObject) }, step.effects.filter { it !is Effect.Log })
+            assertEquals("$name: logs", J.strings(w["logs"]), step.effects.filterIsInstance<Effect.Log>().map { it.line })
+            assertEquals("$name: violations", J.strings(w["violations"]), step.violations.map { it.inv })
+        }
+    }
+
+    @Test fun decide() = gate("decide", 20)
+    @Test fun liveness() = gate("liveness", 12)
+
+    /** The start invariants on a look's step: the violations (keys, details), the repaired frame.start and effects. */
+    private fun startInv(id: String, min: Int) {
+        val cs = J.cases(inv, id)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val fo = c["frame"]!!.jsonObject
+            val frame = Frame(J.long(fo["t"])!!, null, null, TravelDecode.startFrame(fo["start"]!!.jsonObject))
+            val look = TravelDecode.lookIn(c["look"]!!.jsonObject)
+            val got = Inv.checkStart(frame, J.arr(c["effects"]).map { TravelDecode.effect(it.jsonObject) }, look)
+            val w = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(w["violations"]), got.violations.map { it.inv })
+            assertEquals("$name: keys", J.strings(w["keys"]), got.violations.map { it.key })
+            assertEquals("$name: details", J.strings(w["details"]), got.violations.map { it.detail })
+            val rep = w["repaired"]!!.jsonObject
+            val st = got.frame.start?.let(TravelCanon::start)
+            assertTrue("$name: repaired start $st", TravelCanon.same(rep["start"], st))
+            assertEquals("$name: repaired effects", J.arr(rep["effects"]).map { TravelDecode.effect(it.jsonObject) }, got.effects)
+        }
+    }
+
+    @Test fun inv09() = startInv("INV-09", 8)
+    @Test fun inv10() = startInv("INV-10", 6)
+    @Test fun inv38() = startInv("INV-38", 4)
+
+    /** A repaired start invariant logs `ride guard ·` once per (INV, key) with the vehicle's label; the memory follows the repair. */
+    @Test fun startGuardOnce() {
+        assertEquals("ride guard · INV-10 306·0004 · no start by look 3 · started", Log.guard("INV-10", "306·0004", "no start by look 3", Inv.repairWords("INV-10")))
+        assertEquals("asks instead", Inv.repairWords("INV-09"))
+        assertEquals("asks loudly", Inv.repairWords("INV-38"))
+        val m = StartMemory()
+        m.started = "T306-0004"
+        Inv.repairMemory(m, listOf(Violation("INV-09", "T306-0004", "a tie")), StartFrame("wait", ask = AskIn(listOf("T306-0004"), false, "evidence")))
+        assertNull(m.started)
+        assertEquals(listOf("T306-0004"), m.ask?.rows)
+        Inv.repairMemory(m, listOf(Violation("INV-10", "T157-0003", "no start by look 3")), StartFrame("wait"))
+        assertEquals("T157-0003", m.started)
     }
 
     // ------------------------------------------------------------------ S1b: TCProject

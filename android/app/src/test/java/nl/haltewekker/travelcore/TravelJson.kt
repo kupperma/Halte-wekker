@@ -75,7 +75,32 @@ object TravelCanon {
             )
         },
         "ride" to f.ride?.let(::ride),
+        "start" to f.start?.let(::start),
     )
+
+    /** `frame.start` (S2a, SPEC 4.6): nulls left out. */
+    fun start(st: StartFrame): JsonObject = obj(
+        "place" to JsonPrimitive(st.place), "best" to st.best?.let(::JsonPrimitive), "level" to st.level?.let(::JsonPrimitive),
+        "tie" to JsonArray(st.tie.map(::JsonPrimitive)), "looks" to JsonPrimitive(st.looks), "decision" to JsonPrimitive(st.decision.key),
+        "key" to st.key?.let(::JsonPrimitive), "why" to JsonPrimitive(st.why), "ask" to st.ask?.let(::ask), "longWay" to JsonPrimitive(st.longWay),
+    )
+
+    fun ask(a: AskIn): JsonObject = obj("rows" to JsonArray(a.rows.map(::JsonPrimitive)), "loud" to JsonPrimitive(a.loud), "why" to JsonPrimitive(a.why))
+
+    /** An effect as the shared files write it (`kind` and its members). */
+    fun effect(e: Effect): JsonObject = when (e) {
+        is Effect.Log -> obj("kind" to JsonPrimitive("log"), "line" to JsonPrimitive(e.line), "logKind" to JsonPrimitive(e.kind.key))
+        is Effect.StopWatching -> obj("kind" to JsonPrimitive("stopWatching"), "why" to JsonPrimitive(e.why))
+        is Effect.AdoptWayOn -> obj("kind" to JsonPrimitive("adoptWayOn"), "id" to JsonPrimitive(e.id), "legNo" to JsonPrimitive(e.legNo),
+            "vehicleKey" to JsonPrimitive(e.vehicleKey), "stopKey" to JsonPrimitive(e.stopKey), "name" to JsonPrimitive(e.name),
+            "callIndex" to JsonPrimitive(e.callIndex))
+        is Effect.Notice -> obj("kind" to JsonPrimitive("notice"), "id" to JsonPrimitive(e.id), "noticeKind" to JsonPrimitive(e.kind),
+            "title" to JsonPrimitive(e.title), "body" to JsonPrimitive(e.body))
+        is Effect.StartRide -> obj("kind" to JsonPrimitive("startRide"), "vehicleKey" to JsonPrimitive(e.vehicleKey), "why" to JsonPrimitive(e.why),
+            "allowLongWayRefusal" to JsonPrimitive(e.allowLongWayRefusal))
+        is Effect.Ask -> obj("kind" to JsonPrimitive("ask"), "rows" to JsonArray(e.ask.rows.map(::JsonPrimitive)), "loud" to JsonPrimitive(e.ask.loud),
+            "why" to JsonPrimitive(e.ask.why))
+    }
 
     /** `frame.ride` (S1b): the SPEC 3.3 keys plus phase, tz, known, planned and boardIndex. */
     fun ride(r: RideFrame): JsonObject = obj(
@@ -172,6 +197,57 @@ object TravelCanon {
 
 /** Decoders of the shared JSON (S1b): `RideIn` as iOS `TravelJSON` reads it, and the canonical frame back. */
 object TravelDecode {
+    /** (S2a) A `LookIn` (SPEC 4.6); `t` and `tz` may come from the event around it. Missing flags are false. */
+    fun lookIn(o: JsonObject, t: Double? = null, tz: Int? = null): LookIn = LookIn(
+        t = J.num(o["t"]) ?: t!!,
+        tz = J.int(o["tz"]) ?: tz ?: 3600,
+        place = J.str(o["place"]) ?: "board",
+        movingMps = J.num(o["movingMps"]) ?: 0.0,
+        movingS = J.num(o["movingS"]) ?: 0.0,
+        roughAcc = J.num(o["roughAcc"]),
+        ready = J.bool(o["ready"]) ?: false,
+        pick = J.str(o["pick"]),
+        watched = J.obj(o["watched"])?.let { w -> LookIn.Watched(J.str(w["rideKey"]) ?: "", J.str(w["line"]) ?: "", J.str(w["verdict"]) ?: "toCome") },
+        justEnded = J.strings(o["justEnded"]),
+        timetableAllowed = J.bool(o["timetableAllowed"]) ?: false,
+        target = J.str(o["target"]),
+        candidates = J.arr(o["candidates"]).map { candidate(it.jsonObject) },
+    )
+
+    fun candidate(c: JsonObject) = LookIn.Candidate(
+        key = J.str(c["key"])!!, line = J.str(c["line"]) ?: "", kind = J.str(c["kind"]) ?: "bus",
+        evidence = LookIn.Evidence.of(J.str(c["evidence"]) ?: "speed"), costS = J.num(c["costS"]), fail = J.str(c["fail"]),
+        gpsAgeS = J.num(c["gpsAgeS"]), movesWithYou = J.bool(c["movesWithYou"]) ?: false, onYourRoad = J.bool(c["onYourRoad"]) ?: false,
+        planned = J.bool(c["planned"]) ?: false, docked = J.bool(c["docked"]) ?: false, nearStop = J.bool(c["nearStop"]) ?: false,
+        callsAtTarget = Calls.of(J.str(c["callsAtTarget"]) ?: "unknown"), source = J.str(c["source"]) ?: "",
+    )
+
+    fun ask(o: JsonObject) = AskIn(J.strings(o["rows"]), J.bool(o["loud"]) ?: false, J.str(o["why"]) ?: "")
+
+    /** (S2a) `frame.start` from its canonical JSON. */
+    fun startFrame(o: JsonObject) = StartFrame(
+        place = J.str(o["place"])!!, best = J.str(o["best"]), level = J.int(o["level"]), tie = J.strings(o["tie"]), looks = J.int(o["looks"]) ?: 0,
+        decision = StartFrame.Decision.entries.single { it.key == J.str(o["decision"]) }, key = J.str(o["key"]), why = J.str(o["why"]) ?: "",
+        ask = J.obj(o["ask"])?.let(::ask), longWay = J.bool(o["longWay"]) ?: false,
+    )
+
+    /** (S2a) The effects of the shared files (`log` lines need their `logKind`, ride by default). */
+    fun effect(o: JsonObject): Effect = when (val k = J.str(o["kind"])) {
+        "stopWatching" -> Effect.StopWatching(J.str(o["why"])!!)
+        "log" -> Effect.Log(LogKind.entries.single { it.key == (J.str(o["logKind"]) ?: "ride") }, J.str(o["line"])!!)
+        "startRide" -> Effect.StartRide(J.str(o["vehicleKey"])!!, J.str(o["why"]) ?: "", J.bool(o["allowLongWayRefusal"]) ?: false)
+        "ask" -> Effect.Ask(ask(o))
+        else -> throw AssertionError("unknown effect $k")
+    }
+
+    /** (S2a) One scenario event of the start gate, with its t (and the tz of the last look). */
+    fun gateEvent(e: JsonObject, t: Double, tz: Int): Event? = when {
+        e.containsKey("look") -> Event.Look(lookIn(J.obj(e["look"])!!, t, tz))
+        e.containsKey("startResult") -> J.obj(e["startResult"])!!.let { Event.StartResult(StartResultIn(t, J.str(it["key"])!!, J.str(it["refused"]))) }
+        e.containsKey("user") -> Event.User(UserIn(t, J.str(J.obj(e["user"])!!["pick"])))
+        else -> null
+    }
+
     fun stop(o: JsonObject): StopRef {
         val name = J.str(o["name"])!!
         val short = J.str(o["short"]) ?: name

@@ -419,6 +419,8 @@ object Ride {
      * Rule 13 (S1u, U3), conditions 1-4 on one snapshot: the way-on stop's call index when the core adopts it, else null.
      * While riding, on a known vehicle confirmed (`how` gps or live) with no other candidate weighed, whose own target
      * (rule 4) says it doesn't call at the leg's stop (no off-plan pick), a way on of its own calls after the board call.
+     * (S2a carry-over) Both on the calls an NS "ends early" notice leaves (rule 2's cut, as the frame's target): a leg's
+     * stop past the cut is not called at, and a way on past the cut is not one (the train ends before it today).
      */
     fun wayOn(i: RideIn): Int? {
         val w = i.wayOn ?: return null
@@ -426,9 +428,11 @@ object Ride {
         val v = i.vehicle ?: return null
         if (v.how !in CONFIRMED || i.choosing > 1) return null
         val vKey = vehicleKey(i)
-        val own = calls(i.calls, vKey) ?: return null
-        val board = boardIndex(own, i.leg.from.point, i.boardIndex)
-        val to = target(own, i.leg.to, board, i.offPlan)
+        val full = calls(i.calls, vKey) ?: return null
+        val board = boardIndex(full, i.leg.from.point, i.boardIndex)
+        val cut = cutIndex(full, i.cutAt, vKey, board)
+        val own = if (cut >= 0) full.take(cut + 1) else full
+        val to = target(own, i.leg.to, board, i.offPlan, if (cut >= 0) i.cutAt?.name else null)
         if (to.calls != Calls.NO || to.offPlan || w.owner != vKey) return null
         val p = w.point ?: return null
         return stopCall(p, w.name, trainCalls(own), board + 1).takeIf { it >= 0 }

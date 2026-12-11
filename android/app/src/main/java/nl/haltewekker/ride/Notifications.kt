@@ -356,6 +356,35 @@ object Notifications {
 
     const val ASK_TAG = "which"
 
+    /** (travel S2a) The start gate's loud "Which one?" (SPEC 4.6 rule 5.3) in the slot `news` gave it. */
+    const val GATE_TAG = "gate-ask"
+
+    /**
+     * (travel S2a) The start gate's loud "Which one?" (SPEC 4.6 rule 5.3): a heads-up with one button per row (at most
+     * three) that picks it (`RideService.ACTION_GATE_PICK`). Posted again (at most once a minute, by the gate) it alerts
+     * only when it was not still shown; never the alarm.
+     */
+    fun gateAsk(context: Context, title: String, body: String, answers: List<String>, ids: List<String>) {
+        val b = NotificationCompat.Builder(context, NEWS)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+        for ((k, id) in ids.take(StartLook.MAX_BUTTONS).withIndex()) {
+            val pi = PendingIntent.getService(context, 60 + k, Intent(context, RideService::class.java).setAction(RideService.ACTION_GATE_PICK)
+                .putExtra(RideService.EXTRA_TRIP, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(0, answers.getOrElse(k) { "This one" }, pi)
+        }
+        post(context, NEWS_ID + 1, b.build(), GATE_TAG)
+    }
+
+    /** The gate's "Which one?" answered or gone (a start, a pick, the watching or the look over). */
+    fun cancelGateAsk(context: Context) = cancelTag(context, GATE_TAG, NEWS_ID + 1)
+
     /** (A8, iOS 0.39 `GetReady`) a quiet note (no sound, no buzz), gone by its kind's time. */
     fun quiet(context: Context, tag: String, title: String, text: String, s: RideState?) {
         val b = NotificationCompat.Builder(context, NEWS)

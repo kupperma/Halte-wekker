@@ -1,0 +1,212 @@
+package nl.haltewekker
+
+import nl.haltewekker.match.Evidence
+import nl.haltewekker.match.Judgement
+import nl.haltewekker.match.Verdict
+import nl.haltewekker.ride.OnBoardLook
+import nl.haltewekker.ride.RideChoice
+import nl.haltewekker.ride.StartLook
+import nl.haltewekker.ride.WaitLook
+import nl.haltewekker.ride.WaitStart
+import nl.haltewekker.travel.DockHold
+import nl.haltewekker.travel.DueLeft
+import nl.haltewekker.travelcore.Calls
+import nl.haltewekker.travelcore.Effect
+import nl.haltewekker.travelcore.Event
+import nl.haltewekker.travelcore.LookIn
+import nl.haltewekker.travelcore.Start
+import nl.haltewekker.travelcore.State
+import nl.haltewekker.travelcore.TC
+import nl.haltewekker.travelcore.WatchFrame
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * (travel S2a, SPEC 4.6 rule 9; match-15, live-14) The host's look for the start gate: each candidate on its own
+ * evidence from its own judgement, an NS train's position never E3, the watched ride and its verdict from the core's
+ * watch frame, and the loud ask's words.
+ */
+class StartLookTest {
+    private fun cand(id: String, gpsAge: Double? = null, reaches: Boolean? = true, toward: Boolean? = null, planned: Boolean = false, byRoute: Boolean = false) =
+        WaitStart.Candidate(id = id, label = id, line = "305", cost = 12.0, gpsAge = gpsAge, reaches = reaches, planned = planned, toward = toward, byRoute = byRoute)
+
+    private fun seen(live: Set<String> = emptySet(), ns: Set<String> = emptySet(), trains: Map<String, Boolean> = emptyMap()) =
+        WaitLook.Seen(emptyList(), emptyList(), emptyMap(), trains, live = live, noOwnAge = ns)
+
+    @Test fun evidenceOwnGpsLiveTimetable() {
+        val gps = StartLook.candidate(cand("a", gpsAge = 20.0), seen(), null)
+        assertEquals(LookIn.Evidence.GPS, gps.evidence)
+        assertEquals(20.0, gps.gpsAgeS!!, 0.0)
+        assertTrue(gps.movesWithYou && gps.onYourRoad)
+        assertEquals(3, Start.level(gps))
+        assertEquals("ovapi", gps.source)
+        val live = StartLook.candidate(cand("b"), seen(live = setOf("b")), null)
+        assertEquals(LookIn.Evidence.LIVE, live.evidence)
+        assertEquals(2, Start.level(live))
+        val timetable = StartLook.candidate(cand("c"), seen(), null)
+        assertEquals(LookIn.Evidence.TIMETABLE, timetable.evidence)
+        assertEquals(1, Start.level(timetable))
+        assertEquals("transitous", timetable.source)
+        val route = StartLook.candidate(cand("d", gpsAge = 10.0, planned = true, byRoute = true), seen(live = setOf("d")), null)
+        assertEquals(LookIn.Evidence.TIMETABLE, route.evidence)
+        assertTrue(route.planned)
+        assertNull(route.gpsAgeS)
+    }
+
+    /** live-14: NS's positions are stamped when fetched, so a train by them has no age of its own: E2 at most. */
+    @Test fun nsTrainNeverE3() {
+        val c = StartLook.candidate(cand("t", gpsAge = 5.0), seen(ns = setOf("t"), trains = mapOf("t" to true)), null)
+        assertEquals("train", c.kind)
+        assertEquals(LookIn.Evidence.GPS, c.evidence)
+        assertNull(c.gpsAgeS)
+        assertEquals(2, Start.level(c))
+        assertEquals("ns", c.source)
+    }
+
+    @Test fun failsAndCalls() {
+        assertEquals("not your way", StartLook.candidate(cand("a", reaches = false), seen(), null).fail)
+        assertNull(StartLook.candidate(cand("a", reaches = false, toward = true), seen(), null).fail)
+        assertNull(StartLook.candidate(cand("a", reaches = null), seen(), null).fail)
+        assertEquals(Calls.YES, StartLook.calls(true))
+        assertEquals(Calls.NO, StartLook.calls(false))
+        assertEquals(Calls.UNKNOWN, StartLook.calls(null))
+        // the night fix of 9 December: another kind than planned starts only by a sure fix of its own
+        val other = WaitStart.Candidate(id = "o", label = "o", line = "142", cost = 3.0, gpsAge = 80.0, reaches = true, otherKind = true)
+        assertEquals(StartLook.OTHER_KIND, StartLook.candidate(other, seen(), null).fail)
+        assertNull(StartLook.candidate(other.copy(gpsAge = 10.0), seen(), null).fail)
+        assertTrue(StartLook.candidate(cand("a"), seen(), "a").docked)
+        assertFalse(StartLook.candidate(cand("a"), seen(), "b").docked)
+    }
+
+    @Test fun watchedFromTheFrame() {
+        val w = WatchFrame(watching = true, idle = true, dockedKey = "trip-1|1000", anchor = 1000, verdict = DueLeft.Verdict.MAY_BE_LATE,
+            hold = DockHold.Why.NONE, moved = false, deadline = null, mayStop = false)
+        assertEquals("trip-1", StartLook.dockedTrip(w))
+        val x = StartLook.watched(w, "305")!!
+        assertEquals("trip-1|1000", x.rideKey)
+        assertEquals("mayBeLate", x.verdict)
+        assertNull(StartLook.watched(w.copy(dockedKey = null), "305"))
+        assertNull(StartLook.dockedTrip(null))
+    }
+
+    @Test fun roughEndedWords() {
+        assertNull(StartLook.roughAcc(null))
+        assertNull(StartLook.roughAcc(150.0))
+        assertEquals(320.0, StartLook.roughAcc(320.0)!!, 0.0)
+        assertNull(StartLook.roughAcc(Double.NaN))
+        assertEquals(listOf("B", "a", "b"), StartLook.ended(setOf("b", "a", "B")))
+        // iOS's words (StartLook.askWords): the notification's buttons are the pick
+        assertEquals("The bus 157 and the bus 305 both fit where you are. Pick yours so your trip starts on the right one.",
+            StartLook.askWords(listOf("bus 157", "bus 305")))
+        assertEquals("Bus 157", StartLook.button("157", false))
+        assertEquals("Intercity", StartLook.button("Intercity", true))
+        assertTrue(StartLook.askWords(listOf("bus 1", "bus 2", "Intercity")).startsWith("The bus 1, the bus 2 and the Intercity all fit"))
+        assertEquals("bus 157", StartLook.name("157", false))
+        assertEquals("Intercity", StartLook.name("Intercity", true))
+    }
+
+    /** One look of the watching through the host's pieces: `WaitStart`'s call is the gate's `ready` for its own `pick`. */
+    private fun watchLooks(cs: List<WaitStart.Candidate>, sn: WaitLook.Seen, n: Int): Pair<Int?, List<String>> {
+        val core = State()
+        var ws = WaitStart.State()
+        for (k in 0 until n) {
+            val out = WaitStart.step(ws, WaitStart.Moving(40.0 + 6 * k, 9.0), WaitStart.Hint.NONE, cs, WaitStart.RULES)
+            ws = out.state
+            val pick = (out.call as? WaitStart.Call.Start)?.id
+            val l = LookIn(t = 1000.0 + 6 * k, place = "board", movingMps = 9.0, movingS = 40.0 + 6 * k, ready = pick != null, pick = pick,
+                candidates = cs.map { StartLook.candidate(it, sn, null) })
+            val step = TC.step(core, Event.Look(l))
+            assertTrue("look ${k + 1}: ${step.violations}", step.violations.isEmpty())
+            val started = step.effects.filterIsInstance<Effect.StartRide>().map { it.vehicleKey }
+            if (started.isNotEmpty()) return k + 1 to started
+        }
+        return null to emptyList()
+    }
+
+    /**
+     * The S2a review's blocker, end to end on the host's pieces: `WaitStart` picks the planned 375 (its live times 30 s
+     * off) while the 370 fits its live times 1 s off and ranks first at the gate. The place's yes is for its own pick, so
+     * the gate runs the two as one tie: asked at the 2nd and 3rd looks, the planned 375 started at the 4th (its 3rd
+     * counted look, U4). Never the 370, never a silent wait (the branch's `StartLook.ready` said not ready every look).
+     */
+    @Test fun plannedPickBehindTheBestStarts() {
+        val o = WaitStart.Candidate(id = "T370", label = "370", line = "370", cost = 1.0, reaches = true)
+        val p = WaitStart.Candidate(id = "T375", label = "375", line = "375", cost = 30.0, reaches = true, planned = true, plannedLine = true)
+        assertEquals(4 to listOf("T375"), watchLooks(listOf(o, p), seen(live = setOf("T370", "T375")), 8))
+    }
+
+    /** The planned 305 by its live times beside another by its own GPS 12 s old (E3): rule 2 keeps the place's pick. */
+    @Test fun plannedPickUnderAnE3Starts() {
+        val e3 = WaitStart.Candidate(id = "T306", label = "306", line = "306", cost = 4.0, gpsAge = 12.0, reaches = true)
+        val p = WaitStart.Candidate(id = "T305", label = "305", line = "305", cost = 9.0, reaches = true, planned = true, plannedLine = true)
+        val (at, started) = watchLooks(listOf(e3, p), seen(live = setOf("T305")), 8)
+        assertEquals(listOf("T305"), started)
+        assertTrue("by the 3rd counted look: $at", at != null && at <= 4)
+    }
+
+    /** The place and the gate agree: the best starts on its evidence as soon as the place's rule says so. */
+    @Test fun pickIsTheBestStartsAtOnce() {
+        val p = WaitStart.Candidate(id = "T305", label = "305", line = "305", cost = 3.0, reaches = true, planned = true, plannedLine = true)
+        assertEquals(1 to listOf("T305"), watchLooks(listOf(p), seen(live = setOf("T305")), 4))
+    }
+
+    /** (S2a fix, the region's callsAtTarget) Each row's way to the other place against the find's own. */
+    @Test fun regionRowsFromTheWays() {
+        fun c(k: String) = LookIn.Candidate(key = k, line = k, kind = "bus", evidence = LookIn.Evidence.LIVE, costS = 5.0, onYourRoad = true)
+        val cs = listOf(c("a"), c("b"), c("m"), c("x"), c("n"), c("q"))
+        val ways = mapOf("a" to StartLook.Alight("Centraal", 51.0, 5.0), "b" to StartLook.Alight("centraal ", null, null),
+            "m" to StartLook.Alight("Centraal, perron B", 51.0005, 5.0), "x" to StartLook.Alight("Elsewhere", 51.1, 5.1), "n" to null)
+        val r = StartLook.regionRows(cs, "a", ways, "School")
+        assertEquals(listOf(Calls.YES, Calls.YES, Calls.YES, Calls.NO, Calls.UNKNOWN, Calls.UNKNOWN), r.map { it.callsAtTarget })
+        assertEquals("no way to School on it", r[4].fail)
+        assertEquals(c("q"), r[5])
+        // the find with no way of its own: nothing to compare with, the rows stay unknown (a loud ask, never a guess)
+        assertTrue(StartLook.regionRows(cs, "n", ways, "School").all { it.callsAtTarget == Calls.UNKNOWN })
+        assertTrue(StartLook.regionRows(cs, null, ways, "School").all { it.callsAtTarget == Calls.UNKNOWN })
+    }
+
+    /** The region's rows through the gate: both off where the find gets off start the first row at the 3rd look (5.2). */
+    @Test fun regionTieSameStopStarts() {
+        fun c(k: String, cost: Double) = LookIn.Candidate(key = k, line = k, kind = "bus", evidence = LookIn.Evidence.LIVE, costS = cost, onYourRoad = true)
+        val ways = mapOf("a" to StartLook.Alight("Centraal"), "b" to StartLook.Alight("Centraal"))
+        fun run(w: Map<String, StartLook.Alight?>): List<Effect> {
+            val core = State()
+            val out = mutableListOf<Effect>()
+            for (k in 0 until 3) {
+                val l0 = LookIn(t = 1000.0 + 35 * k, place = "region", movingMps = 9.0, movingS = 60.0 + 35 * k, ready = true, pick = "b",
+                    candidates = listOf(c("a", 4.0), c("b", 30.0)))
+                val l = l0.copy(candidates = StartLook.regionRows(l0.candidates, "b", w, "School"))
+                out += TC.step(core, Event.Look(l)).effects
+            }
+            return out
+        }
+        assertEquals(listOf("a"), run(ways).filterIsInstance<Effect.StartRide>().map { it.vehicleKey })
+        val diff = run(ways + ("a" to StartLook.Alight("Elsewhere")))
+        assertTrue(diff.none { it is Effect.StartRide })
+        assertTrue(diff.any { it is Effect.Ask && it.ask.loud })
+    }
+
+    @Test fun regionJudgedAndFound() {
+        val ev = Evidence(fixes = 6, span = 60.0, crossTrack = 10.0, accuracy = 20.0, shaped = true, progress = 1.0, offset = 0.0, drift = 0.0,
+            yourSpeed = 9.0, itsSpeed = 9.0, steady = true, gps = true, gpsAge = 30.0)
+        val j = Judgement("x", "12", false, true, ev, Verdict.Pass(8.0))
+        val c = StartLook.judged(j)
+        assertEquals(LookIn.Evidence.GPS, c.evidence)
+        assertEquals(30.0, c.gpsAgeS!!, 0.0)
+        assertEquals(8.0, c.costS!!, 0.0)
+        assertEquals(3, Start.level(c))
+        val t = StartLook.judged(Judgement("y", "12", false, false, null, Verdict.Pass(4.0)))
+        assertEquals(LookIn.Evidence.TIMETABLE, t.evidence)
+        val f = OnBoardLook.Found("x", "12", false, true, listOf(RideChoice.Cand("y", "13", false)), true)
+        assertEquals(f, StartLook.foundFor(f, "x", listOf(j)))
+        val other = StartLook.foundFor(f, "y", emptyList())!!
+        assertEquals("y", other.tripId)
+        assertEquals("13", other.line)
+        assertFalse(other.byGPS)
+        assertNull(StartLook.foundFor(f, "z", emptyList()))
+        assertEquals(LookIn.Evidence.GPS, StartLook.found(f).evidence)
+    }
+}

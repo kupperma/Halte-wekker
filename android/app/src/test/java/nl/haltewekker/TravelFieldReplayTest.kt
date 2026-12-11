@@ -6,8 +6,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import nl.haltewekker.travelcore.Effect
+import nl.haltewekker.travelcore.Event
 import nl.haltewekker.travelcore.J
+import nl.haltewekker.travelcore.LookIn
 import nl.haltewekker.travelcore.Ride
+import nl.haltewekker.travelcore.Start
+import nl.haltewekker.travelcore.State
+import nl.haltewekker.travelcore.TC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -30,6 +36,11 @@ import java.io.File
  * started on (its predicted time a live Transitous time at your stop, the metres left, the speed, the stops left), every
  * other line of the session a clock tick. Scored: the longest swing of the frame's arrival between two events with no
  * new time (VECTORS-PLAN 7.3: at most 60 s), against the legacy shown time's over the same lines, and the violations.
+ * S2a replays the dock sessions' `wait` looks (`WaitStart`'s own, the looks the Android watching sends to the start gate)
+ * through the gate with the host's ready rule: `WaitStart`'s start is `ready` for its own `pick` ([gateLooks]). Scored
+ * ([gateScore]): missed starts (`WaitStart` started, the gate neither started nor asked loudly), wrong starts (the gate
+ * started another vehicle than the one you rode, the session's truth), looks from `WaitStart`'s first start to the gate's,
+ * looks where the place's pick was not the gate's best, and starts that carry the long-way flag.
  */
 class TravelFieldReplayTest {
     /** One session draft as watch looks (VECTORS-PLAN 4.1 event shape); null for a session S1a does not replay. */
@@ -130,6 +141,101 @@ class TravelFieldReplayTest {
         return out
     }
 
+    /**
+     * (S2a) One dock session's `wait` looks as the start gate's looks, as the Android watching sends them (`place: board`;
+     * `RideService.gateLook`, `StartLook.candidate`); null for a session S2a does not replay. `WaitStart`'s start is the
+     * look's `ready` for its own `pick` (the host's rule). The log has no costs: the logged order is the matcher's, each
+     * next row 21 s behind the one before (so no tie the log cannot show). A train's position has no age of its own (NS
+     * stamps it when fetched: live-14), so a train by GPS is E2 at most, as both hosts now send it. The docked vehicle
+     * (watch fragments) is `docked`; its verdict from the holds, as [looks].
+     */
+    fun gateLooks(draft: JsonObject): List<LookIn>? {
+        if (J.str(draft["session"])?.startsWith("dock") != true) return null
+        val tz = J.int(draft["tz"]) ?: 3600
+        var vehicle: String? = null
+        var hold = "none"
+        val out = mutableListOf<LookIn>()
+        for (e in J.arr(draft["events"]).map { it.jsonObject }.sortedBy { J.num(it["t"])!! }) {
+            J.obj(e["watch"])?.let { w -> J.str(w["vehicle"])?.let { vehicle = it }; J.str(w["hold"])?.let { hold = it } }
+            val l = J.obj(e["look"]) ?: continue
+            if (J.str(l["held"]) == null) hold = "none"
+            if (J.str(l["place"]) != "wait") continue
+            val start = J.str(l["verdict"]) == "start"
+            val pick = if (start) J.str(l["best"]) else null
+            val cs = J.arr(l["candidates"]).map { it.jsonObject }.withIndex().map { (i, c) ->
+                val key = J.str(c["key"])!!
+                val kind = J.str(c["kind"]) ?: "bus"
+                val ev = J.str(c["evidence"])
+                val fail = J.str(c["fail"])
+                LookIn.Candidate(key = key, line = J.str(c["line"]) ?: "", kind = kind,
+                    evidence = when (ev) { "gps" -> LookIn.Evidence.GPS; "live" -> LookIn.Evidence.LIVE; "timetable", "route" -> LookIn.Evidence.TIMETABLE; else -> LookIn.Evidence.SPEED },
+                    costS = i * (Start.TIE_S + 1), fail = fail,
+                    gpsAgeS = if (ev == "gps" && kind != "train") J.num(c["gpsAgeS"]) else null,
+                    movesWithYou = ev == "gps" && fail == null, onYourRoad = fail == null,
+                    planned = J.bool(c["planned"]) == true || ev == "route", docked = vehicle == key)
+            }
+            out += LookIn(t = J.num(e["t"])!!, tz = tz, place = "board", movingMps = J.num(l["movingMps"]) ?: 0.0,
+                movingS = J.num(l["movingS"]) ?: 0.0, roughAcc = J.num(l["roughAcc"]), ready = pick != null, pick = pick,
+                watched = vehicle?.let { LookIn.Watched(it, it.substringBefore("·"), if (hold == "none") "left" else "toCome") },
+                candidates = cs)
+        }
+        return out
+    }
+
+    /** (S2a) A gate replay's aggregate ([gateScore]). */
+    data class GateScore(
+        val sessions: Int = 0, val looks: Int = 0, val wanted: Int = 0, val started: Int = 0, val missed: Int = 0,
+        val short: Int = 0, val loud: Int = 0, val wrong: Int = 0, val placeWrong: Int = 0, val truths: Int = 0, val pickApart: Int = 0,
+        val flagged: Int = 0, val maxLooks: Int = 0, val violations: Map<String, Int> = emptyMap(),
+    ) {
+        operator fun plus(o: GateScore) = GateScore(sessions + o.sessions, looks + o.looks, wanted + o.wanted, started + o.started,
+            missed + o.missed, short + o.short, loud + o.loud, wrong + o.wrong, placeWrong + o.placeWrong, truths + o.truths, pickApart + o.pickApart,
+            flagged + o.flagged, maxOf(maxLooks, o.maxLooks), (violations.keys + o.violations.keys).associateWith { (violations[it] ?: 0) + (o.violations[it] ?: 0) })
+    }
+
+    /**
+     * (S2a) One session's looks through the gate until its first `startRide` (the host starts on it and the watching
+     * ends). `truth`: the vehicle you rode next (the draft's truth), when known. Wanted: `WaitStart` said start at least
+     * once. Missed: wanted, and neither a start nor a loud ask (rule 5.3, INV-38's case) by the session's last look, with
+     * at least 3 looks from `WaitStart`'s first start on; fewer is `short` (the log ends where main started).
+     */
+    fun gateScore(ls: List<LookIn>, truth: String?): GateScore {
+        if (ls.isEmpty()) return GateScore()
+        val core = State()
+        val violations = sortedMapOf<String, Int>()
+        var firstReady: Int? = null
+        var startAt: Int? = null
+        var startKey: String? = null
+        var flagged = 0
+        var loud = false
+        var pickApart = 0
+        var placePick: String? = null
+        for ((i, l) in ls.withIndex()) {
+            if (l.ready && firstReady == null) firstReady = i
+            if (l.ready) placePick = l.pick
+            val s = TC.step(core, Event.Look(l))
+            for (v in s.violations) violations.merge(v.inv, 1, Int::plus)
+            if (l.ready && s.frame.start?.best != null && s.frame.start?.best != l.pick) pickApart++
+            if (s.effects.any { it is Effect.Ask && it.ask.loud }) loud = true
+            val st = s.effects.filterIsInstance<Effect.StartRide>().firstOrNull() ?: continue
+            startAt = i
+            startKey = st.vehicleKey
+            if (st.allowLongWayRefusal) flagged++
+            break
+        }
+        val wanted = firstReady != null
+        // the log ends where the watching ended: main started at `WaitStart`'s start, so a session with fewer than 3 looks
+        // from it on never shows the gate's 3rd look (cut short), and is not a missed start
+        val held = wanted && startKey == null && !loud
+        val short = held && ls.size - firstReady!! < Start.LIVE_LOOKS
+        return GateScore(sessions = 1, looks = ls.size, wanted = if (wanted) 1 else 0, started = if (startKey != null) 1 else 0,
+            missed = if (held && !short) 1 else 0, short = if (short) 1 else 0, loud = if (loud) 1 else 0,
+            wrong = if (truth != null && startKey != null && startKey != truth) 1 else 0,
+            placeWrong = if (truth != null && placePick != null && placePick != truth) 1 else 0,
+            truths = if (truth != null && startKey != null) 1 else 0, pickApart = pickApart, flagged = flagged,
+            maxLooks = if (startAt != null && firstReady != null) startAt - firstReady + 1 else 0, violations = violations)
+    }
+
     /** The longest arrival jumps between two events in a row with the same time inputs ([swings]). */
     data class Swings(val same: Long, val switched: Long, val legacy: Long)
 
@@ -187,8 +293,10 @@ class TravelFieldReplayTest {
         var switchSwing = 0L
         var legacySwing = 0L
         var over = 0
+        var gate = GateScore()
         for (f in files) {
             val draft = Json.parseToJsonElement(f.readText()).jsonObject
+            gateLooks(draft)?.takeIf { it.isNotEmpty() }?.let { gate += gateScore(it, J.str(J.obj(draft["truth"])?.get("vehicleKey"))) }
             val rl = rides(draft)
             if (rl != null) {
                 rideSessions++
@@ -217,7 +325,7 @@ class TravelFieldReplayTest {
             if ((a.keys + b.keys).sumOf { k -> kotlin.math.abs((a[k] ?: 0) - (b[k] ?: 0)) } > 1) drift++
         }
         val table = listOf(
-            "field replay (S1a, S1b, aggregates only)",
+            "field replay (S1a, S1b, S2a, aggregates only)",
             "sessions replayed: ${sessions + rideSessions} (dock $sessions, ride $rideSessions; not replayed: $skipped)",
             "watch looks: $events",
             "ride events: $rideEvents",
@@ -226,12 +334,21 @@ class TravelFieldReplayTest {
             "stopWatching: $stops",
             "keeps watching: $keeps of $anchored anchored dock sessions (anchor: a logged departure, else the trip's start; verdict from holds only)",
             "sparse drift: $drift",
+            "start gate (S2a, wait looks, the host's ready rule): ${gate.sessions} dock sessions, ${gate.looks} looks; " +
+                "WaitStart started in ${gate.wanted}; the gate started in ${gate.started}, asked loudly in ${gate.loud}",
+            "start gate: missed starts ${gate.missed} (cut short by main's own start before the gate's 3rd look: ${gate.short}); wrong starts ${gate.wrong} of ${gate.truths} with a known ride " +
+                "(WaitStart's own pick other than the ride: ${gate.placeWrong}); most looks from WaitStart's first start to the " +
+                "gate's: ${gate.maxLooks}; looks where the place's pick was not the gate's best: ${gate.pickApart}; " +
+                "starts with the long-way flag: ${gate.flagged}",
+            "start gate violations: " + (gate.violations.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "0" }),
         )
         println(table.joinToString("\n"))
         File("build/travel-out").apply { mkdirs() }.resolve("field-replay.txt").writeText(table.joinToString("\n") + "\n")
         assertEquals(emptyList<String>(), problems)
         assertEquals("violations (VECTORS-PLAN 7.3: 0)", emptyMap<String, Int>(), violations.toMap())
         assertEquals("sparse drift (VECTORS-PLAN 7.3: 0)", 0, drift)
+        assertEquals("start gate violations (S2a: 0)", emptyMap<String, Int>(), gate.violations)
+        assertEquals("start gate missed starts (S2a DoD L3b: 0 outside INV-38's case)", 0, gate.missed)
         assertTrue("longest arrival swing $swing s with the same source (VECTORS-PLAN 7.3: at most 60 s)", swing <= 60)
     }
 
@@ -259,6 +376,40 @@ class TravelFieldReplayTest {
         assertEquals(listOf(null, 600L, 600L, 900L, 900L), anchored.map { J.long(it["anchor"]) })
         assertEquals("305·0001|900", J.str(anchored[4]["dockedKey"]))
         assertEquals(emptyList<String>(), TravelRunner.run(l) { throw AssertionError(it) }.flatMap { it.violations })
+    }
+
+    /**
+     * (S2a) The gate mapping on a synthetic dock draft shaped like the field log's wait looks (the S2a review's blocker):
+     * `WaitStart` starts the planned bus listed second (the matcher put another first). The gate runs the two as one tie
+     * and starts the planned one by the 3rd counted look; never the other, never a silent wait; a train by GPS is E2.
+     */
+    @Test fun gateMapping() {
+        fun look(t: Int, start: Boolean) = """{"t":$t,"look":{"place":"wait","movingMps":9,"movingS":${40 + t},""" +
+            (if (start) """"verdict":"start","best":"305·0001",""" else """"held":"seen 1 of 3 looks",""") +
+            """"candidates":[{"key":"306·0002","line":"306","kind":"bus","evidence":"live"},
+            {"key":"305·0001","line":"305","kind":"bus","evidence":"live","planned":true},
+            {"key":"IC·0003","line":"IC","kind":"train","evidence":"gps","gpsAgeS":5,"fail":"otherWay"}]}}"""
+        val draft = Json.parseToJsonElement("""{"session":"dock","tz":3600,"truth":{"vehicleKey":"305·0001"},"events":[
+            {"t":0,"watch":{"watching":true}},{"t":1,"watch":{"vehicle":"305·0001","live":true,"hold":"waiting"}},
+            ${look(6, false)},${look(12, true)},${look(18, true)},${look(24, true)},${look(30, true)},
+            {"t":31,"look":{"place":"board","candidates":[]}}]}""").jsonObject
+        val ls = gateLooks(draft)!!
+        assertEquals(5, ls.size)
+        assertEquals(listOf(false, true, true, true, true), ls.map { it.ready })
+        assertEquals("305·0001", ls[1].pick)
+        assertEquals("board", ls[0].place)
+        assertEquals(listOf(0.0, 21.0, 42.0), ls[0].candidates.map { it.costS })
+        assertEquals(listOf(false, true, false), ls[0].candidates.map { it.docked })
+        assertEquals(null, ls[0].candidates[2].gpsAgeS)
+        assertEquals("toCome", ls[0].watched?.verdict)
+        assertEquals("left", ls[1].watched?.verdict)
+        val g = gateScore(ls, "305·0001")
+        assertEquals(GateScore(sessions = 1, looks = 5, wanted = 1, started = 1, truths = 1, pickApart = 3, maxLooks = 3), g)
+        // the place never said start: nothing wanted, nothing missed
+        assertEquals(0, gateScore(ls.map { it.copy(ready = false, pick = null) }, null).missed)
+        // the log ends at main's start, 2 looks after WaitStart's first: cut short, not missed
+        assertEquals(GateScore(sessions = 1, looks = 3, wanted = 1, short = 1, pickApart = 2), gateScore(ls.take(3), null))
+        assertEquals(null, gateLooks(Json.parseToJsonElement("""{"session":"ride","events":[]}""").jsonObject))
     }
 
     /** (S1b) A ride session's `ride eta` lines: ride snapshots of its vehicle; the steady live time gives no swing. */
