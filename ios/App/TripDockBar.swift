@@ -304,12 +304,22 @@ struct TripDockBar: View {
 
     private func shownAsk(_ i: BoardAsk.Input, _ t: DoorTrip) -> BoardAsk.Prompt {
         guard i.docked, !i.riding, !i.standing else { return .nothing }
-        if picking == t.id { return .pick }
+        if picking == t.id || !go.gateAsk.isEmpty { return .pick }      // (travel S2a) the start gate asks "Which one?"
         return BoardAsk.prompt(i)
     }
 
+    /// (travel S2a) The rows of the list: the start gate's "Which one?" (`GoStore.gateAsk`, in its order) while it asks,
+    /// else the buses and trains around you (`BoardAsk.rows`).
+    private func askRows(_ i: BoardAsk.Input, _ t: DoorTrip) -> [BoardAsk.Row] {
+        guard !go.gateAsk.isEmpty else { return BoardAsk.rows(i) }
+        return go.gateAsk.map { v in
+            BoardAsk.Row(vehicle: BoardAsk.Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain), yours: v.tripId == t.first.tripId)
+        }
+    }
+
     /// "Yes, I'm on it", or a row of the list: its own bus starts the trip by hand (as "I'm on it"); another one starts
-    /// from on board, planned on from it (as "I'm on this one" on the map).
+    /// from on board, planned on from it (as "I'm on this one" on the map). (travel S2a) A row of the gate's "Which one?"
+    /// is the gate's answer (`GoStore.pickGate`).
     private func startOn(_ r: BoardAsk.Row, _ t: DoorTrip) {
         picking = nil
         if r.yours || r.vehicle.tripId == t.first.tripId { go.startByHand(t, seen: true); return }      // (0.54.3) one near you: no "Start anyway"
@@ -457,8 +467,8 @@ struct TripDockBar: View {
 
     private func pickBlock(_ t: DoorTrip, _ input: BoardAsk.Input?) -> AnyView? {
         guard let i = input else { return nil }
-        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
-                                     pick: { startOn($0, t) }, another: {},
+        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
+                                     pick: { go.gateAsk.isEmpty ? startOn($0, t) : go.pickGate($0.vehicle.tripId) }, another: {},
                                      back: { withAnimation(DS.quick) { picking = nil } }, ink: DS.text))
     }
 
@@ -525,8 +535,8 @@ struct TripDockBar: View {
             if ask == .nothing { control(s, t) }
         } extra: {
             if let t, let i = input, ask != .nothing {
-                BoardAskBlock(prompt: ask, own: i.own, rows: BoardAsk.rows(i), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
-                              pick: { startOn($0, t) }, another: { withAnimation(DS.quick) { picking = t.id } },
+                BoardAskBlock(prompt: ask, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
+                              pick: { go.gateAsk.isEmpty ? startOn($0, t) : go.pickGate($0.vehicle.tripId) }, another: { withAnimation(DS.quick) { picking = t.id } },
                               back: picking == t.id ? { withAnimation(DS.quick) { picking = nil } } : nil)
                     .transition(.opacity)
             } else {

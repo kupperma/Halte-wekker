@@ -93,6 +93,8 @@ final class LiveStore: ObservableObject {
     @Published private(set) var onBoardLooks = 0
     /// Your fixes of the last minutes (0.20.5), for the matcher: it judges your track, not one position.
     private var fixes: [Fix] = []
+    /// (travel S2a) How you move by those fixes (`WaitStart.moving`), for the home's start-gate look.
+    func moving(now: Date) -> WaitStart.Moving { WaitStart.moving(fixes, now: now) }
     /// On a moving train or bus that isn't found yet: no walking plan from the railway, just "finding what you're on".
     @Published private(set) var onTheMove = false
     struct OnBoard: Equatable {
@@ -307,7 +309,13 @@ final class LiveStore: ObservableObject {
         let rivals: [Vehicle] = OnBoardRules.rivals(passed, best: id).compactMap { r in
             lineOf[r].map { Vehicle(tripId: r, line: $0.0, isTrain: $0.1) }
         }
-        OnBoardRivals.shared.set(id, rivals)
+        // (travel S2a) the best and the ones it can't tell from it as the start gate takes them, each on its own evidence
+        let costOf = Dictionary(ranked.map { ($0.id, $0.cost) }, uniquingKeysWith: { a, _ in a })
+        let gate: [Match] = ([id] + rivals.map(\.tripId)).compactMap { k in
+            guard let j = judged.first(where: { $0.id == k }), let c = costOf[k], let lt = lineOf[k] else { return nil }
+            return StartLook.match(j, line: lt.0, isTrain: lt.1, cost: c)
+        }
+        OnBoardRivals.shared.set(id, rivals, matches: gate)
         if !rivals.isEmpty { FieldLog.shared.add(.match, "on board · can't tell \(FieldFormat.label(id, lines)) from \(rivals.map { FieldFormat.label($0.tripId, lines) }.joined(separator: ", ")): it chooses between them") }
         let pieces = segs.filter { $0.tripId == id }
         return pieces.filter { $0.departure <= now }.max { $0.departure < $1.departure } ?? pieces.min { $0.departure < $1.departure }
@@ -923,11 +931,21 @@ final class LiveStore: ObservableObject {
 final class OnBoardRivals: @unchecked Sendable {
     static let shared = OnBoardRivals()
     private let lock = NSLock()
-    private var kept: (best: String, rivals: [Vehicle], at: Date)?
-    func set(_ best: String, _ rivals: [Vehicle]) { lock.lock(); kept = (best, rivals, Date()); lock.unlock() }
+    private var kept: (best: String, rivals: [Vehicle], matches: [Match], at: Date)?
+    /// (travel S2a) `matches`: the best and its rivals as matches on their own evidence, for the home's start-gate look.
+    func set(_ best: String, _ rivals: [Vehicle], matches: [Match] = []) {
+        lock.lock(); kept = (best, rivals, matches, Date()); lock.unlock()
+    }
     func of(_ best: String) -> [Vehicle] {
         lock.lock(); defer { lock.unlock() }
         guard let k = kept, k.best == best, Date().timeIntervalSince(k.at) < 180 else { return [] }
         return k.rivals
+    }
+    /// (travel S2a) The best and its rivals on their own evidence, as the last on-board look judged them (empty: not
+    /// that look's best, or older than 3 minutes).
+    func matches(of best: String) -> [Match] {
+        lock.lock(); defer { lock.unlock() }
+        guard let k = kept, k.best == best, Date().timeIntervalSince(k.at) < 180 else { return [] }
+        return k.matches
     }
 }

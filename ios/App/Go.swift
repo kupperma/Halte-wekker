@@ -300,6 +300,11 @@ final class GoStore: ObservableObject {
     private var waitLogged: (key: String, at: Date)?                  // the last look's call in the field log, and when
     /// Moving at bus or train speed for half a minute (`WaitStart.movingRule`): the stops around you make no sense now.
     @Published private(set) var atVehicleSpeed = false
+    /// (travel S2a) The vehicles of the start gate's open "Which one?" (`TC.AskIn.rows`, in its order); empty: none
+    /// open. The dock shows them as its pick list (`BoardAsk`); a pick answers it (`pickGate`).
+    @Published private(set) var gateAsk: [Vehicle] = []
+    private var gateSeen: [String: Vehicle] = [:]      // the vehicles of the gate's last looks, by key (a pick starts on one)
+    private var gateToldAt: Date?                      // a loud ask last told you (at most once a minute, SPEC 4.6 rule 5.3)
 
     private func begin(_ d: Place) {
         loop?.cancel(); detect?.cancel()
@@ -314,6 +319,7 @@ final class GoStore: ObservableObject {
         let again: Bool = watching
         watching = true
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil
+        gateAsk = []; gateSeen = [:]; gateToldAt = nil
         // (0.42.4) the look at what you got on belongs to this store, not to a screen: it runs while it watches, whatever
         // is in front (the cards, the stops around you, a sheet, the home), and with the phone locked (its GPS goes on
         // in the background while it watches: `GPSPolicy`). Motion & Fitness too: it was the home screen's alone.
@@ -412,6 +418,7 @@ final class GoStore: ObservableObject {
         Motion.shared.live(false, for: "go")
         if atVehicleSpeed { atVehicleSpeed = false }
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; fastSince = nil
+        gateAsk = []; gateSeen = [:]; gateToldAt = nil
         loop?.cancel(); loop = nil
         detect?.cancel(); detect = nil
         look?.cancel(); look = nil
@@ -1377,11 +1384,22 @@ final class GoStore: ObservableObject {
             let judgedNow: [WaitStart.Seen] = ranked.map { WaitStart.Seen(id: $0.vehicle.tripId, cost: $0.cost, isTrain: $0.vehicle.isTrain) }
             let sureOfIt: Bool = WaitStart.confirms(guess: v.tripId, planned: plannedRide?.tripId, plannedIsTrain: plannedRide?.isTrain,
                                                     seen: judgedNow, close: R.close)
-            if sureOfIt, let me = ranked.first(where: { $0.vehicle.tripId == v.tripId }), let t = best {
-                let close = ranked.filter { $0.vehicle.tripId != v.tripId && $0.cost < me.cost + R.close }.map(\.vehicle)
-                if board(t, v, alternatives: ob.1, couldBe: close) { return }
-                break                       // its stop is where you are: not this one, plan from where you are
+            // (travel S2a, SPEC 4.6) the confirm is a look at the start gate (`place: confirm`, `WaitStart.confirms` its
+            // `ready`; the guess's ways are planned from it, so its calls get you there); it starts only on the gate's
+            // `startRide`, through `startOn` as the board look's
+            let ready: Bool = sureOfIt && best != nil && ranked.contains { $0.vehicle.tripId == v.tripId }
+            let now = Date()
+            let cs: [TC.LookIn.Candidate] = ranked.prefix(4).map { m in
+                StartLook.candidate(m, planned: plannedRide?.tripId, docked: dockedTrip, calls: m.vehicle.tripId == v.tripId ? .yes : .unknown)
             }
+            let look = gateLook(place: "confirm", cs, planned: plannedRide, watched: plannedTrip,
+                                ended: WaitStart.ended(trip.endedRides, now: now),
+                                moving: WaitStart.moving(WaitStart.since(trip.speedFixes, ended: trip.rideEndedAt), now: now),
+                                ready: ready, now: now)
+            let ctx = GateLook(matches: ranked, close: R.close, watched: plannedTrip, fixes: trip.recentFixes, how: { _ in "Go board" })
+            if await runGate(TravelHost.shared.send(.look(look)), ctx) != nil { return }
+            guard watching, dest == d, trip.phase == .idle else { return }
+            if ready, TravelHost.shared.frame.start?.decision == .start { break }   // its stop is where you are: plan from here
             guard sure else { continue }
             looks += 1
             // another one fits you better: plan from that one, and look once more
@@ -1432,10 +1450,16 @@ final class GoStore: ObservableObject {
         if fast { if fastSince == nil { fastSince = now } } else if moving.seconds <= 0 { fastSince = nil }
         // (0.43.5) standing at the stop with the bus (`StandingWith`): asked Yes / No; once it leaves with you, started
         // at once (no further looks)
+        // (travel S2a) the stand rule's "it left with you" is a look at the start gate with that one alone (`ready`); it
+        // starts only on the gate's effect
         if let hit = await standLook(moving: fast, now: now) {
             guard watching, trip.phase == .idle else { return nil }
             let v: Vehicle = hit.1
-            if await startOn(v, couldBe: [], watched: hit.0, fixes: fixes, how: "standing with it, then moving with it") == nil { return "\(v.tripId)|start" }
+            let stand: Match = standMatch(v, now: now)
+            let look = gateLook(place: "board", [StartLook.candidate(stand, planned: planned?.tripId, docked: dockedTrip, calls: .yes)],
+                                planned: planned, watched: watched, ended: ended, moving: moving, ready: true, now: now)
+            let ctx = GateLook(matches: [stand], close: 0, watched: hit.0, fixes: fixes, how: { _ in "standing with it, then moving with it" })
+            if let k = await runGate(TravelHost.shared.send(.look(look)), ctx) { return "\(k)|start" }
         }
         guard watching, trip.phase == .idle else { return nil }
         let stretch = VehicleSpeed.stretch(speedFixes, now: now, window: WaitStart.window)
@@ -1446,7 +1470,7 @@ final class GoStore: ObservableObject {
         // (0.43.2) nothing fits while you move like a bus: the planned bus by its route alone (`BoardStart.onRoute`: a
         // late one without GPS of its own, its times far off, isn't listed near you)
         var route: BoardStart.Route?
-        if cands.isEmpty, fast, let p = planned, !p.isTrain, VehicleSpeed.fits(kind, isTrain: false), (trip.gpsAge(of: p.tripId) ?? .infinity) > WaitStart.gpsFresh {
+        if cands.isEmpty, fast, let p = planned, !p.isTrain, VehicleSpeed.fits(kind, isTrain: false), (ranked.first { $0.vehicle.tripId == p.tripId }?.gpsAge ?? .infinity) > WaitStart.gpsFresh {
             route = await onItsRoute(p, fixes: fixes, now: now)
             guard watching, trip.phase == .idle else { return nil }
             if let r = route, r.fits {
@@ -1470,34 +1494,159 @@ final class GoStore: ObservableObject {
         }
         let busy: Bool = moving.seconds > 0 || !cands.isEmpty
         switch out.call {
+        case .start: logLook(out.line, key: "start", busy: true, now: now)
+        case .wrongBus: logLook(out.line, key: "wrong bus", busy: true, now: now)
+        case .hold(let why): logLook(out.line, key: why, busy: busy, now: now)
+        }
+        // (travel S2a, SPEC 4.6) the start gate decides: every candidate on its own evidence, `WaitStart`'s call as the
+        // place's own rule (`ready`); a start only on its `startRide`, "Which one?" on its `ask`
+        var matches: [Match] = fitting
+        if route?.fits == true, let p = planned, !matches.contains(where: { $0.vehicle.tripId == p.tripId }) {
+            // (0.43.2) the planned bus by its route: by its timetable, on your road
+            matches.append(Match(vehicle: Vehicle(tripId: p.tripId, line: p.line, isTrain: false), meters: 0,
+                                 score: R.oneLookWatched + R.close, cost: R.oneLookWatched + R.close))
+        }
+        let ready: Bool = { if case .start = out.call { return true } else { return false } }()
+        let look = gateLook(place: "board", gateCandidates(cands, matches: matches, planned: planned), planned: planned,
+                            watched: watched, ended: ended, moving: moving, ready: ready, now: now)
+        let routeHow: String = BoardStart.how(moving, along: route?.along ?? 0)
+        let speedHow: String = VehicleSpeed.how(moving, kind: kind)
+        let byRoute: String? = cands.first { $0.byRoute }?.id
+        let ctx = GateLook(matches: matches, close: R.close, watched: watched, fixes: fixes,
+                           how: { $0 == byRoute ? routeHow : speedHow })
+        if let k = await runGate(TravelHost.shared.send(.look(look)), ctx) { return "\(k)|start" }
+        guard watching, trip.phase == .idle else { return nil }
+        switch out.call {
         case .start(let id):
-            logLook(out.line, key: "start", busy: true, now: now)
-            // (0.43.2) the planned bus by its route: not among the matcher's
-            let byRoute: Bool = cands.first { $0.id == id }?.byRoute == true
-            let found: Vehicle? = ranked.first(where: { $0.vehicle.tripId == id })?.vehicle
-                ?? (byRoute ? planned.map { Vehicle(tripId: $0.tripId, line: $0.line, isTrain: false) } : nil)
-            guard let v = found else { return nil }
-            // the others that fit about as well: the ride keeps them in the running until there's real distance between them
-            let cost: Double? = ranked.first(where: { $0.vehicle.tripId == id })?.cost
-            let close: [Vehicle] = cost.map { c in ranked.filter { $0.vehicle.tripId != id && $0.cost < c + R.close }.map(\.vehicle) } ?? []
-            let how: String = byRoute ? BoardStart.how(moving, along: route?.along ?? 0) : VehicleSpeed.how(moving, kind: kind)
-            guard let why = await startOn(v, couldBe: close, watched: watched, fixes: fixes, how: how) else { return nil }
-            FieldLog.shared.add(.match, "wait · \(TripManager.logLabel(v)) · not started: \(why)")
-            if watching { seen = v }
-            return "\(id)|\(out.progress)"
+            // the gate holds it (a tie asked, a look short, refused): the looks stay quick
+            if watching { seen = StartLook.vehicle(id, in: matches) }
+            return "\(id)|\(Int(now.timeIntervalSince1970))"
         case .wrongBus(let id):
-            logLook(out.line, key: "wrong bus", busy: true, now: now)
             if let m = ranked.first(where: { $0.vehicle.tripId == id }) { await tellWrongBus(m.vehicle, planned: planned) }
             return id
-        case .hold(let why):
-            logLook(out.line, key: why, busy: busy, now: now)
+        case .hold:
             seen = fast ? ranked.first?.vehicle : nil
             guard let id = ranked.first?.vehicle.tripId else { return nil }
             // (on its way to starting, or in the first 3 minutes at bus speed: a new key each look keeps them every 6 s;
-            // after that the looks back off as before)
+            // after that the looks back off as before; while the gate asks "Which one?", every 6 s too)
             let early: Bool = fastSince.map { now.timeIntervalSince($0) < 180 } ?? (moving.seconds > 0)
-            return out.progress > 0 || early ? "\(id)|\(Int(now.timeIntervalSince1970))" : id
+            return out.progress > 0 || early || !gateAsk.isEmpty ? "\(id)|\(Int(now.timeIntervalSince1970))" : id
         }
+    }
+
+    // MARK: (travel S2a) the start gate
+
+    /// What a look's `startRide` starts with: the look's matches (the vehicle and its rivals about as good), the way it
+    /// watched, your fixes, and the words for how it knew (`how(key)`).
+    private struct GateLook {
+        let matches: [Match]
+        let close: Double
+        let watched: DoorTrip?
+        let fixes: [Fix]
+        let how: (String) -> String
+    }
+
+    /// `WaitStart`'s candidates for the gate, each with its own evidence from its own match (match-15: never the shared
+    /// last look's GPS age) and whether it takes you on (`callsAtTarget`; one that neither goes there nor heads your
+    /// way does not fit: "not your way").
+    private func gateCandidates(_ cands: [WaitStart.Candidate], matches: [Match], planned: Ride?) -> [TC.LookIn.Candidate] {
+        var out: [TC.LookIn.Candidate] = []
+        for c in cands {
+            guard let m = matches.first(where: { $0.vehicle.tripId == c.id }) else { continue }
+            let fail: String? = c.reaches == false && c.toward != true ? "not your way" : nil
+            var g = StartLook.candidate(m, planned: planned?.tripId, docked: dockedTrip, fail: fail, calls: StartLook.calls(c.reaches))
+            if c.byRoute { g.evidence = .timetable; g.planned = true }
+            out.append(g)
+        }
+        return out
+    }
+
+    /// A look for the gate (SPEC 4.6): its candidates, the planned and docked ride, the rides just ended, the watched
+    /// ride with its verdict, how you move, and whether the planned ride may start by its timetable now.
+    private func gateLook(place: String, _ cs: [TC.LookIn.Candidate], planned: Ride?, watched: DoorTrip?, ended: Set<String>,
+                          moving: WaitStart.Moving, ready: Bool, now: Date) -> TC.LookIn {
+        let allowed: Bool = planned.map { TimetableStart.allowed(now: now, departure: $0.departure) } ?? false
+        return TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: place, movingMps: moving.speed,
+                         movingS: moving.seconds, roughAcc: StartLook.roughAcc(trip?.lastFix?.horizontalAccuracy), ready: ready,
+                         watched: StartLook.watched(line: watched?.first.line), justEnded: StartLook.ended(ended),
+                         timetableAllowed: allowed, target: planned?.toStop, candidates: cs)
+    }
+
+    /// The bus or train you stood with and left with (`StandingWith`), by its own GPS: that fix's own age (none for an
+    /// NS train's position, stamped when fetched: live-14).
+    private func standMatch(_ v: Vehicle, now: Date) -> Match {
+        var m = Match(vehicle: v, meters: 0, score: 0, cost: 0)
+        let g: VehicleGPS? = RealPositionsStore.shared.gps(for: v.tripId, isTrain: v.isTrain, now: now)
+        m.byGPS = g != nil
+        let ns: Bool = StartLook.noOwnAge(v.tripId, isTrain: v.isTrain)
+        m.gpsAge = g.flatMap { ns ? nil : max(0, now.timeIntervalSince($0.fix.at)) }
+        return m
+    }
+
+    /// (travel S2a, SPEC 3.7, A.3) The gate's effects for a look, run through the existing paths: `startRide` starts on
+    /// that one through `startOn` (refusing "a long way round" only with the effect's flag) and tells the gate how it
+    /// went (`startResult`); `ask` puts "Which one?" in the dock and, loud, tells you once a minute; no ask: none open.
+    /// The key started on; nil: none. One of the two callers of `startOn` (`TravelHost.effectRunners`).
+    private func runGate(_ fx: [TC.Effect], _ ctx: GateLook) async -> String? {
+        for m in ctx.matches { gateSeen[m.vehicle.tripId] = m.vehicle }
+        var asked: [Vehicle]?
+        var started: String?
+        for e in fx {
+            switch e {
+            case .startRide(let key, _, let flag):
+                guard started == nil, watching, trip?.phase == .idle, let v = StartLook.vehicle(key, in: ctx.matches) else { continue }
+                let cost: Double? = ctx.matches.first { $0.vehicle.tripId == key }?.cost
+                let couldBe: [Vehicle] = cost.map { c in
+                    ctx.matches.filter { $0.vehicle.tripId != key && $0.cost < c + ctx.close }.map(\.vehicle)
+                } ?? []
+                let why: String? = await startOn(v, couldBe: couldBe, watched: ctx.watched, fixes: ctx.fixes, how: ctx.how(key), allowLongWayRefusal: flag) // TC: effect S2a
+                TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: key, refused: why)))
+                if let why { FieldLog.shared.add(.match, "wait · \(TripManager.logLabel(v)) · not started: \(why)") } else { started = key }
+            case .ask(let a):
+                asked = a.rows.compactMap { gateSeen[$0] }
+                if a.loud { tellGateAsk(asked ?? []) }
+            default:
+                break
+            }
+        }
+        let rows: [Vehicle] = started == nil ? (asked ?? []) : []
+        if gateAsk != rows { gateAsk = rows }
+        return started
+    }
+
+    /// A row of the gate's "Which one?" picked: the gate's answer (`user`), started through `startOn` as a look's start
+    /// is (a pick is never refused as a long way round).
+    func pickGate(_ key: String) {
+        guard let trip, trip.phase == .idle, gateSeen[key] != nil else { return }
+        gateAsk = []
+        Task { @MainActor [weak self] in
+            await self?.runPicked(TravelHost.shared.send(.user(TC.UserIn(t: Date().timeIntervalSince1970, pick: key))))
+        }
+    }
+
+    /// (travel S2a, SPEC 3.7, A.3) The gate's effects for a pick: its `startRide` through `startOn`, its result back to
+    /// the gate. The other caller of `startOn` (`TravelHost.effectRunners`).
+    private func runPicked(_ fx: [TC.Effect]) async {
+        for e in fx {
+            guard case .startRide(let key, _, let flag) = e, let v = gateSeen[key], let trip, trip.phase == .idle else { continue }
+            let why: String? = await startOn(v, couldBe: [], watched: watchedWay, fixes: trip.recentFixes, how: "picked", allowLongWayRefusal: flag) // TC: effect S2a
+            TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: key, refused: why)))
+            if let why { FieldLog.shared.add(.match, "wait · \(TripManager.logLabel(v)) · not started: \(why)") }
+        }
+    }
+
+    /// The way it watches now (as `checkBoarding` has it), for a pick's start.
+    private var watchedWay: DoorTrip? {
+        asOf == nil ? (heldPlan ?? best ?? lastWatched) : nil
+    }
+
+    /// A loud "Which one?" (rule 5.3): a heads-up through `tell`, at most once a minute, never the alarm.
+    private func tellGateAsk(_ rows: [Vehicle]) {
+        let now = Date()
+        if let at = gateToldAt, now.timeIntervalSince(at) < TC.Start.loudEvery { return }
+        gateToldAt = now
+        let names: [String] = rows.map { BoardAsk.name(line: $0.isTrain ? Transit.trainLabel($0.line) : $0.line, isTrain: $0.isTrain) }
+        tell(BoardAsk.pickTitle, StartLook.askWords(names), kind: "info", sound: true)
     }
 
     /// The matcher's best (4 at most) as `WaitStart` judges them: by their own GPS or their times, how long that GPS has
@@ -1508,7 +1657,7 @@ final class GoStore: ObservableObject {
         for m in ranked.prefix(4) {
             let v: Vehicle = m.vehicle
             var c = WaitStart.Candidate(id: v.tripId, label: TripManager.logLabel(v), line: v.line, cost: m.cost)
-            c.gpsAge = trip.gpsAge(of: v.tripId)
+            c.gpsAge = m.gpsAge                 // (travel S2a, match-15) its own judgement's, never the last shared look's
             c.gpsFor = trip.gpsWithYou(v.tripId, now: now)
             if let p = planned {
                 c.planned = p.tripId == v.tripId
@@ -1578,7 +1727,10 @@ final class GoStore: ObservableObject {
     /// Start the trip on `v` (0.42.4): the way on screen that rides it (the one it watches, or another it found), else the
     /// ways on from it, planned now from its next stop (an earlier bus: maybe an earlier train). The leg starts where you
     /// got on (`boardedFrom`). Nil: started; else why not.
-    private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix], how: String = "Go board") async -> String? {
+    /// (travel S2a) Run only for the start gate's `startRide` (`runGate`, `runPicked`): "a long way round" is refused
+    /// only with its `allowLongWayRefusal` (the watched ride still to come and the start not on E3, SPEC 4.6 rule 6).
+    private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix], how: String = "Go board",
+                         allowLongWayRefusal: Bool) async -> String? {
         guard let trip, let loc = trip.lastFix else { return "no fix" }
         // (0.54.29) not again on the one you just ended a ride on (`WaitStart.ended`)
         if WaitStart.ended(trip.endedRides, now: Date()).contains(v.tripId) { return "you just ended a ride on it" }
@@ -1603,7 +1755,7 @@ final class GoStore: ObservableObject {
             guard watching, dest == d, trip.phase == .idle else { return "stopped watching" }
             if let ob, let first = ob.1.first {
                 // another line a long way round is probably not one you're on (a car or bike next to it)
-                if let w = watched, !WaitStart.sameLine(w.first.line, v.line), first.end > w.end.addingTimeInterval(30 * 60) {
+                if allowLongWayRefusal, let w = watched, !WaitStart.sameLine(w.first.line, v.line), first.end > w.end.addingTimeInterval(30 * 60) {
                     return "a long way round"
                 }
                 way = first

@@ -17,7 +17,19 @@ struct Vehicle: Equatable {
 /// A bus or train that fits where you've been: `meters` from where its times put it; `cost`, how well it fits by itself
 /// (classic matching: those metres; the matcher: the seconds you are off its times), for the one-look and "about as
 /// well" thresholds; `score` to rank by (the matcher: the planned one 45 s less; classic: the metres).
-struct Match: Equatable { let vehicle: Vehicle; let meters: Double; let score: Double; let cost: Double }
+struct Match: Equatable {
+    let vehicle: Vehicle
+    let meters: Double
+    let score: Double
+    let cost: Double
+    /// (travel S2a, match-15) Judged by its own GPS in this look (`Evidence.gps`, or a rough look's `MovingWith` fit).
+    var byGPS: Bool = false
+    /// (travel S2a, match-15, live-14) That fix's own age in this look's judgement; nil: judged by its times, or a
+    /// position with no age of its own (NS's trains are stamped when fetched): never E3 at the start gate.
+    var gpsAge: TimeInterval? = nil
+    /// Its times are live ones (the judgement's `realTime`).
+    var live: Bool = false
+}
 
 /// Runs a trip: follows GPS (also with the phone locked), rings before each stop with an announcement,
 /// recognises the vehicle you're on, keeps the arrival time up to date and drives the Live Activity.
@@ -339,7 +351,6 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var lastJudged: [Judgement] = []              // the matcher's last look (`matchByJudging`), for the rivals look
     /// (0.42.25) Why the last look of a place found nothing by the vehicles' own GPS, per source (`roughMatches`).
     private(set) var emptyWhy: [String: String] = [:]
-    private var roughGPSAge: [String: TimeInterval] = [:]  // the vehicles `roughMatches` found, by their own fix this old
     // 0.38: picking the one you're on (`PickRules`)
     private var departure: Departure?                     // the last time you went from standing at a stop to moving
     private var departLogged: (at: Date, line: String)?   // …its field log line, once per moment and outcome
@@ -775,13 +786,6 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                         platform: p.platform)
         }
         WatchStore.shared.setRideWatches(rides)
-    }
-
-    /// (0.42.4) How old a vehicle's own GPS fix was in the matcher's last look (nil: judged by its times there, or not in
-    /// it), for Fastest trip's look at what you got on (`WaitStart`).
-    func gpsAge(of tripId: String) -> TimeInterval? {
-        guard let j = lastJudged.first(where: { $0.id == tripId }), let e = j.evidence, e.gps else { return roughGPSAge[tripId] }
-        return max(0, e.gpsAge ?? 0)
     }
 
     /// (0.42.4) How long a vehicle's own GPS has fitted you without a long gap (`WrongBus.Run`; nil: not lately).
@@ -2426,7 +2430,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// may take one after 8 s (`MatchRules.fastLane`); then it's the only one.
     private func matchByJudging(mode: Mode?, excluding: Set<String>, planned: String?, place: String) async -> [Match] {
         let rough: Bool = Self.roughPlaces.contains(place)
-        if rough { emptyWhy[place] = nil; roughGPSAge = [:] }
+        if rough { emptyWhy[place] = nil }
         let recent = samples.filter { $0.timestamp > Date().addingTimeInterval(-120) && $0.horizontalAccuracy < 150 }
         // (0.42.25) too few fixes under 150 m (in a train they're often 165 m or worse): what moves with you by its own
         // GPS, when every fix says you move like a bus or train (`MovingWith`)
@@ -2513,8 +2517,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return ranked.compactMap { r -> Match? in
             guard let v = tracks.first(where: { $0.tripId == r.id }), let j = judged.first(where: { $0.id == r.id }),
                   case .success(let cost) = j.result else { return nil }
-            return Match(vehicle: Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain),
-                         meters: abs(j.evidence?.offset ?? 0), score: r.cost, cost: cost)
+            var m = Match(vehicle: Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain),
+                          meters: abs(j.evidence?.offset ?? 0), score: r.cost, cost: cost)
+            // (travel S2a, match-15) this look's own GPS age for this one, never the last shared look's; an NS train's
+            // position has none of its own (live-14)
+            m.byGPS = j.evidence?.gps == true
+            m.gpsAge = m.byGPS && !StartLook.noOwnAge(v.tripId, isTrain: v.isTrain) ? j.evidence?.gpsAge.map { max(0, $0) } : nil
+            m.live = j.realTime
+            return m
         }
     }
 
@@ -2590,6 +2600,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                        bearing: g.fix.bearing, speed: g.fix.speed, previous: g.previous?.point)
             if isNS { ns.append(v) } else { ov.append(v) }
         }
+        let nsIds: Set<String> = Set(ns.map(\.id))
         let a = MovingWith.pick(ns, you: fixes, now: Date())
         let b = MovingWith.pick(ov, you: fixes, now: Date())
         // (0.54.29) the best two about as good: your rough fixes can't tell which (`MovingWith.settle`): none
@@ -2605,12 +2616,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         var out: [Match] = []
         var shown: [String] = []
-        lastJudged = []                                     // (its ages are these now: `gpsAge(of:)`)
+        lastJudged = []                                     // (this look judged none by its times)
         for f in fits.prefix(10) {
             guard let t = tracks.first(where: { $0.tripId == f.id }) else { continue }
-            roughGPSAge[f.id] = f.gpsAge
             let v = Vehicle(tripId: t.tripId, line: t.line, isTrain: t.isTrain)
-            out.append(Match(vehicle: v, meters: f.gap, score: f.cost, cost: f.cost))
+            var m = Match(vehicle: v, meters: f.gap, score: f.cost, cost: f.cost)
+            m.byGPS = true
+            m.gpsAge = nsIds.contains(f.id) ? nil : max(0, f.gpsAge)       // (travel S2a, live-14: NS has no own age)
+            out.append(m)
             if shown.count < 3 { shown.append("\(Self.logLabel(v)) \(FieldFormat.metres(f.gap)) \(Int(f.gpsAge.rounded())) s") }
         }
         if Date().timeIntervalSince(notSureLogged["rough|" + place] ?? .distantPast) >= 30 {
@@ -5727,14 +5740,45 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 first = false
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 guard let self, !Task.isCancelled, self.phase == .idle else { return }
-                guard let v = await self.matchVehicle(mode: nil)?.vehicle else { lastBest = nil; continue }
-                if v.tripId == lastBest, await self.autoStartTrip(from: place, on: v) { return }
+                let ranked: [Match] = await self.matchVehicles(mode: nil)
+                guard self.phase == .idle else { return }
+                guard let v = ranked.first?.vehicle else { lastBest = nil; continue }
+                // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row) is the start gate's
+                // `ready`; the trip starts only on its `startRide`
+                let ready: Bool = v.tripId == lastBest
                 lastBest = v.tripId
+                if await self.regionStart(TravelHost.shared.send(.look(self.regionLook(ranked, ready: ready))), ranked, from: place) { return }
             }
             guard let self, self.phase == .idle else { return }
             self.watchLeft = nil                            // nothing found: back to cheap watching (or what's open)
             self.applyGPS()
         }
+    }
+
+    /// (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`): the matcher's best 4, each on its own
+    /// evidence, the rides just ended, how you move.
+    private func regionLook(_ ms: [Match], ready: Bool) -> TC.LookIn {
+        let now = Date()
+        let moving: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
+        return TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: "region", movingMps: moving.speed,
+                         movingS: moving.seconds, roughAcc: StartLook.roughAcc(lastFix?.horizontalAccuracy), ready: ready,
+                         watched: nil, justEnded: StartLook.ended(WaitStart.ended(endedRides, now: now)),
+                         timetableAllowed: false, target: nil,
+                         candidates: ms.prefix(4).map { StartLook.candidate($0, planned: nil, docked: nil) })
+    }
+
+    /// (travel S2a) The gate's effects for a region look: its `startRide` starts the trip on that one (`autoStartTrip`)
+    /// and its result goes back to the gate; a loud ask is a heads-up. True: started.
+    private func regionStart(_ fx: [TC.Effect], _ ms: [Match], from place: Place) async -> Bool {
+        for e in fx {
+            if case .ask(let a) = e { StartLook.tellLoud(a, ms) }
+            guard case .startRide(let k, _, _) = e, let v = StartLook.vehicle(k, in: ms), phase == .idle else { continue }
+            let ok: Bool = await autoStartTrip(from: place, on: v) // TC: look S2a
+            TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: k,
+                                                                 refused: ok ? nil : "not on a way of yours from here")))
+            if ok { return true }
+        }
+        return false
     }
 
     /// Works out which of your routes this bus or train belongs to, then starts the trip at that leg.

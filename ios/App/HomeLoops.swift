@@ -30,7 +30,9 @@ struct HomeLoops: ViewModifier {
                 guard scene == .active, !goStore.isOpen, trip.phase == .idle else { return }
                 Task { await live.refresh(trip.direction, at: near.position) }
             }
-            // seen on the same bus or train twice in a row: the trip starts by itself (0.20.5)
+            // seen on the same bus or train twice in a row: the trip starts by itself (0.20.5); (travel S2a) each look
+            // goes to the start gate, which starts it
+            // TC: look S2a
             .onChange(of: live.onBoardLooks) { _, _ in HomeActions.autoStartOnBoard(live: live, trip: trip, goStore: goStore) }
             .task(id: trip.direction) {
                 await everyHalfMinute {
@@ -149,13 +151,36 @@ enum HomeActions {
 
     /// Found on the same bus or train in two looks in a row (about a minute, your track against its position): your trip
     /// starts by itself with it, wake-up alarm and all, as Fastest trip's does once you're on board.
+    /// (travel S2a, SPEC 4.6) Each on-board look is a look at the start gate (`place: home`): the one it found and the
+    /// ones it can't tell from it, each on its own evidence; two looks in a row on the same one are the look's `ready`.
+    /// It starts only on the gate's `startRide` for the one it found (its ways on are planned from it); a tie asks
+    /// "Which one?" (loud after 3 looks: "I'm on this one" on the map answers it).
     static func autoStartOnBoard(live: LiveStore, trip: TripManager, goStore: GoStore) {
-        guard live.onBoardLooks >= 2, !goStore.isOpen, let ob = live.onBoard,
-              OnBoardRules.mayAutoStart(ob.vehicle.tripId, idle: trip.phase == .idle, running: trip.vehicle?.tripId, blocked: autoStartedOn),
-              let t = onBoardTrip(live: live), let r = RoutePlan.from(t) else { return }
-        autoStartedOn.insert(ob.vehicle.tripId)
-        trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], couldBe: OnBoardRivals.shared.of(ob.vehicle.tripId), how: "Home on board, by itself",
-                   dest: live.destination(trip.direction))
+        guard live.onBoardLooks >= 1, !goStore.isOpen, let ob = live.onBoard, trip.phase == .idle else { return }
+        let now = Date()
+        let key: String = ob.vehicle.tripId
+        let ready: Bool = live.onBoardLooks >= 2
+            && OnBoardRules.mayAutoStart(key, idle: true, running: trip.vehicle?.tripId, blocked: autoStartedOn)
+        var ms: [Match] = OnBoardRivals.shared.matches(of: key)
+        if ms.isEmpty { ms = [Match(vehicle: ob.vehicle, meters: 0, score: 0, cost: 0)] }       // (classic matching: its times)
+        let moving: WaitStart.Moving = live.moving(now: now)
+        let blocked: Set<String> = autoStartedOn.union(WaitStart.ended(trip.endedRides, now: now))
+        let look = TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: "home", movingMps: moving.speed,
+                             movingS: moving.seconds, roughAcc: nil, ready: ready, watched: nil, justEnded: StartLook.ended(blocked),
+                             timetableAllowed: false, target: nil,
+                             candidates: ms.map { StartLook.candidate($0, planned: nil, docked: nil) })
+        for e in TravelHost.shared.send(.look(look)) {
+            if case .ask(let a) = e { StartLook.tellLoud(a, ms) }
+            guard case .startRide(let k, _, _) = e else { continue }
+            var refused: String? = "not the one the home planned from"
+            if k == key, trip.phase == .idle, let t = onBoardTrip(live: live), let r = RoutePlan.from(t) {
+                autoStartedOn.insert(key)
+                trip.start(r, vehicle: ob.vehicle, auto: true, alternatives: [t], couldBe: OnBoardRivals.shared.of(key), how: "Home on board, by itself",
+                           dest: live.destination(trip.direction))
+                refused = nil
+            }
+            TravelHost.shared.send(.startResult(TC.StartResultIn(t: now.timeIntervalSince1970, key: k, refused: refused)))
+        }
     }
 
     /// What the outfit screen plans for (as `HomeView.updateOutfit`).

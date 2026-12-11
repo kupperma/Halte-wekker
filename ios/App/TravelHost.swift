@@ -32,6 +32,11 @@ final class TravelHost: ObservableObject {
         return out
     }
 
+    /// (travel S2a, SPEC 3.7, A.3 point 4) The host functions that run the core's start effects, by file: every start
+    /// call tagged `// TC: effect …` lies inside one of them, and each is called only with what `send` hands back
+    /// (`LegacyDeciderTests.test_startsOnlyFromEffects` reads this list from the source).
+    static let effectRunners: [String: [String]] = ["ios/App/Go.swift": ["runGate", "runPicked"]]
+
     /// The phone's offset from UTC at `t`, for the core's clock text.
     static func tz(_ t: Date) -> Int {
         TimeZone.current.secondsFromGMT(for: t)
