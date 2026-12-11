@@ -505,20 +505,51 @@ final class SchoolAlarm: ObservableObject {
         }
     }
 
-    /// From home: (U8, logs-20) the Home you saved (`SchoolOrigin`), never where the phone is now, so the wake alarm for
-    /// the coming days no longer moves with where the phone re-planned; with no Home saved, your home stops. Where it
-    /// last saw you at home (a fix within 6 km of Home) is still remembered exactly as before, for the on-the-way rule
-    /// only (`homeFix`); it no longer decides where the trip starts.
+    /// From home: (U8, logs-20) a Home you set yourself (`SchoolOrigin`), never where the phone is now, so the wake alarm
+    /// for the coming days no longer moves with where the phone re-planned. The app's own default Home is the bus
+    /// station, not your door: then your door as learned at night (`learnDoor`), and until it knows it, where it last
+    /// saw you at home, as before; else your home stops. Where it last saw you at home (a fix within 6 km of Home) is
+    /// still remembered exactly as before (the on-the-way rule, `homeFix`, reads it).
     private func homeStart() -> Place {
         let home = CLLocation(latitude: Place.home.coordinate.latitude, longitude: Place.home.coordinate.longitude)
         if let l = trip?.lastFix, l.timestamp.timeIntervalSinceNow > -2 * 3600, l.horizontalAccuracy < 200, l.distance(from: home) < 6000 {
             d.set(l.coordinate.latitude, forKey: "school.homeLat"); d.set(l.coordinate.longitude, forKey: "school.homeLon")
         }
-        let saved: (lat: Double, lon: Double)? = PlacesStore.shared.home.map { (lat: $0.lat, lon: $0.lon) }
-        switch SchoolOrigin.from(savedHome: saved) {
+        let saved: GeoPoint? = PlacesStore.shared.home.map { GeoPoint(lat: $0.lat, lon: $0.lon) }
+        let seed: Bool = saved.map { SchoolOrigin.isSeed($0, seed: RoleLogic.legacyHome.point) } ?? true
+        let door: GeoPoint? = seed ? learnDoor(home: GeoPoint(lat: home.coordinate.latitude, lon: home.coordinate.longitude)) : nil
+        switch SchoolOrigin.from(savedHome: saved, homeIsSeed: seed, door: door, lastAtHome: seed ? lastAtHome() : nil) {
         case .spot(let lat, let lon): return .here(.init(latitude: lat, longitude: lon))
         case .homeStops: return StopsStore.shared.homePlace
         }
+    }
+
+    /// (U8) Your door while Home is still the app's default: learned from the phone lying still at night
+    /// (`SchoolOrigin.learn`), saved apart from everything else, and it stays put. Never a fix on a ride.
+    private func learnDoor(home: GeoPoint) -> GeoPoint? {
+        let was: SchoolOrigin.Door? = SchoolOrigin.decode(d.data(forKey: Self.doorKey))
+        let running: Bool = trip.map { $0.phase != .idle && $0.phase != .finished } ?? true
+        let idle: Bool = !running && !(trip?.demo ?? true)
+        let fix: CLLocation? = [trip?.lastFix, CLLocationManager().location].compactMap { $0 }.max { $0.timestamp < $1.timestamp }
+        let seen: SchoolOrigin.Seen? = fix.map { f in
+            SchoolOrigin.Seen(spot: GeoPoint(lat: f.coordinate.latitude, lon: f.coordinate.longitude), accuracy: f.horizontalAccuracy,
+                              speed: f.speed, ageS: -f.timestamp.timeIntervalSinceNow, hour: Calendar.current.component(.hour, from: f.timestamp),
+                              night: Fmt.ymd.string(from: f.timestamp.addingTimeInterval(-6 * 3600)),
+                              sinceRideS: trip?.rideEndedAt.map { f.timestamp.timeIntervalSince($0) })
+        }
+        let now: SchoolOrigin.Door? = SchoolOrigin.learn(was, seen: seen, idle: idle, home: home)
+        if let n = now, n != was {
+            d.set(SchoolOrigin.encode(n), forKey: Self.doorKey)
+            if n.spot != was?.spot { FieldLog.shared.add(.ride, "school door · learned at night · plans from it") }
+        }
+        return now?.spot
+    }
+    static let doorKey = "school.door"
+
+    /// Where it last saw you at home (written above, as before; the on-the-way rule's spot).
+    private func lastAtHome() -> GeoPoint? {
+        guard let a = d.object(forKey: "school.homeLat") as? Double, let o = d.object(forKey: "school.homeLon") as? Double else { return nil }
+        return GeoPoint(lat: a, lon: o)
     }
 
     static let backgroundId = "nl.haltewekker.app.plan"
