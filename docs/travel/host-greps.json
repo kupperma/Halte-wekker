@@ -268,6 +268,21 @@
     "scope\\.launch",
     "Transit\\."
    ]
+  },
+  {
+   "method": "schoolPlansFromHome",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/school/SchoolAlarm.kt",
+   "within": "private suspend fun plan\\(",
+   "mustContain": [
+    "Transit\\.plan\\(home\\.planId, school\\.planId"
+   ],
+   "mustNotContain": [
+    "Locator",
+    "lastFix",
+    "lastLat",
+    "lastLon"
+   ]
   }
  ]
 }

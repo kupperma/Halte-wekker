@@ -100,6 +100,9 @@ class HostGrepTest {
      */
     @Test fun vehicleChangeLetsGo() = check("vehicleChangeLetsGo")
 
+    /** (U8, SPEC 7.3, R5) The school wake-up for coming days plans from your saved Home, never from where the phone last was. */
+    @Test fun schoolPlansFromHome() = check("schoolPlansFromHome")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
