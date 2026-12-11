@@ -85,10 +85,15 @@ extension TC {
         /// The leg's target stop key (rule 5's equivalence).
         var target: String?
         var candidates: [Candidate]
+        /// The one the place's own rule would start now (`WaitStart`'s start, Go's confirmed guess, the dock's held ride,
+        /// the home's find); nil: the place names none of its own. When it is another fitting row than the gate's best,
+        /// the two disagree, so that row joins the tie (`Start.tied`): the gate asks, and rule 5 settles an unanswered
+        /// ask at the 3rd look (the planned or docked row, U4) instead of never starting or starting the other one.
+        var pick: String?
 
         init(t: Double, tz: Int = 3600, place: String, movingMps: Double = 0, movingS: Double = 0,
              roughAcc: Double? = nil, ready: Bool = false, watched: Watched? = nil, justEnded: [String] = [],
-             timetableAllowed: Bool = false, target: String? = nil, candidates: [Candidate] = []) {
+             timetableAllowed: Bool = false, target: String? = nil, candidates: [Candidate] = [], pick: String? = nil) {
             self.t = t
             self.tz = tz
             self.place = place
@@ -101,6 +106,7 @@ extension TC {
             self.timetableAllowed = timetableAllowed
             self.target = target
             self.candidates = candidates
+            self.pick = pick
         }
     }
 
@@ -272,6 +278,48 @@ extension TC {
             return tied.count >= 2 ? tied : []
         }
 
+        /// The place's own pick (`LookIn.pick`) among the look's candidates; nil when none is given or it is not there.
+        static func pickOf(_ l: LookIn) -> LookIn.Candidate? {
+            guard let p = l.pick else { return nil }
+            return l.candidates.first { $0.key == p }
+        }
+
+        /// Rule 5's ready: the place's own rule said start (`l.ready`) for its pick, and that pick fits you (`fail` nil)
+        /// and is not refused outright (rule 1): a yes for a refused or unfit pick is no yes. No pick given: the yes is
+        /// for the gate's best, as before.
+        static func ready(_ l: LookIn) -> Bool {
+            guard l.ready else { return false }
+            guard l.pick != nil else { return true }
+            guard let c = pickOf(l) else { return false }
+            return c.fail == nil && hardRefusal(c, l) == nil
+        }
+
+        /// The run's rows: the tie of `left` (`ranked(filter(l))`, rule 3), else the best alone; plus the place's own pick
+        /// when the gate ranks it apart (below the best, not tied with it) and the look is ready (`ready`): when it is left
+        /// after rule 2, or, dropped by rule 2 (E1 under an E3), when rule 4 lets it start on its own (planned or docked
+        /// inside the timetable window). The place and the gate disagree (bunched buses: `WaitStart` on the planned one by
+        /// its live times 30 s off, another line 1 s off; the dock holding its ride while another line fits by its times),
+        /// so neither waits on the other: two rows or more are run as a tie, asked, and settled by rule 5 at the 3rd look.
+        static func group(_ l: LookIn, _ left: [LookIn.Candidate]) -> [LookIn.Candidate] {
+            guard let best = left.first else { return [] }
+            let t: [LookIn.Candidate] = tie(left)
+            let base: [LookIn.Candidate] = t.isEmpty ? [best] : t
+            guard ready(l), let p = pickOf(l), !base.contains(where: { $0.key == p.key }) else { return base }
+            if left.contains(where: { $0.key == p.key }) || mayStart(p, l) { return base + [p] }
+            return base
+        }
+
+        /// The rows rule 5 runs on as a tie (`group`, two or more), else none.
+        static func tied(_ l: LookIn, _ left: [LookIn.Candidate]) -> [LookIn.Candidate] {
+            let g: [LookIn.Candidate] = group(l, left)
+            return g.count >= 2 ? g : []
+        }
+
+        /// `tied` on the look's own candidates after rules 1-2.
+        static func tied(_ l: LookIn) -> [LookIn.Candidate] {
+            tied(l, ranked(filter(l)))
+        }
+
         /// Rule 4's order of the rows of an ask: planned, docked, E3, cost, key.
         static func rows(_ cs: [LookIn.Candidate]) -> [LookIn.Candidate] {
             cs.sorted { a, b in
@@ -295,7 +343,7 @@ extension TC {
 
         /// Rule 5: a look that counts toward liveness: the place's rule is ready and you move at vehicle speed.
         static func counts(_ l: LookIn) -> Bool {
-            l.ready && (l.movingMps >= vehicleSpeed || l.movingS >= movingFor)
+            ready(l) && (l.movingMps >= vehicleSpeed || l.movingS >= movingFor)
         }
 
         /// Rule 6: a start may be refused as "a long way round" only while the ride watched for you is still to come
@@ -303,16 +351,6 @@ extension TC {
         static func longWayFlag(_ c: LookIn.Candidate, _ l: LookIn) -> Bool {
             guard let w = l.watched, w.verdict == "toCome" || w.verdict == "mayBeLate" else { return false }
             return level(c) < 3
-        }
-
-        /// The host's `ready` rule (`StartLook.ready`; Android's `StartLook.ready`): `pick`, the one the place's own rule
-        /// would start, is the gate's best or one tied with it, as the gate ranks them. A yes the place's rule gave
-        /// another one does not make the look ready.
-        static func names(_ pick: String?, _ l: LookIn) -> Bool {
-            guard let p = pick else { return false }
-            let left: [LookIn.Candidate] = ranked(filter(l))
-            guard let best = left.first else { return false }
-            return p == best.key || tie(left).contains { $0.key == p }
         }
 
         /// Rule 5.3: a tie with no planned or docked row whose rows do not all call at the target.
@@ -333,7 +371,9 @@ extension TC {
             for c in ranked(l.candidates) where c.fail == nil {
                 guard let why = hardRefusal(c, l) else { continue }
                 if refusedTop == nil { refusedTop = (c.key, why) }
-                if once.insert("gate|refuse|" + c.key + "|" + why).inserted {
+                // (once per key and kind of refusal: a bus on rough fixes is one line, however rough they get)
+                let kindOf: String = why.components(separatedBy: " ±").first ?? why
+                if once.insert("gate|refuse|" + c.key + "|" + kindOf).inserted {
                     out.append(.log(kind: .ride, line: Log.gateRefuse(label: Log.label(line: c.line, key: c.key), why: why)))
                 }
             }
@@ -354,7 +394,7 @@ extension TC {
                 m.frame = f
                 return (f, out)
             }
-            let tied: [LookIn.Candidate] = tie(left)
+            let tied: [LookIn.Candidate] = Start.tied(l, left)
             let run: String = tied.isEmpty ? best.key : tied.map(\.key).sorted { TC.Num.bytesLess($0, $1) }.joined(separator: "|")
             if run != m.run {
                 // another best or another tied set: the run of looks, the ask and a pick start again
@@ -369,7 +409,7 @@ extension TC {
             var f = StartFrame(place: l.place, best: best.key, level: lv, tie: tied.map(\.key), looks: m.looks,
                                decision: .wait, key: nil, why: "", ask: nil)
             // a pick answered the ask: that one
-            if let p = m.picked, let c = left.first(where: { $0.key == p }) {
+            if let p = m.picked, let c = (left + tied).first(where: { $0.key == p }) {
                 f.decision = .start
                 f.key = c.key
                 f.why = "picked"
@@ -379,7 +419,7 @@ extension TC {
             }
             if !tied.isEmpty {
                 let order: [LookIn.Candidate] = rows(tied)
-                if !l.ready {
+                if !ready(l) {
                     // no ask before the place's own rule is ready: you are on neither yet
                     m.ask = nil
                     f.why = "not ready"
@@ -423,7 +463,7 @@ extension TC {
                 f.key = best.key
                 f.why = why
                 out += emitStart(&m, once: &once, best, why: why, flag: false)
-            } else if l.ready && mayStart(best, l) {
+            } else if ready(l) && mayStart(best, l) {
                 let why: String = "E" + String(lv)
                 f.decision = .start
                 f.key = best.key
@@ -431,7 +471,7 @@ extension TC {
                 f.longWay = longWayFlag(best, l)
                 out += emitStart(&m, once: &once, best, why: why, flag: f.longWay)
             } else {
-                f.why = l.ready ? "E" + String(lv) + " · " + String(m.looks) + " of " + String(liveLooks) + " looks" : "not ready"
+                f.why = ready(l) ? "E" + String(lv) + " · " + String(m.looks) + " of " + String(liveLooks) + " looks" : "not ready"
             }
             m.frame = f
             return (f, out)
@@ -490,8 +530,7 @@ extension TC {
             m.refused[r.key, default: 0] += 1
             if m.started == r.key { m.started = nil }
             let line: String = m.last?.candidates.first(where: { $0.key == r.key })?.line ?? ""
-            let n: Int = m.refused[r.key] ?? 1
-            guard once.insert("gate|refused|" + r.key + "|" + why + "|" + String(n)).inserted else { return [] }
+            guard once.insert("gate|refused|" + r.key + "|" + why).inserted else { return [] }
             return [.log(kind: .ride, line: Log.gateRefused(label: Log.label(line: line, key: r.key), why: why))]
         }
 

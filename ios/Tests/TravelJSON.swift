@@ -59,7 +59,7 @@ enum TravelJSON {
                          movingMps: num(o["movingMps"]) ?? 0, movingS: num(o["movingS"]) ?? 0, roughAcc: num(o["roughAcc"]),
                          ready: o["ready"] as? Bool ?? false, watched: w, justEnded: o["justEnded"] as? [String] ?? [],
                          timetableAllowed: o["timetableAllowed"] as? Bool ?? false, target: o["target"] as? String,
-                         candidates: cs)
+                         candidates: cs, pick: o["pick"] as? String)
     }
 
     /// (S2a) One candidate of a look (SPEC 4.6); missing flags are false, a missing `callsAtTarget` unknown.

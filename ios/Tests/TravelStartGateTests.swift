@@ -95,6 +95,10 @@ final class TravelStartGateTests: XCTestCase {
         XCTAssertEqual(logs(r1), ["ride gate · refuse 305·T-B · a bus on rough fixes ±1100 m"])
         let r2 = TC.step(&s, .look(look(106, [gps("T-B", age: 10)], rough: 1100)))
         XCTAssertEqual(logs(r2), [])
+        // rougher still: the same refusal, not another line (its metres are not part of the once-key)
+        let r2b = TC.step(&s, .look(look(112, [gps("T-B", age: 10)], rough: 1240)))
+        XCTAssertEqual(logs(r2b), [])
+        XCTAssertEqual(r2b.frame.start?.why, "a bus on rough fixes ±1240 m")
         // a train on the same rough fixes is not
         var t = TC.State()
         let r3 = TC.step(&t, .look(look(100, [gps("T-IC", line: "IC", age: 10, kind: .train)], rough: 1100)))
@@ -177,7 +181,7 @@ final class TravelStartGateTests: XCTestCase {
     }
 
     /// logs-10: the watched ride still to come, an E2 start may be refused "a long way round" (the flag); refused
-    /// twice, the 3rd look in a row starts it by liveness without the flag; one `ride gate ·` line per refusal.
+    /// twice, the 3rd look in a row starts it by liveness without the flag; one `ride gate ·` line per key and why.
     func test_logs10_longWayLiveness() {
         var s = TC.State()
         let w = TC.LookIn.Watched(rideKey: "T-W", line: "306", verdict: "toCome")
@@ -190,7 +194,7 @@ final class TravelStartGateTests: XCTestCase {
         let r2 = TC.step(&s, .look(look(106, v, watched: w)))
         XCTAssertEqual(starts(r2).map { $0.2 }, [true])
         let x2 = TC.step(&s, .startResult(TC.StartResultIn(t: 107, key: "T-V", refused: "a long way round")))
-        XCTAssertEqual(logs(x2).count, 1)
+        XCTAssertEqual(logs(x2).count, 0, "a refusal is logged once per (key, why)")
         let r3 = TC.step(&s, .look(look(112, v, watched: w)))
         XCTAssertEqual(r3.violations, [])
         XCTAssertEqual(starts(r3).map { $0.0 }, ["T-V"])
@@ -225,27 +229,38 @@ final class TravelStartGateTests: XCTestCase {
         XCTAssertEqual(starts(r3).map { $0.1 }, ["liveness 3 looks"])
     }
 
-    /// The host's `ready` (`StartLook.ready` by `TC.Start.names`, Android's `readyForTheBest`): only when the place's
-    /// rule names the gate's best or one tied with it (bunched buses: the planned one by its live times 30 s off,
-    /// another line 1 s off).
-    func test_readyForTheBest() {
-        func c(_ k: String, _ cost: Double, gps: Double? = nil) -> C {
+    /// The place's own pick (S2a fix; the review's blocker): the look's yes counts only for a pick that fits, and a
+    /// fitting pick the gate ranks apart from its best is run with it as a tie (bunched buses: the planned one by its live
+    /// times 30 s off, another line 1 s off). Before, the yes counted only when the pick was the gate's best: never
+    /// ready, never started. TravelGatePickTests has the chains.
+    func test_pickJoinsTheBest() {
+        func c(_ k: String, _ cost: Double, gps: Double? = nil, planned: Bool = false) -> C {
             C(key: k, line: k, kind: .bus, evidence: gps != nil ? .gps : .live, costS: cost, gpsAgeS: gps,
-              movesWithYou: gps != nil, onYourRoad: true)
+              movesWithYou: gps != nil, onYourRoad: true, planned: planned)
         }
-        let l = TC.LookIn(t: 0, place: "board", candidates: [c("370", 1), c("375", 30), c("2", 39)])
-        XCTAssertTrue(TC.Start.names("370", l))
-        XCTAssertFalse(TC.Start.names("375", l))
-        XCTAssertFalse(TC.Start.names(nil, l))
+        var l = TC.LookIn(t: 0, place: "board", ready: true, candidates: [c("370", 1), c("375", 30, planned: true), c("2", 39)])
+        l.pick = "375"
+        XCTAssertTrue(TC.Start.ready(l))
+        XCTAssertEqual(TC.Start.group(l, TC.Start.ranked(TC.Start.filter(l))).map(\.key), ["370", "375"])
+        l.pick = "370"
+        XCTAssertEqual(TC.Start.tied(l).map(\.key), [], "the pick is the best")
+        l.pick = "x"
+        XCTAssertFalse(TC.Start.ready(l), "a yes for none of the rows is no yes")
+        l.pick = nil
+        XCTAssertTrue(TC.Start.ready(l), "no pick: the yes is for the best, as before")
+        // a pick tied with the best already: the tie as it is
         var tied = l
         tied.candidates = [c("370", 1), c("375", 15)]
-        XCTAssertTrue(TC.Start.names("375", tied))
-        var gps = l
-        gps.candidates = [c("370", 1), c("375", 30, gps: 11)]
-        XCTAssertTrue(TC.Start.names("375", gps))
-        XCTAssertFalse(TC.Start.names("370", gps))
-        var none = l
-        none.candidates = []
-        XCTAssertFalse(TC.Start.names("x", none))
+        tied.pick = "375"
+        XCTAssertEqual(TC.Start.tied(tied).map(\.key), ["370", "375"])
+        // one look: asked about (no start of either), the planned row first
+        var s = TC.State()
+        var one = l
+        one.movingMps = 9
+        one.pick = "375"
+        let r = TC.step(&s, .look(one))
+        XCTAssertEqual(r.violations, [])
+        XCTAssertEqual(starts(r).count, 0)
+        XCTAssertEqual(asks(r).map(\.rows), [["375", "370"]])
     }
 }

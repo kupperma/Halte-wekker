@@ -24,9 +24,12 @@ struct Match: Equatable {
     let cost: Double
     /// (travel S2a, match-15) Judged by its own GPS in this look (`Evidence.gps`, or a rough look's `MovingWith` fit).
     var byGPS: Bool = false
-    /// (travel S2a, match-15, live-14) That fix's own age in this look's judgement; nil: judged by its times, or a
-    /// position with no age of its own (NS's trains are stamped when fetched): never E3 at the start gate.
+    /// (travel S2a, match-15) That fix's age in this look's own judgement (never the last shared look's), as `WaitStart`
+    /// takes it (an NS train's too, as before); nil: judged by its times.
     var gpsAge: TimeInterval? = nil
+    /// (travel S2a, live-14) Its position has no age of its own (NS's trains are stamped when fetched): the start gate
+    /// gets no GPS age for it (`GatePick.gateAge`), so it is never E3 there; `WaitStart` keeps `gpsAge`.
+    var noOwnAge: Bool = false
     /// Its times are live ones (the judgement's `realTime`).
     var live: Bool = false
 }
@@ -2522,7 +2525,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // (travel S2a, match-15) this look's own GPS age for this one, never the last shared look's; an NS train's
             // position has none of its own (live-14)
             m.byGPS = j.evidence?.gps == true
-            m.gpsAge = m.byGPS && !StartLook.noOwnAge(v.tripId, isTrain: v.isTrain) ? j.evidence?.gpsAge.map { max(0, $0) } : nil
+            m.gpsAge = m.byGPS ? max(0, j.evidence?.gpsAge ?? 0) : nil
+            m.noOwnAge = m.byGPS && StartLook.noOwnAge(v.tripId, isTrain: v.isTrain)
             m.live = j.realTime
             return m
         }
@@ -2622,7 +2626,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let v = Vehicle(tripId: t.tripId, line: t.line, isTrain: t.isTrain)
             var m = Match(vehicle: v, meters: f.gap, score: f.cost, cost: f.cost)
             m.byGPS = true
-            m.gpsAge = nsIds.contains(f.id) ? nil : max(0, f.gpsAge)       // (travel S2a, live-14: NS has no own age)
+            m.gpsAge = max(0, f.gpsAge)
+            m.noOwnAge = nsIds.contains(f.id)                               // (travel S2a, live-14: NS has no own age)
             out.append(m)
             if shown.count < 3 { shown.append("\(Self.logLabel(v)) \(FieldFormat.metres(f.gap)) \(Int(f.gpsAge.rounded())) s") }
         }
@@ -5744,12 +5749,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 guard self.phase == .idle else { return }
                 guard let v = ranked.first?.vehicle else { lastBest = nil; continue }
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row) is the start gate's
-                // `ready` when that best is the gate's best or one tied with it (`StartLook.ready`); the trip starts only
-                // on its `startRide`
+                // `ready`, that best its `pick` (run as a tie with the gate's own best when the gate ranks them apart);
+                // the trip starts only on its `startRide`
                 let ready: Bool = v.tripId == lastBest
                 lastBest = v.tripId
                 var look: TC.LookIn = self.regionLook(ranked)
-                look.ready = ready && StartLook.ready(v.tripId, look)
+                look.ready = ready
+                look.pick = v.tripId
+                look = await self.regionWays(look, ranked, from: place)
+                guard self.phase == .idle else { return }
                 if await self.regionStart(TravelHost.shared.send(.look(look)), ranked, from: place) { return }
             }
             guard let self, self.phase == .idle else { return }
@@ -5759,7 +5767,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`): the matcher's best 4, each on its own
-    /// evidence, the rides just ended, how you move. Not `ready` yet (the caller sets it, `StartLook.ready`).
+    /// evidence, the rides just ended, how you move. Not `ready` yet (the caller sets it and its `pick`).
     private func regionLook(_ ms: [Match]) -> TC.LookIn {
         let now = Date()
         let moving: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
@@ -5768,6 +5776,26 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                          watched: nil, justEnded: StartLook.ended(WaitStart.ended(endedRides, now: now)),
                          timetableAllowed: false, target: nil,
                          candidates: ms.prefix(4).map { StartLook.candidate($0, planned: nil, docked: nil) })
+    }
+
+    /// (travel S2a fix) A ready region look whose rows tie (`TC.Start.tied`): each row's way from here, as the region's
+    /// start would take it (`corridorLeg`: by the corridor's station names, its stops going there ahead). A row on no way
+    /// of yours does not fit ("not your way": the region's start refuses it anyway); rows that all get you off at the
+    /// same stop call at it, so rule 5.2 starts the first at the 3rd look instead of asking loudly for ever
+    /// (`GatePick.region`). Off the corridor (door to door) the ways are not known: the look as it is. Their stops come
+    /// from the trip answers the region's start reads (`Transit.tripStops`, kept a while), only for a tie.
+    private func regionWays(_ look: TC.LookIn, _ ms: [Match], from place: Place) async -> TC.LookIn {
+        guard look.ready, RoleSnapshot.corridor != nil else { return look }
+        let tied: [TC.LookIn.Candidate] = TC.Start.tied(look)
+        guard tied.count >= 2 else { return look }
+        var ways: [String: String] = [:]
+        for c in tied {
+            guard let v = StartLook.vehicle(c.key, in: ms) else { continue }
+            let stops: [TripStop] = await Transit.tripStops(v.tripId)
+            guard !stops.isEmpty else { continue }
+            ways[c.key] = corridorLeg(from: place, on: v, stops: stops)?.to.key ?? ""
+        }
+        return GatePick.region(look, ways: ways)
     }
 
     /// (travel S2a) The gate's effects for a region look: its `startRide` starts the trip on that one (`autoStartTrip`)
@@ -5789,6 +5817,26 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // (by the corridor's station names; off it, door to door)
         guard RoleSnapshot.corridor != nil else { return await autoStartDoor(from: place, on: v) }
         let stops = await Transit.tripStops(v.tripId)
+        guard let leg = corridorLeg(from: place, on: v, stops: stops) else { return false }
+        let (dir, r, i) = (leg.dir, leg.route, leg.index)
+        guard !refusesAtItsStop(r, at: i, direction: dir, what: "auto-start on", vehicle: v) else { return false }
+        direction = dir
+        start(r, at: i, vehicle: v, auto: true, stops: stops, how: "auto (station left)")
+        let c = UNMutableNotificationContent()
+        c.title = "Trip started by itself"
+        // (a leg that started inside its wake distance has no alarm: it tells you at the stop)
+        c.body = "\(v.title): get off at \(legs[safe: i]?.to.short ?? "your stop"). "
+            + (phase == .awake ? "It tells you when you’re there." : "It rings \(wakeWords).")
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "autostart", content: c, trigger: nil)) { _ in }
+        return true
+    }
+
+    /// The leg of yours a bus or train you left `place` on takes, by the corridor's station names (`stops`: its trip's):
+    /// the direction, the route, the leg and the stop it gets you off at, when its stops get there ahead (`goesAhead`).
+    /// Nil: on no way of yours from here. (Moved out of `autoStartTrip`, which starts on it; travel S2a fix: the region
+    /// look's tied rows are judged by it too.)
+    private func corridorLeg(from place: Place, on v: Vehicle, stops: [TripStop]) -> (dir: Direction, route: RoutePlan, index: Int, to: Place)? {
         let names = stops.map { $0.name.lowercased() }
         func goes(_ p: Place) -> Bool {
             let w = p == .denBosch ? "hertogenbosch" : p == .eindhoven ? "eindhoven" : p == .breda ? "breda" : "veghel"
@@ -5805,20 +5853,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             else if !v.isTrain && goes(.home) { pick = (.home, RoutePlan.via(place)!, 1) }
         default: break
         }
-        guard let chosen = pick else { return false }
+        guard let chosen = pick else { return nil }
         let (dir, r, i) = chosen
-        guard let target = r.legs(dir)[safe: i]?.to, goesAhead(stops, to: target),
-              !refusesAtItsStop(r, at: i, direction: dir, what: "auto-start on", vehicle: v) else { return false }
-        direction = dir
-        start(r, at: i, vehicle: v, auto: true, stops: stops, how: "auto (station left)")
-        let c = UNMutableNotificationContent()
-        c.title = "Trip started by itself"
-        // (a leg that started inside its wake distance has no alarm: it tells you at the stop)
-        c.body = "\(v.title): get off at \(legs[safe: i]?.to.short ?? "your stop"). "
-            + (phase == .awake ? "It tells you when you’re there." : "It rings \(wakeWords).")
-        c.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "autostart", content: c, trigger: nil)) { _ in }
-        return true
+        guard let target = r.legs(dir)[safe: i]?.to, goesAhead(stops, to: target) else { return nil }
+        return (dir, r, i, target)
     }
 
     /// Off the corridor (0.24): you left your home stop (or School) on this bus or train. The trip to the other one is

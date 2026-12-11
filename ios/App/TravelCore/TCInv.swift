@@ -63,7 +63,7 @@ extension TC {
                     out.append(.startRide(vehicleKey: v.key, why: livenessWhy, allowLongWayRefusal: false))
                 case "INV-38":
                     // the tied rows' starts and this step's asks give way to one loud ask (rows by rule 4)
-                    let order: [LookIn.Candidate] = look.map { Start.rows(Start.tie(Start.ranked(Start.filter($0)))) } ?? []
+                    let order: [LookIn.Candidate] = look.map { Start.rows(Start.tied($0)) } ?? []
                     let tied: Set<String> = Set(order.map(\.key))
                     out = out.filter { e in
                         switch e {
@@ -105,7 +105,7 @@ extension TC {
                         st.decision = .ask
                         st.key = nil
                         st.longWay = false
-                        let rows: [String] = look.map { Start.rows(Start.tie(Start.ranked(Start.filter($0)))).map(\.key) } ?? st.tie
+                        let rows: [String] = look.map { Start.rows(Start.tied($0)).map(\.key) } ?? st.tie
                         st.ask = AskIn(rows: rows, loud: true, why: String(rows.count) + " go different ways")
                         st.why = st.ask?.why ?? ""
                     default:
@@ -406,9 +406,10 @@ extension TC {
                 guard let best = left.first, best.key == key else {
                     return Violation(inv: "INV-09", key: key, detail: "not the top candidate")
                 }
-                if !Start.tie(left).isEmpty { return Violation(inv: "INV-09", key: key, detail: "a tie") }
-                if !(l.ready && Start.mayStart(best, l)) {
-                    return Violation(inv: "INV-09", key: key, detail: "E" + String(Start.level(best)) + (l.ready ? "" : " not ready"))
+                if !Start.tied(l, left).isEmpty { return Violation(inv: "INV-09", key: key, detail: "a tie") }
+                let ready: Bool = Start.ready(l)
+                if !(ready && Start.mayStart(best, l)) {
+                    return Violation(inv: "INV-09", key: key, detail: "E" + String(Start.level(best)) + (ready ? "" : " not ready"))
                 }
             }
             return nil
@@ -418,7 +419,7 @@ extension TC {
         /// the first row when every row calls at the target; nil in rule 5.3's tie (INV-38's) or with nothing left.
         static func livenessKey(_ l: LookIn) -> String? {
             let left: [LookIn.Candidate] = Start.ranked(Start.filter(l))
-            let tied: [LookIn.Candidate] = Start.tie(left)
+            let tied: [LookIn.Candidate] = Start.tied(l, left)
             if tied.isEmpty { return left.first?.key }
             if Start.loudTie(tied) { return nil }
             let rows: [LookIn.Candidate] = Start.rows(tied)
@@ -437,7 +438,7 @@ extension TC {
         /// Repair: the ask; the start dropped.
         static func inv38(_ st: StartFrame, _ l: LookIn, effects: [Effect]) -> Violation? {
             guard st.looks >= Start.liveLooks, st.why != "picked" else { return nil }
-            let tied: [LookIn.Candidate] = Start.tie(Start.ranked(Start.filter(l)))
+            let tied: [LookIn.Candidate] = Start.tied(l)
             guard Start.loudTie(tied) else { return nil }
             let keys: Set<String> = Set(tied.map(\.key))
             for e in effects {

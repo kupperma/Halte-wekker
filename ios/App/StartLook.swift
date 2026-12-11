@@ -5,7 +5,8 @@ import UserNotifications
 /// on its own evidence (its own GPS and that fix's own age from this look's judgement, its live times, or its
 /// timetable: match-15), the rides just ended and the ride watched for you. The gate (`TC.Start`) decides; the places
 /// that used to start a ride by themselves (Go's board look, the home's on-board look, the region look) send it a look
-/// and start only on its `startRide` effect.
+/// and start only on its `startRide` effect. Each look carries the place's own yes (`ready`) and the one its rule would
+/// start (`pick`): the gate takes the yes only for a pick that fits, and runs a pick it ranks apart as a tie with its best.
 @MainActor
 enum StartLook {
     /// How a match fits you: its own GPS in this look, else its live times, else its timetable.
@@ -23,16 +24,6 @@ enum StartLook {
         return m.vehicle.isTrain ? RealPositionsStore.shared.feed(for: m.vehicle.tripId) : "ovapi"
     }
 
-    /// The look's `ready` (SPEC 4.6 LookIn): the place's own rule said yes (`pick`: the one `WaitStart`, Go's confirm,
-    /// the region's count or the home's looks would start) for the gate's best, or for one tied with it, as the gate
-    /// ranks them (`TC.Start.filter`, `ranked`, `tie`). A yes the place's rule gave another one is not ready: the gate
-    /// never starts a vehicle that rule did not choose (bunched buses: `WaitStart` on the planned one by its live times
-    /// 30 s off while another line fitted its live times 1 s off; you were on the planned one). Android's
-    /// `StartLook.ready`.
-    nonisolated static func ready(_ pick: String?, _ l: TC.LookIn) -> Bool {
-        TC.Start.names(pick, l)
-    }
-
     /// Whether its own calls get you to the leg's stop: yes, no, or not known (its stops not had).
     static func calls(_ reaches: Bool?) -> TC.RideFrame.Calls {
         reaches.map { $0 ? .yes : .no } ?? .unknown
@@ -40,13 +31,14 @@ enum StartLook {
 
     /// A match as the gate's candidate. Every match passed its judgement against your fixes (on its path, going its
     /// way), so it is on your road; it moves with you by its own GPS only when it was judged by that GPS. `gpsAgeS` is
-    /// that judgement's own age, nil for a position with no age of its own (an NS train's: live-14), never the last
-    /// shared look's.
+    /// that judgement's own age, nil for a position with no age of its own (an NS train's: live-14, `Match.noOwnAge`),
+    /// never the last shared look's.
     static func candidate(_ m: Match, planned: String?, docked: String?, fail: String? = nil,
                           calls: TC.RideFrame.Calls = .unknown) -> TC.LookIn.Candidate {
         let v: Vehicle = m.vehicle
         return TC.LookIn.Candidate(key: v.tripId, line: v.line, kind: kind(v), evidence: evidence(m), costS: m.cost,
-                                   fail: fail, gpsAgeS: m.byGPS ? m.gpsAge : nil, movesWithYou: m.byGPS, onYourRoad: true,
+                                   fail: fail, gpsAgeS: GatePick.gateAge(byGPS: m.byGPS, gpsAge: m.gpsAge, noOwnAge: m.noOwnAge),
+                                   movesWithYou: m.byGPS, onYourRoad: true,
                                    planned: planned == v.tripId, docked: docked == v.tripId, nearStop: false,
                                    callsAtTarget: calls, source: source(m))
     }
@@ -69,7 +61,7 @@ enum StartLook {
     }
 
     /// The loud "Which one?" (rule 5.3): "The 157 and the 305 both fit where you are. Pick yours so your trip starts
-    /// on the right one."
+    /// on the right one." (Android's `StartLook.askWords`, word for word.)
     static func askWords(_ names: [String]) -> String {
         let the: [String] = names.map { "the " + $0 }
         var list: String = the.count > 1 ? the.dropLast().joined(separator: ", ") + " and " + (the.last ?? "") : (the.first ?? "two")
@@ -104,7 +96,8 @@ enum StartLook {
         var m = Match(vehicle: Vehicle(tripId: j.id, line: line, isTrain: isTrain), meters: abs(j.evidence?.offset ?? 0),
                       score: cost, cost: cost)
         m.byGPS = j.evidence?.gps == true
-        m.gpsAge = m.byGPS && !noOwnAge(j.id, isTrain: isTrain) ? j.evidence?.gpsAge.map { max(0, $0) } : nil
+        m.gpsAge = m.byGPS ? j.evidence?.gpsAge.map { max(0, $0) } : nil
+        m.noOwnAge = m.byGPS && noOwnAge(j.id, isTrain: isTrain)
         m.live = j.realTime
         return m
     }
