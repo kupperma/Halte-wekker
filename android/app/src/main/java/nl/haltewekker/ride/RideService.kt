@@ -116,6 +116,17 @@ class RideService : Service() {
             try { context.startService(i) } catch (_: Exception) { try { ContextCompat.startForegroundService(context, i) } catch (_: Exception) {} }
         }
 
+        /**
+         * (travel S1c, SPEC 3.7, A.3) The one place the vehicle you're on is written: its trip, its line, its own kind (a
+         * train or not, `vehicleIsTrain`, match-12; null: not known) and how it was found; `id` null for none. Every
+         * site goes through here (`LegacyDeciderTest.vehicleWritesOnlyInSetVehicle`). It writes nothing else: rule A0
+         * keeps the old vehicle's wake inputs until the next answer, as before (clearing them is U1, a step of its own).
+         */
+        fun setVehicle(s: RideState, id: String?, line: String?, isTrain: Boolean?, source: VehicleSource): RideState {
+            // TC: setVehicle S1c
+            return s.copy(vehicleTripId = id, vehicleLine = line, vehicleIsTrain = isTrain.takeIf { id != null }, vehicleSource = source)
+        }
+
         private fun newState(context: Context, trip: DoorTrip, destination: String, index: Int): RideState {
             val st = (context.applicationContext as App).store.settings.value
             val now = Iso.now()
@@ -622,9 +633,9 @@ class RideService : Service() {
                         }
                         if (f != null) {
                             RideStore.update(this) {
-                                it.copy(vehicleTripId = f.tripId, vehicleLine = f.line,
-                                    vehicleSource = if (f.byGPS || moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES,
-                                    vehicleOwnGps = f.tripId.takeIf { f.byGPS })      // (travel S1u) confirmed only by its own GPS
+                                // (travel S1c) the vehicle through its one write (`setVehicle`), with its own kind
+                                setVehicle(it, f.tripId, f.line, f.isTrain, if (f.byGPS || moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES)
+                                    .copy(vehicleOwnGps = f.tripId.takeIf { f.byGPS })      // (travel S1u) confirmed only by its own GPS
                             }
                             FieldLog.match(FieldFormat.detect(mine.size, "${f.line}·${f.tripId.takeLast(4)}", f.byGPS, f.tripId == leg.tripId))
                             RideStore.state.value?.let { cur -> noteBoarding(cur, f.tripId, mine) }
@@ -1016,10 +1027,11 @@ class RideService : Service() {
         Notifications.drop(this, if (s.index + 1 < s.trip.rides.size) NoticeExpiry.Moment.LEG_STARTED else NoticeExpiry.Moment.STOP_PASSED)
         if (s.index + 1 < s.trip.rides.size) {
             RideStore.update(this) {
-                it.copy(index = it.index + 1, phase = Phase.SLEEPING, legStart = now, vehicleTripId = null, vehicleLine = null,
-                    vehicleSource = VehicleSource.NONE, eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
+                // (travel S1c) the leg's end clears the vehicle through its one write (`setVehicle`)
+                setVehicle(it.copy(index = it.index + 1, phase = Phase.SLEEPING, legStart = now,
+                    eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, quiet = false, note = null, roughGPS = false, reducedGPS = false, changeLowGPS = false,
                     ringMinutes = null, reckoning = false, changeArrived = now, changeFromVehicle = s.vehicleTripId, quietLeg = false, legStartMetres = null,
-                    headsign = null, stayOnTo = null, better = null, offWords = null, offLooking = false, offNone = false)
+                    headsign = null, stayOnTo = null, better = null, offWords = null, offLooking = false, offNone = false), null, null, null, VehicleSource.NONE)
             }
             requestLocation(RideGPS.intervalMs(false))
             waitAnchor = null                   // (0.10.9) standing at the change counts from here
@@ -1426,7 +1438,7 @@ class RideService : Service() {
         legDone("on the next leg's ride")
         val cur = RideStore.state.value ?: return
         if (cur.index != s.index + 1) return
-        RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = tripId, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, changeArrived = null) }
+        RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, changeArrived = null), tripId, line, isTrain, VehicleSource.BY_GPS) }
         RideStore.update(this) { it.copy(vehicleOwnGps = tripId.takeIf { ownGps }) }   // (travel S1u) confirmed only by its own GPS
         val leg = cur.leg
         val here = fixes.lastOrNull()?.p
@@ -1840,7 +1852,7 @@ class RideService : Service() {
                 val cur = RideStore.state.value ?: return
                 if (c != null && out.id != cur.vehicleTripId) {
                     FieldLog.ride("switch · ${vehicleText(cur) ?: "none"} → ${FieldFormat.vehicle(c.line, c.tripId, c.isTrain)}")
-                    RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = c.tripId, vehicleLine = c.line, vehicleSource = VehicleSource.BY_GPS) }
+                    RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }), c.tripId, c.line, c.isTrain, VehicleSource.BY_GPS) }
                     RideStore.update(this) { it.copy(vehicleOwnGps = c.tripId.takeIf { ownGps }) }
                     etaAt = 0.0
                     wakeRoute = emptyList(); wakeLive = null; etaTripReset()
@@ -1890,7 +1902,7 @@ class RideService : Service() {
             learnLine(had, train, leg.departure, nl.haltewekker.match.UsualLine.NOT_THIS)
         learnLine(line, train, leg.departure, nl.haltewekker.match.UsualLine.SAID)
         choice.clear(); chooseJob?.cancel(); chooseJob = null
-        RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = tripId, vehicleLine = line, vehicleSource = VehicleSource.BY_HAND, choosing = emptyList(), ask = null, wrongBus = null) }
+        RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, choosing = emptyList(), ask = null, wrongBus = null), tripId, line, train, VehicleSource.BY_HAND) }
         etaAt = 0.0
         notifyRide(force = true)
     }
@@ -1898,7 +1910,7 @@ class RideService : Service() {
     /** "Pick again" on the wrong-bus card: forget the one it found and look again. */
     private fun pickAgain() {
         choice.clear(); look.reset()
-        RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = null, vehicleLine = null, vehicleSource = VehicleSource.NONE, wrongBus = null, choosing = emptyList()) }
+        RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, wrongBus = null, choosing = emptyList()), null, null, null, VehicleSource.NONE) }
         etaAt = 0.0
         notifyRide(force = true)
     }
@@ -2546,8 +2558,8 @@ class RideService : Service() {
                 if (i < 0 || t.end < now) continue
                 val trip = if (i == 0) t else DoorTrip(t.rides.drop(i), t.rides[i].departure, t.end)
                 if (RideStore.state.value != null) return true
-                RideStore.set(this, newState(this, trip, destName, 0).copy(vehicleTripId = f.tripId, vehicleLine = f.line,
-                    vehicleSource = VehicleSource.BY_GPS, auto = true, vehicleOwnGps = f.tripId.takeIf { f.byGPS }))
+                RideStore.set(this, setVehicle(newState(this, trip, destName, 0), f.tripId, f.line, f.isTrain, VehicleSource.BY_GPS)
+                    .copy(auto = true, vehicleOwnGps = f.tripId.takeIf { f.byGPS }))
                 ResumeStore.set(this, null)
                 logStart("auto (station left)")
                 lookJob = null
@@ -2969,7 +2981,7 @@ class RideService : Service() {
                         how: String = "auto (Fastest trip: on board)", ownGps: Boolean = false) {
         if (RideStore.state.value != null) return
         stopWatch("the trip started")
-        RideStore.set(this, newState(this, t, destName, 0).copy(vehicleTripId = id, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, auto = true,
+        RideStore.set(this, setVehicle(newState(this, t, destName, 0), id, line, train, VehicleSource.BY_GPS).copy(auto = true,
             vehicleOwnGps = id.takeIf { ownGps }))
         ResumeStore.set(this, null)
         logStart(how)

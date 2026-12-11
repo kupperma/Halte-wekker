@@ -273,7 +273,7 @@
   {
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "pattern": "vehicleTripId\\s*=(?!=)",
-   "count": 8,
+   "count": 1,
    "tags": [
     "setVehicle S1c"
    ],

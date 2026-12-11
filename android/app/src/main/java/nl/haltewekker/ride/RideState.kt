@@ -26,6 +26,8 @@ data class RideState(
     val vehicleTripId: String? = null,
     val vehicleLine: String? = null,
     val vehicleSource: VehicleSource = VehicleSource.NONE,
+    /** (travel S1c, match-12) The vehicle's own kind: a train or not; null: not known (the leg's). Written by `setVehicle` only. */
+    val vehicleIsTrain: Boolean? = null,
     /**
      * (travel S1u, U3) The vehicle whose own GPS fitted you when the ride took it (the matcher's evidence: a look that
      * passed it by its own position, not by its times or its route alone); null: none. It counts only while it is
@@ -154,12 +156,17 @@ data class RideState(
         RingRule.buzzOnly(phase == Phase.SLEEPING && !quietLeg && leg != null, headphonesOnly, headphonesIn, loudThisRide, outLoudLater)
 
     val leg: Ride? get() = trip.rides.getOrNull(index)
-    /** "Intercity", "Sprinter", "Bus 305": the vehicle you're on (else the planned one). */
+    /**
+     * "Intercity", "Sprinter", "Bus 305": the vehicle you're on (else the planned one). (travel S1c, match-12) By the
+     * vehicle's own kind (`isTrainNow`), not the leg's: a train found on a bus leg is a train, a bus on a train leg a bus.
+     */
     val vehicleTitle: String? get() {
         val l = leg ?: return null
         val line = vehicleLine ?: l.line
-        return if (l.isTrain) (when (line) { "IC" -> "Intercity"; "SPR" -> "Sprinter"; else -> line }) else "Bus $line"
+        return if (isTrainNow) (when (line) { "IC" -> "Intercity"; "SPR" -> "Sprinter"; else -> line }) else "Bus $line"
     }
+    /** (travel S1c, match-12) The one you're on is a train: by its own kind once known, else the leg's. */
+    val isTrainNow: Boolean get() = vehicleIsTrain.takeIf { vehicleTripId != null } ?: (leg?.isTrain ?: false)
     /** Where the vehicle goes: its own trip's headsign, else the planned ride's when it's that one. */
     private val sign: String get() = headsign ?: leg?.let { l -> l.headsign.takeIf { vehicleTripId == null || vehicleTripId == l.tripId } }.orEmpty()
     /** (iOS 0.42.9 `TrainRules.headline`) "Intercity to Zwolle" / "Get off at Tilburg"; "Stay on to Eindhoven". */
