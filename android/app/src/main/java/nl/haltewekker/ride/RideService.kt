@@ -2333,8 +2333,9 @@ class RideService : Service() {
         val ride = if (b.offPlan && v != null) leg.copy(tripId = v, line = s.vehicleLine ?: leg.line, headsign = s.headsign ?: leg.headsign) else leg
         val mine = ride.copy(toStop = b.stop, toLat = b.lat, toLon = b.lon, arrival = b.reachesAt)
         val newRides = s.trip.rides.subList(0, s.index) + mine + b.trip.rides
-        val km = s.wakeKm.getOrNull(s.index)
-        val kms = s.wakeKm.subList(0, minOf(s.index + 1, s.wakeKm.size)) + b.trip.rides.map { r -> if (r.isTrain) (km ?: WakeRules.TRAIN_KM) else WakeRules.BUS_KM }
+        // (travel S1u, U7) each new ride's wake distance by your settings, as at the trip's start and in a switched change
+        val st = app.store.settings.value
+        val kms = WayOn.takenKms(s.wakeKm, s.index, b.trip.rides.map { it.isTrain }, st.busKm, st.trainKm)
         applyStay(newRides, kms, nl.haltewekker.ui.Fmt.place(b.stop), b.trip.end, stay = !b.offPlan)
         FieldLog.ride(b.log + if (auto) " · taken by itself" else " · taken")
         notifyRide(force = true)

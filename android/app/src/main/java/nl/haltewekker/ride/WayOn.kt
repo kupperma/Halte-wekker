@@ -14,6 +14,15 @@ import nl.haltewekker.core.GeoPoint
  * you on board stay as they are. Plain values, tested against docs/way-on-vectors.json (iOS checks the same).
  */
 object WayOn {
+    /**
+     * (travel S1u, U7) The wake distances once a better stop or way on is taken ("Do this", or by itself, U3): the legs so
+     * far keep theirs (`kept`, up to `index`), each new ride gets the one your settings give its kind (`WakeRules.wakeKm`),
+     * as at the trip's start and in a switched change. Before, a new train ride took the current leg's distance (a bus's
+     * on a bus leg) and a new bus ride the default, whatever the settings said (change-19).
+     */
+    fun takenKms(kept: List<Double>, index: Int, isTrain: List<Boolean>, busKm: Double, trainKm: Double): List<Double> =
+        kept.subList(0, minOf(index + 1, kept.size)) + isTrain.map { WakeRules.wakeKm(it, busKm, trainKm) }
+
     /** A stop of its trip this near a planned exit (or where you're going) calls there. */
     const val NEAR_STOP = 500.0
     /** Toward a place: its stop ahead nearest that place is this much nearer it than you are now. */

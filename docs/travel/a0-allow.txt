@@ -3,3 +3,5 @@
 # Only a commit that names a user decision (U1, U3, U7, U9) in its message adds a line here.
 # s1u U3 (Android, no record): the core's adoptWayOn runs the existing "Do this" (RideService.takeBetterStop -> applyStay),
 #   which moves the wake target as the tap did; no write of a listed field is added, deleted or moved on Android.
+# s1u U7 (Android, no record): takeBetterStop's new rides get WakeRules.wakeKm(isTrain, st.busKm, st.trainKm) through
+#   WayOn.takenKms (it passes the wake distances to applyStay, as before); the write itself is not added, deleted or moved.

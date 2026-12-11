@@ -81,6 +81,9 @@ class HostGrepTest {
     /** (travel S1u, U3) The off-plan card names its vehicle, also when only the core sees it skip your stop, and the core hears of it. */
     @Test fun wayOnCardForTheCore() = check("wayOnCardForTheCore")
 
+    /** (travel S1u, U7) Taking the better stop or the way on gives each new ride the wake distance your settings give it. */
+    @Test fun wayOnKmsBySettings() = check("wayOnKmsBySettings")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

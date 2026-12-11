@@ -181,6 +181,19 @@
     "if \\(offPlan\\) sendTravel\\(\\)"
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "wayOnKmsBySettings",
+   "step": "s1u",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun takeBetterStop\\b",
+   "mustContain": [
+    "WayOn\\.takenKms\\(s\\.wakeKm, s\\.index, [^\\n]*st\\.busKm, st\\.trainKm\\)"
+   ],
+   "mustNotContain": [
+    "WakeRules\\.BUS_KM",
+    "WakeRules\\.TRAIN_KM"
+   ]
   }
  ]
 }
