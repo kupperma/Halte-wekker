@@ -43,6 +43,10 @@ final class HostGrepTests: XCTestCase {
     /// the legacy times.
     func test_friendsReadFrame() throws { try check("friendsReadFrame") }
 
+    /// S2a (match-15): Go's board candidates carry each one's own GPS age from its own judgement (`Match.gpsAge`), never
+    /// the age of whichever look ran last (the shared `lastJudged` / `roughGPSAge`).
+    func test_noSharedGPSAge() throws { try check("noSharedGPSAge") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

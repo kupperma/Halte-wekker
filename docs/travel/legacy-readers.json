@@ -24,6 +24,8 @@
   {"step": "s1c", "platform": "ios", "file": "ios/App/FriendExtrasStore.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
   {"step": "s1c", "platform": "ios", "file": "ios/App/FriendTravelShare.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
   {"step": "s1c", "platform": "ios", "file": "ios/App/LiveLinkStore.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
-  {"step": "s1c", "platform": "ios", "file": "ios/App/LiveBus.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]}
+  {"step": "s1c", "platform": "ios", "file": "ios/App/LiveBus.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "forbidden": ["mode"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "roots": ["frame", "Fmt", "here"], "forbidden": ["distance"]}
  ]
 }
