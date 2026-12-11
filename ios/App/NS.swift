@@ -389,12 +389,18 @@ final class NSStore: ObservableObject {
         if notes[code] != rows { notes[code] = rows }
     }
 
-    /// The notices of a train leaving `code` (by its number, else its planned time).
+    /// The notices of a train leaving `code` (by its number, else its planned time; (travel S1c review) a row with its
+    /// number but another day's planned time is another run, `TrainNotice.sameRun`).
     func notices(code: String, num: String, planned: Date) -> [TrainNotice.Notice] {
         guard let rows = notes[code] else { return [] }
-        let row: NoteRow? = !num.isEmpty ? rows.first { $0.num == num }
-            : rows.first { r in r.planned.map { abs($0.timeIntervalSince(planned)) < 60 } ?? false }
+        let row: NoteRow? = rows.first { TrainNotice.sameRun(num: num, rowNum: $0.num, rowPlanned: $0.planned, planned: planned) }
         return row?.notices ?? []
+    }
+
+    /// (travel S1c review) The station's board as last read still lists that run (NS's board stops listing a train
+    /// once it has left). False with no board read.
+    func lists(code: String, num: String, planned: Date) -> Bool {
+        boards[code]?.list.contains { TrainNotice.sameRun(num: num, rowNum: $0.num, rowPlanned: $0.planned, planned: planned) } ?? false
     }
 
     /// The lines to show for a train ride. `exit`: where you get off it (nil: not your ride, a board's row). Asks for

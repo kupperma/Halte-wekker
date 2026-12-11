@@ -151,6 +151,21 @@ enum TrainNotice {
     /// The early end that matters among these notices (nil: none).
     static func early(_ list: [Notice]) -> Notice? { list.first { $0.kind == .endsEarly } }
 
+    /// (travel S1c review) s: a board row with the train's number is that run only when its planned departure is this
+    /// close to the one asked for. A number runs once a day, so notes kept from an earlier day's board are another run;
+    /// wide enough that a run asked by its live time (no timetable time known) still finds its row.
+    static let sameRunWithin: Double = 3 * 3600
+
+    /// A departure board's row (`rowNum`, `rowPlanned`) is the run asked for (`num`, `planned`): by its number, with its
+    /// planned time within `sameRunWithin` when the row has one; with no number, by its planned time alone (within a
+    /// minute, as before).
+    static func sameRun(num: String, rowNum: String, rowPlanned: Date?, planned: Date) -> Bool {
+        guard !num.isEmpty else { return rowPlanned.map { abs($0.timeIntervalSince(planned)) < 60 } ?? false }
+        guard rowNum == num else { return false }
+        guard let p = rowPlanned else { return true }
+        return abs(p.timeIntervalSince(planned)) < sameRunWithin
+    }
+
     // MARK: the words
 
     private static let reasons: [(nl: String, en: String)] = [

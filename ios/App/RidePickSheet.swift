@@ -261,23 +261,29 @@ struct OffPlanCard: View {
             } else {
                 Label("A faster way \(dest)", systemImage: "arrow.triangle.branch").font(DS.headline).foregroundStyle(DS.text)
             }
-            if let o = offer {
-                Text(o.text).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                DSPrimaryButton(title: "Do this") { trip.takeBetterStop() }
-                    .accessibilityHint("Wakes you for \(o.stop.short), then the rest of the way from there")
-                if !trip.frameNotCalling {
-                    DSQuietButton(title: "Keep my plan", full: true) { trip.keepPlanNotBetterStop() }
+            // (travel S1c review) the spinner only while the look runs (`RidePick.offPlanLine`)
+            switch RidePick.offPlanLine(offer: offer != nil, looking: trip.offLooking, none: trip.offNone) {
+            case .offer:
+                if let o = offer {
+                    Text(o.text).font(DS.bodyStrong).monospacedDigit().foregroundStyle(DS.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DSPrimaryButton(title: "Do this") { trip.takeBetterStop() }
+                        .accessibilityHint("Wakes you for \(o.stop.short), then the rest of the way from there")
+                    if !trip.frameNotCalling {
+                        DSQuietButton(title: "Keep my plan", full: true) { trip.keepPlanNotBetterStop() }
+                    }
                 }
-            } else if trip.offNone {
-                Text("No way \(dest) from its stops found yet. It looks again in a few minutes.")
-                    .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-            } else {
+            case .looking:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Finding the best way \(dest) from its stops…").font(DS.sub).foregroundStyle(DS.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            case .none:
+                Text("No way \(dest) from its stops found yet. It looks again in a few minutes.")
+                    .font(DS.sub).foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
+            case .quiet:
+                EmptyView()
             }
         }
         .dsPanel()

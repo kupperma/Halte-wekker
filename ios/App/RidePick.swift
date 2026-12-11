@@ -280,6 +280,17 @@ enum RidePick {
         isTrain ? "Still on the \(what(line: line, isTrain: true))?" : "Still on bus \(line.isEmpty ? "?" : line)?"
     }
 
+    /// (travel S1c review) What the off-plan card says under its warning: the way on with "Do this"; "Finding the best
+    /// way…" only while that look runs (`looking`); "none found yet" once a look found none (`none`); else nothing more
+    /// (no look runs: never a spinner that doesn't end).
+    enum OffPlanLine: Equatable, Sendable { case offer, looking, none, quiet }
+
+    static func offPlanLine(offer: Bool, looking: Bool, none: Bool) -> OffPlanLine {
+        if offer { return .offer }
+        if looking { return .looking }
+        return none ? .none : .quiet
+    }
+
     /// "bus 3 at 08:12", "bus 3 at 08:12 and the Intercity at 08:40", "a, b and c".
     static func joined(_ parts: [String]) -> String {
         guard let last = parts.last else { return "" }

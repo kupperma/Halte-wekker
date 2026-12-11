@@ -221,7 +221,7 @@ final class TravelS1cTests: XCTestCase {
                                                          stopName: "Nijmegen"))
         XCTAssertEqual(own, TC.Project.Bus(own: true, arrival: Int(at), label: "+2", kicker: hero?.kicker, delay: 2,
                                            words: "2 min late"))
-        let printed = TC.Project.Sheet(key: "B-305", at: Int(t0 + 600), live: false, delayMin: nil, stopName: "Uden, Centrum")
+        let printed = TC.Project.Sheet(key: "B-305", at: Int(t0 + 600), live: false, delayMin: nil, stopName: "Stop A")
         XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: printed),
                        TC.Project.Bus(own: false, arrival: Int(t0 + 600), label: "timetable", kicker: nil, delay: nil,
                                       words: nil))
@@ -238,6 +238,56 @@ final class TravelS1cTests: XCTestCase {
         board.key = "T-IC-A"
         board.stopName = "Breda"
         XCTAssertEqual(TC.Project.bus(st.frame, now: t0 + 600, sheet: board).own, false)
+    }
+
+    // MARK: review fixes (the host's way on, the off-plan card and the tab footer on an NS cut)
+
+    /// NS says the planned IC to Nijmegen ends at 's-Hertogenbosch while the trip's answer still lists all its stops.
+    /// The legacy better-stop look found Nijmegen among those stops ("it calls there"), so it never looked for a way on
+    /// from the stops the train reaches and the off-plan card spun "Finding the best way…" for good. On the frame's cut
+    /// calls Nijmegen is not found, the look is the "doesn't stop there" one, and it has stops to plan from.
+    func test_wayOnLookStopsAtTheCut() {
+        var s = TC.State()
+        let st = TC.step(&s, .ride(ride(t0 + 600, cut: "'s-Hertogenbosch")))
+        let now = Date(timeIntervalSince1970: t0 + 600)
+        let nijmegen = GeoPoint(lat: 51.844013, lon: 5.853047)
+        func stay(_ list: [TC.RideIn.Call]) -> [TrainRules.StayCall] {
+            list.map { TrainRules.StayCall(name: $0.name, p: GeoPoint(lat: $0.lat ?? 0, lon: $0.lon ?? 0),
+                                           arrival: $0.arr.map { Date(timeIntervalSince1970: $0) }) }
+        }
+        XCTAssertEqual(TrainRules.callAt(nijmegen, name: "Nijmegen", in: stay(calls()), now: now), 4)   // the old look
+        let cut = TravelSnap.lookCalls(calls(), names: \.name, frame: st.frame.ride, tripId: "T-IC-A", legIndex: 0)
+        XCTAssertEqual(cut.map(\.name), ["Breda", "Tilburg", "'s-Hertogenbosch"])
+        XCTAssertNil(TrainRules.callAt(nijmegen, name: "Nijmegen", in: stay(cut), now: now))
+        let oss = GeoPoint(lat: 51.765186, lon: 5.531079)
+        let picks = OwnCalls.picks(calls: stay(cut), stop: -1, offPlan: true, dest: oss, now: now)
+        XCTAssertFalse(picks.isEmpty)
+        XCTAssertTrue(picks.allSatisfy { $0 >= 1 && $0 <= 2 }, "only stops still to come up to the cut: \(picks)")
+        // no cut, another vehicle's frame or another leg's: all its calls, as before
+        let calling = TC.step(&s, .ride(ride(t0 + 610)))
+        XCTAssertEqual(TravelSnap.lookCalls(calls(), names: \.name, frame: calling.frame.ride, tripId: "T-IC-A", legIndex: 0).count, 6)
+        XCTAssertEqual(TravelSnap.lookCalls(calls(), names: \.name, frame: st.frame.ride, tripId: "T-OTHER", legIndex: 0).count, 6)
+        XCTAssertEqual(TravelSnap.lookCalls(calls(), names: \.name, frame: st.frame.ride, tripId: "T-IC-A", legIndex: 1).count, 6)
+        XCTAssertEqual(TravelSnap.lookCalls(calls(), names: \.name, frame: nil, tripId: "T-IC-A", legIndex: 0).count, 6)
+    }
+
+    /// The off-plan card's line: a spinner only while the look runs; none found says so; no look running and none
+    /// answered says nothing more than the frame's words (never a spinner that doesn't end).
+    func test_offPlanCardSpinsOnlyWhileLooking() {
+        XCTAssertEqual(RidePick.offPlanLine(offer: true, looking: true, none: true), .offer)
+        XCTAssertEqual(RidePick.offPlanLine(offer: false, looking: true, none: true), .looking)
+        XCTAssertEqual(RidePick.offPlanLine(offer: false, looking: false, none: true), .none)
+        XCTAssertEqual(RidePick.offPlanLine(offer: false, looking: false, none: false), .quiet)
+    }
+
+    /// The current tab's footer on a cut says NS's words ("ends at … today"), not "doesn't stop there".
+    func test_footerSaysTheCut() {
+        var s = TC.State()
+        let words: String? = TC.step(&s, .ride(ride(t0 + 600, cut: "'s-Hertogenbosch"))).frame.ride?.words
+        XCTAssertEqual(RideTabs.offFooter(isTrain: true, stop: "Nijmegen", cutWords: words),
+                       "This train ends at 's-Hertogenbosch today")
+        XCTAssertEqual(RideTabs.offFooter(isTrain: true, stop: "Nijmegen", cutWords: nil),
+                       "No change at Nijmegen: this train doesn’t stop there")
     }
 
     /// INV-01 over the S1c surfaces: a surface that shows another time is found; one not named is not checked.

@@ -222,4 +222,54 @@ final class TravelSnapTests: XCTestCase {
         XCTAssertNil(TravelSnap.cutAt([busy], plannedTripId: "T"))
         XCTAssertNil(TravelSnap.cutAt([ends], plannedTripId: ""))
     }
+
+    /// (S1c review) NS's board stops listing the train once it has left, and each read replaces the last. Before
+    /// departure the board's row says the IC ends at Tilburg; two minutes after it left another read of the board (the
+    /// live link asks every 2 minutes) has no row for it: the cut stays for the leg, so the screens, friends and the
+    /// live link don't jump back to a time at a stop it never reaches. A read that still lists the train with the
+    /// notice gone clears it; a newer notice replaces it; another leg or train starts afresh.
+    func test_cutKeptWhenTheBoardDropsTheTrain() {
+        let leg = "0|T|1797000000"
+        let tilburg = TC.RideIn.CutAt(owner: "T", name: "Tilburg")
+        let before = TravelSnap.keepCut(tilburg, listed: true, key: leg, kept: nil)
+        XCTAssertEqual(before.cut, tilburg)
+        let gone = TravelSnap.keepCut(nil, listed: false, key: leg, kept: before.kept)
+        XCTAssertEqual(gone.cut, tilburg)
+        XCTAssertEqual(TravelSnap.keepCut(nil, listed: false, key: leg, kept: gone.kept).cut, tilburg)
+        XCTAssertNil(TravelSnap.keepCut(nil, listed: true, key: leg, kept: gone.kept).cut)            // withdrawn
+        let oss = TC.RideIn.CutAt(owner: "T", name: "Oss")
+        XCTAssertEqual(TravelSnap.keepCut(oss, listed: true, key: leg, kept: gone.kept).cut, oss)     // newer notice
+        let next = TravelSnap.keepCut(nil, listed: false, key: "1|U|1797003600", kept: gone.kept)
+        XCTAssertNil(next.cut)
+        XCTAssertNil(next.kept)
+    }
+
+    /// (S1c review) A board row is the run asked for by its number and a planned time near it: the same number on
+    /// another day's board (notes kept from an earlier read) is another run; a run asked by its live time still finds
+    /// its row; with no number, by the planned time within a minute as before.
+    func test_sameRunByNumberAndDay() {
+        let p = Date(timeIntervalSince1970: 1_797_000_000)
+        XCTAssertTrue(TrainNotice.sameRun(num: "9001", rowNum: "9001", rowPlanned: p, planned: p))
+        XCTAssertTrue(TrainNotice.sameRun(num: "9001", rowNum: "9001", rowPlanned: p, planned: p.addingTimeInterval(25 * 60)))
+        XCTAssertFalse(TrainNotice.sameRun(num: "9001", rowNum: "9001", rowPlanned: p.addingTimeInterval(-86_400), planned: p))
+        XCTAssertFalse(TrainNotice.sameRun(num: "9001", rowNum: "9002", rowPlanned: p, planned: p))
+        XCTAssertTrue(TrainNotice.sameRun(num: "9001", rowNum: "9001", rowPlanned: nil, planned: p))
+        XCTAssertTrue(TrainNotice.sameRun(num: "", rowNum: "9002", rowPlanned: p.addingTimeInterval(30), planned: p))
+        XCTAssertFalse(TrainNotice.sameRun(num: "", rowNum: "9002", rowPlanned: p.addingTimeInterval(90), planned: p))
+        XCTAssertFalse(TrainNotice.sameRun(num: "", rowNum: "9002", rowPlanned: nil, planned: p))
+    }
+
+    /// (S1c review) Bus 305 picked by the matcher from where you are: friends see the trip at once, as on main, while
+    /// the frame still says "timetable" (its own GPS hasn't fitted you 75 s yet, or its feed lapsed). The "took the
+    /// planned one" fallback shares once its own GPS or live data confirm it; never while two are weighed, never without
+    /// a vehicle.
+    func test_shareMatched() {
+        XCTAssertTrue(TravelSnap.shareMatched(hasVehicle: true, choosing: 1, matcherPick: true, how: "timetable"))
+        XCTAssertTrue(TravelSnap.shareMatched(hasVehicle: true, choosing: 0, matcherPick: true, how: nil))
+        XCTAssertFalse(TravelSnap.shareMatched(hasVehicle: true, choosing: 1, matcherPick: false, how: "timetable"))
+        XCTAssertTrue(TravelSnap.shareMatched(hasVehicle: true, choosing: 1, matcherPick: false, how: "gps"))
+        XCTAssertTrue(TravelSnap.shareMatched(hasVehicle: true, choosing: 1, matcherPick: false, how: "live"))
+        XCTAssertFalse(TravelSnap.shareMatched(hasVehicle: true, choosing: 2, matcherPick: true, how: "gps"))
+        XCTAssertFalse(TravelSnap.shareMatched(hasVehicle: false, choosing: 1, matcherPick: true, how: "gps"))
+    }
 }

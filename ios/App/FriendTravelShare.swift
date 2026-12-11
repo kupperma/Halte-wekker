@@ -75,10 +75,11 @@ final class FriendTravelShare: ObservableObject {
         s.running = Self.running(t)
         s.demo = t.demo
         s.startedByHand = !t.autoStarted
-        // (travel S1c, match-14) known by its own GPS or its own live times at your stop (the frame's `vehicle.how`),
-        // never by the legacy flag a switch leaves set
+        // (travel S1c review) found by the matcher as on main, or confirmed by its own GPS or live times at your stop
+        // (the frame's `vehicle.how`): never later than on main (`TravelSnap.shareMatched`)
         let how: String? = t.legRide.flatMap { $0.known ? $0.vehicle.how : nil }
-        s.vehicleMatched = t.vehicle != nil && t.choosing.count <= 1 && how.map { TC.Ride.confirmed.contains($0) } == true
+        s.vehicleMatched = TravelSnap.shareMatched(hasVehicle: t.vehicle != nil, choosing: t.choosing.count,
+                                                   matcherPick: t.foundByMatcher, how: how)
         s.pickedByHand = t.pickedByHand || t.handLock != nil
         return s
     }

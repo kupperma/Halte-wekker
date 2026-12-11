@@ -105,6 +105,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var ovLiveOwner: String?
     private var vehicleStopsOwner: String?
     private var routeVersion = 0
+    /// (travel S1c review) The NS cut seen for the leg's planned train, kept while the board no longer lists it.
+    private var keptCut: TravelSnap.KeptCut?
     private var travelAlong: Double?
     private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast; ovLiveOwner = nil }
     // (0.54.21) the wake-up's alert level (`ArrivalAlert`): what it is now, since when gentle, from how far
@@ -3016,11 +3018,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// question each, on the planner's own limits), and offer one that gets you there sooner.
     /// (0.54.28) Also on your own two routes, and when you're on another one than planned: from the leg's stop itself
     /// too; and when it doesn't call at the leg's stop, from its calls still to come (the plan's time is out of reach).
-    private func lookForBetterStop(_ stops: [TripStop]) {
+    private func lookForBetterStop(_ all: [TripStop]) {
         guard !demo, betterOffer == nil, betterTask == nil, let v = vehicle, phase == .sleeping || phase == .awake,
               let r = route, r.single == nil, let l = leg, let final = legs.last else { return }
         let now = Date()
         guard now.timeIntervalSince(betterAt) >= BetterStop.every else { return }
+        // (travel S1c review) NS says it ends early today: only its stops up to there (the frame's cut), so your stop past
+        // the cut is not among them and the way on is planned from the stops it does reach (never "Finding…" forever)
+        let stops: [TripStop] = TravelSnap.lookCalls(all, names: \.name, frame: TravelHost.shared.frame.ride,
+                                                     tripId: v.tripId, legIndex: index)
         let calls: [TrainRules.StayCall] = stops.map { TrainRules.StayCall(name: $0.name, p: GeoPoint($0.coordinate), arrival: $0.arrival) }
         let stop: Int = TrainRules.callAt(GeoPoint(l.to.coordinate), name: l.to.name, in: calls, now: now) ?? -1
         // (travel S1u) also when the frame says it never reaches the leg's stop by its own calls: the planned ride too
@@ -6425,12 +6431,23 @@ extension TripManager {
     }
 
     /// (travel S1c) NS's "ends early" for this leg's planned train, from its departure board as already read (no new
-    /// ask), owned by the planned trip.
+    /// ask), owned by the planned trip. (review) Kept for the leg once seen (`TravelSnap.keepCut`): the board stops
+    /// listing the train once it has left, and a later read of it (the live link, friends, the planner) must not make
+    /// the cut fall away mid-ride.
     private func travelCutAt(_ l: Leg, planned: PlannedRide?) -> TC.RideIn.CutAt? {
         guard let p = planned, p.isTrain, l.mode == .train, let code = NSStore.railCode(l.from) else { return nil }
-        let list: [TrainNotice.Notice] = NSStore.shared.notices(code: code, num: p.num, planned: p.scheduled ?? p.departure)
-        return TravelSnap.cutAt(list, plannedTripId: p.tripId)
+        let when: Date = p.scheduled ?? p.departure
+        let ns = NSStore.shared
+        let fresh: TC.RideIn.CutAt? = TravelSnap.cutAt(ns.notices(code: code, num: p.num, planned: when), plannedTripId: p.tripId)
+        let key: String = "\(index)|\(p.tripId)|\(Int(when.timeIntervalSince1970))"
+        let k = TravelSnap.keepCut(fresh, listed: ns.lists(code: code, num: p.num, planned: when), key: key, kept: keptCut)
+        keptCut = k.kept
+        return k.cut
     }
+
+    /// (travel S1c review) The vehicle was found by the matcher, not taken as the planned one by its times
+    /// (`byTimetable`): friends see your trip from then on, as on main (`TravelSnap.shareMatched`).
+    var foundByMatcher: Bool { !byTimetable }
 
     /// (travel S1u review, U3) How the vehicle you're on is known now (`TravelSnap.how`): by its own GPS, sure it's that
     /// one (`WrongBus.sure`: its GPS has fitted you 75 s, the newest fit at most 120 s old, as for "You're on the 154,

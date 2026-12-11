@@ -311,7 +311,9 @@ struct RideTabsSection<Current: View>: View {
         VStack(alignment: .leading, spacing: DS.s8) {
             if cur, trip.frameNotCalling, let stop = trip.leg?.to.short {      // (travel S1c: the frame's, the planned ride too)
                 // (0.54.28) it doesn't stop there: no change to guide, say why (the way on is the card at the top)
-                footerLine(OwnCalls.footer(isTrain: l.train, stop: stop), icon: "exclamationmark.triangle.fill", warn: true)
+                // (travel S1c review) NS's early end says why: "This train ends at Tilburg today"
+                let cut: String? = trip.legRide?.to.cutAt == nil ? nil : trip.frameWords
+                footerLine(RideTabs.offFooter(isTrain: l.train, stop: stop, cutWords: cut), icon: "exclamationmark.triangle.fill", warn: true)
             } else if guided, let g = trip.changeGuide {
                 ChangeGuideRows(guide: g, at: trip.legs[safe: k + 1]?.from.short ?? l.to)
             } else if let n = next, let c = RideTabs.change(l, n) {

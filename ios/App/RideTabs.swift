@@ -158,6 +158,13 @@ enum RideTabs {
     /// The chip's words: a train by its kind ("IC", "SPR"), a bus by its number.
     static func chip(_ l: LegIn) -> String { l.line.isEmpty ? (l.train ? "Train" : "Bus") : l.line }
 
+    /// (travel S1c review) The current leg's footer while the one you're on doesn't call at your stop: the frame's
+    /// words when NS says it ends early today ("This train ends at Tilburg today", `cutWords`), else "No change at X:
+    /// this train doesn't stop there".
+    static func offFooter(isTrain: Bool, stop: String, cutWords: String?) -> String {
+        cutWords ?? OwnCalls.footer(isTrain: isTrain, stop: stop)
+    }
+
     static func tabs(_ legs: [LegIn], current: Int, selected sel: Int, clock: (Double) -> String, now: Double? = nil) -> [Tab] {
         legs.enumerated().map { k, l in
             let s = state(l, index: k, current: current, now: now)

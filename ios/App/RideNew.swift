@@ -263,9 +263,11 @@ struct RideViewNew: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(rideKicker).font(DS.subStrong).foregroundStyle(DS.secondary)
             // (0.42.11) by where it really goes ("Intercity to Zwolle"), and where you get off; never "… to <your stop>"
-            let head = v.map { TrainRules.headline(vehicle: $0.title, headsign: trip.headsign, legEnd: to, stayOnTo: trip.stayOnTo) }
+            // (travel S1c review, INV-07) the frame's vehicle: its own kind and title ("Bus" for the bus instead of a train)
+            let fv: TC.RideFrame.Vehicle? = trip.legRide.flatMap { $0.known ? $0.vehicle : nil }
+            let head = fv.map { TrainRules.headline(vehicle: $0.title, headsign: trip.headsign, legEnd: to, stayOnTo: trip.stayOnTo) }
             HStack(spacing: 10) {
-                if let v { DSLinePill(line: v.isTrain ? Transit.trainLabel(v.line) : v.line, train: v.isTrain) }
+                if let fv { DSLinePill(line: fv.kind == .train ? Transit.trainLabel(fv.line) : fv.line, train: fv.kind == .train) }
                 Text(head?.title ?? (trip.leg?.title ?? "")).font(DS.title).foregroundStyle(DS.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)

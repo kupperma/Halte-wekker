@@ -159,6 +159,41 @@ enum TravelSnap {
         return TC.RideIn.CutAt(owner: plannedTripId, name: st)
     }
 
+    /// (travel S1c review) The cut kept for one leg's planned train (`key`: the leg, its trip and planned departure).
+    struct KeptCut: Equatable, Sendable {
+        var key: String
+        var cut: TC.RideIn.CutAt
+    }
+
+    /// (travel S1c review) The cut for this snapshot, and what to keep. NS's board stops listing a train once it has left,
+    /// and each read of the board replaces the last, so a cut seen once (`fresh`) is kept for the leg while the board no
+    /// longer lists the train (`listed` false). A read that still lists it says what holds now: a newer notice replaces
+    /// the cut, a withdrawn one clears it. Another leg or train (`key`) starts afresh.
+    static func keepCut(_ fresh: TC.RideIn.CutAt?, listed: Bool, key: String,
+                        kept: KeptCut?) -> (cut: TC.RideIn.CutAt?, kept: KeptCut?) {
+        if let f = fresh { return (f, KeptCut(key: key, cut: f)) }
+        guard let k = kept, k.key == key, !listed else { return (nil, nil) }
+        return (k.cut, k)
+    }
+
+    /// (travel S1c review) The vehicle's calls the way on is looked for from (`lookForBetterStop`): its own up to where
+    /// NS says it ends today when this leg's frame says it doesn't call at your stop (rule 2's cut), so your stop past
+    /// the cut is not found among them and the look is the "it doesn't stop there" one, from the stops it does reach;
+    /// all of them otherwise.
+    static func lookCalls<T>(_ list: [T], names: (T) -> String, frame: TC.RideFrame?, tripId: String, legIndex: Int) -> [T] {
+        guard notCalling(frame, tripId: tripId, legIndex: legIndex) else { return list }
+        return ownCalls(list, names: names, cutAt: frame?.to.cutAt)
+    }
+
+    /// (travel S1c review) The vehicle you're on counts as found for sharing your trip with friends
+    /// (`TravelShareRules.confirmed`) as on main: the matcher's own pick (`matcherPick`: not the "took the planned one"
+    /// fallback by its times) with none left to choose between; and also once its own GPS or live data confirm it (the
+    /// frame's `vehicle.how`), which a switch can't leave stale.
+    static func shareMatched(hasVehicle: Bool, choosing: Int, matcherPick: Bool, how: String?) -> Bool {
+        guard hasVehicle, choosing <= 1 else { return false }
+        return matcherPick || how.map { TC.Ride.confirmed.contains($0) } == true
+    }
+
     /// The times at your stop (`toKey`), each with its owner: the vehicle's own answer (live, else its timetable `sched`;
     /// the copy saved on the phone is never live) and OVapi's trip update for it (with the answer's timetable time when
     /// it is the same trip's).
