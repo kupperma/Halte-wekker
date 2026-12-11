@@ -3,6 +3,7 @@ package nl.haltewekker.ride
 import nl.haltewekker.travelcore.Calls
 import nl.haltewekker.travelcore.LookIn
 import nl.haltewekker.travelcore.Num
+import nl.haltewekker.travelcore.Start
 import nl.haltewekker.travelcore.WatchFrame
 
 /**
@@ -89,6 +90,20 @@ object StartLook {
     }
 
     const val OTHER_KIND = "another kind than planned, no sure GPS of its own"
+
+    /**
+     * The look's `ready` (SPEC 4.6 LookIn): the place's own rule said yes (`pick`, the one `WaitStart` or the region's
+     * count would start) for the gate's best, or for one tied with it, as the gate ranks them (`Start.filter`, `ranked`,
+     * `tie`). A start the place's rule gave another one is not ready: the gate never starts a vehicle that rule did not
+     * choose (the field log's bunched buses: `WaitStart` on the planned 375, live 30 s off, while the 370 fitted its live
+     * times 1 s off; it was the 375).
+     */
+    fun ready(pick: String?, l: LookIn): Boolean {
+        if (pick == null) return false
+        val left = Start.ranked(Start.filter(l))
+        val best = left.firstOrNull() ?: return false
+        return pick == best.key || Start.tie(left).any { it.key == pick }
+    }
 
     /** The trip id of the ride docked in the core's watch frame (`tripId|scheduledDeparture`), else null. */
     fun dockedTrip(w: WatchFrame?): String? = w?.dockedKey?.substringBefore('|')?.takeIf { it.isNotEmpty() }

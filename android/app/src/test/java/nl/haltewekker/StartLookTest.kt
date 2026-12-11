@@ -101,6 +101,22 @@ class StartLookTest {
         assertEquals("Intercity", StartLook.name("Intercity", true))
     }
 
+    /** `ready` only when the place's rule names the gate's best or one tied with it (the bunched 370 and 375). */
+    @Test fun readyForTheBest() {
+        fun c(k: String, cost: Double, gps: Double? = null) = LookIn.Candidate(key = k, line = k, kind = "bus",
+            evidence = if (gps != null) LookIn.Evidence.GPS else LookIn.Evidence.LIVE, costS = cost, gpsAgeS = gps, movesWithYou = gps != null, onYourRoad = true)
+        val l = LookIn(t = 0.0, place = "board", candidates = listOf(c("370", 1.0), c("375", 30.0), c("2", 39.0)))
+        assertTrue(StartLook.ready("370", l))
+        assertFalse(StartLook.ready("375", l))
+        assertFalse(StartLook.ready(null, l))
+        val tied = l.copy(candidates = listOf(c("370", 1.0), c("375", 15.0)))
+        assertTrue(StartLook.ready("375", tied))
+        val gps = l.copy(candidates = listOf(c("370", 1.0), c("375", 30.0, gps = 11.0)))
+        assertTrue(StartLook.ready("375", gps))
+        assertFalse(StartLook.ready("370", gps))
+        assertFalse(StartLook.ready("x", l.copy(candidates = emptyList())))
+    }
+
     @Test fun regionJudgedAndFound() {
         val ev = Evidence(fixes = 6, span = 60.0, crossTrack = 10.0, accuracy = 20.0, shaped = true, progress = 1.0, offset = 0.0, drift = 0.0,
             yourSpeed = 9.0, itsSpeed = 9.0, steady = true, gps = true, gpsAge = 30.0)

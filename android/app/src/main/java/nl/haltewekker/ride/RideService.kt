@@ -2578,7 +2578,8 @@ class RideService : Service() {
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row, `AutoRules.mayStart`) is
                 // the start gate's `ready`; the trip starts only on its `startRide` (`runRegion`)
                 val ready = f != null && AutoRules.mayStart(f.tripId, idle = true, running = null, blocked = AutoStart.blocked(this@RideService).keys)
-                if (runRegion(TravelHost.send(nl.haltewekker.travelcore.Event.Look(regionLook(f, ready, mine, now))), region, f)) return@launch
+                val look = regionLook(f, mine, now)
+                if (runRegion(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look.copy(ready = ready && StartLook.ready(f?.tripId, look)))), region, f)) return@launch
             }
             if (RideStore.state.value == null) stopRide()                          // nothing found: back to watching cheaply
         }
@@ -2587,9 +2588,9 @@ class RideService : Service() {
     /**
      * (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`, iOS `regionLook`): the one it found and
      * the ones it can't tell from it, each on its own evidence from this look's judgement; none when it found none (the
-     * gate's run of looks ends). The rides just ended, how you move.
+     * gate's run of looks ends). The rides just ended, how you move. Not `ready` yet (`StartLook.ready` sets it).
      */
-    private fun regionLook(f: OnBoardLook.Found?, ready: Boolean, mine: List<Fix>, now: Double): nl.haltewekker.travelcore.LookIn {
+    private fun regionLook(f: OnBoardLook.Found?, mine: List<Fix>, now: Double): nl.haltewekker.travelcore.LookIn {
         val cs = ArrayList<nl.haltewekker.travelcore.LookIn.Candidate>()
         if (f != null) {
             val js = autoLook.lastJudged
@@ -2601,7 +2602,7 @@ class RideService : Service() {
         }
         val moving = WaitStart.moving(WaitStart.since(mine, rideEndedAt), now)
         return nl.haltewekker.travelcore.LookIn(t = now, tz = TravelHost.tz(now), place = "region", movingMps = moving.speed,
-            movingS = moving.seconds, roughAcc = StartLook.roughAcc(mine.lastOrNull()?.accuracy), ready = ready,
+            movingS = moving.seconds, roughAcc = StartLook.roughAcc(mine.lastOrNull()?.accuracy), ready = false,
             justEnded = StartLook.ended(WaitStart.ended(endedRides, now)), candidates = cs)
     }
 
@@ -2942,9 +2943,11 @@ class RideService : Service() {
         }
         if (!watch.watching || RideStore.state.value != null) return 0.0
         // (travel S2a, SPEC 4.6) the start gate decides: every candidate on its own evidence, `WaitStart`'s call as the
-        // place's own rule (`ready`); a start only on its `startRide` (`runGate`), never by `WaitStart` alone
+        // place's own rule (`ready` when it names the gate's best or one tied with it); a start only on the gate's
+        // `startRide` (`runGate`), never by `WaitStart` alone
         val docked = StartLook.dockedTrip(TravelHost.frame.value.watch)
-        val look = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, out.call is WaitStart.Call.Start, r, last, moving, now)
+        val look0 = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, false, r, last, moving, now)
+        val look = look0.copy(ready = StartLook.ready((out.call as? WaitStart.Call.Start)?.id, look0))
         val byRoute = seen.cands.firstOrNull { it.byRoute }?.id
         val routeHow = BoardStart.how(moving, route?.along ?: 0.0)
         val speedHow = VehicleSpeed.how(moving, kind)
