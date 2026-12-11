@@ -133,6 +133,15 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(lineNumbers(try Self.violations(rooted, src)), [6])
         let missing: [String: Any] = ["file": "x", "within": "func nowhere\\b", "forbidden": ["nextStop"]]
         XCTAssertEqual(try Self.violations(missing, src), ["x: no body for func nowhere\\b"])
+
+        // A leading dot (".eta") counts member reads only: s?.eta fails, a bare eta (a local) passes, share.eta is rooted.
+        let member = """
+        let eta = s?.eta
+        let x = eta
+        let y = share.eta
+        """
+        XCTAssertEqual(lineNumbers(try SourceScan.reads(member, [".eta"], roots: ["frame", "share"])), [1])
+        XCTAssertEqual(lineNumbers(try SourceScan.reads(member, ["eta"], roots: ["frame", "share"])), [1, 2])
     }
 
     /// An interpolation is code: a legacy read inside `\(…)` counts. Line 1 is RideNew.swift on main (its line 754), which

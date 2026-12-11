@@ -279,20 +279,25 @@ enum SourceScan {
 
     /// Forbidden reads (A.2 as tightened in legacy-readers.json): every use of a name as a whole identifier in code (not a
     /// comment or string) unless the member chain it ends is rooted at one of `roots`. `frame.ride.nextStop` passes with
-    /// roots ["frame"]; `nextStop`, `self.nextStop`, `trip.shownArrival` and `$0.nextStop` fail. "line N: <line>" per hit.
+    /// roots ["frame"]; `nextStop`, `self.nextStop`, `trip.shownArrival` and `$0.nextStop` fail. A name written with a
+    /// leading dot (".eta") counts only as a member read: `s?.eta` fails, a bare `eta` (a local) passes (as Android's
+    /// SourceScan.kt). "line N: <line>" per hit.
     static func reads(_ text: String, _ names: [String], roots: [String] = ["frame"]) throws -> [String] {
         let codeLines = Self.lines(code(text))
         let raw = Self.lines(text)
         var hits: [String] = []
         for (ln, line) in codeLines.enumerated() {
             let chars: [Character] = Array(line)
-            for name in names {
+            for entry in names {
+                let member: Bool = entry.hasPrefix(".")
+                let name: String = member ? String(entry.dropFirst()) : entry
                 let pattern = "(?<![A-Za-z0-9_$])" + NSRegularExpression.escapedPattern(for: name) + "(?![A-Za-z0-9_])"
                 let re = try NSRegularExpression(pattern: pattern)
                 for m in re.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
                     guard let r = Range(m.range, in: line) else { continue }
                     let at = line.distance(from: line.startIndex, to: r.lowerBound)
                     let rooted: String? = root(chars, at)
+                    if member && rooted == nil { continue }
                     if rooted == nil || !roots.contains(rooted ?? "") {
                         let shown = ln < raw.count ? raw[ln].trimmingCharacters(in: .whitespaces) : ""
                         let hit = "line \(ln + 1): " + shown
