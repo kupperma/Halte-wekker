@@ -158,4 +158,126 @@ final class LegacyDeciderTests: XCTestCase {
                        ["ios/App/Go.swift startOn\\(: 3 call lines listed, 2 found at 1, 2"])
         XCTAssertEqual(try Self.unlisted(patterns: ["startOn\\("], sites: [], files: files), ["ios/App/Go.swift startOn\\(: lines 1, 2, not listed"])
     }
+
+    // MARK: S2a, A.3 point 4
+
+    /// The effect runners `TravelHost.effectRunners` names, by file, read from its source (`"<file>": ["<func>", …]`).
+    static func runners(_ host: String) throws -> [String: [String]] {
+        let code = SourceScan.code(host, keepStrings: true)
+        guard let decl = try SourceScan.finds("effectRunners[^=]*=[^\\n]*", code) else { return [:] }
+        let entry = try NSRegularExpression(pattern: "\"([^\"]+)\"\\s*:\\s*\\[([^\\]]*)\\]")
+        let name = try NSRegularExpression(pattern: "\"(\\w+)\"")
+        var out: [String: [String]] = [:]
+        for m in entry.matches(in: decl, range: NSRange(decl.startIndex..., in: decl)) {
+            guard let f = Range(m.range(at: 1), in: decl), let l = Range(m.range(at: 2), in: decl) else { continue }
+            let list = String(decl[l])
+            out[String(decl[f])] = name.matches(in: list, range: NSRange(list.startIndex..., in: list)).compactMap { n in
+                Range(n.range(at: 1), in: list).map { String(list[$0]) }
+            }
+        }
+        return out
+    }
+
+    /// The 1-based line of character `offset` of `text`.
+    static func lineOf(_ text: String, _ offset: Int) -> Int {
+        Array(text).prefix(offset).filter(\.isNewline).count + 1
+    }
+
+    /// The call lines of `pattern` tagged `// TC: effect …` that lie outside the bodies of `runners` ("<path>:<line> …").
+    static func outsideRunners(_ text: String, path: String, pattern: String, runners: [String]) throws -> [String] {
+        var bodies: [ClosedRange<Int>] = []
+        for r in runners {
+            guard let b = try SourceScan.bodyRange(text, "func \(r)\\(") else { continue }
+            bodies.append(lineOf(text, b.lowerBound)...lineOf(text, b.upperBound))
+        }
+        var out: [String] = []
+        for l in try SourceScan.sites(text, pattern) {
+            guard let tag = SourceScan.tagOf(text, l), tag.hasPrefix("effect ") else { continue }
+            if !bodies.contains(where: { $0.contains(l) }) {
+                out.append("\(path):\(l) \(pattern): tagged \(tag) outside the effect runners \(runners)")
+            }
+        }
+        return out
+    }
+
+    /// A runner's own rules: a function `<runner>(_ x: [TC.Effect] …)`, called at least once, and every call hands it
+    /// what `TravelHost.shared.send(` returned, on the call's line.
+    static func runnerProblems(_ text: String, path: String, runner: String) throws -> [String] {
+        let code = SourceScan.code(text)
+        var out: [String] = []
+        if try SourceScan.finds("func \(runner)\\(\\s*_\\s+\\w+\\s*:\\s*\\[TC\\.Effect\\]", code) == nil {
+            out.append("\(path): no func \(runner)(_ fx: [TC.Effect] …)")
+        }
+        let lines = SourceScan.lines(code)
+        let calls = try SourceScan.sites(code, "\\b\(runner)\\(")
+        if calls.isEmpty { out.append("\(path): \(runner) is never called") }
+        for l in calls where !lines[l - 1].contains(runner + "(TravelHost.shared.send(") {
+            out.append("\(path):\(l) \(runner) called with something else than TravelHost.shared.send(…)")
+        }
+        return out
+    }
+
+    /// S2a (SPEC 3.7, A.3 point 4; logs-4, logs-10): a start site tagged `// TC: effect …` lies inside one of the effect
+    /// runners `TravelHost.effectRunners` names for its file, and each runner takes `[TC.Effect]` and is called only
+    /// with what `TravelHost.shared.send(` returned. The S2a sites (Go's `startOn`) carry that tag on every call line
+    /// whatever step the claims have shipped: Go board, stand, confirm and a "Which one?" pick start only on the gate's
+    /// `startRide`.
+    func test_startsOnlyFromEffects() throws {
+        let runners = try Self.runners(TravelFiles.source("ios/App/TravelHost.swift"))
+        XCTAssertFalse(runners.isEmpty, "TravelHost.effectRunners lists the effect runners")
+        var bad: [String] = []
+        var tagged = 0
+        for s in try sites() {
+            let path = s["file"] as? String ?? ""
+            let pattern = s["pattern"] as? String ?? ""
+            guard path.hasPrefix("ios/"), TravelFiles.strings(s["tags"]).contains(where: { $0.hasPrefix("effect ") }) else { continue }
+            let text = try TravelFiles.source(path)
+            for l in try SourceScan.sites(text, pattern) {
+                if SourceScan.tagOf(text, l)?.hasPrefix("effect ") == true {
+                    tagged += 1
+                } else if s["step"] as? String == "s2a" {
+                    bad.append("\(path):\(l) \(pattern): not tagged // TC: effect S2a")
+                }
+            }
+            bad += try Self.outsideRunners(text, path: path, pattern: pattern, runners: runners[path] ?? [])
+        }
+        for path in runners.keys.sorted() {
+            let text = try TravelFiles.source(path)
+            for r in runners[path] ?? [] { bad += try Self.runnerProblems(text, path: path, runner: r) }
+        }
+        XCTAssertGreaterThan(tagged, 0, "effect-tagged start sites")
+        XCTAssertEqual(bad, [], "starts outside the core's effects (SPEC 3.7, A.3 point 4):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// Self-test of the effect-runner checks: a tagged call inside a runner passes, one outside fails; a runner called
+    /// with its own list fails.
+    func test_effectHarness() throws {
+        let host = """
+        static let effectRunners: [String: [String]] = ["ios/App/Go.swift": ["runGate", "runPicked"]]
+        """
+        XCTAssertEqual(try Self.runners(host), ["ios/App/Go.swift": ["runGate", "runPicked"]])
+        let src = """
+        func look() async {
+            if await runGate(TravelHost.shared.send(.look(l)), ctx) { return }
+        }
+        private func runGate(_ fx: [TC.Effect], _ c: Int) async -> Bool {
+            for e in fx {
+                let why = await startOn(v) // TC: effect S2a
+            }
+            return true
+        }
+        func other() async {
+            // TC: effect S2a
+            _ = await startOn(w)
+            _ = await runGate(mine, ctx)
+        }
+        """
+        let out = try Self.outsideRunners(src, path: "x.swift", pattern: "startOn\\(", runners: ["runGate"])
+        XCTAssertEqual(out.count, 1, "\(out)")
+        XCTAssertTrue(out.first?.hasPrefix("x.swift:12 ") ?? false, "\(out)")
+        let calls = try Self.runnerProblems(src, path: "x.swift", runner: "runGate")
+        XCTAssertEqual(calls.count, 1, "\(calls)")
+        XCTAssertTrue(calls.first?.hasPrefix("x.swift:13 ") ?? false, "\(calls)")
+        XCTAssertEqual(try Self.runnerProblems(src, path: "x.swift", runner: "runPicked").count, 2)
+    }
 }
