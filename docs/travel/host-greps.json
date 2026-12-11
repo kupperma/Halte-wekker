@@ -249,6 +249,51 @@
     "legTo",
     "shownArrival"
    ]
+  },
+  {
+   "method": "vehicleChangeLetsGo",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun setVehicle\\(",
+   "mustContain": [
+    "VehicleChange\\.real\\(s, id\\)",
+    "wakeLive = null",
+    "wakeRoute = emptyList\\(\\)",
+    "etaStops = emptyList\\(\\)",
+    "etaTripReset\\(\\)",
+    "VehicleChange\\.cleared\\(out\\)"
+   ],
+   "mustNotContain": [
+    "etaAt",
+    "scope\\.launch",
+    "Transit\\."
+   ]
+  },
+  {
+   "method": "staleAnswerKeptOut",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun tickLoop\\b",
+   "mustContain": [
+    "val fresh = VehicleChange\\.answerFor\\(RideStore\\.state\\.value, v, cur0\\?\\.index\\)",
+    "if \\(w != null && fresh\\) \\{\\s*wakeRoute = w\\.route"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "schoolPlansFromHome",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/school/SchoolAlarm.kt",
+   "within": "private suspend fun plan\\(",
+   "mustContain": [
+    "Transit\\.plan\\(home\\.planId, school\\.planId"
+   ],
+   "mustNotContain": [
+    "Locator",
+    "lastFix",
+    "lastLat",
+    "lastLon"
+   ]
   }
  ]
 }
