@@ -132,11 +132,11 @@ struct RideViewNew: View {
     private var boardingTitle: String {
         guard let l = trip.leg else { return "" }
         if trip.index == 0 && trip.route?.isFixed == true { return trip.direction == .toSchool ? "Next buses towards BUas" : "Next trains home" }
-        return "Next \(trip.legIsTrain ? "trains" : "buses") to \(l.to.short)"         // (travel S2a) the frame's kind
+        return "Next \(trip.frameIsTrain ? "trains" : "buses") to \(l.to.short)"         // (travel S2a) the frame's kind
     }
 
     @ViewBuilder private var boarding: some View {
-        let rail = trip.legIsTrain                      // (travel S2a) the frame's kind (the planned ride's before a vehicle)
+        let rail = trip.frameIsTrain                      // (travel S2a) the frame's kind (the planned ride's before a vehicle)
         let now = Date()
         let list = Array(trip.upcoming.filter { $0.trip.first.departure > now.addingTimeInterval(earlier ? -30 * 60 : -90) }.prefix(earlier ? 12 : 8))
         // Buses: the stop's own board, so cancelled ones and the ones that just left show too.
@@ -314,9 +314,9 @@ struct RideViewNew: View {
         TimelineView(.periodic(from: .now, by: 2)) { tl in
             // (0.54.28) on one that doesn't stop at your stop: to its own next stop, by its own time there
             if let own = ownNext(tl.date) {
-                countdown(eta: own.at, to: own.name, now: tl.date, train: trip.legIsTrain, own: own)
+                countdown(eta: own.at, to: own.name, now: tl.date, train: trip.frameIsTrain, own: own)
             } else {
-                countdown(eta: eta, to: to, now: tl.date, train: trip.legIsTrain)
+                countdown(eta: eta, to: to, now: tl.date, train: trip.frameIsTrain)
             }
         }
         .id(trip.index)
@@ -465,7 +465,7 @@ struct RideViewNew: View {
         let left: [TripStop] = trip.ownCalls.filter { ($0.arrival ?? .distantPast) > now }   // (travel S1c: to its end today)
         let ahead: [TripStop] = Array(left.dropLast())
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
-        let train: Bool = trip.legIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
+        let train: Bool = trip.frameIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
         let color: Color = RideTabsLook.fill(train: train)
         let live: Bool = trip.legLive
         ForEach(Array(ahead.prefix(l.rows).enumerated()), id: \.offset) { k, st in
@@ -498,7 +498,7 @@ struct RideViewNew: View {
         let all: [TripStop] = Array(trip.vehicleStops.dropFirst())
         let ahead: [TripStop] = all.dropLast().filter { ($0.arrival ?? .distantPast) > now && !isYourStop($0) }
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
-        let train: Bool = trip.legIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
+        let train: Bool = trip.frameIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
         let color: Color = RideTabsLook.fill(train: train)
         let live: Bool = trip.legLive                 // (0.54.26) its live times count too
         if let n = trip.exitNote {

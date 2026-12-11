@@ -39,7 +39,7 @@ extension TripManager {
     /// vehicle's (a rail-replacement bus is no train), the planned ride's before a vehicle is known. With no frame of
     /// this leg yet, the leg's planned mode, which is what the frame says then. The ride screen's words and colours read
     /// this, never the leg's mode (`LegacyReaderTests.test_s1c`).
-    var legIsTrain: Bool {
+    var frameIsTrain: Bool {
         if let r = legRide { return r.vehicle.kind == .train }
         return leg?.mode == .train
     }
