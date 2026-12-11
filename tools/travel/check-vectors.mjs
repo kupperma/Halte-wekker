@@ -19,7 +19,7 @@
 //   line·000N (DECISIONS: no real runs in committed files);
 // - with TRAVEL_DENYLIST=<file> (a local list built from the field log, one id per line, never committed): no file under
 //   docs/travel or tools/travel holds one of its ids (the id is never printed).
-// - a0-allow.txt lines are "<step> <U1|U3|U7|U9> LINE|COUNT …".
+// - a0-allow.txt lines are "<step> <U1|U3|U7|U9|U10> LINE|COUNT …".
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -353,8 +353,8 @@ const allowP = path.join(docs, "a0-allow.txt");
 if (!fs.existsSync(allowP)) bad("docs/travel/a0-allow.txt", "missing");
 else read(allowP).split("\n").forEach((l, i) => {
   if (/^\s*(#|$)/.test(l)) return;
-  const m = l.match(/^(\S+) (U1|U3|U7|U9) (LINE \S+ [+-] \S+|COUNT \S+ \S+ \d+->\d+)$/);
-  if (!m) bad(`a0-allow.txt:${i + 1}`, `not "<step> <U1|U3|U7|U9> LINE|COUNT …": ${l}`);
+  const m = l.match(/^(\S+) (U1|U3|U7|U9|U10) (LINE \S+ [+-] \S+|COUNT \S+ \S+ \d+->\d+)$/);
+  if (!m) bad(`a0-allow.txt:${i + 1}`, `not "<step> <U1|U3|U7|U9|U10> LINE|COUNT …": ${l}`);
   else if (!known(m[1]) && m[1] !== "s1u") bad(`a0-allow.txt:${i + 1}`, `unknown step ${m[1]}`);
 });
 
