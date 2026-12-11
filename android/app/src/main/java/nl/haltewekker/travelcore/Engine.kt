@@ -27,7 +27,7 @@ object TC {
             }
         }
         val frame = Frame(Num.round(t), s.watch.last?.let(Watch::frame), s.ride.frame)
-        val checked = Inv.check(frame, effects, s.ride.used)
+        val checked = Inv.check(frame, effects, s.ride.used, vehicle = s.ride.last?.vehicle)
         val guards = checked.violations.mapNotNull { v ->
             if (!s.once.add("guard|${v.inv}|${v.key}")) null
             else {

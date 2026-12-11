@@ -89,7 +89,7 @@ object TravelCanon {
         "to" to r.to.let { t ->
             obj("name" to JsonPrimitive(t.name), "short" to JsonPrimitive(t.short), "spoken" to JsonPrimitive(t.spoken), "key" to JsonPrimitive(t.key),
                 "calls" to JsonPrimitive(t.calls.key), "index" to t.index?.let(::JsonPrimitive), "planned" to JsonPrimitive(t.planned),
-                "offPlan" to JsonPrimitive(t.offPlan))
+                "offPlan" to JsonPrimitive(t.offPlan), "cutAt" to t.cutAt?.let(::JsonPrimitive))
         },
         "arrival" to r.arrival?.let(::time),
         "metres" to r.metres?.let(::JsonPrimitive), "distanceText" to r.distanceText?.let(::JsonPrimitive),
@@ -99,13 +99,23 @@ object TravelCanon {
         "words" to r.words?.let(::JsonPrimitive), "showChange" to JsonPrimitive(r.showChange),
     )
 
-    /** S1b: the TCProject surfaces of a ride frame at `now`, for the scenarios' `project.*` paths. */
+    /**
+     * S1b: the TCProject surfaces of a ride frame at `now`, for the scenarios' `project.*` paths. S1c: rideHero, tab,
+     * bus (the sheet of the ride's own vehicle), friends and liveLink.
+     */
     fun project(r: RideFrame, now: Double): JsonObject {
         val d = Project.dockRide(r, now)
         val a = Project.activity(r, now, null)
         val n = Project.notification(r, now)
         fun s(x: String?) = x?.let(::JsonPrimitive)
+        fun hero(h: Project.Hero) = obj("arrival" to h.arrival?.let(::JsonPrimitive), "label" to s(h.label), "kicker" to s(h.kicker))
+        fun leg(l: Project.Leg) = obj("to" to s(l.to), "eta" to l.eta?.let(::JsonPrimitive), "late" to l.late?.let(::JsonPrimitive))
         return obj(
+            "rideHero" to hero(Project.rideHero(r, now)),
+            "tab" to hero(Project.tab(r, now)),
+            "bus" to hero(Project.bus(r, now, Project.Sheet(r.vehicle.key))),
+            "friends" to leg(Project.friends(r)),
+            "liveLink" to leg(Project.liveLink(r)),
             "dockRide" to obj("title" to s(d.title), "countdown" to d.countdown?.let { obj("value" to s(it.value), "unit" to s(it.unit)) },
                 "next" to s(d.next), "detail" to s(d.detail), "arrival" to d.arrival?.let(::JsonPrimitive)),
             "activity" to obj("legTitle" to s(a.legTitle), "stopName" to s(a.stopName), "legTo" to a.legTo?.let(::JsonPrimitive),
@@ -202,10 +212,7 @@ object TravelDecode {
                 plannedArr = J.num(leg["plannedArr"]),
                 headsign = J.str(leg["headsign"]) ?: "",
             ),
-            vehicle = J.obj(o["vehicle"])?.let { v ->
-                VehicleIn(J.str(v["tripId"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "", J.str(v["title"])!!,
-                    J.str(v["how"]) ?: "gps", J.str(v["source"]))
-            },
+            vehicle = J.obj(o["vehicle"])?.let(::vehicle),
             calls = J.obj(o["calls"])?.let(::calls),
             boardIndex = J.int(o["boardIndex"]),
             times = J.arr(o["times"]).map { timeIn(it.jsonObject) },
@@ -234,8 +241,16 @@ object TravelDecode {
                 val name = J.str(w["name"])!!
                 WayOnIn(J.str(w["owner"])!!, name, J.str(w["short"]) ?: name, J.str(w["key"])!!, J.num(w["lat"]), J.num(w["lon"]))
             },
+            cutAt = J.obj(o["cutAt"])?.let(::cutAt),
         )
     }
+
+    /** A vehicle input `{tripId, line, kind, headsign, title, how, source}` (RideIn.vehicle; S1c inv cases' `vehicle`). */
+    fun vehicle(v: JsonObject) = VehicleIn(J.str(v["tripId"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "",
+        J.str(v["title"])!!, J.str(v["how"]) ?: "gps", J.str(v["source"]))
+
+    /** S1c: an NS "ends early" notice `{owner, stopKey, name}`. */
+    fun cutAt(c: JsonObject) = CutAtIn(J.str(c["owner"])!!, J.str(c["stopKey"]), J.str(c["name"])!!)
 
     fun timeView(o: JsonObject) = TimeView(
         at = J.long(o["at"])!!,
@@ -265,7 +280,7 @@ object TravelDecode {
             vehicle = VehicleFrame(J.str(v["key"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "", J.str(v["title"])!!,
                 J.str(v["how"])!!, J.str(v["source"])),
             to = ToFrame(J.str(to["name"])!!, J.str(to["short"])!!, J.str(to["spoken"])!!, J.str(to["key"])!!, Calls.of(J.str(to["calls"])!!),
-                J.int(to["index"]), J.str(to["planned"])!!, J.bool(to["offPlan"])!!),
+                J.int(to["index"]), J.str(to["planned"])!!, J.bool(to["offPlan"])!!, J.str(to["cutAt"])),
             arrival = J.obj(o["arrival"])?.let(::timeView),
             metres = J.long(o["metres"]),
             distanceText = J.str(o["distanceText"]),

@@ -9,7 +9,8 @@ import nl.haltewekker.travel.DueLeft
  * or downgrade only (SPEC 2.5) and reported; tests fail on it unless a scenario lists it under `repaired`, debug
  * builds stop on it (the host), release logs `ride guard ·` once per (key, INV). Vectors: docs/travel/tc-inv-vectors.json.
  * S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on `frame.ride`, each checked on the frame as made and reported in that
- * order; the repairs then run in the same order on one copy.
+ * order; the repairs then run in the same order on one copy. S1c: INV-07 (between 06 and 08), the cut in INV-03, and
+ * INV-01 over the S1c surfaces (hero, tab, friends, live link).
  */
 object Inv {
     data class Checked(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>, val shown: Map<String, Long?>? = null)
@@ -17,9 +18,12 @@ object Inv {
     /**
      * Every invariant built so far on (frame, effects); the repaired frame and effects. `used`: the inputs the ride's
      * arrival rests on (null: INV-02 is not checked); `shown`: the leg arrival each surface showed (`dockRide`,
-     * `activity`, `notification`; null: the projections of this frame). `Checked.shown`: the surfaces after an INV-01 repair.
+     * `activity`, `notification`, S1c `rideHero`, `tab`, `friends`, `liveLink`; null: the projections of this frame).
+     * `Checked.shown`: the surfaces after an INV-01 repair (those `shown` named). `vehicle`: the snapshot's vehicle input
+     * (null: INV-07 is not checked).
      */
-    fun check(frame: Frame, effects: List<Effect>, used: List<TimeIn>? = null, shown: Map<String, Long?>? = null): Checked {
+    fun check(frame: Frame, effects: List<Effect>, used: List<TimeIn>? = null, shown: Map<String, Long?>? = null,
+              vehicle: VehicleIn? = null): Checked {
         val violations = mutableListOf<Violation>()
         var out = effects
         val stop = out.filterIsInstance<Effect.StopWatching>()
@@ -29,17 +33,18 @@ object Inv {
         }
         val r = frame.ride ?: return Checked(frame, out, violations)
         val now = frame.t.toDouble()
-        val found = listOfNotNull(inv01(r, shown ?: Project.shown(r, now)), inv02(r, used), inv03(r), inv04(r), inv06(r), inv08(r))
+        val seen = shown ?: Project.shown(r, now)
+        val found = listOfNotNull(inv01(r, seen), inv02(r, used), inv03(r), inv04(r), inv06(r), inv07(r, vehicle), inv08(r))
         if (found.isEmpty()) return Checked(frame, out, violations)
         var x = r
-        for (v in found) x = repair(v.inv, x)
+        for (v in found) x = repair(v.inv, x, vehicle)
         violations += found
-        val shownOut = if (found.any { it.inv == "INV-01" }) Project.shown(x, now) else null
+        val shownOut = if (found.any { it.inv == "INV-01" }) Project.shown(x, now).filterKeys { it in seen.keys } else null
         return Checked(frame.copy(ride = x), out, violations, shownOut)
     }
 
     /** The release repair of one violation (removal or downgrade only), on the frame the earlier repairs left. */
-    private fun repair(inv: String, r: RideFrame): RideFrame = when (inv) {
+    private fun repair(inv: String, r: RideFrame, vehicle: VehicleIn?): RideFrame = when (inv) {
         "INV-02" -> r.copy(arrival = null)
         "INV-03" -> notCalling(r)
         "INV-04" -> r.arrival?.let { a ->
@@ -53,8 +58,34 @@ object Inv {
             val d = wantDelay(a)
             r.copy(arrival = a.copy(delayMin = d, label = Time.label(a.source, d)))
         } ?: r
+        "INV-07" -> vehicle?.let { v ->
+            val fixed = r.vehicle.copy(kind = v.kind, line = v.line, title = v.title, headsign = v.headsign, source = v.source)
+            r.copy(vehicle = fixed, kicker = if (r.kicker in CHECKING) Ride.checking(fixed.kind) else r.kicker)
+        } ?: r
         "INV-08" -> r.copy(key = wantKey(r))
         else -> r
+    }
+
+    private val CHECKING = setOf("Checking which train", "Checking which bus")
+
+    /**
+     * INV-07 (S1c, match-12, match-16c): with a known vehicle the frame's kind, line, title, headsign and source are the
+     * vehicle input's (a replacement bus is never `train`), and a "Checking which" kicker names the kind's word.
+     * Repair: those recomputed from the input.
+     */
+    fun inv07(r: RideFrame, vehicle: VehicleIn?): Violation? {
+        if (!r.known || vehicle == null) return null
+        val f = r.vehicle
+        val why = when {
+            f.kind != vehicle.kind -> "kind ${f.kind} ≠ ${vehicle.kind}"
+            f.line != vehicle.line -> "line"
+            f.title != vehicle.title -> "title"
+            f.headsign != vehicle.headsign -> "headsign"
+            f.source != vehicle.source -> "source ${f.source ?: "none"} ≠ ${vehicle.source ?: "none"}"
+            r.kicker in CHECKING && r.kicker != Ride.checking(f.kind) -> "kicker"
+            else -> return null
+        }
+        return Violation("INV-07", r.key, why)
     }
 
     /** INV-01 (one leg time): every surface's leg arrival is `ride.arrival.at`, or none. Repair: the projections rebuilt. */
@@ -92,6 +123,7 @@ object Inv {
     fun inv03(r: RideFrame): Violation? {
         val b = r.boardIndex
         val i = r.to.index
+        if (r.to.cutAt != null && r.to.calls != Calls.NO) return Violation("INV-03", r.key, "past the cut at ${r.to.cutAt}")
         if (r.to.calls == Calls.YES && b != null && i != null && i <= b) return Violation("INV-03", r.key, "index $i ≤ board $b")
         if (!r.notCalling) return null
         val to = "to ${r.to.planned}"
@@ -106,11 +138,13 @@ object Inv {
     }
 
     private fun notCalling(r: RideFrame): RideFrame {
-        val lock = OwnCalls.lockHeadline(r.vehicle.title, r.vehicle.headsign, r.to.planned)
+        val cut = r.to.cutAt
+        val train = r.vehicle.kind == "train"
+        val lock = if (cut != null) Ride.cutTitle(r.vehicle.title, cut) else OwnCalls.lockHeadline(r.vehicle.title, r.vehicle.headsign, r.to.planned)
         return r.copy(
             to = r.to.copy(calls = Calls.NO, index = null),
             arrival = null, metres = null, distanceText = null, showChange = false,
-            lockTitle = lock, dockTitle = lock, words = OwnCalls.words(r.vehicle.kind == "train", r.to.planned),
+            lockTitle = lock, dockTitle = lock, words = if (cut != null) Ride.cutWords(train, cut) else OwnCalls.words(train, r.to.planned),
         )
     }
 
@@ -176,6 +210,7 @@ object Inv {
         "INV-03" -> "no countdown"
         "INV-04" -> "downgraded"
         "INV-06" -> "recomputed"
+        "INV-07" -> "recomputed"
         "INV-08" -> "reset"
         else -> "repaired"
     }

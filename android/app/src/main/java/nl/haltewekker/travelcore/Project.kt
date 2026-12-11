@@ -6,7 +6,8 @@ import nl.haltewekker.ride.RideBar
  * TCProject (SPEC 3.6, 4.5, iOS `TC.Project`): each surface is one pure function of `(frame, now)`. Words come from the
  * existing word functions (`RideBar`, `OwnCalls`, `TrainRules`), so their vectors stay valid. Vectors:
  * docs/travel/tc-project-vectors.json. S1b: the dock ride row, the Live Activity (iOS; shared vectors) and the Android
- * ride notification.
+ * ride notification. S1c: the ride hero, the current leg's tab, the live-bus sheet (iOS; shared vectors), friends and
+ * the live link.
  */
 object Project {
     /**
@@ -91,10 +92,56 @@ object Project {
         }
     }
 
-    /** INV-01: the leg arrival each S1b surface shows, by surface (null: it shows none). */
+    /** S1c: what the ride hero, the current leg's tab and the live-bus sheet print: the time, its label and the kicker. */
+    data class Hero(val arrival: Long?, val label: String?, val kicker: String?)
+
+    /** S1c: the ride screen's hero: the frame's arrival, its label (4.2) and the kicker (null before a vehicle is known). */
+    fun rideHero(f: RideFrame, now: Double): Hero = Hero(f.arrival?.at, f.arrival?.label, f.kicker)
+
+    /** S1c: the current leg's tab (the same time, label and kicker as the hero). */
+    fun tab(f: RideFrame, now: Double): Hero = rideHero(f, now)
+
+    /** S1c: the vehicle a live-bus sheet shows, with its own printed time (`at`), and whether that time is live. */
+    data class Sheet(val key: String, val at: Long? = null, val live: Boolean = false, val delayMin: Int? = null)
+
+    /**
+     * S1c (live-11): the live-bus sheet. The ride's own vehicle: the frame's time, label and kicker. Another vehicle: its
+     * own printed time with the 4.2 label of `live` when that time is live, else of `timetable` ("on time" only live).
+     */
+    fun bus(f: RideFrame, now: Double, sheet: Sheet): Hero {
+        if (sheet.key == f.vehicle.key) return rideHero(f, now)
+        val source = if (sheet.live) Source.LIVE else Source.TIMETABLE
+        return Hero(sheet.at, Time.label(source, if (sheet.live) sheet.delayMin else 0), null)
+    }
+
+    /** S1c: the current leg for friends and the live link: where it ends (short), when, and how late (4.5). */
+    data class Leg(val to: String?, val eta: Long?, val late: Int?)
+
+    /**
+     * S1c (K12, INV-01, INV-06): `to` the target's short name (null when it doesn't call there), `eta` the frame's
+     * arrival, `late` its delay only from a live time, or a last live time or the stops passed late when not 0.
+     */
+    fun friends(f: RideFrame): Leg = Leg(if (f.notCalling) null else f.to.short, f.arrival?.at, late(f.arrival))
+
+    /** S1c: the live link's current leg (the same as friends; S3a adds the change and later legs). */
+    fun liveLink(f: RideFrame): Leg = friends(f)
+
+    /** The minutes late friends and the live link send: 0 only for a live time; else only a real delay (4.5). */
+    fun late(a: TimeView?): Int? = when {
+        a == null -> null
+        a.source == Source.LIVE -> a.delayMin
+        (a.source == Source.LAST_LIVE || a.source == Source.LATE) && a.delayMin != null && a.delayMin != 0 -> a.delayMin
+        else -> null
+    }
+
+    /** INV-01: the leg arrival each surface shows, by surface (null: it shows none). S1b: dock, LA, notification; S1c: hero, tab, friends, live link. */
     fun shown(f: RideFrame, now: Double): Map<String, Long?> = mapOf(
         "dockRide" to dockRide(f, now).arrival,
         "activity" to activity(f, now, null).legTo,
         "notification" to notification(f, now).chronometer,
+        "rideHero" to rideHero(f, now).arrival,
+        "tab" to tab(f, now).arrival,
+        "friends" to friends(f).eta,
+        "liveLink" to liveLink(f).eta,
     )
 }
