@@ -1552,12 +1552,15 @@ final class GoStore: ObservableObject {
 
     /// `WaitStart`'s candidates for the gate, each with its own evidence from its own match (match-15: never the shared
     /// last look's GPS age) and whether it takes you on (`callsAtTarget`; one that neither goes there nor heads your
-    /// way does not fit: "not your way").
+    /// way does not fit: "not your way"; nor one of another kind than planned without a sure fix of its own).
     private func gateCandidates(_ cands: [WaitStart.Candidate], matches: [Match], planned: Ride?) -> [TC.LookIn.Candidate] {
         var out: [TC.LookIn.Candidate] = []
         for c in cands {
             guard let m = matches.first(where: { $0.vehicle.tripId == c.id }) else { continue }
-            let fail: String? = c.reaches == false && c.toward != true ? "not your way" : nil
+            // why it does not fit you, as `WaitStart` judges it (another kind than planned starts only by its own sure
+            // GPS, 0.54.29: never by the gate's tie or liveness either); Android's `StartLook.fail`
+            let fail: String? = c.reaches == false && c.toward != true ? "not your way"
+                : (!c.mayStart ? "another kind than planned, no sure GPS of its own" : nil)
             var g = StartLook.candidate(m, planned: planned?.tripId, docked: dockedTrip, fail: fail, calls: StartLook.calls(c.reaches))
             if c.byRoute { g.evidence = .timetable; g.planned = true }
             out.append(g)
