@@ -249,6 +249,25 @@
     "legTo",
     "shownArrival"
    ]
+  },
+  {
+   "method": "vehicleChangeLetsGo",
+   "step": "u1u8",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun setVehicle\\(",
+   "mustContain": [
+    "VehicleChange\\.real\\(s, id\\)",
+    "wakeLive = null",
+    "wakeRoute = emptyList\\(\\)",
+    "etaStops = emptyList\\(\\)",
+    "etaTripReset\\(\\)",
+    "VehicleChange\\.cleared\\(out\\)"
+   ],
+   "mustNotContain": [
+    "etaAt",
+    "scope\\.launch",
+    "Transit\\."
+   ]
   }
  ]
 }

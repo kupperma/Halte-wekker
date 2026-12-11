@@ -116,17 +116,6 @@ class RideService : Service() {
             try { context.startService(i) } catch (_: Exception) { try { ContextCompat.startForegroundService(context, i) } catch (_: Exception) {} }
         }
 
-        /**
-         * (travel S1c, SPEC 3.7, A.3) The one place the vehicle you're on is written: its trip, its line, its own kind (a
-         * train or not, `vehicleIsTrain`, match-12; null: not known) and how it was found; `id` null for none. Every
-         * site goes through here (`LegacyDeciderTest.vehicleWritesOnlyInSetVehicle`). It writes nothing else: rule A0
-         * keeps the old vehicle's wake inputs until the next answer, as before (clearing them is U1, a step of its own).
-         */
-        fun setVehicle(s: RideState, id: String?, line: String?, isTrain: Boolean?, source: VehicleSource): RideState {
-            // TC: setVehicle S1c
-            return s.copy(vehicleTripId = id, vehicleLine = line, vehicleIsTrain = isTrain.takeIf { id != null }, vehicleSource = source)
-        }
-
         private fun newState(context: Context, trip: DoorTrip, destination: String, index: Int): RideState {
             val st = (context.applicationContext as App).store.settings.value
             val now = Iso.now()
@@ -238,6 +227,25 @@ class RideService : Service() {
     private var routeVersion = 0
     private var travelSent: String? = null
     private var travelLast: nl.haltewekker.travelcore.RideIn? = null
+
+    /**
+     * (travel S1c, SPEC 3.7, A.3) The one place the vehicle you're on is written: its trip, its line, its own kind (a
+     * train or not, `vehicleIsTrain`, match-12; null: not known) and how it was found; `id` null for none. Every
+     * site goes through here (`LegacyDeciderTest.vehicleWritesOnlyInSetVehicle`).
+     * (U1, SPEC 7.3, ride-3) A real change (another trip owns the leg's wake inputs after it, `VehicleChange.real`) also
+     * lets go of the old one's times, as iOS's `vehicle` didSet does: its live arrival at your stop (`wakeLive`), its
+     * road (`wakeRoute`), its stops (`etaStops`), its trip's stop times and live flag (`etaTripReset`: `etaTripLive`), and
+     * the state's `eta`, `nextStop` and `delayMin` (`VehicleChange.cleared`). Until the new one's own answer (the next
+     * trip look, no extra ask) the wake-up goes by the plan and the distance, as at a leg's start.
+     */
+    private fun setVehicle(s: RideState, id: String?, line: String?, isTrain: Boolean?, source: VehicleSource): RideState {
+        // TC: setVehicle S1c
+        val out = s.copy(vehicleTripId = id, vehicleLine = line, vehicleIsTrain = isTrain.takeIf { id != null }, vehicleSource = source)
+        if (!VehicleChange.real(s, id)) return out
+        wakeLive = null; wakeRoute = emptyList(); etaStops = emptyList(); etaTripReset()
+        return VehicleChange.cleared(out)
+    }
+
     // (0.21.23, iOS 0.54.21 `ArrivalAlert`) the gentle wake-up's watch (every 5 s)
     private var alertJob: Job? = null
     // (A6, iOS 0.34) dead reckoning: the newest good fix (≤ 100 m), and where the reckoning started on the route

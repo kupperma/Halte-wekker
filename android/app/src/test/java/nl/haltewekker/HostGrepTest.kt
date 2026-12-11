@@ -93,6 +93,13 @@ class HostGrepTest {
     /** (travel S1c, K12, INV-01) Wait for me's arrival on board is the frame's (`Project.friends`), never the legacy arrival. */
     @Test fun friendsReadFrame() = check("friendsReadFrame")
 
+    /**
+     * (U1, SPEC 7.3, ride-3) `setVehicle` lets go of the old vehicle's wake inputs on a real change: its live arrival, road,
+     * stops and trip times in the service, its `eta`, next stop and delay in the state (`VehicleChangeTest`), and asks
+     * nothing new for that (the new one's answer comes with the next trip look).
+     */
+    @Test fun vehicleChangeLetsGo() = check("vehicleChangeLetsGo")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

@@ -10,3 +10,13 @@
 #   one line (S1c ship); check-a0's patterns and paths are unchanged.
 s1c U10 LINE android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.kt + eta
 s1c U10 LINE android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.kt - eta
+# s1c U1 (Android, step U1U8; the user's yes of 10 Dec, SPEC 7.3 and S1c Android task 1): RideService.setVehicle, the one
+#   vehicle write, lets go of the old vehicle's wake inputs on a real change (another trip owns them after it,
+#   VehicleChange.real), as iOS's vehicle didSet does: wakeLive, wakeRoute (and etaStops, etaTripReset) in the service, and
+#   eta, nextStop, delayMin in the state (VehicleChange.cleared). The writes are new; no other write moved or changed.
+s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/RideService.kt + wakeLive
+s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/RideService.kt + wakeRoute
+s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/RideService.kt wakeLive 7->8
+s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/RideService.kt wakeRoute 7->8
+s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/VehicleChange.kt + eta
+s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/VehicleChange.kt eta 0->1
