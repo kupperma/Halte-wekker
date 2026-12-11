@@ -394,6 +394,16 @@ extension TC {
             return (from..<list.count).first { TrainRules.stationKey(list[$0].name) == want } ?? -1
         }
 
+        /// (S1c, rule 2) The vehicle's own calls up to the stop an NS "ends early" notice cuts them at, and that stop's
+        /// name; the calls whole and nil without a cut. Rule 4 (the frame) and rule 13 (the way on, S2a carry-over) both
+        /// run on what is left, so a way on is never judged against a stop the vehicle doesn't reach today.
+        static func cut(_ full: [RideIn.Call]?, _ r: RideIn, vehicleKey: String,
+                        board: Int) -> (own: [RideIn.Call]?, cutName: String?) {
+            let i: Int = cutIndex(calls: full, cutAt: r.cutAt, vehicleKey: vehicleKey, board: board)
+            guard i >= 0, let list = full, let c = r.cutAt else { return (full, nil) }
+            return (Array(list[...i]), c.name)
+        }
+
         /// GTFS mode words of a train (`kind(legKind:…)`).
         static let trainModes: [String] = ["RAIL", "TRAIN", "HIGHSPEED", "LONG_DISTANCE", "SUBURBAN"]
 
@@ -645,13 +655,7 @@ extension TC {
             }
             let board: Int = full.map { boardIndex(calls: $0, from: r.leg.from, given: r.boardIndex) } ?? (r.boardIndex ?? 0)
             // (S1c) an NS "ends early" notice cuts the calls after its stop; rule 4 runs on what is left
-            let cut: Int = cutIndex(calls: full, cutAt: r.cutAt, vehicleKey: vKey, board: board)
-            var own: [RideIn.Call]? = full
-            var cutName: String?
-            if cut >= 0, let list = full, let c = r.cutAt {
-                own = Array(list[...cut])
-                cutName = c.name
-            }
+            let (own, cutName) = cut(full, r, vehicleKey: vKey, board: board)
             let to: RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: cutName)
             let key: String = trustKey(legNo: r.legNo, vehicleKey: vKey, toKey: to.key)
             if key != m.key {

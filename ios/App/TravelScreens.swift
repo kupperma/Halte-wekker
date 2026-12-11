@@ -35,6 +35,22 @@ extension TripManager {
     /// The metres left to your stop, as the frame has them (nil: not known, or it doesn't call there).
     var frameMetres: Double? { legRide?.metres.map { Double($0) } }
 
+    /// (travel S2a carry-over, INV-07, match-12) The leg you're on goes by train, by the frame's own vehicle kind: the
+    /// vehicle's (a rail-replacement bus is no train), the planned ride's before a vehicle is known. With no frame of
+    /// this leg yet, the leg's planned mode, which is what the frame says then. The ride screen's words and colours read
+    /// this, never the leg's mode (`LegacyReaderTests.test_s1c`).
+    var legIsTrain: Bool {
+        if let r = legRide { return r.vehicle.kind == .train }
+        return leg?.mode == .train
+    }
+
+    /// (travel S2a carry-over) This leg is the trip's last by train (its station's OV-fiets line): the legs' planned
+    /// modes, since it is about the stations, not the vehicle you're on.
+    var lastTrainLeg: Bool {
+        guard let l = leg, l.mode == .train else { return false }
+        return !legs.dropFirst(index + 1).contains { $0.mode == .train }
+    }
+
     /// The leg's arrival is a live time now (the minutes may be green; "on time" only then).
     var frameLive: Bool { legRide?.arrival?.source == .live }
 

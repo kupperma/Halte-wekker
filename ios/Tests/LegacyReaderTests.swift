@@ -75,6 +75,16 @@ final class LegacyReaderTests: XCTestCase {
                                "ios/App/LiveBus.swift", "ios/App/TravelScreens.swift"]
         var bad: [String] = []
         for f in files { bad += try Self.violations(["file": f, "forbidden": names]) }
+        // (S2a carry-over) the S1b names `mode` and `distance` too, on the ride screen of the leg you're on
+        // (`RideViewNew`): its kind is the frame's vehicle kind (`legIsTrain`; a rail-replacement bus is no train), its
+        // metres the frame's. Left out on purpose: `Fmt.distance` (a formatter) and `CLLocation.distance(from:)` (roots),
+        // the next leg's mode (`ArrivalViewNew`, S3a) and the alarm screens (`AlarmViewNew`, `GentleArriveView`: A0).
+        let own: [[String: Any]] = [
+            ["file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "forbidden": ["mode"]],
+            ["file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "roots": ["frame", "Fmt", "here"],
+             "forbidden": ["distance"]],
+        ]
+        for c in own { bad += try Self.violations(c) }
         XCTAssertEqual(bad, [], "legacy reads left in s1c (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 

@@ -115,6 +115,30 @@ final class TravelAdoptTests: XCTestCase {
         XCTAssertEqual(adopts(TC.step(&none, .ride(r)).effects), [], "no vehicle yet")
     }
 
+    /// (S2a carry-over, rule 13 with an NS "ends early" cut) The leg goes to Nijmegen, which the IC calls at on its
+    /// timetable, but it ends at 's-Hertogenbosch today: the way on is judged on the calls the cut leaves, as the frame's
+    /// target is, so the way on from 's-Hertogenbosch is adopted; a way on past the cut (Oss) never is; another trip's
+    /// cut changes nothing. Before this the core built its target from the uncut calls, so the leg's stop still "called"
+    /// and nothing was adopted while the frame said "ends at 's-Hertogenbosch today".
+    func test_wayOnWithCutAt() {
+        let nijmegen = TC.StopRef(name: "Nijmegen", key: "stop:nijmegen", lat: 51.844013, lon: 5.853047)
+        var cut = ride(t0, to: nijmegen)
+        XCTAssertNil(TC.Ride.wayOn(cut), "no cut: it calls at Nijmegen")
+        cut.cutAt = TC.RideIn.CutAt(owner: "T-IC-A", stopKey: "stop:shertogenbosch", name: "'s-Hertogenbosch")
+        XCTAssertEqual(TC.Ride.wayOn(cut), 2, "the cut stop is the way on")
+        var s = TC.State()
+        let a = TC.step(&s, .ride(cut))
+        XCTAssertEqual(a.frame.ride?.to.calls, .no)
+        XCTAssertEqual(a.frame.ride?.to.cutAt, "'s-Hertogenbosch")
+        XCTAssertEqual(a.effects.filter { if case .adoptWayOn = $0 { return true } else { return false } }.count, 1)
+        var past = cut
+        past.wayOn = TC.RideIn.WayOn(owner: "T-IC-A", name: "Oss", key: "stop:oss", lat: 51.765186, lon: 5.531079)
+        XCTAssertNil(TC.Ride.wayOn(past), "a way on past the cut is not one")
+        var other = cut
+        other.cutAt?.owner = "T-IC-B"
+        XCTAssertNil(TC.Ride.wayOn(other), "another trip's notice cuts nothing")
+    }
+
     /// Only when it never reaches the leg's stop, only riding, only a call of its own after the board.
     func test_onlyAWayOnOfItsOwnCallsAhead() {
         let tilburg = TC.StopRef(name: "Tilburg", key: "stop:tilburg", lat: 51.560562, lon: 5.083632)

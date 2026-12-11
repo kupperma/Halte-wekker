@@ -15,14 +15,18 @@ extension TC.Ride {
     /// Rule 13 (S1u, U3), conditions 1-4 on one snapshot: the way-on stop's call index when the core adopts it, else
     /// nil. While riding, on a known vehicle confirmed (`how` gps or live) with no other candidate weighed, whose own
     /// target (rule 4) says it doesn't call at the leg's stop (no off-plan pick), a way on of its own calls after the
-    /// board call. Vectors: tc-ride-vectors.json `wayOn`.
+    /// board call. (S2a carry-over) Both run on the calls an NS "ends early" notice leaves (`cut`, as the frame's
+    /// target): a leg's stop past the cut is not called at, and a way on past the cut is not one. Vectors:
+    /// tc-ride-vectors.json `wayOn`.
     static func wayOn(_ r: TC.RideIn) -> Int? {
         guard let w = r.wayOn, r.phase == .riding, let v = r.vehicle else { return nil }
         guard confirmed.contains(v.how), r.choosing <= 1 else { return nil }
         let vKey: String = vehicleKey(r)
-        guard let own = calls(r) else { return nil }
-        let board: Int = boardIndex(calls: own, from: r.leg.from, given: r.boardIndex)
-        let to: TC.RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan)
+        guard let full = calls(r) else { return nil }
+        let board: Int = boardIndex(calls: full, from: r.leg.from, given: r.boardIndex)
+        let (cutCalls, cutName) = cut(full, r, vehicleKey: vKey, board: board)
+        guard let own = cutCalls else { return nil }
+        let to: TC.RideFrame.To = target(calls: own, to: r.leg.to, board: board, offPlan: r.offPlan, cutAt: cutName)
         guard to.calls == .no, !to.offPlan, w.owner == vKey, let p = w.point else { return nil }
         let i: Int = targetIndex(p, name: w.name, in: stayCalls(own), from: board + 1)
         return i >= 0 ? i : nil
