@@ -2570,11 +2570,10 @@
   {
    "id": "s2a-place-pick-planned-behind",
    "covers": [
-    "logs-4"
-   ],
-   "regression": [
+    "logs-4",
     "logs-10"
    ],
+   "regression": [],
    "source": "synthetic, the S2a review's blocker: WaitStart picks the planned 305 (30 s off, inside its 60 s) while bus 306 by its live times is 1 s off and ranks first. The place's yes is for its own pick, so both are rows of the run: looks 1-2 ask with the planned 305 first, look 3 starts it (U4). Never 306, never a silent wait.",
    "platform": "both",
    "repaired": [],
@@ -2825,11 +2824,10 @@
   {
    "id": "s2a-place-pick-planned-e2-under-e3",
    "covers": [
-    "logs-4"
-   ],
-   "regression": [
+    "logs-4",
     "logs-10"
    ],
+   "regression": [],
    "source": "synthetic, the S2a review's high: the planned 305 by its live times (E2) and another bus by its own GPS (E3) 5 s apart; the place picks the planned 305. Rule 2 does not drop the place's pick: looks 1-2 ask, look 3 starts the planned 305 (U4).",
    "platform": "both",
    "repaired": [],
@@ -3016,11 +3014,10 @@
   {
    "id": "s2a-region-tie-different-stops",
    "covers": [
-    "logs-4"
-   ],
-   "regression": [
+    "logs-4",
     "logs-10"
    ],
+   "regression": [],
    "source": "synthetic: the region look (every 35 s) finds bus 305, its own pick, and bus 306 16 s apart; the host's plan says 305 gets you to your stop and 306 does not. Looks 1-2 ask; from look 3 the ask is loud, the notification at most once per 60 s (looks 3 and 5); no start.",
    "platform": "both",
    "repaired": [],
@@ -3302,11 +3299,10 @@
   {
    "id": "s2a-region-tie-same-stop",
    "covers": [
-    "logs-4"
-   ],
-   "regression": [
+    "logs-4",
     "logs-10"
    ],
+   "regression": [],
    "source": "synthetic: as s2a-region-tie-different-stops, but the host's plan says both get you to your stop: equivalent for the wake; look 3 starts the first row (rule 5.2), never a loud ask.",
    "platform": "both",
    "repaired": [],

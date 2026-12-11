@@ -5736,6 +5736,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         detectTask?.cancel()
         detectTask = Task { [weak self] in
             var lastBest: String?
+            var ways: [String: String] = [:]    // (travel S2a fix) each tied row's way from here, asked once a row
             // (0.33: Motion & Fitness, asked once on this wake-up: already "automotive", the first look in 12 s, not 35)
             await Motion.shared.refresh()
             var first = true
@@ -5756,7 +5757,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 var look: TC.LookIn = self.regionLook(ranked)
                 look.ready = ready
                 look.pick = v.tripId
-                look = await self.regionWays(look, ranked, from: place)
+                (look, ways) = await self.regionWays(look, ranked, from: place, known: ways)
                 guard self.phase == .idle else { return }
                 if await self.regionStart(TravelHost.shared.send(.look(look)), ranked, from: place) { return }
             }
@@ -5783,19 +5784,21 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// of yours does not fit ("not your way": the region's start refuses it anyway); rows that all get you off at the
     /// same stop call at it, so rule 5.2 starts the first at the 3rd look instead of asking loudly for ever
     /// (`GatePick.region`). Off the corridor (door to door) the ways are not known: the look as it is. Their stops come
-    /// from the trip answers the region's start reads (`Transit.tripStops`, kept a while), only for a tie.
-    private func regionWays(_ look: TC.LookIn, _ ms: [Match], from place: Place) async -> TC.LookIn {
-        guard look.ready, RoleSnapshot.corridor != nil else { return look }
+    /// from the trip answers the region's start reads (`Transit.tripStops`), only for a tie, and once a row while the
+    /// region looks (`known`: the ways had so far, returned with the new ones).
+    private func regionWays(_ look: TC.LookIn, _ ms: [Match], from place: Place,
+                            known: [String: String]) async -> (TC.LookIn, [String: String]) {
+        guard look.ready, RoleSnapshot.corridor != nil else { return (look, known) }
         let tied: [TC.LookIn.Candidate] = TC.Start.tied(look)
-        guard tied.count >= 2 else { return look }
-        var ways: [String: String] = [:]
-        for c in tied {
+        guard tied.count >= 2 else { return (look, known) }
+        var ways: [String: String] = known
+        for c in tied where ways[c.key] == nil {
             guard let v = StartLook.vehicle(c.key, in: ms) else { continue }
             let stops: [TripStop] = await Transit.tripStops(v.tripId)
             guard !stops.isEmpty else { continue }
             ways[c.key] = corridorLeg(from: place, on: v, stops: stops)?.to.key ?? ""
         }
-        return GatePick.region(look, ways: ways)
+        return (GatePick.region(look, ways: ways), ways)
     }
 
     /// (travel S2a) The gate's effects for a region look: its `startRide` starts the trip on that one (`autoStartTrip`)
