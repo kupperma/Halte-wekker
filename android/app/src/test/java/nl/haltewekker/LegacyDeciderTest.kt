@@ -117,6 +117,104 @@ class LegacyDeciderTest {
         }
     }
 
+    /** The effect runners `TravelHost.EFFECT_RUNNERS` names, by file, read from its source (`"<file>" to listOf("<fun>", …)`). */
+    fun runners(host: String): Map<String, List<String>> {
+        val code = SourceScan.code(host, keepStrings = true)
+        val decl = Regex("EFFECT_RUNNERS[^=]*=\\s*mapOf\\((.*)\\)\\s*$", RegexOption.MULTILINE).find(code)?.groupValues?.get(1) ?: return emptyMap()
+        val entry = Regex("\"([^\"]+)\"\\s+to\\s+listOf\\(([^)]*)\\)")
+        val name = Regex("\"(\\w+)\"")
+        return entry.findAll(decl).associate { m -> m.groupValues[1] to name.findAll(m.groupValues[2]).map { it.groupValues[1] }.toList() }
+    }
+
+    /** The 1-based line of character `offset` of `text`. */
+    private fun lineOf(text: String, offset: Int): Int = text.substring(0, offset).count { it == '\n' } + 1
+
+    /** The call lines of `pattern` tagged `// TC: effect …` that lie outside the bodies of `runners` ("<path>:<line> …"). */
+    fun outsideRunners(text: String, path: String, pattern: String, runners: List<String>): List<String> {
+        val bodies = runners.mapNotNull { r -> SourceScan.bodyRange(text, "fun $r\\(")?.let { lineOf(text, it.first)..lineOf(text, it.last) } }
+        return SourceScan.sites(text, pattern).filter { l -> SourceScan.tagOf(text, l)?.startsWith("effect ") == true && bodies.none { l in it } }
+            .map { l -> "$path:$l $pattern: tagged ${SourceScan.tagOf(text, l)} outside the effect runners $runners" }
+    }
+
+    /**
+     * A runner's own rules: a function `<runner>(fx: List<…Effect>, …)`, called at least once, and every call hands it
+     * what `TravelHost.send(` returned, on the call's line.
+     */
+    fun runnerProblems(text: String, path: String, runner: String): List<String> {
+        val code = SourceScan.code(text)
+        val out = mutableListOf<String>()
+        if (!Regex("fun $runner\\(\\s*\\w+\\s*:\\s*List<(?:[\\w.]+\\.)?Effect>").containsMatchIn(code)) out += "$path: no fun $runner(fx: List<Effect>, …)"
+        val lines = code.split('\n')
+        val calls = SourceScan.sites(code, "(?<![A-Za-z0-9_])$runner\\(")
+        if (calls.isEmpty()) out += "$path: $runner is never called"
+        for (l in calls) if (!lines[l - 1].contains("$runner(TravelHost.send(")) out += "$path:$l $runner called with something else than TravelHost.send(…)"
+        return out
+    }
+
+    /**
+     * S2a (SPEC 3.7, A.3 point 4; logs-4, logs-10): a start site tagged `// TC: effect …` lies inside one of the effect
+     * runners `TravelHost.EFFECT_RUNNERS` names for its file, and each runner takes the core's effects and is called only
+     * with what `TravelHost.send(` returned. The S2a `startOn` sites carry that tag on every call line whatever step the
+     * claims have shipped: Fastest trip's watching (its look and the stand rule's) starts only on the gate's `startRide`.
+     * The region start (`autoStartDoor`) is likewise reached only from its runner (`runRegion`).
+     */
+    @Test fun startsOnlyFromEffects() {
+        val runners = runners(TravelFiles.repo("android/app/src/main/java/nl/haltewekker/ride/TravelHost.kt").readText())
+        assertTrue("TravelHost.EFFECT_RUNNERS lists the effect runners: $runners", runners.isNotEmpty())
+        val bad = mutableListOf<String>()
+        var tagged = 0
+        for (s in sites()) {
+            val path = J.str(s["file"])!!
+            val pattern = J.str(s["pattern"])!!
+            if (!path.startsWith("android/") || J.strings(s["tags"]).none { it.startsWith("effect ") }) continue
+            val text = TravelFiles.repo(path).readText()
+            for (l in SourceScan.sites(text, pattern)) {
+                if (SourceScan.tagOf(text, l)?.startsWith("effect ") == true) tagged++
+                else if (J.str(s["step"]) == "s2a") bad += "$path:$l $pattern: not tagged // TC: effect S2a"
+            }
+            bad += outsideRunners(text, path, pattern, runners[path] ?: emptyList())
+        }
+        for ((path, rs) in runners.toSortedMap()) {
+            val text = TravelFiles.repo(path).readText()
+            for (r in rs) bad += runnerProblems(text, path, r)
+        }
+        val service = "android/app/src/main/java/nl/haltewekker/ride/RideService.kt"
+        val text = TravelFiles.repo(service).readText()
+        val region = SourceScan.bodyRange(text, "fun runRegion\\(")?.let { lineOf(text, it.first)..lineOf(text, it.last) }
+        for (l in SourceScan.sites(text, "autoStartDoor\\(")) if (region == null || l !in region) bad += "$service:$l autoStartDoor outside runRegion"
+        assertTrue("effect-tagged start sites: $tagged", tagged > 0)
+        assertEquals("starts outside the core's effects (SPEC 3.7, A.3 point 4):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+    }
+
+    /** Self-test of the effect-runner checks: a tagged call inside a runner passes, one outside fails; a runner called with its own list fails. */
+    @Test fun effectHarness() {
+        val host = "    val EFFECT_RUNNERS: Map<String, List<String>> = mapOf(\"a/Go.kt\" to listOf(\"runGate\", \"runPicked\"))"
+        assertEquals(mapOf("a/Go.kt" to listOf("runGate", "runPicked")), runners(host))
+        val src = """
+            suspend fun look() {
+                if (runGate(TravelHost.send(Event.Look(l)), ctx) != null) return
+            }
+            private suspend fun runGate(fx: List<nl.haltewekker.travelcore.Effect>, c: Int): String? {
+                for (e in fx) {
+                    val why = startOn(v) // TC: effect S2a
+                }
+                return null
+            }
+            suspend fun other() {
+                // TC: effect S2a
+                startOn(w)
+                runGate(mine, ctx)
+            }
+        """.trimIndent()
+        val out = outsideRunners(src, "x.kt", "startOn\\(", listOf("runGate"))
+        assertEquals(out.toString(), 1, out.size)
+        assertTrue(out.toString(), out.single().startsWith("x.kt:12 "))
+        val calls = runnerProblems(src, "x.kt", "runGate")
+        assertEquals(calls.toString(), 1, calls.size)
+        assertTrue(calls.toString(), calls.single().startsWith("x.kt:13 "))
+        assertEquals(2, runnerProblems(src, "x.kt", "runPicked").size)
+    }
+
     /** Every site is well formed: a known step, a pattern that compiles, tags, and a file that exists on this platform. */
     @Test fun schema() {
         val pats = J.obj(file["patterns"])!!

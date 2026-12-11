@@ -210,7 +210,7 @@
   {
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "pattern": "startOn\\(",
-   "count": 2,
+   "count": 1,
    "tags": [
     "effect S2a"
    ],

@@ -71,6 +71,14 @@ object TravelHost {
         if (BuildConfig.DEBUG) android.os.Handler(android.os.Looper.getMainLooper()).post { throw IllegalStateException("travel core: $what", x) }
     }
 
+    /**
+     * (travel S2a, SPEC 3.7, A.3 point 4) The host functions that run the core's start effects, by file: every start
+     * call tagged `// TC: effect …` lies inside one of them, and each takes the effects and is called only with what
+     * [send] hands back (`LegacyDeciderTest.startsOnlyFromEffects` reads this list from the source). iOS:
+     * `TravelHost.effectRunners`.
+     */
+    val EFFECT_RUNNERS: Map<String, List<String>> = mapOf("android/app/src/main/java/nl/haltewekker/ride/RideService.kt" to listOf("runGate", "runRegion"))
+
     /** The phone's offset from UTC at `t` (epoch s), for the core's clock text. */
     fun tz(t: Double): Int = TimeZone.getDefault().getOffset((t * 1000).toLong()) / 1000
 }

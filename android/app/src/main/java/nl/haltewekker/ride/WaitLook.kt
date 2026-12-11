@@ -25,9 +25,14 @@ import nl.haltewekker.match.VehicleTrack
  * (their stops, kept 2 minutes per trip).
  */
 class WaitLook {
-    /** `plannedGpsAge`: (0.10.23) the planned ride judged by its own GPS fix this old (null: not by its GPS). */
+    /**
+     * `plannedGpsAge`: (0.10.23) the planned ride judged by its own GPS fix this old (null: not by its GPS).
+     * (travel S2a, SPEC 4.6 rule 9) for the start gate, each one on its own evidence: `live`, the trips whose times are
+     * live ones; `noOwnAge`, the trips whose GPS came from NS's train positions, stamped when fetched (live-14), so their
+     * age is not their own and they are never E3.
+     */
     data class Seen(val cands: List<WaitStart.Candidate>, val ranked: List<Ranked>, val lines: Map<String, String>, val trains: Map<String, Boolean>,
-                    val plannedGpsAge: Double? = null)
+                    val plannedGpsAge: Double? = null, val live: Set<String> = emptySet(), val noOwnAge: Set<String> = emptySet())
 
     private val reach = HashMap<String, Triple<Boolean, Boolean, Double>>()
     private val numbers = HashMap<String, Int?>()
@@ -60,6 +65,7 @@ class WaitLook {
         if (segs.isEmpty()) return none
         var tracks = VehicleTrack.group(segs.map { MapPiece(it.tripId, it.line, it.isTrain, it.realTime, TimedPiece(it.departure, it.arrival, it.path)) })
             .filter { VehicleSpeed.fits(kind, it.isTrain) }
+        val ns = HashSet<String>()
         if (real) {
             val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
             val wantTrains = planned?.isTrain == true || (trainLike && tracks.any { it.isTrain })
@@ -76,7 +82,7 @@ class WaitLook {
             tracks = tracks.map { t ->
                 val n: Int? = if (t.tripId == planned?.tripId) num else if (t.isTrain) numbers[t.tripId] else null
                 val f = RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
-                    ?: n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
+                    ?: n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
                 if (f != null) t.copy(gps = VehicleGPS(f)) else t
             }
         }
@@ -90,7 +96,8 @@ class WaitLook {
         val lines = tracks.associate { it.tripId to it.line }
         val trains = tracks.associate { it.tripId to it.isTrain }
         val plannedGps = planned?.let { p -> byId[p.tripId]?.evidence?.takeIf { it.gps }?.gpsAge }
-        val top = ranked.firstOrNull() ?: return Seen(emptyList(), ranked, lines, trains, plannedGps)
+        val live = tracks.filter { it.realTime }.map { it.tripId }.toSet()
+        val top = ranked.firstOrNull() ?: return Seen(emptyList(), ranked, lines, trains, plannedGps, live, ns)
         val out = ArrayList<WaitStart.Candidate>()
         for (rk in ranked.take(4)) {
             val j = byId[rk.id]
@@ -108,7 +115,7 @@ class WaitLook {
                 plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line),
                 otherKind = planned != null && planned.isTrain != train))
         }
-        return Seen(out, ranked, lines, trains, plannedGps)
+        return Seen(out, ranked, lines, trains, plannedGps, live, ns)
     }
 
     /**
@@ -180,6 +187,7 @@ class WaitLook {
             return Seen(emptyList(), emptyList(), lines, trains)
         }
         val ranked = fits.map { Ranked(it.id, it.cost) }
+        val live = tracks.filter { it.realTime }.map { it.tripId }.toSet()
         val top = fits.first()
         val out = ArrayList<WaitStart.Candidate>()
         for (f in fits.take(4)) {
@@ -193,7 +201,7 @@ class WaitLook {
                 plannedLine = planned != null && planned.isTrain == train && WaitStart.sameLine(planned.line, line),
                 otherKind = planned != null && planned.isTrain != train))
         }
-        return Seen(out, ranked, lines, trains)
+        return Seen(out, ranked, lines, trains, live = live, noOwnAge = ns.map { it.id }.toSet())
     }
 
     /** Its trip's stops (asked again after a minute). */
