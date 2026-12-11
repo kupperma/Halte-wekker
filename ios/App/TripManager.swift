@@ -5744,10 +5744,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 guard self.phase == .idle else { return }
                 guard let v = ranked.first?.vehicle else { lastBest = nil; continue }
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row) is the start gate's
-                // `ready`; the trip starts only on its `startRide`
+                // `ready` when that best is the gate's best or one tied with it (`StartLook.ready`); the trip starts only
+                // on its `startRide`
                 let ready: Bool = v.tripId == lastBest
                 lastBest = v.tripId
-                if await self.regionStart(TravelHost.shared.send(.look(self.regionLook(ranked, ready: ready))), ranked, from: place) { return }
+                var look: TC.LookIn = self.regionLook(ranked)
+                look.ready = ready && StartLook.ready(v.tripId, look)
+                if await self.regionStart(TravelHost.shared.send(.look(look)), ranked, from: place) { return }
             }
             guard let self, self.phase == .idle else { return }
             self.watchLeft = nil                            // nothing found: back to cheap watching (or what's open)
@@ -5756,12 +5759,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`): the matcher's best 4, each on its own
-    /// evidence, the rides just ended, how you move.
-    private func regionLook(_ ms: [Match], ready: Bool) -> TC.LookIn {
+    /// evidence, the rides just ended, how you move. Not `ready` yet (the caller sets it, `StartLook.ready`).
+    private func regionLook(_ ms: [Match]) -> TC.LookIn {
         let now = Date()
         let moving: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
         return TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: "region", movingMps: moving.speed,
-                         movingS: moving.seconds, roughAcc: StartLook.roughAcc(lastFix?.horizontalAccuracy), ready: ready,
+                         movingS: moving.seconds, roughAcc: StartLook.roughAcc(lastFix?.horizontalAccuracy), ready: false,
                          watched: nil, justEnded: StartLook.ended(WaitStart.ended(endedRides, now: now)),
                          timetableAllowed: false, target: nil,
                          candidates: ms.prefix(4).map { StartLook.candidate($0, planned: nil, docked: nil) })

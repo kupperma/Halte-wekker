@@ -1392,14 +1392,15 @@ final class GoStore: ObservableObject {
             let cs: [TC.LookIn.Candidate] = ranked.prefix(4).map { m in
                 StartLook.candidate(m, planned: plannedRide?.tripId, docked: dockedTrip, calls: m.vehicle.tripId == v.tripId ? .yes : .unknown)
             }
-            let look = gateLook(place: "confirm", cs, planned: plannedRide, watched: plannedTrip,
+            var look = gateLook(place: "confirm", cs, planned: plannedRide, watched: plannedTrip,
                                 ended: WaitStart.ended(trip.endedRides, now: now),
                                 moving: WaitStart.moving(WaitStart.since(trip.speedFixes, ended: trip.rideEndedAt), now: now),
-                                ready: ready, now: now)
+                                ready: false, now: now)
+            look.ready = ready && StartLook.ready(v.tripId, look)   // only for the gate's best (or one tied with it)
             let ctx = GateLook(matches: ranked, close: R.close, watched: plannedTrip, fixes: trip.recentFixes, how: { _ in "Go board" })
             if await runGate(TravelHost.shared.send(.look(look)), ctx) != nil { return }
             guard watching, dest == d, trip.phase == .idle else { return }
-            if ready, TravelHost.shared.frame.start?.decision == .start { break }   // its stop is where you are: plan from here
+            if look.ready, TravelHost.shared.frame.start?.decision == .start { break }   // its stop is where you are: plan from here
             guard sure else { continue }
             looks += 1
             // another one fits you better: plan from that one, and look once more
@@ -1456,8 +1457,9 @@ final class GoStore: ObservableObject {
             guard watching, trip.phase == .idle else { return nil }
             let v: Vehicle = hit.1
             let stand: Match = standMatch(v, now: now)
-            let look = gateLook(place: "board", [StartLook.candidate(stand, planned: planned?.tripId, docked: dockedTrip, calls: .yes)],
-                                planned: planned, watched: watched, ended: ended, moving: moving, ready: true, now: now)
+            var look = gateLook(place: "board", [StartLook.candidate(stand, planned: planned?.tripId, docked: dockedTrip, calls: .yes)],
+                                planned: planned, watched: watched, ended: ended, moving: moving, ready: false, now: now)
+            look.ready = StartLook.ready(v.tripId, look)
             let ctx = GateLook(matches: [stand], close: 0, watched: hit.0, fixes: fixes, how: { _ in "standing with it, then moving with it" })
             if let k = await runGate(TravelHost.shared.send(.look(look)), ctx) { return "\(k)|start" }
         }
@@ -1499,16 +1501,18 @@ final class GoStore: ObservableObject {
         case .hold(let why): logLook(out.line, key: why, busy: busy, now: now)
         }
         // (travel S2a, SPEC 4.6) the start gate decides: every candidate on its own evidence, `WaitStart`'s call as the
-        // place's own rule (`ready`); a start only on its `startRide`, "Which one?" on its `ask`
+        // place's own rule (`ready` when it names the gate's best or one tied with it, `StartLook.ready`); a start only on
+        // its `startRide`, "Which one?" on its `ask`
         var matches: [Match] = fitting
         if route?.fits == true, let p = planned, !matches.contains(where: { $0.vehicle.tripId == p.tripId }) {
             // (0.43.2) the planned bus by its route: by its timetable, on your road
             matches.append(Match(vehicle: Vehicle(tripId: p.tripId, line: p.line, isTrain: false), meters: 0,
                                  score: R.oneLookWatched + R.close, cost: R.oneLookWatched + R.close))
         }
-        let ready: Bool = { if case .start = out.call { return true } else { return false } }()
-        let look = gateLook(place: "board", gateCandidates(cands, matches: matches, planned: planned), planned: planned,
-                            watched: watched, ended: ended, moving: moving, ready: ready, now: now)
+        let pick: String? = { if case .start(let id) = out.call { return id } else { return nil } }()
+        var look = gateLook(place: "board", gateCandidates(cands, matches: matches, planned: planned), planned: planned,
+                            watched: watched, ended: ended, moving: moving, ready: false, now: now)
+        look.ready = StartLook.ready(pick, look)
         let routeHow: String = BoardStart.how(moving, along: route?.along ?? 0)
         let speedHow: String = VehicleSpeed.how(moving, kind: kind)
         let byRoute: String? = cands.first { $0.byRoute }?.id

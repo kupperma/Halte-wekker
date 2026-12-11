@@ -152,7 +152,8 @@ enum HomeActions {
     /// Found on the same bus or train in two looks in a row (about a minute, your track against its position): your trip
     /// starts by itself with it, wake-up alarm and all, as Fastest trip's does once you're on board.
     /// (travel S2a, SPEC 4.6) Each on-board look is a look at the start gate (`place: home`): the one it found and the
-    /// ones it can't tell from it, each on its own evidence; two looks in a row on the same one are the look's `ready`.
+    /// ones it can't tell from it, each on its own evidence; two looks in a row on the same one are the look's `ready`
+    /// when it is the gate's best or one tied with it (`StartLook.ready`).
     /// It starts only on the gate's `startRide` for the one it found (its ways on are planned from it); a tie asks
     /// "Which one?" (loud after 3 looks: "I'm on this one" on the map answers it).
     static func autoStartOnBoard(live: LiveStore, trip: TripManager, goStore: GoStore) {
@@ -165,10 +166,11 @@ enum HomeActions {
         if ms.isEmpty { ms = [Match(vehicle: ob.vehicle, meters: 0, score: 0, cost: 0)] }       // (classic matching: its times)
         let moving: WaitStart.Moving = live.moving(now: now)
         let blocked: Set<String> = autoStartedOn.union(WaitStart.ended(trip.endedRides, now: now))
-        let look = TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: "home", movingMps: moving.speed,
-                             movingS: moving.seconds, roughAcc: nil, ready: ready, watched: nil, justEnded: StartLook.ended(blocked),
+        var look = TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: "home", movingMps: moving.speed,
+                             movingS: moving.seconds, roughAcc: nil, ready: false, watched: nil, justEnded: StartLook.ended(blocked),
                              timetableAllowed: false, target: nil,
                              candidates: ms.map { StartLook.candidate($0, planned: nil, docked: nil) })
+        look.ready = ready && StartLook.ready(key, look)        // only for the gate's best (or one tied with it)
         for e in TravelHost.shared.send(.look(look)) {
             if case .ask(let a) = e { StartLook.tellLoud(a, ms) }
             guard case .startRide(let k, _, _) = e else { continue }

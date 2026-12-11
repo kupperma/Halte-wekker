@@ -224,4 +224,27 @@ final class TravelStartGateTests: XCTestCase {
         XCTAssertEqual(r3.violations, [])
         XCTAssertEqual(starts(r3).map { $0.1 }, ["liveness 3 looks"])
     }
+
+    /// The host's `ready` (`StartLook.ready`, Android's `readyForTheBest`): only when the place's rule names the gate's
+    /// best or one tied with it (bunched buses: the planned one by its live times 30 s off, another line 1 s off).
+    func test_readyForTheBest() {
+        func c(_ k: String, _ cost: Double, gps: Double? = nil) -> C {
+            C(key: k, line: k, kind: .bus, evidence: gps != nil ? .gps : .live, costS: cost, gpsAgeS: gps,
+              movesWithYou: gps != nil, onYourRoad: true)
+        }
+        let l = TC.LookIn(t: 0, place: "board", candidates: [c("370", 1), c("375", 30), c("2", 39)])
+        XCTAssertTrue(StartLook.ready("370", l))
+        XCTAssertFalse(StartLook.ready("375", l))
+        XCTAssertFalse(StartLook.ready(nil, l))
+        var tied = l
+        tied.candidates = [c("370", 1), c("375", 15)]
+        XCTAssertTrue(StartLook.ready("375", tied))
+        var gps = l
+        gps.candidates = [c("370", 1), c("375", 30, gps: 11)]
+        XCTAssertTrue(StartLook.ready("375", gps))
+        XCTAssertFalse(StartLook.ready("370", gps))
+        var none = l
+        none.candidates = []
+        XCTAssertFalse(StartLook.ready("x", none))
+    }
 }

@@ -23,6 +23,19 @@ enum StartLook {
         return m.vehicle.isTrain ? RealPositionsStore.shared.feed(for: m.vehicle.tripId) : "ovapi"
     }
 
+    /// The look's `ready` (SPEC 4.6 LookIn): the place's own rule said yes (`pick`: the one `WaitStart`, Go's confirm,
+    /// the region's count or the home's looks would start) for the gate's best, or for one tied with it, as the gate
+    /// ranks them (`TC.Start.filter`, `ranked`, `tie`). A yes the place's rule gave another one is not ready: the gate
+    /// never starts a vehicle that rule did not choose (bunched buses: `WaitStart` on the planned one by its live times
+    /// 30 s off while another line fitted its live times 1 s off; you were on the planned one). Android's
+    /// `StartLook.ready`.
+    nonisolated static func ready(_ pick: String?, _ l: TC.LookIn) -> Bool {
+        guard let p = pick else { return false }
+        let left: [TC.LookIn.Candidate] = TC.Start.ranked(TC.Start.filter(l))
+        guard let best = left.first else { return false }
+        return p == best.key || TC.Start.tie(left).contains { $0.key == p }
+    }
+
     /// Whether its own calls get you to the leg's stop: yes, no, or not known (its stops not had).
     static func calls(_ reaches: Bool?) -> TC.RideFrame.Calls {
         reaches.map { $0 ? .yes : .no } ?? .unknown
