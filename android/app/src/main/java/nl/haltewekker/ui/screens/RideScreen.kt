@@ -62,6 +62,7 @@ import nl.haltewekker.core.Iso
 import nl.haltewekker.ride.Phase
 import nl.haltewekker.ride.RideService
 import nl.haltewekker.ride.RideState
+import nl.haltewekker.ride.TravelScreens
 import nl.haltewekker.ride.VehicleSource
 import nl.haltewekker.ui.BigButton
 import nl.haltewekker.ui.Card
@@ -87,6 +88,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { now = Iso.now(); delay(5_000) } }
     val leg = s.leg
+    // (travel S1c, SPEC 4.5) the leg's frame: its time, words, kind and how it is known (`TravelScreens`), never the
+    // legacy ones (`LegacyReaderTest.s1c`); no frame of this leg (yet): no time
+    val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+    val lf = TravelScreens.ride(frame, s.index)
+    val notCalling = TravelScreens.notCalling(lf)
     // (0.19.9, iOS 0.52.5) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
     val vehicleStops = rememberVehicleStops(s.vehicleTripId)
     val legStops = remember(vehicleStops, s.index, leg?.toStop) { legStops(s, vehicleStops) }
@@ -115,14 +121,14 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 DS.Symbol("bell.badge.fill", size = 32.dp, tint = DS.t.warning)
                 Text(nl.haltewekker.ride.ArrivalAlert.cardTitle(leg?.toStop ?: "your stop"), style = DSType.largeTitle, color = DS.t.text,
                     modifier = Modifier.semantics { heading() })
-                Text(listOfNotNull(s.shownArrival?.let { "There at ${Fmt.time(it)}" }, "${Fmt.metres(s.distance ?: s.wakeMetres)} to go").joinToString(" · "),
+                Text(listOfNotNull(lf?.arrival?.let { "There at ${Fmt.time(it.at.toDouble())}" }, "${Fmt.metres(lf?.metres?.toDouble() ?: s.wakeMetres)} to go").joinToString(" · "),
                     color = DS.t.secondary, style = DSType.body)
                 s.doorSide?.let { Text(it, color = DS.t.text, style = DSType.bodyStrong) }
                 Text("No alarm while you’re on your phone. Not tapped within a minute, it rings as usual.", color = DS.t.secondary, style = DSType.footnote)
                 BigButton(nl.haltewekker.ride.ArrivalAlert.GOT_IT) { RideService.send(context, RideService.ACTION_STOP_ALARM) }
             } else Panel {
                 Text("Wake up", style = DSType.largeTitle, color = DS.t.warning)
-                Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(s.distance ?: s.wakeMetres)}.", color = DS.t.text, style = DSType.body)
+                Text("${leg?.toStop ?: "Your stop"} in about ${Fmt.metres(lf?.metres?.toDouble() ?: s.wakeMetres)}.", color = DS.t.text, style = DSType.body)
                 if (s.quiet) Text("No headphones: it only vibrates, until you stop it.", color = DS.t.secondary, style = DSType.footnote)
                 BigButton("Stop alarm") { RideService.send(context, RideService.ACTION_STOP_ALARM) }
             }
@@ -143,7 +149,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         } }
         // (0.21.30, iOS 0.54.28 `OwnCalls`) it doesn't stop at your stop, or another one than planned: the best way on
         // from its own calls, the main card ("Get off at 's-Hertogenbosch 17:50 · bus 306 17:58 · home 18:33")
-        if (s.offWords != null || s.better?.offPlan == true) OffPlanPanel(s)
+        // (travel S1c) by the frame: the planned ride too, and "This train ends at … today" when NS says it ends early
+        if (notCalling || s.better?.offPlan == true) OffPlanPanel(s, lf?.words?.takeIf { notCalling })
         // (0.10.7, iOS 0.42.9) a later stop of the one you're on gets you there sooner
         else s.better?.let { b -> Panel {
             Text("A faster way: stay on", style = DSType.headline, color = DS.t.text)
@@ -172,21 +179,22 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         if (leg != null && s.phase != Phase.FINISHED) {
             // the kicker and the title: "Leg 1 of 2 · You're on", the line and where it really goes
             val legWord: String? = null          // (0.21.14) "Leg 1 of 3" is in the top row
-            val kicker = when (s.vehicleSource) {
-                VehicleSource.NONE -> "Now riding"
-                VehicleSource.BY_HAND -> "You picked"
-                else -> if (s.choosing.size > 1) "Checking which bus" else "You’re on"
-            }
+            // (travel S1c, match-16c) the frame's kicker: "You picked", "Checking which train", "You’re on"; none yet: riding
+            val kicker = lf?.kicker ?: "Now riding"
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(listOfNotNull(legWord, kicker).joinToString(" · "), color = DS.t.secondary, style = DSType.subStrong)
-                val head = s.headline
+                // (travel S1c, match-12) the title and the pill by the frame's own vehicle: a train found on a bus leg is a
+                // train, the bus that runs instead of a train a bus
+                val head = lf?.let { TravelScreens.headline(it, leg.toStop, s.stayOnTo) } ?: s.headline
+                val pillLine = lf?.vehicle?.line ?: s.vehicleLine ?: leg.line
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LinePill(s.vehicleLine ?: leg.line, leg.kind)
-                    Text(head?.first ?: "${if (leg.isTrain) "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,
+                    LinePill(pillLine, TravelScreens.pillKind(lf?.vehicle?.kind, pillLine, leg.kind))
+                    Text(head?.first ?: "${if (TravelScreens.kindWord(lf, leg.isTrain) == "train") "Train" else "Bus"} to ${leg.toStop}", color = DS.t.text, style = DSType.title,
                         modifier = Modifier.semantics { heading() })
                 }
-                // (0.21.30) "This train doesn't stop at Eindhoven" instead of "Get off at Eindhoven"
-                (s.offWords ?: head?.second)?.let { Text(it, color = if (s.offWords != null) DS.t.warning else DS.t.secondary, style = DSType.subStrong) }
+                // (0.21.30) "This train doesn't stop at Eindhoven" instead of "Get off at Eindhoven" (travel S1c: the frame's words)
+                val words = lf?.words?.takeIf { notCalling }
+                (words ?: head?.second)?.let { Text(it, color = if (words != null) DS.t.warning else DS.t.secondary, style = DSType.subStrong) }
                 if (s.vehicleSource == VehicleSource.NONE) QuietButton("I’m on it") { RideService.send(context, RideService.ACTION_ON_IT) }
             }
             // GPS, and how the trip started
@@ -195,42 +203,41 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                 Text(s.accuracy?.let { "GPS ±${it.toInt()} m" } ?: "Finding GPS…", color = DS.t.secondary, style = DSType.footnote, modifier = Modifier.weight(1f))
                 if (s.auto) Text("Started by itself", color = DS.t.accentText, style = DSType.footnoteStrong)
             }
-            Text(when (s.vehicleSource) {
-                VehicleSource.NONE -> "Looking for the ${if (leg.isTrain) "train" else "bus"} you’re on…"
-                VehicleSource.BY_HAND -> "On ${if (leg.isTrain) leg.line else "bus ${leg.line}"} (you said so)."
-                VehicleSource.BY_GPS -> "Found you on ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}."
-                VehicleSource.BY_TIMES -> "On ${if (leg.isTrain) s.vehicleLine else "bus ${s.vehicleLine}"}, by its times."
-            } + if (s.choosing.size > 1) " Checking: ${s.choosing.joinToString(" or ")}…" else "", color = DS.t.secondary, style = DSType.sub)
+            // (travel S1c, match-12, match-14) how it is known, by the frame's own kind, line and `how` (its own GPS only)
+            Text((TravelScreens.howWords(lf) ?: "Looking for the ${TravelScreens.kindWord(lf, leg.isTrain)} you’re on…") +
+                if (s.choosing.size > 1) " Checking: ${s.choosing.joinToString(" or ")}…" else "", color = DS.t.secondary, style = DSType.sub)
             // the one big thing: how long to your stop, and how far along you are
             // (0.21.23, iOS 0.54.21 `RideEta`) the time reconciled with the distance left; never 0 min while far
             // ("Arriving" near the stop); the bar by the distance along the road (8 December: 0 min, a full bar, 4.2 km out)
             // (0.21.30, iOS 0.54.28) it doesn't stop at your stop: the count goes to its own next call, by time
-            val own = if (s.offWords != null) ownNext(vehicleStops, now) else null
-            val eta = if (s.offWords != null) own?.second else s.shownArrival
-            val cd = nl.haltewekker.ride.RideBar.countdown(eta, if (s.offWords != null) null else s.distance, now)
+            // (travel S1c, INV-01) the frame's arrival and metres, as the dock and the notification count them
+            val own = if (notCalling) ownNext(vehicleStops, now) else null
+            val arrivalAt = if (notCalling) own?.second else lf?.arrival?.at?.toDouble()
+            val metresLeft = if (notCalling) null else lf?.metres?.toDouble()
+            val cd = nl.haltewekker.ride.RideBar.countdown(arrivalAt, metresLeft, now)
             val mins = cd?.takeIf { it.unit == "min" }?.value?.toIntOrNull()
             val arriving = cd != null && cd.unit.isEmpty()
             val start = own?.third ?: legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
-            val end = eta ?: legStops.lastOrNull()?.arrival ?: leg.arrival
+            val end = arrivalAt ?: legStops.lastOrNull()?.arrival ?: leg.arrival
             val byTime = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
             val legSpan = leg.from?.let { f -> leg.to?.let { t -> nl.haltewekker.core.Geo.metres(f, t) } }
-            val byDistance = s.distance?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
-            val p = if (s.offWords != null) byTime else s.routeProgress ?: byDistance ?: byTime
+            val byDistance = metresLeft?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
+            val p = if (notCalling) byTime else lf?.progress ?: byDistance ?: byTime
             val toName = own?.first ?: leg.toStop
             Panel(padding = 20) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    val dist = if (s.offWords != null) null else s.distance
+                    val dist = metresLeft
                     val big = if (arriving && s.phase != Phase.ALARM) "Arriving" else if (mins != null && s.phase != Phase.ALARM) "$mins" else dist?.let { Fmt.metres(it).substringBefore(" ") } ?: "–"
                     val unit = if (arriving && s.phase != Phase.ALARM) "at" else if (mins != null && s.phase != Phase.ALARM) "min" else dist?.let { Fmt.metres(it).substringAfter(" ") } ?: ""
                     // (0.21.14, V2) green only for live minutes of 10 or fewer
-                    val liveNow = s.legLive          // (0.21.28) its live times count too
+                    val liveNow = TravelScreens.live(lf)      // (0.21.28) its live times count too (travel S1c: the frame's)
                     val green = nl.haltewekker.ride.RideTabs.greenMinutes(if (mins != null && s.phase != Phase.ALARM) mins else null, liveNow)
                     Text(big, color = if (green) DS.t.accentText else DS.t.text,
                         style = DSType.number.copy(fontSize = if (big == "Arriving") 40.sp else 72.sp, lineHeight = if (big == "Arriving") 44.sp else 76.sp), maxLines = 1)
                     Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(if (unit == "at") "at $toName" else "$unit to $toName", color = DS.t.text, style = DSType.bodyStrong, maxLines = 2)
-                        if (eta != null && unit == "min") Text("there at ${Fmt.time(eta)}", color = DS.t.secondary, style = DSType.sub)
+                        if (arrivalAt != null && unit == "min") Text("there at ${Fmt.time(arrivalAt)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
                 // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
@@ -242,7 +249,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }
             // how far, how fast (iOS `stats`)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DS.dockRadius)).background(DS.t.surface).padding(vertical = 12.dp)) {
-                if (s.offWords == null) Stat(s.distance?.let { Fmt.metres(it) } ?: "–", "to go", Modifier.weight(1f))
+                if (!notCalling) Stat(lf?.distanceText ?: "–", "to go", Modifier.weight(1f))
                 val kmh = s.speed?.takeIf { it > 1 }?.let { "${(it * 3.6).roundToInt()} km/h" }
                 Stat(kmh ?: "–", if (kmh == null) "standing still" else "speed", Modifier.weight(1f))
             }
@@ -283,7 +290,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // (0.21.14, iOS 0.54.12, V2) a tab per leg: its stops (the one you're on: every stop ahead, tap to make it yours), what
         // NS says, the change after it; the arrival under them
         // (0.21.30) off the plan: the current leg by the one you're on, its own calls
-        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops) { CurrentStops(s, legStops, now, vehicleStops) }
+        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops, lf) { CurrentStops(s, legStops, now, vehicleStops, lf) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
@@ -367,10 +374,9 @@ private fun ownNext(stops: List<nl.haltewekker.data.TripStop>, now: Double): Tri
  * calls with one green "Do this"; while it looks, and when nothing was found yet, it says so.
  */
 @Composable
-private fun OffPlanPanel(s: RideState) {
+private fun OffPlanPanel(s: RideState, words: String?) {
     val context = LocalContext.current
     val b = s.better?.takeIf { it.offPlan }
-    val words = s.offWords
     val dest = when (s.destination) { "Home" -> "home"; "School" -> "school"; else -> s.destination }
     Panel {
         if (words != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

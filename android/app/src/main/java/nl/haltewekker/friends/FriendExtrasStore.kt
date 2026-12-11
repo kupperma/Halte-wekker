@@ -277,13 +277,16 @@ object FriendExtrasStore {
 
     private fun running(s: RideState?) = s != null && s.phase != Phase.FINISHED
 
-    /** On a bus or train to that stop (you change there): when it gets there. */
+    /**
+     * On a bus or train to that stop (you change there): when it gets there. (travel S1c, K12) The leg's one arrival
+     * (`Project.friends`): none when the one you're on doesn't stop there.
+     */
     private fun rideEta(stop: GeoPoint): Double? {
         val s = RideStore.state.value ?: return null
         if (!running(s) || FriendTravelShare.stage(s, now()) != TravelState.Stage.RIDING) return null
         val to = s.leg?.to ?: return null
         if (Geo.metres(to, stop) > WaitNext.SAME_STOP) return null
-        return s.legArrival
+        return nl.haltewekker.ride.TravelScreens.friendsAt(nl.haltewekker.ride.TravelHost.frame.value, s.index)
     }
 
     data class WaitTarget(val stop: TripCard.Spot, val ride: TripCard.Ride?)
@@ -524,7 +527,8 @@ object FriendExtrasStore {
             if (k == s.index) {
                 val v = s.vehicleTripId
                 if (v != null && v != r.tripId) ride = ride.copy(trip = v, line = s.vehicleLine ?: ride.line, num = null)
-                ride = ride.copy(arr = maxOf(ride.dep, s.legArrival ?: ride.arr))
+                // (travel S1c, K12) the leg's one arrival (`Project.friends`), else the planned one
+                ride = ride.copy(arr = maxOf(ride.dep, nl.haltewekker.ride.TravelScreens.friendsAt(nl.haltewekker.ride.TravelHost.frame.value, s.index) ?: ride.arr))
             }
             if (ride.trip.isNotEmpty() && out.none { it.trip == ride.trip }) out.add(ride)
         }

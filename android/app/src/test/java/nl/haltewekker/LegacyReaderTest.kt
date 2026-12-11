@@ -54,6 +54,15 @@ class LegacyReaderTest {
         assertEquals("lock titles read outside the frame (S1b):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
     }
 
+    /**
+     * S1c (SPEC 4.5, 2.6, A.2; ride-8, K12): the ride screen, its tabs and stops, and friends' Wait for me arrival and trip
+     * card read the frame (`TravelScreens`: `Project.tab`, `friends`), never the legacy times, delay, titles, words or
+     * distance. (The shared trip and the live link move whole to the next step: see the S1c notes.)
+     */
+    @Test fun s1c() {
+        checkStep("s1c")
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     @Test fun schema() {
         val methods = LegacyReaderTest::class.java.methods.filter { it.isAnnotationPresent(Test::class.java) }.map { it.name }.toSet()

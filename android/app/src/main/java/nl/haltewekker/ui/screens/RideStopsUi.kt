@@ -24,6 +24,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +128,9 @@ fun StopsAheadCard(s: RideState, leg: List<TripStop>, now: Double) {
         }
         if (more > 0) Text(RideStops.moreWords(more), Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button) { open = true }
             .padding(start = 22.dp, top = 12.dp, bottom = 12.dp), color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
-        StopLine(r.toStop, s.shownArrival ?: r.arrival, next = false, yours = true, onTap = null)
+        // (travel S1c, INV-01) your stop's time is the frame's (none when it doesn't call there, or no frame of this leg yet)
+        val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+        StopLine(r.toStop, nl.haltewekker.ride.TravelScreens.ride(frame, s.index)?.arrival?.at?.toDouble(), next = false, yours = true, onTap = null)
     }
 }
 

@@ -22,7 +22,16 @@ object RideTabs {
         val depPlatform: String? = null, val arrPlatform: String? = null, val walkBefore: Int = 0,
         val notices: List<Notice> = emptyList(), val sizeText: String? = null, val sizeWarn: Boolean = false,
         val stand: String? = null, val alternative: String? = null, val tightAfter: Boolean = false,
+        /** (travel S1c, ride-8) The leg you're on: the frame's delay and label (`Project.tab`, as iOS); null: its own times. */
+        val shown: Shown? = null,
     )
+
+    /**
+     * (travel S1c) The current leg's delay and label as the frame has them: minutes late only from a live, last live or
+     * late time (`Project.late`); the label of SPEC 4.2 ("on time" only for a live one); `stale`: a last live time;
+     * `calling`: it calls at your stop (false: "Doesn't stop", no time and no lateness).
+     */
+    data class Shown(val delay: Int?, val label: String, val stale: Boolean = false, val calling: Boolean = true)
 
     enum class Tone(val key: String) { LIVE("live"), OK("ok"), LATE("late"), MUTED("muted"), WARN("warn"), DONE("done") }
 
@@ -52,6 +61,7 @@ object RideTabs {
 
     /** Minutes late (negative: early; 0 when not live). The current leg by its arrival, one still to come by its departure. */
     fun late(l: LegIn, current: Boolean): Int {
+        if (current) l.shown?.let { return if (it.calling) it.delay ?: 0 else 0 }
         if (!l.live) return 0
         val byArr = mins(l.arr, l.schedArr)
         val byDep = mins(l.dep, l.schedDep)
@@ -72,12 +82,27 @@ object RideTabs {
         if (index < current) return if (nl.haltewekker.match.OwnCalls.legDone(index, current, l.dep, now)) "done" to Tone.DONE else "skipped" to Tone.MUTED
         if (isCancelled(l)) return "Cancelled" to Tone.WARN
         if (has(l, "endsEarly", warnOnly = true) != null) return "Ends early" to Tone.WARN
+        val shown = l.shown?.takeIf { index == current }
+        if (shown != null && !shown.calling) return "Doesn’t stop" to Tone.WARN
         val m = late(l, index == current)
         if (m >= 1) return "+$m" to Tone.LATE
         if (isShort(l)) return "Short train" to Tone.WARN
         if (index == current && l.tracked) return "live" to Tone.LIVE
+        if (shown != null) return shownState(shown)
         if (l.live) return "on time" to Tone.OK
         return "timetable" to Tone.MUTED
+    }
+
+    /**
+     * (travel S1c) The current leg's words from the frame's label: "on time" (a live time), "2 early", "timetable",
+     * "planned"; with no label (a delay already said as +N, or a last live time with no lateness) "last known" for a
+     * stale one, else "estimate". Never "on time" from a time that isn't live (as iOS).
+     */
+    fun shownState(s: Shown): Pair<String, Tone> = when {
+        s.label == "on time" -> "on time" to Tone.OK
+        s.label.endsWith(" early") -> s.label to Tone.OK
+        s.label.isNotEmpty() && !s.label.startsWith("+") -> s.label to Tone.MUTED
+        else -> (if (s.stale) "last known" else "estimate") to Tone.MUTED
     }
 
     fun chip(l: LegIn) = l.line.ifEmpty { if (l.train) "Train" else "Bus" }
