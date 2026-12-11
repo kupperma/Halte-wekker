@@ -8,6 +8,8 @@
 #   5. case 1 with the record in the allow file -> exit 0
 #   6. an Android `copy(trip = …)` deleted in ride/ -> exit 1, "LINE …/ride/… - trip"; a `trip =` named argument
 #      changed outside ride/ is not a record
+#   7. (v2.1) a line edited in place that keeps its writes (the S1c setVehicle funnel) -> exit 0
+#   8. (v2.1) the same edit with another value for the write                          -> exit 1, the "+"/"-" pair
 # and that the pure core folder is left out. Usage: sh tools/travel/check-a0.test.sh (from the repository root).
 set -eu
 export LC_ALL=C
@@ -96,5 +98,20 @@ g branch -q -f base2
 (cd "$tmp/repo" && printf 'fun f() {\n}\n' > "$ride" && printf 'val c = TripCard(trip = u)\n' > "$card")
 g commit -q -am "drop the trip write, change a trip argument"
 BASE=base2 run "android trip write" 1 "LINE $ride - trip" "COUNT $ride trip 1->0" "!CardX.kt"
+
+# 7. (v2.1) an A0 write kept in place while the line around it changes: not a record
+reset
+(cd "$tmp/repo" && mkdir -p "$(dirname "$ride")" \
+  && printf 'fun f() {\n    RideStore.update(this) { it.copy(offWords = null, offLooking = false, vehicleTripId = id, vehicleLine = line) }\n    RideStore.update(this) { it.copy(index = it.index + 1, phase = Phase.SLEEPING, vehicleTripId = null,\n        eta = null) }\n}\n' > "$ride")
+g add -A && g commit -q -m "android base 3"
+g branch -q -f base3
+(cd "$tmp/repo" && printf 'fun f() {\n    RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false), id, line, null, VehicleSource.BY_GPS) }\n    RideStore.update(this) { setVehicle(it.copy(index = it.index + 1, phase = Phase.SLEEPING,\n        eta = null), null, null, null, VehicleSource.NONE) }\n}\n' > "$ride")
+g commit -q -am "funnel the vehicle writes"
+BASE=base3 run "edited in place, writes kept" 0 "A0: clean"
+
+# 8. (v2.1) the same edit, but a write gets another value: still a record
+(cd "$tmp/repo" && sed 's/offWords = null, offLooking/offWords = "x", offLooking/' "$ride" > t && mv t "$ride")
+g commit -q -am "another value"
+BASE=base3 run "edited in place, value changed" 1 "LINE $ride - offWords" "LINE $ride + offWords" "!index" "!eta"
 
 [ $fail = 0 ] && echo "check-a0.test: all passed" || { echo "check-a0.test: FAILED"; exit 1; }
