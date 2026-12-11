@@ -230,6 +230,10 @@ object TravelDecode {
             routeVersion = J.int(o["routeVersion"]) ?: 0,
             choosing = J.int(o["choosing"]) ?: 1,
             stayOnTo = J.str(o["stayOnTo"]),
+            wayOn = J.obj(o["wayOn"])?.let { w ->
+                val name = J.str(w["name"])!!
+                WayOnIn(J.str(w["owner"])!!, name, J.str(w["short"]) ?: name, J.str(w["key"])!!, J.num(w["lat"]), J.num(w["lon"]))
+            },
         )
     }
 

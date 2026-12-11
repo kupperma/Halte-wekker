@@ -1,5 +1,5 @@
 {
- "about": "Which issue ids each step claims (SPEC 9, VECTORS-PLAN 4.4), the deferred and report-only ids, the 28 SPEC 9b ids each step keeps fixed (regression; regressionNone has no case), and the host test per platform (SPEC A.5). current is the step being built; every step in order up to it is checked by the coverage tests and check-vectors.mjs.",
+ "about": "Which issue ids each step claims (SPEC 9, VECTORS-PLAN 4.4), the deferred and report-only ids, the 28 SPEC 9b ids each step keeps fixed (regression; regressionNone has no case), and the host test per platform (SPEC A.5). current is the step being built; every step in order up to it is checked by the coverage tests and check-vectors.mjs. change-19 stays in report (iOS; its alarm part) but is fixed on Android by U7 in s1u (WayOn.takenKms), so it has an android host test.",
  "spec": "SPEC.md 2.8, 9, 9b, A.5",
  "version": 2,
  "order": [
@@ -380,6 +380,9 @@
   },
   "change-18": {
    "android": "RideTickTest/changeGuideEveryTick"
+  },
+  "change-19": {
+   "android": "WayOnTest/takenKmsBySettings"
   },
   "change-23": {
    "android": "HostGrepTest/wrongBusFixFromOwnCalls"

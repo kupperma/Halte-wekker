@@ -18,11 +18,12 @@ object TC {
                 t = e.t
                 s.ride.last?.let { ride(s, it.copy(t = e.t), false, effects) }
             }
-            // S1b: a full snapshot of the leg (SPEC 4.3)
+            // S1b: a full snapshot of the leg (SPEC 4.3); S1u: then rule 13, the way on adopted (U3)
             is Event.Ride -> {
                 t = e.i.t
                 s.ride.last = e.i
                 ride(s, e.i, true, effects)
+                effects += Ride.adopt(s.ride, s.once, e.i)
             }
         }
         val frame = Frame(Num.round(t), s.watch.last?.let(Watch::frame), s.ride.frame)
@@ -71,6 +72,15 @@ sealed interface Effect {
     data class Log(val kind: LogKind, val line: String) : Effect
     /** S1a: stop watching through the host's existing stop path (Android `stopWatch(why)` + `Notifications.news`). */
     data class StopWatching(val why: String) : Effect
+
+    /**
+     * S1u (U3): take the way on at `stopKey` (the vehicle's call `callIndex`) through the host's existing way-on edit
+     * (Android `takeBetterStop`, iOS the OwnCalls reroute); that moves the wake target. `legNo` is 0-based.
+     */
+    data class AdoptWayOn(val id: String, val legNo: Int, val vehicleKey: String, val stopKey: String, val name: String, val callIndex: Int) : Effect
+
+    /** S1u (S6b adds the dock's): a notice for the host to post once (`kind`: `wayOn`). */
+    data class Notice(val id: String, val kind: String, val title: String, val body: String) : Effect
 }
 
 data class Violation(val inv: String, val key: String, val detail: String)

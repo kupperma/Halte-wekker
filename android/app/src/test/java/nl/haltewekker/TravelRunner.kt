@@ -23,7 +23,9 @@ import kotlin.math.abs
  * The scenario runner (VECTORS-PLAN 4.2, 4.3, 7.1), shared by `TravelScenarioTest.all` and `TravelFieldReplayTest`. The
  * rules are the scenario files' `about`; the iOS twin is `TravelScenarioTests`' dispatcher. S1a events: `watch`, `clock`.
  * S1b: `ride` (a full RideIn without t), `ridePatch` (an RFC 7386 merge patch on the last snapshot) and the
- * `project.<surface>.<field>` paths (TCProject of `frame.ride` at the event's t).
+ * `project.<surface>.<field>` paths (TCProject of `frame.ride` at the event's t). S1u: the `adoptWayOn` and `notice`
+ * effects; an effects expectation's optional `id` and `title` must match the effect's, and `once` counts the effects of
+ * that kind (and id) over the run.
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
@@ -35,7 +37,20 @@ object TravelRunner {
     fun kind(e: Effect): String = when (e) {
         is Effect.StopWatching -> "stopWatching"
         is Effect.Log -> "log"
+        is Effect.AdoptWayOn -> "adoptWayOn"
+        is Effect.Notice -> "notice"
     }
+
+    /** An effect's id (S1u: `adoptWayOn`, `notice`), null for the others. */
+    fun id(e: Effect): String? = when (e) {
+        is Effect.AdoptWayOn -> e.id
+        is Effect.Notice -> e.id
+        else -> null
+    }
+
+    /** An effect of `kind` with the expectation's `id` and `title` when it names them (VECTORS-PLAN 4.1, S1u). */
+    fun matches(x: JsonObject, e: Effect, kind: String): Boolean =
+        kind(e) == kind && (J.str(x["id"])?.let { it == id(e) } ?: true) && (J.str(x["title"])?.let { it == (e as? Effect.Notice)?.title } ?: true)
 
     /** The kind of an event: its one member besides `t`. */
     fun kindOf(e: JsonObject): String = e.keys.first { it != "t" }
@@ -120,7 +135,7 @@ object TravelRunner {
         val wide = if (mode == "sparse") 60L else 0L
         for (x in J.arr(sc["expect"]).map { it.jsonObject }) {
             val ok = when {
-                x.containsKey("once") -> rs.sumOf { r -> r.kinds.count { it == J.str(x["containsKind"]) } } == 1
+                x.containsKey("once") -> rs.sumOf { r -> r.effects.count { matches(x, it, J.str(x["containsKind"])!!) } } == 1
                 x.containsKey("count") -> {
                     val (lo, hi) = window(x)
                     rs.filter { it.t in lo..hi + (if (x.containsKey("within")) wide else 0L) }.sumOf { r -> r.lines.count { it.startsWith(J.str(x["prefix"])!!) } } == J.int(x["count"])
@@ -148,8 +163,8 @@ object TravelRunner {
     fun holds(x: JsonObject, r: Result): Boolean {
         when (J.str(x["path"])) {
             "effects" -> {
-                J.str(x["containsKind"])?.let { return it in r.kinds }
-                J.str(x["notContainsKind"])?.let { return it !in r.kinds }
+                J.str(x["containsKind"])?.let { k -> return r.effects.any { matches(x, it, k) } }
+                J.str(x["notContainsKind"])?.let { k -> return r.effects.none { matches(x, it, k) } }
             }
             "log" -> {
                 J.str(x["contains"])?.let { c -> return r.lines.any { c in it } }

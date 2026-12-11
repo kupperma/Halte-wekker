@@ -617,13 +617,14 @@ class RideService : Service() {
                         }
                         // (0.9.1, iOS 0.42.3) the next leg's planned ride, with you by its own GPS: you're on the next leg
                         if (f != null && f.byGPS && LegAlarm.onRoad(listOf(f.tripId), null, s.trip.rides.getOrNull(s.index + 1)?.tripId, leg.tripId) is LegAlarm.Road.NextLeg) {
-                            boardedPlannedNext(f.tripId, f.line, f.isTrain, "found on board")
+                            boardedPlannedNext(f.tripId, f.line, f.isTrain, "found on board", ownGps = true)
                             f = null
                         }
                         if (f != null) {
                             RideStore.update(this) {
                                 it.copy(vehicleTripId = f.tripId, vehicleLine = f.line,
-                                    vehicleSource = if (f.byGPS || moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES)
+                                    vehicleSource = if (f.byGPS || moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES,
+                                    vehicleOwnGps = f.tripId.takeIf { f.byGPS })      // (travel S1u) confirmed only by its own GPS
                             }
                             FieldLog.match(FieldFormat.detect(mine.size, "${f.line}·${f.tripId.takeLast(4)}", f.byGPS, f.tripId == leg.tripId))
                             RideStore.state.value?.let { cur -> noteBoarding(cur, f.tripId, mine) }
@@ -1135,7 +1136,51 @@ class RideService : Service() {
         val i = TravelHost.guard("snapshot") { TravelSnapshot.build(s, kept, now, TravelHost.tz(now)) } ?: return
         travelLast = i
         travelSent = travelSig(s)
-        TravelHost.send(nl.haltewekker.travelcore.Event.Ride(i))
+        travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Ride(i)))
+    }
+
+    /**
+     * (travel S1u, U3) What the core asks of the host after a ride snapshot. `adoptWayOn` runs after the call that sent the
+     * snapshot has returned (posted to the main thread, as iOS defers it), never inside it: the callers of [sendTravel]
+     * ([notifyRide], the tick, [reconcileEta]) go on with what they read before, so the way on is taken only once they
+     * are done ([adoptWayOn]). The next snapshot (its leg now ends there) brings the core's notice, which goes out quietly.
+     * Nothing else is run here.
+     */
+    private fun travelEffects(effects: List<nl.haltewekker.travelcore.Effect>) {
+        for (e in effects) when (e) {
+            is nl.haltewekker.travelcore.Effect.AdoptWayOn -> {
+                wayOnPending = e.id
+                scope.launch { adoptWayOn(e) }
+            }
+            is nl.haltewekker.travelcore.Effect.Notice ->
+                if (e.kind == "wayOn") Notifications.quiet(this, "wayon", e.title, e.body, RideStore.state.value)
+            else -> {}
+        }
+    }
+
+    /** (travel S1u) A way on the core adopted and the host hasn't run yet (its effect id): no offer notice meanwhile. */
+    private var wayOnPending: String? = null
+    /** (travel S1u) The offer notice's title held back while its way on was about to be taken by itself. */
+    private var heldOffer: String? = null
+
+    /**
+     * (travel S1u, U3) The core's `adoptWayOn`, run: the off-plan way on is taken through the existing "Do this"
+     * (`takeBetterStop`), only while it still fits the ride as it stands (`TravelSnapshot.adoptable`: the same leg and
+     * vehicle, asleep or awake, that card, its stop still ahead). Else the card stays a "Do this" (logged once).
+     */
+    private fun adoptWayOn(e: nl.haltewekker.travelcore.Effect.AdoptWayOn) {
+        if (wayOnPending == e.id) wayOnPending = null
+        val held = heldOffer.also { heldOffer = null }
+        val s = RideStore.state.value ?: return
+        if (!TravelSnapshot.adoptable(s, e, Iso.now())) {
+            val b = s.better ?: return
+            rideLogOnce("wayon-no|${e.id}", 3600.0, "better stop · not taken by itself: the ride moved on, or its stop is " +
+                "less than ${TravelSnapshot.WAY_ON_AHEAD.toInt()} s ahead · the card stays")
+            if (held != null) Notifications.quiet(this, "betterstop", held, b.text, s)
+            return
+        }
+        takeBetterStop(auto = true)
+        sendTravel()
     }
 
     /**
@@ -1152,7 +1197,7 @@ class RideService : Service() {
 
     /** What, when it moves without a fix or an answer, needs a new snapshot: the phase, the leg, its vehicle, the route. */
     private fun travelSig(s: RideState): String =
-        "${s.startedAt}|${s.phase}|${s.index}|${s.vehicleTripId}|${s.vehicleLine}|${s.vehicleSource}|${s.headsign}|${s.stayOnTo}|${s.choosing.size}|$routeVersion"
+        "${s.startedAt}|${s.phase}|${s.index}|${s.vehicleTripId}|${s.vehicleLine}|${s.vehicleSource}|${s.vehicleOwnGps}|${s.headsign}|${s.stayOnTo}|${s.choosing.size}|$routeVersion"
 
     /** A new snapshot when [travelSig] moved since the last one; true when one went. */
     private fun travelSync(): Boolean {
@@ -1356,7 +1401,8 @@ class RideService : Service() {
         val cur = RideStore.state.value ?: return
         if (cur.index != index) return
         when (val r = LegAlarm.onRoad(found, cur.vehicleTripId, next.tripId, cur.leg?.tripId)) {
-            is LegAlarm.Road.NextLeg -> boardedPlannedNext(r.tripId, l.lastLines[r.tripId] ?: next.line, next.isTrain, "on its road")
+            is LegAlarm.Road.NextLeg -> boardedPlannedNext(r.tripId, l.lastLines[r.tripId] ?: next.line, next.isTrain, "on its road",
+                ownGps = l.lastJudged.any { it.id == r.tripId && nl.haltewekker.match.ChooseGPS.passedByGPS(it) })
             LegAlarm.Road.CarryOn -> { legClosest = cur.distance; awayLooked = false }
             LegAlarm.Road.Nothing -> {
                 rideLogOnce("away|$index", 300.0, "away · going away from this leg's stop · ${found.size} on your road, not the next leg's planned ride: looks again later")
@@ -1368,9 +1414,9 @@ class RideService : Service() {
     /**
      * (iOS 0.42.3 `boardedPlannedNext`) on the ride the next leg was planned with without this leg ending (a short hop
      * to the station, its stop never reached by GPS): this leg is done and the next one starts on it ("next leg"), its
-     * alarm armed, the plan kept, nothing to pick.
+     * alarm armed, the plan kept, nothing to pick. `ownGps` (travel S1u): its own GPS fitted you in the look that found it.
      */
-    private fun boardedPlannedNext(tripId: String, line: String, isTrain: Boolean, why: String) {
+    private fun boardedPlannedNext(tripId: String, line: String, isTrain: Boolean, why: String, ownGps: Boolean) {
         val s = RideStore.state.value ?: return
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) || s.index + 1 >= s.trip.rides.size) return
         val now = Iso.now()
@@ -1381,6 +1427,7 @@ class RideService : Service() {
         val cur = RideStore.state.value ?: return
         if (cur.index != s.index + 1) return
         RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = tripId, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, changeArrived = null) }
+        RideStore.update(this) { it.copy(vehicleOwnGps = tripId.takeIf { ownGps }) }   // (travel S1u) confirmed only by its own GPS
         val leg = cur.leg
         val here = fixes.lastOrNull()?.p
         FieldLog.ride(FieldFormat.rideStart("next leg (its planned ride, $why)", label, if (here != null && leg?.to != null) Geo.metres(here, leg.to!!) else null,
@@ -1770,19 +1817,22 @@ class RideService : Service() {
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) || s.vehicleSource == VehicleSource.BY_HAND) { choice.clear(); return }
         val now = Iso.now()
         val names = choice.cands.associate { it.tripId to it }
+        var judged: List<nl.haltewekker.match.Judgement> = emptyList()
         val out = try { withContext(Dispatchers.Default) {
             choice.look(fixes.toList(), s.vehicleTripId, now, app.store.settings.value.realPositions, nl.haltewekker.travel.HabitStore.book.value.lines,
-                s.leg, nl.haltewekker.match.DepartMatch.usable(departure, now)) { noteGPSRuns(it) }
+                s.leg, nl.haltewekker.match.DepartMatch.usable(departure, now)) { judged = it; noteGPSRuns(it) }
         } } catch (e: Exception) { RideChoice.Outcome.None }
         when (out) {
             is RideChoice.Outcome.Settle -> {
                 val c = names[out.id]
+                // (travel S1u) settled with its own GPS fitting you in this look: confirmed (else by its times, the route, or the clock)
+                val ownGps = judged.any { it.id == out.id && nl.haltewekker.match.ChooseGPS.passedByGPS(it) }
                 // (0.9.1, iOS 0.42.3) settled on the ride the next leg was planned with: that's the next leg
                 if (c != null && LegAlarm.onRoad(listOf(out.id), null, s.trip.rides.getOrNull(s.index + 1)?.tripId, s.leg?.tripId) is LegAlarm.Road.NextLeg) {
                     choice.clear()
                     RideStore.update(this) { it.copy(choosing = emptyList(), ask = null) }
                     Notifications.cancelTag(this, Notifications.ASK_TAG, Notifications.NEWS_ID + 3)
-                    boardedPlannedNext(c.tripId, c.line, c.isTrain, "found on board")
+                    boardedPlannedNext(c.tripId, c.line, c.isTrain, "found on board", ownGps)
                     return
                 }
                 RideStore.update(this) { it.copy(choosing = emptyList(), ask = null) }
@@ -1791,8 +1841,11 @@ class RideService : Service() {
                 if (c != null && out.id != cur.vehicleTripId) {
                     FieldLog.ride("switch · ${vehicleText(cur) ?: "none"} → ${FieldFormat.vehicle(c.line, c.tripId, c.isTrain)}")
                     RideStore.update(this) { it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, vehicleTripId = c.tripId, vehicleLine = c.line, vehicleSource = VehicleSource.BY_GPS) }
+                    RideStore.update(this) { it.copy(vehicleOwnGps = c.tripId.takeIf { ownGps }) }
                     etaAt = 0.0
                     wakeRoute = emptyList(); wakeLive = null; etaTripReset()
+                } else if (ownGps && cur.vehicleTripId == out.id && cur.vehicleOwnGps != out.id) {
+                    RideStore.update(this) { it.copy(vehicleOwnGps = out.id) }     // the one it showed, now by its own GPS
                 }
                 afterFound(out.id, split = out.why == nl.haltewekker.match.ChoiceLook.Why.SPLIT)
             }
@@ -2229,27 +2282,32 @@ class RideService : Service() {
         val legTo = leg.to ?: return
         val dest = goingTo(s0) ?: return
         val now = Iso.now()
-        // the planned ride on the last leg: nothing to look at (no fetch)
-        if (s0.index + 1 >= s0.trip.rides.size && leg.tripId == tripId && s0.offWords == null) return
+        // the planned ride on the last leg: nothing to look at (no fetch), unless the core says it doesn't call there (S1u)
+        if (s0.index + 1 >= s0.trip.rides.size && leg.tripId == tripId && s0.offWords == null && !coreSkips(s0, tripId)) return
         val t = try { Transit.trip(tripId, maxAge = 60.0) } catch (_: Exception) { null } ?: return
         if (RideStore.state.value?.vehicleTripId != tripId) return
         val off = updateOwnCalls(s0, leg, tripId, t, now)
         val s = RideStore.state.value ?: return
-        val offPlan = off || (leg.tripId.isNotEmpty() && leg.tripId != tripId)
-        val lastLeg = s.index + 1 >= s.trip.rides.size
-        if (betterBusy || s.better != null || now - betterAt < nl.haltewekker.match.BetterStop.EVERY) return
-        if (lastLeg && !off && !offPlan) return
         val calls = t.stops.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
         val stop = nl.haltewekker.match.TrainRules.callAt(legTo, leg.toStop, calls, now) ?: -1
-        if (!off && stop < 0) return
+        // (travel S1u, U3) `skips`: it doesn't call at this leg's stop, by the old look (not the planned ride) or by the
+        // core's (the vehicle you're on, the planned one too) when this answer has no call there either (`stop < 0`: the
+        // two agree, so a way on is never planned past a stop it calls at): its way on is planned off the plan, for rule
+        // 13 to adopt on a confirmed vehicle, else a "Do this". The "looking"/"none found" words stay the old look's.
+        val skips = off || (coreSkips(s, tripId) && stop < 0)
+        val offPlan = skips || (leg.tripId.isNotEmpty() && leg.tripId != tripId)
+        val lastLeg = s.index + 1 >= s.trip.rides.size
+        if (betterBusy || s.better != null || now - betterAt < nl.haltewekker.match.BetterStop.EVERY) return
+        if (lastLeg && !skips && !offPlan) return
+        if (!skips && stop < 0) return
         val picks = nl.haltewekker.match.OwnCalls.picks(calls, stop, offPlan, dest, now).filter { t.stops[it].name !in betterKept }
         if (picks.isEmpty()) {
             if (off) RideStore.update(this) { it.copy(offNone = true, offLooking = false) }
             return
         }
         betterAt = now
-        val current = if (off) Double.MAX_VALUE else s.trip.rides.last().arrival
-        val changes = if (off) Int.MAX_VALUE else s.trip.rides.size - s.index - 1
+        val current = if (skips) Double.MAX_VALUE else s.trip.rides.last().arrival
+        val changes = if (skips) Int.MAX_VALUE else s.trip.rides.size - s.index - 1
         betterBusy = true
         if (off) RideStore.update(this) { it.copy(offLooking = true) }
         try {
@@ -2282,11 +2340,19 @@ class RideService : Service() {
                     nl.haltewekker.match.OwnCalls.rideWords(f.line, f.isTrain, Notifications.time(f.departure)), destShort, newAt)
                 else nl.haltewekker.match.BetterStop.offerText(name, destWord, newAt, Notifications.time(current),
                     (if (f.isTrain) (if (f.line == "IC") "Intercity" else f.line) else "bus ${f.line}") + " at ${Notifications.time(f.departure)}")
-            val mins = if (off) 0 else nl.haltewekker.match.BetterStop.minutesSooner(current, plan.last.arrival)
+            val mins = if (skips) 0 else nl.haltewekker.match.BetterStop.minutesSooner(current, plan.last.arrival)
             val log = nl.haltewekker.match.BetterStop.log(name, destWord, newAt, mins) + (if (offPlan) " · off the plan" else "")
             FieldLog.ride(log)
-            RideStore.update(this) { it.copy(better = BetterCard(st.name, st.point.lat, st.point.lon, reaches, plan, text, log, offPlan = offPlan), offNone = false) }
-            Notifications.quiet(this, "betterstop", RideStore.state.value?.offWords ?: if (offPlan) "A faster way $destShort" else "Stay on to $name", text, RideStore.state.value)
+            RideStore.update(this) { it.copy(better = BetterCard(st.name, st.point.lat, st.point.lon, reaches, plan, text, log, offPlan = offPlan, owner = tripId), offNone = false) }
+            // (travel S1u, U3) the core sees the way on first (rule 13): taken by itself, there is no offer to show
+            if (offPlan) sendTravel()
+            // the offer, quietly; titled with why it is off the plan: the old look's words, else the core's ("This train
+            // doesn't stop at Eindhoven", the planned ride too)
+            val why = RideStore.state.value?.offWords
+                ?: TravelHost.frame.value.ride?.takeIf { skips && TravelSnapshot.coreSkips(it, s.index, tripId) }?.words
+            val title = why ?: if (offPlan) "A faster way $destShort" else "Stay on to $name"
+            if (wayOnPending == null) Notifications.quiet(this, "betterstop", title, text, RideStore.state.value)
+            else heldOffer = title                          // posted only if it isn't taken after all ([adoptWayOn])
             notifyRide(force = true)
         } finally {
             betterBusy = false
@@ -2294,8 +2360,11 @@ class RideService : Service() {
         }
     }
 
-    /** "Do this": this leg goes on to that stop (the wake-up there), then the new plan from there. */
-    private fun takeBetterStop() {
+    /**
+     * "Do this": this leg goes on to that stop (the wake-up there), then the new plan from there. (travel S1u, U3) `auto`:
+     * the core adopted the way on of the vehicle you're on (`travelEffects`), the same edit without the tap.
+     */
+    private fun takeBetterStop(auto: Boolean = false) {
         val s = RideStore.state.value ?: return
         val b = s.better ?: return
         val leg = s.leg ?: return
@@ -2305,12 +2374,19 @@ class RideService : Service() {
         val ride = if (b.offPlan && v != null) leg.copy(tripId = v, line = s.vehicleLine ?: leg.line, headsign = s.headsign ?: leg.headsign) else leg
         val mine = ride.copy(toStop = b.stop, toLat = b.lat, toLon = b.lon, arrival = b.reachesAt)
         val newRides = s.trip.rides.subList(0, s.index) + mine + b.trip.rides
-        val km = s.wakeKm.getOrNull(s.index)
-        val kms = s.wakeKm.subList(0, minOf(s.index + 1, s.wakeKm.size)) + b.trip.rides.map { r -> if (r.isTrain) (km ?: WakeRules.TRAIN_KM) else WakeRules.BUS_KM }
+        // (travel S1u, U7) each new ride's wake distance by your settings, as at the trip's start and in a switched change
+        val st = app.store.settings.value
+        val kms = WayOn.takenKms(s.wakeKm, s.index, b.trip.rides.map { it.isTrain }, st.busKm, st.trainKm)
         applyStay(newRides, kms, nl.haltewekker.ui.Fmt.place(b.stop), b.trip.end, stay = !b.offPlan)
-        FieldLog.ride(b.log + " · taken")
+        FieldLog.ride(b.log + if (auto) " · taken by itself" else " · taken")
         notifyRide(force = true)
     }
+
+    /**
+     * (travel S1u, U3) The core's frame says the vehicle you're on doesn't call at this leg's stop (rule 4, on its own
+     * calls): also the planned ride, which [updateOwnCalls] passes over (`TravelSnapshot.coreSkips`, as iOS).
+     */
+    private fun coreSkips(s: RideState, tripId: String): Boolean = TravelSnapshot.coreSkips(TravelHost.frame.value.ride, s.index, tripId)
 
     /** "Keep my plan": not offered again for that stop on this trip. */
     private fun keepPlan() {
@@ -2471,7 +2547,7 @@ class RideService : Service() {
                 val trip = if (i == 0) t else DoorTrip(t.rides.drop(i), t.rides[i].departure, t.end)
                 if (RideStore.state.value != null) return true
                 RideStore.set(this, newState(this, trip, destName, 0).copy(vehicleTripId = f.tripId, vehicleLine = f.line,
-                    vehicleSource = VehicleSource.BY_GPS, auto = true))
+                    vehicleSource = VehicleSource.BY_GPS, auto = true, vehicleOwnGps = f.tripId.takeIf { f.byGPS }))
                 ResumeStore.set(this, null)
                 logStart("auto (station left)")
                 lookJob = null
@@ -2804,7 +2880,9 @@ class RideService : Service() {
         val best = seen.ranked.firstOrNull { it.id == id }?.cost
         val others = if (best == null) emptyList() else seen.ranked.filter { it.id != id && it.cost < best + WaitStart.RULES.close }.take(2)
             .map { RideChoice.Cand(it.id, seen.lines[it.id] ?: "", seen.trains[it.id] ?: false) }
-        boardOn(boarded, r.destName, id, line, train, others, how)
+        // (travel S1u) confirmed only when its own GPS fitted you (never the planned bus by its route alone, or by its times)
+        val ownGps = seen.cands.any { it.id == id && it.byGPS && !it.byRoute }
+        boardOn(boarded, r.destName, id, line, train, others, how, ownGps)
         return null
     }
 
@@ -2888,10 +2966,11 @@ class RideService : Service() {
 
     /** On board: the trip starts by itself on `id` (the ride screen takes over) and the watching stops. */
     private fun boardOn(t: DoorTrip, destName: String, id: String, line: String, train: Boolean, others: List<RideChoice.Cand>,
-                        how: String = "auto (Fastest trip: on board)") {
+                        how: String = "auto (Fastest trip: on board)", ownGps: Boolean = false) {
         if (RideStore.state.value != null) return
         stopWatch("the trip started")
-        RideStore.set(this, newState(this, t, destName, 0).copy(vehicleTripId = id, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, auto = true))
+        RideStore.set(this, newState(this, t, destName, 0).copy(vehicleTripId = id, vehicleLine = line, vehicleSource = VehicleSource.BY_GPS, auto = true,
+            vehicleOwnGps = id.takeIf { ownGps }))
         ResumeStore.set(this, null)
         logStart(how)
         intervalMs = 0

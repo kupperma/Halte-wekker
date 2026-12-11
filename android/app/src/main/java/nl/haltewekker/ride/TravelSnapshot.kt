@@ -3,6 +3,7 @@ package nl.haltewekker.ride
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.travelcore.CallIn
 import nl.haltewekker.travelcore.CallsIn
+import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.EtaStopsIn
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.LegIn
@@ -15,6 +16,7 @@ import nl.haltewekker.travelcore.StopRef
 import nl.haltewekker.travelcore.TimeIn
 import nl.haltewekker.travelcore.TimeKind
 import nl.haltewekker.travelcore.VehicleIn
+import nl.haltewekker.travelcore.WayOnIn
 
 /**
  * (travel S1b, SPEC 3.4 "snapshot building rule", 4.3) The leg as the travel core reads it (`RideIn`), built from the
@@ -61,12 +63,25 @@ object TravelSnapshot {
     /** SPEC 4.3 `phase`: asleep, awake and ringing are all riding; a finished trip has ended. */
     fun phase(p: Phase): RidePhase = if (p == Phase.FINISHED) RidePhase.ENDED else RidePhase.RIDING
 
-    /** How the vehicle was found (SPEC 3.3 `vehicle.how`, the iOS words): by hand, by its timetable, else by GPS. */
-    fun how(v: VehicleSource): String = when (v) {
-        VehicleSource.BY_HAND -> "hand"
-        VehicleSource.BY_TIMES -> "timetable"
-        else -> "gps"
+    /**
+     * How the vehicle was found (SPEC 3.3 `vehicle.how`, the iOS words): by hand; by GPS only when its own GPS fitted you
+     * (`ownGps`, S1u: the core takes the way on by itself only then, U3); else by its timetable, also when `BY_GPS` was
+     * written for a find by its times while you moved, or for the planned bus by its route alone.
+     */
+    fun how(v: VehicleSource, ownGps: Boolean): String = when {
+        v == VehicleSource.BY_HAND -> "hand"
+        v == VehicleSource.BY_GPS && ownGps -> "gps"
+        else -> "timetable"
     }
+
+    /**
+     * (S1u) The core's frame `f` says the vehicle you're on (`tripId`, on leg `index`) doesn't call at this leg's stop
+     * (rule 4, on its own calls), the planned ride too, which the legacy look passes over (A0). Its way on is then
+     * planned from its calls, as iOS does for any known vehicle (`TravelSnap.notCalling`); rule 13 alone decides whether
+     * it is taken by itself, else it stays a "Do this".
+     */
+    fun coreSkips(f: nl.haltewekker.travelcore.RideFrame?, index: Int, tripId: String): Boolean =
+        f != null && f.known && f.notCalling && f.legNo == index + 1 && f.vehicle.key == tripId
 
     /** A trip answer's stops as the vehicle's calls, owned by `owner` (the trip asked for). */
     fun calls(owner: String, t: TransitParse.LiveTrip, saved: Boolean, asOf: Double?): CallsIn = CallsIn(owner, asOf,
@@ -104,6 +119,33 @@ object TravelSnapshot {
         return out
     }
 
+    /**
+     * (S1u, U3) The way on for the core's rule 13: the off-plan better-stop card ("Get off at X · then the next ride"),
+     * owned by the trip whose calls it was planned from, while asleep or awake (never while it rings). Null without one.
+     * The core decides whether to take it; this only reads.
+     */
+    fun wayOn(s: RideState): WayOnIn? {
+        val b = s.better ?: return null
+        if (!b.offPlan || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) return null
+        val owner = b.owner ?: return null
+        return WayOnIn(owner, b.stop, b.stop, stopKey(b.stop, b.lat, b.lon), b.lat, b.lon)
+    }
+
+    /** (S1u) The way-on stop must still be at least this far ahead (s) to be taken by itself. */
+    const val WAY_ON_AHEAD = 60.0
+
+    /**
+     * (S1u, U3) The core's `adoptWayOn` still fits the ride as it stands when the host runs it (`now`): the same leg and
+     * vehicle, asleep or awake, the off-plan card for that vehicle at that stop, and the vehicle still at least
+     * [WAY_ON_AHEAD] before that stop by the card's time there (an offer made early and taken late would aim the wake-up
+     * at a stop already behind you). Else nothing is taken (the card stays a "Do this", and no notice comes).
+     */
+    fun adoptable(s: RideState, e: Effect.AdoptWayOn, now: Double): Boolean {
+        val b = s.better ?: return false
+        return (s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) && s.index == e.legNo && s.vehicleTripId == e.vehicleKey &&
+            b.offPlan && b.owner == e.vehicleKey && stopKey(b.stop, b.lat, b.lon) == e.stopKey && b.reachesAt > now + WAY_ON_AHEAD
+    }
+
     /** The snapshot at `now` (null without a leg). The vehicle's kind is the leg's until S1c (`vehicleIsTrain`). */
     fun build(s: RideState, k: Kept, now: Double, tz: Int): RideIn? {
         val leg = s.leg ?: return null
@@ -112,7 +154,7 @@ object TravelSnapshot {
         val line = s.vehicleLine ?: leg.line
         val vehicle = s.vehicleTripId?.let { id ->
             val sign = s.headsign ?: leg.headsign.takeIf { id == leg.tripId }.orEmpty()
-            VehicleIn(id, line, kind, sign, TCRide.plannedTitle(line, kind), how(s.vehicleSource))
+            VehicleIn(id, line, kind, sign, TCRide.plannedTitle(line, kind), how(s.vehicleSource, s.vehicleOwnGps == id))
         }
         val answer = k.answerOwner
         val next = s.nextStop
@@ -146,6 +188,7 @@ object TravelSnapshot {
             routeVersion = k.routeVersion,
             choosing = maxOf(1, s.choosing.size),
             stayOnTo = s.stayOnTo,
+            wayOn = wayOn(s),
         )
     }
 }

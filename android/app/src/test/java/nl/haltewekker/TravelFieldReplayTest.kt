@@ -21,8 +21,11 @@ import java.io.File
  * unset, so CI never sees personal data; the drafts never enter the repository.
  *
  * S1a replays the dock sessions' `watch` fragments (watching on/off, the docked vehicle, live or not, held) and `look`
- * lines as watch looks. The log has no departure at your stop, so the looks have no anchor: the "keeps watching" score
- * (dock-6 evidence) is n/a until S1b's ride times.
+ * lines as watch looks. (S1u) The log has no timetable departure at your stop; a look's anchor is a stand line's
+ * departure ("leaves 08:21") of the docked line when logged, else the docked trip's start at its first stop ("starts
+ * 08:01", "(started 07:52)"), the earliest it can leave your stop. So the "keeps watching" score (dock-6 evidence: the
+ * old rule, first anchor + 20 min, would stop, the core does not) counts the anchored dock sessions; the verdict comes
+ * from the holds only (no position), so it is a rough count, never gated.
  * S1b replays the ride sessions with `ride eta` lines ([rides]): each line is a ride snapshot of the vehicle the session
  * started on (its predicted time a live Transitous time at your stop, the metres left, the speed, the stops left), every
  * other line of the session a clock tick. Scored: the longest swing of the frame's arrival between two events with no
@@ -36,6 +39,8 @@ class TravelFieldReplayTest {
         var watching = false
         var vehicle: String? = null
         var hold = "none"
+        val starts = mutableMapOf<String, Double>()
+        val leaves = mutableMapOf<String, Double>()
         val out = mutableListOf<JsonObject>()
         for (e in J.arr(draft["events"]).map { it.jsonObject }.sortedBy { J.num(it["t"])!! }) {
             val t = J.num(e["t"])!!
@@ -45,16 +50,20 @@ class TravelFieldReplayTest {
                 J.bool(w["watching"])?.let { watching = it }
                 J.str(w["vehicle"])?.let { vehicle = it }
                 J.str(w["hold"])?.let { hold = it }
+                J.num(w["starts"])?.let { x -> J.str(w["vehicle"])?.let { starts[it] = x } }
+                J.num(w["leaves"])?.let { x -> J.str(w["line"])?.let { leaves[it] = x } }
             } else if (l != null) {
                 if (J.str(l["held"]) == null) hold = "none"
             } else continue
+            val anchor = vehicle?.let { v -> leaves[v.substringBefore("·")] ?: starts[v] }
             out += buildJsonObject {
                 put("t", t)
                 put("watch", buildJsonObject {
                     put("tz", tz)
                     put("watching", watching)
                     put("idle", true)
-                    vehicle?.let { put("dockedKey", "$it|") }
+                    vehicle?.let { put("dockedKey", "$it|${anchor?.toLong() ?: ""}") }
+                    anchor?.let { put("anchor", it) }
                     put("line", vehicle ?: "")
                     put("verdict", if (hold == "none") "left" else "toCome")
                     put("hold", hold)
@@ -164,6 +173,8 @@ class TravelFieldReplayTest {
         assumeTrue("set -Dtravel.field=<dir> to replay field drafts", !dir.isNullOrBlank())
         val files = File(dir!!).listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
         var sessions = 0
+        var anchored = 0
+        var keeps = 0
         var skipped = 0
         var events = 0
         var stops = 0
@@ -199,6 +210,8 @@ class TravelFieldReplayTest {
             val sparse = TravelRunner.run(TravelRunner.sparse(list)) { problems += it }
             for (r in normal) for (v in r.violations) violations.merge(v, 1, Int::plus)
             stops += normal.sumOf { r -> r.kinds.count { it == "stopWatching" } }
+            if (list.any { J.obj(it["watch"])?.containsKey("anchor") == true }) anchored++
+            if (normal.any { r -> r.lines.any { it.startsWith("ride dock · keeps watching") } }) keeps++
             val a = normal.flatMap { r -> r.effects.map { TravelRunner.kind(it) } }.groupingBy { it }.eachCount()
             val b = sparse.flatMap { r -> r.effects.map { TravelRunner.kind(it) } }.groupingBy { it }.eachCount()
             if ((a.keys + b.keys).sumOf { k -> kotlin.math.abs((a[k] ?: 0) - (b[k] ?: 0)) } > 1) drift++
@@ -211,7 +224,7 @@ class TravelFieldReplayTest {
             "longest arrival swing without a new time: $swing s same source, $switchSwing s at a source change (legacy shown: $legacySwing s); ride sessions over 60 s: $over",
             "violations: " + (violations.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "0" }),
             "stopWatching: $stops",
-            "keeps watching: n/a (no departure in the log)",
+            "keeps watching: $keeps of $anchored anchored dock sessions (anchor: a logged departure, else the trip's start; verdict from holds only)",
             "sparse drift: $drift",
         )
         println(table.joinToString("\n"))
@@ -237,6 +250,14 @@ class TravelFieldReplayTest {
         assertEquals("none", J.str(w[4]["hold"]))
         assertEquals(JsonPrimitive(true), w[0]["watching"])
         assertEquals(null, looks(Json.parseToJsonElement("""{"session":"ride","events":[]}""").jsonObject))
+        assertEquals(null, w[3]["anchor"])
+        // (S1u) the anchor: a stand line's departure of the docked line, else the docked trip's start
+        val anchored = looks(Json.parseToJsonElement("""{"session":"dock","tz":3600,"events":[
+            {"t":10,"watch":{"watching":true}},{"t":20,"watch":{"vehicle":"305·0001","live":false,"starts":600}},
+            {"t":30,"look":{"place":"wait","candidates":[]}},{"t":40,"watch":{"line":"305","leaves":900}},
+            {"t":50,"look":{"place":"wait","candidates":[]}}]}""").jsonObject)!!.map { J.obj(it["watch"])!! }
+        assertEquals(listOf(null, 600L, 600L, 900L, 900L), anchored.map { J.long(it["anchor"]) })
+        assertEquals("305·0001|900", J.str(anchored[4]["dockedKey"]))
         assertEquals(emptyList<String>(), TravelRunner.run(l) { throw AssertionError(it) }.flatMap { it.violations })
     }
 

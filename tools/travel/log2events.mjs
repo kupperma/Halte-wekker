@@ -13,7 +13,8 @@
 // none) and refuses the shared all.txt (by name, and any log of more than one install). Printed to stdout: aggregate counts only, never a log line.
 // Sessions: a dock session runs from "ride wait · watching on" to a start, "watching off" or the next "watching on";
 // a ride from "ride start" to "ride end". Events: look (match wait|board|on board|confirm|detect|home|choose),
-// ridePatch (ride eta), watch (watching on/off/again, held by standing, by times), change (ride change …),
+// ridePatch (ride eta), watch (watching on/off/again, held by standing, by times, the shown trip's start, a stand
+// departure), change (ride change …),
 // and the truth markers start, end, arrive, pick. Node 18+, no dependencies.
 import fs from "node:fs";
 import path from "node:path";
@@ -205,7 +206,14 @@ export function events(s) {
     if ((m = /^match (.*)$/.exec(x)) && (e = look(m[1]))) {
       ev.push({ t, look: e });
       if (e.place === "wait" && e.held === "standing") ev.push({ t, watch: { hold: "waiting" } });
-    } else if ((m = /^match vehicle shown · (\S+) · no gps: .* · by times$/.exec(x))) ev.push({ t, watch: { vehicle: m[1], live: false } });
+    } else if ((m = /^match vehicle shown · (\S+) · no gps: (.*) · (?:by times|not drawn)$/.exec(x))) {
+      // (S1u) the trip's start at its first stop ("not started yet, starts 08:01", "(started 07:52)"): the earliest the
+      // docked ride can leave your stop, so the replay's watch anchor (the log has no departure at your stop)
+      const st = /(?:starts |\(started )(\d{1,2}:\d{2})\b/.exec(m[2]);
+      ev.push({ t, watch: { vehicle: m[1], live: false, ...(st ? { starts: clockNear(st[1], t) } : {}) } });
+    } else if ((m = /^match stand · probably on (\S+) \((\d+) m, leaves (\d{1,2}:\d{2})\)$/.exec(x))) {
+      ev.push({ t, watch: { line: m[1], leaves: clockNear(m[3], t) } });        // (S1u) its departure at your stop
+    }
     else if ((m = /^ride wait · watching (on|off|again)\b(?: · (.*))?$/.exec(x))) ev.push({ t, watch: { watching: m[1] !== "off", again: m[1] === "again", why: m[2] ?? "" } });
     else if ((m = /^ride (eta · .*)$/.exec(x)) && (e = eta(m[1], t, vehicle))) ev.push({ t, ridePatch: e });
     else if ((m = /^ride (change · .*)$/.exec(x)) && (e = change(m[1], t))) ev.push({ t, change: e });
@@ -274,8 +282,8 @@ function rewrite(x, map) {
   return x;
 }
 
-const TIMES = new Set(["t", "shown", "dep", "arr", "at", "asOf", "scheduled"]);
-/** --shift: every absolute time (t, shown, dep, arr, at, asOf, scheduled) moves to 1797000000 + seconds since t0. */
+const TIMES = new Set(["t", "shown", "dep", "arr", "at", "asOf", "scheduled", "starts", "leaves"]);
+/** --shift: every absolute time (t, shown, dep, arr, at, asOf, scheduled, starts, leaves) moves to 1797000000 + seconds since t0. */
 export function shifted(x, t0, key = "") {
   if (typeof x === "number") return TIMES.has(key) && x > 1e8 ? BASE + (x - t0) : x;
   if (Array.isArray(x)) return x.map((y) => shifted(y, t0, key));
