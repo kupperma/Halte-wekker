@@ -3946,6 +3946,1532 @@
      "±": 59
     }
    ]
+  },
+  {
+   "id": "F5",
+   "step": "s2a",
+   "covers": [],
+   "regression": [
+    "logs-1",
+    "match-4"
+   ],
+   "source": "F5, curated from a field ride (iOS 0.54.23): you ended the ride on the IC by hand at a change; seconds later the wait look found the same IC by its times, then by its own GPS, and the old app started it again by speed. The looks' movement and evidence from the log, shifted; the other trains (all failing) left out.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 117,
+      "ready": false,
+      "justEnded": [
+       "T-IC-A"
+      ],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000008,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 8,
+      "movingS": 118,
+      "ready": false,
+      "justEnded": [
+       "T-IC-A"
+      ],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "timetable",
+        "costS": 28,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000014,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 8,
+      "movingS": 119,
+      "ready": true,
+      "justEnded": [
+       "T-IC-A"
+      ],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "gps",
+        "gpsAgeS": 3,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ns"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000016,
+     "look": {
+      "tz": 3600,
+      "place": "home",
+      "movingMps": 8,
+      "movingS": 121,
+      "ready": true,
+      "justEnded": [
+       "T-IC-A"
+      ],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "gps",
+        "gpsAgeS": 9,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ns"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000016
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide"
+    },
+    {
+     "t": 1797000014,
+     "path": "start.decision",
+     "eq": "refuse"
+    },
+    {
+     "t": 1797000014,
+     "path": "start.key",
+     "eq": "T-IC-A"
+    },
+    {
+     "t": 1797000016,
+     "path": "start.why",
+     "eq": "you just ended a ride on it"
+    }
+   ]
+  },
+  {
+   "id": "F6",
+   "step": "s2a",
+   "covers": [],
+   "regression": [
+    "logs-2",
+    "match-2"
+   ],
+   "source": "F6, curated from a field ride (iOS 0.54.23): only rough fixes (±1103 m); three buses by their GPS; the old app started bus 3 by speed on the 3rd wait look. Ages and movement from the log, shifted.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 12,
+      "movingS": 54,
+      "roughAcc": 1103,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T371a",
+        "line": "371",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 48,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "gps",
+        "fail": "elsewhere",
+        "gpsAgeS": 77,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T3a",
+        "line": "3",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 62,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000007,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 12,
+      "movingS": 54,
+      "roughAcc": 1103,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T371a",
+        "line": "371",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 55,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "gps",
+        "fail": "elsewhere",
+        "gpsAgeS": 84,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T3a",
+        "line": "3",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 69,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000013,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 12,
+      "movingS": 54,
+      "roughAcc": 1103,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T371a",
+        "line": "371",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 61,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T3a",
+        "line": "3",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 75,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T2b",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 76,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000013
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide"
+    },
+    {
+     "t": 1797000013,
+     "path": "start.decision",
+     "eq": "refuse"
+    },
+    {
+     "t": 1797000013,
+     "path": "start.why",
+     "eq": "a bus on rough fixes ±1103 m"
+    }
+   ]
+  },
+  {
+   "id": "F7",
+   "step": "s2a",
+   "covers": [
+    "logs-17",
+    "match-9"
+   ],
+   "regression": [],
+   "source": "F7, curated from a field ride (iOS 0.54.23): waiting for the planned 306, which was missing from the answers; the best was the timetable-only 165 look after look, while buses 6 and 158 showed up by their own GPS; then 306 fitted by its own GPS and the old app started it by speed. Costs and ages from the board looks, movement from the wait looks, shifted; failing candidates left out; 165 kept in the last look to show it dropped.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 6,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 2,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T166a",
+        "line": "166",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 6,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T140a",
+        "line": "140",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 6,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000006,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 7,
+      "movingS": 2,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 6,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 11,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 7,
+      "movingS": 9,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 5,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T166a",
+        "line": "166",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 6,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T140a",
+        "line": "140",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 6,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000018,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 6,
+      "movingS": 11,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 3,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 8,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000025,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 3,
+      "movingS": 11,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 25,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T158a",
+        "line": "158",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 34,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000031,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 4,
+      "movingS": 11,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 11,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 15,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T158a",
+        "line": "158",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 24,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000037,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 5,
+      "movingS": 11,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 11,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 14,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T158a",
+        "line": "158",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 19,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000043,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 17,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 13,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T158a",
+        "line": "158",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 17,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 25,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000050,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 23,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 12,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 62,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T166b",
+        "line": "166",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 74,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000056,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 29,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 17,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T6a",
+        "line": "6",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 23,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       },
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 57,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000062,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 10,
+      "movingS": 36,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000068,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 10,
+      "movingS": 42,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000081,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 55,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000100,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 5,
+      "movingS": 65,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306a",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "gps",
+        "costS": 4,
+        "gpsAgeS": 44,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "gps",
+        "costS": 68,
+        "gpsAgeS": 83,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T165a",
+        "line": "165",
+        "kind": "bus",
+        "evidence": "timetable",
+        "costS": 12,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000100
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T165a"
+    },
+    {
+     "t": 1797000025,
+     "path": "start.level",
+     "eq": 3
+    },
+    {
+     "t": 1797000025,
+     "path": "start.decision",
+     "eq": "wait"
+    },
+    {
+     "t": 1797000100,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T306a"
+    },
+    {
+     "t": 1797000100,
+     "path": "start.level",
+     "eq": 3
+    }
+   ]
+  },
+  {
+   "id": "F13",
+   "step": "s2a",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [
+    "logs-3"
+   ],
+   "source": "F13, curated from a field ride (iOS 0.54.0): the docked 305 and bus 157 fitted by their live times 13 s apart; the plan then changed to 157 while you rode the 305; the old app's board confirm started 157 by its GPS 65 s old and off its path (the VECTORS-PLAN reading). Movement from the wait looks, shifted; other buses left out.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "board",
+      "movingMps": 10,
+      "movingS": 5,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 0,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T157a",
+        "line": "157",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 13,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000019,
+     "look": {
+      "tz": 3600,
+      "place": "board",
+      "movingMps": 15,
+      "movingS": 24,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T157a",
+        "line": "157",
+        "kind": "bus",
+        "evidence": "gps",
+        "fail": "off its path 311 m",
+        "gpsAgeS": 67,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000021,
+     "look": {
+      "tz": 3600,
+      "place": "confirm",
+      "movingMps": 15,
+      "movingS": 26,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T157a",
+        "line": "157",
+        "kind": "bus",
+        "evidence": "gps",
+        "fail": "off its path 311 m",
+        "gpsAgeS": 65,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "start.tie",
+     "eq": [
+      "T305a",
+      "T157a"
+     ]
+    },
+    {
+     "within": [
+      1797000000,
+      1797000021
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T157a"
+    },
+    {
+     "t": 1797000021,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T305a"
+    }
+   ]
+  },
+  {
+   "id": "F14",
+   "step": "s2a",
+   "covers": [],
+   "regression": [
+    "INV-10"
+   ],
+   "source": "F14, curated from a field ride (iOS 0.54.15): waiting for bus 305; the planned run fitted by its route only, then the 305 that came fitted by its GPS and the old app started it by speed. Liveness regression: the gate starts it no later. Movement and ages from the wait looks, shifted.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000043,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 12,
+      "movingS": 7,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000049,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 16,
+      "movingS": 13,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000061,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 16,
+      "movingS": 25,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000080,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 10,
+      "movingS": 44,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305d",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000111,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 11,
+      "movingS": 53,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 67,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000117,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 11,
+      "movingS": 53,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "gps",
+        "gpsAgeS": 73,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000117,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T305a"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000117
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T305d"
+    }
+   ]
+  },
+  {
+   "id": "F15",
+   "step": "s2a",
+   "covers": [],
+   "regression": [
+    "INV-10"
+   ],
+   "source": "F15, curated from a field ride (iOS 0.54.15): the IC fitted by its own GPS in the wait looks and the old app started it by speed. Liveness regression: the gate starts it no later. Movement and ages from the wait looks, shifted.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 21,
+      "movingS": 29,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "gps",
+        "gpsAgeS": 9,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ns"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000019,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 20,
+      "movingS": 78,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000025,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 22,
+      "movingS": 84,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000032,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 25,
+      "movingS": 91,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "gps",
+        "gpsAgeS": 29,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ns"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000038,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 26,
+      "movingS": 97,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "gps",
+        "gpsAgeS": 4,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ns"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000038,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T-IC-A"
+    }
+   ]
   }
- ]
+ ],
+ "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py."
 }

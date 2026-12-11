@@ -212,6 +212,115 @@ object Inv {
         "INV-06" -> "recomputed"
         "INV-07" -> "recomputed"
         "INV-08" -> "reset"
+        "INV-09" -> "asks instead"
+        "INV-10" -> "started"
+        "INV-38" -> "asks loudly"
         else -> "repaired"
+    }
+
+    // ------------------------------------------------------------------ S2a: the start gate (INV-09, INV-10, INV-38)
+
+    /** The start gate's invariants (S2a). */
+    val START = setOf("INV-09", "INV-10", "INV-38")
+
+    /**
+     * INV-09, 10 and 38 on a look's step (`frame.start` and the effects as the gate made them, with that look), checked in
+     * that order and repaired in that order: the repaired frame and effects. Vectors: tc-inv-vectors.json INV-09/10/38.
+     */
+    fun checkStart(frame: Frame, effects: List<Effect>, look: LookIn): Checked {
+        val st = frame.start
+        val found = listOfNotNull(inv09(look, effects), st?.let { inv10(it, look) }, st?.let { inv38(it, look, effects) })
+        if (found.isEmpty()) return Checked(frame, effects, emptyList())
+        var out = effects
+        var x = st
+        for (v in found) {
+            out = repairStart(v, out, look)
+            x = x?.let { repairStart(v, it, look) }
+        }
+        return Checked(frame.copy(start = x), out, found)
+    }
+
+    /**
+     * INV-09 Start evidence: a startRide is never on a ride just ended or a bus on rough fixes; one not caused by
+     * liveness, an unanswered tie or a pick is on the single top candidate, ready and allowed to start on its evidence.
+     */
+    fun inv09(l: LookIn, effects: List<Effect>): Violation? {
+        for (e in effects) {
+            if (e !is Effect.StartRide) continue
+            val key = e.vehicleKey
+            if (key in l.justEnded) return Violation("INV-09", key, "a ride just ended on it")
+            l.candidates.firstOrNull { it.key == key }?.let { c -> Start.hardRefusal(c, l)?.let { return Violation("INV-09", key, it) } }
+            if (Start.byLiveness(e.why)) continue
+            val left = Start.ranked(Start.filter(l))
+            val best = left.firstOrNull()
+            if (best == null || best.key != key) return Violation("INV-09", key, "not the top candidate")
+            if (Start.tie(left).isNotEmpty()) return Violation("INV-09", key, "a tie")
+            if (!(l.ready && Start.mayStart(best, l))) return Violation("INV-09", key, "E${Start.level(best)}" + if (l.ready) "" else " not ready")
+        }
+        return null
+    }
+
+    /**
+     * INV-10 Start liveness: from the 3rd counted look (not a pick), unless the tie goes different ways (INV-38) or nothing
+     * is left, the gate starts the liveness key, never with a long-way refusal.
+     */
+    fun inv10(st: StartFrame, l: LookIn): Violation? {
+        if (st.looks < Start.LIVE_LOOKS || st.why == Start.PICKED) return null
+        val k = Start.livenessKey(l) ?: return null
+        if (st.decision == StartFrame.Decision.START && st.key == k && !st.longWay) return null
+        return Violation("INV-10", k, "no start by look ${st.looks}")
+    }
+
+    /** INV-38 Loud ask in a tie that goes different ways: from the 3rd counted look no tied row starts and the ask is loud. */
+    fun inv38(st: StartFrame, l: LookIn, effects: List<Effect>): Violation? {
+        if (st.looks < Start.LIVE_LOOKS || st.why == Start.PICKED) return null
+        val tied = Start.tie(Start.ranked(Start.filter(l)))
+        if (!Start.loudTie(tied)) return null
+        val keys = tied.map { it.key }.toSet()
+        effects.firstOrNull { it is Effect.StartRide && it.vehicleKey in keys }?.let {
+            return Violation("INV-38", (it as Effect.StartRide).vehicleKey, "start in a tie that goes different ways")
+        }
+        if (st.decision != StartFrame.Decision.ASK || st.ask?.loud != true) return Violation("INV-38", tied.firstOrNull()?.key ?: "", "no loud ask")
+        return null
+    }
+
+    /** The loud ask of rule 5.3's tie in `l`: rows by rule 4. */
+    private fun loudAsk(l: LookIn): AskIn {
+        val rows = Start.rows(Start.tie(Start.ranked(Start.filter(l)))).map { it.key }
+        return AskIn(rows, true, "${rows.size} go different ways")
+    }
+
+    /** The release repair of a start invariant on the effects (removal or a downgrade to an ask; INV-10 the start). */
+    private fun repairStart(v: Violation, effects: List<Effect>, l: LookIn): List<Effect> = when (v.inv) {
+        "INV-09" -> effects.map { if (it is Effect.StartRide && it.vehicleKey == v.key) Effect.Ask(AskIn(listOf(v.key), false, "evidence")) else it }
+        "INV-10" -> effects.filter { it !is Effect.StartRide && it !is Effect.Ask } + Effect.StartRide(v.key, Start.LIVENESS_WHY, false)
+        "INV-38" -> {
+            val keys = Start.tie(Start.ranked(Start.filter(l))).map { it.key }.toSet()
+            effects.filter { !((it is Effect.StartRide && it.vehicleKey in keys) || it is Effect.Ask) } + Effect.Ask(loudAsk(l))
+        }
+        else -> effects
+    }
+
+    /** The release repair of a start invariant on `frame.start`. */
+    private fun repairStart(v: Violation, st: StartFrame, l: LookIn): StartFrame = when (v.inv) {
+        "INV-09" -> AskIn(listOf(v.key), false, "evidence").let { st.copy(decision = StartFrame.Decision.ASK, key = null, longWay = false, why = it.why, ask = it) }
+        "INV-10" -> st.copy(decision = StartFrame.Decision.START, key = v.key, longWay = false, why = Start.LIVENESS_WHY, ask = null)
+        "INV-38" -> loudAsk(l).let { st.copy(decision = StartFrame.Decision.ASK, key = null, longWay = false, why = it.why, ask = it) }
+        else -> st
+    }
+
+    /** The gate's memory after a repair: its frame; a start the repair emitted is in force, one it dropped never was. */
+    fun repairMemory(m: StartMemory, violations: List<Violation>, start: StartFrame?) {
+        m.frame = start
+        for (v in violations) when (v.inv) {
+            "INV-10" -> {
+                m.started = v.key
+                m.startedFlag = false
+            }
+            "INV-09", "INV-38" -> {
+                if (m.started == v.key || v.inv == "INV-38") m.started = null
+                m.ask = start?.ask
+            }
+        }
     }
 }

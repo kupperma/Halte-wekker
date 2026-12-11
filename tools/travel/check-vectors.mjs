@@ -43,6 +43,8 @@ const PUBLIC_PLACES = new Set(["Breda", "Tilburg", "'s-Hertogenbosch", "’s-Her
   "Oss", "Nijmegen", "Zwolle", "Antwerpen-Centraal", "Antwerpen", "Roosendaal"]);
 const NEUTRAL_PLACE = /^(Stop|Hub|Station|Place|Halte) [A-Z0-9]{1,3}$/;
 const PLACE_KEYS = new Set(["name", "short", "spoken", "planned", "headsign", "stop", "stopName", "destName", "dest", "place", "from", "to", "via"]);
+// S2a: a look's `place` is where the matcher looked (SPEC 4.6), never a stop name.
+const LOOK_PLACES = new Set(["board", "confirm", "detect", "home", "wait", "region", "line", "nextLeg"]);
 const MODES = new Set(["normal", "sparse", "relaunch"]);
 const HOST_REF = /^[A-Z][A-Za-z]+Tests?\/[a-z_][A-Za-z0-9_]*$/;
 
@@ -203,7 +205,8 @@ function privacy(where, sc) {
         const n = Number(m);
         if (!(n >= SYN_LO && n <= SYN_HI)) bad(at, `long id-like digits ${m} (only the synthetic day 1797000000 ± a day may appear)`);
       }
-      if (PLACE_KEYS.has(key) && !PUBLIC_PLACES.has(x) && !NEUTRAL_PLACE.test(x) && !/^[A-Z]?[0-9]+$/.test(x) && !/^T[-A-Za-z0-9]+$/.test(x)) {
+      const lookPlace = key === "place" && /(^|\.)look\.place$/.test(trail) && LOOK_PLACES.has(x);
+      if (PLACE_KEYS.has(key) && !lookPlace && !PUBLIC_PLACES.has(x) && !NEUTRAL_PLACE.test(x) && !/^[A-Z]?[0-9]+$/.test(x) && !/^T[-A-Za-z0-9]+$/.test(x)) {
         bad(at, `place "${x}" is neither a public stop nor neutral (VECTORS-PLAN 2)`);
       }
       return;

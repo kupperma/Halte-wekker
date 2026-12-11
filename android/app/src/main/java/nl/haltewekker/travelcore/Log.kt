@@ -54,4 +54,20 @@ object Log {
         val w = was?.let { " · was ${Num.hhmm(it, f.tz)}" } ?: ""
         return "ride truth · leg ${f.legNo}/${f.legCount} $label → ${f.to.short} $shown$w"
     }
+
+    /** S2a: `ride gate · start 305·0001 · E3` (once per key and why). */
+    fun gateStart(label: String, why: String): String = "ride gate · start $label · $why"
+
+    /** S2a: `ride gate · refuse 3·0001 · a bus on rough fixes ±1103 m` (rule 1, once per key and why). */
+    fun gateRefuse(label: String, why: String): String = "ride gate · refuse $label · $why"
+
+    /** S2a: `ride gate · ask 305·0001 vs 157·0003 · equal fit 9 s` (once per tied set; no gap when a cost is unknown). */
+    fun gateAsk(labels: List<String>, gapS: Long?): String =
+        "ride gate · ask ${labels.joinToString(" vs ")} · equal fit" + (gapS?.let { " $it s" } ?: "")
+
+    /** S2a: `ride gate · ask loud · 2 go different ways` (once per tied set). */
+    fun gateLoud(why: String): String = "ride gate · ask loud · $why"
+
+    /** S2a: `ride gate · refused 306·0004 · a long way round` (the host's start path said no; one line per refusal). */
+    fun gateRefused(label: String, why: String): String = "ride gate · refused $label · $why"
 }

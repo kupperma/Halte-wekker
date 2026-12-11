@@ -25,7 +25,8 @@ import kotlin.math.abs
  * S1b: `ride` (a full RideIn without t), `ridePatch` (an RFC 7386 merge patch on the last snapshot) and the
  * `project.<surface>.<field>` paths (TCProject of `frame.ride` at the event's t). S1u: the `adoptWayOn` and `notice`
  * effects; an effects expectation's optional `id` and `title` must match the effect's, and `once` counts the effects of
- * that kind (and id) over the run.
+ * that kind (and id) over the run. S2a: `look`, `startResult` and `user` events, the `startRide` and `ask` effects; an
+ * effects expectation's other members ([EFFECT_KEYS], as iOS) must equal the effect's.
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
@@ -39,6 +40,8 @@ object TravelRunner {
         is Effect.Log -> "log"
         is Effect.AdoptWayOn -> "adoptWayOn"
         is Effect.Notice -> "notice"
+        is Effect.StartRide -> "startRide"
+        is Effect.Ask -> "ask"
     }
 
     /** An effect's id (S1u: `adoptWayOn`, `notice`), null for the others. */
@@ -48,9 +51,16 @@ object TravelRunner {
         else -> null
     }
 
-    /** An effect of `kind` with the expectation's `id` and `title` when it names them (VECTORS-PLAN 4.1, S1u). */
-    fun matches(x: JsonObject, e: Effect, kind: String): Boolean =
-        kind(e) == kind && (J.str(x["id"])?.let { it == id(e) } ?: true) && (J.str(x["title"])?.let { it == (e as? Effect.Notice)?.title } ?: true)
+    /** The members an effects expectation may name; each named one must equal the effect's (iOS `TravelScenarioTests`). */
+    val EFFECT_KEYS = listOf("id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body",
+        "allowLongWayRefusal", "rows")
+
+    /** An effect of `kind` whose members equal the expectation's (VECTORS-PLAN 4.1; S1u id and title, S2a the rest). */
+    fun matches(x: JsonObject, e: Effect, kind: String): Boolean {
+        if (kind(e) != kind) return false
+        val o = TravelCanon.effect(e)
+        return EFFECT_KEYS.all { k -> !x.containsKey(k) || (o.containsKey(k) && TravelCanon.same(x[k], o[k])) }
+    }
 
     /** The kind of an event: its one member besides `t`. */
     fun kindOf(e: JsonObject): String = e.keys.first { it != "t" }
@@ -110,6 +120,11 @@ object TravelRunner {
                     last = r
                     tz = J.int(r["tz"]) ?: tz
                     Event.Ride(TravelDecode.rideIn(JsonObject(r + ("t" to JsonPrimitive(t)))))
+                }
+                "look", "startResult", "user" -> {
+                    val ev = TravelDecode.gateEvent(e, t, tz)!!
+                    if (ev is Event.Look) tz = ev.i.tz
+                    ev
                 }
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
