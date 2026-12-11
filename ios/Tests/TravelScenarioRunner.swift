@@ -270,7 +270,7 @@ enum TravelScenarioRunner {
 
     private static func effectMatches(_ e: [String: Any], _ kind: String, _ x: [String: Any]) -> Bool {
         guard e["kind"] as? String == kind else { return false }
-        for k in ["id", "why", "line", "loud", "vehicleKey"] {
+        for k in ["id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body"] {
             guard let want = x[k] else { continue }
             guard let got = e[k], same(got, want, tolerance: nil) else { return false }
         }

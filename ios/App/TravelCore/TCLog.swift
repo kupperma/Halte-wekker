@@ -43,6 +43,13 @@ extension TC {
             "ride guard · INV-03 " + label + " doesn’t call at " + stop + " · no countdown"
         }
 
+        /// (S1u, U3) The way on taken by itself, once per leg, vehicle and stop:
+        /// `ride edit · v2 wayOn → 's-Hertogenbosch · IC·0002 doesn’t call at Eindhoven · by engine`.
+        static func adopt(stop: String, label: String, planned: String, routeVersion: Int) -> String {
+            "ride edit · v" + String(routeVersion) + " wayOn → " + stop + " · " + label + " doesn’t call at " + planned
+                + " · by engine"
+        }
+
         /// (S1b) The frame's arrival against the legacy one: `ride truth · leg 2/3 IC·0002 → Breda HH:MM live 40 s ·
         /// was HH:MM`; with no arrival `… → Eindhoven no time · was HH:MM`.
         static func truth(_ f: RideFrame, was: Double?, label: String) -> String {

@@ -242,6 +242,7 @@ final class TravelCoreTests: XCTestCase {
                     switch e {
                     case .log(_, let line): logs.append(["t": at, "line": line])
                     case .stopWatching(let why): effects.append(["t": at, "kind": "stopWatching", "why": why])
+                    default: XCTFail(name + ": a watch look gave another effect: \(e)")
                     }
                 }
             }

@@ -191,7 +191,15 @@ enum TravelJSON {
         r.routeVersion = int(o["routeVersion"]) ?? 0
         r.choosing = int(o["choosing"]) ?? 1
         r.stayOnTo = o["stayOnTo"] as? String
+        r.wayOn = wayOn(o["wayOn"])
         return r
+    }
+
+    /// (S1u) The way on the host planned from the vehicle's calls: `{name, short?, key, callIndex, at?, text?}`.
+    static func wayOn(_ o: Any?) -> TC.RideIn.WayOn? {
+        guard let w = o as? [String: Any], let i = int(w["callIndex"]) else { return nil }
+        return TC.RideIn.WayOn(name: w["name"] as? String ?? "", short: w["short"] as? String, key: w["key"] as? String ?? "",
+                               callIndex: i, at: num(w["at"]), text: w["text"] as? String)
     }
 
     static func watch(_ w: TC.WatchFrame) -> [String: Any] {
@@ -277,6 +285,12 @@ enum TravelJSON {
                 let logKind: String = e["logKind"] as? String ?? "ride"
                 let k: TC.LogKind = try XCTUnwrap(TC.LogKind(rawValue: logKind), name + ": logKind " + logKind)
                 out.append(.log(kind: k, line: try XCTUnwrap(e["line"] as? String, name + ": log line")))
+            case "adoptWayOn":
+                out.append(.adoptWayOn(vehicleKey: e["vehicleKey"] as? String ?? "", stopKey: e["stopKey"] as? String ?? "",
+                                       callIndex: try XCTUnwrap(int(e["callIndex"]), name + ": adoptWayOn callIndex")))
+            case "notice":
+                out.append(.notice(id: e["id"] as? String ?? "", kind: e["noticeKind"] as? String ?? "",
+                                   title: e["title"] as? String ?? "", body: e["body"] as? String ?? ""))
             default:
                 XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
             }
@@ -289,6 +303,10 @@ enum TravelJSON {
         switch e {
         case .log(let kind, let line): return ["kind": "log", "logKind": kind.rawValue, "line": line]
         case .stopWatching(let why): return ["kind": "stopWatching", "why": why]
+        case .adoptWayOn(let vehicleKey, let stopKey, let callIndex):
+            return ["kind": "adoptWayOn", "vehicleKey": vehicleKey, "stopKey": stopKey, "callIndex": callIndex]
+        case .notice(let id, let kind, let title, let body):
+            return ["kind": "notice", "id": id, "noticeKind": kind, "title": title, "body": body]
         }
     }
 

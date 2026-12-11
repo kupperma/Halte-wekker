@@ -127,6 +127,27 @@ extension TC {
             var callIndex: Int
         }
 
+        /// (S1u, U3) The way on the host planned from the vehicle's own calls when they never reach the leg's stop
+        /// (the `OwnCalls` offer): get off at that call (`callIndex` in `calls`), `at` when the vehicle is there, and the
+        /// offer's words ("Get off at 's-Hertogenbosch · bus 306 · home") for the notice.
+        struct WayOn: Equatable, Sendable {
+            var name: String
+            var short: String
+            var key: String
+            var callIndex: Int
+            var at: Double?
+            var text: String?
+
+            init(name: String, short: String? = nil, key: String, callIndex: Int, at: Double? = nil, text: String? = nil) {
+                self.name = name
+                self.short = short ?? name
+                self.key = key
+                self.callIndex = callIndex
+                self.at = at
+                self.text = text
+            }
+        }
+
         /// The host's next stop (kept until S4), owned by a trip.
         struct NextStop: Equatable, Sendable {
             var owner: String
@@ -168,13 +189,16 @@ extension TC {
         var choosing: Int
         /// The leg stays on the vehicle past a planned change ("Stay on to Eindhoven"); nil: no such change.
         var stayOnTo: String?
+        /// (S1u) The way on from the vehicle's calls, planned by the host; nil: none (yet).
+        var wayOn: WayOn?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
              vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
              alongM: Double? = nil, roadOwner: String? = nil, roadM: Double? = nil, straightM: Double? = nil,
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
-             legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil) {
+             legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil,
+             wayOn: WayOn? = nil) {
             self.t = t
             self.tz = tz
             self.phase = phase
@@ -201,6 +225,7 @@ extension TC {
             self.routeVersion = routeVersion
             self.choosing = choosing
             self.stayOnTo = stayOnTo
+            self.wayOn = wayOn
         }
     }
 
