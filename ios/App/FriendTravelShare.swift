@@ -75,7 +75,10 @@ final class FriendTravelShare: ObservableObject {
         s.running = Self.running(t)
         s.demo = t.demo
         s.startedByHand = !t.autoStarted
-        s.vehicleMatched = t.vehicle != nil && t.choosing.count <= 1 && !t.byTimetable
+        // (travel S1c, match-14) known by its own GPS or its own live times at your stop (the frame's `vehicle.how`),
+        // never by the legacy flag a switch leaves set
+        let how: String? = t.legRide.flatMap { $0.known ? $0.vehicle.how : nil }
+        s.vehicleMatched = t.vehicle != nil && t.choosing.count <= 1 && how.map { TC.Ride.confirmed.contains($0) } == true
         s.pickedByHand = t.pickedByHand || t.handLock != nil
         return s
     }
@@ -211,7 +214,11 @@ final class FriendTravelShare: ObservableObject {
                 s.eta = n.arrival
             }
         } else {
-            s.eta = t.shownArrival
+            // (travel S1c, K12, INV-01) the leg's one arrival (`TC.Project.friends`): none when the one you're on doesn't
+            // stop at your stop, and then where it goes instead of your stop
+            let share: TC.Project.Share? = t.legFrame.flatMap { TC.Project.friends($0) }
+            s.eta = share?.eta.map { Date(timeIntervalSince1970: Double($0)) }
+            if share != nil, share?.to == nil, let e = t.ownEnd { s.to = TravelState.Spot(name: Fmt.place(e.name)) }
             if let v = t.vehicle {
                 s.mode = v.isTrain ? "train" : "bus"
                 s.line = v.isTrain ? Transit.trainLabel(v.line) : v.line

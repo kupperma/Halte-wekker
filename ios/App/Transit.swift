@@ -1094,6 +1094,20 @@ enum Transit {
     /// The raw /v5/trip answers, for 20 seconds: the live map, the stop list and the alarm ask for the same trip. (A ride's
     /// own looks take one of the last minute: `maxAge`.)
     static let tripAnswers = Memo<String, Data>(ttl: 20, limit: 50)
+    /// (travel S1c, rule 11) The trips whose answer `IRail.overlay` patched (a Belgian train with iRail's times laid
+    /// over it): the ride's vehicle then has `source = irail` (`TripManager.travelSnapshot`).
+    static let overlaid = Marks()
+    final class Marks: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: Set<String> = []
+        func mark(_ id: String) {
+            lock.lock()
+            if ids.count >= 200 { ids.removeAll() }
+            ids.insert(id)
+            lock.unlock()
+        }
+        func has(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return ids.contains(id) }
+    }
     /// The planner's answers (0.20.7): 45 s for the same question asked to the minute (`PlanMemo`), shared while on
     /// their way. An empty or failed answer isn't kept.
     static let planAnswers = Memo<String, [DoorTrip]>(ttl: PlanMemo.ttl, limit: 80)
@@ -1336,6 +1350,7 @@ enum Transit {
             // laid over it, so its stops, the ride and the exit side have them (`IRail.overlay`)
             if let n = IRail.trainNumber(j), let path = IRail.vehiclePath(tripId: tripId, num: n),
                let v = await NSStore.beVehicle(path), let patched = IRail.overlay(tripData: d, vehicleData: v) {
+                Transit.overlaid.mark(tripId)
                 return patched
             }
             return d

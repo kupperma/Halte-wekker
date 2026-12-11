@@ -255,7 +255,7 @@ struct OffPlanCard: View {
         let offer: TripManager.BetterOffer? = trip.betterOffer.flatMap { $0.offPlan ? $0 : nil }
         let dest: String = trip.direction == .home ? "home" : (trip.tripDest?.short ?? trip.legs.last?.to.short ?? "there")
         VStack(alignment: .leading, spacing: DS.s12) {
-            if let w = trip.notStopping {
+            if let w = trip.frameWords {                // (travel S1c) the frame's words, the planned ride too
                 Label(w, systemImage: "exclamationmark.triangle.fill").font(DS.headline).foregroundStyle(DS.warning)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -266,7 +266,7 @@ struct OffPlanCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 DSPrimaryButton(title: "Do this") { trip.takeBetterStop() }
                     .accessibilityHint("Wakes you for \(o.stop.short), then the rest of the way from there")
-                if trip.notStopping == nil {
+                if !trip.frameNotCalling {
                     DSQuietButton(title: "Keep my plan", full: true) { trip.keepPlanNotBetterStop() }
                 }
             } else if trip.offNone {

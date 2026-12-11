@@ -180,4 +180,33 @@ final class TravelSnapTests: XCTestCase {
         XCTAssertFalse(calls.isEmpty)
         for c in calls { XCTAssertTrue(c.contains("owner:"), "applyStops without its owner: " + c) }
     }
+
+    /// (S1c, rules 8 and 11) The vehicle's own kind and source: a bus on a train leg is the bus instead of the train,
+    /// never a train; a Belgian train whose answer iRail patched says `irail`; else the feed of its newest own time.
+    func test_vehicleKindAndSource() {
+        let ns = TC.TimeIn(owner: "A", stopKey: "k", at: 10, scheduled: 10, source: .ns, asOf: 50)
+        let tr = TC.TimeIn(owner: "A", stopKey: "k", at: 10, scheduled: 10, source: .transitous, asOf: 40)
+        let other = TC.TimeIn(owner: "B", stopKey: "k", at: 10, scheduled: 10, source: .ovapi, asOf: 90)
+        XCTAssertEqual(TravelSnap.ownFeed([tr, ns, other], owner: "A"), .ns)
+        XCTAssertNil(TravelSnap.ownFeed([other], owner: "A"))
+        let bus = TravelSnap.vehicle(tripId: "A", line: "", isTrain: false, title: "Bus ", legIsTrain: true, headsign: "",
+                                     how: "gps", times: [tr], overlaid: false)
+        XCTAssertEqual(bus.kind, .replacementBus)
+        XCTAssertEqual(bus.source, .transitous)
+        XCTAssertEqual(TravelSnap.vehicle(tripId: "A", line: "305", isTrain: false, title: "Bus 305", legIsTrain: false,
+                                          headsign: "", how: "gps", times: [], overlaid: false).kind, .bus)
+        let be = TravelSnap.vehicle(tripId: "A", line: "IC", isTrain: true, title: "Intercity", legIsTrain: true,
+                                    headsign: "", how: "timetable", times: [tr], overlaid: true)
+        XCTAssertEqual(be.kind, .train)
+        XCTAssertEqual(be.source, .irail)
+    }
+
+    /// (S1c, rule 2) NS's "ends early" becomes the cut, owned by the planned trip; no early end, or no planned trip: none.
+    func test_cutAtFromTheNotice() {
+        let ends = TrainNotice.Notice(kind: .endsEarly, station: "Tilburg", reason: "defecte trein", text: "")
+        let busy = TrainNotice.Notice(kind: .busy)
+        XCTAssertEqual(TravelSnap.cutAt([busy, ends], plannedTripId: "T"), TC.RideIn.CutAt(owner: "T", name: "Tilburg"))
+        XCTAssertNil(TravelSnap.cutAt([busy], plannedTripId: "T"))
+        XCTAssertNil(TravelSnap.cutAt([ends], plannedTripId: ""))
+    }
 }

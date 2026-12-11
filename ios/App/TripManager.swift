@@ -6392,9 +6392,11 @@ extension TripManager {
         r.times = travelTimes(l)
         if let v = vehicle {
             let how: String = travelHow(v, times: r.times, now: now)
-            r.vehicle = TC.RideIn.Vehicle(tripId: v.tripId, line: v.line, kind: v.isTrain ? .train : .bus, headsign: headsign,
-                                          title: v.title, how: how)
+            r.vehicle = TravelSnap.vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain, title: v.title,
+                                           legIsTrain: l.mode == .train, headsign: headsign, how: how, times: r.times,
+                                           overlaid: Transit.overlaid.has(v.tripId))
         }
+        r.cutAt = travelCutAt(l, planned: planned)
         if let owner = vehicleStopsOwner, !vehicleAllStops.isEmpty {
             r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched,
                                       list: vehicleAllStops.map(Self.travelCall))
@@ -6420,6 +6422,14 @@ extension TripManager {
         r.stayOnTo = stayOnTo
         r.wayOn = travelWayOn(now: now)
         return r
+    }
+
+    /// (travel S1c) NS's "ends early" for this leg's planned train, from its departure board as already read (no new
+    /// ask), owned by the planned trip.
+    private func travelCutAt(_ l: Leg, planned: PlannedRide?) -> TC.RideIn.CutAt? {
+        guard let p = planned, p.isTrain, l.mode == .train, let code = NSStore.railCode(l.from) else { return nil }
+        let list: [TrainNotice.Notice] = NSStore.shared.notices(code: code, num: p.num, planned: p.scheduled ?? p.departure)
+        return TravelSnap.cutAt(list, plannedTripId: p.tripId)
     }
 
     /// (travel S1u review, U3) How the vehicle you're on is known now (`TravelSnap.how`): by its own GPS, sure it's that

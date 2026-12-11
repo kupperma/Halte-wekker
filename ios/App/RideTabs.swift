@@ -38,9 +38,25 @@ enum RideTabs {
         var stand: String? = nil    // where to stand for a short train, when the data says ("Stand at B–C")
         var alternative: String? = nil  // the next way the app already has, for a cancelled one
         var tightAfter = false      // the change after it is tight (`ChangeRoom`), set by the app
+        /// (travel S1c, ride-8) The leg you're on: the frame's delay and label (`TC.Project.tab`) instead of its own live
+        /// flag; nil: its own times as before.
+        var shown: Shown? = nil
 
         init(train: Bool, line: String, name: String, from: String, to: String) {
             self.train = train; self.line = line; self.name = name; self.from = from; self.to = to
+        }
+    }
+
+    /// (travel S1c) The current leg's delay and label as the frame has them: minutes late only from a live, last live
+    /// or late time; the label of SPEC 4.2 ("on time" only for a live one); `stale`: a last live time.
+    struct Shown: Equatable, Sendable {
+        var delay: Int?
+        var label: String
+        var stale: Bool
+        /// It calls at your stop (false: "Doesn’t stop", no time and no lateness).
+        var calling: Bool
+        init(delay: Int?, label: String, stale: Bool = false, calling: Bool = true) {
+            self.delay = delay; self.label = label; self.stale = stale; self.calling = calling
         }
     }
 
@@ -92,6 +108,7 @@ enum RideTabs {
 
     /// Minutes late (negative: early; 0 when not live). The current leg by its arrival, one still to come by its departure.
     static func late(_ l: LegIn, current: Bool) -> Int {
+        if current, let s = l.shown { return s.calling ? (s.delay ?? 0) : 0 }
         guard l.live else { return 0 }
         let byArr: Int? = mins(l.arr, l.schedArr)
         let byDep: Int? = mins(l.dep, l.schedDep)
@@ -118,12 +135,24 @@ enum RideTabs {
         if k < current { return OwnCalls.legDone(index: k, current: current, departure: l.dep, now: now) ? ("done", .done) : ("skipped", .muted) }
         if isCancelled(l) { return ("Cancelled", .warn) }
         if has(l, "endsEarly", warnOnly: true) != nil { return ("Ends early", .warn) }
+        if k == current, let s = l.shown, !s.calling { return ("Doesn’t stop", .warn) }
         let m: Int = late(l, current: k == current)
         if m >= 1 { return ("+\(m)", .late) }
         if isShort(l) { return ("Short train", .warn) }
         if k == current && l.tracked { return ("live", .live) }
+        if k == current, let s = l.shown { return shownState(s) }
         if l.live { return ("on time", .ok) }
         return ("timetable", .muted)
+    }
+
+    /// (travel S1c) The current leg's words from the frame's label: "on time" (a live time), "2 early", "timetable",
+    /// "planned"; a last live time with no lateness "last known"; else "estimate". Never "on time" from a time that isn't
+    /// live.
+    static func shownState(_ s: Shown) -> (text: String, tone: Tone) {
+        if s.label == "on time" { return ("on time", .ok) }
+        if s.label.hasSuffix(" early") { return (s.label, .ok) }
+        if !s.label.isEmpty && !s.label.hasPrefix("+") { return (s.label, .muted) }
+        return (s.stale ? "last known" : "estimate", .muted)
     }
 
     /// The chip's words: a train by its kind ("IC", "SPR"), a bus by its number.

@@ -98,6 +98,54 @@ enum TravelSnap {
         times.contains { $0.owner == owner && TC.Time.isLive($0, t: t) }
     }
 
+    /// (travel S1c, rule 2) The vehicle's own stops up to the one NS says it ends at today (`cutAt`, by its station
+    /// name; the first such stop); all of them with no cut, or a cut stop not among them.
+    static func ownCalls<T>(_ list: [T], names: (T) -> String, cutAt: String?) -> [T] {
+        guard let c = cutAt else { return list }
+        let k: String = TrainRules.stationKey(c)
+        guard !k.isEmpty, let i = list.firstIndex(where: { TrainRules.stationKey(names($0)) == k }) else { return list }
+        return Array(list[...i])
+    }
+
+    /// (travel S1c, match-14) How the ride screen says the vehicle is known, by the frame's `vehicle.how` (never the
+    /// legacy `byTimetable`/`matchMeters`, which a switch leaves set): its own GPS, its own live times at your stop, or
+    /// its times (live when the leg's arrival is a live time). Nil: not known yet, by hand (said elsewhere) or by your
+    /// location.
+    static func howWords(_ how: String?, live: Bool) -> String? {
+        switch how {
+        case "gps": return "Recognised by its own GPS."
+        case "live": return "Recognised by its live times at your stop."
+        case "timetable": return live ? "Going by its live times." : "Going by its timetable."
+        default: return nil
+        }
+    }
+
+    /// (travel S1c, rule 11) Where the vehicle `owner`'s own times come from: the feed of its newest own time at your
+    /// stop (by `asOf`; not the plan's); nil: none of its own.
+    static func ownFeed(_ times: [TC.TimeIn], owner: String) -> TC.TimeIn.Feed? {
+        times.filter { $0.owner == owner && $0.source != .plan }.max { ($0.asOf ?? -1) < ($1.asOf ?? -1) }?.source
+    }
+
+    /// (travel S1c, rules 8 and 11) The vehicle you're on as the core takes it: its own kind (a bus on a train leg is
+    /// the bus that runs instead of the train, `replacementBus`, never a train; iOS has no route type of its own) and the
+    /// source of its own times (`irail` when `IRail.overlay` patched its answer).
+    static func vehicle(tripId: String, line: String, isTrain: Bool, title: String, legIsTrain: Bool, headsign: String,
+                        how: String, times: [TC.TimeIn], overlaid: Bool) -> TC.RideIn.Vehicle {
+        let kind: TC.Kind = TC.Ride.kind(isTrain: isTrain, routeType: nil, busInstead: !isTrain && legIsTrain)
+        let source: TC.TimeIn.Feed? = TC.Ride.source(overlay: overlaid ? TC.TimeIn.Feed.irail.rawValue : nil,
+                                                     feed: ownFeed(times, owner: tripId))
+        return TC.RideIn.Vehicle(tripId: tripId, line: line, kind: kind, headsign: headsign, title: title, how: how,
+                                 source: source)
+    }
+
+    /// (travel S1c, rule 2) NS's "ends early" for the planned train of this leg (`TrainNotice.endsEarly` on its
+    /// departure board), owned by the planned trip: the core cuts the calls only while that trip is the one you're on.
+    static func cutAt(_ notices: [TrainNotice.Notice], plannedTripId: String) -> TC.RideIn.CutAt? {
+        guard !plannedTripId.isEmpty, let e = TrainNotice.early(notices), let st = e.station,
+              !st.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return TC.RideIn.CutAt(owner: plannedTripId, name: st)
+    }
+
     /// The times at your stop (`toKey`), each with its owner: the vehicle's own answer (live, else its timetable `sched`;
     /// the copy saved on the phone is never live) and OVapi's trip update for it (with the answer's timetable time when
     /// it is the same trip's).

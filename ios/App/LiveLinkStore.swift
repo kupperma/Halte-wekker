@@ -219,8 +219,10 @@ final class LiveLinkStore: ObservableObject {
             let first: Ride? = planned.flatMap { p in rides.first { $0.tripId == p.tripId } } ?? rides.first
             dep = first?.departure ?? planned?.departure
             if let f = first, f.live { late = max(0, f.delay) }
-        } else if let v = t.vehicle, let r = rides.first(where: { $0.tripId == v.tripId }) {
-            late = LiveRules.late(live: t.shownArrival, scheduled: r.scheduledArrival)
+        } else if t.vehicle != nil {
+            // (travel S1c, live link "on time" only from a live time) the frame's lateness as the page takes it
+            // (`TC.Project.liveLink`): 1 or more as it is, 0 only from a live time, else none
+            late = t.legFrame.flatMap { TC.Project.liveLink($0)?.pageLate }
         }
         let now = Date()
         let base: LiveState = LiveRules.state(tr, name: l.name, dep: dep, late: late, now: now)
@@ -248,7 +250,8 @@ final class LiveLinkStore: ObservableObject {
                     tripId = v.tripId
                 }
                 x.dep = (t.legFrom ?? p?.departure)?.timeIntervalSince1970
-                x.arr = t.shownArrival?.timeIntervalSince1970
+                // (travel S1c, INV-01) the leg's one arrival (`TC.Project.liveLink`): none when it doesn't stop there
+                x.arr = t.legFrame.flatMap { TC.Project.liveLink($0)?.eta }.map { Double($0) }
                 curTrip = tripId
             } else {
                 x.dep = p?.departure.timeIntervalSince1970
@@ -257,9 +260,15 @@ final class LiveLinkStore: ObservableObject {
             // (0.42.10) where it goes from and to, and the saved road of the rides ahead (the page draws the rest of the trip)
             x.fromPt = GeoPoint(l.from.coordinate)
             x.toPt = GeoPoint(l.to.coordinate)
+            // (travel S1c) the leg you're on doesn't stop at its stop: the page shows where it ends instead (the frame's
+            // cut or its last stop), never a time at your stop
+            if k == t.index, let e = t.ownEnd {
+                x.to = Fmt.place(e.name)
+                x.toPt = t.ownCalls.last.map { GeoPoint($0.coordinate) }
+            }
             if k >= t.index, let id = tripId, let r = RideCacheStore.shared.saved(id) { x.road = r.shape }
             if let id = tripId, let r = RideCacheStore.shared.saved(id) {
-                if x.arr == nil, let i = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r) { x.arr = (r.stops[i].arrival ?? r.stops[i].departure)?.timeIntervalSince1970 }
+                if x.arr == nil, k != t.index, let i = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r) { x.arr = (r.stops[i].arrival ?? r.stops[i].departure)?.timeIntervalSince1970 }
                 if let i = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r) { x.arrPlatform = r.stops[i].platform }
             }
             if let id = tripId, id == share.coachTrip, let c = share.coach {

@@ -62,6 +62,22 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s1b (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S1c (SPEC A.2, ride-8, K12, match-14): the ride screen, the tabs, the pick sheet's off-plan card, friends, the
+    /// live link and the live-bus sheet read the frame (`TravelScreens.swift`: `TC.Project.rideHero`, `tab`, `friends`,
+    /// `liveLink`, `bus`), never the legacy times, the legacy "doesn't stop" words or the legacy match fields. The
+    /// shared entries, and SPEC A.2's own iOS list checked here too (RideNew's `nextStop` and `legStops` stay until S4).
+    func test_s1c() throws {
+        try checkStep("s1c")
+        let names: [String] = ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable",
+                               "matchMeters"]
+        let files: [String] = ["ios/App/RideNew.swift", "ios/App/RideTabsViews.swift", "ios/App/RidePickSheet.swift",
+                               "ios/App/FriendExtrasStore.swift", "ios/App/FriendTravelShare.swift", "ios/App/LiveLinkStore.swift",
+                               "ios/App/LiveBus.swift", "ios/App/TravelScreens.swift"]
+        var bad: [String] = []
+        for f in files { bad += try Self.violations(["file": f, "forbidden": names]) }
+        XCTAssertEqual(bad, [], "legacy reads left in s1c (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
     /// Every entry is well formed, and every step with ios entries has its test method here.
     func test_schema() throws {
         let own = SourceScan.code(try TravelFiles.source("ios/Tests/LegacyReaderTests.swift"))

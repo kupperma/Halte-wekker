@@ -159,4 +159,37 @@ extension RideTabsTests {
             XCTAssertEqual(got, str(c["want"]))
         }
     }
+
+    /// (travel S1c, ride-8) The leg you're on by the frame's delay and label: "+N" only from a live, last live or late
+    /// time, "on time" only from a live one; a leg's own live flag no longer says "on time" for it.
+    func test_currentLegFromTheFrame() {
+        var l = RideTabs.LegIn(train: true, line: "IC", name: "Intercity", from: "Breda", to: "Eindhoven")
+        l.live = true
+        l.arr = 1000; l.schedArr = 1000
+        l.shown = RideTabs.Shown(delay: nil, label: "timetable")
+        XCTAssertEqual(RideTabs.late(l, current: true), 0)
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "timetable")
+        l.shown = RideTabs.Shown(delay: 0, label: "", stale: true)
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "last known")
+        l.shown = RideTabs.Shown(delay: 0, label: "on time")
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "on time")
+        l.shown = RideTabs.Shown(delay: 3, label: "+3", stale: true)
+        XCTAssertEqual(RideTabs.late(l, current: true), 3)
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "+3")
+        XCTAssertEqual(RideTabs.banners(l, current: true, clock: clock).first?.title, "+3 min")
+        l.shown = RideTabs.Shown(delay: -2, label: "2 early")
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "2 early")
+        l.tracked = true
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "live")
+        // it doesn't stop at your stop: said, never "on time" or late
+        l.tracked = false
+        l.shown = RideTabs.Shown(delay: nil, label: "", calling: false)
+        XCTAssertEqual(RideTabs.state(l, index: 0, current: 0).text, "Doesn’t stop")
+        XCTAssertEqual(RideTabs.late(l, current: true), 0)
+        l.tracked = true
+        // a leg still to come keeps its own times
+        var next = l
+        next.tracked = false
+        XCTAssertEqual(RideTabs.state(next, index: 1, current: 0).text, "on time")
+    }
 }

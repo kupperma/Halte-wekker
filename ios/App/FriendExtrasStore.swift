@@ -321,7 +321,7 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         var body = WaitFor(id: w.id, state: phase.rawValue, stop: w.stop, ride: w.ride, at: fix?.timestamp ?? now)
         if let dist {
             body.dist = Int(dist.rounded())
-            body.eta = rideEta(to: stopPoint) ?? WaitRules.eta(dist: dist, now: now)
+            body.eta = onBoardEta(to: stopPoint) ?? WaitRules.eta(dist: dist, now: now)
         } else if let last = w.last {
             // (no new position: what you said last, a little later)
             body.dist = last.dist
@@ -335,12 +335,13 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         saved.myWait = w
     }
 
-    /// On a bus or train to that stop (you change there): when it gets there.
-    private func rideEta(to stop: GeoPoint) -> Date? {
+    /// On a bus or train to that stop (you change there): when it gets there. (travel S1c, K12) The leg's one arrival
+    /// (`TC.Project.friends`): none when the one you're on doesn't stop there.
+    private func onBoardEta(to stop: GeoPoint) -> Date? {
         guard let t = trip, t.phase == .sleeping || t.phase == .awake, !t.waitingToBoard, let l = t.leg else { return nil }
         let c = l.to.coordinate
         guard Geo.metres(GeoPoint(lat: c.latitude, lon: c.longitude), stop) <= WaitNext.sameStop else { return nil }
-        return t.legArrival ?? t.legTo
+        return t.legFrame.flatMap { TC.Project.friends($0)?.eta }.map { Date(timeIntervalSince1970: Double($0)) }
     }
 
     struct WaitTarget: Equatable {
@@ -363,7 +364,9 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         guard stop.point != nil else { return nil }
         var ride: TripCard.Ride? = nil
         if let p = t.route?.planned?[safe: t.index], !p.tripId.isEmpty {
-            let arr: Date = max(p.departure, t.legTo ?? t.arrival ?? p.departure)
+            // (travel S1c) the leg's one arrival (the planned ride's before you're on, `TC.Project.friends`)
+            let eta: Date? = t.legFrame.flatMap { TC.Project.friends($0)?.eta }.map { Date(timeIntervalSince1970: Double($0)) }
+            let arr: Date = max(p.departure, eta ?? t.arrival ?? p.departure)
             ride = TripCard.Ride(mode: p.isTrain ? "train" : "bus", line: p.isTrain ? Transit.trainLabel(p.line) : p.line, trip: p.tripId,
                                  from: stop, to: Self.spot(l.to), dep: p.departure, arr: arr)
         }
@@ -646,7 +649,9 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         let end: Date = t.arrival ?? now.addingTimeInterval(3600)
         if let v = t.vehicle, let l = t.leg {
             let dep: Date = t.legFrom ?? now
-            let arr: Date = max(dep, t.legArrival ?? t.legTo ?? end)
+            // (travel S1c, K12) the leg's one arrival (`TC.Project.friends`), else the trip's end
+            let eta: Date? = t.legFrame.flatMap { TC.Project.friends($0)?.eta }.map { Date(timeIntervalSince1970: Double($0)) }
+            let arr: Date = max(dep, eta ?? end)
             var r = TripCard.Ride(mode: v.isTrain ? "train" : "bus", line: v.isTrain ? Transit.trainLabel(v.line) : v.line, trip: v.tripId,
                                   from: Self.spot(l.from), to: Self.spot(l.to), dep: dep, arr: arr)
             r.num = FriendTravelShare.shared.numbers[v.tripId]

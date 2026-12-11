@@ -242,9 +242,10 @@ struct RideViewNew: View {
     // MARK: on board
 
     /// "Leg 1 of 3 · You're on"
+    /// (travel S1c, match-16c) The frame's kicker ("Checking which train" on a train); before a vehicle is known the
+    /// screen's own words.
     private var rideKicker: String {
-        let k = trip.vehicle == nil ? (trip.handLock != nil ? "By your location" : "Now riding")
-            : trip.pickedByHand ? "You picked" : trip.choosing.count > 1 ? "Checking which bus" : "You’re on"
+        let k = trip.rideHero()?.kicker ?? (trip.handLock != nil ? "By your location" : "Now riding")
         // (0.54.12) "Leg 1 of 3" is in the top row when there is one
         return [minimise == nil ? legWord : nil, k].compactMap { $0 }.joined(separator: " · ")
     }
@@ -252,11 +253,11 @@ struct RideViewNew: View {
     @ViewBuilder private var riding: some View {
         let v = trip.vehicle
         let to = trip.leg?.to.short ?? ""
-        let eta = trip.shownArrival                     // (0.54.21) reconciled with the distance left (`RideEta`)
+        let eta = trip.frameArrival                     // (travel S1c) the leg's one arrival, the frame's (INV-01)
         if let w = trip.wrongBus { WrongBusCard(alert: w) }        // (0.39.1)
         if let s = trip.stillOnAsk { StillOnCard(v: s) }
         // (0.54.28) it doesn't stop at your stop, or a faster way home from the one you're on: the main card
-        if trip.notStopping != nil || trip.betterOffer?.offPlan == true { OffPlanCard() }
+        if trip.frameNotCalling || trip.betterOffer?.offPlan == true { OffPlanCard() }
         else if let b = trip.betterOffer { BetterStopCard(offer: b) }      // (0.42.11)
         if trip.whichTrain.count == 2 { WhichTrainCard(trains: trip.whichTrain, to: trip.whichTrainTo) }
         VStack(alignment: .leading, spacing: 6) {
@@ -270,8 +271,9 @@ struct RideViewNew: View {
                     .accessibilityAddTraits(.isHeader)
             }
             // (0.54.28) "This train doesn't stop at Eindhoven", in the warning colour, instead of "Get off at Eindhoven"
-            if let d = trip.notStopping ?? head?.detail {
-                Text(d).font(DS.subStrong).foregroundStyle(trip.notStopping != nil ? DS.warning : DS.secondary)
+            // (travel S1c: the frame's words, the planned ride too; "This train ends at Tilburg today")
+            if let d = trip.frameWords ?? head?.detail {
+                Text(d).font(DS.subStrong).foregroundStyle(trip.frameWords != nil ? DS.warning : DS.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // (0.20.5) it picked the wrong one, or none yet: say which one you're on
@@ -336,8 +338,8 @@ struct RideViewNew: View {
     /// (0.54.28) Its own next stop and when it's there, and its stop before (for the bar), while it doesn't stop at yours.
     struct OwnNext { let name: String; let at: Date; let from: Date? }
     private func ownNext(_ now: Date) -> OwnNext? {
-        guard trip.notStopping != nil else { return nil }
-        let all: [TripStop] = trip.vehicleAllStops
+        guard trip.frameNotCalling else { return nil }
+        let all: [TripStop] = trip.ownCalls             // (travel S1c) up to where it ends today
         guard let i = all.firstIndex(where: { ($0.arrival ?? .distantPast) > now }), let at = all[i].arrival else { return nil }
         let from: Date? = i > 0 ? (all[i - 1].arrival ?? trip.legFrom) : trip.legFrom
         return OwnNext(name: Fmt.place(all[i].name), at: at, from: from)
@@ -346,7 +348,8 @@ struct RideViewNew: View {
     /// The minutes to your stop, big (or the distance before the times are known), with how far along you are.
     /// `own`: to the next stop of the one you're on (it doesn't stop at yours): by the clock, no stops on the bar.
     private func countdown(eta: Date?, to: String, now: Date, train: Bool, own: OwnNext? = nil) -> some View {
-        let c = RideAhead.countdown(eta: eta, metres: own == nil ? trip.distance : nil, now: now)
+        // (travel S1c) the dock's rule on the frame's arrival and metres (`TC.Project.rideHero`)
+        let c = RideAhead.countdown(eta: eta, metres: own == nil ? trip.frameMetres : nil, now: now)
         let ownP: Double? = own.flatMap { o in o.from.map { f in now.timeIntervalSince(f) / max(60, o.at.timeIntervalSince(f)) } }
         let p = min(1, max(0, ownP ?? (own == nil ? trip.progress(at: now) : 0)))
         let thereAt = eta.flatMap { c?.unit == "min" ? ", there at \(Fmt.hhmm($0))" : nil } ?? ""
@@ -357,7 +360,7 @@ struct RideViewNew: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         // (0.54.21) "Arriving" (never 0 min) is a word: a smaller size, so it fits beside its line
                         Text(c.value).font(DS.hero(c.unit.isEmpty ? min(big, 72) : min(big, 128))).monospacedDigit()
-                            .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: trip.legLive) ? DS.accentText : DS.text)
+                            .foregroundStyle(RideTabs.greenMinutes(c.unit == "min" ? Int(c.value) : nil, live: own == nil && trip.frameLive) ? DS.accentText : DS.text)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .contentTransition(.numericText())
                         VStack(alignment: .leading, spacing: 2) {
@@ -409,7 +412,7 @@ struct RideViewNew: View {
 
     /// (0.52.5) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
     private func barOf(now: Date) -> RideStops.Bar {
-        guard let a = trip.legFrom, let b = trip.shownArrival ?? trip.legTo else { return RideStops.Bar(dots: [], gaps: []) }   // (0.54.26)
+        guard let a = trip.legFrom, let b = trip.frameArrival else { return RideStops.Bar(dots: [], gaps: []) }   // (travel S1c)
         let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
         let bar = RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
         // (0.54.21) the bar goes by the distance along the road: its stops too, where it has them
@@ -422,7 +425,7 @@ struct RideViewNew: View {
     /// (0.54.26) The long run to say under the bar (`RideStops.run`): the stops still to come before yours, then yours
     /// at the time the big number says.
     private func runOf(now: Date, to: String) -> RideStops.Run? {
-        guard let a = trip.legFrom, let b = trip.shownArrival ?? trip.legTo else { return nil }
+        guard let a = trip.legFrom, let b = trip.frameArrival else { return nil }       // (travel S1c)
         let calls: [TripStop] = Array(trip.vehicleStops.dropFirst().dropLast())
         let stops: [(name: String, at: Double?)] = calls.map { (name: Fmt.stop($0.name), at: $0.arrival?.timeIntervalSince1970) }
         return RideStops.run(stops: stops, endName: to, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
@@ -434,7 +437,7 @@ struct RideViewNew: View {
         let minutesShown = eta.map { $0 > Date().addingTimeInterval(-120) } ?? false
         return HStack(spacing: DS.s8) {
             // the big number shows the minutes: the distance goes here (or the other way round)
-            if minutesShown, trip.notStopping == nil, let d = trip.distance {      // (0.54.28: not to a stop it skips)
+            if minutesShown, !trip.frameNotCalling, let d = trip.frameMetres {      // (0.54.28: not to a stop it skips)
                 DSStat(value: Fmt.distance(d), label: "to go")
             } else if !minutesShown, trip.index + 1 >= trip.legs.count, let a = trip.arrival {   // (0.54.26) the trip's end: last leg only
                 DSStat(value: Fmt.hhmm(a), label: "there around")
@@ -449,14 +452,14 @@ struct RideViewNew: View {
     /// "N more stops ›" (opens the rest), then yours; a tap on one makes it your stop (on the last leg), with Undo. When
     /// your own home stop isn't one of its stops, it says so. The next stop's minutes are green when live and 10 or fewer.
     @ViewBuilder private var currentStops: some View {
-        if trip.notStopping != nil { ownStops } else { legStops }
+        if trip.frameNotCalling { ownStops } else { legStops }
     }
 
     /// (0.54.28) It doesn't stop at your stop: its own stops still to come, the next 3, "N more stops ›", then its last
     /// stop (never yours: it doesn't get there, and never the plan's time for it).
     @ViewBuilder private var ownStops: some View {
         let now = Date()
-        let left: [TripStop] = trip.vehicleAllStops.filter { ($0.arrival ?? .distantPast) > now }
+        let left: [TripStop] = trip.ownCalls.filter { ($0.arrival ?? .distantPast) > now }   // (travel S1c: to its end today)
         let ahead: [TripStop] = Array(left.dropLast())
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
         let train: Bool = trip.vehicle?.isTrain ?? (trip.leg?.mode == .train)
@@ -520,7 +523,7 @@ struct RideViewNew: View {
             .accessibilityHint("Shows every stop before yours")
         }
         let off: String = ["get off", trip.arrivePlatform.map { train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
-        RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.shownArrival.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
+        RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.frameArrival.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
                     strong: true, end: true, first: ahead.isEmpty, last: true, color: color)
         // (0.42.11) "Exit on the left · platform 4"
         if let d = door.line(for: trip.leg?.to.name) {
@@ -531,7 +534,7 @@ struct RideViewNew: View {
 
     /// The next stop is your stop: at its time, or within 300 m of it.
     private func isYourStop(_ n: TripStop) -> Bool {
-        if let t = n.arrival, let mine = trip.legTo, t == mine { return true }
+        if let t = n.arrival, let mine = trip.frameArrival, t == mine { return true }
         guard let to = trip.leg?.to.coordinate else { return false }
         let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
         return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
@@ -556,9 +559,8 @@ struct RideViewNew: View {
     private var howKnown: String? {
         if trip.pickedByHand, trip.handLock != nil { return trip.vehicle == nil ? nil : "You picked it yourself: it stays with this one for this leg." }
         if trip.pickedByHand { return "You picked it in the list." }
-        if trip.byTimetable { return trip.legLive ? "Going by its live times." : "Going by its timetable." }   // (0.54.26)
-        if let m = trip.matchMeters { return "Recognised: \(m) m from you." }
-        return nil
+        // (travel S1c, match-14) by the frame's `vehicle.how`, never the legacy fields a switch leaves set
+        return TravelSnap.howWords(trip.rideHero()?.how, live: trip.frameLive)
     }
 }
 
@@ -750,11 +752,11 @@ struct GentleArriveView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: DS.s8) {
-                    if let a = trip.shownArrival {
-                        Text("There at \(Fmt.hhmm(a)) · \(Fmt.distance(trip.distance ?? 0)) to go").font(DS.body).monospacedDigit()
+                    if let a = trip.frameArrival {          // (travel S1c) the frame's arrival and metres
+                        Text("There at \(Fmt.hhmm(a)) · \(Fmt.distance(trip.frameMetres ?? 0)) to go").font(DS.body).monospacedDigit()
                             .foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text("\(Fmt.distance(trip.distance ?? 0)) to go").font(DS.body).monospacedDigit().foregroundStyle(DS.secondary)
+                        Text("\(Fmt.distance(trip.frameMetres ?? trip.distance ?? 0)) to go").font(DS.body).monospacedDigit().foregroundStyle(DS.secondary)
                     }
                     if let d = door.line(for: trip.leg?.to.name) {
                         Text(d).font(DS.bodyStrong).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)

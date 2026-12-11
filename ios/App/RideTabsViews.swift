@@ -309,7 +309,7 @@ struct RideTabsSection<Current: View>: View {
     @ViewBuilder private func footer(_ l: RideTabs.LegIn, k: Int, next: RideTabs.LegIn?, cur: Bool) -> some View {
         let guided: Bool = cur && trip.changeGuide != nil && next != nil
         VStack(alignment: .leading, spacing: DS.s8) {
-            if cur, trip.notStopping != nil, let stop = trip.leg?.to.short {
+            if cur, trip.frameNotCalling, let stop = trip.leg?.to.short {      // (travel S1c: the frame's, the planned ride too)
                 // (0.54.28) it doesn't stop there: no change to guide, say why (the way on is the card at the top)
                 footerLine(OwnCalls.footer(isTrain: l.train, stop: stop), icon: "exclamationmark.triangle.fill", warn: true)
             } else if guided, let g = trip.changeGuide {
@@ -406,7 +406,7 @@ struct RideTabsSection<Current: View>: View {
         if legs.count > 1, let last = legs.last {
             // (0.54.28) on one that doesn't stop at your stop: the time the way on gets you there, else none (never the plan's)
             let offer: Double? = trip.betterOffer.flatMap { $0.offPlan ? $0.trip.last.arrival.timeIntervalSince1970 : nil }
-            let planned: Double? = trip.notStopping != nil ? nil : (trip.arrival?.timeIntervalSince1970 ?? last.arr)
+            let planned: Double? = trip.frameNotCalling ? nil : (trip.arrival?.timeIntervalSince1970 ?? last.arr)
             let at: Double? = (trip.demo ? last.arr : (offer ?? planned)).map { $0 + Double(walkAfter) * 60 }
             // (0.54.27) the place and the stop together: "BUas" over "get off at St.Ignatiusstraat · 3 min walk"
             let words = MyStop.card(place: trip.demo ? nil : destPlace, stop: last.to, walk: walkAfter)
@@ -481,8 +481,10 @@ struct RideTabsSection<Current: View>: View {
         var line: String = p.map { $0.isTrain ? Transit.trainLabel($0.line) : $0.line } ?? ""
         if cur, let v = trip.vehicle { line = v.isTrain ? Transit.trainLabel(v.line) : v.line }
         let name: String = train ? Self.trainName(line) : (line.isEmpty ? "Bus" : "Bus \(line)")
-        // (0.54.28) the one you're on doesn't stop at this leg's stop: the leg card by where it goes ("Intercity to Zwolle")
-        let ownTo: String? = cur && trip.notStopping != nil && !trip.headsign.isEmpty ? trip.headsign : nil
+        // (0.54.28) the one you're on doesn't stop at this leg's stop: the leg card by where it goes ("Intercity to Zwolle");
+        // (travel S1c) by the frame, the planned ride too, and to where it ends today when NS says it ends early
+        let ownEnd: (name: String, at: Date?)? = cur ? trip.ownEnd : nil
+        let ownTo: String? = ownEnd?.name
         var l = RideTabs.LegIn(train: train, line: line, name: name, from: leg.from.short, to: ownTo ?? leg.to.short)
         l.walkBefore = k == 0 ? 0 : (rideFor(k)?.walkBefore ?? 0)
         l.depPlatform = p?.platform
@@ -491,8 +493,10 @@ struct RideTabsSection<Current: View>: View {
             // the one you're on: its live times; late against the plan only when it is the planned one
             let same: Bool = trip.vehicle.map { v in p.map { $0.tripId == v.tripId } ?? false } ?? false
             l.dep = (trip.legFrom ?? p?.departure)?.timeIntervalSince1970
-            l.arr = (trip.shownArrival ?? p?.arrival)?.timeIntervalSince1970      // (0.54.21) reconciled
-            if ownTo != nil { l.arr = trip.vehicleAllStops.last?.arrival?.timeIntervalSince1970 }   // (0.54.28) its own
+            // (travel S1c, INV-01) the frame's arrival, scheduled time, delay and label (`TC.Project.tab`)
+            let tab: TC.Project.Tab? = trip.rideTab
+            l.arr = tab?.arrival.map { Double($0) }
+            if let e = ownEnd { l.arr = e.at?.timeIntervalSince1970 }   // (0.54.28) its own
             // (0.54.26) live also by its live times alone (a train by its timetable's way, NS's time at your stop)
             l.tracked = trip.legTracked
             l.live = trip.legLive
@@ -502,10 +506,10 @@ struct RideTabsSection<Current: View>: View {
                 l.schedArr = p.arrival.map { $0.addingTimeInterval(-p.departure.timeIntervalSince(sched)).timeIntervalSince1970 }
             }
             // (0.54.25) "+N" only from live data or the stops it passed late, never from the distance left or the
-            // timetable (9 December: "+11" by the 30 km/h floor); its own timetable time when it says how late
-            if let pk = trip.etaPick {
-                if pk.delay == nil { l.schedDep = nil; l.schedArr = nil }
-                else if let s = trip.etaScheduled { l.schedArr = s.timeIntervalSince1970 }
+            // timetable; (travel S1c, ride-8) the frame's delay and label, the same as the lock screen's
+            if let x = tab {
+                l.schedArr = x.scheduled.map { Double($0) }
+                l.shown = RideTabs.Shown(delay: x.delay, label: x.label ?? "", stale: x.stale, calling: x.calling)
             }
             l.arrPlatform = ownTo == nil ? trip.arrivePlatform : nil
         } else if let r {
