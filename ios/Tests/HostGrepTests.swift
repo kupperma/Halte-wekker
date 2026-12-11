@@ -39,6 +39,10 @@ final class HostGrepTests: XCTestCase {
         return out
     }
 
+    /// S1c (known-K12, INV-01): Wait for me's on-board arrival is the frame's leg arrival (`TC.Project.friends`), never
+    /// the legacy times.
+    func test_friendsReadFrame() throws { try check("friendsReadFrame") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

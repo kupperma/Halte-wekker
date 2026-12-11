@@ -8,6 +8,18 @@
   {"step": "s1b", "platform": "ios", "file": "ios/App/TripDockBar.swift", "within": "struct DockRide\\b", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick"]},
   {"step": "s1b", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState", "forbidden": ["shownArrival", "legTo", "distance", "notStopping", "mode"]},
   {"step": "s1b", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "func progress\\(at", "forbidden": ["distance", "legArrival", "shownArrival"]},
-  {"step": "s1b", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "private var lockExtras", "forbidden": ["shownArrival", "nextStop"]}
+  {"step": "s1b", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "private var lockExtras", "forbidden": ["shownArrival", "nextStop"]},
+  {"step": "s1c", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideScreen.kt", "forbidden": ["shownArrival", "legArrival", "shownDelay", "vehicleTitle", "lockTitle", "offWords", "distance", "eta", "legLive"]},
+  {"step": "s1c", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideTabsUi.kt", "forbidden": ["shownArrival", "legArrival", "shownDelay", "vehicleTitle", "lockTitle", "offWords", "distance", "eta", "legLive"]},
+  {"step": "s1c", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideStopsUi.kt", "forbidden": ["shownArrival", "legArrival", "shownDelay", "vehicleTitle", "lockTitle", "offWords", "distance", "eta", "legLive"]},
+  {"step": "s1c", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/FriendExtrasStore.kt", "within": "private fun rideEta\\(", "forbidden": ["shownArrival", "legArrival", "shownDelay", "vehicleTitle", "lockTitle", "offWords", "distance", "eta", "legLive"]},
+  {"step": "s1c", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/FriendExtrasStore.kt", "within": "fun myRides\\(", "forbidden": ["shownArrival", "legArrival", "shownDelay", "vehicleTitle", "lockTitle", "offWords", "distance", "eta", "legLive"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RideTabsViews.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RidePickSheet.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/FriendExtrasStore.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/FriendTravelShare.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/LiveLinkStore.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
+  {"step": "s1c", "platform": "ios", "file": "ios/App/LiveBus.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]}
  ]
 }

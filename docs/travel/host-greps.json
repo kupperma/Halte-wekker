@@ -221,6 +221,34 @@
     "WakeRules\\.BUS_KM",
     "WakeRules\\.TRAIN_KM"
    ]
+  },
+  {
+   "method": "friendsReadFrame",
+   "step": "s1c",
+   "file": "android/app/src/main/java/nl/haltewekker/friends/FriendExtrasStore.kt",
+   "within": "private fun rideEta\\(",
+   "mustContain": [
+    "TravelScreens\\.friendsAt\\("
+   ],
+   "mustNotContain": [
+    "legArrival",
+    "shownArrival",
+    "shownDelay"
+   ]
+  },
+  {
+   "method": "friendsReadFrame",
+   "step": "s1c",
+   "file": "ios/App/FriendExtrasStore.swift",
+   "within": "private func onBoardEta\\(",
+   "mustContain": [
+    "TC\\.Project\\.friends\\("
+   ],
+   "mustNotContain": [
+    "legArrival",
+    "legTo",
+    "shownArrival"
+   ]
   }
  ]
 }
