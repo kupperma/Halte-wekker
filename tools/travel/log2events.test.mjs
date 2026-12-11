@@ -16,7 +16,7 @@ const head = (time) => `2000-01-03T06:00:00Z ${INSTALL} 9.9.9 (999) 2000-01-03 $
 const LOG = [
   `${head("07:00:00")} ride wait · watching on · bus 999·0001 at Stop A`,
   `${head("07:00:30")} match wait · moving 0 m/s 0 s · no candidates · held by standing`,
-  `${head("07:01:00")} match vehicle shown · 999·0001 · no gps: no ovapi match · by times`,
+  `${head("07:01:00")} match vehicle shown · 999·0001 · no gps: no ovapi match for trip_id 1: not started yet, starts 07:05 · by times`,
   `${head("07:02:00")} match board · rough fixes (±40 m) · n=2 · bus 999·0001 (planned) your way gps 12 s fits | bus 998·0002 timetable off its path 311 m → best 999·0001`,
   `${head("07:02:05")} ride start · by speed · bus 999·0001 · its stop 20 m from you · leg 1/2`,
   `${head("07:10:00")} ride eta · 07:31 over predicted 07:29 · 9000 m left · 40 km/h · 6 stops`,
@@ -95,6 +95,13 @@ const LOG = [
   const dock = ss[0], dev = events(dock);
   assert.ok(dev.some((e) => e.watch?.hold === "waiting"), "held by standing is a waiting hold");
   assert.ok(dev.some((e) => e.watch?.live === false), "by times is no live");
+  assert.equal(dev.find((e) => e.watch?.starts)?.watch.starts, epoch("2000-01-03", "07:05:00", 3600), "the shown trip's start (S1u replay anchor)");
+  const more = [`${head("07:03:00")} match vehicle shown · 999·0003 · no gps: no ovapi match for trip_id 2 (started 06:58) · not drawn`,
+    `${head("07:04:00")} match stand · probably on 999 (40 m, leaves 07:09)`]
+    .map((l) => LINE.exec(l)).map((m) => ({ t: epoch(m[5], m[6], 3600), version: m[3], text: `${m[7]} ${m[8]}`, local: `${m[5]} ${m[6]}` }));
+  const mev = events({ kind: "dock", start: more[0], rows: more });
+  assert.deepEqual(mev[0].watch, { vehicle: "999·0003", live: false, starts: epoch("2000-01-03", "06:58:00", 3600) }, "a not-drawn trip that started");
+  assert.deepEqual(mev[1].watch, { line: "999", leaves: epoch("2000-01-03", "07:09:00", 3600) }, "a stand line's departure at your stop");
   assert.deepEqual(truth(dock, dev, ss), { vehicleKey: "999·0001", from: "the next ride start within 10 min" });
 }
 
