@@ -254,8 +254,10 @@ object Inv {
             val left = Start.ranked(Start.filter(l))
             val best = left.firstOrNull()
             if (best == null || best.key != key) return Violation("INV-09", key, "not the top candidate")
-            if (Start.tie(left).isNotEmpty()) return Violation("INV-09", key, "a tie")
-            if (!(l.ready && Start.mayStart(best, l))) return Violation("INV-09", key, "E${Start.level(best)}" + if (l.ready) "" else " not ready")
+            // the tie, or the place's own pick ranked apart (S2a fix): both are rows of one run
+            if (Start.tied(l, left).isNotEmpty()) return Violation("INV-09", key, "a tie")
+            val ready = Start.ready(l)
+            if (!(ready && Start.mayStart(best, l))) return Violation("INV-09", key, "E${Start.level(best)}" + if (ready) "" else " not ready")
         }
         return null
     }
@@ -274,7 +276,7 @@ object Inv {
     /** INV-38 Loud ask in a tie that goes different ways: from the 3rd counted look no tied row starts and the ask is loud. */
     fun inv38(st: StartFrame, l: LookIn, effects: List<Effect>): Violation? {
         if (st.looks < Start.LIVE_LOOKS || st.why == Start.PICKED) return null
-        val tied = Start.tie(Start.ranked(Start.filter(l)))
+        val tied = Start.tied(l)
         if (!Start.loudTie(tied)) return null
         val keys = tied.map { it.key }.toSet()
         effects.firstOrNull { it is Effect.StartRide && it.vehicleKey in keys }?.let {
@@ -286,7 +288,7 @@ object Inv {
 
     /** The loud ask of rule 5.3's tie in `l`: rows by rule 4. */
     private fun loudAsk(l: LookIn): AskIn {
-        val rows = Start.rows(Start.tie(Start.ranked(Start.filter(l)))).map { it.key }
+        val rows = Start.rows(Start.tied(l)).map { it.key }
         return AskIn(rows, true, "${rows.size} go different ways")
     }
 
@@ -295,7 +297,7 @@ object Inv {
         "INV-09" -> effects.map { if (it is Effect.StartRide && it.vehicleKey == v.key) Effect.Ask(AskIn(listOf(v.key), false, "evidence")) else it }
         "INV-10" -> effects.filter { it !is Effect.StartRide && it !is Effect.Ask } + Effect.StartRide(v.key, Start.LIVENESS_WHY, false)
         "INV-38" -> {
-            val keys = Start.tie(Start.ranked(Start.filter(l))).map { it.key }.toSet()
+            val keys = Start.tied(l).map { it.key }.toSet()
             effects.filter { !((it is Effect.StartRide && it.vehicleKey in keys) || it is Effect.Ask) } + Effect.Ask(loudAsk(l))
         }
         else -> effects

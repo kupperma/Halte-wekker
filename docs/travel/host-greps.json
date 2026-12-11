@@ -312,6 +312,20 @@
     "lastLat",
     "lastLon"
    ]
+  },
+  {
+   "method": "noSharedGPSAge",
+   "step": "s2a",
+   "file": "ios/App/Go.swift",
+   "within": "private func candidates\\(",
+   "mustContain": [
+    "c\\.gpsAge\\s*=\\s*m\\.gpsAge"
+   ],
+   "mustNotContain": [
+    "gpsAge\\(of:",
+    "lastJudged",
+    "roughGPSAge"
+   ]
   }
  ]
 }

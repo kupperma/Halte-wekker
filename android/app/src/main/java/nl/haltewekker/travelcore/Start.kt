@@ -17,8 +17,11 @@ data class LookIn(
     val movingS: Double = 0.0,
     /** m: the accuracy of your fixes when only rough ones came (null: good fixes). */
     val roughAcc: Double? = null,
-    /** The place's own rule would start the best now (`WaitStart` said start, the region's count is reached). */
+    /** The place's own rule would start now (`WaitStart` said start, the region's count is reached): for [pick] when given,
+     *  else for the gate's best. */
     val ready: Boolean = false,
+    /** S2a fix: the key the place's own rule would start (`WaitStart`'s pick, the region's sure best); null: none named. */
+    val pick: String? = null,
     val watched: Watched? = null,
     val justEnded: List<String> = emptyList(),
     /** `TimetableStart.allowed` for the planned ride. */
@@ -214,8 +217,42 @@ object Start {
         return lv >= 2 || (lv == 1 && (c.planned || c.docked) && l.timetableAllowed)
     }
 
+    /** The place's own pick among the look's candidates; null when none is named or it is not there. */
+    fun pickOf(l: LookIn): LookIn.Candidate? = l.pick?.let { p -> l.candidates.firstOrNull { it.key == p } }
+
+    /** Rule 5's ready: the place's own rule said start for its pick, and that pick fits and is not hard-refused (a yes
+     *  for an unfit or refused pick is no yes). No pick named: the yes is for the gate's best. */
+    fun ready(l: LookIn): Boolean {
+        if (!l.ready) return false
+        if (l.pick == null) return true
+        val c = pickOf(l) ?: return false
+        return c.fail == null && hardRefusal(c, l) == null
+    }
+
+    /**
+     * The run's rows: the tie (rule 3), else the best alone; plus the place's own pick when the gate ranks it apart (below
+     * the best and not tied with it): when it is left after rule 2, or dropped by rule 2 (E1 under an E3) while rule 4
+     * lets it start (planned or docked inside the timetable window). Two rows or more are run as a tie, so the place and
+     * the gate never wait on each other (S2a review blocker).
+     */
+    fun group(l: LookIn, left: List<LookIn.Candidate>): List<LookIn.Candidate> {
+        if (left.isEmpty()) return emptyList()
+        val t = tie(left)
+        val base = t.ifEmpty { listOf(left.first()) }
+        val p = if (ready(l)) pickOf(l) else null
+        if (p == null || base.any { it.key == p.key }) return base
+        if (left.any { it.key == p.key } || mayStart(p, l)) return base + p
+        return base
+    }
+
+    /** The rows rule 5 runs on as a tie (two or more), else none. */
+    fun tied(l: LookIn, left: List<LookIn.Candidate> = ranked(filter(l))): List<LookIn.Candidate> {
+        val g = group(l, left)
+        return if (g.size >= 2) g else emptyList()
+    }
+
     /** Rule 5: a look that counts toward liveness: ready, at vehicle speed. */
-    fun counts(l: LookIn): Boolean = l.ready && (l.movingMps >= VEHICLE_SPEED || l.movingS >= MOVING_FOR)
+    fun counts(l: LookIn): Boolean = ready(l) && (l.movingMps >= VEHICLE_SPEED || l.movingS >= MOVING_FOR)
 
     /** Rule 6: a start may be refused as a long way round only while the watched ride is to come (or may be late), below E3. */
     fun longWayFlag(c: LookIn.Candidate, l: LookIn): Boolean {
@@ -242,7 +279,8 @@ object Start {
             if (c.fail != null) continue
             val why = hardRefusal(c, l) ?: continue
             if (refusedTop == null) refusedTop = c.key to why
-            if (once.add("gate|refuse|${c.key}|$why")) out += Effect.Log(LogKind.RIDE, Log.gateRefuse(label(c), why))
+            // once per (key, reason): the metres of a rough fix change from look to look
+            if (once.add("gate|refuse|${c.key}|${why.substringBefore(" ±")}")) out += Effect.Log(LogKind.RIDE, Log.gateRefuse(label(c), why))
         }
         val left = ranked(filter(l))
         val best = left.firstOrNull()
@@ -256,7 +294,7 @@ object Start {
             m.frame = f
             return f to out
         }
-        val tied = tie(left)
+        val tied = tied(l, left)
         val run = if (tied.isEmpty()) best.key else setKey(tied.map { it.key })
         if (run != m.run) {
             m.run = run
@@ -268,14 +306,14 @@ object Start {
         m.looks = if (counts(l)) m.looks + 1 else 0
         val lv = level(best)
         val base = StartFrame(l.place, best.key, lv, tied.map { it.key }, m.looks)
-        val picked = m.picked?.let { p -> left.firstOrNull { it.key == p } }
+        val picked = m.picked?.let { p -> left.firstOrNull { it.key == p } ?: tied.firstOrNull { it.key == p } }
         val f: StartFrame
         if (picked != null) {
             out += emitStart(m, once, picked.key, picked.line, PICKED, false)
             f = base.copy(decision = StartFrame.Decision.START, key = picked.key, why = PICKED)
         } else if (tied.isNotEmpty()) {
             val order = rows(tied)
-            if (!l.ready) {
+            if (!ready(l)) {
                 // no "Which one?" before the place's own rule is ready: you are on neither yet
                 m.ask = null
                 f = base.copy(why = "not ready")
@@ -304,13 +342,13 @@ object Start {
             if (m.looks >= LIVE_LOOKS) {
                 out += emitStart(m, once, best.key, best.line, LIVENESS_WHY, false)
                 f = base.copy(decision = StartFrame.Decision.START, key = best.key, why = LIVENESS_WHY)
-            } else if (l.ready && mayStart(best, l)) {
+            } else if (ready(l) && mayStart(best, l)) {
                 val why = "E$lv"
                 val flag = longWayFlag(best, l)
                 out += emitStart(m, once, best.key, best.line, why, flag)
                 f = base.copy(decision = StartFrame.Decision.START, key = best.key, why = why, longWay = flag)
             } else {
-                f = base.copy(why = if (l.ready) "E$lv · ${m.looks} of $LIVE_LOOKS looks" else "not ready")
+                f = base.copy(why = if (ready(l)) "E$lv · ${m.looks} of $LIVE_LOOKS looks" else "not ready")
             }
         }
         m.frame = f
@@ -350,7 +388,8 @@ object Start {
         return out
     }
 
-    /** The host's start path answered a `startRide`: started, or refused (one line per refusal, the start let go). */
+    /** The host's start path answered a `startRide`: started, or refused (the start let go; its line once per key and
+     *  reason, SPEC 4.6 rule 5; the host logs each refusal itself). */
     fun result(m: StartMemory, once: MutableSet<String>, r: StartResultIn): List<Effect> {
         val why = r.refused
         if (why == null) {
@@ -360,7 +399,7 @@ object Start {
         val n = (m.refused[r.key] ?: 0) + 1
         m.refused[r.key] = n
         if (m.started == r.key) m.started = null
-        if (!once.add("gate|refused|${r.key}|$why|$n")) return emptyList()
+        if (!once.add("gate|refused|${r.key}|$why")) return emptyList()
         return listOf(Effect.Log(LogKind.RIDE, Log.gateRefused(Log.label(lineOf(m, r.key), r.key), why)))
     }
 
@@ -376,7 +415,7 @@ object Start {
     /** INV-10: the key liveness starts (the best; in a tie the planned or docked row, else the first); null in 5.3's tie. */
     fun livenessKey(l: LookIn): String? {
         val left = ranked(filter(l))
-        val tied = tie(left)
+        val tied = tied(l, left)
         if (tied.isEmpty()) return left.firstOrNull()?.key
         if (loudTie(tied)) return null
         val rs = rows(tied)

@@ -8,7 +8,7 @@
     "logs-10"
    ],
    "regression": [],
-   "source": "synthetic (shape of the Android 0.21.5 aggregate: 94 'a long way round' refusals): the watched ride is still to come; V (bus 306, E2 by its live times on your road) fits, ready at 9 m/s; the host refuses its start as a long way round twice. The 3rd ready look starts V by liveness without the flag; started, no second start. (E2, not E3: an E3 start never carries the flag, rule 6.)",
+   "source": "synthetic (shape of the Android 0.21.5 aggregate: 94 'a long way round' refusals): the watched ride is still to come; V (bus 306, E2 by its live times on your road) fits, ready at 9 m/s; the host refuses its start as a long way round twice. The 3rd ready look starts V by liveness without the flag; started, no second start. (E2, not E3: an E3 start never carries the flag, rule 6.) The refusal is logged once per (key, why) (SPEC 4.6 rule 5; the host's own 'not started' line stays per refusal).",
    "platform": "both",
    "repaired": [],
    "modes": [
@@ -209,7 +209,7 @@
      ],
      "path": "log",
      "prefix": "ride gate · refused 306·0004 · a long way round",
-     "count": 2
+     "count": 1
     },
     {
      "t": 1797000018,
@@ -1263,7 +1263,7 @@
    ]
   },
   {
-   "id": "s2a-tie-different-stops-loud",
+   "id": "s2a-tie-e2-e2-different-stops-loud",
    "covers": [
     "logs-4"
    ],
@@ -2155,6 +2155,1323 @@
      "within": [
       1797000000,
       1797000012
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s2a-tie-e2-e2-same-stop",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [],
+   "source": "synthetic: bus 305 and bus 306 by their live times on your road, 12 s apart (a tie, rule 3), both call at your stop; the 306 is the docked ride. Looks 1-2 ask with the docked 306 first; unanswered at look 3 the docked 306 starts (rule 5.1), once.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 40.0,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 32,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000006,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 46.0,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 32,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 52.0,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 32,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000018,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 58.0,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 32,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "ask",
+     "rows": [
+      "T306-0004",
+      "T305-0001"
+     ],
+     "loud": false
+    },
+    {
+     "t": 1797000006,
+     "path": "start.decision",
+     "eq": "ask"
+    },
+    {
+     "t": 1797000012,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T306-0004",
+     "why": "tie unanswered · the docked ride",
+     "allowLongWayRefusal": false
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T305-0001"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "effects",
+     "containsKind": "startRide",
+     "once": true
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s2a-be-ic-e2-liveness",
+   "covers": [
+    "logs-10"
+   ],
+   "regression": [],
+   "source": "synthetic: a Belgian IC (its times patched by iRail, no position of its own: never E3) is the only candidate, on your road, at 25 m/s; the watched ride is still to come, so its evidence start carries the long-way flag and the host refuses it twice. The 3rd ready look starts it by liveness without the flag.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "board",
+      "movingMps": 25,
+      "movingS": 40.0,
+      "ready": true,
+      "watched": {
+       "rideKey": "T-IC-0008",
+       "line": "IC",
+       "verdict": "toCome"
+      },
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-0008",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "irail"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000001,
+     "startResult": {
+      "key": "T-IC-0008",
+      "refused": "a long way round"
+     }
+    },
+    {
+     "t": 1797000006,
+     "look": {
+      "tz": 3600,
+      "place": "board",
+      "movingMps": 25,
+      "movingS": 46.0,
+      "ready": true,
+      "watched": {
+       "rideKey": "T-IC-0008",
+       "line": "IC",
+       "verdict": "toCome"
+      },
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-0008",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "irail"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000007,
+     "startResult": {
+      "key": "T-IC-0008",
+      "refused": "a long way round"
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "board",
+      "movingMps": 25,
+      "movingS": 52.0,
+      "ready": true,
+      "watched": {
+       "rideKey": "T-IC-0008",
+       "line": "IC",
+       "verdict": "toCome"
+      },
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T-IC-0008",
+        "line": "IC",
+        "kind": "train",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "irail"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000013,
+     "startResult": {
+      "key": "T-IC-0008"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "start.level",
+     "eq": 2
+    },
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T-IC-0008",
+     "why": "E2",
+     "allowLongWayRefusal": true
+    },
+    {
+     "t": 1797000012,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T-IC-0008",
+     "why": "liveness 3 looks",
+     "allowLongWayRefusal": false
+    },
+    {
+     "t": 1797000012,
+     "path": "start.level",
+     "eq": 2
+    },
+    {
+     "within": [
+      1797000000,
+      1797000013
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s2a-place-pick-planned-behind",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [
+    "logs-10"
+   ],
+   "source": "synthetic, the S2a review's blocker: WaitStart picks the planned 305 (30 s off, inside its 60 s) while bus 306 by its live times is 1 s off and ranks first. The place's yes is for its own pick, so both are rows of the run: looks 1-2 ask with the planned 305 first, look 3 starts it (U4). Never 306, never a silent wait.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 40.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 1,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 30,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000006,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 46.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 1,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 30,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 52.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 1,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 30,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000018,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 58.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 1,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 30,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "start.best",
+     "eq": "T306-0004"
+    },
+    {
+     "t": 1797000000,
+     "path": "start.tie",
+     "eq": [
+      "T306-0004",
+      "T305-0002"
+     ]
+    },
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "ask",
+     "rows": [
+      "T305-0002",
+      "T306-0004"
+     ],
+     "loud": false
+    },
+    {
+     "t": 1797000006,
+     "path": "start.looks",
+     "eq": 2
+    },
+    {
+     "t": 1797000012,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T305-0002",
+     "why": "tie unanswered · the planned ride",
+     "allowLongWayRefusal": false
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T306-0004"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "effects",
+     "containsKind": "startRide",
+     "once": true
+    },
+    {
+     "within": [
+      1797000000,
+      1797000018
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ],
+   "legacy": "Android S2a branch: ready only for the gate's best, so the planned pick never counted and nothing started"
+  },
+  {
+   "id": "s2a-place-pick-planned-e2-under-e3",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [
+    "logs-10"
+   ],
+   "source": "synthetic, the S2a review's high: the planned 305 by its live times (E2) and another bus by its own GPS (E3) 5 s apart; the place picks the planned 305. Rule 2 does not drop the place's pick: looks 1-2 ask, look 3 starts the planned 305 (U4).",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 40.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "gps",
+        "costS": 4,
+        "gpsAgeS": 15,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000006,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 46.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "gps",
+        "costS": 4,
+        "gpsAgeS": 15,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000012,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9.0,
+      "movingS": 52.0,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "gps",
+        "costS": 4,
+        "gpsAgeS": 15,
+        "movesWithYou": true,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 9,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "start.level",
+     "eq": 3
+    },
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "ask",
+     "rows": [
+      "T305-0002",
+      "T306-0004"
+     ],
+     "loud": false
+    },
+    {
+     "t": 1797000012,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T305-0002",
+     "why": "tie unanswered · the planned ride"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000012
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T306-0004"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000012
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s2a-region-tie-different-stops",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [
+    "logs-10"
+   ],
+   "source": "synthetic: the region look (every 35 s) finds bus 305, its own pick, and bus 306 16 s apart; the host's plan says 305 gets you to your stop and 306 does not. Looks 1-2 ask; from look 3 the ask is loud, the notification at most once per 60 s (looks 3 and 5); no start.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 60,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "no",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000035,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 95,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "no",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000070,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 130,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "no",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000105,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 165,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "no",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000140,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 200,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "no",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "start.place",
+     "eq": "region"
+    },
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": false
+    },
+    {
+     "t": 1797000070,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": true,
+     "why": "2 go different ways"
+    },
+    {
+     "t": 1797000105,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": false
+    },
+    {
+     "t": 1797000105,
+     "path": "start.ask.loud",
+     "eq": true
+    },
+    {
+     "t": 1797000140,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": true
+    },
+    {
+     "within": [
+      1797000000,
+      1797000140
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000140
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s2a-region-tie-same-stop",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [
+    "logs-10"
+   ],
+   "source": "synthetic: as s2a-region-tie-different-stops, but the host's plan says both get you to your stop: equivalent for the wake; look 3 starts the first row (rule 5.2), never a loud ask.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 60,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000035,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 95,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000070,
+     "look": {
+      "tz": 3600,
+      "place": "region",
+      "movingMps": 9.0,
+      "movingS": 130,
+      "ready": true,
+      "pick": "T305-0002",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T306-0004",
+        "line": "306",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 4,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T305-0002",
+        "line": "305",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 20,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": false
+    },
+    {
+     "t": 1797000070,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T306-0004",
+     "why": "tie unanswered · all call at your stop"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000070
+     ],
+     "path": "effects",
+     "notContainsKind": "ask",
+     "loud": true
+    },
+    {
+     "within": [
+      1797000000,
+      1797000070
      ],
      "path": "violations",
      "eq": []

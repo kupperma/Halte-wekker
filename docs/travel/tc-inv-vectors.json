@@ -5000,6 +5000,192 @@
     }
    },
    "why": "the user's own pick"
+  },
+  {
+   "name": "an evidence start on the best while the place picks another",
+   "frame": {
+    "t": 1797000000,
+    "start": {
+     "place": "wait",
+     "tie": [],
+     "looks": 1,
+     "decision": "start",
+     "why": "E2",
+     "longWay": false,
+     "best": "T306-0004",
+     "level": 2,
+     "key": "T306-0004"
+    }
+   },
+   "look": {
+    "tz": 3600,
+    "place": "wait",
+    "movingMps": 9.0,
+    "movingS": 40.0,
+    "ready": true,
+    "pick": "T305-0002",
+    "justEnded": [],
+    "timetableAllowed": false,
+    "candidates": [
+     {
+      "key": "T306-0004",
+      "line": "306",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 1,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": false,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "unknown",
+      "source": "ovapi"
+     },
+     {
+      "key": "T305-0002",
+      "line": "305",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 30,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": true,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "yes",
+      "source": "ovapi"
+     }
+    ],
+    "t": 1797000000
+   },
+   "effects": [
+    {
+     "kind": "startRide",
+     "vehicleKey": "T306-0004",
+     "why": "E2",
+     "allowLongWayRefusal": false
+    }
+   ],
+   "want": {
+    "violations": [
+     "INV-09"
+    ],
+    "keys": [
+     "T306-0004"
+    ],
+    "details": [
+     "a tie"
+    ],
+    "repaired": {
+     "start": {
+      "place": "wait",
+      "tie": [],
+      "looks": 1,
+      "decision": "ask",
+      "why": "evidence",
+      "longWay": false,
+      "best": "T306-0004",
+      "level": 2,
+      "ask": {
+       "rows": [
+        "T306-0004"
+       ],
+       "loud": false,
+       "why": "evidence"
+      }
+     },
+     "effects": [
+      {
+       "kind": "ask",
+       "rows": [
+        "T306-0004"
+       ],
+       "loud": false,
+       "why": "evidence"
+      }
+     ]
+    }
+   },
+   "why": "S2a fix: the place's own pick is a row of the run; the gate never starts the other one alone"
+  },
+  {
+   "name": "the place picks the best: its evidence start holds",
+   "frame": {
+    "t": 1797000000,
+    "start": {
+     "place": "wait",
+     "tie": [],
+     "looks": 1,
+     "decision": "start",
+     "why": "E2",
+     "longWay": false,
+     "best": "T306-0004",
+     "level": 2,
+     "key": "T306-0004"
+    }
+   },
+   "look": {
+    "tz": 3600,
+    "place": "wait",
+    "movingMps": 9.0,
+    "movingS": 40.0,
+    "ready": true,
+    "pick": "T306-0004",
+    "justEnded": [],
+    "timetableAllowed": false,
+    "candidates": [
+     {
+      "key": "T306-0004",
+      "line": "306",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 1,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": false,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "unknown",
+      "source": "ovapi"
+     }
+    ],
+    "t": 1797000000
+   },
+   "effects": [
+    {
+     "kind": "startRide",
+     "vehicleKey": "T306-0004",
+     "why": "E2",
+     "allowLongWayRefusal": false
+    }
+   ],
+   "want": {
+    "violations": [],
+    "keys": [],
+    "details": [],
+    "repaired": {
+     "start": {
+      "place": "wait",
+      "tie": [],
+      "looks": 1,
+      "decision": "start",
+      "why": "E2",
+      "longWay": false,
+      "best": "T306-0004",
+      "level": 2,
+      "key": "T306-0004"
+     },
+     "effects": [
+      {
+       "kind": "startRide",
+       "vehicleKey": "T306-0004",
+       "why": "E2",
+       "allowLongWayRefusal": false
+      }
+     ]
+    }
+   },
+   "why": "no violation"
   }
  ],
  "INV-10": [
@@ -5668,6 +5854,97 @@
     }
    },
    "why": "INV-38 holds instead"
+  },
+  {
+   "name": "look 3 waits while the place picks the planned ride behind the best",
+   "frame": {
+    "t": 1797000012,
+    "start": {
+     "place": "wait",
+     "tie": [],
+     "looks": 3,
+     "decision": "wait",
+     "why": "not ready",
+     "longWay": false,
+     "best": "T306-0004",
+     "level": 2
+    }
+   },
+   "look": {
+    "tz": 3600,
+    "place": "wait",
+    "movingMps": 9.0,
+    "movingS": 52,
+    "ready": true,
+    "pick": "T305-0002",
+    "justEnded": [],
+    "timetableAllowed": false,
+    "candidates": [
+     {
+      "key": "T306-0004",
+      "line": "306",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 1,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": false,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "unknown",
+      "source": "ovapi"
+     },
+     {
+      "key": "T305-0002",
+      "line": "305",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 30,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": true,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "yes",
+      "source": "ovapi"
+     }
+    ],
+    "t": 1797000012
+   },
+   "effects": [],
+   "want": {
+    "violations": [
+     "INV-10"
+    ],
+    "keys": [
+     "T305-0002"
+    ],
+    "details": [
+     "no start by look 3"
+    ],
+    "repaired": {
+     "start": {
+      "place": "wait",
+      "tie": [],
+      "looks": 3,
+      "decision": "start",
+      "why": "liveness 3 looks",
+      "longWay": false,
+      "best": "T306-0004",
+      "level": 2,
+      "key": "T305-0002"
+     },
+     "effects": [
+      {
+       "kind": "startRide",
+       "vehicleKey": "T305-0002",
+       "why": "liveness 3 looks",
+       "allowLongWayRefusal": false
+      }
+     ]
+    }
+   },
+   "why": "S2a fix (the blocker): the place's yes for its own pick is ready; the planned 305 starts by look 3 (U4)"
   }
  ],
  "INV-38": [
@@ -6222,6 +6499,121 @@
     }
    },
    "why": "only from the 3rd look"
+  },
+  {
+   "name": "the place's pick and the best go different ways: a start at look 3",
+   "frame": {
+    "t": 1797000012,
+    "start": {
+     "place": "wait",
+     "tie": [
+      "T306-0004",
+      "T305-0002"
+     ],
+     "looks": 3,
+     "decision": "start",
+     "why": "liveness 3 looks",
+     "longWay": false,
+     "best": "T306-0004",
+     "level": 2,
+     "key": "T306-0004"
+    }
+   },
+   "look": {
+    "tz": 3600,
+    "place": "wait",
+    "movingMps": 9.0,
+    "movingS": 52,
+    "ready": true,
+    "pick": "T305-0002",
+    "justEnded": [],
+    "timetableAllowed": false,
+    "candidates": [
+     {
+      "key": "T306-0004",
+      "line": "306",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 1,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": false,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "no",
+      "source": "ovapi"
+     },
+     {
+      "key": "T305-0002",
+      "line": "305",
+      "kind": "bus",
+      "evidence": "live",
+      "costS": 35,
+      "movesWithYou": false,
+      "onYourRoad": true,
+      "planned": false,
+      "docked": false,
+      "nearStop": false,
+      "callsAtTarget": "yes",
+      "source": "ovapi"
+     }
+    ],
+    "t": 1797000012
+   },
+   "effects": [
+    {
+     "kind": "startRide",
+     "vehicleKey": "T306-0004",
+     "why": "liveness 3 looks",
+     "allowLongWayRefusal": false
+    }
+   ],
+   "want": {
+    "violations": [
+     "INV-38"
+    ],
+    "keys": [
+     "T306-0004"
+    ],
+    "details": [
+     "start in a tie that goes different ways"
+    ],
+    "repaired": {
+     "start": {
+      "place": "wait",
+      "tie": [
+       "T306-0004",
+       "T305-0002"
+      ],
+      "looks": 3,
+      "decision": "ask",
+      "why": "2 go different ways",
+      "longWay": false,
+      "best": "T306-0004",
+      "level": 2,
+      "ask": {
+       "rows": [
+        "T306-0004",
+        "T305-0002"
+       ],
+       "loud": true,
+       "why": "2 go different ways"
+      }
+     },
+     "effects": [
+      {
+       "kind": "ask",
+       "rows": [
+        "T306-0004",
+        "T305-0002"
+       ],
+       "loud": true,
+       "why": "2 go different ways"
+      }
+     ]
+    }
+   },
+   "why": "S2a fix: the pick is a row of the run; rule 5.3 asks loudly"
   }
  ]
 }

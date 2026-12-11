@@ -206,6 +206,7 @@ object TravelDecode {
         movingS = J.num(o["movingS"]) ?: 0.0,
         roughAcc = J.num(o["roughAcc"]),
         ready = J.bool(o["ready"]) ?: false,
+        pick = J.str(o["pick"]),
         watched = J.obj(o["watched"])?.let { w -> LookIn.Watched(J.str(w["rideKey"]) ?: "", J.str(w["line"]) ?: "", J.str(w["verdict"]) ?: "toCome") },
         justEnded = J.strings(o["justEnded"]),
         timetableAllowed = J.bool(o["timetableAllowed"]) ?: false,
