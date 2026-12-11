@@ -133,11 +133,21 @@ extension TC {
         // (S1c) the vehicle input of the snapshot the ride frame was made from, for INV-07
         let vehicle: RideIn.Vehicle? = ride != nil ? s.ride.last?.vehicle : nil
         // (S2a) the look the start part was made from, for INV-09/10/38; only on a look (a result or a pick decides
-        // nothing of the gate's own)
+        // nothing of the gate's own). A gate event leaves the ride as it was: only the start invariants are checked on it.
         var look: LookIn?
-        if case .look(let l) = e { look = l }
-        let violations: [Violation] = Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle,
-                                                look: look)
+        var gate = false
+        switch e {
+        case .look(let l):
+            look = l
+            gate = true
+        case .startResult, .user:
+            gate = true
+        case .watch, .ride, .clock:
+            break
+        }
+        let violations: [Violation] = gate
+            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look)
+            : Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle, look: look)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
         var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look)
         let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)

@@ -84,6 +84,9 @@ expect("denylist: a listed id in a file fails, unnamed", (t) => edit(t, "legacy-
 expect("denylist: no listed id passes", () => {}, true, undefined, denyFile);
 expect("denylist unset: not checked", (t) => edit(t, "legacy-readers.json", (o) => { o.about += " " + DENIED; return o; }), true);
 expect("field case: a private place", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { to: { name: "Somewhere Else" } } }] })), false, "neither a public stop");
+expect("field case: a look's place word passes", (t) => edit(t, "tc-field-rides.json", (o) => addField(o, { events: [{ t: 1797000000, look: { place: "wait", candidates: [] } }] })), true);
+expect("field case: a look's place is a word, not a stop", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, look: { place: "Somewhere Else" } }] })), false, "neither a public stop");
+expect("field case: a place word elsewhere is a place", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, ride: { to: { name: "home" } } }] })), false, "neither a public stop");
 expect("field case: user coordinates", (t) => edit(t, "tc-field-rides.json", () => field({ events: [{ t: 1797000000, you: { lat: 51.6, lon: 5.5 } }] })), false, "lat/lon outside a public stop");
 expect("field case: public stop and synthetic keys pass", (t) => edit(t, "tc-field-rides.json", (o) => addField(o, {
   events: [{ t: 1797000000, ride: { to: { name: "Eindhoven Centraal", lat: 51.44, lon: 5.48 }, key: "T305b|1797000120" } }] })), true);

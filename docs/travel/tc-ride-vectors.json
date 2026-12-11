@@ -9118,6 +9118,670 @@
     "callIndex": 2
    },
    "why": "a bus too: its call 2"
+  },
+  {
+   "name": "ends early at 's-Hertogenbosch, leg to Nijmegen: way on at the cut",
+   "in": {
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 0,
+    "legCount": 2,
+    "times": [],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Breda",
+      "short": "Breda",
+      "key": "stop:breda",
+      "lat": 51.595234,
+      "lon": 4.779853
+     },
+     "to": {
+      "name": "Nijmegen",
+      "short": "Nijmegen",
+      "key": "stop:nijmegen",
+      "lat": 51.844013,
+      "lon": 5.853047
+     },
+     "kind": "train",
+     "line": "IC",
+     "plannedTripId": "T-IC-A",
+     "plannedDep": 1796999940,
+     "plannedArr": 1797002650,
+     "headsign": "Zwolle"
+    },
+    "vehicle": {
+     "tripId": "T-IC-A",
+     "line": "IC",
+     "kind": "train",
+     "headsign": "Zwolle",
+     "title": "Intercity",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "T-IC-A",
+     "asOf": 1797000030,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Oss",
+       "key": "stop:oss",
+       "lat": 51.765186,
+       "lon": 5.531079,
+       "arr": 1797003000,
+       "sched": 1797003000
+      },
+      {
+       "name": "Nijmegen",
+       "key": "stop:nijmegen",
+       "lat": 51.844013,
+       "lon": 5.853047,
+       "arr": 1797003960,
+       "sched": 1797003960
+      },
+      {
+       "name": "Arnhem Centraal",
+       "key": "stop:arnhem",
+       "lat": 51.98469,
+       "lon": 5.900091,
+       "arr": 1797004860,
+       "sched": 1797004860
+      },
+      {
+       "name": "Dieren",
+       "key": "stop:dieren",
+       "lat": 52.04473,
+       "lon": 6.103077,
+       "arr": 1797005760,
+       "sched": 1797005760
+      },
+      {
+       "name": "Zutphen",
+       "key": "stop:zutphen",
+       "lat": 52.144848,
+       "lon": 6.194025,
+       "arr": 1797006360,
+       "sched": 1797006360
+      },
+      {
+       "name": "Deventer",
+       "key": "stop:deventer",
+       "lat": 52.257504,
+       "lon": 6.160845,
+       "arr": 1797007140,
+       "sched": 1797007140
+      },
+      {
+       "name": "Olst",
+       "key": "stop:olst",
+       "lat": 52.335327,
+       "lon": 6.11342,
+       "arr": 1797007620,
+       "sched": 1797007620
+      },
+      {
+       "name": "Wijhe",
+       "key": "stop:wijhe",
+       "lat": 52.390835,
+       "lon": 6.140993,
+       "arr": 1797007980,
+       "sched": 1797007980
+      },
+      {
+       "name": "Zwolle",
+       "key": "stop:zwolle",
+       "lat": 52.50454,
+       "lon": 6.091076,
+       "arr": 1797008640,
+       "sched": 1797008640
+      }
+     ]
+    },
+    "straightM": 29580,
+    "legacyArrival": 1797002650,
+    "wayOn": {
+     "owner": "T-IC-A",
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "lat": 51.690327,
+     "lon": 5.293951
+    },
+    "t": 1797000130,
+    "cutAt": {
+     "owner": "T-IC-A",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "adopt": true,
+    "callIndex": 2
+   },
+   "why": "NS 'ends early' for this train at 's-Hertogenbosch: Nijmegen is past the cut, so it does not call there today; the way on at 's-Hertogenbosch (its call 2, the cut call) is adopted (before S2a the core read the uncut calls and adopted nothing)"
+  },
+  {
+   "name": "ends early at Oss, leg to Nijmegen: way on before the cut",
+   "in": {
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 0,
+    "legCount": 2,
+    "times": [],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Breda",
+      "short": "Breda",
+      "key": "stop:breda",
+      "lat": 51.595234,
+      "lon": 4.779853
+     },
+     "to": {
+      "name": "Nijmegen",
+      "short": "Nijmegen",
+      "key": "stop:nijmegen",
+      "lat": 51.844013,
+      "lon": 5.853047
+     },
+     "kind": "train",
+     "line": "IC",
+     "plannedTripId": "T-IC-A",
+     "plannedDep": 1796999940,
+     "plannedArr": 1797002650,
+     "headsign": "Zwolle"
+    },
+    "vehicle": {
+     "tripId": "T-IC-A",
+     "line": "IC",
+     "kind": "train",
+     "headsign": "Zwolle",
+     "title": "Intercity",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "T-IC-A",
+     "asOf": 1797000030,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Oss",
+       "key": "stop:oss",
+       "lat": 51.765186,
+       "lon": 5.531079,
+       "arr": 1797003000,
+       "sched": 1797003000
+      },
+      {
+       "name": "Nijmegen",
+       "key": "stop:nijmegen",
+       "lat": 51.844013,
+       "lon": 5.853047,
+       "arr": 1797003960,
+       "sched": 1797003960
+      },
+      {
+       "name": "Arnhem Centraal",
+       "key": "stop:arnhem",
+       "lat": 51.98469,
+       "lon": 5.900091,
+       "arr": 1797004860,
+       "sched": 1797004860
+      },
+      {
+       "name": "Dieren",
+       "key": "stop:dieren",
+       "lat": 52.04473,
+       "lon": 6.103077,
+       "arr": 1797005760,
+       "sched": 1797005760
+      },
+      {
+       "name": "Zutphen",
+       "key": "stop:zutphen",
+       "lat": 52.144848,
+       "lon": 6.194025,
+       "arr": 1797006360,
+       "sched": 1797006360
+      },
+      {
+       "name": "Deventer",
+       "key": "stop:deventer",
+       "lat": 52.257504,
+       "lon": 6.160845,
+       "arr": 1797007140,
+       "sched": 1797007140
+      },
+      {
+       "name": "Olst",
+       "key": "stop:olst",
+       "lat": 52.335327,
+       "lon": 6.11342,
+       "arr": 1797007620,
+       "sched": 1797007620
+      },
+      {
+       "name": "Wijhe",
+       "key": "stop:wijhe",
+       "lat": 52.390835,
+       "lon": 6.140993,
+       "arr": 1797007980,
+       "sched": 1797007980
+      },
+      {
+       "name": "Zwolle",
+       "key": "stop:zwolle",
+       "lat": 52.50454,
+       "lon": 6.091076,
+       "arr": 1797008640,
+       "sched": 1797008640
+      }
+     ]
+    },
+    "straightM": 29580,
+    "legacyArrival": 1797002650,
+    "wayOn": {
+     "owner": "T-IC-A",
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "lat": 51.690327,
+     "lon": 5.293951
+    },
+    "t": 1797000130,
+    "cutAt": {
+     "owner": "T-IC-A",
+     "stopKey": "stop:oss",
+     "name": "Oss"
+    }
+   },
+   "want": {
+    "adopt": true,
+    "callIndex": 2
+   },
+   "why": "the cut list is Breda … Oss; the way on at 's-Hertogenbosch (call 2) is one of its calls"
+  },
+  {
+   "name": "ends early at 's-Hertogenbosch, way on past the cut",
+   "in": {
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 0,
+    "legCount": 2,
+    "times": [],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Breda",
+      "short": "Breda",
+      "key": "stop:breda",
+      "lat": 51.595234,
+      "lon": 4.779853
+     },
+     "to": {
+      "name": "Eindhoven Centraal",
+      "short": "Eindhoven",
+      "key": "stop:eindhoven",
+      "lat": 51.443106,
+      "lon": 5.481364
+     },
+     "kind": "train",
+     "line": "IC",
+     "plannedTripId": "T-IC-A",
+     "plannedDep": 1796999940,
+     "plannedArr": 1797002650,
+     "headsign": "Zwolle"
+    },
+    "vehicle": {
+     "tripId": "T-IC-A",
+     "line": "IC",
+     "kind": "train",
+     "headsign": "Zwolle",
+     "title": "Intercity",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "T-IC-A",
+     "asOf": 1797000030,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Oss",
+       "key": "stop:oss",
+       "lat": 51.765186,
+       "lon": 5.531079,
+       "arr": 1797003000,
+       "sched": 1797003000
+      },
+      {
+       "name": "Nijmegen",
+       "key": "stop:nijmegen",
+       "lat": 51.844013,
+       "lon": 5.853047,
+       "arr": 1797003960,
+       "sched": 1797003960
+      },
+      {
+       "name": "Arnhem Centraal",
+       "key": "stop:arnhem",
+       "lat": 51.98469,
+       "lon": 5.900091,
+       "arr": 1797004860,
+       "sched": 1797004860
+      },
+      {
+       "name": "Dieren",
+       "key": "stop:dieren",
+       "lat": 52.04473,
+       "lon": 6.103077,
+       "arr": 1797005760,
+       "sched": 1797005760
+      },
+      {
+       "name": "Zutphen",
+       "key": "stop:zutphen",
+       "lat": 52.144848,
+       "lon": 6.194025,
+       "arr": 1797006360,
+       "sched": 1797006360
+      },
+      {
+       "name": "Deventer",
+       "key": "stop:deventer",
+       "lat": 52.257504,
+       "lon": 6.160845,
+       "arr": 1797007140,
+       "sched": 1797007140
+      },
+      {
+       "name": "Olst",
+       "key": "stop:olst",
+       "lat": 52.335327,
+       "lon": 6.11342,
+       "arr": 1797007620,
+       "sched": 1797007620
+      },
+      {
+       "name": "Wijhe",
+       "key": "stop:wijhe",
+       "lat": 52.390835,
+       "lon": 6.140993,
+       "arr": 1797007980,
+       "sched": 1797007980
+      },
+      {
+       "name": "Zwolle",
+       "key": "stop:zwolle",
+       "lat": 52.50454,
+       "lon": 6.091076,
+       "arr": 1797008640,
+       "sched": 1797008640
+      }
+     ]
+    },
+    "straightM": 29580,
+    "legacyArrival": 1797002650,
+    "wayOn": {
+     "owner": "T-IC-A",
+     "name": "Oss",
+     "short": "Oss",
+     "key": "stop:oss",
+     "lat": 51.765186,
+     "lon": 5.531079
+    },
+    "t": 1797000130,
+    "cutAt": {
+     "owner": "T-IC-A",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "adopt": false,
+    "callIndex": null
+   },
+   "why": "Eindhoven is not called at either way, but Oss is past the cut: the train ends before it today, so it is never adopted (before S2a it was, at call 3)"
+  },
+  {
+   "name": "the notice is of another train: no cut",
+   "in": {
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 0,
+    "legCount": 2,
+    "times": [],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Breda",
+      "short": "Breda",
+      "key": "stop:breda",
+      "lat": 51.595234,
+      "lon": 4.779853
+     },
+     "to": {
+      "name": "Nijmegen",
+      "short": "Nijmegen",
+      "key": "stop:nijmegen",
+      "lat": 51.844013,
+      "lon": 5.853047
+     },
+     "kind": "train",
+     "line": "IC",
+     "plannedTripId": "T-IC-A",
+     "plannedDep": 1796999940,
+     "plannedArr": 1797002650,
+     "headsign": "Zwolle"
+    },
+    "vehicle": {
+     "tripId": "T-IC-A",
+     "line": "IC",
+     "kind": "train",
+     "headsign": "Zwolle",
+     "title": "Intercity",
+     "how": "gps"
+    },
+    "calls": {
+     "owner": "T-IC-A",
+     "asOf": 1797000030,
+     "origin": "fetched",
+     "list": [
+      {
+       "name": "Breda",
+       "key": "stop:breda",
+       "lat": 51.595234,
+       "lon": 4.779853,
+       "arr": 1797000000,
+       "sched": 1797000000
+      },
+      {
+       "name": "Tilburg",
+       "key": "stop:tilburg",
+       "lat": 51.560562,
+       "lon": 5.083632,
+       "arr": 1797000960,
+       "sched": 1797000960
+      },
+      {
+       "name": "'s-Hertogenbosch",
+       "key": "stop:shertogenbosch",
+       "lat": 51.690327,
+       "lon": 5.293951,
+       "arr": 1797002040,
+       "sched": 1797002040
+      },
+      {
+       "name": "Oss",
+       "key": "stop:oss",
+       "lat": 51.765186,
+       "lon": 5.531079,
+       "arr": 1797003000,
+       "sched": 1797003000
+      },
+      {
+       "name": "Nijmegen",
+       "key": "stop:nijmegen",
+       "lat": 51.844013,
+       "lon": 5.853047,
+       "arr": 1797003960,
+       "sched": 1797003960
+      },
+      {
+       "name": "Arnhem Centraal",
+       "key": "stop:arnhem",
+       "lat": 51.98469,
+       "lon": 5.900091,
+       "arr": 1797004860,
+       "sched": 1797004860
+      },
+      {
+       "name": "Dieren",
+       "key": "stop:dieren",
+       "lat": 52.04473,
+       "lon": 6.103077,
+       "arr": 1797005760,
+       "sched": 1797005760
+      },
+      {
+       "name": "Zutphen",
+       "key": "stop:zutphen",
+       "lat": 52.144848,
+       "lon": 6.194025,
+       "arr": 1797006360,
+       "sched": 1797006360
+      },
+      {
+       "name": "Deventer",
+       "key": "stop:deventer",
+       "lat": 52.257504,
+       "lon": 6.160845,
+       "arr": 1797007140,
+       "sched": 1797007140
+      },
+      {
+       "name": "Olst",
+       "key": "stop:olst",
+       "lat": 52.335327,
+       "lon": 6.11342,
+       "arr": 1797007620,
+       "sched": 1797007620
+      },
+      {
+       "name": "Wijhe",
+       "key": "stop:wijhe",
+       "lat": 52.390835,
+       "lon": 6.140993,
+       "arr": 1797007980,
+       "sched": 1797007980
+      },
+      {
+       "name": "Zwolle",
+       "key": "stop:zwolle",
+       "lat": 52.50454,
+       "lon": 6.091076,
+       "arr": 1797008640,
+       "sched": 1797008640
+      }
+     ]
+    },
+    "straightM": 29580,
+    "legacyArrival": 1797002650,
+    "wayOn": {
+     "owner": "T-IC-A",
+     "name": "'s-Hertogenbosch",
+     "short": "'s-Hertogenbosch",
+     "key": "stop:shertogenbosch",
+     "lat": 51.690327,
+     "lon": 5.293951
+    },
+    "t": 1797000130,
+    "cutAt": {
+     "owner": "T-IC-B",
+     "stopKey": "stop:shertogenbosch",
+     "name": "'s-Hertogenbosch"
+    }
+   },
+   "want": {
+    "adopt": false,
+    "callIndex": null
+   },
+   "why": "cutAt owned by another trip is not this vehicle's: it calls at Nijmegen, nothing to adopt"
   }
  ],
  "aboutS1c": "S1c (Android builder, generated by navrebuild/spec-gen/gen_s1c.py from ref_core_s1c.py). target: cases appended with cutAt {owner, stopKey, name} (RideIn.cutAt from TrainNotice.endsEarly): when owner == vehicleKey and it names one of the calls after the board call (by key, else by station name), the calls are cut after it and rule 4 runs on the cut list; want.cutAt is cutAt.name when that says no (no off-plan pick), else null. A frame with to.cutAt has words 'This train ends at <cut> today' ('This bus …' when not a train) and lockTitle = dockTitle = '<title> · ends at <cut> today'; its next stop (not calling) is from the cut list. kind: in {leg {kind, line}, vehicle {mode, routeType, busInstead, isTrain, line}, choosing}; want {kind, title, kicker}: kind = replacementBus for busInstead or route type 714; else by GTFS route type (0, 900-999 tram; 1, 400-499 metro; 2, 100-199 train; 3, 200-299, 700-799 bus; 4, 1000-1099, 1200 ferry); else by mode words (TRAM; SUBWAY/METRO metro; FERRY; BUS/COACH bus; RAIL/TRAIN/HIGHSPEED/LONG_DISTANCE/SUBURBAN train); else isTrain; else the leg's kind. title: train Intercity (IC), Sprinter (SPR), the line, 'Train' without one; replacementBus 'Bus'; tram/metro/ferry 'Tram 1', 'Metro E', 'Ferry F3' (the word alone without a line); bus 'Bus <line>' ('Bus'). The title's line is the vehicle's, else the leg's. kicker (a known vehicle found by GPS): choosing > 1 'Checking which train' for train, 'Checking which bus' otherwise; else 'You’re on'. source: in {answer {feed, overlay} or null}; want source = overlay ('irail' when IRail.overlay patched the answer) else feed; null without an answer.",
@@ -9527,5 +10191,6 @@
    },
    "why": "no times of its own: no source"
   }
- ]
+ ],
+ "aboutS2a": "S2a (carry-over of rule 13, SPEC 4.3 rule 2 with S1u's U3): rule 13 reads the vehicle's calls as rules 2-4 do, cut after the call an NS 'ends early' notice of that vehicle names. A leg's stop past the cut is not called at; a way on past the cut is never adopted. The cases appended to `wayOn` (after the S1u ones). Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py."
 }

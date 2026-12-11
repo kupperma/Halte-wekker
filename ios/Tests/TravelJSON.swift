@@ -276,7 +276,22 @@ enum TravelJSON {
                                     mayStop: try bool(w["mayStop"], name + ": mayStop"))
         }
         if let r = o["ride"] as? [String: Any] { f.ride = try rideFrameIn(r, name) }
+        if let st = o["start"] as? [String: Any] { f.start = try startIn(st, name) }
         return f
+    }
+
+    /// (S2a) The start gate's part of a frame from its canonical JSON (tc-inv-vectors.json), as `start` writes it.
+    static func startIn(_ o: [String: Any], _ name: String) throws -> TC.StartFrame {
+        let d: String = o["decision"] as? String ?? "wait"
+        let decision = try XCTUnwrap(TC.StartFrame.Decision(rawValue: d), name + ": start decision " + d)
+        var ask: TC.AskIn?
+        if let a = o["ask"] as? [String: Any] {
+            ask = TC.AskIn(rows: a["rows"] as? [String] ?? [], loud: a["loud"] as? Bool ?? false, why: a["why"] as? String ?? "")
+        }
+        return TC.StartFrame(place: o["place"] as? String ?? "", best: o["best"] as? String, level: int(o["level"]),
+                             tie: o["tie"] as? [String] ?? [], looks: int(o["looks"]) ?? 0, decision: decision,
+                             key: o["key"] as? String, why: o["why"] as? String ?? "", ask: ask,
+                             longWay: o["longWay"] as? Bool ?? false)
     }
 
     /// The snapshot's vehicle input (a ride input's `vehicle`, an INV-07 case's `vehicle`).

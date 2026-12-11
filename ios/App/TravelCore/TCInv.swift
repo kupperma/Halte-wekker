@@ -58,16 +58,22 @@ extension TC {
                         return .ask(AskIn(rows: [k], loud: false, why: "evidence"))
                     }
                 case "INV-10":
+                    // the liveness start replaces this step's starts and asks
+                    out = out.filter { !isStartOrAsk($0) }
                     out.append(.startRide(vehicleKey: v.key, why: livenessWhy, allowLongWayRefusal: false))
                 case "INV-38":
-                    let tied: Set<String> = Set(look.map { Start.tie(Start.ranked(Start.filter($0))).map(\.key) } ?? [])
+                    // the tied rows' starts and this step's asks give way to one loud ask (rows by rule 4)
+                    let order: [LookIn.Candidate] = look.map { Start.rows(Start.tie(Start.ranked(Start.filter($0)))) } ?? []
+                    let tied: Set<String> = Set(order.map(\.key))
                     out = out.filter { e in
-                        guard case .startRide(let k, _, _) = e else { return true }
-                        return !tied.contains(k)
+                        switch e {
+                        case .startRide(let k, _, _): return !tied.contains(k)
+                        case .ask: return false
+                        default: return true
+                        }
                     }
-                    if let a = frame?.start?.ask, !out.contains(where: isLoudAsk) {
-                        out.append(.ask(AskIn(rows: a.rows, loud: true, why: a.why)))
-                    }
+                    let rows: [String] = order.map(\.key)
+                    out.append(.ask(AskIn(rows: rows, loud: true, why: String(rows.count) + " go different ways")))
                 default:
                     break
                 }
@@ -377,9 +383,11 @@ extension TC {
             why.hasPrefix("liveness") || why.hasPrefix("tie unanswered") || why == "picked"
         }
 
-        static func isLoudAsk(_ e: Effect) -> Bool {
-            if case .ask(let a) = e { return a.loud }
-            return false
+        static func isStartOrAsk(_ e: Effect) -> Bool {
+            switch e {
+            case .startRide, .ask: return true
+            default: return false
+            }
         }
 
         /// INV-09 Start evidence: a start is never on a ride just ended or a bus on rough fixes; one not caused by

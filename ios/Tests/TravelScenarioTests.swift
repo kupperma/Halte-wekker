@@ -109,39 +109,50 @@ final class TravelScenarioTests: XCTestCase {
         var bad: [String] = []
         var ran = 0
         for (step, list) in try runnable(&bad) {
-            for s in list {
-                let id: String = s["id"] as? String ?? "?"
-                let platform: String = s["platform"] as? String ?? "both"
-                guard platform == "both" || platform == "ios" else { continue }
-                let given: [String] = TravelFiles.strings(s["modes"])
-                let modes: [String] = given.isEmpty ? ["normal", "sparse"] : given
-                if Self.sparseRequired.contains(step) && !modes.contains("sparse") {
-                    bad.append("\(id): a \(step) scenario runs in sparse mode too (VECTORS-PLAN 4.3)")
-                }
-                let ev = TravelScenarioRunner.events(s, id)
-                bad += ev.failures
-                for mode in modes {
-                    guard mode == "normal" || mode == "sparse" else {
-                        bad.append("\(id): mode \(mode) is not built before S5")
-                        continue
-                    }
-                    let name: String = id + " (" + mode + ")"
-                    let events = mode == "sparse" ? TravelScenarioRunner.sparse(ev.list) : ev.list
-                    let run = TravelScenarioRunner.run(events, name)
-                    bad += run.failures
-                    bad += Self.violationProblems(run.results, repaired: TravelFiles.strings(s["repaired"]), name)
-                    for x in s["expect"] as? [[String: Any]] ?? [] {
-                        if let f = TravelScenarioRunner.check(x, run.results, sparse: mode == "sparse", name) { bad.append(f) }
-                    }
-                    TravelScenarioRunner.write(id, mode, run.results)
-                    ran += 1
-                }
-            }
+            let r = Self.runScenarios(step: step, list)
+            bad += r.bad
+            ran += r.ran
         }
         if try TravelSteps.shippedSteps().contains(where: { $0 != "s0" }) {
             XCTAssertGreaterThan(ran, 0, "no scenario ran")
         }
         XCTAssertEqual(bad, [], "scenarios (VECTORS-PLAN 4):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// One step's scenarios (and field cases), each in each of its modes, through `TC.step` with every invariant after
+    /// every event: the problems found and the runs made (`test_all`; TravelStartTests runs S2a's before it ships).
+    static func runScenarios(step: String, _ list: [[String: Any]]) -> (bad: [String], ran: Int) {
+        var bad: [String] = []
+        var ran = 0
+        for s in list {
+            let id: String = s["id"] as? String ?? "?"
+            let platform: String = s["platform"] as? String ?? "both"
+            guard platform == "both" || platform == "ios" else { continue }
+            let given: [String] = TravelFiles.strings(s["modes"])
+            let modes: [String] = given.isEmpty ? ["normal", "sparse"] : given
+            if sparseRequired.contains(step) && !modes.contains("sparse") {
+                bad.append("\(id): a \(step) scenario runs in sparse mode too (VECTORS-PLAN 4.3)")
+            }
+            let ev = TravelScenarioRunner.events(s, id)
+            bad += ev.failures
+            for mode in modes {
+                guard mode == "normal" || mode == "sparse" else {
+                    bad.append("\(id): mode \(mode) is not built before S5")
+                    continue
+                }
+                let name: String = id + " (" + mode + ")"
+                let events = mode == "sparse" ? TravelScenarioRunner.sparse(ev.list) : ev.list
+                let run = TravelScenarioRunner.run(events, name)
+                bad += run.failures
+                bad += violationProblems(run.results, repaired: TravelFiles.strings(s["repaired"]), name)
+                for x in s["expect"] as? [[String: Any]] ?? [] {
+                    if let f = TravelScenarioRunner.check(x, run.results, sparse: mode == "sparse", name) { bad.append(f) }
+                }
+                TravelScenarioRunner.write(id, mode, run.results)
+                ran += 1
+            }
+        }
+        return (bad, ran)
     }
 
     /// Steps whose scenarios must also hold in sparse mode (VECTORS-PLAN 4.3).

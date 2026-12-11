@@ -369,7 +369,11 @@ extension TC {
             }
             if !tied.isEmpty {
                 let order: [LookIn.Candidate] = rows(tied)
-                if m.looks >= liveLooks {
+                if !l.ready {
+                    // no ask before the place's own rule is ready: you are on neither yet
+                    m.ask = nil
+                    f.why = "not ready"
+                } else if m.looks >= liveLooks {
                     // rule 5, the tie unanswered at the 3rd look: the planned or docked row (U4); rows equivalent for
                     // the wake: the first; else a loud ask on this look and every look after, no start
                     if let p = order.first(where: { $0.planned || $0.docked }) {
@@ -494,6 +498,7 @@ extension TC {
             f.key = key
             f.why = "picked"
             f.ask = nil
+            f.longWay = false
             m.frame = f
             return (f, out)
         }
