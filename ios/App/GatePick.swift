@@ -49,6 +49,50 @@ enum GatePick {
         }
     }
 
+    // MARK: (travel S2b fix) the start an in-ride look holds
+
+    /// The ride the gate starts on an in-ride look (`detect`, `nextLeg`): its `startRide` among `fx` (one without a
+    /// vehicle key is the planned ride by its timetable, rule 10: the frame's start key), else the start it holds for
+    /// this look (`heldStart`). One start per decision: once the gate has started a key (a start by hand, rule 10's start
+    /// without a vehicle, any start the host ran with no vehicle of its own yet), its next look on that key decides
+    /// "start" again with no second `startRide`; that held start counts for a ride that has no vehicle yet, or the leg
+    /// begun by hand or with no vehicle never takes the vehicle the detect look finds. Android's `RideService.runRide`
+    /// (`held`). `st`: the frame's start part right after this look was sent. Nil: no start.
+    static func rideStart(_ fx: [TC.Effect], frame st: TC.StartFrame?, look: TC.LookIn) -> String? {
+        for e in fx {
+            if case .startRide(let k, _, _) = e { return k.isEmpty ? st?.key : k }
+        }
+        return heldStart(st, look: look)
+    }
+
+    /// The start the frame holds for `look`: the gate's decision at this look's place is a start, on one of the look's
+    /// rows. Nil: none (another place's frame, an ask, a wait, a refusal, or a key the look does not have).
+    static func heldStart(_ st: TC.StartFrame?, look: TC.LookIn) -> String? {
+        guard let st, st.place == look.place, st.decision == .start, let k = st.key, !k.isEmpty,
+              look.candidates.contains(where: { $0.key == k }) else { return nil }
+        return k
+    }
+
+    // MARK: (travel S2b fix) rule 7's `nearStop`, as Android's `StartLook.nearStop`
+
+    /// (SPEC 4.6 rule 7, dock-11) Whether `c` is at your stop, for the vehicle "boarding" names: next to you by its own GPS
+    /// (it moves with you), or fitting you while you are within `BoardAsk.gateNearStop` (300 m) of the ride's first stop
+    /// (`toStop`, nil: not known). Never by your speed alone: a candidate is needed. Android: `StartLook.nearStop`.
+    static func nearStop(_ c: TC.LookIn.Candidate, toStop: Double?) -> Bool {
+        if c.evidence == .gps && c.movesWithYou { return true }
+        guard let m = toStop, m.isFinite, m >= 0 else { return false }
+        return m <= BoardAsk.gateNearStop
+    }
+
+    /// The candidates with rule 7's `nearStop` set (`nearStop`). Android: `StartLook.withNearStop`.
+    static func withNearStop(_ cs: [TC.LookIn.Candidate], toStop: Double?) -> [TC.LookIn.Candidate] {
+        cs.map { c in
+            var x: TC.LookIn.Candidate = c
+            x.nearStop = nearStop(c, toStop: toStop)
+            return x
+        }
+    }
+
     /// A region look with each tied row's way from here (`ways`: key → the stop its way gets you off at, "" for a row
     /// that is on no way of yours from here; a key not in it: not known). A row on no way of yours does not fit ("not
     /// your way", as the region's start would refuse it). When every row left in the tie gets you off at the same stop,

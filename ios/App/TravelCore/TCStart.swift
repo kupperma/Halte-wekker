@@ -660,9 +660,10 @@ extension TC {
         }
 
         /// Rule 8 (dock-12): a start by hand from a row whose vehicle is not near you, more than 1000 m from the row's
-        /// first stop, asks first (`farStart`); else it starts. An unknown distance never asks.
+        /// first stop, asks first (`farStart`); else it starts. An unknown distance (nil) never asks; an infinite one is
+        /// more than 1000 m, as Android's `Start.byHand` reads the rule (the hosts send nil when they do not know).
         static func byHand(near: Bool, metresToStop: Double?) -> ByHand {
-            guard !near, let m = metresToStop, m.isFinite, m > farStartM else { return .start }
+            guard !near, let m = metresToStop, m > farStartM else { return .start }
             return .farStart
         }
 

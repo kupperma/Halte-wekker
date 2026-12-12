@@ -1397,12 +1397,12 @@ final class GoStore: ObservableObject {
             // (`holdDocked`: the line 2 against the docked 370, 0.54.29)
             let ready: Bool = sureOfIt && best != nil && ranked.contains { $0.vehicle.tripId == v.tripId }
             let now = Date()
-            let nearStop: Bool = nearItsStop(plannedRide)
-            let cs: [TC.LookIn.Candidate] = ranked.prefix(4).map { m in
-                var c = StartLook.candidate(m, planned: plannedRide?.tripId, docked: dockedTrip, calls: m.vehicle.tripId == v.tripId ? .yes : .unknown)
-                c.nearStop = nearStop
-                return c
+            // (travel S2b, rule 7) near the stop as Android has it: by its own GPS with you, or you within 300 m of its stop
+            let toStop: Double? = toItsStop(plannedRide)
+            let rows: [TC.LookIn.Candidate] = ranked.prefix(4).map { m in
+                StartLook.candidate(m, planned: plannedRide?.tripId, docked: dockedTrip, calls: m.vehicle.tripId == v.tripId ? .yes : .unknown)
             }
+            let cs: [TC.LookIn.Candidate] = GatePick.withNearStop(rows, toStop: toStop)
             var look = gateLook(place: "confirm", cs, planned: plannedRide, watched: plannedTrip,
                                 ended: WaitStart.ended(trip.endedRides, now: now),
                                 moving: WaitStart.moving(WaitStart.since(trip.speedFixes, ended: trip.rideEndedAt), now: now),
@@ -1529,7 +1529,7 @@ final class GoStore: ObservableObject {
                                  score: R.oneLookWatched + R.close, cost: R.oneLookWatched + R.close))
         }
         let pick: String? = { if case .start(let id) = out.call { return id } else { return nil } }()
-        var look = gateLook(place: "board", gateCandidates(cands, matches: matches, planned: planned, near: nearItsStop(planned)), planned: planned,
+        var look = gateLook(place: "board", gateCandidates(cands, matches: matches, planned: planned, toStop: toItsStop(planned)), planned: planned,
                             watched: watched, ended: ended, moving: moving, ready: pick != nil, now: now)
         look.pick = pick
         if let m = holdDocked(&look, planned: planned, cost: R.oneLookWatched + R.close, now: now) { matches.append(m) }
@@ -1584,12 +1584,13 @@ final class GoStore: ObservableObject {
         look.ready || !lookingOnBoard
     }
 
-    /// (travel S2b, SPEC 4.6 rule 7) You near the stop you board at: the watched ride's first stop within
-    /// `BoardAsk.stopNear` (where the dock asks about its bus while you move). A look's candidates are then "near the
-    /// stop" (`nearStop`), and the best of them at E2 or higher is the one "boarding" names.
-    private func nearItsStop(_ r: Ride?) -> Bool {
-        guard let r, let a = r.fromLat, let o = r.fromLon, let h = trip?.lastFix ?? here else { return false }
-        return h.distance(from: CLLocation(latitude: a, longitude: o)) <= BoardAsk.stopNear
+    /// (travel S2b, SPEC 4.6 rule 7) m: you from the stop you board at (the watched ride's first stop); nil: not known.
+    /// A candidate is "near the stop" (`GatePick.nearStop`, as Android's `StartLook.nearStop`) by its own GPS moving with
+    /// you, or while you are within `BoardAsk.gateNearStop` (300 m) of it; the best of those at E2 or higher is the one
+    /// "boarding" names.
+    private func toItsStop(_ r: Ride?) -> Double? {
+        guard let r, let a = r.fromLat, let o = r.fromLon, let h = trip?.lastFix ?? here else { return nil }
+        return h.distance(from: CLLocation(latitude: a, longitude: o))
     }
 
     /// (travel S2b, SPEC 4.6 rule 7, dock-11) The vehicle "boarding" names after a board look: the gate's
@@ -1646,8 +1647,9 @@ final class GoStore: ObservableObject {
     /// `WaitStart`'s candidates for the gate, each with its own evidence from its own match (match-15: never the shared
     /// last look's GPS age) and whether it takes you on (`callsAtTarget`; one that neither goes there nor heads your
     /// way does not fit: "not your way"; nor one of another kind than planned without a sure fix of its own).
-    /// (travel S2b, rule 7) `near`: you near the stop you board at (`nearItsStop`): every candidate is "near the stop".
-    private func gateCandidates(_ cands: [WaitStart.Candidate], matches: [Match], planned: Ride?, near: Bool) -> [TC.LookIn.Candidate] {
+    /// (travel S2b, rule 7) `toStop`: m, you from the stop you board at (`toItsStop`): a candidate is "near the stop" by
+    /// its own GPS moving with you, or within 300 m of it (`GatePick.nearStop`).
+    private func gateCandidates(_ cands: [WaitStart.Candidate], matches: [Match], planned: Ride?, toStop: Double?) -> [TC.LookIn.Candidate] {
         var out: [TC.LookIn.Candidate] = []
         for c in cands {
             guard let m = matches.first(where: { $0.vehicle.tripId == c.id }) else { continue }
@@ -1657,7 +1659,7 @@ final class GoStore: ObservableObject {
                 : (!c.mayStart ? "another kind than planned, no sure GPS of its own" : nil)
             var g = StartLook.candidate(m, planned: planned?.tripId, docked: dockedTrip, fail: fail, calls: StartLook.calls(c.reaches))
             if c.byRoute { g.evidence = .timetable; g.planned = true }
-            g.nearStop = near
+            g.nearStop = GatePick.nearStop(g, toStop: toStop)
             out.append(g)
         }
         return out

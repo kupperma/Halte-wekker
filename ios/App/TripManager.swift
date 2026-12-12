@@ -2332,8 +2332,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     let look: TC.LookIn = self.rideLook(nextLeg: forNextLeg, ranked, planned: planned, plannedRow: false, calls: calls,
                                                         ready: true, pick: mk)
                     let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
-                    if let a = StartLook.ask(fx) { StartLook.tellLoud(a, ranked) }
-                    guard let k = StartLook.startedRide(fx) else { lastBest = mk; continue }
+                    if let a = StartLook.ask(fx) { StartLook.tellLoud(a, ranked, inRide: true) }
+                    // (S2b fix) a start the gate holds for this look counts (a start by hand, rule 10's start with no vehicle)
+                    guard let k = StartLook.startedRide(fx, look: look) else { lastBest = mk; continue }
                     var take: Match = m
                     var takeStops: [TripStop] = stops
                     if k != mk {
@@ -2429,9 +2430,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         for m in seen { calls[m.vehicle.tripId] = .no }
         let look: TC.LookIn = rideLook(nextLeg: nextLeg, seen, planned: p, plannedRow: true, calls: calls, ready: ready, pick: p.tripId)
         let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
-        if let a = StartLook.ask(fx) { StartLook.tellLoud(a, seen) }
-        // (rule 10: a start without a vehicle key is the planned ride by its timetable, inside its window)
-        guard let k = StartLook.startedRide(fx) else { return false }
+        if let a = StartLook.ask(fx) { StartLook.tellLoud(a, seen, inRide: true) }
+        // (rule 10: a start without a vehicle key is the planned ride by its timetable, inside its window; S2b fix: a start
+        // the gate holds for this look counts, as one made by hand before)
+        guard let k = StartLook.startedRide(fx, look: look) else { return false }
         let ok: Bool = k == p.tripId && (!vehicleless || TC.Start.vehicleless(look))
         let why: String? = ok ? nil : (k == p.tripId ? "no vehicle of its own outside its timetable window" : "not the one the ride's look took")
         rideStarted(k, refused: why)
@@ -5113,7 +5115,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let look: TC.LookIn = rideLook(nextLeg: true, [seenOn], planned: p, plannedRow: false, calls: [v.tripId: .yes], ready: true,
                                        pick: v.tripId)
         let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
-        guard let k = StartLook.started(fx) else { return }
+        // (S2b fix) a start the gate holds for this look counts too
+        guard let k = StartLook.startedRide(fx, look: look) else { return }
         guard k == v.tripId else {
             rideStarted(k, refused: "not the one the ride's look took")
             return

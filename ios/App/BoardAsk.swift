@@ -15,6 +15,10 @@ enum BoardAsk {
     static let around = 600.0
     /// Moving with nothing else around: it asks about its bus only this near its first stop (not on the train there).
     static let stopNear = 1500.0
+    /// (travel S2b, SPEC 4.6 rule 7) The start gate's "near the stop" for a candidate that does not move with you by its
+    /// own GPS: you this close to the ride's first stop (`GatePick.nearStop`; Android `StartLook.NEAR_STOP`). Only that
+    /// candidate is the vehicle "boarding" names; `stopNear` stays the dock's asking radius.
+    static let gateNearStop = 300.0
     /// At its stop, it asks from this long before it leaves…
     static let dueBefore = 3.0 * 60
     /// …to this long after.

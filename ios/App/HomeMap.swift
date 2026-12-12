@@ -1355,13 +1355,23 @@ struct NewHome: View {
             return { goStore.startByHand(t, seen: nearYou) } // TC: hand S2b
         case .next:
             guard let t = c.trip else { return nil }
-            return { HomeActions.startOnThisOne(t, live: live, trip: trip) }
+            return handOn(target) { HomeActions.startOnThisOne(t, live: live, trip: trip) }
         case .onBoard, .dockedPick:
-            return { HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
-                                                    live: live, trip: trip, near: near) }
+            return handOn(target) {
+                HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
+                                               live: live, trip: trip, near: near)
+            }
         case .none:
             return nil
         }
+    }
+
+    /// (travel S2b fix, SPEC 4.6 rule 8) "I'm on this one" on a vehicle on the map, through the start gate's `byHand` as
+    /// the dock's rows: the vehicle is on the map near you (`BoardAsk.cardNear`) and you say you're on it, so it starts at
+    /// once (as before: no "Start anyway?" here), and the gate holds it as your pick for the looks that follow (the ride's
+    /// detect look takes it when it finds it).
+    private func handOn(_ target: LiveTrackTarget, _ start: @escaping () -> Void) -> () -> Void {
+        return { if StartLook.byHand(key: target.tripId, line: target.line, isTrain: target.rail, near: true) { start() } }
     }
 
     private func vehicleCardView(_ c: CardTap) -> some View {
@@ -1440,11 +1450,14 @@ struct NewHome: View {
 
     /// "I'm on this one" in a tapped vehicle's sheet: one of your trips that starts with it, or (0.26.2) from on board.
     private func onIt(_ v: VehicleTap) -> (() -> Void)? {
-        if let t = v.trip { return { HomeActions.startOnThisOne(t, live: live, trip: trip) } }
-        guard v.carrying else { return nil }
+        // (travel S2b fix) through the gate's `byHand`, as the card's (`handOn`)
         let target = v.target
-        return { HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
-                                                live: live, trip: trip, near: near) }
+        if let t = v.trip { return handOn(target) { HomeActions.startOnThisOne(t, live: live, trip: trip) } }
+        guard v.carrying else { return nil }
+        return handOn(target) {
+            HomeActions.startOnBoardByHand(Vehicle(tripId: target.tripId, line: target.line, isTrain: target.rail),
+                                           live: live, trip: trip, near: near)
+        }
     }
 
     /// Plan from or to a stop you tapped (once its sheet has gone).

@@ -130,13 +130,14 @@ extension TC {
         case .startResult(let r):
             effects = Start.result(&s.start, once: &s.once, r)
         case .user(let u):
-            // (S2b) a start by hand through rule 8; else (S2a) the answer to the gate's "Which one?"
-            if let h = u.hand {
+            // (S2a) the answer to the gate's "Which one?"; else (S2b) a start by hand through rule 8. Both in one event
+            // (no host sends that): the pick, as Android's `TC.step`.
+            if let k = u.pick {
+                effects = Start.pick(&s.start, once: &s.once, k).effects
+            } else if let h = u.hand {
                 let made = Start.hand(&s.start, once: &s.once, h)
                 effects = made.effects
                 askedBefore = made.asked
-            } else if let k = u.pick {
-                effects = Start.pick(&s.start, once: &s.once, k).effects
             }
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame)
@@ -152,7 +153,7 @@ extension TC {
             look = l
             gate = true
         case .user(let u):
-            hand = u.hand
+            hand = u.pick == nil ? u.hand : nil
             gate = true
         case .startResult:
             gate = true

@@ -71,7 +71,9 @@ enum StartLook {
 
     /// A loud "Which one?" from a look with no screen to ask on (the home, the region): a heads-up notification, one at
     /// a time (the gate emits a loud ask at most once a minute), never the alarm.
-    static func tellLoud(_ a: TC.AskIn, _ ms: [Match]) {
+    /// (travel S2b fix) `inRide`: an in-ride look's ask (`detect`, `nextLeg`): no map tap answers it there, so it points
+    /// at the ride's own list ("Tap the one you're on.").
+    static func tellLoud(_ a: TC.AskIn, _ ms: [Match], inRide: Bool = false) {
         guard a.loud else { return }
         let names: [String] = a.rows.compactMap { k in
             ms.first { $0.vehicle.tripId == k }.map { m in
@@ -80,9 +82,15 @@ enum StartLook {
         }
         let c = UNMutableNotificationContent()
         c.title = BoardAsk.pickTitle
-        c.body = askWords(names) + " Tap the one you’re on on the map."
+        c.body = askWords(names) + " " + loudTap(inRide: inRide)
         c.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "gate-ask", content: c, trigger: nil)) { _ in }
+    }
+
+    /// (travel S2b fix) Where the loud ask's answer is: the map's card before you ride (the home, the region); in a ride
+    /// the ride's own list (no map tap answers an in-ride ask).
+    static func loudTap(inRide: Bool) -> String {
+        inRide ? "Tap the one you’re on." : "Tap the one you’re on on the map."
     }
 
     /// (live-14) A vehicle whose GPS fix has no age of its own: an NS train's position, stamped with the time it was
@@ -107,19 +115,13 @@ enum StartLook {
         ms.first { $0.vehicle.tripId == key }?.vehicle
     }
 
-    /// (travel S2b) The key the gate's first `startRide` names among `fx`; nil: none.
-    static func started(_ fx: [TC.Effect]) -> String? {
-        for e in fx {
-            if case .startRide(let k, _, _) = e { return k }
-        }
-        return nil
-    }
-
-    /// (travel S2b, SPEC 4.6 rule 10) The ride the gate started among `fx`: a start without a vehicle key ("", the next
-    /// leg's planned ride by its timetable) is the frame's start key, the planned ride's; nil: no start.
-    static func startedRide(_ fx: [TC.Effect]) -> String? {
-        guard let k = started(fx) else { return nil }
-        return k.isEmpty ? TravelHost.shared.frame.start?.key : k
+    /// (travel S2b, SPEC 4.6 rule 10) The ride the gate starts on the in-ride `look` it just took: its `startRide` among
+    /// `fx` (one without a vehicle key, "", is the next leg's planned ride by its timetable: the frame's start key), else
+    /// (S2b fix) the start the gate holds for this look: a key it started before (a start by hand, rule 10's start with
+    /// no vehicle) is decided "start" again with no second effect (one start per decision), and counts here, as on
+    /// Android (`RideService.runRide`). Nil: no start. `GatePick.rideStart`.
+    static func startedRide(_ fx: [TC.Effect], look: TC.LookIn) -> String? {
+        GatePick.rideStart(fx, frame: TravelHost.shared.frame.start, look: look)
     }
 
     /// (travel S2b) Whether the gate's effects start `key` (a `startRide` for it).

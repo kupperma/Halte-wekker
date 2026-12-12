@@ -285,6 +285,10 @@ enum HomeActions {
             guard trip.phase == .idle else { return }
             guard let ob, let t = ob.1.first, let r = RoutePlan.from(t) else {
                 trip.toast = "Couldn’t find the way on from the \(v.title) just now. Try again in a moment."
+                // (travel S2b fix) every caller started it by hand through the gate first (`StartLook.byHand`): the gate
+                // hears it did not start, so it holds no start for it (a later look on it starts it again)
+                TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: v.tripId,
+                                                                     refused: "no way on from it")))
                 return
             }
             trip.start(r, vehicle: ob.0.vehicle, alternatives: ob.1, picked: true, how: "Home map hand, on board", dest: dest)

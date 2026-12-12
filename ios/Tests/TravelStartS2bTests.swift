@@ -148,7 +148,8 @@ final class TravelStartS2bTests: XCTestCase {
         XCTAssertEqual(TC.Start.byHand(near: false, metresToStop: 1000), .start)
         XCTAssertEqual(TC.Start.byHand(near: false, metresToStop: 1000.5), .farStart)
         XCTAssertEqual(TC.Start.byHand(near: false, metresToStop: nil), .start)
-        XCTAssertEqual(TC.Start.byHand(near: false, metresToStop: .infinity), .start)
+        // (S2b fix) an infinite distance is more than 1000 m, as Android reads rule 8 (nil: not known, never asks)
+        XCTAssertEqual(TC.Start.byHand(near: false, metresToStop: .infinity), .farStart)
         XCTAssertEqual(TC.Start.farStartM, 1000)
     }
 
