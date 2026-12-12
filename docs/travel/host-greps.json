@@ -330,6 +330,71 @@
   {
    "method": "byHandRows",
    "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/BoardAskUi.kt",
+   "within": "fun startOnRow\\b",
+   "mustContain": [
+    "if \\(BoardAsk\\.rowNear\\(row\\)\\) FarStartGate\\.known\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "byHandThroughCore",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/MainActivity.kt",
+   "within": "fun start\\(t: nl\\.haltewekker\\.data\\.DoorTrip",
+   "mustContain": [
+    "HandStart\\.go\\("
+   ],
+   "mustNotContain": [
+    "FarStart\\.asks\\("
+   ]
+  },
+  {
+   "method": "byHandOnRide",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun handPicked\\b",
+   "mustContain": [
+    "HandStart\\.onRide\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegOnlyFromGate",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun awayLook\\b",
+   "mustContain": [
+    "runRide\\(TravelHost\\.send\\("
+   ],
+   "mustNotContain": [
+    "boardedPlannedNext\\("
+   ]
+  },
+  {
+   "method": "dockPicksTheGateAsk",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/BoardAskUi.kt",
+   "within": "fun startOnRow\\b",
+   "mustContain": [
+    "if \\(row\\.asked\\) \\{ RideService\\.gatePick\\(context, row\\.vehicle\\.tripId\\); return \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "gateAskPublished",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun publishBoarding\\b",
+   "mustContain": [
+    "WaitStore\\._asked\\.value = ",
+    "\\.ask\\?\\.takeIf \\{ st\\.decision == nl\\.haltewekker\\.travelcore\\.StartFrame\\.Decision\\.ASK \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "byHandRows",
+   "step": "s2b",
    "file": "ios/App/TripDockBar.swift",
    "within": "private func startOn\\(",
    "mustContain": [

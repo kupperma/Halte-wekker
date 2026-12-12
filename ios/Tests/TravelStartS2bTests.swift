@@ -221,6 +221,28 @@ final class TravelStartS2bTests: XCTestCase {
         XCTAssertEqual(r2.violations, [])
     }
 
+    /// (carried over from the S2a review) A pick stands while its key is one of the look's rows: a third row joining the
+    /// tie changes the run but neither asks again nor starts another; a look without the picked row ends the pick.
+    func test_pickStandsWhileItsRowIsSeen() {
+        var s = TC.State()
+        let two: [C] = [live("a", cost: 10), live("b", line: "157", cost: 12)]
+        _ = TC.step(&s, .look(look(0, two, ready: true)))
+        let p = TC.step(&s, .user(TC.UserIn(t: 2, pick: "b")))
+        XCTAssertEqual(starts(p).map(\.0), ["b"])
+        let three: [C] = two + [live("c", line: "158", cost: 11)]
+        let r1 = TC.step(&s, .look(look(6, three, ready: true)))
+        XCTAssertEqual(r1.frame.start?.why, "picked")
+        XCTAssertEqual(r1.frame.start?.key, "b")
+        XCTAssertTrue(asks(r1).isEmpty)
+        XCTAssertEqual(s.start.picked, "b")
+        XCTAssertEqual(r1.violations, [])
+        // the picked row is gone: the pick ends, the gate runs the rest again
+        let r2 = TC.step(&s, .look(look(12, [live("a", cost: 10), live("c", line: "158", cost: 11)], ready: true)))
+        XCTAssertNil(s.start.picked)
+        XCTAssertNotEqual(r2.frame.start?.why, "picked")
+        XCTAssertEqual(r2.violations, [])
+    }
+
     func test_inv12() {
         let far = TC.UserIn.Hand(key: "k", line: "305", near: false, metresToStop: 2400)
         let start: [TC.Effect] = [.startRide(vehicleKey: "k", why: "by hand", allowLongWayRefusal: false)]

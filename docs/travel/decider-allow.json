@@ -237,7 +237,7 @@
   {
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "pattern": "boardedPlannedNext\\(",
-   "count": 3,
+   "count": 1,
    "tags": [
     "look S2b"
    ],

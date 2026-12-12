@@ -239,7 +239,8 @@ extension TC {
         var startedFlag: Bool = false
         /// Refusals by the host per key ("a long way round").
         var refused: [String: Int] = [:]
-        /// A pick answered the ask (S2a, `user`): that key, until the candidate set changes. (S2b) A start by hand is one.
+        /// A pick answered the ask (S2a, `user`): that key, while it is still one of the looks' rows. (S2b) A start by hand
+        /// is one.
         var picked: String?
         /// (S2b, rule 8) The keys the far-start ask ("Start anyway?") was made for and not started since.
         var farAsked: Set<String> = []
@@ -455,12 +456,16 @@ extension TC {
             let tied: [LookIn.Candidate] = Start.tied(l, left)
             let run: String = tied.isEmpty ? best.key : tied.map(\.key).sorted { TC.Num.bytesLess($0, $1) }.joined(separator: "|")
             if run != m.run {
-                // another best or another tied set: the run of looks, the ask and a pick start again
+                // another best or another tied set: the run of looks and the ask start again
                 m.run = run
                 m.looks = 0
                 m.ask = nil
                 m.loudAt = nil
-                m.picked = nil
+                // (S2b, carried over from the S2a review) a pick (or a start by hand) stands while its key is still one of
+                // the look's rows (left after rules 1-2, or in the run's tie): a row joining or leaving does not ask again
+                if let p = m.picked, !left.contains(where: { $0.key == p }), !tied.contains(where: { $0.key == p }) {
+                    m.picked = nil
+                }
             }
             if counts(l) { m.looks += 1 } else { m.looks = 0 }
             let lv: Int = level(best)
@@ -668,9 +673,10 @@ extension TC {
 
         /// (S2b) A start by hand through rule 8. Far from the stop and not "Start anyway" after the gate's own ask for
         /// this key: that ask (one row, not loud), the key remembered as asked. Else a `startRide` on every tap (a tap is
-        /// its own decision; never refused as a long way round), and the key is the gate's pick: while the run of looks
-        /// stays the same the next look holds it. The frame: place "hand", no best, tie or looks, the last look's
-        /// boarding vehicle; the run of looks is left alone. A line once per key (far) and once per key and why (start).
+        /// its own decision; never refused as a long way round), and the key is the gate's pick: the next looks hold it
+        /// while it is one of their rows, also when the run changes. The frame: place "hand", no best, tie or looks, the
+        /// last look's boarding vehicle; the run of looks is left alone. A line once per key (far) and once per key and
+        /// why (start).
         /// `asked`: the far-start ask was made for this key before this step (INV-12).
         static func hand(_ m: inout StartMemory, once: inout Set<String>, _ h: UserIn.Hand)
             -> (frame: StartFrame, effects: [Effect], asked: Bool) {
