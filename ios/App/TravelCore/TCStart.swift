@@ -126,13 +126,40 @@ extension TC {
 
     /// (S2a: the answer to "Which one?"; S2b adds the by-hand starts) What you did on a screen.
     struct UserIn: Equatable, Sendable {
+        /// (S2b, rule 8) A start by hand from a row ("I'm on it", "Yes, I'm on it", a row of the list, the chosen page,
+        /// the map's card, a ride's own pick): the row's vehicle or ride, whether that vehicle is near you, and how far
+        /// you are from the row's first stop.
+        struct Hand: Equatable, Sendable {
+            /// The row's vehicle (or the planned ride's trip when no vehicle is known).
+            var key: String
+            var line: String
+            /// Its vehicle is near you (seen with you, standing with it at its stop, its bus within `BoardAsk`'s own-near
+            /// radius, one you tapped right with you) or a ride runs already: never asked first.
+            var near: Bool
+            /// m: you from the row's first stop; nil: not known (never asked first).
+            var metresToStop: Double?
+            /// "Start anyway" said to the ask.
+            var sure: Bool
+
+            init(key: String, line: String = "", near: Bool, metresToStop: Double? = nil, sure: Bool = false) {
+                self.key = key
+                self.line = line
+                self.near = near
+                self.metresToStop = metresToStop
+                self.sure = sure
+            }
+        }
+
         var t: Double
         /// The vehicle you picked.
         var pick: String?
+        /// (S2b) A start by hand (rule 8); nil: the answer to the gate's "Which one?" (`pick`).
+        var hand: Hand?
 
-        init(t: Double, pick: String? = nil) {
+        init(t: Double, pick: String? = nil, hand: Hand? = nil) {
             self.t = t
             self.pick = pick
+            self.hand = hand
         }
     }
 
@@ -167,6 +194,9 @@ extension TC {
         var ask: AskIn?
         /// A start's `allowLongWayRefusal` (rule 6); false for every other decision.
         var longWay: Bool = false
+        /// (S2b, rule 7) The vehicle "boarding" names: the best candidate at E2 or higher near the stop; nil: none (speed
+        /// alone is "moving" with the pick ask, never "boarding").
+        var boardingVehicle: String?
     }
 
     /// The start gate's memory: the run of looks, the open ask, what was started or refused, the logged lines.
@@ -408,6 +438,7 @@ extension TC {
             let lv: Int = level(best)
             var f = StartFrame(place: l.place, best: best.key, level: lv, tie: tied.map(\.key), looks: m.looks,
                                decision: .wait, key: nil, why: "", ask: nil)
+            f.boardingVehicle = boardingVehicle(l)?.key
             // a pick answered the ask: that one
             if let p = m.picked, let c = (left + tied).first(where: { $0.key == p }) {
                 f.decision = .start
@@ -534,6 +565,72 @@ extension TC {
             return [.log(kind: .ride, line: Log.gateRefused(label: Log.label(line: line, key: r.key), why: why))]
         }
 
+        // MARK: S2b (rules 7, 8, 10)
+
+        /// m: a start by hand from a row whose vehicle is not near you asks first ("Start anyway?") beyond this far from
+        /// the row's first stop (`FarStart.far`).
+        static let farStartM: Double = 1000
+
+        /// Rule 7 (dock-11): the vehicle "boarding" names: of the candidates left after rules 1-2, the best at E2 or
+        /// higher that is near the stop; nil: none (speed alone, or only timetable fits, or none near the stop).
+        static func boardingVehicle(_ l: LookIn) -> LookIn.Candidate? {
+            ranked(filter(l)).first { level($0) >= 2 && $0.nearStop }
+        }
+
+        /// Rule 8's answer for a start by hand.
+        enum ByHand: String, Equatable, Sendable {
+            case start, farStart
+        }
+
+        /// Rule 8 (dock-12): a start by hand from a row whose vehicle is not near you, more than 1000 m from the row's
+        /// first stop, asks first (`farStart`); else it starts. An unknown distance never asks.
+        static func byHand(near: Bool, metresToStop: Double?) -> ByHand {
+            guard !near, let m = metresToStop, m.isFinite, m > farStartM else { return .start }
+            return .farStart
+        }
+
+        /// Rule 8 with "Start anyway" said: the ask is answered, so it starts.
+        static func byHand(_ h: UserIn.Hand) -> ByHand {
+            h.sure ? .start : byHand(near: h.near, metresToStop: h.metresToStop)
+        }
+
+        /// The why of a start by hand, and of the ask before one far from the stop.
+        static let handWhy: String = "by hand"
+        static let farWhy: String = "far from the stop"
+
+        /// (S2b) A start by hand through rule 8: a `startRide` (never refused as a long way round), or the "Start anyway?"
+        /// ask (`farStart`: one row, not loud). It leaves the look's run alone (its looks, ask, pick and started key): a
+        /// ride started by hand without its vehicle still finds that vehicle by the in-ride looks. A line once per key
+        /// and why.
+        static func hand(once: inout Set<String>, _ h: UserIn.Hand) -> [Effect] {
+            let label: String = Log.label(line: h.line, key: h.key)
+            switch byHand(h) {
+            case .start:
+                var out: [Effect] = [.startRide(vehicleKey: h.key, why: handWhy, allowLongWayRefusal: false)]
+                if once.insert("gate|hand|" + h.key).inserted { out.append(.log(kind: .ride, line: Log.gateStart(label: label, why: handWhy))) }
+                return out
+            case .farStart:
+                var out: [Effect] = [.ask(AskIn(rows: [h.key], loud: false, why: farWhy))]
+                if once.insert("gate|far|" + h.key).inserted {
+                    out.append(.log(kind: .ride, line: Log.gateFar(label: label, metres: TC.Num.whole(h.metresToStop ?? 0))))
+                }
+                return out
+            }
+        }
+
+        /// Rule 10: the in-ride places (`nextLeg` at a change, `detect` on a ride with no vehicle yet) use the same rules,
+        /// with `planned` the next leg's (resp. this leg's) planned ride.
+        static func inRide(_ place: String) -> Bool {
+            place == "nextLeg" || place == "detect"
+        }
+
+        /// Rule 10: a next leg may start with no vehicle of its own (on the planned ride's road, held on it) only from a
+        /// `nextLeg` look whose best is the planned ride at E1 inside `TimetableStart.allowed`.
+        static func vehicleless(_ l: LookIn) -> Bool {
+            guard l.place == "nextLeg", l.timetableAllowed, let best = ranked(filter(l)).first else { return false }
+            return best.planned && level(best) == 1
+        }
+
         /// (S2a) You picked one of the ask's rows: that one starts now (a pick is never refused as a long way round).
         static func pick(_ m: inout StartMemory, once: inout Set<String>, _ key: String) -> (frame: StartFrame?, effects: [Effect]) {
             m.picked = key
@@ -575,6 +672,11 @@ extension TC.Log {
     /// `ride gate · refuse 3·0001 · a bus on rough fixes ±1103 m` (rule 1, once per key and why).
     static func gateRefuse(label: String, why: String) -> String {
         "ride gate · refuse " + label + " · " + why
+    }
+
+    /// (S2b) `ride gate · far start 305·0001 · its stop 2400 m` (a start by hand asks first; once per key).
+    static func gateFar(label: String, metres: Int) -> String {
+        "ride gate · far start " + label + " · its stop " + String(metres) + " m"
     }
 
     /// `ride gate · refused 305·0001 · a long way round` (the host's start path said no; one line per refusal).

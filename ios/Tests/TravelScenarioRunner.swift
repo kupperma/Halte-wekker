@@ -22,7 +22,7 @@ enum TravelScenarioRunner {
         let violations: [String]
     }
 
-    /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick). A scenario of a
+    /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick; S2b the `user` hand). A scenario of a
     /// shipped step with another kind fails.
     static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
@@ -159,11 +159,13 @@ enum TravelScenarioRunner {
             }
             return .startResult(TC.StartResultIn(t: e.t, key: k, refused: o["refused"] as? String))
         case "user":
-            guard let o = e.payload as? [String: Any], let k = o["pick"] as? String else {
-                bad.append("\(name): user event at \(e.t) has no pick")
+            // (S2a) the gate's pick; (S2b) a start by hand
+            guard let o = e.payload as? [String: Any], o["pick"] is String || o["hand"] is [String: Any],
+                  let u = try? TravelJSON.userIn(o, name, t: e.t) else {
+                bad.append("\(name): user event at \(e.t) has no pick or hand")
                 return nil
             }
-            return .user(TC.UserIn(t: e.t, pick: k))
+            return .user(u)
         default:
             bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
             return nil

@@ -97,7 +97,21 @@ enum TravelJSON {
         if let l = st.level { out["level"] = l }
         if let k = st.key { out["key"] = k }
         if let a = st.ask { out["ask"] = ["rows": a.rows, "loud": a.loud, "why": a.why] }
+        if let b = st.boardingVehicle { out["boardingVehicle"] = b }
         return out
+    }
+
+    /// (S2b) A `user` event: the gate's pick (`pick`), or a start by hand (`hand`: {key, line, near, metresToStop, sure}).
+    static func userIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.UserIn {
+        var hand: TC.UserIn.Hand?
+        if let h = o["hand"] as? [String: Any] {
+            hand = TC.UserIn.Hand(key: try XCTUnwrap(h["key"] as? String, name + ": hand key"), line: h["line"] as? String ?? "",
+                                  near: h["near"] as? Bool ?? false, metresToStop: num(h["metresToStop"]),
+                                  sure: h["sure"] as? Bool ?? false)
+        }
+        let pick: String? = o["pick"] as? String
+        if hand == nil, pick == nil { XCTFail(name + ": user event with neither pick nor hand") }
+        return TC.UserIn(t: num(o["t"]) ?? t, pick: pick, hand: hand)
     }
 
     /// The ride part (SPEC 3.3, S1b): the keys SPEC 3.3 names and phase, tz, known, planned and boardIndex (as the

@@ -3,7 +3,8 @@ import Foundation
 /// The travel core's reducer (SPEC 3.3): one deterministic step from a state and an event to a frame, effects and
 /// violations. The same state and event give the same result; there is no clock, store or network here, every time
 /// comes from the event. S1a holds the watch life (`watch`, `clock`); S1b the ride (`ride`); S1u the way on adopted
-/// (rule 13, U3); S2a the start gate before boarding (`look`, `startResult`, `user` pick); later steps add their events,
+/// (rule 13, U3); S2a the start gate before boarding (`look`, `startResult`, `user` pick); S2b the in-ride looks, the
+/// vehicle "boarding" names and the starts by hand (`user` hand); later steps add their events,
 /// memories and parts of the frame. Android's twin is travelcore/Engine.kt.
 extension TC {
     /// The core's memory, owned by exactly one caller (`TravelHost` or a test).
@@ -127,7 +128,12 @@ extension TC {
         case .startResult(let r):
             effects = Start.result(&s.start, once: &s.once, r)
         case .user(let u):
-            if let k = u.pick { effects = Start.pick(&s.start, once: &s.once, k).effects }
+            // (S2b) a start by hand through rule 8; else (S2a) the answer to the gate's "Which one?"
+            if let h = u.hand {
+                effects = Start.hand(once: &s.once, h)
+            } else if let k = u.pick {
+                effects = Start.pick(&s.start, once: &s.once, k).effects
+            }
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame)
         // (S1c) the vehicle input of the snapshot the ride frame was made from, for INV-07
@@ -135,21 +141,25 @@ extension TC {
         // (S2a) the look the start part was made from, for INV-09/10/38; only on a look (a result or a pick decides
         // nothing of the gate's own). A gate event leaves the ride as it was: only the start invariants are checked on it.
         var look: LookIn?
+        var hand: UserIn.Hand?
         var gate = false
         switch e {
         case .look(let l):
             look = l
             gate = true
-        case .startResult, .user:
+        case .user(let u):
+            hand = u.hand
+            gate = true
+        case .startResult:
             gate = true
         case .watch, .ride, .clock:
             break
         }
         let violations: [Violation] = gate
-            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look)
+            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look, hand: hand)
             : Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle, look: look)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
-        var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look)
+        var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look, hand: hand)
         let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)
         s.ride.frame = fixed.ride
         s.start.frame = fixed.start
@@ -161,7 +171,7 @@ extension TC {
     }
 
     /// The guard line's label: the watch's line for INV-05; the vehicle's `line·last4` for a start invariant (INV-09,
-    /// 10, 38); the ride's `line·last4` for a ride invariant.
+    /// 10, 11, 12, 38); the ride's `line·last4` for a ride invariant.
     static func label(_ s: State, _ v: Violation) -> String {
         if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
         if Inv.startInvs.contains(v.inv) {

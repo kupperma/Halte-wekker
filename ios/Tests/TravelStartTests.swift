@@ -109,7 +109,7 @@ final class TravelStartTests: XCTestCase {
                                                  refused: r["refused"] as? String))
         }
         let u = try XCTUnwrap(e["user"] as? [String: Any], name + ": an event that is no look, startResult or user")
-        return .user(TC.UserIn(t: t, pick: u["pick"] as? String))
+        return .user(try TravelJSON.userIn(u, name, t: t))
     }
 
     static func isLog(_ e: TC.Effect) -> Bool {

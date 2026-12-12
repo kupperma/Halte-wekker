@@ -4,22 +4,23 @@ extension TC {
     /// The invariants (SPEC 5), checked at the end of every step on the frame and the effects. Tests fail on any
     /// violation a scenario does not list; the app repairs it (a removal or downgrade, SPEC 2.5) and logs it once per
     /// key. S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on the ride. S1c: INV-07, and INV-01/06 over the ride screen,
-    /// the current tab, friends and the live link. S2a: INV-09, 10 and 38 on the start gate's look. Android's twin is
-    /// travelcore/Inv.kt.
+    /// the current tab, friends and the live link. S2a: INV-09, 10 and 38 on the start gate's look. S2b: INV-11 on the
+    /// look's boarding vehicle, INV-12 on a start by hand. Android's twin is travelcore/Inv.kt.
     enum Inv {
         /// The invariants this core checks, in order.
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-                                    "INV-09", "INV-10", "INV-38"]
-        /// The start gate's (S2a).
-        static let startInvs: Set<String> = ["INV-09", "INV-10", "INV-38"]
+                                    "INV-09", "INV-10", "INV-11", "INV-12", "INV-38"]
+        /// The start gate's (S2a; S2b INV-11 and INV-12).
+        static let startInvs: Set<String> = ["INV-09", "INV-10", "INV-11", "INV-12", "INV-38"]
 
         /// Every violation of the frame and the effects, the ride's in the order INV-01, 02, 03, 04, 06, 07, 08 (as
         /// Android's). `used`: the inputs the ride's arrival was made from (INV-02); nil: not known here, so INV-02 is
         /// not checked. `shown`: what the surfaces it names showed as the leg's arrival (INV-01); nil: the frame's own
         /// projections. `vehicle`: the snapshot's vehicle input (INV-07); nil: not known here, so INV-07 is not checked.
-        /// `look`: the start gate's look of this step (INV-09, 10, 38); nil: not a look, so they are not checked.
+        /// `look`: the start gate's look of this step (INV-09, 10, 11, 38); nil: not a look, so they are not checked.
+        /// `hand`: this step's start by hand (INV-12); nil: none.
         static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil,
-                          vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil) -> [Violation] {
+                          vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil, hand: UserIn.Hand? = nil) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
                 if let v = inv01(frame, shown: shown) { out.append(v) }
@@ -37,20 +38,29 @@ extension TC {
                 if let v = inv09(l, effects: effects) { out.append(v) }
                 if let st = frame.start {
                     if let v = inv10(st, l) { out.append(v) }
+                    if let v = inv11(st, l) { out.append(v) }
                     if let v = inv38(st, l, effects: effects) { out.append(v) }
                 }
             }
+            if let h = hand, let v = inv12(h, effects: effects) { out.append(v) }
             return out
         }
 
         /// The effects with every violation's repair applied (the frame's repairs are `repair(frame:violations:)`).
         /// `frame` and `look`: the step's (the start gate's repairs need them).
-        static func repair(effects: [Effect], violations: [Violation], frame: Frame? = nil, look: LookIn? = nil) -> [Effect] {
+        static func repair(effects: [Effect], violations: [Violation], frame: Frame? = nil, look: LookIn? = nil,
+                           hand: UserIn.Hand? = nil) -> [Effect] {
             var out: [Effect] = effects
             for v in violations {
                 switch v.inv {
                 case "INV-05":
                     out = out.filter { !isStop($0) }
+                case "INV-12":
+                    // the start by hand far from the stop asks first ("Start anyway?")
+                    out = out.map { e in
+                        guard case .startRide(let k, _, _) = e, k == v.key else { return e }
+                        return .ask(AskIn(rows: [k], loud: false, why: Start.farWhy))
+                    }
                 case "INV-09":
                     // the start becomes an ask
                     out = out.map { e in
@@ -101,6 +111,9 @@ extension TC {
                         st.longWay = false
                         st.why = livenessWhy
                         st.ask = nil
+                    case "INV-11":
+                        // "boarding" names no vehicle it may not: moving, with the pick ask
+                        st.boardingVehicle = nil
                     case "INV-38":
                         st.decision = .ask
                         st.key = nil
@@ -452,6 +465,34 @@ extension TC {
             return nil
         }
 
+        // MARK: S2b
+
+        /// INV-11 Boarding names its vehicle: the frame's boarding vehicle is a candidate left after rules 1-2, at E2 or
+        /// higher, near the stop (speed alone, a timetable fit or one away from the stop is never "boarding"). Repair:
+        /// none named (moving, with the pick ask).
+        static func inv11(_ st: StartFrame, _ l: LookIn) -> Violation? {
+            guard let k = st.boardingVehicle else { return nil }
+            guard let c = Start.filter(l).first(where: { $0.key == k }) else {
+                return Violation(inv: "INV-11", key: k, detail: "not a candidate that fits")
+            }
+            if Start.level(c) < 2 { return Violation(inv: "INV-11", key: k, detail: "E" + String(Start.level(c))) }
+            if !c.nearStop { return Violation(inv: "INV-11", key: k, detail: "not near the stop") }
+            return nil
+        }
+
+        /// INV-12 FarStart: a start by hand from a row whose vehicle is not near you, more than 1000 m from its first stop,
+        /// asks first ("Start anyway?") unless that was said. Repair: the start becomes that ask.
+        static func inv12(_ h: UserIn.Hand, effects: [Effect]) -> Violation? {
+            guard Start.byHand(h) == .farStart else { return nil }
+            for e in effects {
+                if case .startRide(let k, _, _) = e, k == h.key {
+                    let m: Int = TC.Num.whole(h.metresToStop ?? 0)
+                    return Violation(inv: "INV-12", key: k, detail: "by hand " + String(m) + " m from the stop, not asked first")
+                }
+            }
+            return nil
+        }
+
         /// What the release repair did, for the `ride guard ·` line.
         static func repairWords(_ inv: String) -> String {
             switch inv {
@@ -465,6 +506,8 @@ extension TC {
             case "INV-08": return "reset"
             case "INV-09": return "asks instead"
             case "INV-10": return "started"
+            case "INV-11": return "moving"
+            case "INV-12": return "asks first"
             case "INV-38": return "asks loudly"
             default: return "repaired"
             }
