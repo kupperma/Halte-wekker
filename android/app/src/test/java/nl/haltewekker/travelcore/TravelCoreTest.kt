@@ -888,6 +888,7 @@ class TravelCoreTest {
         assertEquals("No bus 9 soon · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep)))
         assertEquals("No bus 9 soon · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep - 60)))
         assertEquals("Missed the bus 9", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep + 1, instead = emptyList())))
+        assertEquals("a miss with no reason is a miss, as iOS", "Missed the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = null, anchor = dep)))
     }
 
     /**

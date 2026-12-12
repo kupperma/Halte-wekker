@@ -236,8 +236,8 @@ object Change {
         val n = c.ride.name
         var w = when (c.reason) {
             ON_THE_WAY -> "You’ll miss the $n"
-            LEFT, GONE -> "Missed the $n"
-            else -> if (before) "Missed the $n" else "No $n soon"        // outsideWindow: S3a's rule
+            OUTSIDE -> if (before) "Missed the $n" else "No $n soon"     // S3a's rule
+            else -> "Missed the $n"                                      // left, gone (as iOS TC.Change.missedWords)
         }
         c.instead.firstOrNull()?.let { w += " · take ${it.name} at ${Num.hhmm(it.dep.at.toDouble(), c.tz)}" }
         return w
