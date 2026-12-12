@@ -77,8 +77,28 @@ object TC {
         val viol = checked.violations.toMutableList()
         if (e is Event.Clock || e is Event.Ride || e is Event.Change) {
             val ride = checked.frame.ride
-            if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear() }
-            val cf = Change.frame(t, s.change.last, ride?.legNo, ride?.notCalling ?: false)
+            if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear(); s.change.hold = null }
+            var cIn = s.change.last?.takeIf { !it.isLastLeg }
+            // S3b: once leg k+1 is under way, its outcome once (change-22), then the change is over (no stale call on
+            // the new leg's first step, carried over from S3a)
+            if (cIn != null && Change.legStarted(ride?.legNo, ride?.vehicle?.how, cIn)) {
+                val toLeg = cIn.nextLeg + 1
+                if (toLeg !in s.change.outcomes) {
+                    val (o, bk) = Change.outcome(t, cIn, ride?.vehicle?.key, ride?.vehicle?.how)
+                    s.change.outcomes[toLeg] = o
+                    if (o != null) {
+                        s3a += Effect.Outcome(toLeg, o, cIn.planned.key, bk)
+                        s3a += Effect.Log(LogKind.RIDE, Change.outcomeLog(o, cIn))
+                    }
+                }
+                s.change.last = null
+                s.change.hold = null
+                cIn = null
+            }
+            val called = Change.called(t, cIn, ride?.legNo, ride?.notCalling ?: false, ride?.arrival?.source == Source.LIVE,
+                s.change.hold, useHold = true)
+            s.change.hold = if (cIn != null) called.hold else null
+            val cf = called.frame
             for (l in Change.log(s.change, cf)) s3a += Effect.Log(LogKind.RIDE, l)
             val tripIn = if (ride != null) s.ride.last?.tripIn else null
             val tf = if (ride != null && tripIn != null) Trip.frame(t, ride.legNo, ride.legCount, ride.arrival, tripIn, cf) else null
@@ -160,6 +180,12 @@ sealed interface Effect {
 
     /** S2a: "Which one?"; a loud one is also a heads-up through `Notifications.news` (never the alarm). */
     data class Ask(val ask: AskIn) : Effect
+
+    /**
+     * S3b (change-22, logs-11): leg `toLeg` (1-based) started; `outcome` made, tookAnother or missed. The host records
+     * `ChangeOdds` / `HabitStore.recordChange` only for made and missed, never for tookAnother.
+     */
+    data class Outcome(val toLeg: Int, val outcome: String, val plannedKey: String, val boardedKey: String?) : Effect
 }
 
 data class Violation(val inv: String, val key: String, val detail: String)

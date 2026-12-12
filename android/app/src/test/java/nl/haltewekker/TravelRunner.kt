@@ -28,7 +28,8 @@ import kotlin.math.abs
  * effects; an effects expectation's optional `id` and `title` must match the effect's, and `once` counts the effects of
  * that kind (and id) over the run. S2a: `look`, `startResult` and `user` events, the `startRide` and `ask` effects; an
  * effects expectation's other members ([EFFECT_KEYS], as iOS) must equal the effect's. S3a: `change` and `changePatch`
- * events, `change.*` and `trip.*` paths, and `project.next`, `activityS3a`, `notificationS3a`, `legsS3a` of the full frame.
+ * events, `change.*` and `trip.*` paths, and `project.next`, `activityS3a`, `notificationS3a`, `legsS3a` of the full frame. S3b: the `outcome` effect (members
+ * outcome, toLeg, plannedKey, boardedKey).
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
@@ -45,6 +46,7 @@ object TravelRunner {
         is Effect.Notice -> "notice"
         is Effect.StartRide -> "startRide"
         is Effect.Ask -> "ask"
+        is Effect.Outcome -> "outcome"
     }
 
     /** An effect's id (S1u: `adoptWayOn`, `notice`), null for the others. */
@@ -56,7 +58,7 @@ object TravelRunner {
 
     /** The members an effects expectation may name; each named one must equal the effect's (iOS `TravelScenarioTests`). */
     val EFFECT_KEYS = listOf("id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body",
-        "allowLongWayRefusal", "rows")
+        "allowLongWayRefusal", "rows", "outcome", "toLeg", "plannedKey", "boardedKey")
 
     /** An effect of `kind` whose members equal the expectation's (VECTORS-PLAN 4.1; S1u id and title, S2a the rest). */
     fun matches(x: JsonObject, e: Effect, kind: String): Boolean {

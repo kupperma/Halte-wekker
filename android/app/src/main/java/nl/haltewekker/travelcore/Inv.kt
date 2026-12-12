@@ -220,6 +220,10 @@ object Inv {
         "INV-13" -> "projections rebuilt"
         "INV-14" -> "missed"
         "INV-36" -> "projections rebuilt"
+        "INV-15" -> "cancelled"
+        "INV-16" -> "cleared"
+        "INV-17" -> "made"
+        "INV-18" -> "inserted"
         else -> "repaired"
     }
 
@@ -387,7 +391,8 @@ object Inv {
      * the projections (the frame stays). Vectors: tc-inv-vectors.json `aboutS3a`.
      */
     fun checkS3a(frame: Frame, shown13: Map<String, Project.Shown13>? = null, shown36: Map<String, Long?>? = null): Checked {
-        val found = listOfNotNull(inv13(frame, shown13), inv14(frame), inv36(frame, shown36))
+        // S3b: then INV-15..18 (tc-inv-vectors.json aboutS3b)
+        val found = listOfNotNull(inv13(frame, shown13), inv14(frame), inv36(frame, shown36), inv15(frame), inv16(frame), inv17(frame), inv18(frame))
         if (found.isEmpty()) return Checked(frame, emptyList(), emptyList())
         var change = frame.change
         var trip = frame.trip
@@ -395,12 +400,64 @@ object Inv {
             "INV-14" -> change = change?.let { c ->
                 val rows = c.instead.filter { Change.inWindow(it.dep, c.anchor) }
                 val d = c.ride.dep
-                if (d != null && !Change.rideInWindow(d, c.anchor)) c.copy(instead = rows, call = Change.MISSED, reason = Change.OUTSIDE, inWindow = false)
-                else c.copy(instead = rows)
+                val sw = if (rows.isEmpty() && c.canSwitch != null) false else c.canSwitch
+                if (d != null && !Change.rideInWindow(d, c.anchor) && !exempt14(c)) c.copy(instead = rows, call = Change.MISSED, reason = Change.OUTSIDE, inWindow = false, canSwitch = sw)
+                else c.copy(instead = rows, canSwitch = sw)
             }
             "INV-36" -> trip = trip?.let { t -> t.copy(doorEnd = t.end?.let { it.at + t.walkAfterS }) }
+            "INV-15" -> change = change?.copy(call = Change.CANCELLED, reason = null)
+            "INV-16" -> change = change?.let { c -> c.copy(showChange = false, choices = c.choices?.let { emptyList() }, canSwitch = false) }
+            "INV-17" -> change = change?.copy(call = Change.MADE, reason = null, instead = emptyList(), canSwitch = false)
+            "INV-18" -> change = change?.let { c ->
+                val r = c.ride
+                val reach = c.reach ?: Reach.TO_COME
+                val row = ChoiceRow(r.key, r.line, r.kind, r.name, r.from, r.dep, r.arr, reach, true, reach == Reach.CAN_RUN)
+                c.copy(choices = (c.choices.orEmpty() + row).sortedWith(Change.CHOICE_ORDER))
+            }
         }
         return Checked(frame.copy(change = change, trip = trip), emptyList(), found)
+    }
+
+    /**
+     * S3b (INV-14 amended): a ride outside its own window may also be called cancelled or made; look out or maybe near its
+     * stop with no live time; pending or tight while its own GPS says it has not left (carried-over 8).
+     */
+    fun exempt14(c: ChangeFrame): Boolean {
+        if (c.call == Change.MISSED || c.call == Change.CANCELLED || c.call == Change.MADE) return true
+        val live = c.ride.dep?.source == Source.LIVE
+        if (c.near == true && !live && (c.call == Change.LOOK_OUT || c.call == Change.MAYBE)) return true
+        return c.seen == Reach.SEEN_NOT_LEFT && c.call in Change.COUNTED
+    }
+
+    /** INV-15: a cancelled ride is never fine or tight. */
+    fun inv15(frame: Frame): Violation? {
+        val c = frame.change ?: return null
+        if (c.reach != Reach.CANCELLED || c.call !in Change.COUNTED) return null
+        return Violation("INV-15", c.ride.key, "${c.ride.key} cancelled, call ${c.call}")
+    }
+
+    /** INV-16: no change section after the end (leg k+1 boarded), and no choices or Switch without one. */
+    fun inv16(frame: Frame): Violation? {
+        val c = frame.change ?: return null
+        val bad = (c.boarded == true && c.showChange) || (!c.showChange && (!c.choices.isNullOrEmpty() || c.canSwitch == true))
+        return if (bad) Violation("INV-16", c.ride.key, "${c.ride.key} after the end") else null
+    }
+
+    /** INV-17: made when aboard: never look out, maybe or missed while on it. */
+    fun inv17(frame: Frame): Violation? {
+        val c = frame.change ?: return null
+        if (c.aboard != true || c.call !in setOf(Change.LOOK_OUT, Change.MAYBE, Change.MISSED)) return null
+        return Violation("INV-17", c.ride.key, "${c.ride.key} aboard, call ${c.call}")
+    }
+
+    /** INV-18: the planned ride kept in the choices while its Reach is toCome, mayBeLate or canRun. */
+    fun inv18(frame: Frame): Violation? {
+        val c = frame.change ?: return null
+        val ch = c.choices ?: return null
+        if (!c.showChange || c.boarded == true) return null
+        if (c.reach !in setOf(Reach.TO_COME, Reach.MAY_BE_LATE, Reach.CAN_RUN) || c.call in setOf(Change.MISSED, Change.CANCELLED, Change.MADE)) return null
+        if (ch.any { it.key == c.ride.key }) return null
+        return Violation("INV-18", c.ride.key, "${c.ride.key} not in choices")
     }
 
     private fun none(x: Long?): String = x?.toString() ?: "none"
@@ -409,7 +466,7 @@ object Inv {
         val n = Project.next(frame)
         val seen = shown ?: Project.shown13(frame)
         val wantKey = n?.key
-        val wantDep = n?.takeIf { it.call == Change.PENDING }?.dep
+        val wantDep = n?.takeIf { it.call in Change.COUNTED }?.dep
         for (s in listOf("tab", "activity", "notification", "friends", "liveLink")) {
             val v = seen[s] ?: continue
             if (wantDep == null) {
@@ -425,7 +482,7 @@ object Inv {
         val c = frame.change ?: return null
         for (i in c.instead) if (!Change.inWindow(i.dep, c.anchor)) return Violation("INV-14", i.key, "instead ${i.key} outside")
         val d = c.ride.dep
-        if (d != null && !Change.rideInWindow(d, c.anchor) && c.call != Change.MISSED) return Violation("INV-14", c.ride.key, "${c.ride.key} outside, call ${c.call}")
+        if (d != null && !Change.rideInWindow(d, c.anchor) && !exempt14(c)) return Violation("INV-14", c.ride.key, "${c.ride.key} outside, call ${c.call}")
         return null
     }
 

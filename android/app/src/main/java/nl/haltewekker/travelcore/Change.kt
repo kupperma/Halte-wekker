@@ -18,9 +18,21 @@ data class ChangeRide(
     val arrTimes: List<TimeIn> = emptyList(),
     val cancelled: Boolean = false,
     val callsAtLegEnd: Boolean = false,
+    /** S3b: its own GPS (fresh): true past its stop, false not left it; null: no read. */
+    val ownGpsLeft: Boolean? = null,
+    /** S3b: s, that fix's age (null: the host sends only fresh reads). */
+    val ownGpsAgeS: Double? = null,
+    /** S3b: m, you to its stop (null: `you.metresToStop`). */
+    val metresToStop: Double? = null,
+    /** S3b: the vehicle key the ride frame names it by (null: its key), for the outcome. */
+    val trip: String? = null,
 )
 
-data class ArriveIn(val at: Double, val off: Boolean)
+/** When you get to the change (or got off there, `off`); S3b `gpsAgeS`: the feeding vehicle's own GPS fix age. */
+data class ArriveIn(val at: Double, val off: Boolean, val gpsAgeS: Double? = null)
+
+/** S3b: where you are: metres to the next ride's stop, moving toward it, the ride you move with (its RideKey). */
+data class YouIn(val metresToStop: Double? = null, val movingToward: Boolean = false, val movingWithKey: String? = null)
 
 /**
  * The host's change snapshot (SPEC 3.4: Android `RideService` on every tick, iOS `TripManager`). `nextLeg`: the 0-based
@@ -36,6 +48,10 @@ data class ChangeIn(
     val switchedTo: String? = null,
     val options: List<ChangeRide> = emptyList(),
     val walkS: Double? = null,
+    /** S3b: where you are; your walk (SPEC 4.7); the RideKey of the ride you boarded for the next leg. */
+    val you: YouIn? = null,
+    val walk: WalkIn? = null,
+    val boardedNextKey: String? = null,
 )
 
 data class NextRideFrame(
@@ -44,6 +60,10 @@ data class NextRideFrame(
 )
 
 data class InsteadRow(val key: String, val line: String, val kind: String, val name: String, val from: String?, val dep: TimeView, val arr: TimeView?)
+
+/** S3b: a ride you may still take at the change: its Reach, whether it is yours (the next ride), "run" when canRun. */
+data class ChoiceRow(val key: String, val line: String, val kind: String, val name: String, val from: String?, val dep: TimeView?, val arr: TimeView?,
+                     val reach: String, val yours: Boolean, val run: Boolean)
 
 /** `frame.change` (SPEC 3.3): leg numbers 1-based (`fromLeg` = nextLeg, `toLeg` = nextLeg + 1). */
 data class ChangeFrame(
@@ -58,15 +78,30 @@ data class ChangeFrame(
     val showChange: Boolean,
     val instead: List<InsteadRow>,
     val walkS: Long?,
+    /** S3b (null in S3a's frame): fresh data, the ride's Reach, its own GPS read, near its stop, aboard it, leg k+1 boarded. */
+    val fresh: Boolean? = null,
+    val reach: String? = null,
+    val seen: String? = null,
+    val near: Boolean? = null,
+    val aboard: Boolean? = null,
+    val boarded: Boolean? = null,
+    /** S3b: at the change the rides you may take (null on the way); Switch offered. */
+    val choices: List<ChoiceRow>? = null,
+    val canSwitch: Boolean? = null,
 ) {
     val missed: Boolean get() = call == Change.MISSED
 }
 
-/** The change's memory: the last snapshot, the frame made from it, and the last logged (ride key, call) per boundary. */
+/**
+ * The change's memory: the last snapshot, the frame made from it, and the last logged (ride key, call) per boundary.
+ * S3b: the miss hold (`MissCall.step`'s, one per ride key) and the outcome given per boundary (toLeg).
+ */
 class ChangeMemory {
     var last: ChangeIn? = null
     var frame: ChangeFrame? = null
     val logged = mutableMapOf<Int, Pair<String, String>>()
+    var hold: Change.Hold? = null
+    val outcomes = mutableMapOf<Int, String?>()
 }
 
 object Change {
@@ -197,4 +232,217 @@ object Change {
         c.instead.firstOrNull()?.let { w += " · take ${it.name} at ${Num.hhmm(it.dep.at.toDouble(), c.tz)}" }
         return w
     }
+
+    // ------------------------------------------------------------------ S3b: the call (SPEC 4.8; tc-change-vectors.json aboutS3b)
+
+    const val TIGHT = "tight"
+    const val LOOK_OUT = "lookOut"
+    const val MAYBE = "maybe"
+    const val CANCELLED = "cancelled"
+    const val MADE = "made"
+    const val ON_THE_WAY = "onTheWay"
+    const val LEFT = "left"
+    const val GONE = "gone"
+    /** Calls counted down ("N min to change"): pending (S3b's fine) and tight. */
+    val COUNTED = setOf(PENDING, TIGHT)
+    /** Calls that offer the rides instead (and Switch). */
+    val OFFERS = setOf(MISSED, CANCELLED, MAYBE)
+    private val CHOOSE = setOf(Reach.TO_COME, Reach.MAY_BE_LATE, Reach.CAN_RUN)
+    /** s: a fix this old or younger is a read (`MissCall.GPS_FRESH`). */
+    const val GPS_FRESH = 90.0
+    /** s: no live time: look out this long after its time (`MissCall.UNSURE`). */
+    const val UNSURE = 180L
+    /** m: you are near its stop (`MissCall.NEAR_STOP`). */
+    const val NEAR_STOP = 150.0
+    /** s: a miss is held this long as maybe before it is told (`MissCall.HOLD`). */
+    const val HOLD = 60L
+    /** min: short by more than this on the way, with fresh data, is a miss (`MissCall.MARGIN`). */
+    const val MARGIN = 1.0
+    const val PASS_GRACE = 60L
+    const val GRACE = 300L
+
+    /** The miss hold (`MissCall.Hold`): one per ride key; `since` the first missed step, `told` once it held. */
+    data class Hold(val key: String, val since: Long? = null, val told: Boolean = false)
+
+    data class Called(val frame: ChangeFrame?, val hold: Hold?)
+
+    private fun freshAge(a: Double?): Boolean = a != null && a >= -60 && a <= GPS_FRESH
+
+    fun seen(r: ChangeRide): String? {
+        val l = r.ownGpsLeft ?: return null
+        val a = r.ownGpsAgeS
+        if (a != null && !freshAge(a)) return null
+        return if (l) Reach.SEEN_LEFT else Reach.SEEN_NOT_LEFT
+    }
+
+    private fun metres(r: ChangeRide, c: ChangeIn): Double? = r.metresToStop ?: c.you?.metresToStop
+
+    fun reach(t: Double, r: ChangeRide, c: ChangeIn, dep: TimeView?): String =
+        Reach.verdict(t, dep, r.cancelled, metres(r, c), c.you?.movingToward ?: false, c.walk, seen(r))
+
+    /** Fresh: the leg's arrival is live, or the feeding vehicle's own GPS is at most 90 s old (never "a vehicle is known"). */
+    fun fresh(c: ChangeIn, arrivalLive: Boolean): Boolean = arrivalLive || freshAge(c.arrive?.gpsAgeS)
+
+    private fun rideOf(c: ChangeIn): ChangeRide = c.switchedTo?.let { k -> c.options.firstOrNull { it.key == k } } ?: c.planned
+
+    private fun aboard(c: ChangeIn, key: String): Boolean = c.boardedNextKey == key || (c.you?.movingWithKey != null && c.you.movingWithKey == key)
+
+    private data class Raw(val call: String, val reason: String?, val exempt: Boolean)
+
+    /** Rules 1-5 of the call, before the hold. */
+    private fun raw(t: Double, c: ChangeIn, f: ChangeFrame, ride: ChangeRide, arrivalLive: Boolean): Raw {
+        val dep = f.ride.dep
+        val off = c.arrive?.off == true
+        val seen = seen(ride)
+        val m = metres(ride, c)
+        val near = m != null && m <= NEAR_STOP
+        val live = dep != null && dep.source == Source.LIVE
+        if (ride.cancelled) return Raw(CANCELLED, null, false)
+        if (aboard(c, ride.key)) return Raw(MADE, null, false)
+        var exempt = false
+        if (f.call == MISSED) {
+            // carried-over 8: at the change, a departure before the window that its own GPS has not left, or that has no
+            // live time while you are near its stop, is MissCall's at-change read, not the window's miss
+            if (off && dep != null && dep.at < f.anchor && (seen == Reach.SEEN_NOT_LEFT || (!live && near))) exempt = true
+            else return Raw(MISSED, OUTSIDE, false)
+        }
+        if (dep == null) return Raw(PENDING, null, exempt)
+        if (!off) {
+            val arrive = c.arrive?.at ?: t
+            val need = maxOf(LEAST_NEED.toDouble(), c.walkS ?: 0.0) / 60.0
+            val short = need - (dep.at - maxOf(arrive, t)) / 60.0
+            if (short <= 0) return Raw(PENDING, null, exempt)
+            if (short > MARGIN && fresh(c, arrivalLive) && seen != Reach.SEEN_NOT_LEFT) return Raw(MISSED, ON_THE_WAY, exempt)
+            return Raw(TIGHT, null, exempt)
+        }
+        val past = Num.round(t) - dep.at
+        if (seen == Reach.SEEN_NOT_LEFT) return Raw(PENDING, null, exempt)
+        if (seen == Reach.SEEN_LEFT && past > -PASS_GRACE) return Raw(MISSED, GONE, exempt)
+        val r = reach(t, ride, c, dep)
+        if (past < 0) return Raw(if (r == Reach.TO_COME) PENDING else TIGHT, null, exempt)
+        if (live && past <= PASS_GRACE) return Raw(PENDING, null, exempt)
+        if (live) return if (past <= UNSURE) Raw(if (near) LOOK_OUT else MAYBE, null, exempt) else Raw(MISSED, LEFT, exempt)
+        if (past <= UNSURE) return Raw(LOOK_OUT, null, exempt)
+        if (r == Reach.MAY_BE_LATE || near || (m == null && past <= GRACE)) return Raw(MAYBE, null, exempt)
+        return Raw(MISSED, LEFT, exempt)
+    }
+
+    private fun choiceOf(r: InsteadRow, reach: String, yours: Boolean) =
+        ChoiceRow(r.key, r.line, r.kind, r.name, r.from, r.dep, r.arr, reach, yours, reach == Reach.CAN_RUN)
+
+    /** By arrival (unknown last), then departure (unknown first), then key bytes. */
+    val CHOICE_ORDER: Comparator<ChoiceRow> = Comparator { a, b ->
+        val ka = if (a.arr != null) 0 else 1
+        val kb = if (b.arr != null) 0 else 1
+        val da = a.dep?.at ?: 0L
+        val db = b.dep?.at ?: 0L
+        when {
+            ka != kb -> ka - kb
+            a.arr != null && b.arr != null && a.arr.at != b.arr.at -> a.arr.at.compareTo(b.arr.at)
+            da != db -> da.compareTo(db)
+            else -> Num.compareKeys(a.key, b.key)
+        }
+    }
+
+    private fun choices(t: Double, c: ChangeIn, f: ChangeFrame, ride: ChangeRide, exempt: Boolean): List<ChoiceRow> {
+        val a = f.anchor
+        val out = mutableListOf<ChoiceRow>()
+        val dep = view(t, ride, TimeKind.DEP)
+        val rr = reach(t, ride, c, dep)
+        if (rr in CHOOSE && (dep == null || rideInWindow(dep, a) || exempt)) {
+            out += ChoiceRow(ride.key, ride.line, ride.kind, name(ride.kind, ride.line), from(ride), dep, view(t, ride, TimeKind.ARR), rr, true, rr == Reach.CAN_RUN)
+        }
+        for (o in c.options) {
+            if (o.key == ride.key || !o.callsAtLegEnd || o.cancelled) continue
+            val r = row(t, o) ?: continue
+            val v = reach(t, o, c, r.dep)
+            if (v in CHOOSE && inWindow(r.dep, a)) out += choiceOf(r, v, false)
+        }
+        return out.sortedWith(CHOICE_ORDER)
+    }
+
+    /**
+     * `frame.change` with the S3b call (SPEC 4.8): the S3a frame ([frame]) and rules 1-5, the miss hold when `useHold`
+     * (the engine's; the unit vectors call it without), instead filtered by Reach, choices, showChange and canSwitch.
+     */
+    fun called(t: Double, c: ChangeIn?, legNo: Int?, notCalling: Boolean, arrivalLive: Boolean, hold: Hold?, useHold: Boolean): Called {
+        val f = frame(t, c, legNo, notCalling) ?: return Called(null, hold)
+        c!!
+        val ride = rideOf(c)
+        val raw = raw(t, c, f, ride, arrivalLive)
+        var call = raw.call
+        var reason = raw.reason
+        var h = hold
+        if (useHold) {
+            val n = if (hold != null && hold.key == ride.key) hold else Hold(ride.key)
+            val now = Num.round(t)
+            h = if (call == MISSED && (reason == ON_THE_WAY || reason == LEFT || reason == GONE)) {
+                val since = n.since ?: now
+                if (n.told || now - since >= HOLD) Hold(ride.key, since, true)
+                else { call = MAYBE; reason = null; Hold(ride.key, since, false) }
+            } else Hold(ride.key)
+        }
+        val off = c.arrive?.off == true
+        val m = metres(ride, c)
+        val boarded = c.boardedNextKey != null
+        val show = f.showChange && !boarded
+        val instead = if (call in OFFERS) {
+            val byKey = c.options.associateBy { it.key }
+            instead(t, c, ride.key, f.anchor).filter { r -> byKey[r.key]?.let { reach(t, it, c, r.dep) } !in setOf(Reach.LEFT, Reach.CANCELLED, Reach.TOO_LATE) }
+        } else emptyList()
+        val g = f.copy(call = call, reason = reason, showChange = show, instead = instead)
+        val choices = when {
+            off && show && call != MADE -> choices(t, c, g, ride, raw.exempt)
+            off -> emptyList()
+            else -> null
+        }
+        return Called(g.copy(
+            fresh = fresh(c, arrivalLive), reach = reach(t, ride, c, f.ride.dep), seen = seen(ride),
+            near = m != null && m <= NEAR_STOP, aboard = aboard(c, ride.key), boarded = boarded, choices = choices,
+            canSwitch = show && instead.isNotEmpty() && call in OFFERS,
+        ), h)
+    }
+
+    /** What the section says for a call that is not counted down (SPEC 7.3). */
+    fun words(c: ChangeFrame): String {
+        val n = c.ride.name
+        if (c.call == MISSED) return missedWords(c)
+        var w = when (c.call) {
+            LOOK_OUT -> "The $n should be leaving now · look out for it"
+            MAYBE -> "May have missed the $n"
+            CANCELLED -> "The $n is cancelled"
+            MADE -> "On the $n"
+            else -> return ""
+        }
+        if (c.call in OFFERS) c.instead.firstOrNull()?.let { w += " · take ${it.name} at ${Num.hhmm(it.dep.at.toDouble(), c.tz)}" }
+        return w
+    }
+
+    // ------------------------------------------------------------------ S3b: the outcome (change-22, logs-11)
+
+    const val OUT_MADE = "made"
+    const val OUT_TOOK_ANOTHER = "tookAnother"
+    const val OUT_MISSED = "missed"
+
+    /** Leg k+1 is under way: the ride frame is on it with a known vehicle, or the host says it boarded the next ride. */
+    fun legStarted(legNo: Int?, how: String?, c: ChangeIn): Boolean =
+        legNo != null && legNo >= c.nextLeg + 1 && ((how ?: "none") != "none" || c.boardedNextKey != null)
+
+    /** (outcome, boarded key): made, tookAnother or missed; null outcome when the boarded ride is not known. */
+    fun outcome(t: Double, c: ChangeIn, vehicleKey: String?, how: String?): Pair<String?, String?> {
+        val planned = c.planned
+        val rides = listOf(planned) + c.options
+        val bk = c.boardedNextKey ?: rides.firstOrNull { (it.trip ?: it.key) == vehicleKey }?.key
+        if (c.switchedTo != null) return OUT_TOOK_ANOTHER to bk
+        if (bk == null) return null to null
+        if (bk == planned.key) return OUT_MADE to bk
+        if (how == "hand") return OUT_TOOK_ANOTHER to bk
+        val b = rides.firstOrNull { it.key == bk } ?: return null to bk
+        val bd = view(t, b, TimeKind.DEP) ?: return null to bk
+        val pd = view(t, planned, TimeKind.DEP) ?: return null to bk
+        return (if (bd.at - pd.at <= 60) OUT_MADE else OUT_MISSED) to bk
+    }
+
+    fun outcomeLog(o: String, c: ChangeIn): String =
+        "ride change · outcome $o · ${c.nextLeg}→${c.nextLeg + 1} ${name(c.planned.kind, c.planned.line)}"
 }

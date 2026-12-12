@@ -20,6 +20,8 @@ import org.junit.Test
  * S1c: the cut (`target` cases with cutAt), `kind`, `source`; rideHero, tab, bus, friends, liveLink; INV-07. S2a: rule 13 on
  * the cut list (`wayOn`), TCStart (tc-start-vectors.json, SPEC 4.6) and INV-09, 10, 38. S3a: TCChange
  * (tc-change-vectors.json, SPEC 4.8), TCTrip (tc-trip-vectors.json, SPEC 4.9), the S3a projections and INV-13, 14, 36.
+ * S3b: TCReach.verdict (tc-reach-vectors.json, SPEC 4.7), the call (tc-change-vectors.json aboutS3b: call, instead,
+ * choices, showChange, fresh, outcome) and INV-14 amended, 15, 16, 17, 18.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -30,17 +32,20 @@ class TravelCoreTest {
     private val start: JsonObject by lazy { TravelFiles.json("tc-start-vectors.json") }
     private val change: JsonObject by lazy { TravelFiles.json("tc-change-vectors.json") }
     private val trip: JsonObject by lazy { TravelFiles.json("tc-trip-vectors.json") }
+    private val reach: JsonObject by lazy { TravelFiles.json("tc-reach-vectors.json") }
 
     /** Every section has its test and every test its section (VECTORS-PLAN 3). Grows with each vector file. */
     @Test fun coverage() {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-            "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36"), J.sections(inv))
+            "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
+            "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18"), J.sections(inv))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
             "next", "activityS3a", "notificationS3a", "legsS3a"), J.sections(project))
-        assertEquals(setOf("nextRide", "window", "missedPlanned"), J.sections(change))
+        assertEquals(setOf("nextRide", "window", "missedPlanned", "call", "instead", "choices", "showChange", "fresh", "outcome"), J.sections(change))
+        assertEquals(setOf("verdict"), J.sections(reach))
         assertEquals(setOf("end", "doorEnd", "legsLeft"), J.sections(trip))
         assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness", "boardingVehicle", "byHand", "inRide"), J.sections(start))
     }
@@ -785,6 +790,79 @@ class TravelCoreTest {
     @Test fun inv13() = s3aInv("INV-13", 5)
     @Test fun inv14() = s3aInv("INV-14", 4)
     @Test fun inv36() = s3aInv("INV-36", 5)
+
+    // ------------------------------------------------------------------ S3b: TCReach, the call, the outcome, INV-14b/15..18
+
+    @Test fun verdict() {
+        val cs = J.cases(reach, "verdict")
+        assertTrue(cs.size >= 20)
+        val seen = mutableSetOf<String>()
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            val dep = J.obj(i["dep"])?.let { d ->
+                TimeView(J.long(d["at"])!!, J.long(d["scheduled"]), Source.of(J.str(d["source"])!!), null, null, null, false, false, null, "")
+            }
+            val got = Reach.verdict(J.num(i["t"])!!, dep, J.bool(i["cancelled"]) ?: false, J.num(i["metresToStop"]), J.bool(i["movingToward"]) ?: false,
+                J.obj(i["walk"])?.let(TravelDecode::walkIn), J.str(i["seen"]))
+            assertEquals(J.str(c["name"]), J.str(c["want"]), got)
+            seen += got
+        }
+        assertEquals("every verdict has a case", setOf(Reach.CANCELLED, Reach.LEFT, Reach.MAY_BE_LATE, Reach.TOO_LATE, Reach.CAN_RUN, Reach.TO_COME), seen)
+    }
+
+    /** The S3b call sections: `Change.called` without the engine's hold (tc-change-vectors.json aboutS3b). */
+    private fun callSection(section: String, min: Int) {
+        val cs = J.cases(change, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            val r = i["ride"]!!.jsonObject
+            val got = Change.called(J.num(i["t"])!!, TravelDecode.changeIn(i["change"]!!.jsonObject), J.int(r["legNo"]), J.bool(r["notCalling"]) ?: false,
+                J.bool(r["arrivalLive"]) ?: false, null, useHold = false).frame
+            assertTrue("${J.str(c["name"])}: ${got?.let(TravelCanon::change)}", TravelCanon.same(c["want"], got?.let(TravelCanon::change)))
+        }
+    }
+
+    @Test fun call() = callSection("call", 20)
+    @Test fun instead() = callSection("instead", 4)
+    @Test fun choices() = callSection("choices", 5)
+    @Test fun showChange() = callSection("showChange", 3)
+    @Test fun fresh() = callSection("fresh", 4)
+
+    /** change-22, logs-11: leg k+1 under way, and its outcome (made, tookAnother, missed) with the boarded key. */
+    @Test fun outcome() {
+        val cs = J.cases(change, "outcome")
+        assertTrue(cs.size >= 8)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val i = c["in"]!!.jsonObject
+            val r = i["ride"]!!.jsonObject
+            val ci = TravelDecode.changeIn(i["change"]!!.jsonObject)
+            val want = c["want"]!!.jsonObject
+            val started = Change.legStarted(J.int(r["legNo"]), J.str(r["how"]), ci)
+            assertEquals("$name: started", J.bool(want["started"]), started)
+            if (!started) continue
+            val (o, bk) = Change.outcome(J.num(i["t"])!!, ci, J.str(r["vehicleKey"]), J.str(r["how"]))
+            assertEquals("$name: outcome", J.str(want["outcome"]), o)
+            assertEquals("$name: boarded", J.str(want["boardedKey"]), bk)
+        }
+    }
+
+    @Test fun inv14b() = s3aInv("INV-14b", 4)
+    @Test fun inv15() = s3aInv("INV-15", 3)
+    @Test fun inv16() = s3aInv("INV-16", 4)
+    @Test fun inv17() = s3aInv("INV-17", 3)
+    @Test fun inv18() = s3aInv("INV-18", 3)
+
+    /** The S3b call words for the calls that are not counted down (ref_core_s3b.py `words`). */
+    @Test fun callWords() {
+        val f = Change.called(1797001300.0, TravelDecode.changeIn(J.cases(change, "call")[0]["in"]!!.jsonObject["change"]!!.jsonObject), 1, false, false, null, false).frame!!
+        assertEquals("The bus 9 is cancelled · take bus 8 at 16:10", Change.words(f))
+        assertEquals("On the bus 9", Change.words(f.copy(call = Change.MADE, instead = emptyList())))
+        assertEquals("The bus 9 should be leaving now · look out for it", Change.words(f.copy(call = Change.LOOK_OUT)))
+        assertEquals("May have missed the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MAYBE)))
+        assertEquals("", Change.words(f.copy(call = Change.TIGHT)))
+    }
 
     /** Names of the next ride's line (SPEC 4.8). */
     @Test fun changeName() {
