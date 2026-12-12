@@ -110,4 +110,50 @@ final class BoardAskVectorTests: XCTestCase {
             XCTAssertEqual(key(s), c["want"] as? String, c["name"] as? String ?? "")
         }
     }
+    /// (travel S3a, the S2b review's dock-11 parity with Android `BoardAskTest.boardingAnotherLineAsksWhichOne`, the F18
+    /// shape) Docked to the 305; a live bus 2 (no position near you) is the gate's boarding vehicle while the status reads
+    /// "On the 2? Checking…": the dock asks which one with the 2 first, never "On the 305 now? Yes, I'm on it", also with the
+    /// 305 itself next to you. The boarding vehicle that is your own trip: the question.
+    func test_boardingAnotherLineAsksWhichOne() {
+        let own = BoardAsk.Vehicle(tripId: "T305-0001", line: "305", isTrain: false, headsign: "Uden")
+        let two = BoardAsk.Vehicle(tripId: "T2-0002", line: "2", isTrain: false)
+        var base = BoardAsk.Input(own: own, departure: 1000, now: 900)
+        base.docked = true
+        base.stopMetres = 120
+        base.atStop = true
+        base.seen = true
+        base.boarding = two
+        XCTAssertEqual(BoardAsk.prompt(base), .pick)
+        let rows: [BoardAsk.Row] = BoardAsk.rows(base)
+        XCTAssertEqual(rows.map(\.id), ["T2-0002", "T305-0001"])
+        XCTAssertEqual(rows.map(\.yours), [false, true])
+        XCTAssertEqual(BoardAsk.rowTitle(line: rows[0].vehicle.line, isTrain: rows[0].vehicle.isTrain, headsign: rows[0].vehicle.headsign), "Bus 2")
+        // the 305 next to you as well: still which one, the 2 first
+        var near = base
+        var own60 = own
+        own60.metres = 60
+        var two250 = two
+        two250.metres = 250
+        near.vehicles = [own60, two250]
+        XCTAssertEqual(BoardAsk.prompt(near), .pick)
+        XCTAssertEqual(BoardAsk.rows(near).map(\.id), ["T2-0002", "T305-0001"])
+        XCTAssertEqual(BoardAsk.rows(near)[0].vehicle.metres, 250)
+        // never more than three rows, the 2 and your own among them
+        var crowd = base
+        crowd.vehicles = (3...6).map { BoardAsk.Vehicle(tripId: "T\($0)", line: "\($0)", isTrain: false, metres: 50.0 * Double($0)) }
+        XCTAssertEqual(BoardAsk.rows(crowd).map(\.id), ["T2-0002", "T3", "T305-0001"])
+        // the gate boards your own trip: the question, as before
+        var mine = base
+        mine.boarding = own
+        XCTAssertEqual(BoardAsk.prompt(mine), .confirm)
+        // no boarding vehicle given (the chosen page): as before
+        var none = base
+        none.boarding = nil
+        XCTAssertEqual(BoardAsk.prompt(none), .confirm)
+        // not seen (the gate dropped it): the vehicle alone changes nothing
+        var unseen = base
+        unseen.seen = false
+        unseen.vehicles = [own60]
+        XCTAssertEqual(BoardAsk.prompt(unseen), .confirm)
+    }
 }

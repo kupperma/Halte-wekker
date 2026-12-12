@@ -288,6 +288,9 @@ struct TripDockBar: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.moving = nearby.freshMoving(now: now)
         i.vehicles = nearby.freshVehicles(now: now)
+        // (travel S3a, dock-11, Android parity) the vehicle the gate sees you board (`GoStore.seen`, its boardingVehicle):
+        // another trip than the docked one asks which one with it first, never "On the <planned line> now?"
+        i.boarding = go.seen.map { BoardAsk.Vehicle(tripId: $0.tripId, line: $0.line, isTrain: $0.isTrain) }
         return i
     }
 

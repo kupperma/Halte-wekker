@@ -57,6 +57,10 @@ enum BoardAsk {
         var moving = false              // your phone moves like a bus or train
         var vehicles: [Vehicle] = []    // the buses and trains on the map around you
         var sameKind = false            // the list only of its own kind (bus, train): Android, that rides it on the trip
+        /// (travel S3a, the S2b review's dock-11 parity with Android) the start gate's boarding vehicle itself (rule 7,
+        /// `GoStore.seen`) when `seen`: another trip than `own` asks which one (its row first), never "On the <planned
+        /// line> now?" while the status names the other one. nil: not given (the chosen page), as before.
+        var boarding: Vehicle? = nil
     }
 
     enum Prompt: String, Equatable, Sendable { case nothing = "none", confirm, pick }
@@ -79,6 +83,8 @@ enum BoardAsk {
         guard !i.riding, i.docked, !i.standing, !i.own.tripId.isEmpty else { return .nothing }
         let near: Bool = ownNear(i)
         if i.seen || i.moving {
+            // (travel S3a, dock-11) the gate sees you board another vehicle than the docked trip's: which one, not "Yes, I'm on it"
+            if otherBoarding(i) { return .pick }
             if near { return .confirm }
             if rows(i).contains(where: { !$0.yours }) { return .pick }
             let far: Bool = i.stopMetres.map { $0.isFinite && $0 > stopNear } ?? false
@@ -89,8 +95,16 @@ enum BoardAsk {
         return i.atStop && due ? .confirm : .nothing
     }
 
+    /// (travel S3a, dock-11) The gate's boarding vehicle is given, seen, and another trip than the docked one.
+    static func otherBoarding(_ i: Input) -> Bool {
+        guard let b = i.boarding else { return false }
+        return i.seen && !b.tripId.isEmpty && b.tripId != i.own.tripId
+    }
+
     /// The list: the nearest buses and trains within `around` of you (nearest first, each once), at most `maxRows`,
     /// your trip's own always among them (last when it isn't one of the nearest; without a place on the map, not known).
+    /// (travel S3a, dock-11) The vehicle the gate sees you board comes first, also with no position near you (a live bus
+    /// at your stop has no metres here).
     static func rows(_ i: Input) -> [Row] {
         var seen = Set<String>()
         var near: [Vehicle] = []
@@ -102,6 +116,20 @@ enum BoardAsk {
         near.sort { a, b in
             let ma = a.metres ?? .infinity, mb = b.metres ?? .infinity
             return ma != mb ? ma < mb : a.tripId < b.tripId
+        }
+        if otherBoarding(i), let b = i.boarding {
+            let first: Vehicle
+            if let at = near.firstIndex(where: { $0.tripId == b.tripId }) {
+                first = near.remove(at: at)
+            } else if let v = i.vehicles.first(where: { $0.tripId == b.tripId }) {
+                var c = b
+                c.metres = v.metres
+                if c.headsign.isEmpty { c.headsign = v.headsign }
+                first = c
+            } else {
+                first = b
+            }
+            near.insert(first, at: 0)
         }
         let own: String = i.own.tripId
         guard !own.isEmpty else { return near.prefix(maxRows).map { Row(vehicle: $0, yours: false) } }
