@@ -3,6 +3,11 @@ package nl.haltewekker
 import nl.haltewekker.travelcore.Start
 import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.AskIn
+import nl.haltewekker.travelcore.Event
+import nl.haltewekker.travelcore.HandIn
+import nl.haltewekker.travelcore.State
+import nl.haltewekker.travelcore.TC
+import nl.haltewekker.travelcore.UserIn
 import nl.haltewekker.ride.HandStart
 import nl.haltewekker.travel.FarStart
 import org.junit.Assert.assertEquals
@@ -55,5 +60,39 @@ class FarStartTest {
         assertTrue(HandStart.decide(emptyList(), "T1-0001", 19480.0, near = true, sure = false))
         assertEquals("trip", HandStart.key(""))
         assertEquals("T1-0001", HandStart.key("T1-0001"))
+    }
+
+    /**
+     * (S2b review) A distance that is not a number reaches the core as unknown (null) from Android's host: a start, as
+     * `FarStart.asks` did before S2b. The core itself counts any distance past 1000 m, infinite too, as far (SPEC rule 8,
+     * as iOS's `byHand` reads it since its S2b fix pass).
+     */
+    @Test fun handInputNotANumber() {
+        val inf = HandStart.hand("T1-0001", "1", false, Double.POSITIVE_INFINITY, near = false, sure = false)
+        assertEquals(null, inf.metresToStop)
+        assertEquals(Start.Hand.START, Start.byHand(inf.metresToStop, false))
+        assertEquals(null, HandStart.hand("T1-0001", "1", false, Double.NaN, near = false, sure = false).metresToStop)
+        assertEquals(19480.0, HandStart.hand("T1-0001", "1", false, 19480.0, near = false, sure = false).metresToStop!!, 0.0)
+        assertEquals(Start.Hand.FAR_START, Start.byHand(1e7, false))
+        assertEquals(Start.Hand.FAR_START, Start.byHand(Double.POSITIVE_INFINITY, false))
+        assertEquals(Start.Hand.START, Start.byHand(Double.POSITIVE_INFINITY, true))
+        val train = HandStart.hand("", "IC", true, 400.0, near = true, sure = false)
+        assertEquals("trip", train.key)
+        assertEquals("train", train.kind)
+        // the whole step: an infinite distance from the host starts, never "Start anyway"
+        val out = TC.step(State(), Event.User(UserIn(0.0, hand = inf))).effects
+        assertTrue(out.any { it is Effect.StartRide && it.vehicleKey == "T1-0001" && it.why == Start.BY_HAND })
+        assertFalse(out.any { it is Effect.Ask })
+    }
+
+    /**
+     * (S2b review) A user event with both a pick and a by-hand start (no host sends that) runs the pick only, on both
+     * platforms (iOS `TCEngine` took this order in its S2b fix pass): never a far-start ask beside the answer.
+     */
+    @Test fun pickBeforeHand() {
+        val h = HandIn("T1-0001", "1", "bus", 19480.0, near = false, sure = false)
+        val out = TC.step(State(), Event.User(UserIn(0.0, pick = "T2-0002", hand = h))).effects
+        assertFalse(out.any { it is Effect.Ask && it.ask.why == Start.FAR_WHY })
+        assertFalse(out.any { it is Effect.StartRide && it.vehicleKey == "T1-0001" })
     }
 }

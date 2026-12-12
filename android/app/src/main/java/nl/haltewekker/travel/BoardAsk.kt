@@ -44,6 +44,11 @@ object BoardAsk {
          * watches, rule 4's order: planned, docked, E3, cost); fewer than two: none.
          */
         val asked: List<Vehicle> = emptyList(),
+        /**
+         * (S2b review, dock-11) the start gate's boarding vehicle itself (rule 7) when `seen`: another trip than `own`
+         * asks which one (its row first), never "On the <planned line> now?" while the status names the other one.
+         */
+        val boarding: Vehicle? = null,
     )
 
     enum class Prompt(val key: String) { NONE("none"), CONFIRM("confirm"), PICK("pick") }
@@ -61,6 +66,8 @@ object BoardAsk {
         if (asking(i)) return Prompt.PICK
         val near = ownNear(i)
         if (i.seen || i.moving || i.fast) {
+            // (S2b review) the gate sees you board another vehicle than the docked trip's: which one, not "Yes, I'm on it"
+            if (otherBoarding(i)) return Prompt.PICK
             if (near) return Prompt.CONFIRM
             if (rows(i).any { !it.yours }) return Prompt.PICK
             // (travel S2b, dock-11) speed alone, no vehicle the gate sees you board: "Are you on a bus or train?", never
@@ -72,6 +79,12 @@ object BoardAsk {
         if (near) return Prompt.CONFIRM
         val due = i.now >= i.departure - DUE_BEFORE && i.now <= i.departure + DUE_AFTER
         return if (i.atStop && due) Prompt.CONFIRM else Prompt.NONE
+    }
+
+    /** (S2b review, dock-11) The gate's boarding vehicle is set and is another trip than the docked one. */
+    fun otherBoarding(i: Input): Boolean {
+        val b = i.boarding ?: return false
+        return i.seen && b.tripId.isNotEmpty() && b.tripId != i.own.tripId
     }
 
     /** (travel S2b) The start gate holds a "Which one?" between two or more rows. */
@@ -105,6 +118,15 @@ object BoardAsk {
             val ma = a.metres ?: Double.POSITIVE_INFINITY; val mb = b.metres ?: Double.POSITIVE_INFINITY
             if (ma != mb) ma.compareTo(mb) else a.tripId.compareTo(b.tripId)
         })
+        // (S2b review, dock-11) the vehicle the gate sees you board comes first, also with no position near you (a live
+        // bus at your stop has no metres here)
+        if (otherBoarding(i)) {
+            val b = i.boarding!!
+            val at = near.indexOfFirst { it.tripId == b.tripId }
+            val v = if (at >= 0) near.removeAt(at) else (i.vehicles.firstOrNull { it.tripId == b.tripId }?.let { b.copy(metres = it.metres,
+                headsign = b.headsign.ifEmpty { it.headsign }) } ?: b)
+            near.add(0, v)
+        }
         val own = i.own.tripId
         if (own.isEmpty()) return near.take(MAX_ROWS).map { Row(it, false) }
         val top = near.take(MAX_ROWS)

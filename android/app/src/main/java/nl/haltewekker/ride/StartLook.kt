@@ -58,14 +58,17 @@ object StartLook {
      * A vehicle the region look judged (`OnBoardLook.lastJudged`) as the gate's candidate: by its own GPS with that
      * judgement's own age, else its live times, else its timetable; its cost the judgement's. Whether it gets you to the
      * other place is not known at the look (the ways are planned from it when it starts).
+     * (S2b review, live-14) `noOwnAge`: its GPS came from NS's train positions, stamped when fetched (`OnBoardLook.
+     * lastNoOwnAge`, `RideChoice.noOwnAge`): no age of its own, so never E3 (INV-09), as `WaitLook`'s `noOwnAge` in [candidate].
      */
-    fun judged(j: nl.haltewekker.match.Judgement): LookIn.Candidate {
+    fun judged(j: nl.haltewekker.match.Judgement, noOwnAge: Boolean = false): LookIn.Candidate {
         val gps = j.evidence?.gps == true
         return LookIn.Candidate(
             key = j.id, line = j.line, kind = if (j.isTrain) "train" else "bus",
             evidence = if (gps) LookIn.Evidence.GPS else if (j.realTime) LookIn.Evidence.LIVE else LookIn.Evidence.TIMETABLE,
-            costS = j.cost?.takeIf { it.isFinite() }, gpsAgeS = if (gps) j.evidence?.gpsAge?.takeIf { it.isFinite() }?.let { maxOf(0.0, it) } else null,
-            movesWithYou = gps, onYourRoad = j.cost != null, source = if (gps) "ovapi" else "transitous")
+            costS = j.cost?.takeIf { it.isFinite() },
+            gpsAgeS = if (gps && !noOwnAge) j.evidence?.gpsAge?.takeIf { it.isFinite() }?.let { maxOf(0.0, it) } else null,
+            movesWithYou = gps, onYourRoad = j.cost != null, source = if (gps) (if (noOwnAge) "ns" else "ovapi") else "transitous")
     }
 
     /** The region look's find with no judgement of its own left (a softened pick): by its GPS (age unknown), live times or timetable. */
@@ -83,7 +86,11 @@ object StartLook {
         return OnBoardLook.Found(o.tripId, o.line, o.isTrain, gps, emptyList(), gps || j?.realTime == true)
     }
 
-    /** m: you this close to the ride's first stop: a vehicle that fits you is at your stop (rule 7's `nearStop`). */
+    /**
+     * m: you this close to the ride's first stop: a vehicle that fits you is at your stop (rule 7's `nearStop`). (S2b
+     * review) One definition on both platforms: iOS took this one in its S2b fix pass (`BoardAsk.gateNearStop`,
+     * `GatePick.nearStop`), per candidate.
+     */
     const val NEAR_STOP = 300.0
 
     /**
@@ -96,6 +103,57 @@ object StartLook {
 
     /** The candidates with rule 7's `nearStop` set. */
     fun withNearStop(cs: List<LookIn.Candidate>, toStop: Double?): List<LookIn.Candidate> = cs.map { it.copy(nearStop = nearStop(it, toStop)) }
+
+    // ------------------------------------------------------------------ (S2b review) in-ride looks
+
+    /** m and s: iOS `goesAhead`'s limits: the trip's call nearest the target within this, not passed more than this ago. */
+    const val CALL_NEAR = 1500.0
+    const val CALL_PASSED = 120.0
+    const val NOT_YOUR_WAY = "not your way"
+    const val NOT_PLANNED_NEXT = "not the next leg's planned ride"
+
+    /**
+     * (travel S2b review, SPEC 4.6 callsAtTarget; iOS `TripManager.goesAhead`) Whether a trip's own calls (in order, with
+     * their times) take you to `target`, the leg's stop: its timed call nearest the target is within 1500 m, not passed
+     * more than 2 minutes ago, and not behind the call nearest you (`here`). No calls known (fewer than two) or no
+     * target: not known. Calls with no times at all: yes (the match is trusted, as iOS).
+     */
+    fun callsAt(calls: List<nl.haltewekker.match.TrainRules.Call>, target: GeoPoint?, here: GeoPoint?, now: Double): Calls {
+        if (target == null || calls.size < 2) return Calls.UNKNOWN
+        val timed = calls.filter { it.arrival != null }
+        if (timed.isEmpty()) return Calls.YES
+        val ti = timed.indices.minByOrNull { Geo.metres(timed[it].p, target) } ?: return Calls.UNKNOWN
+        if (Geo.metres(timed[ti].p, target) >= CALL_NEAR) return Calls.NO
+        if (timed[ti].arrival!! < now - CALL_PASSED) return Calls.NO
+        if (here != null) {
+            val hi = timed.indices.minByOrNull { Geo.metres(timed[it].p, here) }
+            if (hi != null && hi > ti) return Calls.NO
+        }
+        return Calls.YES
+    }
+
+    /**
+     * (travel S2b review) An in-ride look's rows with whether each one's own calls take you to the leg's stop (`callsOf`,
+     * from the trip answers already kept: no new ask), so rule 5.2 can start the first of rows that all call there. A row
+     * that does not is "not your way" (iOS `rideLook`), except the host's own pick (`pick`): the vehicle you are on that
+     * skips your stop is the K15 case the ride handles once it is set (its own calls, the way on).
+     */
+    fun withCalls(cs: List<LookIn.Candidate>, pick: String?, callsOf: (String) -> Calls): List<LookIn.Candidate> = cs.map { c ->
+        val k = callsOf(c.key)
+        if (k == Calls.NO && c.key != pick) c.copy(callsAtTarget = k, fail = c.fail ?: NOT_YOUR_WAY) else c.copy(callsAtTarget = k)
+    }
+
+    /**
+     * (travel S2b review) A `nextLeg` look starts only on the next leg's planned ride (`runRide` refuses any other key),
+     * and is sent only when the host's own rule found you on it (on its road, by its own GPS, or settled on it): its row
+     * comes first, the others on your road do not fit ("not the next leg's planned ride"), so a better-ranked other row
+     * is not a tie that holds the next leg back for two more looks (U4 would start the planned one at the 3rd anyway).
+     * Without its row in the look, the rows as they are.
+     */
+    fun nextLegRows(cs: List<LookIn.Candidate>, planned: String): List<LookIn.Candidate> {
+        if (cs.none { it.key == planned }) return cs
+        return cs.map { if (it.key == planned) it else it.copy(fail = it.fail ?: NOT_PLANNED_NEXT) }
+    }
 
     /** Why `c` does not fit you, as `WaitStart` judges it; null: it may. */
     fun fail(c: WaitStart.Candidate): String? = when {

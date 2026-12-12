@@ -249,9 +249,9 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     var picking by remember(t.id) { mutableStateOf(false) }
     val asking = !d.planned && request != null && s in listOf(TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)
     // (0.21.11) at its stop also when a fresh position puts you there (a trip planned from home, you walked there)
-    val askIn = remember(nearSeen, now, asking, standing, seen, fast, asked, away, riding, walkFix) {
+    val askIn = remember(nearSeen, now, asking, standing, seen, fast, asked, away, riding, walkFix, boarding) {
         boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalker.shared.near(f.from, Iso.now()), away, seen,
-            fast = fast, asked = asked)
+            fast = fast, asked = asked, boarding = boarding)
     }
     val ask = when {
         !asking || riding || standing != null -> nl.haltewekker.travel.BoardAsk.Prompt.NONE

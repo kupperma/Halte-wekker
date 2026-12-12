@@ -33,11 +33,16 @@ object HandStart {
      */
     fun go(t: DoorTrip, metres: Double?, near: Boolean, sure: Boolean, now: Double = Iso.now()): Boolean {
         val f = t.first
-        val k = key(f.tripId)
-        val m = metres?.takeIf { it.isFinite() }
-        val h = HandIn(k, f.line, if (f.isTrain) "train" else "bus", m, near, sure)
-        return decide(TravelHost.send(Event.User(UserIn(now, hand = h))), k, m, near, sure)
+        val h = hand(f.tripId, f.line, f.isTrain, metres, near, sure)
+        return decide(TravelHost.send(Event.User(UserIn(now, hand = h))), h.key, h.metresToStop, near, sure)
     }
+
+    /**
+     * The core's by-hand row for a tap on `tripId`'s row: an unknown distance (no fix, or a non-finite one) goes as null,
+     * which starts (the S2b review: the same as iOS, and as `FarStart.asks` before S2b), never as an infinite one.
+     */
+    fun hand(tripId: String, line: String, isTrain: Boolean, metres: Double?, near: Boolean, sure: Boolean): HandIn =
+        HandIn(key(tripId), line, if (isTrain) "train" else "bus", metres?.takeIf { it.isFinite() }, near, sure)
 
     /** A pick by hand on the ride (the vehicle you are on: near you). True: take it. */
     fun onRide(tripId: String, line: String, train: Boolean, now: Double = Iso.now()): Boolean {

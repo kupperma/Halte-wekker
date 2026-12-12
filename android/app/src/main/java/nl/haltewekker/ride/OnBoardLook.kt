@@ -39,6 +39,11 @@ class OnBoardLook {
     /** (A7) this look's judgements and lines (for the wrong bus's GPS runs and the rivals look). */
     var lastJudged: List<nl.haltewekker.match.Judgement> = emptyList(); private set
     var lastLines: Map<String, String> = emptyMap(); private set
+    /**
+     * (travel S2b review, live-14) This look's trips whose GPS came from NS's train positions: stamped when fetched, so
+     * the age is not their own, and the start gate never takes them as E3 (`StartLook.judged`; `WaitLook.Seen.noOwnAge`).
+     */
+    var lastNoOwnAge: Set<String> = emptySet(); private set
 
     fun reset() { lastBest = null; run = GPSChoice(); fits = emptyMap() }
 
@@ -59,6 +64,7 @@ class OnBoardLook {
         var tracks = VehicleTrack.group(segs.filter { it.tripId !in excluding && (trains == null || it.isTrain == trains) }.map {
             MapPiece(it.tripId, it.line, it.isTrain, it.realTime, TimedPiece(it.departure, it.arrival, it.path))
         })
+        val ns = HashSet<String>()
         if (realPositions) {
             val buses = LiveFeeds.busFixes()
             val trainFixes = if (leg?.isTrain == true || trainsGPS) LiveFeeds.trainFixes() else emptyMap()
@@ -66,10 +72,11 @@ class OnBoardLook {
             tracks = tracks.map { t ->
                 val num = if (t.tripId == leg?.tripId) legNum else if (trainsGPS && t.isTrain) trainNumbers[t.tripId] else null
                 val f = RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
-                    ?: num?.let { n -> trainFixes[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
+                    ?: num?.let { n -> trainFixes[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
                 if (f != null) t.copy(gps = VehicleGPS(f)) else t
             }
         }
+        lastNoOwnAge = ns
         // (0.10.9, iOS 0.42.12 `CandidatePrefilter`) coaches, a route never within 1 km of you, or their own GPS 3 km (a
         // bus) or 10 km (a train) away: left out before they're judged; how many, in the field log once a minute
         val you = fixes.sortedBy { it.t }.takeLast(8).map { it.p }

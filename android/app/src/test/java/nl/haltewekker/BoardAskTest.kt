@@ -166,4 +166,36 @@ class BoardAskTest {
         val four = (1..4).map { BoardAsk.Vehicle("T$it", "$it", false) }
         assertEquals(3, BoardAsk.rows(base.copy(asked = four)).size)
     }
+
+    /**
+     * (S2b review, dock-11, the F18 shape) Docked to the 305; a live bus 2 (no position near you) is the gate's boarding
+     * vehicle while the status reads "On the 2? Checking…": the dock asks which one with the 2 first, never "On the 305
+     * now? Yes, I'm on it", also with the 305 itself next to you. The boarding vehicle that is your own trip: the question.
+     */
+    @Test fun boardingAnotherLineAsksWhichOne() {
+        val own = BoardAsk.Vehicle("T305-0001", "305", false, "Uden")
+        val two = BoardAsk.Vehicle("T2-0002", "2", false)
+        val base = BoardAsk.Input(docked = true, own = own, departure = 1000.0, now = 900.0, stopMetres = 120.0, atStop = true,
+            seen = true, boarding = two)
+        assertEquals(BoardAsk.Prompt.PICK, BoardAsk.prompt(base))
+        assertEquals(BoardAsk.PICK_TITLE, BoardAsk.pickTitle(base))
+        val rows = BoardAsk.rows(base)
+        assertEquals(listOf("T2-0002", "T305-0001"), rows.map { it.id })
+        assertEquals(listOf(false, true), rows.map { it.yours })
+        assertEquals("Bus 2", BoardAsk.rowTitle(rows[0].vehicle.line, rows[0].vehicle.isTrain, rows[0].vehicle.headsign))
+        // the 305 next to you as well: still which one, the 2 first
+        val near = base.copy(vehicles = listOf(own.copy(metres = 60.0), two.copy(metres = 250.0)))
+        assertEquals(BoardAsk.Prompt.PICK, BoardAsk.prompt(near))
+        assertEquals(listOf("T2-0002", "T305-0001"), BoardAsk.rows(near).map { it.id })
+        assertEquals(250.0, BoardAsk.rows(near)[0].vehicle.metres!!, 0.0)
+        // never more than three rows, the 2 and your own among them
+        val crowd = base.copy(vehicles = (3..6).map { BoardAsk.Vehicle("T$it", "$it", false, metres = 50.0 * it) })
+        assertEquals(listOf("T2-0002", "T3", "T305-0001"), BoardAsk.rows(crowd).map { it.id })
+        // the gate boards your own trip: the question, as before
+        assertEquals(BoardAsk.Prompt.CONFIRM, BoardAsk.prompt(base.copy(boarding = own)))
+        // no boarding vehicle given (the chosen page): as before S2b review
+        assertEquals(BoardAsk.Prompt.CONFIRM, BoardAsk.prompt(base.copy(boarding = null)))
+        // not seen (the gate dropped it): the vehicle alone changes nothing
+        assertEquals(BoardAsk.Prompt.CONFIRM, BoardAsk.prompt(base.copy(seen = false, vehicles = listOf(own.copy(metres = 60.0)))))
+    }
 }

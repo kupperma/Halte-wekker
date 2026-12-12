@@ -34,7 +34,8 @@ import nl.haltewekker.ui.theme.DS
  * others (a pick rides it on this trip's first leg). NS trains other than its own aren't offered: they have no trip.
  */
 fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boolean, atStop: Boolean, stopMetres: Double?, seen: Boolean,
-                  now: Double = Iso.now(), fast: Boolean = false, asked: List<BoardAsk.Vehicle> = emptyList()): BoardAsk.Input {
+                  now: Double = Iso.now(), fast: Boolean = false, asked: List<BoardAsk.Vehicle> = emptyList(),
+                  boarding: nl.haltewekker.travelcore.BoardingVehicle? = null): BoardAsk.Input {
     val f = t.first
     val near = NearVehicles.fresh(now)
     val ns = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { "ns$it" } else null
@@ -47,7 +48,8 @@ fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boole
     }
     return BoardAsk.Input(riding = riding, docked = docked, standing = standing,
         own = BoardAsk.Vehicle(f.tripId, f.line, f.isTrain, f.headsign), departure = f.departure, now = now, stopMetres = stopMetres,
-        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true, fast = fast, asked = asked)
+        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true, fast = fast, asked = asked,
+        boarding = boarding?.let { BoardAsk.Vehicle(it.key, it.line, it.kind == "train") })
 }
 
 /**
