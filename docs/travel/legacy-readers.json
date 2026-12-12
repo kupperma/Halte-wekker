@@ -26,6 +26,11 @@
   {"step": "s1c", "platform": "ios", "file": "ios/App/LiveLinkStore.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
   {"step": "s1c", "platform": "ios", "file": "ios/App/LiveBus.swift", "forbidden": ["shownArrival", "legArrival", "legTo", "rideEta", "notStopping", "etaPick", "byTimetable", "matchMeters"]},
   {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "forbidden": ["mode"]},
-  {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "roots": ["frame", "Fmt", "here"], "forbidden": ["distance"]}
+  {"step": "s1c", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct RideViewNew\\b", "roots": ["frame", "Fmt", "here"], "forbidden": ["distance"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideTabsUi.kt", "roots": ["frame", "offer", "RideTabs", "TravelScreens"], "forbidden": [".end", ".walkAfter", "ChangeGuide"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ride/Notifications.kt", "within": "fun ride\\(", "forbidden": [".end", "ChangeGuide"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveTripV2.kt", "within": "fun fromRide\\(", "roots": ["frame", "current"], "forbidden": [".end", "ChangeGuide"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.kt", "within": "fun build\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveLinkStore.kt", "within": "fun state\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]}
  ]
 }
