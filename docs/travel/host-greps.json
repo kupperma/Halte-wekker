@@ -508,6 +508,17 @@
    "mustNotContain": []
   },
   {
+   "method": "youOnlyAtChange",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun changeExtra\\b",
+   "mustContain": [
+    "val good = s\\.accuracy\\?\\.let \\{ it >= 0 && it < 150 \\} == true",
+    "val you = if \\(atChange && good && s\\.lastFixAt\\?\\.let \\{ now - it <= 120 \\} == true"
+   ],
+   "mustNotContain": []
+  },
+  {
    "method": "oddsSkipsTookAnother",
    "step": "s3b",
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",

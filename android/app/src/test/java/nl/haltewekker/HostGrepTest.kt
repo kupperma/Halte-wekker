@@ -162,6 +162,9 @@ class HostGrepTest {
     /** (travel S3b, change-8) The detect look's find by its own GPS is the ride you move with, for the change call. */
     @Test fun movingWithFromDetect() = check("movingWithFromDetect")
 
+    /** (travel S3b) Where you are goes to the change call only at the change, from a fresh fix good to 150 m (as iOS). */
+    @Test fun youOnlyAtChange() = check("youOnlyAtChange")
+
     /** (travel S3b, change-22, logs-11) Change odds count made and missed, never a ride taken on purpose. */
     @Test fun oddsSkipsTookAnother() = check("oddsSkipsTookAnother")
 

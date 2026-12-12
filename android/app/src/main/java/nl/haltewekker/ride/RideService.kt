@@ -1131,6 +1131,7 @@ class RideService : Service() {
         RideCacheStore.clear(this)
         RideStore.set(this, null)
         travelEnd()                                         // (travel S1b) the core's ride ends with it
+        switchedLegs.clear(); movingWith = null; choicePool = null      // (travel S3b) the change's memory goes with the ride
         stopRide()
     }
 
@@ -1792,13 +1793,17 @@ class RideService : Service() {
 
     /**
      * (travel S3b, SPEC 4.7, 4.8) The change's inputs beyond the board ([TravelSnapshot.ChangeExtra]), all from what the
-     * ride already has: the next ride's own GPS read (`nextSeen`, at the change), your fix while 2 min fresh, the trip you
+     * ride already has: the next ride's own GPS read (`nextSeen`, at the change), your fix at the change (2 min, 150 m), the trip you
      * move with by its own GPS (the detect look, kept 90 s), your walk as `WalkPlan` reads it, the feeding vehicle's own
      * fix age from the positions feed as last read (no fetch), and the change's choices pool. No new ask.
      */
     private fun changeExtra(s: RideState, next: nl.haltewekker.data.Ride, seen: Pair<MissCall.Seen, Double?>,
                             pool: Triple<String, Double, List<ChangeChoices.Option>>?, atChange: Boolean, now: Double): TravelSnapshot.ChangeExtra {
-        val you = if (s.lastFixAt?.let { now - it <= 120 } == true && s.lastLat != null && s.lastLon != null) nl.haltewekker.core.GeoPoint(s.lastLat, s.lastLon) else null
+        // where you are only at the change (on the way you ride: the call goes by your arrival), from a fix at most 2 min
+        // old and good to 150 m, as iOS
+        val good = s.accuracy?.let { it >= 0 && it < 150 } == true
+        val you = if (atChange && good && s.lastFixAt?.let { now - it <= 120 } == true && s.lastLat != null && s.lastLon != null)
+            nl.haltewekker.core.GeoPoint(s.lastLat, s.lastLon) else null
         val book = nl.haltewekker.travel.HabitStore.book.value
         val walk = nl.haltewekker.travelcore.WalkIn(nl.haltewekker.travel.Habits.walkSpeed(book), book.walks.size,
             nl.haltewekker.travel.HabitStore.pedestrianSpeed() ?: nl.haltewekker.travel.Habits.PLANNER_WALK)
