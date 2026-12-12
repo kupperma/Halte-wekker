@@ -170,11 +170,15 @@ object TravelScreens {
     fun walkAfterMin(f: Frame): Int = f.trip?.let { Math.round(it.walkAfterS / 60.0).toInt() } ?: 0
 
     /**
-     * (travel S3a, INV-13, change-14, ride-5/6) The next ride every surface shows: its leg (0-based) and its departure
-     * as the frame has it (`Project.legsS3a`: only while its change is shown and not missed), with its scheduled time
-     * and whether that time came from a live answer (live or lent). Null: no next ride to count down to.
+     * (travel S3a, INV-13, change-14, ride-5/6) The next ride every surface shows while its change is shown: its leg
+     * (0-based) and its departure as the frame has it (`Project.legsS3a`), with its scheduled time. `at` is null when
+     * the ride is missed or its time unknown: the surfaces then show no departure for that leg, never the plan's (S3a
+     * fix; logs-12, F16). `live`: the time carries a delay of its own to tell (live, or a lent last-live one); `late`
+     * the minutes late as a page says them (`Project.pageLate`: 1 or more as they are, 0 only from a live time);
+     * `shown` its words (SPEC 4.2: "on time" only from a live time, "last known" for a lent one). Null: no change shown.
      */
-    data class NextDep(val leg: Int, val at: Double, val scheduled: Double?, val live: Boolean, val key: String)
+    data class NextDep(val leg: Int, val at: Double?, val scheduled: Double?, val live: Boolean, val key: String,
+                       val late: Int? = null, val shown: RideTabs.Shown? = null)
 
     /**
      * (travel S3a, SPEC 3.6, 4.8) The change section's words, by the frame's change (`Project.changeText`): the guide's own
@@ -192,9 +196,13 @@ object TravelScreens {
 
     fun nextDep(f: Frame): NextDep? {
         val c = f.change ?: return null
-        val at = Project.legsS3a(f).tabs.dep ?: return null
-        val d = c.ride.dep
-        return NextDep(c.toLeg - 1, at.toDouble(), d?.scheduled?.toDouble(),
-            d?.source == Source.LIVE || d?.source == Source.LAST_LIVE, c.ride.key)
+        if (!c.showChange) return null
+        val at = Project.legsS3a(f).tabs.dep
+        val d = c.ride.dep?.takeIf { at != null }
+        val told = d != null && (d.source == Source.LIVE || d.source == Source.LAST_LIVE || d.source == Source.LATE)
+        return NextDep(c.toLeg - 1, at?.toDouble(), d?.scheduled?.toDouble(), told, c.ride.key,
+            late = if (told) Project.pageLate(d!!.delayMin, d.source == Source.LIVE) else null,
+            shown = if (c.missed) RideTabs.Shown(null, "missed")
+                else d?.let { RideTabs.Shown(it.delayMin, it.label, stale = it.source == Source.LAST_LIVE) })
     }
 }

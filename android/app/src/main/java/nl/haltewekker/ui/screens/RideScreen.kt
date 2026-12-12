@@ -81,6 +81,16 @@ import nl.haltewekker.ui.theme.DS
  * title, the GPS line, the one big number (minutes to your stop) with the way along under it, how far and how fast,
  * the stops ahead, then the change; Hold to end the trip stays at the bottom, above Android's own bar.
  */
+/**
+ * (travel S3a fix, INV-13) "Walk there" at the change: to the next ride's stop (leg `index`, `nx`), leaving when the
+ * frame's change says (`TravelScreens.nextDep`, the same time the tab, the lock screen and the guide show); no time when
+ * it is missed or not known, never the plan's departure. Null: no stop to walk to.
+ */
+internal fun changeWalk(nx: nl.haltewekker.data.Ride, nd: TravelScreens.NextDep?, index: Int): WalkTarget? {
+    val to = nx.from ?: return null
+    return WalkTarget(to, nx.fromStop, nx.platform, nd?.takeIf { it.leg == index }?.at, walkWhat(nx))
+}
+
 @Composable
 fun RideScreen(s: RideState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -323,10 +333,10 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }
             // (0.10.0, iOS 0.41) at the change: walk there with arrows (or in the maps app)
             val atChange = s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING
-            // (travel S3a) at the change the leg is the next ride; before it nothing walks you there
+            // (travel S3a) at the change the leg is the next ride; before it nothing walks you there. It leaves when the
+            // frame's change says (S3a fix, INV-13), as the tab and the lock screen count down
             val nx = leg?.takeIf { atChange }
-            val at = nx?.from
-            if (atChange && nx != null && at != null) WalkThere(WalkTarget(at, nx.fromStop, nx.platform, nx.departure, walkWhat(nx)))
+            if (atChange && nx != null) changeWalk(nx, TravelScreens.nextDep(frame), s.index)?.let { WalkThere(it) }
         }
         if (s.offline) Note("No network: going by the stops and times saved on your phone.", icon = "icloud.slash")
         if (s.roughGPS || s.reducedGPS || s.changeLowGPS) Text(when {

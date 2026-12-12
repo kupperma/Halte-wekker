@@ -365,8 +365,10 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
         val tracked = s.legTracked
         // (travel S1c, INV-01, ride-8) the frame's arrival, delay and label (`Project.tab`): the same as the lock screen's,
         // late only by the vehicle's own live data or the stops it passed late, "on time" only from a live time
-        // (travel S3a) at a change the leg is already the next ride: its departure is the core's change (INV-13)
-        l = l.copy(dep = nextDep?.takeIf { it.leg == k }?.at ?: r.departure, arr = ride?.arrival?.at?.toDouble(), live = TravelScreens.live(ride), tracked = tracked,
+        // (travel S3a) at a change the leg is already the next ride: its departure is the core's change (INV-13); a
+        // missed one shows none (S3a fix: never the plan's, which has gone or is another day's)
+        val nd = nextDep?.takeIf { it.leg == k }
+        l = l.copy(dep = if (nd != null) nd.at else r.departure, arr = ride?.arrival?.at?.toDouble(), live = TravelScreens.live(ride), tracked = tracked,
             schedArr = ride?.arrival?.scheduled?.toDouble(), shown = ride?.let { TravelScreens.shown(it, now) })
         // (0.21.30, iOS 0.54.28) it doesn't stop at this leg's stop: the leg is the one you're on, to its own last stop
         // (travel S1c: by the frame, the planned ride too; to where it ends today when NS says it ends early)
@@ -374,11 +376,12 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
             l = l.copy(to = Fmt.place(to), arr = at, schedArr = null, arrPlatform = null)
         }
     } else {
-        // (travel S3a, change-14, INV-13) the next ride by the core's change (its own live departure, rebuilt every pass);
-        // the legs after it as planned
+        // (travel S3a, change-14, INV-13) the next ride by the core's change (its own live departure, rebuilt every pass),
+        // with its words ("on time" only from a live time, "last known", "missed"); a missed one shows no departure, never
+        // the plan's (S3a fix, logs-12/F16); the legs after it as planned
         val nd = nextDep?.takeIf { it.leg == k }
-        l = l.copy(dep = nd?.at ?: r.departure, schedDep = nd?.scheduled ?: r.scheduledDeparture, arr = r.arrival, schedArr = r.scheduledArrival,
-            live = nd?.live ?: false, cancelled = k > s.index && r.cancelled)
+        l = l.copy(dep = if (nd != null) nd.at else r.departure, schedDep = nd?.scheduled ?: r.scheduledDeparture, arr = r.arrival,
+            schedArr = r.scheduledArrival, live = nd?.live ?: false, cancelled = k > s.index && r.cancelled, shown = nd?.shown)
     }
     if (r.isTrain && k >= s.index && code != null) {
         val lines = TrainNoticeStore.lines(rows, stops, code, r, r.toStop)

@@ -319,8 +319,9 @@ object LiveLinkStore {
         if (tr.stage != TravelState.Stage.RIDING) {
             val n = nd?.takeIf { it.leg == s.index }
             if (n != null) {
+                // (S3a fix) a missed one: no departure (never the plan's); late as a page says it (0 only from a live time)
                 dep = n.at
-                late = if (n.live) n.scheduled?.let { maxOf(0, Math.round((n.at - it) / 60).toInt()) } else null
+                late = n.late
             } else {
                 dep = leg.departure
                 if (leg.live) late = maxOf(0, leg.delay)
@@ -341,7 +342,7 @@ object LiveLinkStore {
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
             val f = nl.haltewekker.ride.TravelHost.frame.value
             val cur = LiveTripV2.Current(share?.eta, share?.endsAt?.let(nl.haltewekker.ui.Fmt::place), share?.endPoint,
-                doorEnd = nl.haltewekker.ride.TravelScreens.doorEnd(f, s.index), next = nd?.let { it.leg to it.at })
+                doorEnd = nl.haltewekker.ride.TravelScreens.doorEnd(f, s.index), next = nd?.let { LiveTripV2.NextLeg(it.leg, it.at, it.late) })
             val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, cur, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
                 coach, LiveTripV2.face(FriendStore.myAccount), now, MusicShareStore.forLink(running(s)),
                 roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 },
