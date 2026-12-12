@@ -219,7 +219,10 @@ extension TC {
                     s.ride.samples = Along.kept(s.ride.samples, isTrain: isTrain).kept
                 }
                 s.ride.frame = fixed.ride
-                if let p = fixed.ride?.along { s.along.passed = p.passed }
+                // (S4 review) INV-19's repair is kept under the rows' own keep rule (a time pass shown is not kept)
+                if found.contains(where: { $0.inv == "INV-19" }), let p = fixed.ride?.along {
+                    Along.keepPassed(&s.along, p.passed, by: p.by, boardP: nil)
+                }
                 violations += found
             }
         }

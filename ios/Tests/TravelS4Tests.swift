@@ -175,6 +175,46 @@ final class TravelS4Tests: XCTestCase {
     func test_inv20() throws { try alongInv("INV-20", min: 3) }
     func test_inv21() throws { try alongInv("INV-21", min: 3) }
 
+    // MARK: the S4 review's keep and fix-time rules (the step-level cases are the along vectors)
+
+    /// A time pass is kept only while no place was ever known for the key; once one was, it is shown but not kept, so
+    /// the place undoes it when it comes back. A place pass and the board rule are always kept.
+    func test_timePassNotKeptOncePlaced() {
+        var m = TC.AlongMemory(key: "TRUN-A", passed: nil)
+        TC.Along.keepPassed(&m, 4, by: .time, boardP: nil)
+        XCTAssertEqual(m.passed, 4, "no place known yet: the time pass is kept")
+        m = TC.AlongMemory(key: "TRUN-A", passed: 3, placed: true)
+        TC.Along.keepPassed(&m, 4, by: .time, boardP: nil)
+        XCTAssertEqual(m.passed, 3, "a place was known: the time pass is shown, never kept")
+        m = TC.AlongMemory(key: "TRUN-A", passed: nil, placed: true)
+        TC.Along.keepPassed(&m, 4, by: .time, boardP: 0)
+        XCTAssertEqual(m.passed, 0, "the board rule is kept")
+        m = TC.AlongMemory(key: "TRUN-A", passed: 3, placed: true)
+        TC.Along.keepPassed(&m, 5, by: .you, boardP: nil)
+        XCTAssertEqual(m.passed, 5, "a place pass is kept")
+        TC.Along.keepPassed(&m, 6, by: .vehicle, boardP: nil)
+        XCTAssertEqual(m.passed, 6)
+    }
+
+    /// Readings are timed by their fix (t - fixAge); two readings of the same fix are never judged, and under 1 s apart
+    /// only the jump and back rules apply.
+    func test_readingsByTheirFix() {
+        XCTAssertEqual(TC.Along.fixTime(fixAge: 2, t: 100), 98)
+        XCTAssertEqual(TC.Along.fixTime(fixAge: nil, t: 100), 100)
+        XCTAssertEqual(TC.Along.fixTime(fixAge: 0, t: 100), 100)
+        XCTAssertEqual(TC.Along.fixTime(fixAge: -3, t: 100), 100)
+        XCTAssertEqual(TC.Along.fixTime(fixAge: .nan, t: 100), 100)
+        let a = RideEta.Sample(t: 98, remaining: 6000)
+        XCTAssertNil(TC.Along.implausible(a, RideEta.Sample(t: 98, remaining: 5000), isTrain: false), "the same fix")
+        XCTAssertNil(TC.Along.implausible(a, RideEta.Sample(t: 98.5, remaining: 5960), isTrain: false),
+                     "40 m in 0.5 s: too close for a speed")
+        XCTAssertNotNil(TC.Along.implausible(a, RideEta.Sample(t: 98.5, remaining: 6200), isTrain: false),
+                        "200 m back in 0.5 s: the back rule holds")
+        XCTAssertNotNil(TC.Along.implausible(a, RideEta.Sample(t: 98.5, remaining: 5400), isTrain: false),
+                        "600 m forward in 0.5 s: the jump rule holds")
+        XCTAssertEqual(TC.Along.implausible(a, RideEta.Sample(t: 100, remaining: 5900), isTrain: false), "-100 m in 2 s")
+    }
+
     /// Each S4 invariant's guard word (SPEC 2.5: a repair only degrades).
     func test_guardWords() {
         XCTAssertEqual(TC.Inv.repairWords("INV-19"), "rebuilt")

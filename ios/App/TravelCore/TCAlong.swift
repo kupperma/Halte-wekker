@@ -1,11 +1,13 @@
 import Foundation
 
 extension TC {
-    /// (S4) What the along part remembers (SPEC 3.3 `AlongMemory`): the vehicle key its rows belong to and the highest
-    /// call index passed (INV-19: it never goes back within a key). A new vehicle key starts it afresh (ride-10).
+    /// (S4) What the along part remembers (SPEC 3.3 `AlongMemory`): the vehicle key its rows belong to, the highest
+    /// call index passed kept (INV-19: it never goes back within a key; `Along.keepPassed`) and whether a place (your
+    /// own or the vehicle's metres) was ever known for the key. A new vehicle key starts it afresh (ride-10).
     struct AlongMemory: Equatable {
         var key: String?
         var passed: Int?
+        var placed: Bool = false
     }
 
     /// (S4) Stops by where the vehicle is (SPEC 4.10; ride-2, live-1, live-6, ride-10, logs-6, ride-12, ride-14, live-18,
@@ -39,8 +41,10 @@ extension TC {
         static let lateOver: Double = 120
         /// s: a newer live time this close to the lateness seen is believed again.
         static let liveAgree: Double = 60
-        /// s: a poorer fix holds the last "km to go" shown this long.
+        /// s: straight metres are not shown within this long of road metres shown (ride-12).
         static let holdMetres: Double = 60
+        /// s: (S4 review) two readings under this far apart are too close for a speed (the jump and back rules still hold).
+        static let minDt: Double = 1
         /// The vehicle is confirmed (your own place along its road counts for it).
         static let youHow: Set<String> = ["gps", "live", "hand"]
 
@@ -68,7 +72,8 @@ extension TC {
 
         /// The rows from where you got on (`board`) to the last row (your stop when the ride calls at it; else the last
         /// call of the, maybe cut, list) and the vehicle's place, or nil without the vehicle's own calls. Updates the
-        /// kept passed index: never lower within the vehicle key (INV-19), afresh on a new key (ride-10).
+        /// kept passed index: never lower within the vehicle key (INV-19), afresh on a new key (ride-10), by
+        /// `keepPassed`.
         static func rows(_ mem: inout AlongMemory, _ r: RideIn, vehicleKey: String, own: [RideIn.Call]?, board: Int,
                          to: RideFrame.To, arrival: TimeView?,
                          t: Double) -> (rows: [RideFrame.Stop], along: RideFrame.Along)? {
@@ -107,10 +112,16 @@ extension TC {
             } else if let s0 = finite(r.startStraightM), let s1 = finite(r.straightM) {
                 moved = s0 - s1
             }
-            if let mv = moved, mv > boardMoved { p = max(p ?? board, board) }
-            if mem.key == vehicleKey, let kept = mem.passed { p = max(p ?? kept, kept) }
-            mem.key = vehicleKey
-            mem.passed = p
+            let boardP: Int? = (moved.map { $0 > boardMoved } ?? false) ? board : nil
+            if let b = boardP { p = max(p ?? b, b) }
+            if mem.key != vehicleKey {
+                mem.key = vehicleKey
+                mem.passed = nil
+                mem.placed = false
+            }
+            if let kept = mem.passed { p = max(p ?? kept, kept) }
+            if place.metres != nil { mem.placed = true }
+            keepPassed(&mem, p, by: place.by, boardP: boardP)
             let yours: Int? = calling ? to.index : nil
             var out: [RideFrame.Stop] = []
             for k in base.indices {
@@ -180,14 +191,34 @@ extension TC {
             isTrain ? trainMax : busMax
         }
 
+        /// (S4 review) The kept passed index after a step whose rows show `p` (`by` you | vehicle | time; `boardP` the
+        /// board index when the vehicle moved more than 200 m, else nil). A place pass, the board rule and a time pass
+        /// while no place was ever known for the key are kept; once a place was known, a time pass is shown but not kept,
+        /// so the place undoes it when it comes back (a late bus standing with no fix is not moved past its next stop for
+        /// good). INV-19 compares with this index. Android's `Along.keepPassed`.
+        static func keepPassed(_ mem: inout AlongMemory, _ p: Int?, by: RideFrame.Along.By, boardP: Int?) {
+            if by != .time || !mem.placed {
+                mem.passed = p
+            } else if let b = boardP {
+                mem.passed = max(mem.passed ?? b, b)
+            }
+        }
+
+        /// (S4 review) When a reading's fix was taken: `t - fixAge` (the age known and above 0), else `t`.
+        static func fixTime(fixAge: Double?, t: Double) -> Double {
+            if let a = finite(fixAge), a > 0 { return t - a }
+            return t
+        }
+
         /// Nil when a road reading may follow the sample before it; else what is wrong with it ("+356 m in 2 s": the
         /// metres left went up 356 m in 2 s). Wrong: faster than the cap, forward more than 500 m in under 10 s, or back
-        /// more than 150 m in under 60 s.
+        /// more than 150 m in under 60 s. Times are fix times (`fixTime`); a reading of the same fix (dt ≤ 0) is never
+        /// judged; the speed cap needs dt ≥ `minDt`.
         static func implausible(_ prev: RideEta.Sample, _ cur: RideEta.Sample, isTrain: Bool) -> String? {
             let dt: Double = cur.t - prev.t
             guard dt > 0 else { return nil }
             let dm: Double = cur.remaining - prev.remaining
-            let tooFast: Bool = abs(dm) / dt > cap(isTrain: isTrain)
+            let tooFast: Bool = dt >= minDt && abs(dm) / dt > cap(isTrain: isTrain)
             let jump: Bool = -dm > jumpM && dt < jumpS
             let back: Bool = dm > backM && dt < backS
             guard tooFast || jump || back else { return nil }
