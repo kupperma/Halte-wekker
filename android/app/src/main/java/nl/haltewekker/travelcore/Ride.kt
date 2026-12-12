@@ -118,8 +118,11 @@ data class RideIn(
     val wayOn: WayOnIn? = null,
     /** S1c: the vehicle's NS "ends early" notice (rule 2); null without one. */
     val cutAt: CutAtIn? = null,
-    /** S3a: the planned trip's last arrival and the walk after it (TCTrip, SPEC 4.9); null: no frame.trip. */
-    val trip: TripIn? = null,
+    /**
+     * S3a: the planned trip's last arrival and the walk after it (TCTrip, SPEC 4.9; JSON `trip`); null: no frame.trip. Named
+     * `tripIn` so the host's `RideIn(tripIn = …)` never reads as a write of `RideState.trip` (check-a0, ride/ files).
+     */
+    val tripIn: TripIn? = null,
 )
 
 enum class Calls(val key: String) {

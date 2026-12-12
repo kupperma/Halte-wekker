@@ -2,7 +2,7 @@ package nl.haltewekker.travelcore
 
 /**
  * TCTrip (SPEC 4.9, S3a; iOS `TC.Trip`): one trip end for every surface (INV-36). Vectors: docs/travel/tc-trip-vectors.json.
- * `RideIn.trip` carries the host's planned last arrival and the walk after it (the planned trip's end minus the last
+ * `RideIn.tripIn` (JSON `trip`) carries the host's planned last arrival and the walk after it (the planned trip's end minus the last
  * leg's arrival, as `RideTabsUi` computed it).
  */
 data class TripIn(val lastArr: Double? = null, val walkAfterS: Double? = null)

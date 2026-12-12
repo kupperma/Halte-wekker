@@ -294,14 +294,16 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // (0.21.30) off the plan: the current leg by the one you're on, its own calls
         if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops, lf) { CurrentStops(s, legStops, now, vehicleStops, lf) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
-        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
+        // (travel S3a, SPEC 4.8) its words by the frame's change, as the notification's (`TravelScreens.changeWords`)
+        val words = TravelScreens.changeWords(frame, s.changeMiss, s.changeLine)
+        if (words.line != null || words.miss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
             // (0.10.6) getting off for it: which side
             if (!(s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING)) s.doorSide?.let { Text("Get off at ${leg?.toStop ?: "your stop"}: ${it.replaceFirstChar { c -> c.lowercase() }}", color = DS.t.text) }
             // (0.10.1) a train of the trip got another platform, or is cancelled
             s.platformNote?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
-            s.changeMiss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
-            s.changeLine?.let { Text(it, color = DS.t.text) }
+            words.miss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
+            words.line?.let { Text(it, color = DS.t.text) }
             if (s.changeSwitch != null) QuietButton("Switch to that one") { RideService.send(context, RideService.ACTION_SWITCH_CHANGE) }
             // (0.13.1, iOS 0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
             s.changeChoices.firstOrNull { it.tripId == leg?.tripId && it.origin && it.delayMinutes >= 5 }?.let { c ->

@@ -5,6 +5,11 @@ import nl.haltewekker.data.TripStop
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.ride.TravelScreens
 import nl.haltewekker.travelcore.Calls
+import nl.haltewekker.travelcore.Change
+import nl.haltewekker.travelcore.ChangeFrame
+import nl.haltewekker.travelcore.InsteadRow
+import nl.haltewekker.travelcore.NextRideFrame
+import nl.haltewekker.travelcore.TripFrame
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.Frame
 import nl.haltewekker.travelcore.RideFrame
@@ -158,5 +163,50 @@ class TravelScreensTest {
         assertEquals(TravelScreens.OffBody.LOOKING, TravelScreens.offBody(offer = false, looking = true, none = false))
         assertEquals(TravelScreens.OffBody.NONE_FOUND, TravelScreens.offBody(offer = false, looking = false, none = true))
         assertEquals(TravelScreens.OffBody.OFFER, TravelScreens.offBody(offer = true, looking = true, none = true))
+    }
+
+    // ------------------------------------------------------------------ S3a: the next ride, its words and the one trip end
+
+    private fun change(call: String = Change.PENDING, show: Boolean = true, dep: TimeView? = time(1_001_200, Source.LIVE, 2)) = ChangeFrame(
+        3600, 1, 2, 1_000_960, NextRideFrame("T9a|1001080|stop:b", "9", "bus", "bus 9", "Stop B", dep, null, false),
+        call == Change.PENDING, call, if (call == Change.MISSED) Change.OUTSIDE else null, show,
+        if (call == Change.MISSED) listOf(InsteadRow("T8a|1001500|stop:b", "8", "bus", "bus 8", "Stop B", time(1_001_500, Source.TIMETABLE, null), null))
+        else emptyList(), 120)
+
+    /** (S3a, SPEC 4.8) The panel and the notification: the guide's words while pending, the core's once missed, none hidden. */
+    @Test fun changeWordsByTheFrame() {
+        val pending = Frame(1_000_000, null, ride(), change = change())
+        assertEquals(TravelScreens.ChangeWords(null, "Change: 4 min"), TravelScreens.changeWords(pending, null, "Change: 4 min"))
+        val c = change(call = Change.MISSED)
+        val missed = TravelScreens.changeWords(Frame(1_000_000, null, ride(), change = c), "the guide's miss", "Change: 4 min")
+        assertEquals(TravelScreens.ChangeWords(Change.missedWords(c), null), missed)
+        assertTrue(missed.miss!!.startsWith("No bus 9 soon · take bus 8 at "))
+        val hidden = Frame(1_000_000, null, ride(), change = change(show = false))
+        assertEquals(TravelScreens.ChangeWords(null, null), TravelScreens.changeWords(hidden, null, "Change: 4 min"))
+        // no change section yet: S1b's rule (the ride frame's showChange); no ride frame: the guide's as they are
+        assertEquals(TravelScreens.ChangeWords(null, null), TravelScreens.changeWords(Frame(1_000_000, null, ride()), null, "Change: 4 min"))
+        assertEquals(TravelScreens.ChangeWords("m", "l"), TravelScreens.changeWords(Frame(1_000_000, null, null), "m", "l"))
+    }
+
+    /** (S3a, INV-13, change-14) The tabs, friends and the live link count down to the frame's next ride, pending only. */
+    @Test fun nextDepFromTheFrame() {
+        val d = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change()))!!
+        assertEquals(1, d.leg)
+        assertEquals(1_001_200.0, d.at, 0.0)
+        assertEquals(1_001_080.0, d.scheduled!!, 0.0)
+        assertTrue(d.live)
+        assertNull(TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(call = Change.MISSED))))
+        assertFalse(TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(dep = time(1_001_080, Source.TIMETABLE, null))))!!.live)
+        assertNull(TravelScreens.nextDep(Frame(1_000_000, null, ride())))
+    }
+
+    /** (S3a, INV-36) The trip end, door kind, only with a frame of the leg you're on; the walk in whole minutes. */
+    @Test fun doorEndFromTheFrame() {
+        val f = Frame(1_000_000, null, ride(legNo = 2), trip = TripFrame(time(1_002_000, Source.LIVE, 2), 1_002_420, 420, 1))
+        assertEquals(1_002_420.0, TravelScreens.doorEnd(f, 1)!!, 0.0)
+        assertNull(TravelScreens.doorEnd(f, 0))
+        assertNull(TravelScreens.doorEnd(f.copy(trip = TripFrame(null, null, 420, 1)), 1))
+        assertEquals(7, TravelScreens.walkAfterMin(f))
+        assertEquals(0, TravelScreens.walkAfterMin(f.copy(trip = null)))
     }
 }

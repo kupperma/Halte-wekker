@@ -80,7 +80,7 @@ object TC {
             if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear() }
             val cf = Change.frame(t, s.change.last, ride?.legNo, ride?.notCalling ?: false)
             for (l in Change.log(s.change, cf)) s3a += Effect.Log(LogKind.RIDE, l)
-            val tripIn = if (ride != null) s.ride.last?.trip else null
+            val tripIn = if (ride != null) s.ride.last?.tripIn else null
             val tf = if (ride != null && tripIn != null) Trip.frame(t, ride.legNo, ride.legCount, ride.arrival, tripIn, cf) else null
             val c3 = Inv.checkS3a(checked.frame.copy(change = cf, trip = tf))
             for (v in c3.violations) {

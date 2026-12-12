@@ -176,6 +176,20 @@ object TravelScreens {
      */
     data class NextDep(val leg: Int, val at: Double, val scheduled: Double?, val live: Boolean, val key: String)
 
+    /**
+     * (travel S3a, SPEC 3.6, 4.8) The change section's words, by the frame's change (`Project.changeText`): the guide's own
+     * (`miss`, `line`) while the next ride is pending, the core's words once it is missed, none while the change isn't
+     * shown (the ride you're on doesn't call at the change stop). Without a ride frame (a ride just restored, or ended)
+     * the guide's. The "Your change" panel and the ride notification read the same words.
+     */
+    data class ChangeWords(val miss: String?, val line: String?)
+
+    fun changeWords(f: Frame, miss: String?, line: String?): ChangeWords {
+        if (f.ride == null) return ChangeWords(miss, line)
+        val w = TravelHost.guard("change words") { Project.changeText(f, miss ?: line) } ?: return ChangeWords(null, null)
+        return if (f.change?.missed == true) ChangeWords(w, null) else ChangeWords(miss, line)
+    }
+
     fun nextDep(f: Frame): NextDep? {
         val c = f.change ?: return null
         val at = Project.legsS3a(f).tabs.dep ?: return null

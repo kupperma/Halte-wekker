@@ -6011,8 +6011,1783 @@
      "once": true
     }
    ]
+  },
+  {
+   "id": "F10-s3a",
+   "step": "s3a",
+   "covers": [
+    "ride-5"
+   ],
+   "regression": [],
+   "source": "F10, curated from a field ride (iOS 0.54.23), the S3a part: you got off the IC at the last change; the next leg's bus 1 had no live time; the guide's other choices (8, 5, 170) left later. The one next ride is bus 1 on the tab, the footer, the lock screen and the live link, at each logged change line until the next leg started; once on the last leg the change section is gone. Change-line times, the choices and the start from the log, shifted; the IC's arrival is the logged arrival; the bus's arrival at the next stop is shaped.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 3,
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797000000,
+        "kind": "arr",
+        "source": "ns",
+        "origin": "fetched",
+        "asOf": 1797000000,
+        "stopKey": "stop:station-c"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Station B",
+        "short": "Station B",
+        "key": "stop:station-b"
+       },
+       "to": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "kind": "train",
+       "line": "IC",
+       "plannedTripId": "T-IC-A",
+       "headsign": "Station Z"
+      },
+      "legacyArrival": 1797000000,
+      "vehicle": {
+       "tripId": "T-IC-A",
+       "line": "IC",
+       "kind": "train",
+       "headsign": "Station Z",
+       "title": "Intercity",
+       "how": "gps"
+      }
+     }
+    },
+    {
+     "t": 1797000000,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 2,
+      "legCount": 3,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000000,
+       "off": true
+      },
+      "planned": {
+       "key": "T1a|1797000218|stop:station-c",
+       "line": "1",
+       "kind": "bus",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797000218,
+       "depTimes": [],
+       "arrSched": 1797000480,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T8a|1797000638|stop:station-c",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000638,
+        "depTimes": [],
+        "arrSched": 1797000878,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T5b|1797000998|stop:station-c",
+        "line": "5",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000998,
+        "depTimes": [],
+        "arrSched": 1797001238,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T170a|1797001178|stop:station-c",
+        "line": "170",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001178,
+        "depTimes": [],
+        "arrSched": 1797001478,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "clock": true
+    },
+    {
+     "t": 1797000248,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 2,
+      "legCount": 3,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000000,
+       "off": true
+      },
+      "planned": {
+       "key": "T1a|1797000218|stop:station-c",
+       "line": "1",
+       "kind": "bus",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797000218,
+       "depTimes": [],
+       "arrSched": 1797000480,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T8a|1797000638|stop:station-c",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000638,
+        "depTimes": [],
+        "arrSched": 1797000878,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T5b|1797000998|stop:station-c",
+        "line": "5",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000998,
+        "depTimes": [],
+        "arrSched": 1797001238,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T170a|1797001178|stop:station-c",
+        "line": "170",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001178,
+        "depTimes": [],
+        "arrSched": 1797001478,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000309,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 2,
+      "legCount": 3,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000000,
+       "off": true
+      },
+      "planned": {
+       "key": "T1a|1797000218|stop:station-c",
+       "line": "1",
+       "kind": "bus",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797000218,
+       "depTimes": [],
+       "arrSched": 1797000480,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T8a|1797000638|stop:station-c",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000638,
+        "depTimes": [],
+        "arrSched": 1797000878,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T5b|1797000998|stop:station-c",
+        "line": "5",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000998,
+        "depTimes": [],
+        "arrSched": 1797001238,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T170a|1797001178|stop:station-c",
+        "line": "170",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001178,
+        "depTimes": [],
+        "arrSched": 1797001478,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000330,
+     "clock": true
+    },
+    {
+     "t": 1797000396,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 2,
+      "legCount": 3,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000000,
+       "off": true
+      },
+      "planned": {
+       "key": "T1a|1797000218|stop:station-c",
+       "line": "1",
+       "kind": "bus",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797000218,
+       "depTimes": [],
+       "arrSched": 1797000480,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T8a|1797000638|stop:station-c",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000638,
+        "depTimes": [],
+        "arrSched": 1797000878,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T5b|1797000998|stop:station-c",
+        "line": "5",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000998,
+        "depTimes": [],
+        "arrSched": 1797001238,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T170a|1797001178|stop:station-c",
+        "line": "170",
+        "kind": "bus",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001178,
+        "depTimes": [],
+        "arrSched": 1797001478,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000414,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 2,
+      "legCount": 3,
+      "times": [
+       {
+        "owner": "T1a",
+        "at": 1797000483,
+        "kind": "arr",
+        "source": "plan",
+        "origin": "planned",
+        "stopKey": "stop:d"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "to": {
+        "name": "Stop D",
+        "short": "Stop D",
+        "key": "stop:d"
+       },
+       "kind": "bus",
+       "line": "1",
+       "plannedTripId": "T1a",
+       "headsign": "Station Z"
+      },
+      "legacyArrival": 1797000483
+     }
+    },
+    {
+     "t": 1797000429,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 2,
+      "legCount": 3,
+      "isLastLeg": true,
+      "planned": {
+       "key": "T1a|1797000218|stop:station-c",
+       "line": "1",
+       "kind": "bus",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797000218,
+       "depTimes": [],
+       "arrSched": 1797000480,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": []
+     }
+    },
+    {
+     "t": 1797000440,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000060,
+     "path": "change.ride.key",
+     "eq": "T1a|1797000218|stop:station-c"
+    },
+    {
+     "t": 1797000060,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000060,
+     "path": "change.anchor",
+     "eq": 1797000000
+    },
+    {
+     "t": 1797000060,
+     "path": "project.next.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000060,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000060,
+     "path": "project.legsS3a.liveLink.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000060,
+     "path": "project.legsS3a.friends.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000060,
+     "path": "project.activityS3a.changeLeaves",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000248,
+     "path": "change.ride.key",
+     "eq": "T1a|1797000218|stop:station-c"
+    },
+    {
+     "t": 1797000248,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000248,
+     "path": "change.anchor",
+     "eq": 1797000000
+    },
+    {
+     "t": 1797000248,
+     "path": "project.next.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000248,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000248,
+     "path": "project.legsS3a.liveLink.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000248,
+     "path": "project.legsS3a.friends.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000248,
+     "path": "project.activityS3a.changeLeaves",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000309,
+     "path": "change.ride.key",
+     "eq": "T1a|1797000218|stop:station-c"
+    },
+    {
+     "t": 1797000309,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000309,
+     "path": "change.anchor",
+     "eq": 1797000000
+    },
+    {
+     "t": 1797000309,
+     "path": "project.next.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000309,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000309,
+     "path": "project.legsS3a.liveLink.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000309,
+     "path": "project.legsS3a.friends.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000309,
+     "path": "project.activityS3a.changeLeaves",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000396,
+     "path": "change.ride.key",
+     "eq": "T1a|1797000218|stop:station-c"
+    },
+    {
+     "t": 1797000396,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000396,
+     "path": "change.anchor",
+     "eq": 1797000000
+    },
+    {
+     "t": 1797000396,
+     "path": "project.next.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000396,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000396,
+     "path": "project.legsS3a.liveLink.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000396,
+     "path": "project.legsS3a.friends.dep",
+     "eq": 1797000218
+    },
+    {
+     "t": 1797000396,
+     "path": "project.activityS3a.changeLeaves",
+     "eq": 1797000218
+    },
+    {
+     "within": [
+      1797000000,
+      1797000413
+     ],
+     "path": "project.next.key",
+     "notContains": "T8a"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000413
+     ],
+     "path": "project.next.key",
+     "notContains": "T5b"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000413
+     ],
+     "path": "project.next.key",
+     "notContains": "T170a"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000440
+     ],
+     "path": "violations",
+     "eq": []
+    },
+    {
+     "t": 1797000440,
+     "path": "change",
+     "isNull": true
+    }
+   ]
+  },
+  {
+   "id": "F11",
+   "step": "s3a",
+   "covers": [
+    "change-1",
+    "change-3"
+   ],
+   "regression": [],
+   "source": "F11, curated from a field ride (iOS 0.54.23): bus 5 to a change station (a placeholder), off there; the planned IC left 37 min after the start, the wait looks said not going yet, and you took an earlier IC with no switch. The next ride stays the planned IC (no silent swap), never the earlier one, never one that left before you got off less 60 s. The start, the bus's arrival and the change times from the log, shifted; the two other ICs' departures are shaped (one gone before you got off, one leaving sooner than the planned one).",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 4,
+      "times": [
+       {
+        "owner": "T5a",
+        "at": 1797000071,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000002,
+        "stopKey": "stop:station-c"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a"
+       },
+       "to": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "kind": "bus",
+       "line": "5",
+       "plannedTripId": "T5a",
+       "headsign": "Station Z"
+      },
+      "legacyArrival": 1797000071,
+      "trip": {
+       "lastArr": 1797006600,
+       "walkAfterS": 300
+      },
+      "vehicle": {
+       "tripId": "T5a",
+       "line": "5",
+       "kind": "bus",
+       "headsign": "Station Z",
+       "title": "Bus 5",
+       "how": "gps"
+      }
+     }
+    },
+    {
+     "t": 1797000002,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000071,
+       "off": false
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000107,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T5a",
+        "at": 1797000071,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000107,
+        "stopKey": "stop:station-c"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000114,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000174,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000234,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000294,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000354,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000414,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000474,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 4,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000114,
+       "off": true
+      },
+      "planned": {
+       "key": "T-IC-P|1797002231|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1797002231,
+       "depTimes": [],
+       "arrSched": 1797004400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-0|1797000000|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000000,
+        "depTimes": [],
+        "arrSched": 1797002160,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       {
+        "key": "T-IC-C|1797000510|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797000510,
+        "depTimes": [],
+        "arrSched": 1797002700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ],
+      "walkS": 180
+     }
+    },
+    {
+     "t": 1797000528,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000002,
+     "path": "change.ride.key",
+     "eq": "T-IC-P|1797002231|stop:station-c"
+    },
+    {
+     "t": 1797000002,
+     "path": "change.anchor",
+     "eq": 1797000071
+    },
+    {
+     "t": 1797000002,
+     "path": "project.next.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000114,
+     "path": "change.ride.key",
+     "eq": "T-IC-P|1797002231|stop:station-c"
+    },
+    {
+     "t": 1797000114,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000114,
+     "path": "change.ride.switched",
+     "eq": false
+    },
+    {
+     "t": 1797000114,
+     "path": "change.anchor",
+     "eq": 1797000114
+    },
+    {
+     "t": 1797000114,
+     "path": "project.next.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000114,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000294,
+     "path": "change.ride.key",
+     "eq": "T-IC-P|1797002231|stop:station-c"
+    },
+    {
+     "t": 1797000294,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000294,
+     "path": "change.ride.switched",
+     "eq": false
+    },
+    {
+     "t": 1797000294,
+     "path": "change.anchor",
+     "eq": 1797000114
+    },
+    {
+     "t": 1797000294,
+     "path": "project.next.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000294,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000474,
+     "path": "change.ride.key",
+     "eq": "T-IC-P|1797002231|stop:station-c"
+    },
+    {
+     "t": 1797000474,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000474,
+     "path": "change.ride.switched",
+     "eq": false
+    },
+    {
+     "t": 1797000474,
+     "path": "change.anchor",
+     "eq": 1797000114
+    },
+    {
+     "t": 1797000474,
+     "path": "project.next.dep",
+     "eq": 1797002231
+    },
+    {
+     "t": 1797000474,
+     "path": "project.legsS3a.tabs.dep",
+     "eq": 1797002231
+    },
+    {
+     "within": [
+      1797000002,
+      1797000528
+     ],
+     "path": "project.next.key",
+     "notContains": "T-IC-0"
+    },
+    {
+     "within": [
+      1797000002,
+      1797000528
+     ],
+     "path": "project.next.key",
+     "notContains": "T-IC-C"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000528
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "F16",
+   "step": "s3a",
+   "covers": [
+    "logs-12"
+   ],
+   "regression": [],
+   "source": "F16, curated from a field ride (iOS 0.54.0): on the EC to the change, the old app said to run for a next ride that had left more than six hours earlier, with no ride instead. The planned ride is missed (outside the window) with the ride instead, never a next ride or a countdown, logged once, and there is no trip end. The change lines' times and the planned ride's departure from the log, shifted; the EC's arrival, the line and the ride instead are shaped.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 2,
+      "times": [
+       {
+        "owner": "T-EC-A",
+        "at": 1797000600,
+        "kind": "arr",
+        "source": "ns",
+        "origin": "fetched",
+        "asOf": 1797000000,
+        "stopKey": "stop:station-c"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Station B",
+        "short": "Station B",
+        "key": "stop:station-b"
+       },
+       "to": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "kind": "train",
+       "line": "EC",
+       "plannedTripId": "T-EC-A",
+       "headsign": "Station Z"
+      },
+      "legacyArrival": 1797000600,
+      "trip": {
+       "lastArr": 1796978400,
+       "walkAfterS": 300
+      },
+      "vehicle": {
+       "tripId": "T-EC-A",
+       "line": "EC",
+       "kind": "train",
+       "headsign": "Station Z",
+       "title": "Eurocity",
+       "how": "gps"
+      }
+     }
+    },
+    {
+     "t": 1797000001,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000600,
+       "off": false
+      },
+      "planned": {
+       "key": "T-IC-K|1796976174|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1796976174,
+       "depTimes": [],
+       "arrSched": 1796978400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-L|1797001500|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001500,
+        "depTimes": [],
+        "arrSched": 1797003700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000061,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000600,
+       "off": false
+      },
+      "planned": {
+       "key": "T-IC-K|1796976174|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1796976174,
+       "depTimes": [],
+       "arrSched": 1796978400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-L|1797001500|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001500,
+        "depTimes": [],
+        "arrSched": 1797003700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000120,
+     "clock": true
+    },
+    {
+     "t": 1797000390,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000600,
+       "off": false
+      },
+      "planned": {
+       "key": "T-IC-K|1796976174|stop:station-c",
+       "line": "IC",
+       "kind": "train",
+       "from": {
+        "name": "Station C",
+        "short": "Station C",
+        "key": "stop:station-c"
+       },
+       "depSched": 1796976174,
+       "depTimes": [],
+       "arrSched": 1796978400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true
+      },
+      "options": [
+       {
+        "key": "T-IC-L|1797001500|stop:station-c",
+        "line": "IC",
+        "kind": "train",
+        "from": {
+         "name": "Station C",
+         "short": "Station C",
+         "key": "stop:station-c"
+        },
+        "depSched": 1797001500,
+        "depTimes": [],
+        "arrSched": 1797003700,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000400,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000001,
+     "path": "change.call",
+     "eq": "missed"
+    },
+    {
+     "t": 1797000001,
+     "path": "change.reason",
+     "eq": "outsideWindow"
+    },
+    {
+     "t": 1797000001,
+     "path": "change.inWindow",
+     "eq": false
+    },
+    {
+     "t": 1797000001,
+     "path": "change.showChange",
+     "eq": true
+    },
+    {
+     "t": 1797000001,
+     "path": "project.next.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000001,
+     "path": "project.legsS3a.tabs.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000001,
+     "path": "project.activityS3a.changeLeaves",
+     "isNull": true
+    },
+    {
+     "t": 1797000001,
+     "path": "trip.end",
+     "isNull": true
+    },
+    {
+     "t": 1797000001,
+     "path": "project.next.words",
+     "contains": "Missed the Intercity · take Intercity"
+    },
+    {
+     "t": 1797000061,
+     "path": "change.call",
+     "eq": "missed"
+    },
+    {
+     "t": 1797000061,
+     "path": "change.reason",
+     "eq": "outsideWindow"
+    },
+    {
+     "t": 1797000061,
+     "path": "change.inWindow",
+     "eq": false
+    },
+    {
+     "t": 1797000061,
+     "path": "change.showChange",
+     "eq": true
+    },
+    {
+     "t": 1797000061,
+     "path": "project.next.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000061,
+     "path": "project.legsS3a.tabs.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000061,
+     "path": "project.activityS3a.changeLeaves",
+     "isNull": true
+    },
+    {
+     "t": 1797000061,
+     "path": "trip.end",
+     "isNull": true
+    },
+    {
+     "t": 1797000061,
+     "path": "project.next.words",
+     "contains": "Missed the Intercity · take Intercity"
+    },
+    {
+     "t": 1797000390,
+     "path": "change.call",
+     "eq": "missed"
+    },
+    {
+     "t": 1797000390,
+     "path": "change.reason",
+     "eq": "outsideWindow"
+    },
+    {
+     "t": 1797000390,
+     "path": "change.inWindow",
+     "eq": false
+    },
+    {
+     "t": 1797000390,
+     "path": "change.showChange",
+     "eq": true
+    },
+    {
+     "t": 1797000390,
+     "path": "project.next.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000390,
+     "path": "project.legsS3a.tabs.dep",
+     "isNull": true
+    },
+    {
+     "t": 1797000390,
+     "path": "project.activityS3a.changeLeaves",
+     "isNull": true
+    },
+    {
+     "t": 1797000390,
+     "path": "trip.end",
+     "isNull": true
+    },
+    {
+     "t": 1797000390,
+     "path": "project.next.words",
+     "contains": "Missed the Intercity · take Intercity"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000400
+     ],
+     "path": "project.notificationS3a.change",
+     "notContains": "Run"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000400
+     ],
+     "path": "project.activityS3a.changeText",
+     "notContains": "Tight"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000400
+     ],
+     "path": "log",
+     "count": 1,
+     "prefix": "ride change ·"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000400
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
- "aboutS2b": "S2b field cases F10 and F18 (VECTORS-PLAN 6, SPEC 6 S2b DoD): F10 the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. F18 (carried over from S2a) another line against the docked ride at the board confirm, with the hosts' held pick; the docked ride at the 3rd look, never the other line by itself. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py."
+ "aboutS2b": "S2b field cases F10 and F18 (VECTORS-PLAN 6, SPEC 6 S2b DoD): F10 the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. F18 (carried over from S2a) another line against the docked ride at the board confirm, with the hosts' held pick; the docked ride at the 3rd look, never the other line by itself. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py.",
+ "aboutS3a": "S3a field cases F10-s3a (the next-ride part of F10), F11 and F16 (VECTORS-PLAN 6, SPEC 6 S3a DoD): ride and change events as tc-scenarios-s3a.json (its about), curated from the change lines of the log; expectations on frame.change, frame.trip and the S3a projections, never on words with a clock time. Generated by navrebuild/s3a-gen/gen_s3a.py from ref_core_s3a.py."
 }

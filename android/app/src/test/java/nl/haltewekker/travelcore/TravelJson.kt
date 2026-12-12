@@ -379,7 +379,7 @@ object TravelDecode {
                 WayOnIn(J.str(w["owner"])!!, name, J.str(w["short"]) ?: name, J.str(w["key"])!!, J.num(w["lat"]), J.num(w["lon"]))
             },
             cutAt = J.obj(o["cutAt"])?.let(::cutAt),
-            trip = J.obj(o["trip"])?.let { TripIn(J.num(it["lastArr"]), J.num(it["walkAfterS"])) },
+            tripIn = J.obj(o["trip"])?.let { TripIn(J.num(it["lastArr"]), J.num(it["walkAfterS"])) },
         )
     }
 

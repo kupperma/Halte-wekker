@@ -258,7 +258,7 @@ object TravelSnapshot {
             stayOnTo = s.stayOnTo,
             wayOn = wayOn(s),
             cutAt = k.cutAt,
-            trip = trip(s),
+            tripIn = trip(s),
         )
     }
 
