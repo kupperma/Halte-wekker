@@ -10,6 +10,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.Event
+import nl.haltewekker.travelcore.Frame
 import nl.haltewekker.travelcore.J
 import nl.haltewekker.travelcore.RideFrame
 import nl.haltewekker.travelcore.State
@@ -26,11 +27,13 @@ import kotlin.math.abs
  * `project.<surface>.<field>` paths (TCProject of `frame.ride` at the event's t). S1u: the `adoptWayOn` and `notice`
  * effects; an effects expectation's optional `id` and `title` must match the effect's, and `once` counts the effects of
  * that kind (and id) over the run. S2a: `look`, `startResult` and `user` events, the `startRide` and `ask` effects; an
- * effects expectation's other members ([EFFECT_KEYS], as iOS) must equal the effect's.
+ * effects expectation's other members ([EFFECT_KEYS], as iOS) must equal the effect's. S3a: `change` and `changePatch`
+ * events, `change.*` and `trip.*` paths, and `project.next`, `activityS3a`, `notificationS3a`, `legsS3a` of the full frame.
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
-    class Result(val t: Long, val frame: JsonObject, val effects: List<Effect>, val violations: List<String>, val ride: RideFrame? = null) {
+    class Result(val t: Long, val frame: JsonObject, val effects: List<Effect>, val violations: List<String>, val ride: RideFrame? = null,
+                 val full: Frame? = null) {
         val kinds: List<String> get() = effects.map(::kind)
         val lines: List<String> get() = effects.filterIsInstance<Effect.Log>().map { it.line }
     }
@@ -101,6 +104,7 @@ object TravelRunner {
         val s = State()
         var tz = 3600
         var last: JsonObject? = null
+        var lastChange: JsonObject? = null
         val out = mutableListOf<Result>()
         for (e in events.sortedBy { J.num(it["t"])!! }) {
             val t = J.num(e["t"])!!
@@ -121,6 +125,16 @@ object TravelRunner {
                     tz = J.int(r["tz"]) ?: tz
                     Event.Ride(TravelDecode.rideIn(JsonObject(r + ("t" to JsonPrimitive(t)))))
                 }
+                // S3a: the change snapshot, or a merge patch on the last one
+                "change", "changePatch" -> {
+                    val c = if (k == "change") J.obj(e["change"])!! else {
+                        val base = lastChange
+                        if (base == null) { fail("changePatch before a change at ${J.long(e["t"])}"); continue }
+                        mergePatch(base, e["changePatch"]!!) as JsonObject
+                    }
+                    lastChange = c
+                    Event.Change(t, TravelDecode.changeIn(c))
+                }
                 "look", "startResult", "user" -> {
                     val ev = TravelDecode.gateEvent(e, t, tz)!!
                     if (ev is Event.Look) tz = ev.i.tz
@@ -129,7 +143,7 @@ object TravelRunner {
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
             val step = TC.step(s, ev)
-            out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv }, step.frame.ride)
+            out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv }, step.frame.ride, step.frame)
         }
         return out
     }
@@ -188,7 +202,12 @@ object TravelRunner {
             "violations" -> if (x.containsKey("eq")) return J.strings(x["eq"]) == r.violations
         }
         val path = J.str(x["path"])!!
-        val v = if (path.startsWith("project.")) r.ride?.let { TravelCanon.at(TravelCanon.project(it, r.t.toDouble()), path.removePrefix("project.")) }
+        val v = if (path.startsWith("project.")) r.ride?.let { ride ->
+            // S1b/S1c projections of frame.ride, S3a projections of the full frame (null while there is no ride frame)
+            val p = TravelCanon.project(ride, r.t.toDouble())
+            val all = r.full?.let { JsonObject(p + TravelCanon.projectS3a(it)) } ?: p
+            TravelCanon.at(all, path.removePrefix("project."))
+        }
         else TravelCanon.at(r.frame, path)
         if (x.containsKey("isNull")) return (v == null) == J.bool(x["isNull"])
         if (x.containsKey("eq")) return same(v, x["eq"], J.num(x["±"]) ?: 0.0)

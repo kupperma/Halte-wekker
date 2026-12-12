@@ -6,6 +6,8 @@ package nl.haltewekker.travelcore
  * clock, no I/O, no randomness (SPEC 2.3, checked by `TravelPurityTest`). Grows per step: S1a has the watching, S1b the ride.
  * S2a: the start gate before boarding (`look`, `startResult`, `user` pick; `startRide`, `ask`; `frame.start`, INV-09/10/38).
  * S2b: the in-ride places, the boarding vehicle (INV-11) and the by-hand starts (`user` hand, INV-12).
+ * S3a: the next ride at the change (`change`, TCChange) and the one trip end (TCTrip): `frame.change`, `frame.trip`,
+ * INV-13/14/36, made again on every ride, clock and change event.
  */
 object TC {
     fun step(s: State, e: Event): Step {
@@ -31,6 +33,8 @@ object TC {
             is Event.Look -> { t = e.i.t; effects += Start.look(s.start, s.once, e.i).second }
             is Event.StartResult -> { t = e.i.t; effects += Start.result(s.start, s.once, e.i) }
             is Event.User -> { t = e.i.t; e.i.pick?.let { effects += Start.pick(s.start, s.once, it) } }
+            // S3a: the host's change snapshot (Android: every tick); the frame is made below
+            is Event.Change -> { t = e.t; s.change.last = e.i }
         }
         // S2b rule 8: a by-hand start (INV-12 checked on its step)
         var hand: Pair<HandIn, Boolean>? = null
@@ -45,7 +49,7 @@ object TC {
         val h = hand
         val checked = if (e is Event.Look) Inv.checkStart(frame, effects, e.i)
         else if (h != null) Inv.checkHand(frame, effects, h.first, h.second)
-        else if (gate) Inv.Checked(frame, effects, emptyList())
+        else if (gate || e is Event.Change) Inv.Checked(frame, effects, emptyList())
         else Inv.check(frame, effects, s.ride.used, vehicle = s.ride.last?.vehicle)
         val guards = checked.violations.mapNotNull { v ->
             if (!s.once.add("guard|${v.inv}|${v.key}")) null
@@ -68,7 +72,29 @@ object TC {
             if (s.start.started == h.first.key) s.start.started = null
             if (s.start.picked == h.first.key) s.start.picked = null
         }
-        return Step(checked.frame, checked.effects + guards, checked.violations)
+        // S3a: the change and the trip end, from the step's (repaired) ride frame, then INV-13, 14, 36
+        val s3a = mutableListOf<Effect>()
+        val viol = checked.violations.toMutableList()
+        if (e is Event.Clock || e is Event.Ride || e is Event.Change) {
+            val ride = checked.frame.ride
+            if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear() }
+            val cf = Change.frame(t, s.change.last, ride?.legNo, ride?.notCalling ?: false)
+            for (l in Change.log(s.change, cf)) s3a += Effect.Log(LogKind.RIDE, l)
+            val tripIn = if (ride != null) s.ride.last?.trip else null
+            val tf = if (ride != null && tripIn != null) Trip.frame(t, ride.legNo, ride.legCount, ride.arrival, tripIn, cf) else null
+            val c3 = Inv.checkS3a(checked.frame.copy(change = cf, trip = tf))
+            for (v in c3.violations) {
+                viol += v
+                if (s.once.add("guard|${v.inv}|${v.key}")) {
+                    val label = ride?.let { Log.label(it.vehicle.line, it.vehicle.key) } ?: v.key
+                    s3a += Effect.Log(LogKind.RIDE, Log.guard(v.inv, label, v.detail, Inv.repairWords(v.inv)))
+                }
+            }
+            s.change.frame = c3.frame.change
+            s.trip.frame = c3.frame.trip
+        }
+        val out = checked.frame.copy(change = s.change.frame, trip = s.trip.frame)
+        return Step(out, checked.effects + guards + s3a, viol)
     }
 
     private fun ride(s: State, i: RideIn, fresh: Boolean, effects: MutableList<Effect>) {
@@ -83,6 +109,9 @@ class State {
     val ride = RideMemory()
     /** S2a: the start gate's run of looks, its open ask, what was started or refused. */
     val start = StartMemory()
+    /** S3a: the last change snapshot, its frame and log memory; the trip end's frame. */
+    val change = ChangeMemory()
+    val trip = TripMemory()
     /** Once-per-key logs and repaired violations (`guard|<INV>|<key>`). */
     val once = mutableSetOf<String>()
 }
@@ -100,6 +129,8 @@ sealed interface Event {
     data class StartResult(val i: StartResultIn) : Event
     /** S2a: what you did on a screen (the answer to "Which one?"); S2b a by-hand start from a row. */
     data class User(val i: UserIn) : Event
+    /** S3a: the change snapshot at t (SPEC 3.4: Android `RideService` on every tick, outside the trip-fetch gate). */
+    data class Change(val t: Double, val i: ChangeIn) : Event
 }
 
 data class Step(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>)
@@ -135,6 +166,7 @@ data class Violation(val inv: String, val key: String, val detail: String)
 
 /**
  * The only screen input (SPEC 3.3). Whole seconds. S1a: the time and the watching; S1b: the ride (null unless one runs);
- * S2a: the start gate's last decision (null before the first look).
+ * S2a: the start gate's last decision (null before the first look). S3a: the next ride at the change and the trip end.
  */
-data class Frame(val t: Long, val watch: WatchFrame?, val ride: RideFrame? = null, val start: StartFrame? = null)
+data class Frame(val t: Long, val watch: WatchFrame?, val ride: RideFrame? = null, val start: StartFrame? = null,
+                 val change: ChangeFrame? = null, val trip: TripFrame? = null)

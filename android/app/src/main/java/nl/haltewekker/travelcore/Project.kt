@@ -161,4 +161,76 @@ object Project {
         "friends" to friends(f).eta,
         "liveLink" to liveLink(f).eta,
     )
+
+    // ------------------------------------------------------------------ S3a: the next ride and the trip end (SPEC 4.8, 4.9)
+
+    /** The next ride every surface shows (INV-13): dep, label and arr only while pending; a missed ride has words. */
+    data class Next(val key: String, val line: String, val kind: String, val name: String, val from: String?, val dep: Long?,
+                    val label: String?, val arr: Long?, val call: String, val words: String?)
+
+    fun next(f: Frame): Next? {
+        val c = f.change ?: return null
+        if (!c.showChange) return null
+        val r = c.ride
+        val pending = !c.missed
+        val dep = if (pending) r.dep else null
+        return Next(r.key, r.line, r.kind, r.name, r.from, dep?.at, dep?.label, if (pending) r.arr?.at else null, c.call,
+            if (pending) null else Change.missedWords(c))
+    }
+
+    /** "Then bus 9 at 16:01 from Stop B" for a pending next ride with a departure. */
+    fun nextText(f: Frame): String? {
+        val n = next(f) ?: return null
+        val dep = n.dep ?: return null
+        if (n.call != Change.PENDING) return null
+        val tz = f.change?.tz ?: 3600
+        return "Then ${n.name} at ${Num.hhmm(dep.toDouble(), tz)}" + (n.from?.let { " from $it" } ?: "")
+    }
+
+    /** The change section's words: the host's own while pending, the core's when missed; S1b's rule without a change. */
+    fun changeText(f: Frame, legacy: String?): String? {
+        if (f.change == null) return legacy.takeIf { f.ride?.showChange == true }
+        val n = next(f) ?: return null
+        return if (n.call == Change.MISSED) n.words else legacy
+    }
+
+    data class ActivityS3a(val nextText: String?, val changeText: String?, val changeLeaves: Long?, val arrival: Long?)
+
+    fun activityS3a(f: Frame, now: Double, legacyChangeText: String?): ActivityS3a {
+        val n = next(f)
+        return ActivityS3a(nextText(f), changeText(f, legacyChangeText), n?.takeIf { it.call == Change.PENDING }?.dep, f.trip?.end?.at)
+    }
+
+    data class NotificationS3a(val change: String?, val end: Long?)
+
+    fun notificationS3a(f: Frame, now: Double, legacyChangeLine: String?): NotificationS3a =
+        NotificationS3a(changeText(f, legacyChangeLine), f.trip?.doorEnd)
+
+    /** Friends, the live link and the tabs at a change: the next ride's departure (pending only) and the door end. */
+    data class End(val dep: Long?, val end: Long?)
+    data class LegsS3a(val friends: End, val liveLink: End, val tabs: End)
+
+    fun legsS3a(f: Frame): LegsS3a {
+        val e = End(next(f)?.takeIf { it.call == Change.PENDING }?.dep, f.trip?.doorEnd)
+        return LegsS3a(e, e, e)
+    }
+
+    /** INV-13's surfaces: each one's (key, dep) as these projections make them. */
+    data class Shown13(val key: String?, val dep: Long?)
+
+    fun shown13(f: Frame): Map<String, Shown13> {
+        val k = next(f)?.key
+        val a = activityS3a(f, f.t.toDouble(), null)
+        val l = legsS3a(f)
+        return linkedMapOf("tab" to Shown13(k, l.tabs.dep), "activity" to Shown13(k, a.changeLeaves), "notification" to Shown13(k, a.changeLeaves),
+            "friends" to Shown13(k, l.friends.dep), "liveLink" to Shown13(k, l.liveLink.dep))
+    }
+
+    /** INV-36's surfaces: activity the station end; notification, friends, live link and tabs the door end. */
+    fun shown36(f: Frame): Map<String, Long?> {
+        val a = activityS3a(f, f.t.toDouble(), null)
+        val l = legsS3a(f)
+        return linkedMapOf("activity" to a.arrival, "notification" to notificationS3a(f, f.t.toDouble(), null).end,
+            "friends" to l.friends.end, "liveLink" to l.liveLink.end, "tabs" to l.tabs.end)
+    }
 }
