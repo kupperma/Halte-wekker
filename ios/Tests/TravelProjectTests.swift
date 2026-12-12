@@ -6,7 +6,9 @@ import XCTest
 final class TravelProjectTests: XCTestCase {
     /// (S3a's sections `next`, `activityS3a`, `notificationS3a`, `legsS3a`: TravelS3aTests.)
     private static let sections: Set<String> = ["dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends",
-                                                "liveLink", "next", "activityS3a", "notificationS3a", "legsS3a"]
+                                                "liveLink", "next", "activityS3a", "notificationS3a", "legsS3a",
+                                                // (S4) the Live Activity's stop marks: TravelS4Tests.test_activityS4
+                                                "activityS4"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {
