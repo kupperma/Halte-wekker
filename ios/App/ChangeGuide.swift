@@ -86,7 +86,11 @@ enum ChangeGuide {
     static func guide(arrive: Date, arrivePlatform: String?, fromTrain: Bool, grade: String?, next: Ride, later: [Ride],
                       learned: Double?, now: Date, hhmm: (Date) -> String, atChange: Bool = false, notLeft: Bool = false,
                       seen: MissCall.Next? = nil, fresh: Bool = true, call: MissCall.Call? = nil,
-                      feeding: MissCall.Feeding? = nil, changeAt: [GeoPoint] = []) -> Guide {
+                      feeding: MissCall.Feeding? = nil, changeAt: [GeoPoint] = [], outsideWindow: Bool = false) -> Guide {
+        if outsideWindow {
+            return windowMiss(arrive: arrive, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: next,
+                              instead: later, learned: learned, now: now, hhmm: hhmm)
+        }
         let from: Date = max(arrive, now)
         var c: MissCall.Call = call ?? self.call(arrive: arrive, next: next, learned: learned, now: now, atChange: atChange,
                                                  notLeft: notLeft, seen: seen, fresh: fresh)
@@ -119,6 +123,39 @@ enum ChangeGuide {
         g.call = c
         g.note = words.note
         return g
+    }
+
+    /// (travel S3a, change-1, logs-12) The planned ride is outside the next-ride window (`TC.Change`, it leaves before
+    /// you're there or the data is another day's): missed, never tight and never "run", its time never shown nor counted
+    /// down; the first of the rides offered instead (`frame.change.instead`, in the core's order) that you make.
+    static func windowMiss(arrive: Date, arrivePlatform: String?, fromTrain: Bool, grade: String?, next: Ride, instead: [Ride],
+                           learned: Double?, now: Date, hhmm: (Date) -> String) -> Guide {
+        let from: Date = max(arrive, now)
+        let made: Ride? = instead.first { r in
+            r.tripId != next.tripId && r.departure.timeIntervalSince(from) / 60 >= need(walk: r.walk, learned: learned)
+        }
+        let text: String = windowWords(planned: next, instead: made, hhmm: hhmm)
+        guard let i = made else {
+            var g = Guide(target: next, minutes: 0, platforms: nil, walk: nil, countdown: "Looking for the next one", tight: true,
+                          missed: true, planned: next, missText: text)
+            g.call = .missed
+            return g
+        }
+        let m = Int((i.departure.timeIntervalSince(from) / 60).rounded(.down))
+        let words: (countdown: String, note: String?) = countdownWords(.missed, minutes: m)
+        let walk: String? = i.walk > 0 ? "\(i.walk) min walk" : nil
+        var g = Guide(target: i, minutes: m, platforms: platforms(arrive: arrivePlatform, next: i), walk: walk,
+                      countdown: words.countdown, tight: true, missed: true, planned: next, missText: text)
+        g.call = .missed
+        g.note = words.note
+        return g
+    }
+
+    /// (travel S3a) "Can’t make the planned bus 1 · next: bus 8 at HH:MM": the planned ride's time is never shown.
+    static func windowWords(planned: Ride, instead: Ride?, hhmm: (Date) -> String) -> String {
+        let what: String = "Can’t make the planned \(label(planned))"
+        guard let i = instead else { return what }
+        return what + " · next: \(label(i)) at \(hhmm(i.departure))"
     }
 
     /// (0.42.3) This look's call on the planned next ride, before the hold (`MissCall.step`): at the change by

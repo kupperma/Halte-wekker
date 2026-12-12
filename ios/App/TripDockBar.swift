@@ -380,8 +380,8 @@ struct TripDockBar: View {
         // (0.54.24) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38")
         let late: Bool = go.dueLate(now: now) && shown == .atStop
         let later: String? = go.others.first.map { Fmt.hhmm($0.first.departure) }
-        let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end), next: later)
-            : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(t.end),
+        let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)), next: later)
+            : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)),
                            from: walkWords ? DockLine.stopName(stopName, spot: at.chip) : nil)
         let heading: String = late ? DueLeft.title(name: DockLine.name(line: line, isTrain: f.isTrain))
             : DockLine.title(line: line, isTrain: f.isTrain, time: Fmt.hhmm(dep))
@@ -394,7 +394,7 @@ struct TripDockBar: View {
         }
         let spoken: String = DockLine.spoken(walk: f.walkBefore, stop: stopName,
                                              rides: t.rides.map { (line: $0.isTrain ? Transit.trainLabel($0.line) : $0.line, isTrain: $0.isTrain) },
-                                             firstTime: Fmt.hhmm(dep), arrive: arrive, arriveTime: Fmt.hhmm(t.end))
+                                             firstTime: Fmt.hhmm(dep), arrive: arrive, arriveTime: Fmt.hhmm(trip.doorEnd(of: t)))
         let walk: WalkTarget? = go.standing == nil ? walkTarget(t) : nil
         let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: walk != nil, hasNext: false, planned: false,
                                                    atStop: walkState.waiting)
@@ -418,7 +418,7 @@ struct TripDockBar: View {
         DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop, time: Fmt.hhmm(Date(timeIntervalSince1970: target))),
                  ringTime: Fmt.hhmm(Date(timeIntervalSince1970: target)), ringAtStop: atStop,
                  title: heading, sub: sub, titleWarn: late,
-                 leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, endTime: Fmt.hhmm(t.end), now: now,
+                 leave: t.start.timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, endTime: Fmt.hhmm(trip.doorEnd(of: t)), now: now,
                  chips: chips, walk: walkState, lineLabel: spoken,
                  question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,
                  primaryTitle: title,
@@ -515,7 +515,7 @@ struct TripDockBar: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let t {
-                        Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))").font(DS.bodyStrong).monospacedDigit()
+                        Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(trip.doorEnd(of: t)))").font(DS.bodyStrong).monospacedDigit()
                             .foregroundStyle(fill ? DS.onAccent : DS.text).lineLimit(1).minimumScaleFactor(0.8)
                         PickLines(trip: t, ink: fill ? DS.onAccent : DS.secondary)
                         Text(statusText(s, t, now: now)).font(DS.footnoteStrong).monospacedDigit()
@@ -795,7 +795,7 @@ struct DockChange: View {
     var body: some View {
         let at: String = trip.leg?.to.short ?? "your stop"
         let title: String = TripDock.status(.change, leave: "", line: "", departed: "", next: nil, stop: at)
-        let r: Ride? = trip.next
+        let r: Ride? = trip.demo ? trip.next : trip.frameNextRide       // (travel S3a, INV-13: the frame's next ride)
         let sub: String? = r.map { n in
             TripDock.changeWords(line: n.isTrain ? (n.name.isEmpty ? Transit.trainLabel(n.line) : n.name) : "Bus \(n.line)",
                                  time: Fmt.hhmm(n.departure), platform: n.platform, walk: n.walkBefore)

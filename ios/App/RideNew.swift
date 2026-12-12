@@ -442,7 +442,7 @@ struct RideViewNew: View {
             // the big number shows the minutes: the distance goes here (or the other way round)
             if minutesShown, !trip.frameNotCalling, let d = trip.frameMetres {      // (0.54.28: not to a stop it skips)
                 DSStat(value: Fmt.distance(d), label: "to go")
-            } else if !minutesShown, trip.index + 1 >= trip.legs.count, let a = trip.arrival {   // (0.54.26) the trip's end: last leg only
+            } else if !minutesShown, trip.index + 1 >= trip.legs.count, let a = trip.frameTripEnd {   // (0.54.26; travel S3a: the frame's trip end)
                 DSStat(value: Fmt.hhmm(a), label: "there around")
             }
             DSStat(value: speed ?? "–", label: speed == nil ? "standing still" : "speed")
@@ -861,23 +861,25 @@ struct ArrivalViewNew: View {
                 .accessibilityAddTraits(.isHeader)
         }
         if let o = trip.otherAtStop { OtherAtStopCard(alert: o) }  // (0.39.1)
-        if let g = trip.changeGuide {
+        if let g = trip.frameGuide {
             // (0.39) the platforms, the walk, the minutes; missed: the one you make instead, one tap to switch
+            // (travel S3a, INV-13) the guide made from the frame's next ride
             ChangeGuideRows(guide: g, at: trip.leg?.to.short ?? n.from.short).dsPanel()
         }
         if let f = trip.changeFaster {
             // (0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
             DSFasterNote(offer: f).dsPanel()
         }
-        if let r = trip.next, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
+        if let r = trip.frameNextRide, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
             // (0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
             Label("It starts here: the \(c.delayMinutes) min late is only a guess. Be at \(ChangeChoices.fromWords(letter: c.letter, stop: Fmt.place(c.stop))) by \(Fmt.hhmm(Date(timeIntervalSince1970: c.scheduled))).",
                   systemImage: "exclamationmark.circle")
                 .font(DS.subStrong).monospacedDigit().foregroundStyle(DS.warning)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if let r = trip.next {
-            // (0.20.4) where to go for the next one, which one, the walk there
+        if let r = trip.frameNextRide {
+            // (0.20.4) where to go for the next one, which one, the walk there (travel S3a, INV-13: the frame's next ride,
+            // its own departure; a missed one never: the first ride offered instead)
             let stop = GoToCard.leavesFrom(r, or: n.from)
             GoToCard(ride: r, info: r.isTrain ? ns.rail(r) : nil, stop: stop, here: trip.lastFix, findWalk: true, toward: n.to.short,
                      footer: changeFooter,
@@ -888,7 +890,7 @@ struct ArrivalViewNew: View {
                      })
         } else {
             VStack(alignment: .leading, spacing: DS.s12) {
-                DSHeader(title: "Next", sub: trip.arrival.map { "\(trip.finalName) around \(Fmt.hhmm($0))" })
+                DSHeader(title: "Next", sub: trip.frameTripEnd.map { "\(trip.finalName) around \(Fmt.hhmm($0))" })
                 Text("\(n.mode.title) to \(n.to.short)").font(DS.bodyStrong).foregroundStyle(DS.text)
                 Text("It starts by itself once you’re on board.").font(DS.footnote).foregroundStyle(DS.secondary)
             }
@@ -897,7 +899,7 @@ struct ArrivalViewNew: View {
         let dest: String = n.mode == .train || !RoleWords.current.onCorridor ? n.to.short : "Veghel"
         if n.mode == .bus && !trip.changeChoices.isEmpty {
             // (0.46.1) every stop letter's buses that get there, the first there on top (`ChangeChoices`)
-            DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.next?.tripId)
+            DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.frameChange?.ride.key)
                 .dsPanel()
         } else {
             DSTransferList(all: trip.upcoming, updated: trip.upcomingAt, error: trip.upcomingError, mode: n.mode,
@@ -908,7 +910,7 @@ struct ArrivalViewNew: View {
 
     /// Under the Go to card at a change: "Breda around 16:40. It starts by itself once you're on board."
     private var changeFooter: String {
-        let around: String? = trip.arrival.map { "\(trip.finalName) around \(Fmt.hhmm($0))." }
+        let around: String? = trip.frameTripEnd.map { "\(trip.finalName) around \(Fmt.hhmm($0))." }      // (travel S3a, INV-36)
         return [around, "It starts by itself once you’re on board."].compactMap { $0 }.joined(separator: " ")
     }
 

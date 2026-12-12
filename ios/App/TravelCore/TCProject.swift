@@ -175,6 +175,9 @@ extension TC {
             /// Minutes late at the departure, only from a live, last live or late time.
             var delay: Int?
             var arr: Int?
+            /// The departure shown is a live time.
+            var live: Bool
+            var cancelled: Bool
             var missed: Bool
             var planned: Bool
             var showChange: Bool
@@ -418,7 +421,8 @@ extension TC {
             let arr: Int? = missed ? nil : r.arr?.at
             return NextTab(key: r.key, line: r.line, kind: r.kind, from: r.from.short, dep: d?.at,
                            depScheduled: d?.scheduled, depLabel: d?.label, delay: delay(d), arr: arr,
-                           missed: missed, planned: r.planned, showChange: c.showChange, instead: offers)
+                           live: d?.source == .live, cancelled: r.cancelled, missed: missed, planned: r.planned,
+                           showChange: c.showChange, instead: offers)
         }
 
         /// (S3a) What each surface shows as the next ride's departure and the trip end (INV-13, INV-36).

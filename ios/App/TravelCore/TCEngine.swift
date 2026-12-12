@@ -119,6 +119,8 @@ extension TC {
             effects = Watch.look(&s.watch, w)
         case .ride(let r):
             s.ride.last = r
+            // (S3a) no trip: no change ahead, no trip end
+            if r.phase == .idle { s.change.last = nil }
             let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: true)
             ride = made.frame
             effects = made.logs.map { Effect.log(kind: .ride, line: $0) }

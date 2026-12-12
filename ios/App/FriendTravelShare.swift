@@ -197,7 +197,7 @@ final class FriendTravelShare: ObservableObject {
         var s = TravelState(state: st.rawValue, mode: leg.mode == .train ? "train" : "bus", from: Self.spot(leg.from), to: Self.spot(leg.to))
         s.leg = t.index + 1
         s.legs = t.legs.count
-        s.end = t.arrival
+        s.end = t.frameDoorEnd          // (travel S3a, INV-36) the trip's end at the door, the frame's
         if let last = t.legs.last, last.to != leg.to { s.dest = Self.spot(last.to) }
         if st == .change {
             // between two legs: where you change, and the next ride
@@ -207,12 +207,13 @@ final class FriendTravelShare: ObservableObject {
                 s.mode = nl.mode == .train ? "train" : "bus"
                 s.leg = t.index + 2
             }
-            if let n = t.next {
+            // (travel S3a, INV-13) the frame's next ride (a missed one: the first offered instead), its own times
+            if let n = t.frameNextRide {
                 s.mode = n.isTrain ? "train" : "bus"
                 s.line = n.isTrain ? Transit.trainLabel(n.name.isEmpty ? n.line : n.name) : n.line
                 s.num = n.num.isEmpty ? nil : n.num
                 s.trip = n.tripId
-                s.eta = n.arrival
+                s.eta = t.frameNextArr
             }
         } else {
             // (travel S1c, K12, INV-01) the leg's one arrival (`TC.Project.friends`): none when the one you're on doesn't
@@ -259,7 +260,7 @@ final class FriendTravelShare: ObservableObject {
     func boarding(tripId: String) -> String? {
         guard let t = trip, Self.running(t) else { return nil }
         if t.vehicle?.tripId == tripId, let l = t.leg { return NSStore.code(l.from) }
-        if t.phase == .transfer, t.next?.tripId == tripId, let l = t.legs[safe: t.index + 1] { return NSStore.code(l.from) }
+        if t.phase == .transfer, t.frameNextRide?.tripId == tripId, let l = t.legs[safe: t.index + 1] { return NSStore.code(l.from) }
         let planned: [PlannedRide] = t.route?.planned ?? []
         for (k, p) in planned.enumerated() where k > t.index && p.tripId == tripId {
             if let l = t.legs[safe: k] { return NSStore.code(l.from) }

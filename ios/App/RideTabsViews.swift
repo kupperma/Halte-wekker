@@ -271,7 +271,7 @@ struct RideTabsSection<Current: View>: View {
         let gps: Int? = trip.accuracy.map { Int($0) }
         let sub: String = RideTabs.sub(l, index: k, current: trip.index, now: now.timeIntervalSince1970, gps: gps)
         let banners: [RideTabs.Banner] = RideTabs.banners(l, current: cur, clock: clock)
-        let next: RideTabs.LegIn? = legs[safe: k + 1]
+        let after: RideTabs.LegIn? = legs[safe: k + 1]
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -297,7 +297,7 @@ struct RideTabsSection<Current: View>: View {
                 if cur { current() } else { stops(l, k: k) }
             }
             .padding(.top, DS.s12)
-            footer(l, k: k, next: next, cur: cur)
+            footer(l, k: k, after: after, cur: cur)
         }
         .padding(.horizontal, DS.s16).padding(.top, 18).padding(.bottom, DS.s8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,20 +306,22 @@ struct RideTabsSection<Current: View>: View {
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private func footer(_ l: RideTabs.LegIn, k: Int, next: RideTabs.LegIn?, cur: Bool) -> some View {
-        let guided: Bool = cur && trip.changeGuide != nil && next != nil
+    /// (travel S3a, INV-13) The change footer goes by the frame's next ride (the guide made from it, `frameGuide`); the
+    /// trip's end by the frame's door end (INV-36).
+    @ViewBuilder private func footer(_ l: RideTabs.LegIn, k: Int, after: RideTabs.LegIn?, cur: Bool) -> some View {
+        let guide: ChangeGuide.Guide? = cur && after != nil ? trip.frameGuide : nil
         VStack(alignment: .leading, spacing: DS.s8) {
             if cur, trip.frameNotCalling, let stop = trip.leg?.to.short {      // (travel S1c: the frame's, the planned ride too)
                 // (0.54.28) it doesn't stop there: no change to guide, say why (the way on is the card at the top)
                 // (travel S1c review) NS's early end says why: "This train ends at Tilburg today"
                 let cut: String? = trip.legRide?.to.cutAt == nil ? nil : trip.frameWords
                 footerLine(RideTabs.offFooter(isTrain: l.train, stop: stop, cutWords: cut), icon: "exclamationmark.triangle.fill", warn: true)
-            } else if guided, let g = trip.changeGuide {
+            } else if let g = guide {
                 ChangeGuideRows(guide: g, at: trip.legs[safe: k + 1]?.from.short ?? l.to)
-            } else if let n = next, let c = RideTabs.change(l, n) {
+            } else if let n = after, let c = RideTabs.change(l, n) {
                 footerLine(c.text, icon: c.warn ? "exclamationmark.triangle.fill" : "arrow.up.arrow.down", warn: c.warn)
-            } else if next == nil {
-                footerLine(RideTabs.end(walk: walkAfter, place: trip.demo ? trip.finalName : destPlace, at: l.arr.map { $0 + Double(walkAfter) * 60 }, clock: clock),
+            } else if after == nil {
+                footerLine(RideTabs.end(walk: walkAfter, place: trip.demo ? trip.finalName : destPlace, at: doorEnd(l), clock: clock),
                            icon: "figure.walk", warn: false)
             }
         }
@@ -389,6 +391,12 @@ struct RideTabsSection<Current: View>: View {
 
     private var walkAfter: Int { door?.walkAfter ?? 0 }
 
+    /// (travel S3a, INV-36) The trip's end at the door: the frame's (`frame.trip.doorEnd`); the demo its own last leg.
+    private func doorEnd(_ last: RideTabs.LegIn) -> Double? {
+        if trip.demo { return last.arr.map { $0 + Double(walkAfter) * 60 } }
+        return trip.frameDoorEnd?.timeIntervalSince1970
+    }
+
     /// (0.54.27) Where the trip goes: the place Go planned to when it's this trip, else School or Home when the last
     /// stop is near one (`MyStop.placeAt`), else the trip's own name for its end.
     private var destPlace: String {
@@ -406,10 +414,9 @@ struct RideTabsSection<Current: View>: View {
 
     @ViewBuilder private func arrivalCard(_ legs: [RideTabs.LegIn]) -> some View {
         if legs.count > 1, let last = legs.last {
-            // (0.54.28) on one that doesn't stop at your stop: the time the way on gets you there, else none (never the plan's)
-            let offer: Double? = trip.betterOffer.flatMap { $0.offPlan ? $0.trip.last.arrival.timeIntervalSince1970 : nil }
-            let planned: Double? = trip.frameNotCalling ? nil : (trip.arrival?.timeIntervalSince1970 ?? last.arr)
-            let at: Double? = (trip.demo ? last.arr : (offer ?? planned)).map { $0 + Double(walkAfter) * 60 }
+            // (travel S3a, INV-36) the frame's door end: on one that doesn't stop at your stop none (the way on, once taken,
+            // is the frame's own target), never the plan's nor `refreshEta`'s
+            let at: Double? = doorEnd(last)
             // (0.54.27) the place and the stop together: "BUas" over "get off at St.Ignatiusstraat · 3 min walk"
             let words = MyStop.card(place: trip.demo ? nil : destPlace, stop: last.to, walk: walkAfter)
             let name: String = words.line
@@ -443,7 +450,7 @@ struct RideTabsSection<Current: View>: View {
     /// else the plan's.
     private func rideFor(_ k: Int) -> Ride? {
         guard let l = trip.legs[safe: k] else { return nil }
-        if k == trip.index + 1, let n = trip.next { return n }
+        if k == trip.index + 1, let n = trip.frameNextRide { return n }     // (travel S3a, INV-13) the frame's next ride
         if let r = door?.rides[safe: k], trip.plannedRide(k).map({ $0.tripId == r.tripId }) ?? true { return r }
         guard let p = trip.plannedRide(k) else { return nil }
         let dep: Date = p.departure
@@ -523,21 +530,38 @@ struct RideTabsSection<Current: View>: View {
             l.cancelled = k > trip.index && r.cancelled
             l.depPlatform = r.platform ?? p?.platform
         }
+        // (travel S3a, INV-13) tab k+1: the frame's next ride, its line and its own times (a missed one shows none)
+        if k == trip.index + 1, let x = trip.frameNextTab { nextTab(&l, x) }
         if let r, let s = RideCacheStore.shared.saved(r.tripId), let i = RideCache.stop(near: GeoPoint(leg.to.coordinate), in: s), l.arrPlatform == nil {
             l.arrPlatform = s.stops[i].platform
         }
-        if train, k >= trip.index, let r { addRail(&l, r, leg: leg, cur: cur) }
+        if train, k >= trip.index, let r { addRail(&l, r, leg: leg, cur: cur, framed: k == trip.index + 1 && trip.frameNextTab != nil) }
         if k > trip.index, RideTabs.isCancelled(l) { l.alternative = alternative(k) }
         return l
     }
 
+    /// (travel S3a, INV-13) Tab k+1 from the frame (`TC.Project.nextTab`): the next ride's line, its departure and
+    /// arrival with their own source, cancelled; a missed ride shows no time of its own.
+    private func nextTab(_ l: inout RideTabs.LegIn, _ x: TC.Project.NextTab) {
+        let train: Bool = x.kind == .train
+        l.line = train ? Transit.trainLabel(x.line) : x.line
+        l.name = train ? Self.trainName(l.line) : (l.line.isEmpty ? "Bus" : "Bus \(l.line)")
+        l.dep = x.dep.map(Double.init)
+        l.schedDep = x.depScheduled.map(Double.init)
+        l.arr = x.arr.map(Double.init)
+        l.schedArr = nil
+        l.live = x.live
+        l.cancelled = x.cancelled
+    }
+
     /// NS for a train leg: cancelled, its live time and platform from the board (not for the one you're on: you've
     /// left that board), what NS says (`noticeLines`: ends early, shorter, busy…), and its length (`trainSize`).
-    private func addRail(_ l: inout RideTabs.LegIn, _ r: Ride, leg: Leg, cur: Bool) {
+    private func addRail(_ l: inout RideTabs.LegIn, _ r: Ride, leg: Leg, cur: Bool, framed: Bool = false) {
         let code: String? = NSStore.railCode(leg.from)
+        // (travel S3a, INV-13) tab k+1's time is the frame's (NS's live time is one of its inputs): `framed`
         if !cur, let c = code, let m = ns.match(c, num: r.num, planned: r.scheduledDeparture) {
             if m.cancelled { l.cancelled = true }
-            if let a = m.actual { l.dep = a.timeIntervalSince1970; l.live = true; l.schedDep = (m.planned ?? r.scheduledDeparture).timeIntervalSince1970 }
+            if !framed, let a = m.actual { l.dep = a.timeIntervalSince1970; l.live = true; l.schedDep = (m.planned ?? r.scheduledDeparture).timeIntervalSince1970 }
             if !m.actualTrack.isEmpty { l.depPlatform = m.actualTrack }
         }
         if !cur, let t = watch.liveTrack(num: r.num, planned: r.scheduledDeparture) { l.depPlatform = t }
@@ -558,7 +582,7 @@ struct RideTabsSection<Current: View>: View {
     /// The change from leg `k` onto the next is tight, by the rules the change card goes by (`ChangeRoom`); the guided
     /// change's own verdict for the one coming up.
     private func tight(_ a: RideTabs.LegIn, _ b: RideTabs.LegIn, k: Int) -> Bool {
-        if k == trip.index, let g = trip.changeGuide { return g.tight }
+        if k == trip.index, let g = trip.frameGuide { return g.tight }      // (travel S3a: by the frame's next ride)
         guard let arr = a.arr, let dep = b.dep else { return false }
         let m = Int(((dep - arr) / 60).rounded(.down))
         let note = ChangeRoom.changeNote(minutes: m, walk: b.walkBefore, isTrain: a.train, grade: k == trip.index ? trip.rideGradeNow : nil)
@@ -571,7 +595,7 @@ struct RideTabsSection<Current: View>: View {
     /// the next departures listed for it (`SafePick`, the plan's own pick rule).
     private func alternative(_ k: Int) -> String? {
         let planned: String? = trip.plannedRide(k)?.tripId
-        if k == trip.index + 1, let g = trip.changeGuide, g.target.tripId != planned {
+        if k == trip.index + 1, let g = trip.frameGuide, g.target.tripId != planned {
             let plat: String = g.target.platform.map { " from platform \($0)" } ?? ""
             return "Next: the \(g.target.isTrain ? Self.trainName(g.target.line) : "bus \(g.target.line)") at \(Fmt.hhmm(g.target.departure))\(plat)"
         }

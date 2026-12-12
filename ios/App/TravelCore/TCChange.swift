@@ -279,9 +279,11 @@ extension TC {
             return "Then " + name(r) + " at " + TC.Num.hhmm(Double(d.at), f.tz) + " from " + r.from.short
         }
 
-        /// The departure the surfaces count down to: the next ride's, only while it is to come (never a missed one).
+        /// The departure the surfaces count down to: the next ride's while it is to come; a missed one is never counted
+        /// down, the first ride offered instead is (nil: none offered). Nil when the change is not shown.
         static func leaves(_ f: ChangeFrame) -> Int? {
-            guard f.showChange, f.call == .pending else { return nil }
+            guard f.showChange else { return nil }
+            if f.call == .missed { return f.instead.first?.dep?.at }
             return f.ride.dep?.at
         }
     }

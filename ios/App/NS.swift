@@ -252,6 +252,9 @@ final class NSStore: ObservableObject {
     /// (0.42.17) A Belgian train's stops from iRail (the relay's `/be/vehicle`), for `IRail.overlay`. Nil: no answer.
     nonisolated static func beVehicle(_ path: String) async -> Data? { await fetchData(path).data }
 
+    /// (travel S3a) When the board of `code` that `match` reads was had (the age of its live times); nil: none yet.
+    func boardAt(_ code: String) -> Date? { boards[code]?.at }
+
     func match(_ code: String, num: String, planned: Date) -> NSDeparture? {
         guard let list = boards[code]?.list else { return nil }
         if !num.isEmpty { return list.first { $0.num == num } }

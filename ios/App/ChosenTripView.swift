@@ -206,7 +206,7 @@ struct ChosenTripView: View {
         return VStack(spacing: 14) {
             HeroRing(minutes: mins, atStop: atStop, size: CGFloat(ChosenTrip.ringSize(largeText: large)), reduce: reduce, wordSize: wordSize,
                      time: Fmt.hhmm(Date(timeIntervalSince1970: target)))
-            Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))")
+            Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(trip.doorEnd(of: t)))")
                 .font(.system(size: timesSize, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             legs(t)
@@ -236,7 +236,7 @@ struct ChosenTripView: View {
                 Label(wait, systemImage: "clock").font(.system(size: chipSize, weight: .semibold)).foregroundStyle(DS.text)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
-            Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(t.end))")
+            Text("\(Fmt.hhmm(t.first.departure)) → \(Fmt.hhmm(trip.doorEnd(of: t)))")
                 .font(.system(size: timesSize * 0.85, weight: .heavy)).monospacedDigit().foregroundStyle(DS.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             legs(t, leading: true)
@@ -257,7 +257,7 @@ struct ChosenTripView: View {
         let g: GoStore = go
         let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil
         let home: Bool = go.dest == .home && live.custom == nil
-        return HereLineView(legs: HereLegs.make(t, ns: NSStore.shared, sizes: sizes), end: t.end.timeIntervalSince1970,
+        return HereLineView(legs: HereLegs.make(t, ns: NSStore.shared, sizes: sizes), end: trip.doorEnd(of: t).timeIntervalSince1970,
                             place: home ? "home" : go.dest.short, tight: Risk.weakest(t)?.index,
                             next: GoViewNew.nextWay(t, go: go, ns: ns), onAnother: another)
             .padding(DS.s12)
@@ -343,7 +343,7 @@ struct ChosenTripView: View {
                     }
                     .buttonStyle(.plain)
                     .animation(reduce ? nil : .easeInOut(duration: 0.2), value: on)
-                    .accessibilityLabel("Leave \(Fmt.hhmm(t.first.departure)), there \(Fmt.hhmm(t.end))")
+                    .accessibilityLabel("Leave \(Fmt.hhmm(t.first.departure)), there \(Fmt.hhmm(trip.doorEnd(of: t)))")
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
             }
@@ -372,7 +372,7 @@ struct ChosenTripView: View {
                             platform: r.platform, walkBefore: r.walkBefore)
         }
         let home: Bool = go.dest == .home && live.custom == nil
-        let steps: [ChosenTrip.Step] = ChosenTrip.steps(leave: t.start.timeIntervalSince1970, end: t.end.timeIntervalSince1970, rides: rides,
+        let steps: [ChosenTrip.Step] = ChosenTrip.steps(leave: t.start.timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, rides: rides,
                                                         dest: go.dest.short, home: home, walkAfter: t.walkAfter)
         let ease: Animation = .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
         return VStack(spacing: 0) {
