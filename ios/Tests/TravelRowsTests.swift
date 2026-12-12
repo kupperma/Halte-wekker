@@ -84,13 +84,13 @@ final class TravelRowsTests: XCTestCase {
         let base = LiveState(name: "Sam", state: "riding", mode: "bus", t: now)
         var trip = LiveTripV2.Trip(legs: [LiveTripV2.LegIn(mode: "bus", from: "Stop 0", to: "Stop 4")], leg: 0, stops: stops)
         XCTAssertEqual(LiveTripV2.build(base, trip, now: now).next, 4)            // by the clock: all past
-        trip.next = 2
+        trip.aheadFrom = 2
         XCTAssertEqual(LiveTripV2.build(base, trip, now: now).next, 2)
         let many: [LiveTripV2.StopIn] = (0..<(LiveTripV2.maxStops + 10)).map {
             LiveTripV2.StopIn(name: "Stop \($0)", lat: 51.5, lon: 5.0, t: 1_800_000_000 + Double($0) * 60)
         }
         var long = LiveTripV2.Trip(legs: trip.legs, leg: 0, stops: many)
-        long.next = LiveTripV2.maxStops + 5
+        long.aheadFrom = LiveTripV2.maxStops + 5
         XCTAssertEqual(LiveTripV2.build(base, long, now: now).next, LiveTripV2.maxStops - 1)
     }
 }

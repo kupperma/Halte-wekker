@@ -308,7 +308,7 @@ final class LiveLinkStore: ObservableObject {
         let savedRide: SavedRide? = curTrip.flatMap { RideCacheStore.shared.saved($0) }
         if let rows = t.frameStops, rows.count >= 2 {
             trip.stops = rows.compactMap { Self.stopIn($0, saved: savedRide) }
-            if trip.stops.count == rows.count { trip.next = rows.firstIndex { $0.state != .passed } ?? (rows.count - 1) }
+            if trip.stops.count == rows.count { trip.aheadFrom = rows.firstIndex { $0.state != .passed } ?? (rows.count - 1) }
         }
         if let leg = t.leg, let r = savedRide, r.stops.count >= 2 {
             let a: Int = RideCache.stop(near: GeoPoint(leg.from.coordinate), in: r) ?? 0
