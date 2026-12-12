@@ -464,7 +464,8 @@ private fun ChoiceRow(o: nl.haltewekker.ride.ChangeChoices.Option, mine: Boolean
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         LinePill(o.line, nl.haltewekker.data.VehicleKind.of("BUS", o.line, o.isTrain)); Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text("From ${nl.haltewekker.ride.ChangeChoices.fromWords(o.letter, o.stop)} · $walk min walk" + if (mine) " · yours" else "",
+            // (travel S3b, INV-18) yours stays while it can still come: "yours · run" when only at a run
+            Text("From ${nl.haltewekker.ride.ChangeChoices.fromWords(o.letter, o.stop)} · $walk min walk" + (if (mine) " · yours" else "") + (if (o.run) " · run" else ""),
                 color = DS.t.text, fontWeight = FontWeight.SemiBold)
             Text("Leaves ${Fmt.time(o.departure)} · $late · $ride min ride", color = if (d >= 3) DS.t.warning else DS.t.secondary,
                 style = MaterialTheme.typography.bodySmall)

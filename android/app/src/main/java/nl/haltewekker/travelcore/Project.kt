@@ -172,17 +172,19 @@ object Project {
         val c = f.change ?: return null
         if (!c.showChange) return null
         val r = c.ride
-        val pending = !c.missed
-        val dep = if (pending) r.dep else null
-        return Next(r.key, r.line, r.kind, r.name, r.from, dep?.at, dep?.label, if (pending) r.arr?.at else null, c.call,
-            if (pending) null else Change.missedWords(c))
+        // S3b: counted down for pending and tight only; the other calls say what they are (a missed, cancelled, maybe,
+        // look-out or made ride is never "N min to change")
+        val counted = c.call in Change.COUNTED
+        val dep = if (counted) r.dep else null
+        return Next(r.key, r.line, r.kind, r.name, r.from, dep?.at, dep?.label, if (counted) r.arr?.at else null, c.call,
+            if (counted) null else Change.words(c))
     }
 
     /** "Then bus 9 at 16:01 from Stop B" for a pending next ride with a departure. */
     fun nextText(f: Frame): String? {
         val n = next(f) ?: return null
         val dep = n.dep ?: return null
-        if (n.call != Change.PENDING) return null
+        if (n.call !in Change.COUNTED) return null
         val tz = f.change?.tz ?: 3600
         return "Then ${n.name} at ${Num.hhmm(dep.toDouble(), tz)}" + (n.from?.let { " from $it" } ?: "")
     }
@@ -191,14 +193,14 @@ object Project {
     fun changeText(f: Frame, legacy: String?): String? {
         if (f.change == null) return legacy.takeIf { f.ride?.showChange == true }
         val n = next(f) ?: return null
-        return if (n.call == Change.MISSED) n.words else legacy
+        return n.words ?: legacy
     }
 
     data class ActivityS3a(val nextText: String?, val changeText: String?, val changeLeaves: Long?, val arrival: Long?)
 
     fun activityS3a(f: Frame, now: Double, legacyChangeText: String?): ActivityS3a {
         val n = next(f)
-        return ActivityS3a(nextText(f), changeText(f, legacyChangeText), n?.takeIf { it.call == Change.PENDING }?.dep, f.trip?.end?.at)
+        return ActivityS3a(nextText(f), changeText(f, legacyChangeText), n?.takeIf { it.call in Change.COUNTED }?.dep, f.trip?.end?.at)
     }
 
     data class NotificationS3a(val change: String?, val end: Long?)
@@ -211,7 +213,7 @@ object Project {
     data class LegsS3a(val friends: End, val liveLink: End, val tabs: End)
 
     fun legsS3a(f: Frame): LegsS3a {
-        val e = End(next(f)?.takeIf { it.call == Change.PENDING }?.dep, f.trip?.doorEnd)
+        val e = End(next(f)?.takeIf { it.call in Change.COUNTED }?.dep, f.trip?.doorEnd)
         return LegsS3a(e, e, e)
     }
 

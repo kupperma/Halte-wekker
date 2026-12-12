@@ -43,6 +43,8 @@ object ChangeChoices {
         val headsign: String = "",
         /** Its trip starts at this stop: a delay here, before it has left, is only a prediction. */
         val origin: Boolean = false,
+        /** (travel S3b, INV-18) the core's choices: you make it only at a run ("Yours · run"). */
+        val run: Boolean = false,
     ) {
         val delayMinutes: Int get() = if (live) ((departure - scheduled) / 60).roundToInt() else 0
     }

@@ -29,7 +29,9 @@ object ChangeGuide {
 
     data class Ride(val tripId: String, val line: String, val isTrain: Boolean, val departure: Double, val platform: String? = null, val walk: Int = 0,
                     /** (A9, iOS 0.42.3) where it leaves from, when known (`MissCall.sane`). */
-                    val from: nl.haltewekker.core.GeoPoint? = null)
+                    val from: nl.haltewekker.core.GeoPoint? = null,
+                    /** (travel S3b) its RideKey (SPEC 4.8) and the id of the stop it leaves from, when known. */
+                    val key: String? = null, val stopId: String? = null)
 
     data class Guide(
         val target: Ride, val minutes: Int, val platforms: String?, val walk: String?, val countdown: String,
@@ -128,6 +130,24 @@ object ChangeGuide {
     /** "IC", "SPR" (a train by its kind), "bus 306". */
     fun label(r: Ride): String = if (r.isTrain) nl.haltewekker.data.LineLabel.trainLabel(r.line) else "bus ${r.line}"
 
+    /** A plan's first ride, for [pickPlanByKey]: its trip, departure, RideKey, line and the stop it leaves from. */
+    data class First(val tripId: String, val departure: Double, val key: String, val line: String, val stopId: String)
+
+    /**
+     * (travel S3b, change-15, SPEC 4.8) The plan whose first ride is the one to switch to: by its RideKey, else its trip;
+     * the departure within a minute only as the fallback, and then only on its line from its stop (never another line's
+     * ride that happens to leave then).
+     */
+    fun pickPlanByKey(firsts: List<First>, instead: Ride): Int? {
+        instead.key?.let { k -> firsts.indexOfFirst { it.key == k }.takeIf { it >= 0 }?.let { return it } }
+        firsts.indexOfFirst { it.tripId == instead.tripId }.takeIf { it >= 0 }?.let { return it }
+        val line = WrongBus.norm(instead.line)
+        return firsts.indexOfFirst {
+            abs(it.departure - instead.departure) <= 60 && WrongBus.norm(it.line) == line && (instead.stopId == null || it.stopId == instead.stopId)
+        }.takeIf { it >= 0 }
+    }
+
+    /** (0.39) The first plan by trip, else a departure within a minute: the legacy pick, [pickPlanByKey] since S3b. */
     fun pickPlan(firstRides: List<Pair<String, Double>>, instead: Ride): Int? {
         val k = firstRides.indexOfFirst { it.first == instead.tripId }
         if (k >= 0) return k

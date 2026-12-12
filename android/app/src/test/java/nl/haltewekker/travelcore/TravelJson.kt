@@ -94,6 +94,15 @@ object TravelCanon {
                 "from" to i.from?.let(::JsonPrimitive), "dep" to time(i.dep), "arr" to i.arr?.let(::time))
         }),
         "walkS" to c.walkS?.let(::JsonPrimitive),
+        // S3b (absent in S3a's frame)
+        "fresh" to c.fresh?.let(::JsonPrimitive), "reach" to c.reach?.let(::JsonPrimitive), "seen" to c.seen?.let(::JsonPrimitive),
+        "near" to c.near?.let(::JsonPrimitive), "aboard" to c.aboard?.let(::JsonPrimitive), "boarded" to c.boarded?.let(::JsonPrimitive),
+        "choices" to c.choices?.let { l -> JsonArray(l.map { i ->
+            obj("key" to JsonPrimitive(i.key), "line" to JsonPrimitive(i.line), "kind" to JsonPrimitive(i.kind), "name" to JsonPrimitive(i.name),
+                "from" to i.from?.let(::JsonPrimitive), "dep" to i.dep?.let(::time), "arr" to i.arr?.let(::time), "reach" to JsonPrimitive(i.reach),
+                "yours" to JsonPrimitive(i.yours), "run" to JsonPrimitive(i.run))
+        }) },
+        "canSwitch" to c.canSwitch?.let(::JsonPrimitive),
     )
 
     /** S3a: `frame.trip` (tc-trip-vectors.json). */
@@ -149,6 +158,8 @@ object TravelCanon {
             "allowLongWayRefusal" to JsonPrimitive(e.allowLongWayRefusal))
         is Effect.Ask -> obj("kind" to JsonPrimitive("ask"), "rows" to JsonArray(e.ask.rows.map(::JsonPrimitive)), "loud" to JsonPrimitive(e.ask.loud),
             "why" to JsonPrimitive(e.ask.why))
+        is Effect.Outcome -> obj("kind" to JsonPrimitive("outcome"), "toLeg" to JsonPrimitive(e.toLeg), "outcome" to JsonPrimitive(e.outcome),
+            "plannedKey" to JsonPrimitive(e.plannedKey), "boardedKey" to e.boardedKey?.let(::JsonPrimitive))
     }
 
     /** `frame.ride` (S1b): the SPEC 3.3 keys plus phase, tz, known, planned and boardIndex. */
@@ -389,12 +400,18 @@ object TravelDecode {
         nextLeg = J.int(o["nextLeg"]) ?: 0,
         legCount = J.int(o["legCount"]) ?: 1,
         isLastLeg = J.bool(o["isLastLeg"]) ?: false,
-        arrive = J.obj(o["arrive"])?.let { a -> J.num(a["at"])?.let { ArriveIn(it, J.bool(a["off"]) ?: false) } },
+        arrive = J.obj(o["arrive"])?.let { a -> J.num(a["at"])?.let { ArriveIn(it, J.bool(a["off"]) ?: false, J.num(a["gpsAgeS"])) } },
         planned = changeRide(J.obj(o["planned"])!!),
         switchedTo = J.str(o["switchedTo"]),
         options = J.arr(o["options"]).map { changeRide(it.jsonObject) },
         walkS = J.num(o["walkS"]),
+        you = J.obj(o["you"])?.let { YouIn(J.num(it["metresToStop"]), J.bool(it["movingToward"]) ?: false, J.str(it["movingWithKey"])) },
+        walk = J.obj(o["walk"])?.let(::walkIn),
+        boardedNextKey = J.str(o["boardedNextKey"]),
     )
+
+    /** (S3b) The walk inputs (tc-reach-vectors.json). */
+    fun walkIn(w: JsonObject) = WalkIn(J.num(w["speedMps"]), J.int(w["walks"]) ?: 0, J.num(w["plannerSpeedMps"]))
 
     fun changeRide(o: JsonObject) = ChangeRide(
         key = J.str(o["key"])!!, line = J.str(o["line"]) ?: "", kind = J.str(o["kind"]) ?: "bus",
@@ -402,6 +419,7 @@ object TravelDecode {
         depSched = J.num(o["depSched"]), depTimes = J.arr(o["depTimes"]).map { timeIn(it.jsonObject) },
         arrSched = J.num(o["arrSched"]), arrTimes = J.arr(o["arrTimes"]).map { timeIn(it.jsonObject) },
         cancelled = J.bool(o["cancelled"]) ?: false, callsAtLegEnd = J.bool(o["callsAtLegEnd"]) ?: false,
+        ownGpsLeft = J.bool(o["ownGpsLeft"]), ownGpsAgeS = J.num(o["ownGpsAgeS"]), metresToStop = J.num(o["metresToStop"]), trip = J.str(o["trip"]),
     )
 
     /** (S3a) `frame.change` from its canonical JSON. */
@@ -418,6 +436,15 @@ object TravelDecode {
                     timeView(i["dep"]!!.jsonObject), J.obj(i["arr"])?.let(::timeView))
             },
             walkS = J.long(o["walkS"]),
+            fresh = J.bool(o["fresh"]), reach = J.str(o["reach"]), seen = J.str(o["seen"]), near = J.bool(o["near"]),
+            aboard = J.bool(o["aboard"]), boarded = J.bool(o["boarded"]),
+            choices = o["choices"]?.let { J.arr(it).map { x ->
+                val i = x.jsonObject
+                ChoiceRow(J.str(i["key"])!!, J.str(i["line"]) ?: "", J.str(i["kind"]) ?: "bus", J.str(i["name"])!!, J.str(i["from"]),
+                    J.obj(i["dep"])?.let(::timeView), J.obj(i["arr"])?.let(::timeView), J.str(i["reach"])!!, J.bool(i["yours"]) ?: false,
+                    J.bool(i["run"]) ?: false)
+            } },
+            canSwitch = J.bool(o["canSwitch"]),
         )
     }
 

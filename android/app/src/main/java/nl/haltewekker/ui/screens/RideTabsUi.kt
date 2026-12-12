@@ -381,7 +381,7 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
         // the plan's (S3a fix, logs-12/F16); the legs after it as planned
         val nd = nextDep?.takeIf { it.leg == k }
         l = l.copy(dep = if (nd != null) nd.at else r.departure, schedDep = nd?.scheduled ?: r.scheduledDeparture, arr = r.arrival,
-            schedArr = r.scheduledArrival, live = nd?.live ?: false, cancelled = k > s.index && r.cancelled, shown = nd?.shown)
+            schedArr = r.scheduledArrival, live = nd?.live ?: false, cancelled = k > s.index && (r.cancelled || nd?.cancelled == true), shown = nd?.shown)
     }
     if (r.isTrain && k >= s.index && code != null) {
         val lines = TrainNoticeStore.lines(rows, stops, code, r, r.toStop)
