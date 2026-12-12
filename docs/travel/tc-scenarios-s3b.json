@@ -3347,6 +3347,16 @@
      "t": 1797000280,
      "path": "change.reason",
      "eq": "onTheWay"
+    },
+    {
+     "t": 1797000280,
+     "path": "project.next.words",
+     "eq": "You’ll miss the bus 9 · take bus 8 at 16:10"
+    },
+    {
+     "t": 1797000280,
+     "path": "project.activityS3a.changeText",
+     "eq": "You’ll miss the bus 9 · take bus 8 at 16:10"
     }
    ]
   },
@@ -4094,6 +4104,1048 @@
      ],
      "path": "log",
      "notContains": "missed"
+    }
+   ]
+  },
+  {
+   "id": "s3b-missed-words-left",
+   "covers": [],
+   "regression": [],
+   "source": "synthetic (S3b review): bus 9 has no live time and leaves after you get off, 900 m from its stop",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000960,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "to": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c",
+        "lat": 51.62,
+        "lon": 5.46
+       },
+       "kind": "bus",
+       "line": "9",
+       "plannedTripId": "T9a",
+       "plannedDep": 1797001200,
+       "plannedArr": 1797002400,
+       "headsign": "Stop Z"
+      },
+      "legacyArrival": 1797002400,
+      "trip": {
+       "lastArr": 1797002400,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000970,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 900
+      }
+     }
+    },
+    {
+     "t": 1797001320,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 900
+      }
+     }
+    },
+    {
+     "t": 1797001400,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 900
+      }
+     }
+    },
+    {
+     "t": 1797001470,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 900
+      }
+     }
+    },
+    {
+     "t": 1797001530,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001320,
+     "path": "change.call",
+     "eq": "lookOut"
+    },
+    {
+     "t": 1797001400,
+     "path": "change.call",
+     "eq": "maybe"
+    },
+    {
+     "t": 1797001470,
+     "path": "change.call",
+     "eq": "missed"
+    },
+    {
+     "t": 1797001470,
+     "path": "change.reason",
+     "eq": "left"
+    },
+    {
+     "t": 1797001470,
+     "path": "project.next.words",
+     "eq": "Missed the bus 9 · take bus 8 at 16:10"
+    },
+    {
+     "within": [
+      1797000960,
+      1797001530
+     ],
+     "path": "project.next.words",
+     "notContains": "soon"
+    },
+    {
+     "within": [
+      1797000960,
+      1797001530
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s3b-missed-words-gone",
+   "covers": [],
+   "regression": [],
+   "source": "synthetic (S3b review): bus 9 live, its own GPS has it past its stop while you are 180 m away",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000960,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "to": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c",
+        "lat": 51.62,
+        "lon": 5.46
+       },
+       "kind": "bus",
+       "line": "9",
+       "plannedTripId": "T9a",
+       "plannedDep": 1797001200,
+       "plannedArr": 1797002400,
+       "headsign": "Stop Z"
+      },
+      "legacyArrival": 1797002400,
+      "trip": {
+       "lastArr": 1797002400,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000970,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [
+        {
+         "owner": "T9a|1797001200|stop:b",
+         "at": 1797001260,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000940,
+         "stopKey": "stop:b"
+        }
+       ],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 180
+      }
+     }
+    },
+    {
+     "t": 1797001230,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [
+        {
+         "owner": "T9a|1797001200|stop:b",
+         "at": 1797001260,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797001200,
+         "stopKey": "stop:b"
+        }
+       ],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 180
+      }
+     }
+    },
+    {
+     "t": 1797001290,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [
+        {
+         "owner": "T9a|1797001200|stop:b",
+         "at": 1797001260,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797001260,
+         "stopKey": "stop:b"
+        }
+       ],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a",
+       "ownGpsLeft": true,
+       "ownGpsAgeS": 20
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 180
+      }
+     }
+    },
+    {
+     "t": 1797001360,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": true
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [
+        {
+         "owner": "T9a|1797001200|stop:b",
+         "at": 1797001260,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797001330,
+         "stopKey": "stop:b"
+        }
+       ],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a",
+       "ownGpsLeft": true,
+       "ownGpsAgeS": 20
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a",
+        "metresToStop": 100
+       }
+      ],
+      "you": {
+       "metresToStop": 180
+      }
+     }
+    },
+    {
+     "t": 1797001420,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001230,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797001290,
+     "path": "change.call",
+     "eq": "maybe"
+    },
+    {
+     "t": 1797001360,
+     "path": "change.call",
+     "eq": "missed"
+    },
+    {
+     "t": 1797001360,
+     "path": "change.reason",
+     "eq": "gone"
+    },
+    {
+     "t": 1797001360,
+     "path": "project.next.words",
+     "eq": "Missed the bus 9 · take bus 8 at 16:10"
+    },
+    {
+     "within": [
+      1797000960,
+      1797001420
+     ],
+     "path": "project.next.words",
+     "notContains": "soon"
+    },
+    {
+     "within": [
+      1797000960,
+      1797001420
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "s3b-outcome-two-trips",
+   "covers": [],
+   "regression": [
+    "change-22",
+    "logs-11"
+   ],
+   "source": "synthetic (S3b review): two trips in one app session, each with a change into leg 2 on its planned bus 9",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 2,
+      "times": [
+       {
+        "owner": "T305a",
+        "at": 1797000960,
+        "scheduled": 1797000900,
+        "kind": "arr",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1796999990,
+        "stopKey": "stop:b"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "305",
+       "plannedTripId": "T305a",
+       "plannedDep": 1796999400,
+       "plannedArr": 1797000900,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T305a",
+       "line": "305",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 305",
+       "how": "gps"
+      },
+      "legacyArrival": 1797000960,
+      "trip": {
+       "lastArr": 1797002400,
+       "walkAfterS": 420
+      }
+     }
+    },
+    {
+     "t": 1797000015,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797000960,
+       "off": false
+      },
+      "planned": {
+       "key": "T9a|1797001200|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001200,
+       "depTimes": [],
+       "arrSched": 1797002400,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9a"
+      },
+      "options": [
+       {
+        "key": "T8a|1797001800|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001800,
+        "depTimes": [],
+        "arrSched": 1797003000,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true,
+        "trip": "T8a"
+       }
+      ],
+      "walkS": 120
+     }
+    },
+    {
+     "t": 1797001290,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "to": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c",
+        "lat": 51.62,
+        "lon": 5.46
+       },
+       "kind": "bus",
+       "line": "9",
+       "plannedTripId": "T9a",
+       "plannedDep": 1797001200,
+       "plannedArr": 1797002400,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T9a",
+       "line": "9",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 9",
+       "how": "gps"
+      },
+      "legacyArrival": 1797002400,
+      "trip": {
+       "lastArr": 1797002400,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797001350,
+     "clock": true
+    },
+    {
+     "t": 1797002500,
+     "ridePatch": {
+      "phase": "ended"
+     }
+    },
+    {
+     "t": 1797002600,
+     "clock": true
+    },
+    {
+     "t": 1797007200,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 2,
+      "times": [
+       {
+        "owner": "T305d",
+        "at": 1797008160,
+        "scheduled": 1797008100,
+        "kind": "arr",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1797007190,
+        "stopKey": "stop:b"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "305",
+       "plannedTripId": "T305d",
+       "plannedDep": 1797006600,
+       "plannedArr": 1797008100,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T305d",
+       "line": "305",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 305",
+       "how": "gps"
+      },
+      "legacyArrival": 1797008160,
+      "trip": {
+       "lastArr": 1797009600,
+       "walkAfterS": 420
+      }
+     }
+    },
+    {
+     "t": 1797007215,
+     "change": {
+      "tz": 3600,
+      "nextLeg": 1,
+      "legCount": 2,
+      "isLastLeg": false,
+      "arrive": {
+       "at": 1797008160,
+       "off": false
+      },
+      "planned": {
+       "key": "T9d|1797008400|stop:b",
+       "line": "9",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797008400,
+       "depTimes": [],
+       "arrSched": 1797009600,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T9d"
+      },
+      "options": [],
+      "walkS": 120
+     }
+    },
+    {
+     "t": 1797008490,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "to": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c",
+        "lat": 51.62,
+        "lon": 5.46
+       },
+       "kind": "bus",
+       "line": "9",
+       "plannedTripId": "T9d",
+       "plannedDep": 1797008400,
+       "plannedArr": 1797009600,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T9d",
+       "line": "9",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 9",
+       "how": "gps"
+      },
+      "legacyArrival": 1797009600,
+      "trip": {
+       "lastArr": 1797009600,
+       "walkAfterS": 420
+      }
+     }
+    },
+    {
+     "t": 1797008550,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797001290,
+      1797001350
+     ],
+     "path": "effects",
+     "containsKind": "outcome",
+     "outcome": "made",
+     "toLeg": 2,
+     "plannedKey": "T9a|1797001200|stop:b"
+    },
+    {
+     "t": 1797002500,
+     "path": "ride",
+     "isNull": true
+    },
+    {
+     "t": 1797002500,
+     "path": "change",
+     "isNull": true
+    },
+    {
+     "within": [
+      1797008490,
+      1797008550
+     ],
+     "path": "effects",
+     "containsKind": "outcome",
+     "outcome": "made",
+     "toLeg": 2,
+     "plannedKey": "T9d|1797008400|stop:b"
+    },
+    {
+     "within": [
+      1797000000,
+      1797008550
+     ],
+     "path": "log",
+     "prefix": "ride change · outcome",
+     "count": 2
     }
    ]
   }
