@@ -326,6 +326,32 @@
     "lastJudged",
     "roughGPSAge"
    ]
+  },
+  {
+   "method": "byHandRows",
+   "step": "s2b",
+   "file": "ios/App/TripDockBar.swift",
+   "within": "private func startOn\\(",
+   "mustContain": [
+    "go\\.startByHand\\(t, seen: BoardAsk\\.near\\(metres: v\\.metres",
+    "StartLook\\.byHand\\("
+   ],
+   "mustNotContain": [
+    "seen: true"
+   ]
+  },
+  {
+   "method": "byHandThroughCore",
+   "step": "s2b",
+   "file": "ios/App/Go.swift",
+   "within": "func startByHand\\(",
+   "mustContain": [
+    "TravelHost\\.shared\\.send\\(\\.user\\(",
+    "StartLook\\.starts\\("
+   ],
+   "mustNotContain": [
+    "FarStart\\.asks\\("
+   ]
   }
  ]
 }

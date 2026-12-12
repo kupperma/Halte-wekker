@@ -47,6 +47,15 @@ final class HostGrepTests: XCTestCase {
     /// the age of whichever look ran last (the shared `lastJudged` / `roughGPSAge`).
     func test_noSharedGPSAge() throws { try check("noSharedGPSAge") }
 
+    /// S2b (dock-12, INV-12): the which-one list's "your trip" row is near only when its bus is near you
+    /// (`BoardAsk.near`), never `seen: true` for any distance, and another row starts only through the gate's `byHand`;
+    /// so "Start anyway?" comes back far from the stop.
+    func test_byHandRows() throws { try check("byHandRows") }
+
+    /// S2b (dock-12, SPEC 4.6 rule 8): Go's start by hand goes through the start gate (`.user` with the row:
+    /// `TC.Start.byHand`) and starts only on its `startRide`; it no longer asks `FarStart` by itself.
+    func test_byHandThroughCore() throws { try check("byHandThroughCore") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()
