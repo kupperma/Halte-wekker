@@ -2125,6 +2125,179 @@
     "violations": []
    },
    "why": "no position: passed when timetable + delay is more than 30 s gone (120 < 151 − 30)"
+  },
+  {
+   "name": "a place, then time, then the place again: a time pass is not kept",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3100,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000520,
+      "ridePatch": {
+       "fixAge": 222
+      }
+     },
+     {
+      "t": 1797000540,
+      "ridePatch": {
+       "alongM": 2500,
+       "fixAge": 2
+      }
+     }
+    ]
+   },
+   "want": {
+    "passed": [
+     3,
+     4,
+     3
+    ],
+    "violations": []
+   },
+   "why": "your own fix puts the bus at 2500 m (index 3 passed); with the fix 222 s old the time says index 4 (BASE+480 is 40 s gone) and the rows show it; the next fix puts the bus at 3100 m, short of index 4 (3200): passed 3 again. A time pass is shown, never kept, once a place was known for the key (S4 fix: a late bus standing with no fix is not moved past its stop for good)"
   }
  ],
  "rows": [
@@ -4023,31 +4196,31 @@
    "want": {
     "samples": [
      [
-      1797000214,
+      1797000212,
       20573
      ],
      [
-      1797000239,
+      1797000237,
       20207
      ],
      [
-      1797000269,
+      1797000267,
       20154
      ],
      [
-      1797000329,
+      1797000327,
       19346
      ],
      [
-      1797000389,
+      1797000387,
       18648
      ],
      [
-      1797000408,
+      1797000406,
       18694
      ],
      [
-      1797000426,
+      1797000424,
       18257
      ]
     ],
@@ -4058,7 +4231,7 @@
     ],
     "violations": []
    },
-   "why": "road metres checked against the last sample kept: +356 m in 2 s (178 m/s > 31), +483 m back in 29 s (more than 150 m back within 60 s), +874 m in 15 s: dropped; the first drop logged once; km to go never jumps (a spike holds the last shown)"
+   "why": "road metres checked against the last sample kept, each timed by its fix (t − fixAge 2): +356 m in 2 s (178 m/s > 31), +483 m back in 29 s (more than 150 m back within 60 s), +874 m in 15 s: dropped; the first drop logged once; km to go never jumps (a spike holds the last shown)"
   },
   {
    "name": "train: 60 m/s is kept",
@@ -4143,15 +4316,15 @@
    "want": {
     "samples": [
      [
-      1797000000,
+      1796999998,
       30000
      ],
      [
-      1797000010,
+      1797000008,
       29400
      ],
      [
-      1797000020,
+      1797000018,
       28800
      ]
     ],
@@ -4245,11 +4418,11 @@
    "want": {
     "samples": [
      [
-      1797000000,
+      1796999998,
       30000
      ],
      [
-      1797000020,
+      1797000018,
       29300
      ]
     ],
@@ -4436,11 +4609,11 @@
    "want": {
     "samples": [
      [
-      1797000000,
+      1796999998,
       6000
      ],
      [
-      1797000020,
+      1797000018,
       5800
      ]
     ],
@@ -4452,7 +4625,7 @@
    "why": "every other reading has no road metres (ride-12, live-18): only road samples; km to go stays on the road shown in the last 60 s"
   },
   {
-   "name": "a 400 m fix: km to go held 60 s, then none",
+   "name": "a 400 m fix: km to go held at the last good reading",
    "in": {
     "events": [
      {
@@ -4543,28 +4716,266 @@
    "want": {
     "samples": [
      [
-      1797000000,
+      1796999998,
       6000
      ],
      [
-      1797000010,
+      1797000008,
       5900
      ],
      [
-      1797000040,
+      1797000038,
       5000
      ],
      [
-      1797000075,
+      1797000073,
       4000
      ]
     ],
-    "metres": null,
-    "metresBy": null,
+    "metres": 5900,
+    "metresBy": "road",
     "logs": [],
     "violations": []
    },
-   "why": "km to go only from fixes acc ≤ 100 (ride-14): the 400 m fixes hold the last shown (5900) for 60 s, then none"
+   "why": "km to go only from fixes acc ≤ 100 (ride-14): the 400 m fixes hold the last shown (5900, by road) until a good fix replaces it, never blank (S4 fix: was none after 60 s)"
+  },
+  {
+   "name": "no new fix while it stands: km to go held",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 6000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000010,
+      "ridePatch": {
+       "alongM": 5900,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000100,
+      "ridePatch": {
+       "fixAge": 92
+      }
+     },
+     {
+      "t": 1797000200,
+      "ridePatch": {
+       "fixAge": 192
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1796999998,
+      6000
+     ],
+     [
+      1797000008,
+      5900
+     ]
+    ],
+    "metres": 5900,
+    "metresBy": "road",
+    "logs": [],
+    "violations": []
+   },
+   "why": "the ride GPS sends no fix while the vehicle stands at a light; the snapshots carry the last fix, older than 60 s: no new reading, km to go holds 5900 (ride-14 'not updated', never hidden)"
+  },
+  {
+   "name": "a snapshot of the last fix between fixes 1 s apart: timed by the fix",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 3100,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000301,
+      "ridePatch": {
+       "alongM": 3075,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000302,
+      "ridePatch": {
+       "alongM": 3050,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000303,
+      "ridePatch": {
+       "alongM": 3025,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000304,
+      "ridePatch": {
+       "alongM": 3000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000305.5,
+      "ridePatch": {
+       "alongM": 2975,
+       "fixAge": 0.5
+      }
+     },
+     {
+      "t": 1797000305.75,
+      "ridePatch": {
+       "alongM": 2945,
+       "fixAge": 0
+      }
+     },
+     {
+      "t": 1797000306,
+      "ridePatch": {
+       "alongM": 2950,
+       "fixAge": 0
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000300,
+      3100
+     ],
+     [
+      1797000305,
+      2975
+     ]
+    ],
+    "metres": 2950,
+    "metresBy": "road",
+    "logs": [],
+    "violations": []
+   },
+   "why": "fixes 1 s apart at 25 m/s; a timer snapshot at +305.5 carries the fix taken at +305: its reading is timed +305 (t − fixAge), so the fix at +306 is 25 m in 1 s, not 50 m/s in 0.5 s (S4 fix: no false INV-20 drop); a fix 0.75 s after the sample is too close for a speed (dt < 1 s), its 30 m of noise kept"
   }
  ],
  "observedLate": [
@@ -4973,7 +5384,7 @@
      "late"
     ],
     "arrival": {
-     "at": 1797001132,
+     "at": 1797001130,
      "delayMin": 5,
      "label": "+5",
      "live": false,
@@ -4984,7 +5395,7 @@
     "words": "live says 15:55, running later",
     "violations": []
    },
-   "why": "Late saw two stops passed about +292 s; the live says +60 s: 292 ≥ 60 + 120, the live is beaten (INV-21): source late at the timetable + lateness, words 'live says HH:MM, running later'"
+   "why": "Late saw two stops passed about +290 s (timed by the fix); the live says +60 s: 290 ≥ 60 + 120, the live is beaten (INV-21): source late at the timetable + lateness, words 'live says HH:MM, running later'"
   },
   {
    "name": "a newer live that agrees: live again",
@@ -5936,7 +6347,7 @@
     "words": null,
     "violations": []
    },
-   "why": "292 < 240 + 120: not beaten, the live time stands"
+   "why": "290 < 240 + 120: not beaten, the live time stands"
   }
  ]
 }

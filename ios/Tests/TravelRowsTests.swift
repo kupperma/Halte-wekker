@@ -63,22 +63,31 @@ final class TravelRowsTests: XCTestCase {
         XCTAssertEqual(w.gap, TC.Project.Run(from: nil, to: nil, minutes: 24))
     }
 
-    /// (S4 review) Where you got on is never among the stops still to come, also while it is still `next` (just after
-    /// boarding: not passed by place or time, the bus not yet 200 m on). Android's `TravelScreens.ahead` (`drop(1)`) and
-    /// iOS before S4 (`vehicleStops.dropFirst()`) never listed it either. The dots leave it out too.
-    func test_boardRowNeverAhead() throws {
+    /// (S4 review) Where you got on is among the stops still to come only while it is `next`, so the list starts where
+    /// "Next:" (`Along.next`) says, as Android's `TravelScreens.ahead`; once passed it is gone. The bar's dots and its
+    /// long run never count it (Android's `afterBoard`): before, it made a dot at the bar's start.
+    func test_boardRowOnlyWhileNext() throws {
         let t0 = 1_800_000_000
         let rows = [row(2, "Stop A", .next, at: t0 + 60, m: 1000), row(3, "Stop B", .ahead, at: t0 + 240, m: 2000),
                     row(4, "Stop E", .yours, at: t0 + 600, m: 5000)]
         let v = try XCTUnwrap(TC.Project.rideRows(frame(rows, arrivalAt: t0 + 600), progress: 0, now: Double(t0)))
-        XCTAssertEqual(v.ahead.map(\.name), ["Stop B"])
+        XCTAssertEqual(v.ahead.map(\.name), ["Stop A", "Stop B"])
+        XCTAssertEqual(v.ahead.first?.name, TC.Along.next(of: rows)?.name)
         XCTAssertEqual(v.dots, [0.25])
         XCTAssertEqual(v.last?.name, "Stop E")
-        // only where you got on and your stop: nothing in between
-        let two = [row(2, "Stop A", .next, at: t0 + 60, m: 1000), row(4, "Stop E", .yours, at: t0 + 600, m: 5000)]
-        let w = try XCTUnwrap(TC.Project.rideRows(frame(two, arrivalAt: t0 + 600), progress: 0, now: Double(t0)))
-        XCTAssertEqual(w.ahead, [])
+        // once passed it is gone
+        var on = rows
+        on[0].state = .passed
+        on[1].state = .next
+        let p = try XCTUnwrap(TC.Project.rideRows(frame(on, arrivalAt: t0 + 600), progress: 0, now: Double(t0)))
+        XCTAssertEqual(p.ahead.map(\.name), ["Stop B"])
+        XCTAssertEqual(p.dots, [0.25])
+        // only where you got on and your stop: no dot, and the long run is from where you got on
+        let two = [row(2, "Stop A", .next, at: t0 + 60, m: 1000), row(4, "Stop E", .yours, at: t0 + 900, m: 5000)]
+        let w = try XCTUnwrap(TC.Project.rideRows(frame(two, arrivalAt: t0 + 900), progress: 0, now: Double(t0)))
+        XCTAssertEqual(w.ahead.map(\.name), ["Stop A"])
         XCTAssertEqual(w.dots, [])
+        XCTAssertEqual(w.gap, TC.Project.Run(from: nil, to: nil, minutes: 14))
     }
 
     /// (S4 review) A run's minutes by the core's one rounding (`TC.Num.round`, floor(x + 0.5); SPEC 2.3), as Android's

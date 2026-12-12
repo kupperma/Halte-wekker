@@ -483,11 +483,12 @@ extension TC {
         }
 
         /// (S4, SPEC 3.6 "Stops, bar dots, Next:") The ride screen's stops from the frame's rows, never by the clock
-        /// (ride-2, live-6): the rows still to come between the first (where you got on) and the last (`next`, then
-        /// `ahead`), the last row (your stop; when
-        /// the vehicle doesn't call there, its last call of the, maybe cut, list), the bar's dots for the rows to come
-        /// past `progress` (by road metres between the first and the last row, else by row time), and the first run of
-        /// `runGap` or more with no stop from the vehicle's spot (`now`, kept within the rows' times) to the last row.
+        /// (ride-2, live-6): the rows still to come before the last (`next`, then `ahead`; the row where you got on is
+        /// one while it is next, so the list starts where "Next:" says, as Android's `TravelScreens.ahead`), the last row
+        /// (your stop; when the vehicle doesn't call there, its last call of the, maybe cut, list), the bar's dots for the
+        /// rows to come after the first past `progress` (by road metres between the first and the last row, else by row
+        /// time), and the first run of `runGap` or more with no stop from the vehicle's spot (`now`, kept within the rows'
+        /// times) over the rows to come after the first to the last row (Android's `dots`, `longRun`).
         struct RideRows: Equatable {
             var ahead: [RideFrame.Stop]
             var last: RideFrame.Stop?
@@ -509,12 +510,14 @@ extension TC {
         static func rideRows(_ f: Frame, progress: Double?, now: Double) -> RideRows? {
             guard let r = f.ride, let rows = r.stops, rows.count >= 2 else { return nil }
             let last: RideFrame.Stop = rows[rows.count - 1]
-            // (S4 review) never the first row, where you got on (Android `TravelScreens.ahead`, `rows.drop(1)`)
-            let ahead: [RideFrame.Stop] = rows.dropLast().dropFirst().filter { $0.state == .next || $0.state == .ahead }
+            let ahead: [RideFrame.Stop] = rows.dropLast().filter { $0.state == .next || $0.state == .ahead }
+            // (S4 review) the bar's dots and its long run never count the first row, where you got on (Android's
+            // `afterBoard`, `rows.drop(1)`)
+            let after: [RideFrame.Stop] = rows.dropLast().dropFirst().filter { $0.state == .next || $0.state == .ahead }
             let first: RideFrame.Stop = rows[0]
             let endAt: Int? = r.to.calls == .yes ? (r.arrival?.at ?? last.at) : last.at
             var dots: [Double] = []
-            for x in ahead {
+            for x in after {
                 var fr: Double?
                 if let ma = first.m, let mb = last.m, let mx = x.m, mb > ma {
                     fr = Double(mx - ma) / Double(mb - ma)
@@ -526,7 +529,7 @@ extension TC {
                 if let p = progress, c <= p { continue }
                 dots.append(c)
             }
-            return RideRows(ahead: ahead, last: last, dots: dots, gap: gap(ahead, first: first, endAt: endAt, now: now))
+            return RideRows(ahead: ahead, last: last, dots: dots, gap: gap(after, first: first, endAt: endAt, now: now))
         }
 
         /// The first long run: from the vehicle's spot (`now`, no earlier than the first row's time and no later than
