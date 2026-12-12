@@ -4618,9 +4618,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         // (travel S3b, change-22, logs-11) against the plan's own ride for the leg (never the one picked at the change);
         // a ride a Switch or Faster took, or one picked by hand that isn't the planned one, is "took another": not
-        // counted (`TC.Change.outcome`, the engine's own rule), only made or missed go into your change odds
-        if index > 0, changeToRecord, let a = changeArrived, let p = route?.planned?[safe: index] {
-            changeToRecord = false
+        // counted (`TC.Change.outcome`, the engine's own rule), only made or missed go into your change odds.
+        // (travel S4 carry-over, F5) The core's `.outcome` records it first (`recordChange`, from `runTravel`); this is
+        // the fallback when it told none (`changeToRecord` still set).
+        if index > 0, changeToRecord, changeArrived != nil, let p = route?.planned?[safe: index] {
             let from = GeoPoint(l.from.coordinate)
             let dep = stops.filter { Geo.metres(GeoPoint($0.coordinate), from) <= 1500 }
                 .min { Geo.metres(GeoPoint($0.coordinate), from) < Geo.metres(GeoPoint($1.coordinate), from) }?.arrival
@@ -4629,11 +4630,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let outcome: String? = TC.Change.outcome(plannedKey: p.tripId, boardedKey: v.tripId, switched: switched, byHand: pickedByHand,
                                                      boardedDep: boardedDep, plannedDep: TC.Num.whole(p.departure.timeIntervalSince1970))
             if outcome == TC.Change.tookAnother {
-                rideLog("change · took another · \(a.fromLine) → \(v.line) at \(l.from.short): not counted")
+                recordChange(toLeg: index + 1, outcome: TC.Change.tookAnother, plannedKey: p.tripId, line: v.line)   // logged, not counted
             } else if let o = outcome {
-                let ok: Bool = o == TC.Change.made
-                HabitStore.shared.recordChange(from: a.fromLine, to: p.line, at: l.from.name, time: p.departure, made: ok)
-                rideLog("change · \(ok ? "made it" : "missed it") · \(a.fromLine) → \(p.line) at \(l.from.short)")
+                recordChange(toLeg: index + 1, outcome: o, plannedKey: p.tripId, line: v.line)
+            } else {
+                changeToRecord = false
             }
         }
     }
@@ -6770,10 +6771,33 @@ extension TripManager {
                 }
             case .notice(_, let kind, let title, let body):
                 if kind == TC.Ride.wayOnKind { wayOnNotice(title: title, body: body) }
+            case .outcome(let toLeg, let outcome, let plannedKey, _):
+                recordChange(toLeg: toLeg, outcome: outcome, plannedKey: plannedKey, line: vehicle?.line ?? "")
             default:
                 break
             }
         }
+    }
+
+    /// (travel S4 carry-over, S3b F5) How the change to this leg went, into your change odds: from the core's `.outcome`
+    /// (SPEC 4.8, change-22), else `noteBoarding`'s own reading when the core told none (the leg under way without a
+    /// vehicle the core knows, or no telling): once per change either way (`changeToRecord`). Only the change to this
+    /// leg (`toLeg` 1-based) against the plan's own ride for it; "took another" is not counted. True: recorded or
+    /// logged here.
+    @discardableResult
+    private func recordChange(toLeg: Int, outcome: String, plannedKey: String, line: String) -> Bool {
+        guard !demo, index > 0, index + 1 == toLeg, changeToRecord, let a = changeArrived, let l = leg,
+              let p = route?.planned?[safe: index], p.tripId == plannedKey else { return false }
+        changeToRecord = false
+        if outcome == TC.Change.tookAnother {
+            rideLog("change · took another · \(a.fromLine) → \(line) at \(l.from.short): not counted")
+            return true
+        }
+        guard outcome == TC.Change.made || outcome == TC.Change.missed else { return true }
+        let ok: Bool = outcome == TC.Change.made
+        HabitStore.shared.recordChange(from: a.fromLine, to: p.line, at: l.from.name, time: p.departure, made: ok)
+        rideLog("change · \(ok ? "made it" : "missed it") · \(a.fromLine) → \(p.line) at \(l.from.short)")
+        return true
     }
 
     /// (travel S1b, SPEC 4.3) The leg as the travel core takes it: every value with its owner and its own age, public
