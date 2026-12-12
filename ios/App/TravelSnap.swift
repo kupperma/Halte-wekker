@@ -212,6 +212,30 @@ enum TravelSnap {
         return out
     }
 
+    /// (travel S4 review) Whether the vehicle's calls carry per-stop live times (`TC.RideIn.Calls.live`; the core then
+    /// takes each call's `arr` as it is, else its timetable time plus the frame's delay). From the vehicle's own trip
+    /// answer with these very calls (`tripLive`, nil: no such answer); without one, its calls came from the same
+    /// answer `noteWakeTrip` read for this vehicle (`wakeOwner`), which had a live arrival at your stop (`wakeLive`) only
+    /// when that answer was live: then its `arr` times are already live (never from the copy saved on the phone),
+    /// so the delay is not counted twice.
+    static func callsLive(tripLive: Bool?, usingSaved: Bool, owner: String, wakeOwner: String?, wakeLive: Bool,
+                          wakeSaved: Bool) -> Bool {
+        guard !usingSaved else { return false }
+        if let l = tripLive { return l }
+        return wakeOwner == owner && wakeLive && !wakeSaved
+    }
+
+    /// (travel S4 review) The gentle wake card's line under its title (`GentleArriveView`): "There at 10:10 · 1.2 km to
+    /// go", or the part that is known; nil: nothing known. Without metres there is no "to go" part (never "0 m").
+    static func gentleLine(there: String?, toGo: String?) -> String? {
+        switch (there, toGo) {
+        case let (t?, m?): return "There at " + t + " · " + m + " to go"
+        case let (t?, nil): return "There at " + t
+        case let (nil, m?): return m + " to go"
+        case (nil, nil): return nil
+        }
+    }
+
     /// (travel S3b review, change-22, SPEC 4.8 `switchedTo`) A Switch rewrote the next leg onto the ride you chose
     /// (`switchedKey` for leg `switchedLeg`, 0-based): the core is told it was chosen (`switchedTo` = the planned ride, as
     /// Android sends it), so the outcome once that leg runs is "took another", never "made". The planned ride keeps its own

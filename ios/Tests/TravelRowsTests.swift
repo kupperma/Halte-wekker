@@ -63,6 +63,36 @@ final class TravelRowsTests: XCTestCase {
         XCTAssertEqual(w.gap, TC.Project.Run(from: nil, to: nil, minutes: 24))
     }
 
+    /// (S4 review) Where you got on is never among the stops still to come, also while it is still `next` (just after
+    /// boarding: not passed by place or time, the bus not yet 200 m on). Android's `TravelScreens.ahead` (`drop(1)`) and
+    /// iOS before S4 (`vehicleStops.dropFirst()`) never listed it either. The dots leave it out too.
+    func test_boardRowNeverAhead() throws {
+        let t0 = 1_800_000_000
+        let rows = [row(2, "Stop A", .next, at: t0 + 60, m: 1000), row(3, "Stop B", .ahead, at: t0 + 240, m: 2000),
+                    row(4, "Stop E", .yours, at: t0 + 600, m: 5000)]
+        let v = try XCTUnwrap(TC.Project.rideRows(frame(rows, arrivalAt: t0 + 600), progress: 0, now: Double(t0)))
+        XCTAssertEqual(v.ahead.map(\.name), ["Stop B"])
+        XCTAssertEqual(v.dots, [0.25])
+        XCTAssertEqual(v.last?.name, "Stop E")
+        // only where you got on and your stop: nothing in between
+        let two = [row(2, "Stop A", .next, at: t0 + 60, m: 1000), row(4, "Stop E", .yours, at: t0 + 600, m: 5000)]
+        let w = try XCTUnwrap(TC.Project.rideRows(frame(two, arrivalAt: t0 + 600), progress: 0, now: Double(t0)))
+        XCTAssertEqual(w.ahead, [])
+        XCTAssertEqual(w.dots, [])
+    }
+
+    /// (S4 review) A run's minutes by the core's one rounding (`TC.Num.round`, floor(x + 0.5); SPEC 2.3), as Android's
+    /// `longRun` (`floor(x + 0.5)`): 10.5 min is 11, 10 min 29 s is 10.
+    func test_runMinutesByTheOneRounding() throws {
+        let t0 = 1_800_000_000
+        let half = [row(0, "Stop A", .passed, at: t0, m: nil), row(1, "Stop E", .yours, at: t0 + 630, m: nil)]
+        let v = try XCTUnwrap(TC.Project.rideRows(frame(half, arrivalAt: t0 + 630), progress: nil, now: Double(t0)))
+        XCTAssertEqual(v.gap, TC.Project.Run(from: nil, to: nil, minutes: 11))
+        let less = [row(0, "Stop A", .passed, at: t0, m: nil), row(1, "Stop E", .yours, at: t0 + 629, m: nil)]
+        let w = try XCTUnwrap(TC.Project.rideRows(frame(less, arrivalAt: t0 + 629), progress: nil, now: Double(t0)))
+        XCTAssertEqual(w.gap, TC.Project.Run(from: nil, to: nil, minutes: 10))
+    }
+
     /// It doesn't call at your stop: the last row is its last call (no arrival of yours).
     func test_notCallingLastRow() throws {
         let t0 = 1_800_000_000

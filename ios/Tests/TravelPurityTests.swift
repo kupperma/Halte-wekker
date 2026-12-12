@@ -23,6 +23,8 @@ final class TravelPurityTests: XCTestCase {
         ("random", "\\.random\\s*\\(|\\barc4random|\\bSystemRandomNumberGenerator\\b"),
         ("Thread or Task", "\\b(Thread|Task|OperationQueue)\\b|\\bawait\\b"),
         ("FileManager, Bundle or NotificationCenter", "\\b(FileManager|Bundle|NotificationCenter)\\b"),
+        // (S4 review) SPEC 2.3: the one rounding is TC.Num.round (floor(x + 0.5)), never the platform's own
+        (".rounded()", "\\.rounded\\s*\\("),
     ]
 
     /// The problems of one core file: forbidden tokens in code and imports other than Foundation, "name:line: what".
@@ -82,6 +84,7 @@ final class TravelPurityTests: XCTestCase {
             ("let r = Int.random(in: 0...9)", "random"),
             ("Task { await f() }", "Thread or Task"),
             ("let b = Bundle.main", "FileManager, Bundle or NotificationCenter"),
+            ("let m = Int((s / 60).rounded())", ".rounded()"),
         ]
         for (line, want) in cases {
             let got = try Self.problems("bad.swift", "import Foundation\n" + line + "\n")

@@ -740,11 +740,11 @@ struct GentleArriveView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: DS.s8) {
-                    if let a = trip.frameArrival {          // (travel S1c) the frame's arrival and metres
-                        Text("There at \(Fmt.hhmm(a)) · \(Fmt.distance(trip.frameMetres ?? 0)) to go").font(DS.body).monospacedDigit()
+                    // (travel S1c) the frame's arrival and metres; (S4 review) no "to go" part without metres, never "0 m"
+                    let toGo: Double? = trip.frameArrival == nil ? (trip.frameMetres ?? trip.distance) : trip.frameMetres
+                    if let line = TravelSnap.gentleLine(there: trip.frameArrival.map { Fmt.hhmm($0) }, toGo: toGo.map { Fmt.distance($0) }) {
+                        Text(line).font(DS.body).monospacedDigit()
                             .foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text("\(Fmt.distance(trip.frameMetres ?? trip.distance ?? 0)) to go").font(DS.body).monospacedDigit().foregroundStyle(DS.secondary)
                     }
                     if let d = door.line(for: trip.leg?.to.name) {
                         Text(d).font(DS.bodyStrong).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)

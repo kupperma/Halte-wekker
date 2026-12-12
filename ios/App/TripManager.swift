@@ -64,6 +64,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     @Published private(set) var vehicle: Vehicle? {
         didSet {
             if oldValue?.tripId != vehicle?.tripId { wakeLive = nil; wakeRoute = []; etaTripReset() }   // (another one's times aren't this one's)
+            if oldValue?.tripId != vehicle?.tripId { alongTrip = nil; alongFix = nil }   // (travel S4 review) nor its road
             sendTravel()                                  // (travel S1b) the ride's frame follows the vehicle
             // (0.36) at a change, the next leg found the one you got off: still on board, no "Did you check out?"
             if let p = checkOutPending, let v = vehicle, v.tripId == p.gotOff, oldValue?.tripId != v.tripId { checkOutLook(speed: nil, sameVehicle: true) }
@@ -6822,8 +6823,11 @@ extension TripManager {
                 let sched: Date? = st.flatMap { $0.scheduledArrival ?? $0.scheduled ?? $0.scheduledDeparture }
                 list.append(Self.travelCall(s, alongM: trip?.metres(ofStop: i), sched: sched?.timeIntervalSince1970))
             }
-            r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched, list: list,
-                                      live: !usingSaved && (trip?.live ?? false))
+            // (S4 review) without that answer, its calls' `arr` are the live times of the answer noteWakeTrip read for
+            // it when that one was live: not counted late twice (`TravelSnap.callsLive`)
+            let live: Bool = TravelSnap.callsLive(tripLive: trip?.live, usingSaved: usingSaved, owner: owner,
+                                                  wakeOwner: wakeLiveOwner, wakeLive: wakeLive != nil, wakeSaved: wakeLiveSaved)
+            r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched, list: list, live: live)
         }
         r.anchor = travelAnchor(now: now)                 // (travel S4) the vehicle's own GPS along its road
         if !wakeRoute.isEmpty {

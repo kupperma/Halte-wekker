@@ -483,7 +483,8 @@ extension TC {
         }
 
         /// (S4, SPEC 3.6 "Stops, bar dots, Next:") The ride screen's stops from the frame's rows, never by the clock
-        /// (ride-2, live-6): the rows still to come before the last (`next`, then `ahead`), the last row (your stop; when
+        /// (ride-2, live-6): the rows still to come between the first (where you got on) and the last (`next`, then
+        /// `ahead`), the last row (your stop; when
         /// the vehicle doesn't call there, its last call of the, maybe cut, list), the bar's dots for the rows to come
         /// past `progress` (by road metres between the first and the last row, else by row time), and the first run of
         /// `runGap` or more with no stop from the vehicle's spot (`now`, kept within the rows' times) to the last row.
@@ -508,7 +509,8 @@ extension TC {
         static func rideRows(_ f: Frame, progress: Double?, now: Double) -> RideRows? {
             guard let r = f.ride, let rows = r.stops, rows.count >= 2 else { return nil }
             let last: RideFrame.Stop = rows[rows.count - 1]
-            let ahead: [RideFrame.Stop] = rows.dropLast().filter { $0.state == .next || $0.state == .ahead }
+            // (S4 review) never the first row, where you got on (Android `TravelScreens.ahead`, `rows.drop(1)`)
+            let ahead: [RideFrame.Stop] = rows.dropLast().dropFirst().filter { $0.state == .next || $0.state == .ahead }
             let first: RideFrame.Stop = rows[0]
             let endAt: Int? = r.to.calls == .yes ? (r.arrival?.at ?? last.at) : last.at
             var dots: [Double] = []
@@ -538,7 +540,7 @@ extension TC {
             marks.append((name: nil, at: end))
             for x in marks {
                 if x.at - prev.at >= runGap {
-                    return Run(from: prev.name, to: x.name, minutes: Int(((x.at - prev.at) / 60).rounded()))
+                    return Run(from: prev.name, to: x.name, minutes: TC.Num.whole((x.at - prev.at) / 60))
                 }
                 prev = x
             }

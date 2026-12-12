@@ -272,4 +272,59 @@ final class TravelSnapTests: XCTestCase {
         XCTAssertFalse(TravelSnap.shareMatched(hasVehicle: true, choosing: 2, matcherPick: true, how: "gps"))
         XCTAssertFalse(TravelSnap.shareMatched(hasVehicle: false, choosing: 1, matcherPick: true, how: "gps"))
     }
+
+    /// (S4 review) Bus +4 with live times, just switched to: its calls came without their own trip answer in hand (no
+    /// timetable time per call; each `arr` is the answer's live time). `noteWakeTrip` read that answer live for this very
+    /// bus, so the calls are live and the rows say the live times, not 4 minutes later than live (the delay counted
+    /// twice, also in the stops passed by time). From the copy saved on the phone, or another bus's answer, or a
+    /// timetable-only one: not live (timetable plus the frame's delay). The answer with these calls, when there, says.
+    func test_callsLiveWithoutTheirOwnAnswer() {
+        XCTAssertTrue(TravelSnap.callsLive(tripLive: nil, usingSaved: false, owner: "T1", wakeOwner: "T1", wakeLive: true,
+                                           wakeSaved: false))
+        XCTAssertFalse(TravelSnap.callsLive(tripLive: nil, usingSaved: false, owner: "T1", wakeOwner: "T0", wakeLive: true,
+                                            wakeSaved: false))
+        XCTAssertFalse(TravelSnap.callsLive(tripLive: nil, usingSaved: false, owner: "T1", wakeOwner: "T1", wakeLive: false,
+                                            wakeSaved: false))
+        XCTAssertFalse(TravelSnap.callsLive(tripLive: nil, usingSaved: false, owner: "T1", wakeOwner: "T1", wakeLive: true,
+                                            wakeSaved: true))
+        XCTAssertFalse(TravelSnap.callsLive(tripLive: true, usingSaved: true, owner: "T1", wakeOwner: "T1", wakeLive: true,
+                                            wakeSaved: false))
+        XCTAssertTrue(TravelSnap.callsLive(tripLive: true, usingSaved: false, owner: "T1", wakeOwner: nil, wakeLive: false,
+                                           wakeSaved: false))
+        XCTAssertFalse(TravelSnap.callsLive(tripLive: false, usingSaved: false, owner: "T1", wakeOwner: "T1", wakeLive: true,
+                                            wakeSaved: false))
+        // the rows through the core: calls with live `arr` only (+4: timetable t0+360/660/960), the frame's delay +4
+        let t0: Double = 1_800_000_000
+        let calls: [TC.RideIn.Call] = [
+            TC.RideIn.Call(name: "Stop A", key: "c:A", lat: 51.60, lon: 5.50, arr: t0 + 600),
+            TC.RideIn.Call(name: "Stop B", key: "c:B", lat: 51.62, lon: 5.45, arr: t0 + 900),
+            TC.RideIn.Call(name: "Stop C", key: "c:C", lat: 51.64, lon: 5.40, arr: t0 + 1200),
+            TC.RideIn.Call(name: "Stop E", key: "c:E", lat: 51.66, lon: 5.35, arr: t0 + 1500),
+        ]
+        let leg = TC.RideIn.Leg(from: TC.StopRef(name: "Stop A", key: "c:A", lat: 51.60, lon: 5.50),
+                                to: TC.StopRef(name: "Stop E", key: "c:E", lat: 51.66, lon: 5.35), kind: .bus, line: "306",
+                                plannedTripId: "T0")
+        let live: Bool = TravelSnap.callsLive(tripLive: nil, usingSaved: false, owner: "T1", wakeOwner: "T1", wakeLive: true,
+                                              wakeSaved: false)
+        let r = TC.RideIn(t: t0 + 300, tz: 3600, leg: leg,
+                          vehicle: TC.RideIn.Vehicle(tripId: "T1", line: "306", kind: .bus, title: "bus 306", how: "live"),
+                          calls: TC.RideIn.Calls(owner: "T1", asOf: nil, origin: .fetched, list: calls, live: live))
+        let to = TC.RideFrame.To(name: "Stop E", short: "Stop E", spoken: "Stop E", key: "c:E", calls: .yes, index: 3,
+                                 planned: "Stop E", offPlan: false)
+        let arrival = TC.TimeView(at: Int(t0) + 1500, scheduled: Int(t0) + 1260, source: .live, feed: .transitous,
+                                  asOf: Int(t0) + 290, ageS: 10, live: true, stale: false, delayMin: 4, label: "+4")
+        var mem = TC.AlongMemory()
+        let made = TC.Along.rows(&mem, r, vehicleKey: "T1", own: calls, board: 0, to: to, arrival: arrival, t: t0 + 300)
+        XCTAssertEqual(made?.rows.map(\.at), [Int(t0) + 600, Int(t0) + 900, Int(t0) + 1200, Int(t0) + 1500])
+        XCTAssertEqual(made?.rows.map(\.state), [.next, .ahead, .ahead, .yours])
+    }
+
+    /// (S4 review) The gentle wake card says only what it knows: no "to go" part without metres (the frame holds none
+    /// after a long stand or with a rough fix), never "0 m to go" 1-2 km before the stop.
+    func test_gentleLineNeverZeroMetres() {
+        XCTAssertEqual(TravelSnap.gentleLine(there: "10:10", toGo: "1.4 km"), "There at 10:10 · 1.4 km to go")
+        XCTAssertEqual(TravelSnap.gentleLine(there: "10:10", toGo: nil), "There at 10:10")
+        XCTAssertEqual(TravelSnap.gentleLine(there: nil, toGo: "800 m"), "800 m to go")
+        XCTAssertNil(TravelSnap.gentleLine(there: nil, toGo: nil))
+    }
 }
