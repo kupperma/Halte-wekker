@@ -39,6 +39,8 @@ class RideTickTest {
         // a leg without a stop asks no trip, the change still runs
         assertFalse(RideTick.tripDue(0.0, Double.NEGATIVE_INFINITY, tripEvery, hasStop = false))
         assertTrue(RideTick.changeDue(index = 0, rideCount = 3, atChange = false))
+        // (S3a review) and the loop really runs the guide outside the trip gate
+        loopCallsTheGuideOutsideTheTripGate()
     }
 
     @Test fun changeDueAlongTheTrip() {
@@ -64,19 +66,56 @@ class RideTickTest {
 
     @Test fun boardAsksStayBounded() {
         val ticks = passes(600, 15)
-        // every ask answers: one per 120 s kept board
-        var kept: Double? = null
-        var asked: Double? = null
-        var asks = 0
-        for (now in ticks) if (RideTick.boardDue(now, kept, asked)) { asked = now; kept = now; asks++ }
-        assertEquals("at 0, 120, 240, 360, 480 s", 5, asks)
-        // every ask fails (nothing kept): not on every 15 s pass, at most every 45 s (the old gate's fastest)
-        kept = null; asked = null; asks = 0
-        for (now in ticks) if (RideTick.boardDue(now, kept, asked)) { asked = now; asks++ }
-        assertEquals("at 0, 45, 90, ... s on the 15 s passes", 14, asks)
-        assertEquals(RideNet.TRIP_NEAR, RideTick.BOARD_RETRY, 0.0)
+        for (retry in listOf(RideNet.TRIP_FAR, RideNet.TRIP_NEAR)) {
+            // every ask answers: one per 120 s kept board, far or near
+            var kept: Double? = null
+            var asked: Double? = null
+            var asks = 0
+            for (now in ticks) if (RideTick.boardDue(now, kept, asked, retry)) { asked = now; kept = now; asks++ }
+            assertEquals("at 0, 120, 240, 360, 480 s", 5, asks)
+        }
+        // every ask fails (nothing kept): never on every 15 s pass, and never more often than the old gate (the trip fetch
+        // at tripEvery, where the guide ran before S3a): far 120 s, near 45 s
+        fun failing(retry: Double): Int {
+            var asked: Double? = null
+            var asks = 0
+            for (now in ticks) if (RideTick.boardDue(now, null, asked, retry)) { asked = now; asks++ }
+            return asks
+        }
+        var oldFar = 0
+        var lastAsk = Double.NEGATIVE_INFINITY
+        for (now in ticks) if (RideTick.tripDue(now, lastAsk, RideNet.tripEvery(near = false), hasStop = true)) { lastAsk = now; oldFar++ }
+        assertEquals("far: at 0, 120, 240, 360, 480 s, as the old 120 s gate", oldFar, failing(RideNet.tripEvery(near = false)))
+        assertEquals(5, failing(RideNet.tripEvery(near = false)))
+        assertEquals("near: at 0, 45, 90, ... s on the 15 s passes", 14, failing(RideNet.tripEvery(near = true)))
         // a kept board younger than 120 s is used, never asked again
-        assertFalse(RideTick.boardDue(119.0, 0.0, 0.0))
-        assertTrue(RideTick.boardDue(120.0, 0.0, 0.0))
+        assertFalse(RideTick.boardDue(119.0, 0.0, 0.0, RideNet.TRIP_NEAR))
+        assertTrue(RideTick.boardDue(120.0, 0.0, 0.0, RideNet.TRIP_NEAR))
+        assertFalse("far: a failed ask waits the far gate", RideTick.boardDue(100.0, null, 0.0, RideNet.TRIP_FAR))
+    }
+
+    /**
+     * (S3a review, change-18) The loop itself: `RideService`'s pass calls `updateChangeGuide` on `RideTick.changeDue`,
+     * outside the trip fetch's `if (RideTick.tripDue(` block, and passes that pass's `tripEvery` for the board's pacing.
+     * A move back under the gate fails here.
+     */
+    @Test fun loopCallsTheGuideOutsideTheTripGate() {
+        val src = SourceScan.code(nl.haltewekker.travelcore.TravelFiles.repo("android/app/src/main/java/nl/haltewekker/ride/RideService.kt").readText())
+        val gate = src.indexOf("if (RideTick.tripDue(")
+        assertTrue("the pass has the trip gate", gate > 0)
+        // the gate's block: from its brace to the matching one
+        val open = src.indexOf('{', gate)
+        var depth = 0
+        var end = open
+        while (end < src.length) {
+            when (src[end]) { '{' -> depth++; '}' -> { depth--; if (depth == 0) break } }
+            end++
+        }
+        val block = src.substring(open, end)
+        assertFalse("updateChangeGuide is not under the trip gate", block.contains("updateChangeGuide("))
+        val after = src.substring(end, minOf(src.length, end + 2000))
+        assertTrue("the pass calls it on changeDue, after the gate",
+            Regex("""RideTick\.changeDue\([^)]*\)\)\s*updateChangeGuide\(now, tripEvery\)""").containsMatchIn(after))
+        assertEquals("one call site", 1, Regex("""(?<!fun )updateChangeGuide\(now""").findAll(src).count())
     }
 }

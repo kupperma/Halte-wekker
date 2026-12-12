@@ -731,7 +731,7 @@ class RideService : Service() {
                 // gate: its board is kept 120 s, so no new ask (`RideTick`)
                 RideStore.state.value?.let { cs ->
                     val at = RideTick.atChange(cs.index, cs.vehicleTripId, cs.changeArrived, cs.phase == Phase.SLEEPING)
-                    if (RideTick.changeDue(cs.index, cs.trip.rides.size, at)) updateChangeGuide(now)
+                    if (RideTick.changeDue(cs.index, cs.trip.rides.size, at)) updateChangeGuide(now, tripEvery)
                 }
                 gpsTier(now)                    // (0.10.9: time brings the stop, or the next ride, near without a fix)
                 notifyRide(force = false)
@@ -1693,7 +1693,7 @@ class RideService : Service() {
      * The change ahead (`ChangeGuide`, 0.39.1 `MissRule`): "Platform 5 → 7 · 3 min walk", "4 min to change", and when the
      * live times make it too late: "You’ll miss the 08:12 — take the 08:27 from platform 4" with one tap to switch.
      */
-    private suspend fun updateChangeGuide(now: Double) {
+    private suspend fun updateChangeGuide(now: Double, tripEvery: Double) {
         val s = RideStore.state.value ?: return
         val atChange = RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, s.phase == Phase.SLEEPING)
         val k = if (atChange) s.index else s.index + 1
@@ -1703,37 +1703,49 @@ class RideService : Service() {
             // (travel S3a) the core still gets the change (its section hidden while the ride doesn't call there; on the
             // last leg none), from the board as last read: no ask here
             travelChange(s, atChange, any?.let { a -> changeBoard?.takeIf { it.first == a.fromId && now - it.second < 120 } }, now)
-            if (s.changeLine != null || s.changeMiss != null) RideStore.update(this) { it.copy(changeLine = null, changeMiss = null, changeSwitch = null) }
+            if (s.changeLine != null || s.changeMiss != null || s.changeSwitch != null) RideStore.update(this) { it.copy(changeLine = null, changeMiss = null, changeSwitch = null) }
             return
         }
         val prev = s.trip.rides[k - 1]
-        // (travel S3a) the guide runs on every pass now: a kept board for 120 s, and a failed ask not again within 45 s
+        // (travel S3a) the guide runs on every pass now: a kept board for 120 s, and a failed ask not again within the
+        // pass's trip gate (120 s far from the stop, 45 s near it), as when the guide ran under that gate
         val kept = changeBoard?.takeIf { it.first == next.fromId }
-        val board = if (!RideTick.boardDue(now, kept?.second, changeBoardAsked?.takeIf { it.first == next.fromId }?.second))
+        val board = if (!RideTick.boardDue(now, kept?.second, changeBoardAsked?.takeIf { it.first == next.fromId }?.second, tripEvery))
                 kept?.takeIf { now - it.second < RideTick.BOARD_KEEP }?.third.orEmpty()     // an old one counts as the failed ask
             else { changeBoardAsked = next.fromId to now
                 (try { Transit.board(listOf(next.fromId), n = 20) } catch (_: Exception) { emptyList() }).also { if (it.isNotEmpty()) changeBoard = Triple(next.fromId, now, it) } }
         // (travel S3a, INV-13, change-2) the next ride's departure is the core's (`frame.change`), rebuilt from this board on
         // every pass: the guide, the tab, the lock screen and friends count down to the same one
         val sent = changeBoard?.takeIf { it.first == next.fromId }
-        val fc = travelChange(s, atChange, sent, now)
-        if (fc != null && fc.missed && fc.reason == nl.haltewekker.travelcore.Change.OUTSIDE) {
-            // (logs-12, change-1) outside the window (it left before you get there, or it is another day's): missed, with
-            // the ride instead; never "run for it" or "N min to change". The ride instead (the core's first row, one of
-            // this board's later rides) stays one tap away, as the guide's switch had it
-            val words = nl.haltewekker.travelcore.Change.missedWords(fc)
-            val row = fc.instead.firstOrNull()?.key?.let { key -> sent?.third?.firstOrNull { TravelSnapshot.rideKey(it.tripId, it.scheduled, it.stopId) == key } }
-            val target = row?.let { ChangeGuide.Ride(it.tripId, it.line, it.train, it.time, it.platform, next.walkBefore, next.from) }
-            if (s.changeMiss != words) FieldLog.ride("change · $words")
-            RideStore.update(this) { it.copy(changeLine = null, changeMiss = words, changeSwitch = target?.tripId) }
-            pendingSwitch = target
-            if (atChange && !next.isTrain) updateChoices(k, next, prev, now)
-            return
+        val learned = nl.haltewekker.travel.Habits.changeMinutes(nl.haltewekker.travel.HabitStore.book.value)
+        // (S3a fix) the time you need at the change, the guide's own (`ChangeGuide.need`: the walk or your learned change
+        // time): the core offers instead only a ride you make with it
+        val fc = travelChange(s, atChange, sent, now, ChangeGuide.need(next.walkBefore, learned) * 60)
+        val outside = fc != null && fc.missed && fc.reason == nl.haltewekker.travelcore.Change.OUTSIDE
+        // (S3a fix) the window's miss goes through the guide's hold (`MissCall.step`, one key per next ride): told, with
+        // its switch, once it held a minute; until then "May have left · Look out for it"; taken back (logged) when the
+        // ride comes back in the window
+        val heldOut = RideTick.windowMiss(missHold, outside, "$k|${next.tripId}", now)
+        if (heldOut != null) {
+            missHold = heldOut.hold
+            if (heldOut.call == MissCall.Call.MISSED) {
+                // (logs-12, change-1) outside the window (it left before you get there, or it is another day's): missed,
+                // in the core's words (`Change.missedWords`, the same on every surface), with the ride instead: the core's
+                // first row, one you make, of this board's later rides that run your way; never "run for it" or "N min to
+                // change". It stays one tap away, as the guide's switch had it
+                val words = nl.haltewekker.travelcore.Change.missedWords(fc!!)
+                val row = fc.instead.firstOrNull()?.key?.let { key -> sent?.third?.firstOrNull { TravelSnapshot.rideKey(it.tripId, it.scheduled, it.stopId) == key } }
+                val target = row?.let { ChangeGuide.Ride(it.tripId, it.line, it.train, it.time, it.platform, next.walkBefore, next.from) }
+                if (s.changeMiss != words) FieldLog.ride("change · $words")
+                writeChange(null, words, target?.tripId)
+                pendingSwitch = target
+                if (atChange && !next.isTrain) updateChoices(k, next, prev, now)
+                return
+            }
         }
         val liveNext = fc?.ride?.dep?.at?.toDouble() ?: board.firstOrNull { it.tripId == next.tripId }?.time ?: next.departure
         val later = board.filter { !it.cancelled && WrongBus.norm(it.line) == WrongBus.norm(next.line) && it.tripId != next.tripId }
             .map { ChangeGuide.Ride(it.tripId, it.line, it.train, it.time, it.platform, next.walkBefore) }
-        val learned = nl.haltewekker.travel.Habits.changeMinutes(nl.haltewekker.travel.HabitStore.book.value)
         // (0.21.27, iOS 0.54.25) by the time the card shows (`shownArrival`): 9 December "8 min to change" under "09:44"
         val arrive = if (atChange) (s.changeArrived ?: now) else (s.shownArrival ?: prev.arrival)
         // (A9, iOS 0.42.3 `MissCall`) no false "You'll miss": its live time, where you are, the feeding ride's data, the
@@ -1744,8 +1756,8 @@ class RideService : Service() {
         val fresh = s.vehicleSource != VehicleSource.NONE || (s.lastFixAt?.let { now - it <= MissCall.LIVE_FRESH } ?: false) && s.legArrival != null
         val feeding = MissCall.Feeding(s.vehicleTripId ?: prev.tripId, prev.line, prev.isTrain)
         val nextRide = ChangeGuide.Ride(next.tripId, next.line, next.isTrain, liveNext, next.platform, next.walkBefore, next.from)
-        val first = ChangeGuide.call(arrive, nextRide, learned, now, atChange, seen = seen, fresh = fresh)
-        val held = MissCall.step(missHold, first, "$k|${next.tripId}", now)
+        val held = heldOut ?: MissCall.step(missHold, ChangeGuide.call(arrive, nextRide, learned, now, atChange, seen = seen, fresh = fresh),
+            "$k|${next.tripId}", now)
         if (held.retract) FieldLog.ride("change · miss taken back · ${next.line} ${Notifications.time(liveNext)}")
         missHold = held.hold
         val g = ChangeGuide.guide(arrive, null, prev.isTrain, null, nextRide, later.map { it.copy(from = next.from) }, learned, now,
@@ -1754,7 +1766,7 @@ class RideService : Service() {
         val line = listOfNotNull(g.lockLine.takeIf { it.isNotEmpty() }, g.countdown, g.note).joinToString(" · ")
         val sw = if (g.missed && g.target.tripId != next.tripId) g.target.tripId else null
         if (g.missed && s.changeMiss == null) FieldLog.ride("change · ${g.missText}")
-        RideStore.update(this) { it.copy(changeLine = line, changeMiss = g.missText, changeSwitch = sw) }
+        writeChange(line, g.missText, sw)
         pendingSwitch = if (sw != null) g.target else null
         if (atChange && !next.isTrain) updateChoices(k, next, prev, now)
         else if (s.changeChoices.isNotEmpty() || s.changeFaster != null) RideStore.update(this) { it.copy(changeChoices = emptyList(), changeFaster = null) }
@@ -1765,11 +1777,22 @@ class RideService : Service() {
      * every pass of the ride loop; `board` is the next ride's board as the guide last read it (its stop, when, the rides).
      * Returns the frame's change (null: none). Nothing it sends changes an alarm or wake input.
      */
-    private fun travelChange(s: RideState, atChange: Boolean, board: Triple<String, Double, List<nl.haltewekker.data.BoardDeparture>>?, now: Double): nl.haltewekker.travelcore.ChangeFrame? {
+    private fun travelChange(s: RideState, atChange: Boolean, board: Triple<String, Double, List<nl.haltewekker.data.BoardDeparture>>?, now: Double,
+                             needS: Double? = null): nl.haltewekker.travelcore.ChangeFrame? {
         val arrive = if (atChange) s.changeArrived else TravelHost.frame.value.ride?.arrival?.at?.toDouble() ?: s.shownArrival
-        val i = TravelHost.guard("change") { TravelSnapshot.change(s, atChange, board?.third.orEmpty(), board?.second, arrive, TravelHost.tz(now)) } ?: return null
+        val i = TravelHost.guard("change") { TravelSnapshot.change(s, atChange, board?.third.orEmpty(), board?.second, arrive, TravelHost.tz(now), needS) } ?: return null
         travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Change(now, i)))
         return TravelHost.frame.value.change
+    }
+
+    /**
+     * (S3a review) The guide's words and switch, written only when one of them changed: the guide runs on every pass
+     * (15 or 30 s), and each write is a full prefs write on the main thread.
+     */
+    private fun writeChange(line: String?, miss: String?, switch: String?) {
+        val s = RideStore.state.value ?: return
+        if (s.changeLine == line && s.changeMiss == miss && s.changeSwitch == switch) return
+        RideStore.update(this) { it.copy(changeLine = line, changeMiss = miss, changeSwitch = switch) }
     }
 
     private var choicesAt: Pair<String, Double>? = null

@@ -20,14 +20,23 @@ object RideTick {
 
     /**
      * The next ride's board is asked again on this pass: none kept for its stop younger than [BOARD_KEEP] seconds, and
-     * no ask for it in the last [BOARD_RETRY] seconds, so a failed ask (nothing kept) is not repeated on every 15 s pass
-     * but no sooner than the trip fetch's fastest gate (`RideNet.TRIP_NEAR`) asked it before S3a.
+     * no ask for it in the last `retry` seconds, the pass's trip-fetch gate (`RideNet.tripEvery`: 120 s far from the
+     * stop, 45 s near it), so a failed ask (nothing kept) is not repeated on every 15 s pass and never sooner than the
+     * trip fetch's gate asked it before S3a (S3a fix: far, a failed ask waited 45 s, under the old 120 s gate).
      */
-    fun boardDue(now: Double, keptAt: Double?, askedAt: Double?): Boolean =
-        (keptAt == null || now - keptAt >= BOARD_KEEP) && (askedAt == null || now - askedAt >= BOARD_RETRY)
+    fun boardDue(now: Double, keptAt: Double?, askedAt: Double?, retry: Double): Boolean =
+        (keptAt == null || now - keptAt >= BOARD_KEEP) && (askedAt == null || now - askedAt >= retry)
 
     const val BOARD_KEEP = 120.0
-    const val BOARD_RETRY = RideNet.TRIP_NEAR
+
+    /**
+     * (S3a fix) The window's miss (`frame.change` missed outside the window) through the guide's hold (`MissCall.step`,
+     * `key` one per next ride): null when it is not outside; else `MAYBE` for the first minute ("May have left · Look out
+     * for it", no switch), then `MISSED` (told: the core's words and the switch to the ride instead). When the ride comes
+     * back in the window the guide's own call takes the same hold and takes a told miss back.
+     */
+    fun windowMiss(hold: MissCall.Hold, outside: Boolean, key: String, now: Double): MissCall.Step? =
+        if (outside) MissCall.step(hold, MissCall.Call.MISSED, key, now) else null
 
     /** At a change (Android): the leg index has moved on to the next ride, no vehicle yet, the arrival kept, asleep. */
     fun atChange(index: Int, vehicle: String?, changeArrived: Double?, asleep: Boolean): Boolean =

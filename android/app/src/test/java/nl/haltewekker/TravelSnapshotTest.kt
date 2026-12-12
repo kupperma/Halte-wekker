@@ -537,4 +537,99 @@ class TravelSnapshotTest {
         assertEquals(600L, r.arrival!!.ageS)
         assertEquals(now, TravelSnapshot.build(state("P"), k.copy(liveCached = false), now, 3600)!!.times[0].fetchedAt!!, 0.0)
     }
+
+    // ------------------------------------------------------------------ S3a fix: the change snapshot
+
+    /** A two-leg day: bus 5 to Breda (arrives at [arr]), then the Intercity P2 to Eindhoven at [dep] (walk 4 min). */
+    private fun changeState(arr: Double, dep: Double, depLive: Double = dep, lastArr: Double = dep + 1800, lastLive: Boolean = false) = RideState(
+        trip = DoorTrip(listOf(
+            Ride("B5", "5", "5", false, arr - 1200, arr - 1200, arr, arr, "Breda Noord", "bn", "Breda", headsign = "Breda",
+                toLat = breda.lat, toLon = breda.lon),
+            Ride("P2", "IC", "Intercity", true, depLive, dep, if (lastLive) lastArr + 240 else lastArr, lastArr, "Breda", "b", "Eindhoven",
+                live = lastLive, walkBefore = 4, headsign = "Eindhoven", fromLat = breda.lat, fromLon = breda.lon,
+                toLat = eindhoven.lat, toLon = eindhoven.lon)),
+            arr - 1500, lastArr + 600),
+        destination = "Eindhoven", phase = Phase.SLEEPING, startedAt = arr - 1500, legStart = arr - 1200, wakeKm = listOf(1.0))
+
+    private fun boardRow(trip: String, at: Double, headsign: String, sched: Double = at) =
+        nl.haltewekker.data.BoardDeparture(trip, "b", "Breda", "IC", headsign, at, sched, true, false, "7", train = true)
+
+    /**
+     * (S3a review, high) Evening: bus 5 runs late, you get to Breda at T; the planned Intercity left at T - 4 min (the
+     * board's lent time). The board has an Intercity your way at T + 1 (a 4 min walk: you do not make it), one the other
+     * way at T + 5, and one your way at T + 16. Offered instead (words and Switch): the T + 16 one, never the T + 1 one
+     * nor the other way's. The Switch waits for the guide's minute (`RideTick.windowMiss`).
+     */
+    @Test fun missedChangeOffersOnlyARideYouMakeYourWay() {
+        val arr = t0 + 3600
+        val now = arr - 600
+        val s = changeState(arr, arr - 240)
+        val board = listOf(boardRow("P2", arr - 240, "Eindhoven"), boardRow("Q1", arr + 60, "Eindhoven"),
+            boardRow("R1", arr + 300, "Roosendaal"), boardRow("Q2", arr + 960, "Eindhoven"))
+        val need = nl.haltewekker.ride.ChangeGuide.need(4, null) * 60
+        val c = TravelSnapshot.change(s, false, board, now - 30, arr, 3600, need)
+        assertEquals("the other way does not call at the leg's end", listOf(true, false, true), c.options.map { it.callsAtLegEnd })
+        assertEquals(240.0, c.walkS!!, 0.0)
+        val f = nl.haltewekker.travelcore.Change.frame(now, c, 1, false)!!
+        assertEquals(nl.haltewekker.travelcore.Change.MISSED, f.call)
+        assertEquals(Source.LAST_LIVE, f.ride.dep!!.source)
+        assertEquals("only the T + 16 one", listOf(TravelSnapshot.rideKey("Q2", arr + 960, "b")), f.instead.map { it.key })
+        assertEquals("Missed the Intercity · take Intercity at " + nl.haltewekker.travelcore.Num.hhmm(arr + 960, 3600),
+            nl.haltewekker.travelcore.Change.missedWords(f))
+        // the hold: "May have left" for a minute, then told (with the Switch); back in the window: taken back
+        val key = "1|P2"
+        val a = nl.haltewekker.ride.RideTick.windowMiss(nl.haltewekker.ride.MissCall.Hold(), true, key, now)!!
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MAYBE, a.call)
+        val b = nl.haltewekker.ride.RideTick.windowMiss(a.hold, true, key, now + 45)!!
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MAYBE, b.call)
+        val told = nl.haltewekker.ride.RideTick.windowMiss(b.hold, true, key, now + 60)!!
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MISSED, told.call)
+        assertNull("in the window: the guide's own call", nl.haltewekker.ride.RideTick.windowMiss(told.hold, false, key, now + 75))
+        assertTrue("and its step takes the told miss back",
+            nl.haltewekker.ride.MissCall.step(told.hold, nl.haltewekker.ride.MissCall.Call.FINE, key, now + 75).retract)
+    }
+
+    /**
+     * (S3a review, highs; F10 shape) Morning: you get off the Intercity at the change 90 s after the connecting bus's
+     * planned time, and the bus has no live time (only the board's lent time, or nothing). It is not called missed: the
+     * window gives it the look-out grace of 3 min; past that it is.
+     */
+    @Test fun noLiveBusAtTheChangeIsLookedOutForFirst() {
+        val off = t0 + 3600
+        for (rows in listOf(emptyList(), listOf(boardRow("P2", off - 90, "Eindhoven")))) {
+            val s = changeState(off - 30, off - 90).copy(index = 1, changeArrived = off)
+            val c = TravelSnapshot.change(s, true, rows, off - 20, off, 3600)
+            val f = nl.haltewekker.travelcore.Change.frame(off + 30, c, 2, false)!!
+            assertEquals(nl.haltewekker.travelcore.Change.PENDING, f.call)
+            assertTrue(f.inWindow)
+            val late = nl.haltewekker.travelcore.Change.frame(off + 30, TravelSnapshot.change(changeState(off - 30, off - 181).copy(index = 1,
+                changeArrived = off), true, emptyList(), null, off, 3600), 2, false)!!
+            assertEquals(nl.haltewekker.travelcore.Change.MISSED, late.call)
+        }
+    }
+
+    /**
+     * (S3a review, medium) The trip end does not jump at the leg boundary. Bus 5, the Intercity to Tilburg, then bus 3,
+     * which runs 4 min late in the planner. On leg 1 the end is the planner's last arrival (`trip.lastArr`); on leg 2,
+     * the change to the last ride, it is that ride's arrival as the change has it: the planner's too, not the timetable's.
+     */
+    @Test fun tripEndKeepsThePlannerArrivalAcrossTheChange() {
+        val arr = t0 + 3600
+        val last = Ride("Z3", "3", "3", false, arr + 2400, arr + 2400, arr + 3600 + 240, arr + 3600, "Tilburg", "t", "Eindhoven",
+            live = true, walkBefore = 2, headsign = "Eindhoven", toLat = eindhoven.lat, toLon = eindhoven.lon)
+        val two = changeState(arr, arr + 600, lastArr = arr + 1800)
+        val trip = DoorTrip(two.trip.rides + last, two.trip.start, last.arrival + 300)
+        val lastArr = last.arrival
+        for (index in 0..1) {
+            val s = two.copy(trip = trip, index = index)
+            assertEquals(lastArr, TravelSnapshot.trip(s)!!.lastArr!!, 0.0)
+            val c = TravelSnapshot.change(s, false, emptyList(), null, if (index == 0) arr else arr + 1800, 3600)
+            val t = if (index == 0) arr - 600 else arr + 1200
+            val f = nl.haltewekker.travelcore.Change.frame(t, c, index + 1, false)!!
+            val end = nl.haltewekker.travelcore.Trip.frame(t, index + 1, 3, null, TravelSnapshot.trip(s)!!, f)
+            assertEquals("leg ${index + 1}: the planner's last arrival", lastArr.toLong(), end.end!!.at)
+        }
+        assertEquals("the change to the last ride carries its planner arrival", lastArr,
+            TravelSnapshot.change(two.copy(trip = trip, index = 1), false, emptyList(), null, arr + 1800, 3600).planned.arrSched!!, 0.0)
+    }
 }
