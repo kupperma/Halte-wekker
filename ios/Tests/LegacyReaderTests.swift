@@ -100,8 +100,9 @@ final class LegacyReaderTests: XCTestCase {
         }
         let bodies: [[String: Any]] = [
             ["file": "ios/App/TripManager.swift", "within": "var nextText: String\\?", "forbidden": ["next"]],
+            // (`a` is the activity projection of the frame: its arrival is the frame's, INV-01)
             ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
-             "forbidden": ["arrival"]],
+             "roots": ["frame", "a"], "forbidden": ["arrival"]],
             ["file": "ios/App/TripManager.swift", "within": "private var lockExtras\\b", "forbidden": ["changeGuide", "next"]],
         ]
         for c in bodies { bad += try Self.violations(c) }
