@@ -333,10 +333,10 @@ final class TravelS3bTests: XCTestCase {
     }
 
     /// change-22, logs-11: the change odds count made and missed only (`noteBoarding` and the engine share the rule).
-    func test_outcomeOf() {
+    func test_outcomeByKeys() {
         func o(_ b: String?, switched: Bool = false, byHand: Bool = false, dep: Int? = 1000) -> String? {
-            TC.Change.outcomeOf(plannedKey: "T1", boardedKey: b, switched: switched, byHand: byHand, boardedDep: dep,
-                                plannedDep: 1000)
+            TC.Change.outcome(plannedKey: "T1", boardedKey: b, switched: switched, byHand: byHand, boardedDep: dep,
+                              plannedDep: 1000)
         }
         XCTAssertEqual(o("T1"), TC.Change.made)
         XCTAssertEqual(o("T1", byHand: true), TC.Change.made)

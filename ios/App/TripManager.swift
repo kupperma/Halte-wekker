@@ -4598,7 +4598,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         // (travel S3b, change-22, logs-11) against the plan's own ride for the leg (never the one picked at the change);
         // a ride a Switch or Faster took, or one picked by hand that isn't the planned one, is "took another": not
-        // counted (`TC.Change.outcomeOf`, the engine's own rule), only made or missed go into your change odds
+        // counted (`TC.Change.outcome`, the engine's own rule), only made or missed go into your change odds
         if index > 0, changeToRecord, let a = changeArrived, let p = route?.planned?[safe: index] {
             changeToRecord = false
             let from = GeoPoint(l.from.coordinate)
@@ -4606,8 +4606,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 .min { Geo.metres(GeoPoint($0.coordinate), from) < Geo.metres(GeoPoint($1.coordinate), from) }?.arrival
             let switched: Bool = changeSwitched.map { $0.leg == index } ?? false
             let boardedDep: Int? = dep.map { TC.Num.whole($0.timeIntervalSince1970) }
-            let outcome: String? = TC.Change.outcomeOf(plannedKey: p.tripId, boardedKey: v.tripId, switched: switched, byHand: pickedByHand,
-                                                       boardedDep: boardedDep, plannedDep: TC.Num.whole(p.departure.timeIntervalSince1970))
+            let outcome: String? = TC.Change.outcome(plannedKey: p.tripId, boardedKey: v.tripId, switched: switched, byHand: pickedByHand,
+                                                     boardedDep: boardedDep, plannedDep: TC.Num.whole(p.departure.timeIntervalSince1970))
             if outcome == TC.Change.tookAnother {
                 rideLog("change · took another · \(a.fromLine) → \(v.line) at \(l.from.short): not counted")
             } else if let o = outcome {

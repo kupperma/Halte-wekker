@@ -657,8 +657,8 @@ extension TC {
         /// picked by hand: took another; another one: made when it left at most `madeWithin` after the planned one
         /// (`ChangeOdds.made`), else missed. Nil: no telling (not known which ride, or a departure unknown). Only made and
         /// missed count in your change odds. Shared by the engine and `TripManager.noteBoarding`.
-        static func outcomeOf(plannedKey: String, boardedKey: String?, switched: Bool, byHand: Bool, boardedDep: Int?,
-                              plannedDep: Int?) -> String? {
+        static func outcome(plannedKey: String, boardedKey: String?, switched: Bool, byHand: Bool, boardedDep: Int?,
+                            plannedDep: Int?) -> String? {
             if switched { return tookAnother }
             guard let b = boardedKey else { return nil }
             if b == plannedKey { return made }
@@ -682,9 +682,9 @@ extension TC {
             if c.switchedTo != nil { return (tookAnother, bk) }
             guard let b = bk else { return (nil, nil) }
             let boarded: ChangeIn.Ride? = rides.first(where: { $0.key == b })
-            let o: String? = outcomeOf(plannedKey: planned.key, boardedKey: b, switched: false, byHand: side.how == "hand",
-                                       boardedDep: boarded.flatMap { view(t, $0, .dep)?.at },
-                                       plannedDep: view(t, planned, .dep)?.at)
+            let o: String? = outcome(plannedKey: planned.key, boardedKey: b, switched: false, byHand: side.how == "hand",
+                                     boardedDep: boarded.flatMap { view(t, $0, .dep)?.at },
+                                     plannedDep: view(t, planned, .dep)?.at)
             return (o, b)
         }
 

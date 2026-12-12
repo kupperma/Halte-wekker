@@ -32,6 +32,18 @@
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveTripV2.kt", "within": "fun fromRide\\(", "roots": ["frame", "current"], "forbidden": [".end", "ChangeGuide"]},
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.kt", "within": "fun build\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]},
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveLinkStore.kt", "within": "fun state\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]},
-  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideScreen.kt", "within": "fun changeWalk\\(", "roots": ["frame", "nd"], "forbidden": [".departure", ".scheduledDeparture", "ChangeGuide"]}
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideScreen.kt", "within": "fun changeWalk\\(", "roots": ["frame", "nd"], "forbidden": [".departure", ".scheduledDeparture", "ChangeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/RideTabsViews.swift", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/LiveLinkStore.swift", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/FriendTravelShare.swift", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/ChosenTrip.swift", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/GoToCard.swift", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/FriendExtrasStore.swift", "within": "func rideWaitTarget\\(", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/FriendExtrasStore.swift", "within": "private func myRides\\(", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/RideNew.swift", "within": "struct ArrivalViewNew\\b", "forbidden": [".next", ".nextOptions", ".changeGuide"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/Go.swift", "within": "private var layout:", "forbidden": [".end"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "var nextText: String\\?", "forbidden": ["next"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b", "roots": ["frame", "a"], "forbidden": ["arrival"]},
+  {"step": "s3a", "platform": "ios", "file": "ios/App/TripManager.swift", "within": "private var lockExtras\\b", "forbidden": ["changeGuide", "next"]}
  ]
 }

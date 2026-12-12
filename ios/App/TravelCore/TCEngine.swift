@@ -80,7 +80,7 @@ extension TC {
         case ask(AskIn)
         /// (S3b) How the change to leg `toLeg` (1-based) went, once that leg is under way: `made`, `missed` or
         /// `tookAnother` (SPEC 4.8, change-22); `boardedKey` the ride it started on. Only made and missed count in the
-        /// change odds (the host's `noteBoarding` records them with the same `Change.outcomeOf`).
+        /// change odds (the host's `noteBoarding` records them with the same `Change.outcome`).
         case outcome(toLeg: Int, outcome: String, plannedKey: String, boardedKey: String?)
     }
 
