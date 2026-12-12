@@ -212,11 +212,10 @@ final class LiveLinkStore: ObservableObject {
         var late: Int? = nil
         let rides: [Ride] = t.upcoming.map(\.trip.first)
         if t.phase == .transfer {
-            // (travel S3a, INV-13) the frame's next ride: its own departure (`TC.Project.liveLink`), late only from a
-            // live time
-            let share: TC.Project.Share? = TravelHost.shared.frame.ride != nil ? TC.Project.liveLink(TravelHost.shared.frame) : nil
-            dep = share?.dep.map { Date(timeIntervalSince1970: Double($0)) }
-            if let n = t.frameNextRide, n.live { late = max(0, n.delay) }
+            // (travel S3a, INV-13) the frame's next ride: its own departure (`TC.Project.legsS3a`, none for a missed one),
+            // late only from a live time
+            dep = t.frameLegs.liveLink.dep.map { Date(timeIntervalSince1970: Double($0)) }
+            if dep != nil, let n = t.frameNextRide, n.live { late = max(0, n.delay) }
         } else if t.waitingToBoard {
             let planned: PlannedRide? = t.route?.planned?[safe: t.index]
             let first: Ride? = planned.flatMap { p in rides.first { $0.tripId == p.tripId } } ?? rides.first
@@ -256,7 +255,7 @@ final class LiveLinkStore: ObservableObject {
                 // (travel S1c, INV-01) the leg's one arrival (`TC.Project.liveLink`): none when it doesn't stop there
                 x.arr = t.legFrame.flatMap { TC.Project.liveLink($0)?.eta }.map { Double($0) }
                 curTrip = tripId
-            } else if k == t.index + 1, let n = t.frameNextTab {
+            } else if k == t.index + 1, let n = t.frameNext {
                 // (travel S3a, INV-13) the leg after the change: the frame's next ride, its own departure (none when missed)
                 x.line = n.kind == .train ? Transit.trainLabel(n.line) : n.line
                 x.dep = n.dep.map(Double.init)
@@ -277,7 +276,7 @@ final class LiveLinkStore: ObservableObject {
             }
             if k >= t.index, let id = tripId, let r = RideCacheStore.shared.saved(id) { x.road = r.shape }
             if let id = tripId, let r = RideCacheStore.shared.saved(id) {
-                let framed: Bool = k == t.index + 1 && t.frameNextTab != nil      // (travel S3a: the frame's, also none)
+                let framed: Bool = k == t.index + 1 && t.frameNext != nil         // (travel S3a: the frame's, also none)
                 if x.arr == nil, k != t.index, !framed, let i = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r) { x.arr = (r.stops[i].arrival ?? r.stops[i].departure)?.timeIntervalSince1970 }
                 if let i = RideCache.stop(near: GeoPoint(l.to.coordinate), in: r) { x.arrPlatform = r.stops[i].platform }
             }

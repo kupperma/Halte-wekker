@@ -531,27 +531,27 @@ struct RideTabsSection<Current: View>: View {
             l.depPlatform = r.platform ?? p?.platform
         }
         // (travel S3a, INV-13) tab k+1: the frame's next ride, its line and its own times (a missed one shows none)
-        if k == trip.index + 1, let x = trip.frameNextTab { nextTab(&l, x) }
+        if k == trip.index + 1, let x = trip.frameNext { nextTab(&l, x, dep: trip.frameChange?.ride.dep) }
         if let r, let s = RideCacheStore.shared.saved(r.tripId), let i = RideCache.stop(near: GeoPoint(leg.to.coordinate), in: s), l.arrPlatform == nil {
             l.arrPlatform = s.stops[i].platform
         }
-        if train, k >= trip.index, let r { addRail(&l, r, leg: leg, cur: cur, framed: k == trip.index + 1 && trip.frameNextTab != nil) }
+        if train, k >= trip.index, let r { addRail(&l, r, leg: leg, cur: cur, framed: k == trip.index + 1 && trip.frameNext != nil) }
         if k > trip.index, RideTabs.isCancelled(l) { l.alternative = alternative(k) }
         return l
     }
 
-    /// (travel S3a, INV-13) Tab k+1 from the frame (`TC.Project.nextTab`): the next ride's line, its departure and
-    /// arrival with their own source, cancelled; a missed ride shows no time of its own.
-    private func nextTab(_ l: inout RideTabs.LegIn, _ x: TC.Project.NextTab) {
+    /// (travel S3a, INV-13) Tab k+1 from the frame (`TC.Project.next`): the next ride's line, its departure (`d`, its
+    /// own source) and arrival while it is to come; a missed ride shows no time of its own.
+    private func nextTab(_ l: inout RideTabs.LegIn, _ x: TC.Project.Next, dep d: TC.TimeView?) {
         let train: Bool = x.kind == .train
+        let pending: Bool = x.call == TC.Change.pending
         l.line = train ? Transit.trainLabel(x.line) : x.line
         l.name = train ? Self.trainName(l.line) : (l.line.isEmpty ? "Bus" : "Bus \(l.line)")
         l.dep = x.dep.map(Double.init)
-        l.schedDep = x.depScheduled.map(Double.init)
+        l.schedDep = pending ? d?.scheduled.map(Double.init) : nil
         l.arr = x.arr.map(Double.init)
         l.schedArr = nil
-        l.live = x.live
-        l.cancelled = x.cancelled
+        l.live = pending && d?.source == .live
     }
 
     /// NS for a train leg: cancelled, its live time and platform from the board (not for the one you're on: you've

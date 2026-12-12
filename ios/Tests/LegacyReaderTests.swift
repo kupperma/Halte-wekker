@@ -82,6 +82,52 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s1c (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S3a (SPEC A.2, ride-5, change-2): tab k+1, the change footer, the arrival card, friends, the live link, the chosen
+    /// trip and the Go to card read the frame's next ride and trip end (`frame.change`, `frame.trip`: `TC.Project.next`,
+    /// `legsS3a`, `activityS3a`), never the app's own next ride, its options, its trip arrival or its change guide; the
+    /// Live Activity's next line, its state and its change part neither. The shared entries when the shared file has
+    /// them, and SPEC A.2's own iOS list checked here: member reads of `next`, `nextOptions`, `changeGuide` anywhere in
+    /// those files, and the trip's `arrival` (a ride's or a stop's own `arrival` is not the trip's).
+    func test_s3a() throws {
+        let shared = try checks().filter { $0["step"] as? String == "s3a" && $0["platform"] as? String == "ios" }
+        if !shared.isEmpty { try checkStep("s3a") }
+        let files: [String] = ["ios/App/RideTabsViews.swift", "ios/App/LiveLinkStore.swift", "ios/App/FriendTravelShare.swift",
+                               "ios/App/ChosenTrip.swift", "ios/App/GoToCard.swift"]
+        var bad: [String] = []
+        for f in files {
+            bad += try Self.violations(["file": f, "forbidden": [".next", ".nextOptions", ".changeGuide"]])
+            bad += try Self.tripReads(TravelFiles.source(f), ["next", "nextOptions", "arrival", "changeGuide"]).map { f + " " + $0 }
+        }
+        let bodies: [[String: Any]] = [
+            ["file": "ios/App/TripManager.swift", "within": "var nextText: String\\?", "forbidden": ["next"]],
+            ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
+             "forbidden": ["arrival"]],
+            ["file": "ios/App/TripManager.swift", "within": "private var lockExtras\\b", "forbidden": ["changeGuide", "next"]],
+        ]
+        for c in bodies { bad += try Self.violations(c) }
+        XCTAssertEqual(bad, [], "legacy reads left in s3a (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".
+    static func tripReads(_ text: String, _ names: [String]) throws -> [String] {
+        let alt: String = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        let re = try NSRegularExpression(pattern: "(?<![A-Za-z0-9_$.])(trip|t|self)\\s*[?!]?\\s*\\.(" + alt + ")(?![A-Za-z0-9_])")
+        let codeLines: [String] = SourceScan.code(text).components(separatedBy: "\n")
+        let raw: [String] = text.components(separatedBy: "\n")
+        var out: [String] = []
+        for (i, line) in codeLines.enumerated() where re.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+            out.append("line \(i + 1): " + (i < raw.count ? raw[i].trimmingCharacters(in: .whitespaces) : ""))
+        }
+        return out
+    }
+
+    /// Self-test of `tripReads`.
+    func test_tripReads() throws {
+        let src = "let a = trip.next\nlet b = r.arrival\nlet c = t?.changeGuide // trip.next\nlet d = trip.nextText\n"
+        XCTAssertEqual(try Self.tripReads(src, ["next", "arrival", "changeGuide"]), ["line 1: let a = trip.next",
+                                                                                     "line 3: let c = t?.changeGuide // trip.next"])
+    }
+
     /// Every entry is well formed, and every step with ios entries has its test method here.
     func test_schema() throws {
         let own = SourceScan.code(try TravelFiles.source("ios/Tests/LegacyReaderTests.swift"))
