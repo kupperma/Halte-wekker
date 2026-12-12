@@ -182,7 +182,18 @@ object TravelCanon {
         "nextStop" to r.nextStop?.let { obj("name" to JsonPrimitive(it.name), "at" to it.at?.let(::JsonPrimitive)) },
         "lockTitle" to JsonPrimitive(r.lockTitle), "dockTitle" to JsonPrimitive(r.dockTitle), "kicker" to r.kicker?.let(::JsonPrimitive),
         "words" to r.words?.let(::JsonPrimitive), "showChange" to JsonPrimitive(r.showChange),
+        "stops" to r.stops?.let { rows -> JsonArray(rows.map(::row)) },
+        "along" to r.along?.let { a ->
+            obj("key" to JsonPrimitive(a.key), "by" to JsonPrimitive(a.by), "m" to a.m?.let(::JsonPrimitive), "passed" to a.passed?.let(::JsonPrimitive),
+                "moved" to a.moved?.let(::JsonPrimitive))
+        },
+        "metresBy" to r.metresBy?.let(::JsonPrimitive),
     )
+
+    /** S4: one row of frame.ride.stops (SPEC 4.10). */
+    fun row(x: RowFrame): JsonObject = obj("index" to JsonPrimitive(x.index), "name" to JsonPrimitive(x.name), "key" to JsonPrimitive(x.key),
+        "lat" to x.lat?.let(::JsonPrimitive), "lon" to x.lon?.let(::JsonPrimitive), "state" to JsonPrimitive(x.state),
+        "at" to x.at?.let(::JsonPrimitive), "m" to x.m?.let(::JsonPrimitive))
 
     /**
      * S1b: the TCProject surfaces of a ride frame at `now`, for the scenarios' `project.*` paths. S1c: rideHero, tab,
@@ -325,9 +336,11 @@ object TravelDecode {
         return StopRef(name, short, J.str(o["spoken"]) ?: short, J.str(o["key"]) ?: "", J.num(o["lat"]), J.num(o["lon"]))
     }
 
-    fun call(o: JsonObject) = CallIn(J.str(o["name"])!!, J.str(o["key"]) ?: "", J.num(o["lat"])!!, J.num(o["lon"])!!, J.num(o["arr"]), J.num(o["sched"]))
+    fun call(o: JsonObject) = CallIn(J.str(o["name"])!!, J.str(o["key"]) ?: "", J.num(o["lat"])!!, J.num(o["lon"])!!, J.num(o["arr"]), J.num(o["sched"]),
+        J.num(o["alongM"]))
 
-    fun calls(o: JsonObject) = CallsIn(J.str(o["owner"])!!, J.num(o["asOf"]), Origin.of(J.str(o["origin"]) ?: "fetched"), J.arr(o["list"]).map { call(it.jsonObject) })
+    fun calls(o: JsonObject) = CallsIn(J.str(o["owner"])!!, J.num(o["asOf"]), Origin.of(J.str(o["origin"]) ?: "fetched"), J.arr(o["list"]).map { call(it.jsonObject) },
+        J.bool(o["live"]) ?: false)
 
     fun timeIn(o: JsonObject) = TimeIn(
         owner = J.str(o["owner"])!!,
@@ -391,6 +404,7 @@ object TravelDecode {
             },
             cutAt = J.obj(o["cutAt"])?.let(::cutAt),
             tripIn = J.obj(o["trip"])?.let { TripIn(J.num(it["lastArr"]), J.num(it["walkAfterS"])) },
+            anchor = J.obj(o["anchor"])?.let { AnchorIn(J.str(it["owner"])!!, J.num(it["alongM"]), J.num(it["asOf"])) },
         )
     }
 
@@ -497,6 +511,13 @@ object TravelDecode {
             kicker = J.str(o["kicker"]),
             words = J.str(o["words"]),
             showChange = J.bool(o["showChange"])!!,
+            stops = if (J.isNull(o["stops"])) null else J.arr(o["stops"]).map { row(it.jsonObject) },
+            along = J.obj(o["along"])?.let { AlongFrame(J.str(it["key"])!!, J.str(it["by"])!!, J.long(it["m"]), J.int(it["passed"]), J.long(it["moved"])) },
+            metresBy = J.str(o["metresBy"]),
         )
     }
+
+    /** S4: one row of frame.ride.stops. */
+    fun row(o: JsonObject) = RowFrame(J.int(o["index"])!!, J.str(o["name"])!!, J.str(o["key"]) ?: "", J.num(o["lat"]), J.num(o["lon"]),
+        J.str(o["state"])!!, J.long(o["at"]), J.long(o["m"]))
 }

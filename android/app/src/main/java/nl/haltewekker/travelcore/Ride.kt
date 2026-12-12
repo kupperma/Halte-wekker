@@ -52,10 +52,11 @@ data class VehicleIn(
     val source: String? = null,
 )
 
-data class CallIn(val name: String, val key: String, val lat: Double, val lon: Double, val arr: Double?, val sched: Double?)
+/** One call; S4 `alongM`: its metres along the vehicle's road (same origin as the anchor; only differences matter). */
+data class CallIn(val name: String, val key: String, val lat: Double, val lon: Double, val arr: Double?, val sched: Double?, val alongM: Double? = null)
 
-/** A trip's calls, with their owner (the trip they are of) and their age. */
-data class CallsIn(val owner: String, val asOf: Double?, val origin: Origin, val list: List<CallIn>)
+/** A trip's calls, with their owner (the trip they are of) and their age; S4 `live`: `arr` are per-stop live times. */
+data class CallsIn(val owner: String, val asOf: Double?, val origin: Origin, val list: List<CallIn>, val live: Boolean = false)
 
 /** `RideEta.Stop`s of the leg (metres along its road to your stop, timetable time), with their owner. */
 data class EtaStopsIn(val owner: String, val list: List<RideEta.Stop>)
@@ -123,6 +124,8 @@ data class RideIn(
      * `tripIn` so the host's `RideIn(tripIn = …)` never reads as a write of `RideState.trip` (check-a0, ride/ files).
      */
     val tripIn: TripIn? = null,
+    /** S4: the vehicle's own GPS fix along its road (SPEC 4.10 source 2); null without one. */
+    val anchor: AnchorIn? = null,
 )
 
 enum class Calls(val key: String) {
@@ -176,6 +179,10 @@ data class RideFrame(
     val kicker: String?,
     val words: String?,
     val showChange: Boolean,
+    /** S4: the rows of the vehicle's stops (null without its own calls), where it is, and what km to go is measured by. */
+    val stops: List<RowFrame>? = null,
+    val along: AlongFrame? = null,
+    val metresBy: String? = null,
 ) {
     /** It doesn't call at the leg's stop and there is no off-plan pick (INV-03). */
     val notCalling: Boolean get() = to.calls == Calls.NO && !to.offPlan
@@ -195,6 +202,15 @@ class RideMemory {
     val truthSource = mutableMapOf<String, String>()
     /** S1u: the way on adopted and not yet seen in the host's snapshot (rule 13); null: none. */
     var adopted: Adopted? = null
+    /** S4: the passed index per vehicle key (INV-19). */
+    val along = AlongMemory()
+    /** S4: the lateness (s) at the last two stops Late saw passed; the asOf of the live beaten by them (INV-21). */
+    val cross = mutableListOf<Double>()
+    var over: Double? = null
+    /** S4: km to go: the last reading of a good fix, the last shown, and whether the last reading was shown. */
+    var reading: Reading? = null
+    var shown: Reading? = null
+    var cur = false
 }
 
 /** S1u: an adopted way on, waiting for the host's snapshot of the moved leg (`from`: the leg's stop it replaced). */
@@ -516,6 +532,11 @@ object Ride {
             m.trust = RideEta.Trust()
             m.late = RideEta.Late()
             m.samples.clear()
+            m.cross.clear()
+            m.over = null
+            m.reading = null
+            m.shown = null
+            m.cur = false
         }
 
         // rule 5
@@ -528,22 +549,30 @@ object Ride {
         val used = bound.used.map { clean[it] }
         val notCalling = to.calls == Calls.NO
 
-        // rule 10: the distance left (along the vehicle's own road, else straight), the samples and the stops passed
+        // rule 10 (S4, INV-20): the distance left is road metres only (the vehicle's own road); a reading implausible
+        // against the last sample kept is dropped (logged once per key), never noted by Late; the stops passed
         val roadOk = i.roadOwner == null || i.roadOwner == vKey
         val along = if (roadOk) fin(i.alongM) else null
-        val remaining = along ?: fin(i.straightM)
+        val straight = fin(i.straightM)
         val es = i.etaStops
         val stops = if (es != null && es.owner == vKey) es.list else emptyList()
-        if (fresh) {
-            if (remaining != null) {
-                val lastT = m.samples.lastOrNull()?.t
-                if (lastT == null || t - lastT >= SAMPLE_EVERY) m.samples += RideEta.Sample(t, remaining)
-                m.samples.removeAll { t - it.t > RideEta.SPEED_WINDOW + 60 }
+        if (fresh && along != null) {
+            val prev = m.samples.lastOrNull()
+            val bad = prev?.let { Along.implausible(it.t, it.remaining, t, along, isTrain) }
+            if (bad != null) {
+                if (once.add("guard|INV-20|$key")) logs += Log.guard("INV-20", label, bad, "dropped")
+            } else {
+                if (prev == null || t - prev.t >= SAMPLE_EVERY) m.samples += RideEta.Sample(t, along)
+                if (stops.isNotEmpty() && m.late.note(RideEta.Sample(t, along), stops)) m.late.passed?.let { lp ->
+                    m.cross += lp
+                    while (m.cross.size > 2) m.cross.removeAt(0)
+                }
             }
-            if (along != null && stops.isNotEmpty()) m.late.note(RideEta.Sample(t, along), stops)
+            m.samples.removeAll { t - it.t > RideEta.SPEED_WINDOW + 60 }
         }
 
-        // rule 6
+        // rule 6 (S4: `beatenAt` the live time beaten by the stops passed, INV-21)
+        var beatenAt: Long? = null
         val arrival: TimeView? = when {
             notCalling -> null
             !known -> {
@@ -551,7 +580,7 @@ object Ride {
                 val plan = pa?.let { TimeIn(leg.plannedTripId, null, leg.to.key, it, it, TimeKind.ARR, Feed.PLAN, null, Origin.PLANNED) }
                 Time.view(t, isTrain, used + listOfNotNull(plan))
             }
-            else -> trusted(m, i, t, used, planned, remaining, isTrain, along, stops)
+            else -> trusted(m, i, t, used, planned, along, isTrain, along, stops).let { beatenAt = it.second; it.first }
         }
         m.used = if (arrival != null) used else emptyList()
 
@@ -560,10 +589,32 @@ object Ride {
         val headsign = v?.headsign ?: leg.headsign
         val how = v?.how ?: "none"
         val titles = titles(title, known, headsign, how, to, leg.to.short, i.stayOnTo, i.choosing, isTrain)
-        val metres = if (notCalling) null else remaining?.let(Num::round)
-        val nextStop = if (notCalling) {
-            own?.let { list -> OwnCalls.next(trainCalls(list), t).takeIf { it >= 0 }?.let { NextStopFrame(list[it].name, list[it].arr?.let(Num::round)) } }
-        } else i.nextStop?.takeIf { it.owner == vKey }?.let { NextStopFrame(it.name, fin(it.at)?.let(Num::round)) }
+        // S4 km to go (ride-14, F3): from a fix acc ≤ 100 and age ≤ 60 (unknown counts as good); road metres, else the
+        // straight line (labelled); a spike, or straight while road was shown in the last 60 s, holds the last shown 60 s
+        if (fresh) {
+            val acc = fin(i.fixAcc)
+            val age = fin(i.fixAge)
+            val good = (acc == null || acc <= Along.FIX_ACC) && (age == null || age <= Along.FIX_AGE)
+            val x = along ?: straight
+            var ok = false
+            if (good && x != null) {
+                val r = Reading(t, x, if (along != null) "road" else "straight")
+                ok = Along.metresOk(m.reading, m.shown, r, isTrain)
+                m.reading = r
+                if (ok) m.shown = r.copy(x = Num.round(x).toDouble())
+            }
+            m.cur = ok
+        }
+        val sh = m.shown
+        val showMetres = !notCalling && sh != null && (m.cur || t - sh.t <= Along.HOLD_METRES)
+        val metres = if (showMetres) Num.round(sh!!.x) else null
+        // S4 rows and the next stop by where the vehicle is (4.10); without its own calls, the host's (S1b rule 9)
+        val al = Along.rows(m.along, i, vKey, own, board, to, arrival, t)
+        val nextStop = when {
+            al != null -> Along.nextOf(al.first)
+            notCalling -> null
+            else -> i.nextStop?.takeIf { it.owner == vKey }?.let { NextStopFrame(it.name, fin(it.at)?.let(Num::round)) }
+        }
         val frame = RideFrame(
             key = key,
             legNo = i.legNo + 1,
@@ -586,9 +637,13 @@ object Ride {
             words = when {
                 notCalling && to.cutAt != null -> cutWords(isTrain, to.cutAt)
                 notCalling -> OwnCalls.words(isTrain, leg.to.short)
+                beatenAt != null && arrival != null -> Along.beatenWords(beatenAt, i.tz)
                 else -> null
             },
             showChange = !notCalling && i.legNo + 1 < i.legCount,
+            stops = al?.first,
+            along = al?.second,
+            metresBy = if (showMetres) sh!!.by else null,
         )
         m.frame = frame
 
@@ -604,42 +659,63 @@ object Ride {
      * late the stops passed late (60 s or more), else the delay a lastLive input lends (shown as lastLive).
      */
     private fun trusted(m: RideMemory, i: RideIn, t: Double, used: List<TimeIn>, planned: Boolean, remaining: Double?, isTrain: Boolean,
-                        along: Double?, stops: List<RideEta.Stop>): TimeView? {
+                        along: Double?, stops: List<RideEta.Stop>): Pair<TimeView?, Long?> {
         val w = Time.winner(t, isTrain, used)
-        val liveIn = w?.takeIf { it.first == Source.LIVE }?.second
+        val liveIn0 = w?.takeIf { it.first == Source.LIVE }?.second
         val lastIn = w?.takeIf { it.first == Source.LAST_LIVE }?.second
-        val live = liveIn?.at
         val sIn = scheduledInput(used)
         var sched = sIn?.scheduled
         var schedFeed = sIn?.source
         val pa = fin(i.leg.plannedArr)
-        if (sched == null && live == null && planned && pa != null) { sched = pa; schedFeed = Feed.PLAN }
-        val lateness = if (along != null && stops.isNotEmpty()) m.late.lateness(stops, t) else null
+        if (sched == null && liveIn0?.at == null && planned && pa != null) { sched = pa; schedFeed = Feed.PLAN }
+        var lateness = if (along != null && stops.isNotEmpty()) m.late.lateness(stops, t) else null
+        // S4 (live-1, INV-21): the last two stops passed at least 120 s later than the live says: the live is beaten
+        // until a newer live agrees with the lateness now within 60 s
+        var liveIn = liveIn0
+        var hit: TimeIn? = null
+        val s0 = sched
+        if (liveIn != null && s0 != null) {
+            val delay = liveIn.at!! - s0
+            val cond = m.cross.size >= 2 && minOf(m.cross[m.cross.size - 2], m.cross.last()) >= delay + Along.LATE_OVER
+            val nowL = lateness ?: m.cross.lastOrNull()
+            val asOf = liveIn.asOf!!
+            val ov = m.over
+            if (cond) {
+                m.over = if (ov == null) asOf else maxOf(ov, asOf)
+                hit = liveIn
+            } else if (ov != null) {
+                if (asOf > ov && nowL != null && abs(delay - nowL) <= Along.LIVE_AGREE) m.over = null else hit = liveIn
+            }
+            if (hit != null) { liveIn = null; lateness = nowL }
+        }
+        val live = liveIn?.at
         val observed = lateness != null && lateness >= RideEta.LATE_FROM
         val lentDelay = lastIn?.let { x -> (x.scheduled ?: sched)?.let { x.at!! - it } }
-        val fromLent = !observed && lentDelay != null
-        val late = if (observed) lateness else lentDelay ?: lateness
+        var fromLent = !observed && lentDelay != null
+        var late = if (observed) lateness else lentDelay ?: lateness
+        if (hit != null) { late = lateness; fromLent = false }
+        val bat = hit?.at?.let(Num::round)
         val speed = RideEta.speed(m.samples, t) ?: fin(i.speed)
-        val pick = m.trust.update(t, live, sched, late, remaining, speed, maxOf(0, i.stopsLeft ?: 0), isTrain) ?: return null
+        val pick = m.trust.update(t, live, sched, late, remaining, speed, maxOf(0, i.stopsLeft ?: 0), isTrain) ?: return null to null
         val at = Num.round(pick.eta)
         val s = sched?.let(Num::round)
         val d = s?.let { Time.delayMin(at.toDouble(), it.toDouble()) }
         return when (pick.source) {
             RideEta.Source.LIVE -> {
                 val x = liveIn!!
-                TimeView(at, s, Source.LIVE, x.source, Num.round(x.asOf!!), Num.round(t - x.asOf), true, false, d, Time.label(Source.LIVE, d))
+                TimeView(at, s, Source.LIVE, x.source, Num.round(x.asOf!!), Num.round(t - x.asOf), true, false, d, Time.label(Source.LIVE, d)) to null
             }
             RideEta.Source.LATE -> if (fromLent) {
                 val x = lastIn!!
                 val stamp = x.asOf ?: x.fetchedAt
                 TimeView(at, s, Source.LAST_LIVE, x.source, x.asOf?.let(Num::round), stamp?.let { Num.round(t - it) }, false, true, d,
-                    Time.label(Source.LAST_LIVE, d))
-            } else TimeView(at, s, Source.LATE, null, null, null, false, false, d, Time.label(Source.LATE, d))
+                    Time.label(Source.LAST_LIVE, d)) to bat
+            } else TimeView(at, s, Source.LATE, null, null, null, false, false, d, Time.label(Source.LATE, d)) to bat
             RideEta.Source.TIMETABLE -> {
                 val src = if (schedFeed == Feed.PLAN) Source.PLAN else Source.TIMETABLE
-                TimeView(at, s, src, schedFeed, null, null, false, false, 0, Time.label(src, 0))
+                TimeView(at, s, src, schedFeed, null, null, false, false, 0, Time.label(src, 0)) to bat
             }
-            RideEta.Source.PHYSICS -> TimeView(at, s, Source.PHYSICS, null, null, null, false, false, d, "")
+            RideEta.Source.PHYSICS -> TimeView(at, s, Source.PHYSICS, null, null, null, false, false, d, "") to bat
         }
     }
 

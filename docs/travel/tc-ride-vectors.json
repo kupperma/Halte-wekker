@@ -4495,19 +4495,22 @@
    },
    "want": {
     "arrival": {
-     "at": 1797001320,
-     "delayMin": 7,
-     "label": "",
-     "live": false,
+     "ageS": 20,
+     "asOf": 1797000580,
+     "at": 1797000660,
+     "delayMin": -4,
+     "feed": "ovapi",
+     "label": "4 early",
+     "live": true,
      "scheduled": 1797000900,
-     "source": "physics",
+     "source": "live",
      "stale": false
     },
     "metres": 6000,
     "showChange": false,
     "words": null
    },
-   "why": "6 km in 60 s is over 100 km/h: the distance left over the floor speed, held by Steady (RideEta)"
+   "why": "S4 (SPEC 4.10, INV-20): the straight line is no road, so it is no distance left for the Trust (no physics from straightM); the live time stands, 4 min early; km to go still shows the straight metres (metresBy straight). Was physics at BASE+1320 from 6 km of straight line until S4."
   },
   {
    "name": "late by the stop it passed",
@@ -5958,6 +5961,78 @@
     "words": null
    },
    "why": "a bus of another line on the same road: its own time at its own call 12 is live (on main it bound nothing: no time at all)"
+  },
+  {
+   "name": "live it cannot make by road: physics",
+   "in": {
+    "t": 1797000600,
+    "tz": 3600,
+    "phase": "riding",
+    "legNo": 0,
+    "legCount": 1,
+    "times": [
+     {
+      "owner": "T305a",
+      "at": 1797000660,
+      "scheduled": 1797000900,
+      "kind": "arr",
+      "source": "ovapi",
+      "origin": "fetched",
+      "asOf": 1797000580,
+      "stopKey": "stop:b"
+     }
+    ],
+    "routeVersion": 0,
+    "choosing": 1,
+    "leg": {
+     "from": {
+      "name": "Stop A",
+      "short": "Stop A",
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5
+     },
+     "to": {
+      "name": "Stop B",
+      "short": "Stop B",
+      "key": "stop:b",
+      "lat": 51.65,
+      "lon": 5.4
+     },
+     "kind": "bus",
+     "line": "305",
+     "plannedTripId": "T305a",
+     "plannedDep": 1796999400,
+     "plannedArr": 1797000900,
+     "headsign": "Stop Z"
+    },
+    "vehicle": {
+     "tripId": "T305a",
+     "line": "305",
+     "kind": "bus",
+     "headsign": "Stop Z",
+     "title": "Bus 305",
+     "how": "gps"
+    },
+    "straightM": 6000,
+    "alongM": 6000,
+    "roadOwner": "T305a"
+   },
+   "want": {
+    "arrival": {
+     "at": 1797001320,
+     "delayMin": 7,
+     "label": "",
+     "live": false,
+     "scheduled": 1797000900,
+     "source": "physics",
+     "stale": false
+    },
+    "metres": 6000,
+    "showChange": false,
+    "words": null
+   },
+   "why": "S4: 6 km left on the vehicle's own road in 60 s is over 100 km/h: the road metres over the floor speed (RideEta), as the straight case was until S4"
   }
  ],
  "nextStop": [

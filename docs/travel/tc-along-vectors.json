@@ -1,0 +1,5942 @@
+{
+ "about": "TCAlong (SPEC 4.10, S4): where the vehicle is, the rows of its stops, the next stop, one metres series and the lateness observed against an early live. Each case's `in.events` runs through a fresh State with `TC.step`, as the scenario runner does (ride, ridePatch with null removing a field, clock). Want, from the last step unless said: vehicleIndex `along` (frame.ride.along: key, by you|vehicle|time, m, passed, moved); passed `passed` per step; rows `stops` (frame.ride.stops: index, name, key, lat, lon, state passed|next|ahead|yours, at, m); nextStop `nextStop`; samples `samples` (the Trust's [t, m] after the run), `metres`, `metresBy`, and `logs` (the INV-20 guard lines of the run); observedLate `sources` per step, `arrival`, `words`. `violations`: every violation of the run (all empty here). RideIn's S4 inputs: calls.list[i].alongM (the call's metres along the vehicle's road, same origin as the anchor), calls.live (arr are per-stop live times), anchor {owner, alongM, asOf} (the vehicle's own GPS on its road). Rules: navrebuild ref_core_s4.py's docstring, the reference that wrote every want here.",
+ "spec": "SPEC.md v2 4.10 (S4), INV-19..21",
+ "version": 1,
+ "vehicleIndex": [
+  {
+   "name": "you: your own road metres on the vehicle you're on",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 20,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "you",
+     "key": "TRUN-A",
+     "m": 2400,
+     "moved": 2400,
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "calls yes, how gps, a good fix (acc ≤ 100, age ≤ 60): the vehicle is at your stop's alongM less your road metres left (5600 − 3200 = 2400); passed: the calls more than 50 m behind it (index 2 at 1600)"
+  },
+  {
+   "name": "you on a hand pick",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "hand"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 20,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "you",
+     "key": "TRUN-A",
+     "m": 2400,
+     "moved": 2400,
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "how hand is confirmed (gps, live, hand): your own position stands for the vehicle's"
+  },
+  {
+   "name": "a fix 400 m rough: by time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 400,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "time",
+     "key": "TRUN-A",
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "acc 400 > 100: your position is not the vehicle's; no anchor: by time (timetable + delay)"
+  },
+  {
+   "name": "a fix 90 s old: by time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 20,
+       "fixAge": 90
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "time",
+     "key": "TRUN-A",
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "age 90 > 60: not your position now"
+  },
+  {
+   "name": "the road of another trip: not you",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-B",
+       "fixAcc": 20,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "time",
+     "key": "TRUN-A",
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "your road metres are along another trip's road: no position on this vehicle's road, by time"
+  },
+  {
+   "name": "not confirmed (auto): the vehicle's own GPS 30 s old",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "auto"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "anchor": {
+        "owner": "TRUN-A",
+        "alongM": 3600,
+        "asOf": 1797000270
+       },
+       "fixAcc": 20,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "vehicle",
+     "key": "TRUN-A",
+     "m": 3600,
+     "moved": 3600,
+     "passed": 4
+    },
+    "violations": []
+   },
+   "why": "how auto is not confirmed: the vehicle's anchor (≤ 90 s old) gives its metres along the road"
+  },
+  {
+   "name": "an anchor 100 s old: by time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "auto"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "anchor": {
+        "owner": "TRUN-A",
+        "alongM": 3600,
+        "asOf": 1797000200
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "time",
+     "key": "TRUN-A",
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "older than 90 s: no anchor"
+  },
+  {
+   "name": "another trip's anchor: by time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "auto"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "anchor": {
+        "owner": "TRUN-B",
+        "alongM": 3600,
+        "asOf": 1797000290
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": {
+     "by": "time",
+     "key": "TRUN-A",
+     "passed": 2
+    },
+    "violations": []
+   },
+   "why": "the anchor belongs to another vehicle key: never this vehicle's position"
+  },
+  {
+   "name": "calls unknown: no along",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 20,
+       "fixAge": 5
+      }
+     }
+    ]
+   },
+   "want": {
+    "along": null,
+    "violations": []
+   },
+   "why": "no calls of its own: no rows, no vehicle index"
+  }
+ ],
+ "passed": [
+  {
+   "name": "position, then time: passed never goes back",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "auto"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "anchor": {
+        "owner": "TRUN-A",
+        "alongM": 3600,
+        "asOf": 1797000290
+       }
+      }
+     },
+     {
+      "t": 1797000320,
+      "ridePatch": {
+       "anchor": null
+      }
+     },
+     {
+      "t": 1797000340,
+      "clock": true
+     }
+    ]
+   },
+   "want": {
+    "passed": [
+     4,
+     4,
+     4
+    ],
+    "violations": []
+   },
+   "why": "the anchor puts it past index 4; without it the time says index 2: the kept 4 stands (INV-19)"
+  },
+  {
+   "name": "a new vehicle starts afresh",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "auto"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "anchor": {
+        "owner": "TRUN-A",
+        "alongM": 3600,
+        "asOf": 1797000290
+       }
+      }
+     },
+     {
+      "t": 1797000320,
+      "ridePatch": {
+       "vehicle": {
+        "tripId": "TRUN-B"
+       },
+       "calls": {
+        "owner": "TRUN-B",
+        "asOf": 1797000090,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797001080,
+          "sched": 1797001080,
+          "alongM": 6400
+         }
+        ]
+       },
+       "times": [
+        {
+         "owner": "TRUN-B",
+         "scheduled": 1797000960,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "passed": [
+     4,
+     1
+    ],
+    "violations": []
+   },
+   "why": "the key changed to T305b (ride-10): its own calls by its own time (index 1 at BASE+240 is 80 s gone), never T305a's passed 4"
+  },
+  {
+   "name": "moved more than 200 m: the board stop is passed",
+   "in": {
+    "events": [
+     {
+      "t": 1796999900,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "startStraightM": 6000,
+       "straightM": 5900
+      }
+     },
+     {
+      "t": 1796999920,
+      "ridePatch": {
+       "straightM": 5700
+      }
+     }
+    ]
+   },
+   "want": {
+    "passed": [
+     null,
+     0
+    ],
+    "violations": []
+   },
+   "why": "before its time nothing is passed; once 300 m from where the ride began the board stop is never next"
+  },
+  {
+   "name": "by time: 30 s after a call",
+   "in": {
+    "events": [
+     {
+      "t": 1797000149,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000151,
+      "clock": true
+     }
+    ]
+   },
+   "want": {
+    "passed": [
+     0,
+     1
+    ],
+    "violations": []
+   },
+   "why": "no position: passed when timetable + delay is more than 30 s gone (120 < 151 − 30)"
+  }
+ ],
+ "rows": [
+  {
+   "name": "night bus: the rows go on past midnight",
+   "in": {
+    "events": [
+     {
+      "t": 1797029760,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797031200,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797029640,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797029700,
+        "plannedArr": 1797031200,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1797029640,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797029700,
+          "sched": 1797029700
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797030300,
+          "sched": 1797030300
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797031200,
+          "sched": 1797031200
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": [
+     {
+      "at": 1797029700,
+      "index": 0,
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5,
+      "name": "Stop A",
+      "state": "passed"
+     },
+     {
+      "at": 1797030300,
+      "index": 1,
+      "key": "stop:c",
+      "lat": 51.604,
+      "lon": 5.491,
+      "name": "Stop C",
+      "state": "next"
+     },
+     {
+      "at": 1797031200,
+      "index": 2,
+      "key": "stop:b",
+      "lat": 51.628,
+      "lon": 5.437,
+      "name": "Stop B",
+      "state": "yours"
+     }
+    ],
+    "violations": []
+   },
+   "why": "calls at 23:55, 24:05 and 24:20 (the host turns service-day seconds past 24:00 into the next day): the rows' times are absolute and increase (1797029700, 1797030300, 1797031200)"
+  },
+  {
+   "name": "late +6 by its last live: timetable + delay",
+   "in": {
+    "events": [
+     {
+      "t": 1797000290,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999990,
+         "stopKey": "stop:b",
+         "at": 1797001200
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "startStraightM": 6000,
+       "straightM": 5700
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": [
+     {
+      "at": 1797000360,
+      "index": 0,
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5,
+      "m": 0,
+      "name": "Stop A",
+      "state": "passed"
+     },
+     {
+      "at": 1797000480,
+      "index": 1,
+      "key": "stop:c",
+      "lat": 51.604,
+      "lon": 5.491,
+      "m": 800,
+      "name": "Stop C",
+      "state": "next"
+     },
+     {
+      "at": 1797000600,
+      "index": 2,
+      "key": "stop:d",
+      "lat": 51.608,
+      "lon": 5.482,
+      "m": 1600,
+      "name": "Stop D",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000720,
+      "index": 3,
+      "key": "stop:e",
+      "lat": 51.612,
+      "lon": 5.473,
+      "m": 2400,
+      "name": "Stop E",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000840,
+      "index": 4,
+      "key": "stop:f",
+      "lat": 51.616,
+      "lon": 5.464,
+      "m": 3200,
+      "name": "Stop F",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000960,
+      "index": 5,
+      "key": "stop:g",
+      "lat": 51.62,
+      "lon": 5.455,
+      "m": 4000,
+      "name": "Stop G",
+      "state": "ahead"
+     },
+     {
+      "at": 1797001080,
+      "index": 6,
+      "key": "stop:h",
+      "lat": 51.624,
+      "lon": 5.446,
+      "m": 4800,
+      "name": "Stop H",
+      "state": "ahead"
+     },
+     {
+      "at": 1797001200,
+      "index": 7,
+      "key": "stop:b",
+      "lat": 51.628,
+      "lon": 5.437,
+      "m": 5600,
+      "name": "Stop B",
+      "state": "yours"
+     }
+    ],
+    "violations": []
+   },
+   "why": "no position: each row is its timetable time + 6 min (the frame's delay, lastLive); the yours row is the frame's arrival; Stop A passed only because the ride moved 300 m"
+  },
+  {
+   "name": "your stop's row is the arrival, the rows before never later",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797001620,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ],
+        "live": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": [
+     {
+      "at": 1797000000,
+      "index": 0,
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5,
+      "m": 0,
+      "name": "Stop A",
+      "state": "passed"
+     },
+     {
+      "at": 1797000120,
+      "index": 1,
+      "key": "stop:c",
+      "lat": 51.604,
+      "lon": 5.491,
+      "m": 800,
+      "name": "Stop C",
+      "state": "passed"
+     },
+     {
+      "at": 1797000240,
+      "index": 2,
+      "key": "stop:d",
+      "lat": 51.608,
+      "lon": 5.482,
+      "m": 1600,
+      "name": "Stop D",
+      "state": "passed"
+     },
+     {
+      "at": 1797000360,
+      "index": 3,
+      "key": "stop:e",
+      "lat": 51.612,
+      "lon": 5.473,
+      "m": 2400,
+      "name": "Stop E",
+      "state": "next"
+     },
+     {
+      "at": 1797000480,
+      "index": 4,
+      "key": "stop:f",
+      "lat": 51.616,
+      "lon": 5.464,
+      "m": 3200,
+      "name": "Stop F",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000600,
+      "index": 5,
+      "key": "stop:g",
+      "lat": 51.62,
+      "lon": 5.455,
+      "m": 4000,
+      "name": "Stop G",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000840,
+      "index": 6,
+      "key": "stop:h",
+      "lat": 51.624,
+      "lon": 5.446,
+      "m": 4800,
+      "name": "Stop H",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000840,
+      "index": 7,
+      "key": "stop:b",
+      "lat": 51.628,
+      "lon": 5.437,
+      "m": 5600,
+      "name": "Stop B",
+      "state": "yours"
+     }
+    ],
+    "violations": []
+   },
+   "why": "per-stop live times (calls.live): Stop H's live time is after your stop's arrival (the timetable here): capped at the arrival; times never go back (INV-19)"
+  },
+  {
+   "name": "not calling: rows to its last call, no yours row",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": [
+     {
+      "at": 1797000000,
+      "index": 0,
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5,
+      "m": 0,
+      "name": "Stop A",
+      "state": "passed"
+     },
+     {
+      "at": 1797000120,
+      "index": 1,
+      "key": "stop:c",
+      "lat": 51.604,
+      "lon": 5.491,
+      "m": 800,
+      "name": "Stop C",
+      "state": "passed"
+     },
+     {
+      "at": 1797000240,
+      "index": 2,
+      "key": "stop:d",
+      "lat": 51.608,
+      "lon": 5.482,
+      "m": 1600,
+      "name": "Stop D",
+      "state": "passed"
+     },
+     {
+      "at": 1797000360,
+      "index": 3,
+      "key": "stop:e",
+      "lat": 51.612,
+      "lon": 5.473,
+      "m": 2400,
+      "name": "Stop E",
+      "state": "next"
+     },
+     {
+      "at": 1797000480,
+      "index": 4,
+      "key": "stop:f",
+      "lat": 51.616,
+      "lon": 5.464,
+      "m": 3200,
+      "name": "Stop F",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000600,
+      "index": 5,
+      "key": "stop:g",
+      "lat": 51.62,
+      "lon": 5.455,
+      "m": 4000,
+      "name": "Stop G",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000720,
+      "index": 6,
+      "key": "stop:h",
+      "lat": 51.624,
+      "lon": 5.446,
+      "m": 4800,
+      "name": "Stop H",
+      "state": "ahead"
+     }
+    ],
+    "violations": []
+   },
+   "why": "Stop B is not in its calls (to.calls no): the rows run to its last call; no countdown (INV-03)"
+  },
+  {
+   "name": "the end of the line after your stop: no row",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": [
+     {
+      "at": 1797000000,
+      "index": 0,
+      "key": "stop:a",
+      "lat": 51.6,
+      "lon": 5.5,
+      "m": 0,
+      "name": "Stop A",
+      "state": "passed"
+     },
+     {
+      "at": 1797000120,
+      "index": 1,
+      "key": "stop:c",
+      "lat": 51.604,
+      "lon": 5.491,
+      "m": 800,
+      "name": "Stop C",
+      "state": "passed"
+     },
+     {
+      "at": 1797000240,
+      "index": 2,
+      "key": "stop:d",
+      "lat": 51.608,
+      "lon": 5.482,
+      "m": 1600,
+      "name": "Stop D",
+      "state": "passed"
+     },
+     {
+      "at": 1797000360,
+      "index": 3,
+      "key": "stop:e",
+      "lat": 51.612,
+      "lon": 5.473,
+      "m": 2400,
+      "name": "Stop E",
+      "state": "next"
+     },
+     {
+      "at": 1797000480,
+      "index": 4,
+      "key": "stop:f",
+      "lat": 51.616,
+      "lon": 5.464,
+      "m": 3200,
+      "name": "Stop F",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000600,
+      "index": 5,
+      "key": "stop:g",
+      "lat": 51.62,
+      "lon": 5.455,
+      "m": 4000,
+      "name": "Stop G",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000720,
+      "index": 6,
+      "key": "stop:h",
+      "lat": 51.624,
+      "lon": 5.446,
+      "m": 4800,
+      "name": "Stop H",
+      "state": "ahead"
+     },
+     {
+      "at": 1797000840,
+      "index": 7,
+      "key": "stop:b",
+      "lat": 51.628,
+      "lon": 5.437,
+      "m": 5600,
+      "name": "Stop B",
+      "state": "yours"
+     }
+    ],
+    "violations": []
+   },
+   "why": "rows stop at your stop (ride-1, live-5): Stop Z after it is never a row"
+  },
+  {
+   "name": "calls of another trip: no rows",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-B",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "stops": null,
+    "violations": []
+   },
+   "why": "the calls belong to T305b (INV-02): no rows from them"
+  }
+ ],
+ "nextStop": [
+  {
+   "name": "the first row not passed",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "nextStop": {
+     "at": 1797000360,
+     "name": "Stop E"
+    },
+    "violations": []
+   },
+   "why": "by time at BASE+300: Stop D (BASE+240) is 60 s gone, Stop E (BASE+360) is next"
+  },
+  {
+   "name": "next is your stop: no next stop",
+   "in": {
+    "events": [
+     {
+      "t": 1797000760,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "nextStop": null,
+    "violations": []
+   },
+   "why": "every row before yours is passed: the next stop is yours, said by the arrival, not as 'Next:'"
+  },
+  {
+   "name": "no rows: the host's next stop of this vehicle",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "nextStop": {
+        "owner": "TRUN-A",
+        "name": "Stop E",
+        "at": 1797000360
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "nextStop": {
+     "at": 1797000360,
+     "name": "Stop E"
+    },
+    "violations": []
+   },
+   "why": "calls unknown: S1b rule 9 (the host's next stop owned by the vehicle, calling)"
+  },
+  {
+   "name": "no rows: another vehicle's next stop is ignored",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1796999970,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "nextStop": {
+        "owner": "TRUN-B",
+        "name": "Stop E",
+        "at": 1797000360
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "nextStop": null,
+    "violations": []
+   },
+   "why": "the host's next stop belongs to another key: none"
+  },
+  {
+   "name": "not calling, its last call gone: none",
+   "in": {
+    "events": [
+     {
+      "t": 1797000900,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "nextStop": null,
+    "violations": []
+   },
+   "why": "every row passed: no next stop"
+  }
+ ],
+ "samples": [
+  {
+   "name": "bus: F3's +356 m in 2 s and +874 m in 15 s dropped",
+   "in": {
+    "events": [
+     {
+      "t": 1797000214,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 20573,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000239,
+      "ridePatch": {
+       "alongM": 20207,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000241,
+      "ridePatch": {
+       "alongM": 20563,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000269,
+      "ridePatch": {
+       "alongM": 20154,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000329,
+      "ridePatch": {
+       "alongM": 19346,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000358,
+      "ridePatch": {
+       "alongM": 19829,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000389,
+      "ridePatch": {
+       "alongM": 18648,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000404,
+      "ridePatch": {
+       "alongM": 19522,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000408,
+      "ridePatch": {
+       "alongM": 18694,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000426,
+      "ridePatch": {
+       "alongM": 18257,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000214,
+      20573
+     ],
+     [
+      1797000239,
+      20207
+     ],
+     [
+      1797000269,
+      20154
+     ],
+     [
+      1797000329,
+      19346
+     ],
+     [
+      1797000389,
+      18648
+     ],
+     [
+      1797000408,
+      18694
+     ],
+     [
+      1797000426,
+      18257
+     ]
+    ],
+    "metres": 18257,
+    "metresBy": "road",
+    "logs": [
+     "ride guard · INV-20 305·UN-A · +356 m in 2 s · dropped"
+    ],
+    "violations": []
+   },
+   "why": "road metres checked against the last sample kept: +356 m in 2 s (178 m/s > 31), +483 m back in 29 s (more than 150 m back within 60 s), +874 m in 15 s: dropped; the first drop logged once; km to go never jumps (a spike holds the last shown)"
+  },
+  {
+   "name": "train: 60 m/s is kept",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "T-IC-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "train",
+        "line": "IC",
+        "plannedTripId": "T-IC-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "headsign": "Stop Z",
+        "title": "Intercity",
+        "how": "gps"
+       },
+       "alongM": 30000,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000010,
+      "ridePatch": {
+       "alongM": 29400,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000020,
+      "ridePatch": {
+       "alongM": 28800,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000000,
+      30000
+     ],
+     [
+      1797000010,
+      29400
+     ],
+     [
+      1797000020,
+      28800
+     ]
+    ],
+    "metres": 28800,
+    "metresBy": "road",
+    "logs": [],
+    "violations": []
+   },
+   "why": "a train may do 70 m/s: 600 m in 10 s is kept"
+  },
+  {
+   "name": "train: 600 m forward in 9 s dropped",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "T-IC-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "train",
+        "line": "IC",
+        "plannedTripId": "T-IC-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T-IC-A",
+        "line": "IC",
+        "kind": "train",
+        "headsign": "Stop Z",
+        "title": "Intercity",
+        "how": "gps"
+       },
+       "alongM": 30000,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000009,
+      "ridePatch": {
+       "alongM": 29400,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000020,
+      "ridePatch": {
+       "alongM": 29300,
+       "roadOwner": "T-IC-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000000,
+      30000
+     ],
+     [
+      1797000020,
+      29300
+     ]
+    ],
+    "metres": 29300,
+    "metresBy": "road",
+    "logs": [
+     "ride guard · INV-20 IC·IC-A · -600 m in 9 s · dropped"
+    ],
+    "violations": []
+   },
+   "why": "under 70 m/s (67) but a forward jump of more than 500 m in under 10 s"
+  },
+  {
+   "name": "the straight line is never a sample",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "straightM": 9000
+      }
+     },
+     {
+      "t": 1797000010,
+      "ridePatch": {
+       "straightM": 8900
+      }
+     },
+     {
+      "t": 1797000020,
+      "ridePatch": {
+       "straightM": 15400
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [],
+    "metres": 8900,
+    "metresBy": "straight",
+    "logs": [],
+    "violations": []
+   },
+   "why": "straightM only (logs-6): no sample; km to go is the straight line (metresBy straight), its 6.5 km jump held as a spike"
+  },
+  {
+   "name": "road and straight alternating: one series",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 6000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000010,
+      "ridePatch": {
+       "alongM": null,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "straightM": 4000
+      }
+     },
+     {
+      "t": 1797000020,
+      "ridePatch": {
+       "alongM": 5800,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000030,
+      "ridePatch": {
+       "alongM": null,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "straightM": 3800
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000000,
+      6000
+     ],
+     [
+      1797000020,
+      5800
+     ]
+    ],
+    "metres": 5800,
+    "metresBy": "road",
+    "logs": [],
+    "violations": []
+   },
+   "why": "every other reading has no road metres (ride-12, live-18): only road samples; km to go stays on the road shown in the last 60 s"
+  },
+  {
+   "name": "a 400 m fix: km to go held 60 s, then none",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797001700,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000000,
+         "stopKey": "stop:b"
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "alongM": 6000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000010,
+      "ridePatch": {
+       "alongM": 5900,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000040,
+      "ridePatch": {
+       "alongM": 5000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 400,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000075,
+      "ridePatch": {
+       "alongM": 4000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 400,
+       "fixAge": 2
+      }
+     }
+    ]
+   },
+   "want": {
+    "samples": [
+     [
+      1797000000,
+      6000
+     ],
+     [
+      1797000010,
+      5900
+     ],
+     [
+      1797000040,
+      5000
+     ],
+     [
+      1797000075,
+      4000
+     ]
+    ],
+    "metres": null,
+    "metresBy": null,
+    "logs": [],
+    "violations": []
+   },
+   "why": "km to go only from fixes acc ≤ 100 (ride-14): the 400 m fixes hold the last shown (5900) for 60 s, then none"
+  }
+ ],
+ "observedLate": [
+  {
+   "name": "live +1, two stops passed 5 min late: late",
+   "in": {
+    "events": [
+     {
+      "t": 1797000400,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000390,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "etaStops": {
+        "owner": "TRUN-A",
+        "list": [
+         {
+          "remainingM": 4800,
+          "scheduled": 1797000120
+         },
+         {
+          "remainingM": 4000,
+          "scheduled": 1797000240
+         },
+         {
+          "remainingM": 3200,
+          "scheduled": 1797000360
+         },
+         {
+          "remainingM": 2400,
+          "scheduled": 1797000480
+         },
+         {
+          "remainingM": 1600,
+          "scheduled": 1797000600
+         },
+         {
+          "remainingM": 800,
+          "scheduled": 1797000720
+         }
+        ]
+       },
+       "alongM": 4933,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000420,
+      "ridePatch": {
+       "alongM": 4800,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000410,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000440,
+      "ridePatch": {
+       "alongM": 4667,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000430,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000460,
+      "ridePatch": {
+       "alongM": 4533,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000450,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000480,
+      "ridePatch": {
+       "alongM": 4400,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000470,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000500,
+      "ridePatch": {
+       "alongM": 4267,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000490,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000520,
+      "ridePatch": {
+       "alongM": 4133,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000510,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000540,
+      "ridePatch": {
+       "alongM": 4000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000530,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000560,
+      "ridePatch": {
+       "alongM": 3867,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000550,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000580,
+      "ridePatch": {
+       "alongM": 3733,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000570,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000600,
+      "ridePatch": {
+       "alongM": 3600,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000590,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "sources": [
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "late",
+     "late",
+     "late",
+     "late"
+    ],
+    "arrival": {
+     "at": 1797001132,
+     "delayMin": 5,
+     "label": "+5",
+     "live": false,
+     "scheduled": 1797000840,
+     "source": "late",
+     "stale": false
+    },
+    "words": "live says 15:55, running later",
+    "violations": []
+   },
+   "why": "Late saw two stops passed about +292 s; the live says +60 s: 292 ≥ 60 + 120, the live is beaten (INV-21): source late at the timetable + lateness, words 'live says HH:MM, running later'"
+  },
+  {
+   "name": "a newer live that agrees: live again",
+   "in": {
+    "events": [
+     {
+      "t": 1797000400,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000390,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "etaStops": {
+        "owner": "TRUN-A",
+        "list": [
+         {
+          "remainingM": 4800,
+          "scheduled": 1797000120
+         },
+         {
+          "remainingM": 4000,
+          "scheduled": 1797000240
+         },
+         {
+          "remainingM": 3200,
+          "scheduled": 1797000360
+         },
+         {
+          "remainingM": 2400,
+          "scheduled": 1797000480
+         },
+         {
+          "remainingM": 1600,
+          "scheduled": 1797000600
+         },
+         {
+          "remainingM": 800,
+          "scheduled": 1797000720
+         }
+        ]
+       },
+       "alongM": 4933,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000420,
+      "ridePatch": {
+       "alongM": 4800,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000410,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000440,
+      "ridePatch": {
+       "alongM": 4667,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000430,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000460,
+      "ridePatch": {
+       "alongM": 4533,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000450,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000480,
+      "ridePatch": {
+       "alongM": 4400,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000470,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000500,
+      "ridePatch": {
+       "alongM": 4267,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000490,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000520,
+      "ridePatch": {
+       "alongM": 4133,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000510,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000540,
+      "ridePatch": {
+       "alongM": 4000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000530,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000560,
+      "ridePatch": {
+       "alongM": 3867,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000550,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000580,
+      "ridePatch": {
+       "alongM": 3733,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000570,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000600,
+      "ridePatch": {
+       "alongM": 3600,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000590,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000620,
+      "ridePatch": {
+       "alongM": 3467,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000610,
+         "stopKey": "stop:b",
+         "at": 1797000900
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000640,
+      "ridePatch": {
+       "alongM": 3333,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000630,
+         "stopKey": "stop:b",
+         "at": 1797001140
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000660,
+      "ridePatch": {
+       "alongM": 3200,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000650,
+         "stopKey": "stop:b",
+         "at": 1797001140
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000680,
+      "ridePatch": {
+       "alongM": 3067,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000670,
+         "stopKey": "stop:b",
+         "at": 1797001140
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000700,
+      "ridePatch": {
+       "alongM": 2933,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000690,
+         "stopKey": "stop:b",
+         "at": 1797001140
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "sources": [
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "late",
+     "late",
+     "late",
+     "late",
+     "late",
+     "live",
+     "live",
+     "live",
+     "live"
+    ],
+    "arrival": {
+     "ageS": 10,
+     "asOf": 1797000690,
+     "at": 1797001140,
+     "delayMin": 5,
+     "feed": "ovapi",
+     "label": "+5",
+     "live": true,
+     "scheduled": 1797000840,
+     "source": "live",
+     "stale": false
+    },
+    "words": null,
+    "violations": []
+   },
+   "why": "a newer live says +300 s, within 60 s of the lateness: live again (+5)"
+  },
+  {
+   "name": "live +4, passed +5: within 120 s, the live stands",
+   "in": {
+    "events": [
+     {
+      "t": 1797000400,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 1,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000390,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ],
+       "routeVersion": 0,
+       "choosing": 1,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.628,
+         "lon": 5.437
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "TRUN-A",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000840,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "TRUN-A",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "calls": {
+        "owner": "TRUN-A",
+        "asOf": 1796999970,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1797000000,
+          "sched": 1797000000,
+          "alongM": 0
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.604,
+          "lon": 5.491,
+          "arr": 1797000120,
+          "sched": 1797000120,
+          "alongM": 800
+         },
+         {
+          "name": "Stop D",
+          "key": "stop:d",
+          "lat": 51.608,
+          "lon": 5.482,
+          "arr": 1797000240,
+          "sched": 1797000240,
+          "alongM": 1600
+         },
+         {
+          "name": "Stop E",
+          "key": "stop:e",
+          "lat": 51.612,
+          "lon": 5.473,
+          "arr": 1797000360,
+          "sched": 1797000360,
+          "alongM": 2400
+         },
+         {
+          "name": "Stop F",
+          "key": "stop:f",
+          "lat": 51.616,
+          "lon": 5.464,
+          "arr": 1797000480,
+          "sched": 1797000480,
+          "alongM": 3200
+         },
+         {
+          "name": "Stop G",
+          "key": "stop:g",
+          "lat": 51.62,
+          "lon": 5.455,
+          "arr": 1797000600,
+          "sched": 1797000600,
+          "alongM": 4000
+         },
+         {
+          "name": "Stop H",
+          "key": "stop:h",
+          "lat": 51.624,
+          "lon": 5.446,
+          "arr": 1797000720,
+          "sched": 1797000720,
+          "alongM": 4800
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.628,
+          "lon": 5.437,
+          "arr": 1797000840,
+          "sched": 1797000840,
+          "alongM": 5600
+         },
+         {
+          "name": "Stop Z",
+          "key": "stop:z",
+          "lat": 51.632,
+          "lon": 5.428,
+          "arr": 1797000960,
+          "sched": 1797000960,
+          "alongM": 6400
+         }
+        ]
+       },
+       "etaStops": {
+        "owner": "TRUN-A",
+        "list": [
+         {
+          "remainingM": 4800,
+          "scheduled": 1797000120
+         },
+         {
+          "remainingM": 4000,
+          "scheduled": 1797000240
+         },
+         {
+          "remainingM": 3200,
+          "scheduled": 1797000360
+         },
+         {
+          "remainingM": 2400,
+          "scheduled": 1797000480
+         },
+         {
+          "remainingM": 1600,
+          "scheduled": 1797000600
+         },
+         {
+          "remainingM": 800,
+          "scheduled": 1797000720
+         }
+        ]
+       },
+       "alongM": 4933,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2
+      }
+     },
+     {
+      "t": 1797000420,
+      "ridePatch": {
+       "alongM": 4800,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000410,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000440,
+      "ridePatch": {
+       "alongM": 4667,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000430,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000460,
+      "ridePatch": {
+       "alongM": 4533,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000450,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000480,
+      "ridePatch": {
+       "alongM": 4400,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000470,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000500,
+      "ridePatch": {
+       "alongM": 4267,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000490,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000520,
+      "ridePatch": {
+       "alongM": 4133,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000510,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000540,
+      "ridePatch": {
+       "alongM": 4000,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000530,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000560,
+      "ridePatch": {
+       "alongM": 3867,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000550,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000580,
+      "ridePatch": {
+       "alongM": 3733,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000570,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000600,
+      "ridePatch": {
+       "alongM": 3600,
+       "roadOwner": "TRUN-A",
+       "fixAcc": 15,
+       "fixAge": 2,
+       "times": [
+        {
+         "owner": "TRUN-A",
+         "scheduled": 1797000840,
+         "kind": "arr",
+         "source": "ovapi",
+         "origin": "fetched",
+         "asOf": 1797000590,
+         "stopKey": "stop:b",
+         "at": 1797001080
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "sources": [
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live",
+     "live"
+    ],
+    "arrival": {
+     "ageS": 10,
+     "asOf": 1797000590,
+     "at": 1797001080,
+     "delayMin": 4,
+     "feed": "ovapi",
+     "label": "+4",
+     "live": true,
+     "scheduled": 1797000840,
+     "source": "live",
+     "stale": false
+    },
+    "words": null,
+    "violations": []
+   },
+   "why": "292 < 240 + 120: not beaten, the live time stands"
+  }
+ ]
+}

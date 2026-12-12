@@ -40,10 +40,11 @@ class TravelCoreTest {
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
             "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
-            "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18"), J.sections(inv))
+            "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21"), J.sections(inv))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
-            "next", "activityS3a", "notificationS3a", "legsS3a"), J.sections(project))
+            "next", "activityS3a", "notificationS3a", "legsS3a", "activityS4"), J.sections(project))
+        assertEquals(setOf("vehicleIndex", "passed", "rows", "nextStop", "samples", "observedLate"), J.sections(TravelFiles.json("tc-along-vectors.json")))
         assertEquals(setOf("nextRide", "window", "missedPlanned", "call", "instead", "choices", "showChange", "fresh", "outcome"), J.sections(change))
         assertEquals(setOf("verdict"), J.sections(reach))
         assertEquals(setOf("end", "doorEnd", "legsLeft"), J.sections(trip))
@@ -947,6 +948,120 @@ class TravelCoreTest {
     @Test fun inv06() = rideInv("INV-06", 4)
     @Test fun inv07() = rideInv("INV-07", 7)
     @Test fun inv08() = rideInv("INV-08", 3)
+
+    // ------------------------------------------------------------------ S4: TCAlong, INV-19..21, the LA stop marks
+
+    private val alongFile: JsonObject by lazy { TravelFiles.json("tc-along-vectors.json") }
+
+    /** One along case's run: its events through a fresh State (ride, ridePatch with null removing a field, clock). */
+    private fun alongRun(c: JsonObject): Pair<State, List<Step>> {
+        val s = State()
+        var last: JsonObject? = null
+        var tz = 3600
+        val out = mutableListOf<Step>()
+        for (e in J.arr(c["in"]!!.jsonObject["events"]).map { it.jsonObject }) {
+            val t = J.num(e["t"])!!
+            val ev: Event = when {
+                e.containsKey("ride") || e.containsKey("ridePatch") -> {
+                    val r = J.obj(e["ride"]) ?: nl.haltewekker.TravelRunner.mergePatch(last, e["ridePatch"]!!) as JsonObject
+                    last = r
+                    tz = J.int(r["tz"]) ?: tz
+                    Event.Ride(TravelDecode.rideIn(JsonObject(r + ("t" to JsonPrimitive(t)))))
+                }
+                e.containsKey("clock") -> Event.Clock(t, tz)
+                else -> error("${J.str(c["name"])}: event ${e.keys}")
+            }
+            out += TC.step(s, ev)
+        }
+        return s to out
+    }
+
+    private fun alongSection(section: String, min: Int, check: (String?, JsonObject, State, List<Step>) -> Unit) {
+        val cs = J.cases(alongFile, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val (s, steps) = alongRun(c)
+            val w = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(w["violations"]), steps.flatMap { st -> st.violations.map { it.inv } })
+            check(name, w, s, steps)
+        }
+    }
+
+    private fun lastRide(steps: List<Step>): RideFrame = steps.last().frame.ride!!
+
+    @Test fun vehicleIndex() = alongSection("vehicleIndex", 9) { name, w, _, steps ->
+        val got = TravelCanon.ride(lastRide(steps))["along"]
+        assertTrue("$name: along $got want ${w["along"]}", TravelCanon.same(w["along"], got))
+    }
+
+    @Test fun passed() = alongSection("passed", 4) { name, w, _, steps ->
+        assertEquals("$name: passed", J.arr(w["passed"]).map { J.int(it) }, steps.map { it.frame.ride?.along?.passed })
+    }
+
+    @Test fun rows() = alongSection("rows", 6) { name, w, _, steps ->
+        val got = TravelCanon.ride(lastRide(steps))["stops"]
+        assertTrue("$name: stops $got want ${w["stops"]}", TravelCanon.same(w["stops"], got))
+    }
+
+    @Test fun alongNextStop() = alongSection("nextStop", 5) { name, w, _, steps ->
+        val got = TravelCanon.ride(lastRide(steps))["nextStop"]
+        assertTrue("$name: nextStop $got want ${w["nextStop"]}", TravelCanon.same(w["nextStop"], got))
+    }
+
+    @Test fun samples() = alongSection("samples", 6) { name, w, s, steps ->
+        val want = J.arr(w["samples"]).map { p -> J.arr(p).let { J.long(it[0])!! to J.long(it[1])!! } }
+        assertEquals("$name: samples", want, s.ride.samples.map { Num.round(it.t) to Num.round(it.remaining) })
+        val r = lastRide(steps)
+        assertEquals("$name: metres", J.long(w["metres"]), r.metres)
+        assertEquals("$name: metresBy", J.str(w["metresBy"]), r.metresBy)
+        val logs = steps.flatMap { st -> st.effects.filterIsInstance<Effect.Log>().map { it.line } }.filter { it.startsWith("ride guard · INV-20") }
+        assertEquals("$name: logs", J.strings(w["logs"]), logs)
+    }
+
+    @Test fun observedLate() = alongSection("observedLate", 3) { name, w, _, steps ->
+        assertEquals("$name: sources", J.arr(w["sources"]).map { J.str(it) }, steps.map { it.frame.ride?.arrival?.source?.key })
+        val r = lastRide(steps)
+        val got = r.arrival?.let(TravelCanon::time)
+        assertTrue("$name: arrival $got want ${w["arrival"]}", TravelCanon.same(w["arrival"], got))
+        assertEquals("$name: words", J.str(w["words"]), r.words)
+    }
+
+    /** INV-19..21 over one frame: the kept passed index, the Trust's series and the lateness at the last two stops passed. */
+    private fun alongInv(id: String, min: Int) {
+        val cs = J.cases(inv, id)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val f = c["frame"]!!.jsonObject
+            val r = TravelDecode.rideFrame(f["ride"]!!.jsonObject)
+            val prev = J.obj(c["prevAlong"])
+            val samples = J.arr(c["samples"]).map { it.jsonObject.let { o -> Along.Sample(J.num(o["t"])!!, J.num(o["m"])!!, J.str(o["by"]) ?: "road") } }
+            val cross = J.arr(c["cross"]).map { J.num(it)!! }
+            val got = Along.check(r, prev?.let { J.str(it["key"]) }, prev?.let { J.int(it["passed"]) }, samples, r.vehicle.kind == "train", cross)
+            val want = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(want["violations"]), got.violations.map { it.inv })
+            val rep = want["repaired"]!!.jsonObject
+            val ride = TravelCanon.ride(got.ride)
+            assertTrue("$name: repaired $ride", TravelCanon.same(rep["ride"], ride))
+            val ws = J.arr(want["samples"]).map { it.jsonObject.let { o -> Triple(J.long(o["t"]), J.long(o["m"]), J.str(o["by"]) ?: "road") } }
+            assertEquals("$name: samples", ws, got.samples.map { Triple(Num.round(it.t), Num.round(it.m), it.by) })
+        }
+    }
+
+    @Test fun inv19() = alongInv("INV-19", 6)
+    @Test fun inv20() = alongInv("INV-20", 3)
+    @Test fun inv21() = alongInv("INV-21", 3)
+
+    @Test fun activityS4() {
+        val cs = J.cases(project, "activityS4")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val (f, _) = projected(c)
+            val want = J.arr(c["want"]!!.jsonObject["stops"]).map { J.num(it)!! }
+            assertEquals("${J.str(c["name"])}", want, Along.activity(f))
+        }
+    }
 
     /** The core's watch constants (iOS `GoPace.missedAfter`, `movedEnough`); the host keeps "after 3 hours" and "you're there". */
     @Test fun watchConstants() {

@@ -8484,10 +8484,2022 @@
      "eq": []
     }
    ]
+  },
+  {
+   "id": "F2-s4",
+   "step": "s4",
+   "covers": [
+    "logs-6",
+    "ride-12",
+    "live-18"
+   ],
+   "regression": [],
+   "source": "F2, curated from a field ride (iOS 0.54.23): leg 2 of 3 on an IC to a change station (a placeholder), the matcher flapping between keep and find another while the shown time swung by up to 17 min. Each eta line's 'predicted' is a Transitous live time with asOf = the line's time (no scheduled time in the log); its metres, speed and stops are the line's; the shown time is legacyArrival; match lines are clock events. S4: its metres are straight-line (the log's lines never say along): no Trust sample at all, so the 36801 → 43288 m reading adds none; the shown time stays the live one; km to go is labelled straight and holds over the spike.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 3,
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000000,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Station A",
+        "short": "Station A",
+        "key": "stop:station-a"
+       },
+       "to": {
+        "name": "Station B",
+        "short": "Station B",
+        "key": "stop:station-b"
+       },
+       "kind": "train",
+       "line": "IC",
+       "plannedTripId": "T-IC-A",
+       "headsign": "Station Z"
+      },
+      "vehicle": {
+       "tripId": "T-IC-A",
+       "line": "IC",
+       "kind": "train",
+       "headsign": "Station Z",
+       "title": "Intercity",
+       "how": "auto"
+      },
+      "straightM": 36801,
+      "speed": 15.56,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002195
+     }
+    },
+    {
+     "t": 1797000002,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000002,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43288,
+      "speed": 16.11,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002615
+     }
+    },
+    {
+     "t": 1797000008,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000008,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43185,
+      "speed": 17.5,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002495
+     }
+    },
+    {
+     "t": 1797000010,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000010,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43154,
+      "speed": 18.33,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002375
+     }
+    },
+    {
+     "t": 1797000011,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000011,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43129,
+      "speed": 20.28,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002135
+     }
+    },
+    {
+     "t": 1797000013,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000013,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43091,
+      "speed": 21.67,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002015
+     }
+    },
+    {
+     "t": 1797000015,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000015,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43063,
+      "speed": 20.83,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002075
+     }
+    },
+    {
+     "t": 1797000017,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000017,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 43023,
+      "speed": 21.67,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002015
+     }
+    },
+    {
+     "t": 1797000019,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000019,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42982,
+      "speed": 22.78,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001895
+     }
+    },
+    {
+     "t": 1797000021,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000021,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42932,
+      "speed": 24.44,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001775
+     }
+    },
+    {
+     "t": 1797000025,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000025,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42837,
+      "speed": 25.28,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001715
+     }
+    },
+    {
+     "t": 1797000028,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000028,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42782,
+      "speed": 23.06,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001895
+     }
+    },
+    {
+     "t": 1797000030,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000030,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42751,
+      "speed": 20.28,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002135
+     }
+    },
+    {
+     "t": 1797000032,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000032,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42711,
+      "speed": 19.44,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002255
+     }
+    },
+    {
+     "t": 1797000034,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000034,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42672,
+      "speed": 18.61,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002315
+     }
+    },
+    {
+     "t": 1797000036,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000036,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42636,
+      "speed": 17.5,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002435
+     }
+    },
+    {
+     "t": 1797000038,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000038,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42604,
+      "speed": 16.39,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002615
+     }
+    },
+    {
+     "t": 1797000050,
+     "clock": true
+    },
+    {
+     "t": 1797000059,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000059,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42144,
+      "speed": 20.56,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002075
+     }
+    },
+    {
+     "t": 1797000060,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000060,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42179,
+      "speed": 15.56,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002615
+     }
+    },
+    {
+     "t": 1797000062,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000062,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42122,
+      "speed": 17.5,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002435
+     }
+    },
+    {
+     "t": 1797000064,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000064,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42075,
+      "speed": 18.33,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002315
+     }
+    },
+    {
+     "t": 1797000065,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000065,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 42040,
+      "speed": 19.72,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002195
+     }
+    },
+    {
+     "t": 1797000067,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000067,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 41988,
+      "speed": 20.28,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002135
+     }
+    },
+    {
+     "t": 1797000081,
+     "clock": true
+    },
+    {
+     "t": 1797000082,
+     "clock": true
+    },
+    {
+     "t": 1797000085,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000085,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 41576,
+      "speed": 20.83,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002075
+     }
+    },
+    {
+     "t": 1797000140,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000140,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 40355,
+      "speed": 21.39,
+      "stopsLeft": 1,
+      "legacyArrival": 1797002015
+     }
+    },
+    {
+     "t": 1797000213,
+     "clock": true
+    },
+    {
+     "t": 1797000235,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000235,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 38209,
+      "speed": 21.94,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001955
+     }
+    },
+    {
+     "t": 1797000258,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000258,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 37561,
+      "speed": 22.5,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001955
+     }
+    },
+    {
+     "t": 1797000280,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000280,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 36879,
+      "speed": 23.06,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001895
+     }
+    },
+    {
+     "t": 1797000303,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000303,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 36140,
+      "speed": 23.89,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001835
+     }
+    },
+    {
+     "t": 1797000321,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000321,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 35516,
+      "speed": 24.72,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001775
+     }
+    },
+    {
+     "t": 1797000336,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000336,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 34993,
+      "speed": 25.56,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001715
+     }
+    },
+    {
+     "t": 1797000349,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000349,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 34535,
+      "speed": 26.39,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001655
+     }
+    },
+    {
+     "t": 1797000356,
+     "clock": true
+    },
+    {
+     "t": 1797000377,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000377,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "straightM": 33557,
+      "speed": 27.5,
+      "stopsLeft": 1,
+      "legacyArrival": 1797001655
+     }
+    },
+    {
+     "t": 1797000386,
+     "clock": true
+    },
+    {
+     "t": 1797000397,
+     "ridePatch": {
+      "times": [
+       {
+        "owner": "T-IC-A",
+        "at": 1797001595,
+        "kind": "arr",
+        "source": "transitous",
+        "origin": "fetched",
+        "asOf": 1797000397,
+        "stopKey": "stop:station-b"
+       }
+      ],
+      "legacyArrival": 1797001595
+     }
+    },
+    {
+     "t": 1797000509,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000002,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000002,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000008,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000008,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000010,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000010,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000011,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000011,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000013,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000013,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000015,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000015,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000017,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000017,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000019,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000019,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000021,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000021,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000025,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000025,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000028,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000028,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000030,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000030,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000032,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000032,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000034,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000034,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000036,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000036,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000038,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000038,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000050,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000050,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000059,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000059,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000060,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000060,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000062,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000062,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000064,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000064,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000065,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000065,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000067,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000067,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000081,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000081,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000082,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000082,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000085,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000085,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000140,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000140,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000213,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000213,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000235,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000235,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000258,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000258,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000280,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000280,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000303,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000303,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000321,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000321,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000336,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000336,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000349,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000349,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000356,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000356,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000377,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000377,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000386,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000386,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000397,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000397,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000509,
+     "path": "ride.arrival.at",
+     "eq": 1797001595,
+     "±": 59
+    },
+    {
+     "t": 1797000509,
+     "path": "ride.arrival.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.metres",
+     "eq": 36801
+    },
+    {
+     "t": 1797000000,
+     "path": "ride.metresBy",
+     "eq": "straight"
+    },
+    {
+     "t": 1797000002,
+     "path": "ride.metres",
+     "eq": 36801
+    },
+    {
+     "t": 1797000008,
+     "path": "ride.metresBy",
+     "eq": "straight"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000509
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "id": "F3-s4",
+   "step": "s4",
+   "covers": [
+    "logs-6",
+    "ride-12",
+    "live-18",
+    "ride-14"
+   ],
+   "regression": [],
+   "source": "F3, curated from a field ride (iOS 0.54.23): bus 306 to your stop (a placeholder), by its timetable (the match line said timetable, no live time); each eta line's metres, speed and stops are the line's and its shown time is legacyArrival; match lines are clock events. S1b: no swing of 60 s or more between events. S4: its metres are straight-line: no Trust sample, so the +356 m/2 s and +874 m/15 s readings add none; km to go holds over them (and over the +483 m back in 29 s) and never jumps; the shown time stays the timetable's.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000004,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [
+       {
+        "owner": "T306a",
+        "scheduled": 1797001621,
+        "kind": "arr",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1796999970,
+        "stopKey": "stop:b"
+       }
+      ],
+      "routeVersion": 0,
+      "choosing": 1,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a"
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "kind": "bus",
+       "line": "306",
+       "plannedTripId": "T306a",
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T306a",
+       "line": "306",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 306",
+       "how": "gps"
+      },
+      "straightM": 22863,
+      "speed": 8.61,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002821
+     }
+    },
+    {
+     "t": 1797000007,
+     "ridePatch": {
+      "straightM": 22832,
+      "speed": 10.0,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002461
+     }
+    },
+    {
+     "t": 1797000010,
+     "ridePatch": {
+      "straightM": 22805,
+      "speed": 8.61,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002821
+     }
+    },
+    {
+     "t": 1797000014,
+     "ridePatch": {
+      "straightM": 22779,
+      "speed": 6.94,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002941
+     }
+    },
+    {
+     "t": 1797000018,
+     "ridePatch": {
+      "straightM": 22746,
+      "speed": 8.89,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002761
+     }
+    },
+    {
+     "t": 1797000021,
+     "ridePatch": {
+      "straightM": 22717,
+      "speed": 9.17,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002701
+     }
+    },
+    {
+     "t": 1797000025,
+     "ridePatch": {
+      "straightM": 22684,
+      "speed": 6.94,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002941
+     }
+    },
+    {
+     "t": 1797000033,
+     "ridePatch": {
+      "straightM": 22624,
+      "speed": 9.44,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002581
+     }
+    },
+    {
+     "t": 1797000036,
+     "ridePatch": {
+      "straightM": 22590,
+      "speed": 11.67,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002161
+     }
+    },
+    {
+     "t": 1797000038,
+     "ridePatch": {
+      "straightM": 22564,
+      "speed": 13.06,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002041
+     }
+    },
+    {
+     "t": 1797000042,
+     "ridePatch": {
+      "straightM": 22510,
+      "speed": 14.17,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001861
+     }
+    },
+    {
+     "t": 1797000046,
+     "ridePatch": {
+      "straightM": 22451,
+      "speed": 15.56,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001741
+     }
+    },
+    {
+     "t": 1797000048,
+     "ridePatch": {
+      "straightM": 22417,
+      "speed": 16.39,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001741
+     }
+    },
+    {
+     "t": 1797000056,
+     "ridePatch": {
+      "straightM": 22287,
+      "speed": 15.56,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001801
+     }
+    },
+    {
+     "t": 1797000058,
+     "ridePatch": {
+      "straightM": 22258,
+      "speed": 14.72,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001861
+     }
+    },
+    {
+     "t": 1797000060,
+     "ridePatch": {
+      "straightM": 22231,
+      "speed": 13.06,
+      "stopsLeft": 13,
+      "legacyArrival": 1797001981
+     }
+    },
+    {
+     "t": 1797000063,
+     "ridePatch": {
+      "straightM": 22197,
+      "speed": 10.0,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002461
+     }
+    },
+    {
+     "t": 1797000066,
+     "ridePatch": {
+      "straightM": 22169,
+      "speed": 11.11,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002221
+     }
+    },
+    {
+     "t": 1797000093,
+     "ridePatch": {
+      "straightM": 21831,
+      "speed": 11.67,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002161
+     }
+    },
+    {
+     "t": 1797000098,
+     "clock": true
+    },
+    {
+     "t": 1797000104,
+     "ridePatch": {
+      "straightM": 21668,
+      "speed": 11.94,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002161
+     }
+    },
+    {
+     "t": 1797000127,
+     "ridePatch": {
+      "straightM": 21530,
+      "speed": 10.83,
+      "stopsLeft": 13,
+      "legacyArrival": 1797002341
+     }
+    },
+    {
+     "t": 1797000144,
+     "ridePatch": {
+      "straightM": 21284,
+      "speed": 11.94,
+      "stopsLeft": 12,
+      "legacyArrival": 1797002101
+     }
+    },
+    {
+     "t": 1797000214,
+     "ridePatch": {
+      "straightM": 20573,
+      "speed": 12.22,
+      "stopsLeft": 11,
+      "legacyArrival": 1797002101
+     }
+    },
+    {
+     "t": 1797000239,
+     "ridePatch": {
+      "straightM": 20207,
+      "speed": 12.5,
+      "stopsLeft": 10,
+      "legacyArrival": 1797002041
+     }
+    },
+    {
+     "t": 1797000241,
+     "ridePatch": {
+      "straightM": 20563,
+      "speed": 12.5,
+      "stopsLeft": 11,
+      "legacyArrival": 1797002101
+     }
+    },
+    {
+     "t": 1797000269,
+     "ridePatch": {
+      "straightM": 20154,
+      "speed": 12.78,
+      "stopsLeft": 10,
+      "legacyArrival": 1797002041
+     }
+    },
+    {
+     "t": 1797000329,
+     "ridePatch": {
+      "straightM": 19346,
+      "speed": 13.61,
+      "stopsLeft": 10,
+      "legacyArrival": 1797001981
+     }
+    },
+    {
+     "t": 1797000358,
+     "ridePatch": {
+      "straightM": 19829,
+      "speed": 13.61,
+      "stopsLeft": 10,
+      "legacyArrival": 1797002041
+     }
+    },
+    {
+     "t": 1797000370,
+     "clock": true
+    },
+    {
+     "t": 1797000389,
+     "ridePatch": {
+      "straightM": 18648,
+      "speed": 16.39,
+      "stopsLeft": 10,
+      "legacyArrival": 1797001801
+     }
+    },
+    {
+     "t": 1797000404,
+     "ridePatch": {
+      "straightM": 19522,
+      "speed": 16.39,
+      "stopsLeft": 10,
+      "legacyArrival": 1797001861
+     }
+    },
+    {
+     "t": 1797000408,
+     "ridePatch": {
+      "straightM": 18694,
+      "speed": 16.39,
+      "stopsLeft": 10,
+      "legacyArrival": 1797001801
+     }
+    },
+    {
+     "t": 1797000426,
+     "ridePatch": {
+      "straightM": 18257,
+      "speed": 18.89,
+      "stopsLeft": 10,
+      "legacyArrival": 1797001681
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000004,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000004,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000007,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000007,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000010,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000010,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000014,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000014,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000018,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000018,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000021,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000021,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000025,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000025,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000033,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000033,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000036,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000036,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000038,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000038,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000042,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000042,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000046,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000046,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000048,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000048,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000056,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000056,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000058,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000058,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000060,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000060,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000063,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000063,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000066,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000066,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000093,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000093,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000098,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000098,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000104,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000104,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000127,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000127,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000144,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000144,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000214,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000214,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000239,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000239,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000241,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000241,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000269,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000269,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000329,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000329,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000358,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000358,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000370,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000370,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000389,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000389,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000404,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000404,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000408,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000408,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000426,
+     "path": "ride.arrival.at",
+     "eq": 1797001621,
+     "±": 59
+    },
+    {
+     "t": 1797000426,
+     "path": "ride.arrival.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797000239,
+     "path": "ride.metres",
+     "eq": 20207
+    },
+    {
+     "t": 1797000241,
+     "path": "ride.metres",
+     "eq": 20207
+    },
+    {
+     "t": 1797000358,
+     "path": "ride.metres",
+     "eq": 19346
+    },
+    {
+     "t": 1797000389,
+     "path": "ride.metres",
+     "eq": 18648
+    },
+    {
+     "t": 1797000404,
+     "path": "ride.metres",
+     "eq": 18648
+    },
+    {
+     "t": 1797000408,
+     "path": "ride.metres",
+     "eq": 18694
+    },
+    {
+     "t": 1797000404,
+     "path": "ride.metresBy",
+     "eq": "straight"
+    },
+    {
+     "within": [
+      1797000004,
+      1797000426
+     ],
+     "path": "violations",
+     "eq": []
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
  "aboutS2b": "S2b field cases F10 and F18 (VECTORS-PLAN 6, SPEC 6 S2b DoD): F10 the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. F18 (carried over from S2a) another line against the docked ride at the board confirm, with the hosts' held pick; the docked ride at the 3rd look, never the other line by itself. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py.",
  "aboutS3a": "S3a field cases F10-s3a (the next-ride part of F10), F11 and F16 (VECTORS-PLAN 6, SPEC 6 S3a DoD): ride and change events as tc-scenarios-s3a.json (its about), curated from the change lines of the log; expectations on frame.change, frame.trip and the S3a projections, never on words with a clock time. Generated by navrebuild/s3a-gen/gen_s3a.py from ref_core_s3a.py.",
- "aboutS3b": "S3b field case F10-s3b (the call part of F10; VECTORS-PLAN 6, SPEC 6 S3b DoD): the F10-s3a events with your distance, walk inputs and the move with bus 1; expectations on frame.change. F10-s3a's pins at the change after bus 1's time read the S3b call (lookOut, no countdown): S3b supersedes them (VECTORS-PLAN 2). Generated by navrebuild/s3b-gen/gen_s3b.py from ref_core_s3b.py."
+ "aboutS3b": "S3b field case F10-s3b (the call part of F10; VECTORS-PLAN 6, SPEC 6 S3b DoD): the F10-s3a events with your distance, walk inputs and the move with bus 1; expectations on frame.change. F10-s3a's pins at the change after bus 1's time read the S3b call (lookOut, no countdown): S3b supersedes them (VECTORS-PLAN 2). Generated by navrebuild/s3b-gen/gen_s3b.py from ref_core_s3b.py.",
+ "aboutS4": "S4: F2-s4 and F3-s4 are F2's and F3's events with the metres expectations (SPEC 6 S4 DoD): the logs' metres are straight-line, so they are never Trust samples (INV-20); km to go (frame.ride.metres, metresBy straight) holds the last shown over a spike (tc-along-vectors.json samples). s4-live18-mixed-metres puts F3's metres on the road to show the samples dropped."
 }
