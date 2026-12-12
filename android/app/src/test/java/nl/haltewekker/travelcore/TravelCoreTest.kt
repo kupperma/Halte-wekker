@@ -32,10 +32,10 @@ class TravelCoreTest {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-            "INV-09", "INV-10", "INV-38"), J.sections(inv))
+            "INV-09", "INV-10", "INV-38", "INV-11", "INV-12"), J.sections(inv))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink"), J.sections(project))
-        assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness"), J.sections(start))
+        assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness", "boardingVehicle", "byHand", "inRide"), J.sections(start))
     }
 
     @Test fun isLive() {
@@ -463,7 +463,34 @@ class TravelCoreTest {
     }
 
     @Test fun decide() = gate("decide", 20)
-    @Test fun liveness() = gate("liveness", 12)
+    @Test fun liveness() = gate("liveness", 13)
+    @Test fun inRide() = gate("inRide", 17)
+
+    /** S2b rule 7: the boarding vehicle of a look, and the dock's board with your movement. */
+    @Test fun boardingVehicle() {
+        val cs = J.cases(start, "boardingVehicle")
+        assertTrue(cs.size >= 15)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val i = c["in"]!!.jsonObject
+            val l = TravelDecode.lookIn(i["look"]!!.jsonObject)
+            val w = c["want"]!!.jsonObject
+            val bv = Start.boardingVehicle(l)
+            assertEquals("$name: boardingVehicle", J.obj(w["boardingVehicle"])?.let(TravelDecode::boardingVehicle), bv)
+            val b = Start.board(bv?.let { StartFrame("look", boardingVehicle = it) }, J.bool(i["moving"])!!)
+            assertTrue("$name: board $b", TravelCanon.same(w["board"], TravelCanon.board(b)))
+        }
+    }
+
+    /** S2b rule 8: farStart or start. */
+    @Test fun byHand() {
+        val cs = J.cases(start, "byHand")
+        assertTrue(cs.size >= 7)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            assertEquals(J.str(c["name"]), J.str(c["want"]!!.jsonObject["decision"]), Start.byHand(J.num(i["metresToStop"]), J.bool(i["near"])!!).key)
+        }
+    }
 
     /** The start invariants on a look's step: the violations (keys, details), the repaired frame.start and effects. */
     private fun startInv(id: String, min: Int) {
@@ -474,7 +501,7 @@ class TravelCoreTest {
             val fo = c["frame"]!!.jsonObject
             val frame = Frame(J.long(fo["t"])!!, null, null, TravelDecode.startFrame(fo["start"]!!.jsonObject))
             val look = TravelDecode.lookIn(c["look"]!!.jsonObject)
-            val got = Inv.checkStart(frame, J.arr(c["effects"]).map { TravelDecode.effect(it.jsonObject) }, look)
+            val got = Inv.checkStart(frame, J.arr(c["effects"]).map { TravelDecode.effect(it.jsonObject) }, look, J.obj(c["shown"])?.let(TravelDecode::board))
             val w = c["want"]!!.jsonObject
             assertEquals("$name: violations", J.strings(w["violations"]), got.violations.map { it.inv })
             assertEquals("$name: keys", J.strings(w["keys"]), got.violations.map { it.key })
@@ -483,10 +510,48 @@ class TravelCoreTest {
             val st = got.frame.start?.let(TravelCanon::start)
             assertTrue("$name: repaired start $st", TravelCanon.same(rep["start"], st))
             assertEquals("$name: repaired effects", J.arr(rep["effects"]).map { TravelDecode.effect(it.jsonObject) }, got.effects)
+            // S2b INV-11: the dock shows the projection of the repaired start, moving at the look's speed
+            rep["board"]?.let { assertTrue("$name: repaired board", TravelCanon.same(it, TravelCanon.board(Start.board(got.frame.start, Start.atSpeed(look))))) }
         }
     }
 
-    @Test fun inv09() = startInv("INV-09", 8)
+    @Test fun inv11() = startInv("INV-11", 10)
+
+    /** S2b INV-12 on a hand step: the violations, the repaired frame.start and effects. */
+    @Test fun inv12() {
+        val cs = J.cases(inv, "INV-12")
+        assertTrue(cs.size >= 8)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val fo = c["frame"]!!.jsonObject
+            val frame = Frame(J.long(fo["t"])!!, null, null, TravelDecode.startFrame(fo["start"]!!.jsonObject))
+            val got = Inv.checkHand(frame, J.arr(c["effects"]).map { TravelDecode.effect(it.jsonObject) }, TravelDecode.hand(c["hand"]!!.jsonObject),
+                J.bool(c["askedBefore"])!!)
+            val w = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(w["violations"]), got.violations.map { it.inv })
+            assertEquals("$name: keys", J.strings(w["keys"]), got.violations.map { it.key })
+            assertEquals("$name: details", J.strings(w["details"]), got.violations.map { it.detail })
+            val rep = w["repaired"]!!.jsonObject
+            assertTrue("$name: repaired start", TravelCanon.same(rep["start"], got.frame.start?.let(TravelCanon::start)))
+            assertEquals("$name: repaired effects", J.arr(rep["effects"]).map { TravelDecode.effect(it.jsonObject) }, got.effects)
+        }
+    }
+
+    /** S2b: INV-12's repair through `TC.step` (a far start never runs; the key is asked), its guard line once. */
+    @Test fun handGuard() {
+        assertEquals("ride gate · far start 305·0001 · its stop 2400 m", Log.gateFar("305·0001", 2400.0))
+        assertEquals("moving", Inv.repairWords("INV-11"))
+        assertEquals("asks first", Inv.repairWords("INV-12"))
+        assertEquals(1000.0, Start.FAR, 0.0)
+        val m = StartMemory()
+        val (f, out, asked) = Start.hand(m, mutableSetOf(), HandIn("T305-0001", "305", metresToStop = 2400.0))
+        assertEquals(StartFrame.Decision.ASK, f.decision)
+        assertEquals(listOf<Effect>(Effect.Ask(AskIn(listOf("T305-0001"), false, Start.FAR_WHY))), out.filter { it !is Effect.Log })
+        assertEquals(false, asked)
+        assertTrue("T305-0001" in m.farAsked)
+    }
+
+    @Test fun inv09() = startInv("INV-09", 12)
     @Test fun inv10() = startInv("INV-10", 6)
     @Test fun inv38() = startInv("INV-38", 4)
 

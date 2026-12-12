@@ -7301,6 +7301,2124 @@
     "violations": []
    },
    "why": "a new run (the best alone): its first look starts the E2 best"
+  },
+  {
+   "name": "region, a timetable bus not planned, looks 35 s apart: liveness at look 3",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "region",
+       "movingMps": 9.0,
+       "movingS": 60,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T165-0005",
+         "line": "165",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 4,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000035,
+      "look": {
+       "tz": 3600,
+       "place": "region",
+       "movingMps": 9.0,
+       "movingS": 95,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T165-0005",
+         "line": "165",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 4,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000070,
+      "look": {
+       "tz": 3600,
+       "place": "region",
+       "movingMps": 9.0,
+       "movingS": 130,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T165-0005",
+         "line": "165",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 4,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T165-0005",
+     "decision": "start",
+     "key": "T165-0005",
+     "level": 1,
+     "longWay": false,
+     "looks": 3,
+     "place": "region",
+     "tie": [],
+     "why": "liveness 3 looks"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T165-0005",
+      "why": "liveness 3 looks",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 165·0005 · liveness 3 looks"
+    ],
+    "violations": []
+   },
+   "why": "S2b carry-over (E1 best not planned in the region): waits 'E1 · 1 of 3 looks', '2 of 3', then starts by liveness"
   }
- ]
+ ],
+ "boardingVehicle": [
+  {
+   "name": "bus speed, no candidate: moving, the pick ask",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "dock-11: speed alone never boards; 'Are you on a bus or train?', never the planned line"
+  },
+  {
+   "name": "speed only near the stop: moving",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T306-0004",
+       "line": "306",
+       "kind": "bus",
+       "evidence": "speed",
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": ""
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "E0 is no boarding vehicle"
+  },
+  {
+   "name": "the planned bus by its timetable near the stop: moving",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": true,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "timetable",
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": true,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "transitous"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "dock-11: E1 is no boarding vehicle, so the planned line is never named on speed"
+  },
+  {
+   "name": "bus 305 by its live times near the stop: boarding names it",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 8,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the 305? Checking…"
+    }
+   },
+   "why": "E2 near the stop"
+  },
+  {
+   "name": "bus 305 by its live times, not near the stop: moving",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 8,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": false,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "rule 7 needs nearStop"
+  },
+  {
+   "name": "an Intercity by its own GPS near the stop: boarding",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 20,
+     "movingS": 60,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T-IC-0008",
+       "line": "IC",
+       "kind": "train",
+       "evidence": "gps",
+       "costS": 3,
+       "gpsAgeS": 6,
+       "movesWithYou": true,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ns"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T-IC-0008",
+     "line": "IC",
+     "kind": "train",
+     "level": 3
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the Intercity? Checking…"
+    }
+   },
+   "why": "the dock's name: IC is Intercity"
+  },
+  {
+   "name": "a Sprinter by its live times near the stop: boarding",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 20,
+     "movingS": 60,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T-SPR-0009",
+       "line": "SPR",
+       "kind": "train",
+       "evidence": "live",
+       "costS": 5,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ns"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T-SPR-0009",
+     "line": "SPR",
+     "kind": "train",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the Sprinter? Checking…"
+    }
+   },
+   "why": "SPR is Sprinter"
+  },
+  {
+   "name": "a train with no line: the train",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 20,
+     "movingS": 60,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T-SPR-0009",
+       "line": "",
+       "kind": "train",
+       "evidence": "live",
+       "costS": 5,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ns"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T-SPR-0009",
+     "line": "",
+     "kind": "train",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the train? Checking…"
+    }
+   },
+   "why": "BoardAsk.name: no line on a train"
+  },
+  {
+   "name": "a bus with no line: the bus",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 5,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T305-0001",
+     "line": "",
+     "kind": "bus",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the bus? Checking…"
+    }
+   },
+   "why": "BoardAsk.name: no line on a bus"
+  },
+  {
+   "name": "the vehicle you just got off, near: moving",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 7,
+     "movingS": 40,
+     "ready": true,
+     "justEnded": [
+      "T-IC-0008"
+     ],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T-IC-0008",
+       "line": "IC",
+       "kind": "train",
+       "evidence": "gps",
+       "costS": 1,
+       "gpsAgeS": 4,
+       "movesWithYou": true,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ns"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "dock-18: rule 1 refuses it, so it is never the boarding vehicle"
+  },
+  {
+   "name": "near but failing: moving",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 8,
+       "fail": "other way",
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "moving",
+     "title": "Are you on a bus or train?"
+    }
+   },
+   "why": "a fail never boards"
+  },
+  {
+   "name": "a bus on rough fixes near, a train near: the train",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 12,
+     "movingS": 50,
+     "roughAcc": 700,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T371-0001",
+       "line": "371",
+       "kind": "bus",
+       "evidence": "gps",
+       "costS": 1,
+       "gpsAgeS": 20,
+       "movesWithYou": true,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      },
+      {
+       "key": "T-IC-0008",
+       "line": "IC",
+       "kind": "train",
+       "evidence": "live",
+       "costS": 9,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ns"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T-IC-0008",
+     "line": "IC",
+     "kind": "train",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the Intercity? Checking…"
+    }
+   },
+   "why": "rule 1 refuses the bus only"
+  },
+  {
+   "name": "the best is not near, the next near one at E2 boards",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 15.0,
+     "movingS": 40.0,
+     "ready": true,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T306-0004",
+       "line": "306",
+       "kind": "bus",
+       "evidence": "gps",
+       "costS": 2,
+       "gpsAgeS": 9,
+       "movesWithYou": true,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": false,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      },
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 30,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": true
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the 305? Checking…"
+    }
+   },
+   "why": "rule 7: the best of the near E2+ ones"
+  },
+  {
+   "name": "not moving, nothing near: none",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 0,
+     "movingS": 0,
+     "ready": false,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [],
+     "t": 1797000000
+    },
+    "moving": false
+   },
+   "want": {
+    "boardingVehicle": null,
+    "board": {
+     "state": "none"
+    }
+   },
+   "why": "no state, no title"
+  },
+  {
+   "name": "not moving, bus 305 near at E2: boarding",
+   "in": {
+    "look": {
+     "tz": 3600,
+     "place": "wait",
+     "movingMps": 1,
+     "movingS": 0,
+     "ready": false,
+     "justEnded": [],
+     "timetableAllowed": false,
+     "candidates": [
+      {
+       "key": "T305-0001",
+       "line": "305",
+       "kind": "bus",
+       "evidence": "live",
+       "costS": 8,
+       "movesWithYou": false,
+       "onYourRoad": true,
+       "planned": false,
+       "docked": false,
+       "nearStop": true,
+       "callsAtTarget": "unknown",
+       "source": "ovapi"
+      }
+     ],
+     "t": 1797000000
+    },
+    "moving": false
+   },
+   "want": {
+    "boardingVehicle": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus",
+     "level": 2
+    },
+    "board": {
+     "state": "boarding",
+     "title": "On the 305? Checking…"
+    }
+   },
+   "why": "the boarding state follows the vehicle, not your speed"
+  }
+ ],
+ "byHand": [
+  {
+   "name": "your trip row, not near, its stop 2.4 km away: far start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "metresToStop": 2400,
+    "near": false
+   },
+   "want": {
+    "decision": "farStart"
+   },
+   "why": "dock-12: FarStart asks first"
+  },
+  {
+   "name": "not near, 1001 m: far start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "metresToStop": 1001,
+    "near": false
+   },
+   "want": {
+    "decision": "farStart"
+   },
+   "why": "past FarStart.FAR"
+  },
+  {
+   "name": "not near, exactly 1000 m: start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "metresToStop": 1000,
+    "near": false
+   },
+   "want": {
+    "decision": "start"
+   },
+   "why": "the edge starts"
+  },
+  {
+   "name": "not near, 300 m: start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "metresToStop": 300,
+    "near": false
+   },
+   "want": {
+    "decision": "start"
+   },
+   "why": "close by"
+  },
+  {
+   "name": "not near, distance unknown: start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "near": false
+   },
+   "want": {
+    "decision": "start"
+   },
+   "why": "no distance, no ask (FarStart.asks)"
+  },
+  {
+   "name": "near, 2.4 km: start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "metresToStop": 2400,
+    "near": true
+   },
+   "want": {
+    "decision": "start"
+   },
+   "why": "the vehicle is known near you"
+  },
+  {
+   "name": "near, distance unknown: start",
+   "in": {
+    "row": {
+     "key": "T305-0001",
+     "line": "305",
+     "kind": "bus"
+    },
+    "near": true
+   },
+   "want": {
+    "decision": "start"
+   },
+   "why": "near"
+  }
+ ],
+ "inRide": [
+  {
+   "name": "next leg, the planned bus by its timetable inside the window: start without a vehicle key",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 20,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T1-0001",
+     "decision": "start",
+     "key": "T1-0001",
+     "level": 1,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "next leg by its timetable"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "",
+      "why": "next leg by its timetable",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 1·0001 · next leg by its timetable"
+    ],
+    "violations": []
+   },
+   "why": "rule 10 (iOS startNextLeg, F10): startRide with vehicleKey '' and why 'next leg by its timetable'"
+  },
+  {
+   "name": "next leg, the planned bus by its timetable outside the window: wait",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 20,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T1-0001",
+     "decision": "wait",
+     "level": 1,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "E1 · 1 of 3 looks"
+    },
+    "effects": [],
+    "logs": [],
+    "violations": []
+   },
+   "why": "rule 4: E1 needs timetableAllowed"
+  },
+  {
+   "name": "next leg, inside the window, not ready: wait",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": false,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 20,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T1-0001",
+     "decision": "wait",
+     "level": 1,
+     "longWay": false,
+     "looks": 0,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "not ready"
+    },
+    "effects": [],
+    "logs": [],
+    "violations": []
+   },
+   "why": "the place's own rule says when"
+  },
+  {
+   "name": "next leg, a timetable bus not planned: no start",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T165-0005",
+         "line": "165",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 2,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T165-0005",
+     "decision": "wait",
+     "level": 1,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "E1 · 1 of 3 looks"
+    },
+    "effects": [],
+    "logs": [],
+    "violations": []
+   },
+   "why": "rule 10 is for the planned ride only"
+  },
+  {
+   "name": "next leg by its timetable, the next look: no second start",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 20,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000006,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 46,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 18,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T1-0001",
+     "decision": "start",
+     "key": "T1-0001",
+     "level": 1,
+     "longWay": false,
+     "looks": 2,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "next leg by its timetable"
+    },
+    "effects": [],
+    "logs": [],
+    "violations": []
+   },
+   "why": "one start per decision"
+  },
+  {
+   "name": "next leg by its timetable, two timetable buses tied: ask",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": true,
+       "candidates": [
+        {
+         "key": "T1-0001",
+         "line": "1",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 20,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        },
+        {
+         "key": "T165-0005",
+         "line": "165",
+         "kind": "bus",
+         "evidence": "timetable",
+         "costS": 25,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "transitous"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "ask": {
+      "loud": false,
+      "rows": [
+       "T1-0001",
+       "T165-0005"
+      ],
+      "why": "equal fit"
+     },
+     "best": "T1-0001",
+     "decision": "ask",
+     "level": 1,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [
+      "T1-0001",
+      "T165-0005"
+     ],
+     "why": "equal fit"
+    },
+    "effects": [
+     {
+      "kind": "ask",
+      "rows": [
+       "T1-0001",
+       "T165-0005"
+      ],
+      "loud": false,
+      "why": "equal fit"
+     }
+    ],
+    "logs": [
+     "ride gate · ask 1·0001 vs 165·0005 · equal fit 5 s"
+    ],
+    "violations": []
+   },
+   "why": "a tie asks; never a start without a key"
+  },
+  {
+   "name": "next leg by its live times: start with its key",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 8,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T305-0001",
+     "boardingVehicle": {
+      "key": "T305-0001",
+      "kind": "bus",
+      "level": 2,
+      "line": "305"
+     },
+     "decision": "start",
+     "key": "T305-0001",
+     "level": 2,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "E2"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T305-0001",
+      "why": "E2",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 305·0001 · E2"
+    ],
+    "violations": []
+   },
+   "why": "E2: an evidence start"
+  },
+  {
+   "name": "next leg, the bus you got off by its own GPS: refused, the planned bus starts",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "nextLeg",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [
+        "T306-0004"
+       ],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T306-0004",
+         "line": "306",
+         "kind": "bus",
+         "evidence": "gps",
+         "costS": 1,
+         "gpsAgeS": 5,
+         "movesWithYou": true,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        },
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 12,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": true,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T305-0001",
+     "boardingVehicle": {
+      "key": "T305-0001",
+      "kind": "bus",
+      "level": 2,
+      "line": "305"
+     },
+     "decision": "start",
+     "key": "T305-0001",
+     "level": 2,
+     "longWay": false,
+     "looks": 1,
+     "place": "nextLeg",
+     "tie": [],
+     "why": "E2"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T305-0001",
+      "why": "E2",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · refuse 306·0004 · you just ended a ride on it",
+     "ride gate · start 305·0001 · E2"
+    ],
+    "violations": []
+   },
+   "why": "match-3: never the vehicle you got off; the planned 305 is the boarding vehicle"
+  },
+  {
+   "name": "in-ride detect by own GPS: start E3",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "detect",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T306-0004",
+         "line": "306",
+         "kind": "bus",
+         "evidence": "gps",
+         "costS": 4,
+         "gpsAgeS": 8,
+         "movesWithYou": true,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T306-0004",
+     "decision": "start",
+     "key": "T306-0004",
+     "level": 3,
+     "longWay": false,
+     "looks": 1,
+     "place": "detect",
+     "tie": [],
+     "why": "E3"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T306-0004",
+      "why": "E3",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 306·0004 · E3"
+    ],
+    "violations": []
+   },
+   "why": "rule 10: detect is a place like any"
+  },
+  {
+   "name": "in-ride detect at speed only: liveness by look 3",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "detect",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T306-0004",
+         "line": "306",
+         "kind": "bus",
+         "evidence": "speed",
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": ""
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000006,
+      "look": {
+       "tz": 3600,
+       "place": "detect",
+       "movingMps": 9.0,
+       "movingS": 46.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T306-0004",
+         "line": "306",
+         "kind": "bus",
+         "evidence": "speed",
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": ""
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000012,
+      "look": {
+       "tz": 3600,
+       "place": "detect",
+       "movingMps": 9.0,
+       "movingS": 52.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T306-0004",
+         "line": "306",
+         "kind": "bus",
+         "evidence": "speed",
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": ""
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T306-0004",
+     "decision": "start",
+     "key": "T306-0004",
+     "level": 0,
+     "longWay": false,
+     "looks": 3,
+     "place": "detect",
+     "tie": [],
+     "why": "liveness 3 looks"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T306-0004",
+      "why": "liveness 3 looks",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 306·0004 · liveness 3 looks"
+    ],
+    "violations": []
+   },
+   "why": "rule 5 in a detect look"
+  },
+  {
+   "name": "by hand, near: start",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": true,
+        "sure": false
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "decision": "start",
+     "key": "T305-0001",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "by hand"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T305-0001",
+      "why": "by hand",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 305·0001 · by hand"
+    ],
+    "violations": []
+   },
+   "why": "rule 8: the vehicle is known near you"
+  },
+  {
+   "name": "by hand, not near, 2.4 km: the far-start ask",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": false
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "ask": {
+      "loud": false,
+      "rows": [
+       "T305-0001"
+      ],
+      "why": "far start"
+     },
+     "decision": "ask",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "far start"
+    },
+    "effects": [
+     {
+      "kind": "ask",
+      "rows": [
+       "T305-0001"
+      ],
+      "loud": false,
+      "why": "far start"
+     }
+    ],
+    "logs": [
+     "ride gate · far start 305·0001 · its stop 2400 m"
+    ],
+    "violations": []
+   },
+   "why": "dock-12: 'Start anyway?' first"
+  },
+  {
+   "name": "by hand, far, then start anyway: start",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": false
+       }
+      }
+     },
+     {
+      "t": 1797000005,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "decision": "start",
+     "key": "T305-0001",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "by hand"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T305-0001",
+      "why": "by hand",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 305·0001 · by hand"
+    ],
+    "violations": []
+   },
+   "why": "the second tap answers the ask"
+  },
+  {
+   "name": "by hand, far and sure without the ask: the ask first",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "ask": {
+      "loud": false,
+      "rows": [
+       "T305-0001"
+      ],
+      "why": "far start"
+     },
+     "decision": "ask",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "far start"
+    },
+    "effects": [
+     {
+      "kind": "ask",
+      "rows": [
+       "T305-0001"
+      ],
+      "loud": false,
+      "why": "far start"
+     }
+    ],
+    "logs": [
+     "ride gate · far start 305·0001 · its stop 2400 m"
+    ],
+    "violations": []
+   },
+   "why": "sure counts only after the far-start ask for that key"
+  },
+  {
+   "name": "by hand, far, started anyway, tapped again: the ask again",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": false
+       }
+      }
+     },
+     {
+      "t": 1797000005,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": true
+       }
+      }
+     },
+     {
+      "t": 1797000009,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "metresToStop": 2400,
+        "near": false,
+        "sure": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "ask": {
+      "loud": false,
+      "rows": [
+       "T305-0001"
+      ],
+      "why": "far start"
+     },
+     "decision": "ask",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "far start"
+    },
+    "effects": [
+     {
+      "kind": "ask",
+      "rows": [
+       "T305-0001"
+      ],
+      "loud": false,
+      "why": "far start"
+     }
+    ],
+    "logs": [],
+    "violations": []
+   },
+   "why": "a started key is no longer asked: a later far tap asks again before it starts (no second log line)"
+  },
+  {
+   "name": "by hand on a row of the gate's ask: start, the next look holds it",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "wait",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T157-0003",
+         "line": "157",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 12,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        },
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 21,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": true,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000003,
+      "user": {
+       "hand": {
+        "key": "T157-0003",
+        "line": "157",
+        "kind": "bus",
+        "metresToStop": 200,
+        "near": false,
+        "sure": false
+       }
+      }
+     },
+     {
+      "t": 1797000006,
+      "look": {
+       "tz": 3600,
+       "place": "wait",
+       "movingMps": 9.0,
+       "movingS": 46.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T157-0003",
+         "line": "157",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 12,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        },
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 21,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": true,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000012,
+      "look": {
+       "tz": 3600,
+       "place": "wait",
+       "movingMps": 9.0,
+       "movingS": 52.0,
+       "ready": true,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T157-0003",
+         "line": "157",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 12,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        },
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 21,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": true,
+         "nearStop": false,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "best": "T157-0003",
+     "boardingVehicle": {
+      "key": "T157-0003",
+      "kind": "bus",
+      "level": 2,
+      "line": "157"
+     },
+     "decision": "start",
+     "key": "T157-0003",
+     "level": 2,
+     "longWay": false,
+     "looks": 3,
+     "place": "wait",
+     "tie": [
+      "T157-0003",
+      "T305-0001"
+     ],
+     "why": "picked"
+    },
+    "effects": [],
+    "logs": [],
+    "violations": []
+   },
+   "why": "a hand start is the gate's pick: no second ask, no U4 start of the docked 305 at look 3"
+  },
+  {
+   "name": "by hand keeps the last look's boarding vehicle",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "look": {
+       "tz": 3600,
+       "place": "wait",
+       "movingMps": 9.0,
+       "movingS": 40.0,
+       "ready": false,
+       "justEnded": [],
+       "timetableAllowed": false,
+       "candidates": [
+        {
+         "key": "T305-0001",
+         "line": "305",
+         "kind": "bus",
+         "evidence": "live",
+         "costS": 8,
+         "movesWithYou": false,
+         "onYourRoad": true,
+         "planned": false,
+         "docked": false,
+         "nearStop": true,
+         "callsAtTarget": "unknown",
+         "source": "ovapi"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000002,
+      "user": {
+       "hand": {
+        "key": "T305-0001",
+        "line": "305",
+        "kind": "bus",
+        "near": true,
+        "sure": false
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "start": {
+     "boardingVehicle": {
+      "key": "T305-0001",
+      "kind": "bus",
+      "level": 2,
+      "line": "305"
+     },
+     "decision": "start",
+     "key": "T305-0001",
+     "longWay": false,
+     "looks": 0,
+     "place": "hand",
+     "tie": [],
+     "why": "by hand"
+    },
+    "effects": [
+     {
+      "kind": "startRide",
+      "vehicleKey": "T305-0001",
+      "why": "by hand",
+      "allowLongWayRefusal": false
+     }
+    ],
+    "logs": [
+     "ride gate · start 305·0001 · by hand"
+    ],
+    "violations": []
+   },
+   "why": "the hand frame carries rule 7's vehicle of the last look"
+  }
+ ],
+ "aboutS2b": "S2b (SPEC 4.6 rules 7, 8, 10; INV-11, INV-12). LookIn place adds nextLeg and detect; a candidate's nearStop now matters. frame.start adds boardingVehicle {key, line, kind, level} (left out when none; a hand frame keeps the last look's). A user event adds hand {key, line, kind, metresToStop?, near, sure}. Sections: `boardingVehicle` (in {look, moving}; want: boardingVehicle or null, and the dock's board {state boarding|moving|none, title?}), `byHand` (in {row {key, line, kind}, metresToStop?, near}; want: decision farStart|start), `inRide` (events as `decide`: nextLeg and detect looks, hand events), and a region case appended to `liveness`. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py.",
+ "rulesS2b": "rule 7: boardingVehicle = the first ranked candidate left after rules 1-2 that is E2 or E3 and nearStop, else none. board(start, moving): boarding when start.boardingVehicle is set, title 'On the <name>? Checking…' (name: a train's IC Intercity, SPR Sprinter, no line 'train', else the line; a bus's line, no line 'bus'); else moving when moving, title 'Are you on a bus or train?'; else none. rule 8: byHand = farStart when not near and metresToStop is known and > 1000, else start. A hand event: farStart and not (sure and the far-start ask for this key was made before): ask {rows [key], loud false, why 'far start'}, the key remembered as asked, frame.start {place hand, tie [], looks 0, decision ask, why 'far start', ask}, log once per key 'ride gate · far start <label> · its stop <whole m> m'; else startRide {key, 'by hand', false} on every tap, the key no longer asked, the key the gate's pick (the next look of the same run holds it), frame.start {place hand, tie [], looks 0, decision start, key, why 'by hand'}, log once per (key, why) 'ride gate · start <label> · by hand'. rule 10: nextLeg and detect run rules 1-9; on a nextLeg look whose single best is planned at E1, ready and timetableAllowed, the evidence start is startRide {vehicleKey '', why 'next leg by its timetable', false}, frame.start key the planned ride's key, why 'next leg by its timetable'."
 }

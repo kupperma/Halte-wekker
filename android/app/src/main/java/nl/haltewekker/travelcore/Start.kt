@@ -69,8 +69,24 @@ data class LookIn(
 /** What the host's start path did with a `startRide` (rule 6): started (`refused` null), or why not ("a long way round"). */
 data class StartResultIn(val t: Double, val key: String, val refused: String? = null)
 
-/** (S2a: the answer to "Which one?"; S2b adds the by-hand starts) What you did on a screen. */
-data class UserIn(val t: Double, val pick: String? = null)
+/** What you did on a screen: S2a the answer to "Which one?" (`pick`); S2b a by-hand start from a row (`hand`, rule 8). */
+data class UserIn(val t: Double, val pick: String? = null, val hand: HandIn? = null)
+
+/**
+ * S2b rule 8: a row you tapped to start by hand (BoardAsk's "your trip" row, a which-one row, an in-ride pick): its
+ * vehicle, the metres to its stop (null: not known) and whether the vehicle is known near you; `sure`: "Start anyway"
+ * after the far-start ask.
+ */
+data class HandIn(val key: String, val line: String = "", val kind: String = "bus", val metresToStop: Double? = null,
+                  val near: Boolean = false, val sure: Boolean = false)
+
+/** S2b rule 7: the vehicle you are boarding, as the look has it (E2 or E3, near its stop). */
+data class BoardingVehicle(val key: String, val line: String, val kind: String, val level: Int)
+
+/** S2b rule 7: what the dock shows: `boarding` (titled with the vehicle), `moving` (the pick ask) or `none`. */
+data class Board(val state: State, val title: String? = null) {
+    enum class State(val key: String) { BOARDING("boarding"), MOVING("moving"), NONE("none") }
+}
 
 /** "Which one?": the rows in rule 4's order; `loud`: also a heads-up notification (rule 5.3), never the alarm. */
 data class AskIn(val rows: List<String>, val loud: Boolean, val why: String)
@@ -94,6 +110,8 @@ data class StartFrame(
     val ask: AskIn? = null,
     /** A start's `allowLongWayRefusal` (rule 6). */
     val longWay: Boolean = false,
+    /** S2b rule 7: the vehicle you are boarding (null: none; a hand step keeps the last look's). */
+    val boardingVehicle: BoardingVehicle? = null,
 ) {
     enum class Decision(val key: String) { START("start"), ASK("ask"), WAIT("wait"), REFUSE("refuse") }
 }
@@ -112,14 +130,18 @@ class StartMemory {
     var started: String? = null
     var startedFlag: Boolean = false
     val refused = mutableMapOf<String, Int>()
-    /** A pick answered the ask: that key, until the run changes. */
+    /** A pick (or a by-hand start, S2b) answered the ask: that key, until the run changes. */
     var picked: String? = null
+    /** S2b rule 8: the keys the far-start ask was made for and not started since. */
+    val farAsked = mutableSetOf<String>()
 }
 
 /**
  * TCStart (SPEC 4.6 rules 1-6 and 9; S2b adds 7, 8, 10): the start gate before boarding. Evidence levels on each
  * candidate's own GPS age, the hard refusals, GPS over timetable, the tie, who may start, liveness with U4's default and
- * the loud ask, the long-way flag. Pure (SPEC 2.3). Vectors: docs/travel/tc-start-vectors.json. iOS twin: `TC.Start`.
+ * the loud ask, the long-way flag; S2b the boarding vehicle (rule 7), the by-hand starts with the far-start ask (rule 8)
+ * and the in-ride places nextLeg and detect with the next leg's start by its timetable without a vehicle key (rule 10).
+ * Pure (SPEC 2.3). Vectors: docs/travel/tc-start-vectors.json. iOS twin: `TC.Start`.
  */
 object Start {
     /** s: a candidate's own fix at most this old, moving with you, is E3 (`WaitStart.GPS_FRESH`). */
@@ -140,6 +162,13 @@ object Start {
     const val WHY_DOCKED = "tie unanswered · the docked ride"
     const val WHY_SAME = "tie unanswered · all call at your stop"
     const val PICKED = "picked"
+    /** m: a by-hand start from a row whose vehicle is not near asks first past this (`FarStart.FAR`, rule 8). */
+    const val FAR = 1000.0
+    const val FAR_WHY = "far start"
+    const val BY_HAND = "by hand"
+    /** Rule 10: the next leg's planned ride started by its timetable, without a vehicle key (iOS `startNextLeg`). */
+    const val NEXT_LEG_TT = "next leg by its timetable"
+    const val MOVING_TITLE = "Are you on a bus or train?"
 
     /** E3: its own GPS, finite and at most 90 s old, moving with you; a gps one otherwise E2 on your road. E2: live on your
      *  road. E1: timetable on your road. E0: anything else. */
@@ -270,6 +299,81 @@ object Start {
 
     private fun lineOf(m: StartMemory, key: String): String = m.last?.candidates?.firstOrNull { it.key == key }?.line ?: ""
 
+    // ------------------------------------------------------------------ S2b rule 7: the boarding vehicle
+
+    /** Rule 7: the first ranked candidate left after rules 1-2 that is E2 or E3 and near its stop; null otherwise. */
+    fun boardingVehicle(l: LookIn): BoardingVehicle? = ranked(filter(l)).firstOrNull { level(it) >= 2 && it.nearStop }
+        ?.let { BoardingVehicle(it.key, it.line, it.kind, level(it)) }
+
+    /** What the dock calls a vehicle (`BoardAsk.name`): a train's IC Intercity, SPR Sprinter, no line "train"; a bus's line. */
+    fun name(line: String, isTrain: Boolean): String = if (isTrain) when (line) {
+        "IC" -> "Intercity"
+        "SPR" -> "Sprinter"
+        "" -> "train"
+        else -> line
+    } else line.ifEmpty { "bus" }
+
+    fun boardingTitle(v: BoardingVehicle): String = "On the ${name(v.line, v.kind == "train")}? Checking…"
+
+    /** The dock's state (INV-11): boarding only with a boarding vehicle, titled with it; moving alone: the pick ask. */
+    fun board(st: StartFrame?, moving: Boolean): Board {
+        val v = st?.boardingVehicle
+        return when {
+            v != null -> Board(Board.State.BOARDING, boardingTitle(v))
+            moving -> Board(Board.State.MOVING, MOVING_TITLE)
+            else -> Board(Board.State.NONE)
+        }
+    }
+
+    /** At vehicle speed by the look's own movement (`WaitStart.VEHICLE_SPEED`, `MOVING_FOR`). */
+    fun atSpeed(l: LookIn): Boolean = l.movingMps >= VEHICLE_SPEED || l.movingS >= MOVING_FOR
+
+    // ------------------------------------------------------------------ S2b rule 8: by hand
+
+    enum class Hand(val key: String) { FAR_START("farStart"), START("start") }
+
+    /** Rule 8: ask FarStart first when the vehicle is not near you and its stop is known more than 1000 m away. */
+    fun byHand(metresToStop: Double?, near: Boolean): Hand =
+        if (!near && metresToStop != null && metresToStop > FAR) Hand.FAR_START else Hand.START
+
+    /** A hand step's frame: place hand, no best or level, the last look's boarding vehicle. */
+    private fun handFrame(m: StartMemory, decision: StartFrame.Decision, key: String? = null, why: String, ask: AskIn? = null) =
+        StartFrame("hand", decision = decision, key = key, why = why, ask = ask, boardingVehicle = m.frame?.boardingVehicle)
+
+    /**
+     * Rule 8, a by-hand start: the far-start ask (once per key unless "Start anyway" follows it), else `startRide` by hand
+     * on every tap; the started key is the gate's pick (the next look of the same run holds it). Returns the frame's
+     * start part, the effects and whether the far-start ask for this key was made before this step (INV-12 reads it).
+     */
+    fun hand(m: StartMemory, once: MutableSet<String>, h: HandIn): Triple<StartFrame, List<Effect>, Boolean> {
+        val asked = h.key in m.farAsked
+        val label = Log.label(h.line, h.key)
+        val out = mutableListOf<Effect>()
+        val f: StartFrame
+        if (byHand(h.metresToStop, h.near) == Hand.FAR_START && !(h.sure && asked)) {
+            m.farAsked += h.key
+            val a = AskIn(listOf(h.key), false, FAR_WHY)
+            out += Effect.Ask(a)
+            if (once.add("gate|far|${h.key}")) out += Effect.Log(LogKind.RIDE, Log.gateFar(label, h.metresToStop ?: 0.0))
+            f = handFrame(m, StartFrame.Decision.ASK, why = FAR_WHY, ask = a)
+        } else {
+            m.farAsked -= h.key
+            m.started = h.key
+            m.startedFlag = false
+            m.picked = h.key
+            m.ask = null
+            out += Effect.StartRide(h.key, BY_HAND, false)
+            if (once.add("gate|start|${h.key}|$BY_HAND")) out += Effect.Log(LogKind.RIDE, Log.gateStart(label, BY_HAND))
+            f = handFrame(m, StartFrame.Decision.START, h.key, BY_HAND)
+        }
+        m.frame = f
+        return Triple(f, out, asked)
+    }
+
+    /** Rule 10: a nextLeg look whose single best is the planned ride at E1 inside the timetable window. */
+    fun nextLegByTimetable(l: LookIn, best: LookIn.Candidate): Boolean =
+        l.place == "nextLeg" && best.planned && level(best) == 1 && l.timetableAllowed
+
     /** One look through the gate: the frame's start part and the effects (`startRide`, `ask`, `ride gate ·` lines). */
     fun look(m: StartMemory, once: MutableSet<String>, l: LookIn): Pair<StartFrame, List<Effect>> {
         m.last = l
@@ -284,13 +388,14 @@ object Start {
         }
         val left = ranked(filter(l))
         val best = left.firstOrNull()
+        val bv = boardingVehicle(l)
         if (best == null) {
             m.run = ""
             m.looks = 0
             m.ask = null
             m.picked = null
-            val f = refusedTop?.let { StartFrame(l.place, decision = StartFrame.Decision.REFUSE, key = it.first, why = it.second) }
-                ?: StartFrame(l.place, decision = StartFrame.Decision.WAIT, why = "nothing fits")
+            val f = refusedTop?.let { StartFrame(l.place, decision = StartFrame.Decision.REFUSE, key = it.first, why = it.second, boardingVehicle = bv) }
+                ?: StartFrame(l.place, decision = StartFrame.Decision.WAIT, why = "nothing fits", boardingVehicle = bv)
             m.frame = f
             return f to out
         }
@@ -305,7 +410,7 @@ object Start {
         }
         m.looks = if (counts(l)) m.looks + 1 else 0
         val lv = level(best)
-        val base = StartFrame(l.place, best.key, lv, tied.map { it.key }, m.looks)
+        val base = StartFrame(l.place, best.key, lv, tied.map { it.key }, m.looks, boardingVehicle = bv)
         val picked = m.picked?.let { p -> left.firstOrNull { it.key == p } ?: tied.firstOrNull { it.key == p } }
         val f: StartFrame
         if (picked != null) {
@@ -342,6 +447,10 @@ object Start {
             if (m.looks >= LIVE_LOOKS) {
                 out += emitStart(m, once, best.key, best.line, LIVENESS_WHY, false)
                 f = base.copy(decision = StartFrame.Decision.START, key = best.key, why = LIVENESS_WHY)
+            } else if (ready(l) && mayStart(best, l) && nextLegByTimetable(l, best)) {
+                // rule 10: no vehicle key (ride-7); the memory keeps the planned ride's key, so one start per decision
+                out += emitStart(m, once, best.key, best.line, NEXT_LEG_TT, false, effectKey = "")
+                f = base.copy(decision = StartFrame.Decision.START, key = best.key, why = NEXT_LEG_TT)
             } else if (ready(l) && mayStart(best, l)) {
                 val why = "E$lv"
                 val flag = longWayFlag(best, l)
@@ -355,13 +464,15 @@ object Start {
         return f to out
     }
 
-    /** A `startRide` unless the same key and flag are in force (one start per decision); its line once per key and why. */
-    private fun emitStart(m: StartMemory, once: MutableSet<String>, key: String, line: String, why: String, flag: Boolean): List<Effect> {
+    /** A `startRide` unless the same key and flag are in force (one start per decision); its line once per key and why.
+     *  `effectKey`: rule 10's "" (no vehicle key) in the effect, the memory keeping `key`. */
+    private fun emitStart(m: StartMemory, once: MutableSet<String>, key: String, line: String, why: String, flag: Boolean,
+                          effectKey: String = key): List<Effect> {
         val out = mutableListOf<Effect>()
         if (m.started != key || m.startedFlag != flag) {
             m.started = key
             m.startedFlag = flag
-            out += Effect.StartRide(key, why, flag)
+            out += Effect.StartRide(effectKey, why, flag)
         }
         if (once.add("gate|start|$key|$why")) out += Effect.Log(LogKind.RIDE, Log.gateStart(Log.label(line, key), why))
         return out
