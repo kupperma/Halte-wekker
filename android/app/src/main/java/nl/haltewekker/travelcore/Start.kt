@@ -130,7 +130,7 @@ class StartMemory {
     var started: String? = null
     var startedFlag: Boolean = false
     val refused = mutableMapOf<String, Int>()
-    /** A pick (or a by-hand start, S2b) answered the ask: that key, until the run changes. */
+    /** A pick (or a by-hand start, S2b) answered the ask: that key, while it is still one of the looks' rows. */
     var picked: String? = null
     /** S2b rule 8: the keys the far-start ask was made for and not started since. */
     val farAsked = mutableSetOf<String>()
@@ -342,7 +342,7 @@ object Start {
 
     /**
      * Rule 8, a by-hand start: the far-start ask (once per key unless "Start anyway" follows it), else `startRide` by hand
-     * on every tap; the started key is the gate's pick (the next look of the same run holds it). Returns the frame's
+     * on every tap; the started key is the gate's pick (the next looks hold it while it is one of their rows). Returns the frame's
      * start part, the effects and whether the far-start ask for this key was made before this step (INV-12 reads it).
      */
     fun hand(m: StartMemory, once: MutableSet<String>, h: HandIn): Triple<StartFrame, List<Effect>, Boolean> {
@@ -406,7 +406,10 @@ object Start {
             m.looks = 0
             m.ask = null
             m.loudAt = null
-            m.picked = null
+            // S2b (carried over from the S2a review): a pick (or a by-hand start) stands while its key is still one of the
+            // look's rows (left after rules 1-2, or in the run's tie); a row joining or leaving does not ask again
+            val p = m.picked
+            if (p != null && left.none { it.key == p } && tied.none { it.key == p }) m.picked = null
         }
         m.looks = if (counts(l)) m.looks + 1 else 0
         val lv = level(best)
