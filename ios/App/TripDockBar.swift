@@ -320,10 +320,16 @@ struct TripDockBar: View {
     /// "Yes, I'm on it", or a row of the list: its own bus starts the trip by hand (as "I'm on it"); another one starts
     /// from on board, planned on from it (as "I'm on this one" on the map). (travel S2a) A row of the gate's "Which one?"
     /// is the gate's answer (`GoStore.pickGate`).
+    /// (travel S2b, SPEC 4.6 rule 8, dock-12) Every row through the gate's `byHand`: your trip's row is near only when its
+    /// bus is near you (`BoardAsk.near`; 0.54.3 took it as near always, so "Start anyway?" never came, whatever its stop's
+    /// distance); another one is listed within `BoardAsk.around` of you, so near, and planned on from where you are.
     private func startOn(_ r: BoardAsk.Row, _ t: DoorTrip) {
         picking = nil
-        if r.yours || r.vehicle.tripId == t.first.tripId { go.startByHand(t, seen: true); return }      // (0.54.3) one near you: no "Start anyway"
         let v = r.vehicle
+        let own: Bool = r.yours || v.tripId == t.first.tripId
+        // TC: hand S2b
+        if own { go.startByHand(t, seen: BoardAsk.near(metres: v.metres, isTrain: v.isTrain)); return }
+        guard StartLook.byHand(key: v.tripId, line: v.line, near: true) else { return }
         HomeActions.startOnBoardByHand(Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain), live: live, trip: trip, near: near)
     }
 
@@ -418,7 +424,7 @@ struct TripDockBar: View {
                  primary: {
                      switch p {
                      case .walk: walkTo = walk
-                     case .board, .onIt: go.startByHand(t)
+                     case .board, .onIt: go.startByHand(t) // TC: hand S2b
                      default: break
                      }
                  },
@@ -448,7 +454,7 @@ struct TripDockBar: View {
             let f: Ride = t.first
             let line: String = f.isTrain ? Transit.trainLabel(f.line) : f.line
             m.append(.init(title: "I’m on the \(BoardAsk.name(line: line, isTrain: f.isTrain))", icon: f.isTrain ? "tram.fill" : "bus.fill") {
-                go.startByHand(t)
+                go.startByHand(t) // TC: hand S2b
             })
         }
         if go.lookingOff != nil {
@@ -467,7 +473,7 @@ struct TripDockBar: View {
 
     private func pickBlock(_ t: DoorTrip, _ input: BoardAsk.Input?) -> AnyView? {
         guard let i = input else { return nil }
-        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
+        return AnyView(BoardAskBlock(prompt: .pick, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) }, // TC: hand S2b
                                      pick: { go.gateAsk.isEmpty ? startOn($0, t) : go.pickGate($0.vehicle.tripId) }, another: {},
                                      back: { withAnimation(DS.quick) { picking = nil } }, ink: DS.text))
     }
@@ -535,7 +541,7 @@ struct TripDockBar: View {
             if ask == .nothing { control(s, t) }
         } extra: {
             if let t, let i = input, ask != .nothing {
-                BoardAskBlock(prompt: ask, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) },
+                BoardAskBlock(prompt: ask, own: i.own, rows: askRows(i, t), yes: { go.startByHand(t, seen: BoardAsk.ownNear(i)) }, // TC: hand S2b
                               pick: { go.gateAsk.isEmpty ? startOn($0, t) : go.pickGate($0.vehicle.tripId) }, another: { withAnimation(DS.quick) { picking = t.id } },
                               back: picking == t.id ? { withAnimation(DS.quick) { picking = nil } } : nil)
                     .transition(.opacity)
@@ -622,7 +628,10 @@ struct TripDockBar: View {
     private func statusText(_ s: TripDock.State, _ t: DoorTrip, now: Date) -> String {
         let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
         let f: Ride = t.first
-        let line: String = f.isTrain ? Transit.trainLabel(f.line) : f.line
+        // (travel S2b, INV-11, dock-11) "On the 158? Checking…" names the one it sees you with (`GoStore.seen`: the gate's
+        // `boardingVehicle`, E2 or higher near the stop), never the planned line in its place
+        let seenOn: Vehicle? = s == .boarding ? (go.seen ?? go.onBoard) : nil
+        let line: String = seenOn.map { $0.isTrain ? Transit.trainLabel($0.line) : $0.line } ?? (f.isTrain ? Transit.trainLabel(f.line) : f.line)
         let departed: String = go.dockedDeparture.map { Fmt.hhmm($0) } ?? Fmt.hhmm(f.departure)
         let next: String? = t.first.departure > (go.dockedDeparture ?? .distantPast) ? Fmt.hhmm(t.first.departure) : nil
         let walk: String? = f.walkBefore > 0 ? walkWords(t) : nil
@@ -642,7 +651,7 @@ struct TripDockBar: View {
             pill("Watch again", hint: "Looks for your trip again") { go.again() }
         case .picked, .watching, .boarding, .leaveSoon, .atStop:
             if let t {
-                pill("I’m on it", hint: "Starts the ride now, with the alarm", tone: .plain) { go.startByHand(t) }
+                pill("I’m on it", hint: "Starts the ride now, with the alarm", tone: .plain) { go.startByHand(t) } // TC: hand S2b
             }
         case .empty, .riding, .change:
             EmptyView()

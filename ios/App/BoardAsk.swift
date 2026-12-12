@@ -57,6 +57,14 @@ enum BoardAsk {
 
     enum Prompt: String, Equatable, Sendable { case nothing = "none", confirm, pick }
 
+    /// (travel S2b, SPEC 4.6 rule 8, dock-12) A row's or a card's bus or train near you: within `ownNearBus` (a train:
+    /// `ownNearTrain`) by its position on the map; not known: not near. A start by hand on one that is not near you, more
+    /// than a km from its first stop, asks "Start anyway?" first (`TC.Start.byHand`).
+    static func near(metres: Double?, isTrain: Bool) -> Bool {
+        guard let m = metres, m.isFinite, m >= 0 else { return false }
+        return m <= (isTrain ? ownNearTrain : ownNearBus)
+    }
+
     static func ownNear(_ i: Input) -> Bool {
         guard let v = i.vehicles.first(where: { $0.tripId == i.own.tripId }), let m = v.metres, m.isFinite, m >= 0 else { return false }
         return m <= (i.own.isTrain ? ownNearTrain : ownNearBus)

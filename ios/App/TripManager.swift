@@ -750,7 +750,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             phase = .awake; forceArrival = true; quietLeg = true
             rideLog(FieldFormat.rideWake(startedMetres: legStartMetres))
         }
-        if let v { Task { await self.vehicleFound(v, stops: stops) } } else { startDetecting() }
+        // (travel S2b) a leg begun on a vehicle took it from the start gate (Go's and the region's looks, a start by hand,
+        // the in-ride `nextLeg` look); with none, the in-ride `detect` look finds it
+        if let v { Task { await self.vehicleFound(v, stops: stops) } } else { startDetecting() } // TC: look S2b
         refreshEta(force: true)
         Task { await loadUpcoming(force: true) }
     }
@@ -1038,6 +1040,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         rideLog(FieldFormat.rideEnd("10 min after the last stop"))
         endTrip()
         return true
+    }
+
+    /// (travel S2b, SPEC 4.6 rule 8) "Start next leg" by hand goes through the start gate's `byHand`: at a change a ride
+    /// runs, so near. True when the gate starts it (the next leg's planned ride, else the leg itself).
+    func nextLegByHand() -> Bool {
+        guard phase == .transfer, index + 1 < legs.count else { return false }
+        let p: PlannedRide? = plannedRide(index + 1)
+        return StartLook.byHand(key: p?.tripId ?? "leg \(index + 1)", line: p?.line ?? "", near: true)
     }
 
     /// `held`: the ride it holds on its road (see `heldPick`): one you picked, or (`fromPlan`) the planned one you're on
@@ -1628,7 +1638,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let gap: Double = (legClosest ?? d) < 3000 ? 800 : 2000
             if !awayLooked, !demo, route?.single == nil, HandLock.autoSwitch(handLock, leg: index), let c = legClosest, d > c + gap, LiveStore.movingFix(loc) {
                 awayLooked = true
-                Task { await self.wrongWay(loc) }
+                Task { await self.wrongWay(loc) } // TC: edit S7
             }
         }
         if loc.horizontalAccuracy >= 0 && loc.horizontalAccuracy < 250 { maxDistance = max(maxDistance ?? 0, d) }
@@ -2135,6 +2145,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             var pickLooks: [(at: Date, metres: Double?)] = []       // the one you picked: how far you were from its road, look by look
             var fitLooks: [RideGuards.FitLook] = []                 // (0.43.4) look by look: the best, and the held one's road
             var retryAt: [String: Date] = [:]                       // a plan again refused: not again before then
+            var calls: [String: TC.RideFrame.Calls] = [:]           // (travel S2b) each one's calls at the leg's stop, once known
+            var stopsOf: [String: [TripStop]] = [:]                 // (travel S2b) the stops had for them (asked once each)
             while !Task.isCancelled {
                 // (Motion & Fitness saying "automotive" ends the wait at once: `motionChanged`)
                 await self?.detectPause(wait)
@@ -2171,7 +2183,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     // nothing for the next leg: the one listed for it that just left (`changeReference`) is the road.
                     if forNextLeg, gateOpen, let p = planned ?? self.changeReference() {
                         let how = planned == nil ? "next leg, on the listed one's road" : "next leg, on the planned one's road"
-                        if await self.startOnPlannedRoad(p, how: how) { return }
+                        if await self.startOnPlannedRoad(p, how: how) { return } // TC: look S2b
                         guard !Task.isCancelled, !self.pickedByHand else { return }
                     }
                     // No live match (some have no live position): the one it planned, once you've clearly left on it.
@@ -2194,9 +2206,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     let sure = MatchSettings.classic()
                         || VehicleMatch.fallbackSure(enough: VehicleMatch.enough(self.recentFixes), leftSince: leftSince, now: now)
                     if sure, left, let p = planned {
+                        // (travel S2b, SPEC 4.6 rule 10) this rule's yes is a look at the start gate with the planned ride by
+                        // its timetable (`nextLeg` at a change, `detect` in a ride): it starts only on the gate's `startRide`
+                        guard self.rideGate(nextLeg: forNextLeg, [], planned: p, ready: true) else { continue }
                         let v = Vehicle(tripId: p.tripId, line: p.line, isTrain: p.isTrain)
-                        if forNextLeg { if self.phase == .transfer { self.nextLeg(vehicle: v, how: "next leg by its timetable"); self.byTimetable = true } }
-                        else { self.byTimetable = true; await self.vehicleFound(v) }
+                        if forNextLeg { if self.phase == .transfer { self.nextLeg(vehicle: v, how: "next leg by its timetable"); self.byTimetable = true } } // TC: look S2b
+                        else { self.byTimetable = true; await self.vehicleFound(v) } // TC: look S2b
                         return
                     }
                     continue
@@ -2224,11 +2239,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     // Its own timetable must still have your stop ahead: not one going the other way, not an earlier run.
                     // (on its way like the matching itself: during a pause after a 429 a background ask gets nothing,
                     // and with no stops it would trust the match)
+                    // (travel S2b) once each while it looks: the gate's looks come again for the same one
                     let urgentAsk = self.isRiding || self.going
-                    let stops = await Transit.$urgent.withValue(urgentAsk) { await Transit.tripStops(m.vehicle.tripId) }
+                    let mk: String = m.vehicle.tripId
+                    let stops: [TripStop]
+                    if let had = stopsOf[mk] { stops = had } else { stops = await Transit.$urgent.withValue(urgentAsk) { await Transit.tripStops(mk) } }
                     guard !Task.isCancelled, !self.pickedByHand else { return }
+                    if !stops.isEmpty { stopsOf[mk] = stops }
                     let dests: [Place] = forNextLeg ? [self.legs[safe: self.index + 1]?.to].compactMap { $0 } : self.legDestinations
-                    guard dests.contains(where: { self.goesAhead(stops, to: $0) }) else {
+                    calls[mk] = dests.contains(where: { self.goesAhead(stops, to: $0) }) ? .yes : .no
+                    guard calls[mk] == .yes else {
                         // Not where this leg goes. Seen twice: you're on another one than it planned (the Sprinter to Den
                         // Bosch where it planned the Intercity to Eindhoven). On a trip from Fastest trip the rest is
                         // planned again from that one; on your own route it's not yours.
@@ -2240,7 +2260,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                             // At a change, on the planned one's road: that's its line (the next Intercity to Breda, where
                             // the Den Bosch one on the track they share is what it sees): the next leg, held on that road.
                             if forNextLeg, let p = planned, p.tripId != m.vehicle.tripId {
-                                if await self.startOnPlannedRoad(p) { return }
+                                if await self.startOnPlannedRoad(p, seen: [m]) { return } // TC: look S2b
                                 guard !Task.isCancelled, !self.pickedByHand else { return }
                             }
                             // The ride you said you're on holds while you're on its road: on a track two trains share
@@ -2275,10 +2295,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                 continue
                             case .startNextLeg:
                                 // (never waiting at a change without an alarm: the next leg, on the one you picked)
-                                if self.phase == .transfer { self.nextLeg(how: "next leg, on the picked one's road", held: held?.tripId) }
+                                // (travel S2b, SPEC 4.6 rule 10) with no vehicle of its own only on the gate's start of the
+                                // planned ride by its timetable (E1, inside `TimetableStart.allowed`): else it looks again
+                                guard let p = held, self.rideGate(nextLeg: true, [m], planned: p, ready: true, vehicleless: true) else {
+                                    lastBest = nil
+                                    continue
+                                }
+                                if self.phase == .transfer { self.nextLeg(how: "next leg, on the picked one's road", held: p.tripId) } // TC: look S2b
                                 return
                             case .replan:
-                                let result = await self.replanOnto(m.vehicle, stops: stops)
+                                let result = await self.replanOnto(m.vehicle, stops: stops) // TC: edit S7
                                 if result == .done { return }
                                 guard !Task.isCancelled, !self.pickedByHand else { return }
                                 // refused (its stop where you are just now), or not to be had at a change: again in a minute
@@ -2294,14 +2320,41 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                         }
                         continue
                     }
-                    // the ones that fit about as well stay in the running, until there's real distance between them
-                    let close = ranked.filter { $0.vehicle.tripId != m.vehicle.tripId && $0.cost < m.cost + R.close }.map(\.vehicle)
-                    if forNextLeg {
-                        if self.phase == .transfer { self.nextLeg(vehicle: m.vehicle, stops: stops, how: "next leg"); self.matchMeters = Int(m.meters) }
-                    } else {
-                        await self.vehicleFound(m.vehicle, meters: m.meters, stops: stops)
+                    // (travel S2b, SPEC 4.6 rule 10) this rule's yes for it (its stops take you on) is a look at the start gate
+                    // with the matcher's best 4 on their own evidence (`nextLeg` at a change, `detect` in a ride with no
+                    // vehicle yet): it starts only on the gate's `startRide`. One the gate ranks apart from it runs as a
+                    // tie ("Which one?" while you ride, settled at the 3rd look: the rows' calls asked once each); the
+                    // gate's own choice starts only when its stops are had and take you on.
+                    let first: TC.LookIn = self.rideLook(nextLeg: forNextLeg, ranked, planned: planned, plannedRow: false, calls: calls,
+                                                         ready: true, pick: mk)
+                    await self.rideCalls(first, ranked, dests: dests, calls: &calls, stopsOf: &stopsOf)
+                    guard !Task.isCancelled, !self.pickedByHand else { return }
+                    let look: TC.LookIn = self.rideLook(nextLeg: forNextLeg, ranked, planned: planned, plannedRow: false, calls: calls,
+                                                        ready: true, pick: mk)
+                    let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
+                    if let a = StartLook.ask(fx) { StartLook.tellLoud(a, ranked) }
+                    guard let k = StartLook.started(fx) else { lastBest = mk; continue }
+                    var take: Match = m
+                    var takeStops: [TripStop] = stops
+                    if k != mk {
+                        guard let km = ranked.first(where: { $0.vehicle.tripId == k }), calls[k] == .yes, let ks = stopsOf[k] else {
+                            self.rideStarted(k, refused: "its calls not known")
+                            lastBest = mk
+                            continue
+                        }
+                        take = km
+                        takeStops = ks
                     }
-                    self.beginChoosing([m.vehicle] + close)
+                    let tk: String = take.vehicle.tripId
+                    // the ones that fit about as well stay in the running, until there's real distance between them
+                    let close = ranked.filter { $0.vehicle.tripId != tk && $0.cost < take.cost + R.close }.map(\.vehicle)
+                    if forNextLeg {
+                        if self.phase == .transfer { self.nextLeg(vehicle: take.vehicle, stops: takeStops, how: "next leg"); self.matchMeters = Int(take.meters) } // TC: look S2b
+                    } else {
+                        await self.vehicleFound(take.vehicle, meters: take.meters, stops: takeStops) // TC: look S2b
+                    }
+                    self.rideStarted(tk, refused: nil)
+                    self.beginChoosing([take.vehicle] + close)
                     return
                 }
                 lastBest = m.vehicle.tripId
@@ -2328,11 +2381,82 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// At a change, going: one look at the planned one's road (`RideGuards.atChange`). On it, the next leg starts with
     /// no vehicle, its alarm armed, the planned one held on that road (from the plan: it gives way off its road, or
     /// after a minute of its road not to be had). True then.
-    private func startOnPlannedRoad(_ p: PlannedRide, how: String = "next leg, on the planned one's road") async -> Bool {
-        guard let look = await roadLook(of: p.tripId), !Task.isCancelled, !pickedByHand, phase == .transfer,
-              RideGuards.atChange(plannedRoadMetres: look.metres, isTrain: p.isTrain) == .startNextLeg else { return false }
-        nextLeg(how: how, held: p.tripId, fromPlan: true)
+    /// (travel S2b, SPEC 4.6 rule 10) With no vehicle of its own only on the start gate's `startRide` for that ride from a
+    /// `nextLeg` look whose best it is, by its timetable (E1), inside `TimetableStart.allowed` (`TC.Start.vehicleless`).
+    /// `seen`: the one the matcher sees that does not go where the next leg goes (a row that does not fit).
+    private func startOnPlannedRoad(_ p: PlannedRide, how: String = "next leg, on the planned one's road", seen: [Match] = []) async -> Bool {
+        guard let road = await roadLook(of: p.tripId), !Task.isCancelled, !pickedByHand, phase == .transfer,
+              RideGuards.atChange(plannedRoadMetres: road.metres, isTrain: p.isTrain) == .startNextLeg else { return false }
+        guard rideGate(nextLeg: true, seen, planned: p, ready: true, vehicleless: true) else { return false }
+        nextLeg(how: how, held: p.tripId, fromPlan: true) // TC: look S2b
         return true
+    }
+
+    // MARK: (travel S2b) the start gate in a ride
+
+    /// (travel S2b, SPEC 4.6 rule 10) A look for the start gate in a ride: `nextLeg` at a change (the next leg's planned
+    /// ride `planned`), `detect` on a ride with no vehicle yet (this leg's). The matcher's best 4, each on its own
+    /// evidence, with its calls at the leg's stop where known (`calls`: one that does not get you there does not fit,
+    /// "not your way"); with `plannedRow`, `planned` as a row by its timetable on your road when the matcher left it out
+    /// (the in-ride rules that start it by its timetable or on its road found you on it); `ready` and `pick` the in-ride
+    /// rule's own yes and the one it takes. No candidate is near a stop: in a ride, nothing is "boarding".
+    private func rideLook(nextLeg: Bool, _ ms: [Match], planned p: PlannedRide?, plannedRow: Bool,
+                          calls: [String: TC.RideFrame.Calls], ready: Bool, pick: String?) -> TC.LookIn {
+        let now = Date()
+        let li: Int = nextLeg ? index + 1 : index
+        let moving: WaitStart.Moving = WaitStart.moving(speedFixes, now: now)
+        let allowed: Bool = p.map { TimetableStart.allowed(now: now, departure: liveDeparture(of: $0, leg: li).at) } ?? false
+        var cs: [TC.LookIn.Candidate] = ms.prefix(4).map { m in
+            let c: TC.RideFrame.Calls = calls[m.vehicle.tripId] ?? .unknown
+            return StartLook.candidate(m, planned: p?.tripId, docked: nil, fail: c == .no ? "not your way" : nil, calls: c)
+        }
+        if plannedRow, let p, !cs.contains(where: { $0.key == p.tripId }) {
+            cs.append(TC.LookIn.Candidate(key: p.tripId, line: p.line, kind: p.isTrain ? .train : .bus, evidence: .timetable,
+                                          onYourRoad: true, planned: true, callsAtTarget: .yes, source: "transitous"))
+        }
+        return TC.LookIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), place: nextLeg ? "nextLeg" : "detect",
+                         movingMps: moving.speed, movingS: moving.seconds, roughAcc: StartLook.roughAcc(lastFix?.horizontalAccuracy),
+                         ready: ready, watched: nil, justEnded: StartLook.ended(WaitStart.ended(endedRides, now: now)),
+                         timetableAllowed: allowed, target: legs[safe: li]?.to.name, candidates: cs, pick: pick)
+    }
+
+    /// (travel S2b) An in-ride look for the planned ride (by its timetable, or on its road: `vehicleless`, rule 10) sent
+    /// to the start gate: true when the gate starts it (its `startRide` for the planned ride; with no vehicle of its own
+    /// only when `TC.Start.vehicleless` holds for the look). What came of it goes back to the gate (`startResult`); a loud
+    /// "Which one?" is a heads-up.
+    private func rideGate(nextLeg: Bool, _ seen: [Match], planned p: PlannedRide, ready: Bool, vehicleless: Bool = false) -> Bool {
+        var calls: [String: TC.RideFrame.Calls] = [:]
+        for m in seen { calls[m.vehicle.tripId] = .no }
+        let look: TC.LookIn = rideLook(nextLeg: nextLeg, seen, planned: p, plannedRow: true, calls: calls, ready: ready, pick: p.tripId)
+        let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
+        if let a = StartLook.ask(fx) { StartLook.tellLoud(a, seen) }
+        guard let k = StartLook.started(fx) else { return false }
+        let ok: Bool = k == p.tripId && (!vehicleless || TC.Start.vehicleless(look))
+        let why: String? = ok ? nil : (k == p.tripId ? "no vehicle of its own outside its timetable window" : "not the one the ride's look took")
+        rideStarted(k, refused: why)
+        return ok
+    }
+
+    /// (travel S2b) What the host did with the gate's `startRide` in a ride (`refused` nil: started on it).
+    private func rideStarted(_ k: String, refused: String?) {
+        TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: k, refused: refused)))
+    }
+
+    /// (travel S2b) A ready in-ride look's tied rows (`TC.Start.tied`) whose calls are not known: their stops, two at
+    /// most a look and once each while it looks (`stopsOf` keeps them), and whether they take you to the leg's stop
+    /// (`dests`), so rule 5.2 can start the first of rows that all call there instead of asking loudly for ever.
+    private func rideCalls(_ look: TC.LookIn, _ ms: [Match], dests: [Place], calls: inout [String: TC.RideFrame.Calls],
+                           stopsOf: inout [String: [TripStop]]) async {
+        guard look.ready else { return }
+        let unknown: [String] = TC.Start.tied(look).map(\.key).filter { calls[$0] == nil }
+        for k in unknown.prefix(2) {
+            guard StartLook.vehicle(k, in: ms) != nil else { continue }
+            let urgentAsk: Bool = isRiding || going
+            let stops: [TripStop] = await Transit.$urgent.withValue(urgentAsk) { await Transit.tripStops(k) }
+            guard !stops.isEmpty else { continue }                  // (not had: not known, asked again next time)
+            stopsOf[k] = stops
+            calls[k] = dests.contains(where: { goesAhead(stops, to: $0) }) ? .yes : .no
+        }
     }
 
     /// At a change on one of your own routes (nothing planned for the next leg, as by the big button): the ride to go
@@ -2666,23 +2790,27 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// "I'm on this one", picked on the stop's board.
+    /// (travel S2b, SPEC 4.6 rule 8) A pick by hand goes through the start gate's `byHand`: in a ride, near (a ride runs).
     func choose(board d: BoardDeparture) {
         if let p = upcoming.first(where: { $0.trip.first.tripId == d.tripId }) { choose(p); return }
+        guard StartLook.byHand(key: d.tripId, line: d.line, near: true) else { return }
         detectTask?.cancel()
         pickedByHand = true
         let v = Vehicle(tripId: d.tripId, line: d.line, isTrain: false)
         learnLine(v, weight: UsualLine.said, at: d.scheduled)       // (0.38)
-        Task { await vehicleFound(v, meters: nil) }
+        Task { await vehicleFound(v, meters: nil) } // TC: hand S2b
     }
 
     /// "I'm on this one": you picked it in the list.
     func choose(_ p: PanelTrip) {
         let f = p.trip.first
+        // (travel S2b, SPEC 4.6 rule 8) through the start gate's `byHand`: in a ride, near
+        guard StartLook.byHand(key: f.tripId, line: f.line, near: true) else { return }
         detectTask?.cancel()
         pickedByHand = true
         let v = Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain)
         learnLine(v, weight: UsualLine.said, at: f.scheduledDeparture)       // (0.38)
-        Task { await vehicleFound(v, meters: nil, dest: p.to) }
+        Task { await vehicleFound(v, meters: nil, dest: p.to) } // TC: hand S2b
     }
 
     /// Found it: use that vehicle's own live arrival at your stop. On the first leg it follows the route
@@ -3425,6 +3553,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// Activity), and the matcher doesn't change it by itself for the rest of this leg (`HandLock`).
     func applyHandPick(_ p: HandPick) async {
         guard phase == .sleeping || phase == .awake, index == p.leg, route?.id == p.routeId else { return }
+        // (travel S2b, SPEC 4.6 rule 8) a pick by hand goes through the start gate's `byHand`: in a ride, near
+        guard StartLook.byHand(key: p.vehicle.tripId, line: p.vehicle.line, near: true) else { return }
         let old = vehicle
         detectTask?.cancel(); detectTask = nil
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candGPS.restart()
@@ -3442,7 +3572,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // 0.38: what you said teaches your usual line (the one it had: not this one)
         learnLine(p.vehicle, weight: UsualLine.said)
         if let o = old, o.tripId != p.vehicle.tripId, o.line != p.vehicle.line { learnLine(o, weight: UsualLine.notThis) }
-        await vehicleFound(p.vehicle, stops: p.stops)
+        await vehicleFound(p.vehicle, stops: p.stops) // TC: hand S2b
         rideLog(FieldFormat.handPick(Self.logLabel(p.vehicle), was: old.map { FieldFormat.label($0.tripId, [$0.tripId: $0.line]) },
                                      metres: p.metres, byGPS: p.metres == nil ? nil : p.byGPS))
         if p.route != nil {
@@ -4439,7 +4569,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard offRoad >= 2 else { return }                    // off its road twice, half a minute apart
         offRoad = 0
         if let found = await findBusYoureOn(not: v, at: last, limit: limit), vehicle == v {
-            await switchVehicle(from: v, to: found.vehicle, stops: found.stops)
+            await switchVehicle(from: v, to: found.vehicle, stops: found.stops) // TC: D1
             // others fit about as well (lines that share the road out of a bus station): they stay in the running
             // (still on it after the switch: a stop or another switch meanwhile leaves no stale candidates)
             if !found.others.isEmpty, vehicle == found.vehicle { beginChoosing([found.vehicle] + found.others) }
@@ -4777,7 +4907,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let urgentAsk = isRiding || going      // on a ride: a pause after a 429 mustn't leave it without stops
         let stops = await Transit.$urgent.withValue(urgentAsk) { await Transit.tripStops(w.tripId) }
         guard vehicle == old else { return }
-        await switchVehicle(from: old, to: w, stops: stops, split: split)
+        await switchVehicle(from: old, to: w, stops: stops, split: split) // TC: D1
     }
 
     /// The one you're on, when it's not the one it thought: first the one planned for this leg and the others it was
@@ -4891,7 +5021,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 setRoute(nr)
             }
         }
-        await vehicleFound(v, stops: stops)
+        await vehicleFound(v, stops: stops) // TC: D1
         rideLog(FieldFormat.rideStart(how: "switch", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         cands = []; choosing = []
         // 0.39.1: on another line than planned, and sure of it: "You're on the 154 to Schijndel, not your 306" instead
@@ -4923,7 +5053,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let plannedNext: String? = plannedRide(index + 1)?.tripId
         if let id = RideGuards.plannedNextAmong(onRoad.map { $0.tripId }, plannedNext: plannedNext),
            let r = onRoad.first(where: { $0.tripId == id }) {
-            boardedPlannedNext(Vehicle(tripId: r.tripId, line: r.line, isTrain: r.isTrain), why: "on its road")
+            boardedPlannedNext(Vehicle(tripId: r.tripId, line: r.line, isTrain: r.isTrain), why: "on its road") // TC: look S2b
             return
         }
         // Near a station a lot of lines share the first stretch of road (out of Den Bosch: the 154, 306, 3, 60, 156, 1).
@@ -4950,13 +5080,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         let old = vehicle, v = ob.0.vehicle
         if RideGuards.plannedNextAmong([v.tripId], plannedNext: plannedRide(index + 1)?.tripId) != nil {
-            boardedPlannedNext(v, why: "found on board")          // (0.42.3)
+            // (0.42.3)
+            boardedPlannedNext(v, why: "found on board") // TC: look S2b
             return
         }
         cands = []; choosing = []
         boardAlternatives = ob.1
         setRoute(nr)
-        await vehicleFound(v)
+        await vehicleFound(v) // TC: edit S7
         rideLog(FieldFormat.rideStart(how: "wrong way", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         let rest = pool.filter { $0.tripId != v.tripId }.prefix(2).map { Vehicle(tripId: $0.tripId, line: $0.line, isTrain: $0.isTrain) }
         if !rest.isEmpty { beginChoosing([v] + rest) }
@@ -4970,12 +5101,30 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// and the next one starts on that ride, as at a change ("next leg"): its alarm armed, nothing to pick, the plan
     /// kept. (It was "wrong way": the rest planned again from it, a choice between it and another train on the same
     /// track, and a pick by hand of the same train.)
+    /// (travel S2b, SPEC 4.6 rule 10) Found on it, it is a `nextLeg` look at the start gate: the next leg's planned ride
+    /// by its position on your road (its live position: E2), its calls at the next leg's stop being the plan's; this leg
+    /// ends and the next one starts only on the gate's `startRide` for it.
     private func boardedPlannedNext(_ v: Vehicle, why: String) {
         guard phase == .sleeping || phase == .awake, index + 1 < legs.count else { return }
+        guard let p = plannedRide(index + 1), p.tripId == v.tripId else { return }
+        var seenOn = Match(vehicle: v, meters: 0, score: 0, cost: 0)
+        seenOn.live = true
+        let look: TC.LookIn = rideLook(nextLeg: true, [seenOn], planned: p, plannedRow: false, calls: [v.tripId: .yes], ready: true,
+                                       pick: v.tripId)
+        let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
+        guard let k = StartLook.started(fx) else { return }
+        guard k == v.tripId else {
+            rideStarted(k, refused: "not the one the ride's look took")
+            return
+        }
         rideLog("arrive · already on the next leg's \(Self.logLabel(v)) (\(why)): this leg is done", once: "on-next|\(index)", every: 120)
         legDone(why: "on the next leg's ride")
-        guard phase == .transfer else { return }
-        nextLeg(vehicle: v, how: "next leg (its planned ride, \(why))")
+        guard phase == .transfer else {
+            rideStarted(k, refused: "this leg not done")
+            return
+        }
+        nextLeg(vehicle: v, how: "next leg (its planned ride, \(why))") // TC: look S2b
+        rideStarted(k, refused: nil)
     }
 
     /// Does this trip still get to `p` (within a kilometre and a half), from now on?
@@ -5014,7 +5163,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             meant = was; meantTo = wasTo
         } else {
             setRoute(nr)
-            await vehicleFound(v, stops: stops)
+            await vehicleFound(v, stops: stops) // TC: edit S7
             rideLog(FieldFormat.rideStart(how: "replan on board", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         }
         // 0.39.1: on another line than planned, and sure of it: "You're on the 154 to Schijndel, not your 306" instead

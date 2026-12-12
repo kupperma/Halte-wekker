@@ -194,14 +194,14 @@ struct RideViewNew: View {
                     let ride: BoardRide? = p.map { BoardRide(minutes: $0.trip.rideMinutes, station: $0.to.short, arrival: $0.trip.last.arrival, grade: $0.trip.first.grade) }
                     DSBoardRow(d: d, ride: ride, stopLabel: Fmt.place(d.stopName),
                                watched: lines.isWatched(stopId: d.stopId, stopName: d.stopName, line: d.line, headsign: d.headsign), saved: trip.upcomingAsOf != nil,
-                               choose: { if !d.cancelled { trip.choose(board: d) } }) {
+                               choose: { if !d.cancelled { trip.choose(board: d) } }) { // TC: hand S2b
                         lines.toggle(stopId: d.stopId, stopName: d.stopName, line: d.line, headsign: d.headsign, tripId: d.tripId, delay: d.live ? d.delay : nil)
                     }
                 }
             } else {
                 ForEach(list) { p in
                     let t = p.trip
-                    Button { trip.choose(p) } label: {
+                    Button { trip.choose(p) } label: { // TC: hand S2b
                         DSTripRow(trip: t, head: t.first.isTrain ? "\(t.first.name.isEmpty ? "Train" : t.first.name) to \(p.to.short)" : "To \(Fmt.place(t.last.toStop))",
                                   extra: "\(t.rideLabel) · arrives \(Fmt.hhmm(t.last.arrival))",
                                   info: t.first.isTrain ? ns.rail(t.first) : nil, mine: mine.contains(t.first.tripId), saved: trip.upcomingAsOf != nil)
@@ -807,7 +807,8 @@ struct ArrivalViewNew: View {
             }
             VStack(spacing: 6) {
                 if nextLeg != nil {
-                    DSPrimaryButton(title: "Start next leg", icon: "play.fill") { trip.nextLeg() }
+                    // (travel S2b, SPEC 4.6 rule 8) by hand through the start gate's `byHand`: at a change, a ride runs (near)
+                    DSPrimaryButton(title: "Start next leg", icon: "play.fill") { if trip.nextLegByHand() { trip.nextLeg() } } // TC: hand S2b
                     Button { trip.endTrip(byHand: true) } label: {
                         Text("End trip here").font(DS.bodyStrong).foregroundStyle(DS.secondary)
                             .frame(maxWidth: .infinity, minHeight: DS.hit).contentShape(Rectangle())

@@ -106,4 +106,36 @@ enum StartLook {
     static func vehicle(_ key: String, in ms: [Match]) -> Vehicle? {
         ms.first { $0.vehicle.tripId == key }?.vehicle
     }
+
+    /// (travel S2b) The key the gate's first `startRide` names among `fx`; nil: none.
+    static func started(_ fx: [TC.Effect]) -> String? {
+        for e in fx {
+            if case .startRide(let k, _, _) = e { return k }
+        }
+        return nil
+    }
+
+    /// (travel S2b) Whether the gate's effects start `key` (a `startRide` for it).
+    static func starts(_ fx: [TC.Effect], _ key: String) -> Bool {
+        fx.contains { e in
+            guard case .startRide(let k, _, _) = e else { return false }
+            return k == key
+        }
+    }
+
+    /// (travel S2b) The gate's ask among `fx` ("Which one?", or "Start anyway?" before a start by hand far from the
+    /// stop); nil: none.
+    static func ask(_ fx: [TC.Effect]) -> TC.AskIn? {
+        for e in fx {
+            if case .ask(let a) = e { return a }
+        }
+        return nil
+    }
+
+    /// (travel S2b, SPEC 4.6 rule 8) A start by hand from a row through the gate (`TC.Start.byHand`): true when the gate
+    /// starts it (`startRide` for `key`). `near`: the row's vehicle near you, or a ride runs already (never asked first).
+    static func byHand(key: String, line: String, near: Bool, metresToStop: Double? = nil) -> Bool {
+        let h = TC.UserIn.Hand(key: key, line: line, near: near, metresToStop: metresToStop)
+        return starts(TravelHost.shared.send(.user(TC.UserIn(t: Date().timeIntervalSince1970, hand: h))), key)
+    }
 }

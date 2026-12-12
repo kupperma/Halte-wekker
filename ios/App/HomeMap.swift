@@ -1350,7 +1350,9 @@ struct NewHome: View {
         switch s {
         case .docked:
             guard let t = goStore.best else { return nil }
-            return { goStore.startByHand(t, seen: true) }      // (0.54.3) the bus or train you tapped: no "Start anyway"
+            // (0.54.3) the bus or train you tapped; (travel S2b, rule 8, dock-12) near only when it is near you (`BoardAsk.near`)
+            let nearYou: Bool = BoardAsk.near(metres: m, isTrain: c.target.rail)
+            return { goStore.startByHand(t, seen: nearYou) } // TC: hand S2b
         case .next:
             guard let t = c.trip else { return nil }
             return { HomeActions.startOnThisOne(t, live: live, trip: trip) }

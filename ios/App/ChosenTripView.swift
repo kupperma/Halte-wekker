@@ -598,7 +598,7 @@ struct ChosenTripView: View {
         let run: () -> Void = {
             switch p {
             case .walk: if let w = target { walkTo(w) }
-            case .board, .onIt, .pick, .wait: store.startByHand(t, seen: seenNear)
+            case .board, .onIt, .pick, .wait: store.startByHand(t, seen: seenNear) // TC: hand S2b
             case .watchAgain: store.again()
             default: break
             }

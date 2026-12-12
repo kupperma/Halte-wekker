@@ -674,7 +674,7 @@ struct GoViewNew: View {
                 VStack(spacing: 6) {
                     if atStop(t) {
                         // (0.54.14, H3) at the stop: the one green button, full width, radius 14 (not a pill)
-                        Button { go.startByHand(t) } label: {
+                        Button { go.startByHand(t) } label: { // TC: hand S2b
                             Text("I’m on it · start now").font(.system(size: 17, weight: .bold)).foregroundStyle(DS.onAccent)
                                 .lineLimit(1).minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity, minHeight: 54)
@@ -685,7 +685,7 @@ struct GoViewNew: View {
                         .accessibilityHint("Only if it hasn’t noticed by itself that you’re on board. Starts the ride and its alarm.")
                     } else {
                         // (0.52.4, the colour rule) filled accent for the one primary action, its own size: not a full-width slab
-                        DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) }
+                        DS.DockPill(title: "I’m on it · start now", hint: "Only if it hasn’t noticed by itself that you’re on board.") { go.startByHand(t) } // TC: hand S2b
                     }
                     // (0.43.5) keep looking with the phone locked, with its Live Activity
                     if go.lookingOff != nil {
@@ -722,7 +722,7 @@ struct FarStartAlert: ViewModifier {
         return content.alert(title, isPresented: Binding(get: { t != nil }, set: { if !$0 { go.farAsk = nil } }), presenting: t) { x in
             Button(FarStart.yes) {
                 go.farAsk = nil
-                go.startByHand(x, sure: true)
+                go.startByHand(x, sure: true) // TC: hand S2b
             }
             Button(FarStart.no, role: .cancel) { go.farAsk = nil }
         } message: { x in
