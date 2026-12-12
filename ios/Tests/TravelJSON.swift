@@ -301,7 +301,42 @@ enum TravelJSON {
         }
         if let k = r.kicker { out["kicker"] = k }
         if let w = r.words { out["words"] = w }
+        // (S4) the rows, the vehicle's place they were made from, and where the metres come from
+        if let rows = r.stops { out["stops"] = rows.map { stop($0) } }
+        if let a = r.along {
+            var o: [String: Any] = ["key": a.key, "by": a.by.rawValue]
+            if let m = a.m { o["m"] = m }
+            if let p = a.passed { o["passed"] = p }
+            if let mv = a.moved { o["moved"] = mv }
+            out["along"] = o
+        }
+        if let b = r.metresBy { out["metresBy"] = b.rawValue }
         return out
+    }
+
+    /// (S4) One row of the leg's stops: {index, name, key, state, at?, m?}.
+    static func stop(_ x: TC.RideFrame.Stop) -> [String: Any] {
+        var o: [String: Any] = ["index": x.index, "name": x.name, "key": x.key, "state": x.state.rawValue]
+        if let a = x.at { o["at"] = a }
+        if let m = x.m { o["m"] = m }
+        return o
+    }
+
+    /// (S4) A row from JSON, as `stop` writes it.
+    static func stopIn(_ o: [String: Any], _ name: String) throws -> TC.RideFrame.Stop {
+        let st: String = o["state"] as? String ?? ""
+        return TC.RideFrame.Stop(index: try XCTUnwrap(int(o["index"]), name + ": row index"), name: o["name"] as? String ?? "",
+                                 key: o["key"] as? String ?? "",
+                                 state: try XCTUnwrap(TC.RideFrame.Stop.State(rawValue: st), name + ": row state " + st),
+                                 at: int(o["at"]), m: int(o["m"]))
+    }
+
+    /// (S4) The rows' vehicle place from JSON, as `ride` writes it.
+    static func alongIn(_ o: [String: Any], _ name: String) throws -> TC.RideFrame.Along {
+        let by: String = o["by"] as? String ?? ""
+        return TC.RideFrame.Along(key: o["key"] as? String ?? "",
+                                  by: try XCTUnwrap(TC.RideFrame.Along.By(rawValue: by), name + ": along by " + by),
+                                  m: int(o["m"]), passed: int(o["passed"]), moved: int(o["moved"]))
     }
 
     /// A `TimeView` (SPEC 3.3), nils left out.
@@ -342,12 +377,12 @@ enum TravelJSON {
         return try XCTUnwrap(TC.Kind(rawValue: k), name + ": kind " + k)
     }
 
-    /// A vehicle's calls (`[{name, key, lat, lon, arr?, sched?}]`).
+    /// A vehicle's calls (`[{name, key, lat, lon, arr?, sched?, alongM?}]`; S4 `alongM`).
     static func callList(_ o: Any?) -> [TC.RideIn.Call] {
         let list = o as? [[String: Any]] ?? []
         return list.map { c in
             TC.RideIn.Call(name: c["name"] as? String ?? "", key: c["key"] as? String ?? "", lat: num(c["lat"]),
-                           lon: num(c["lon"]), arr: num(c["arr"]), sched: num(c["sched"]))
+                           lon: num(c["lon"]), arr: num(c["arr"]), sched: num(c["sched"]), alongM: num(c["alongM"]))
         }
     }
 
@@ -356,7 +391,7 @@ enum TravelJSON {
         let originName: String = c["origin"] as? String ?? "fetched"
         let org = try XCTUnwrap(TC.TimeIn.Origin(rawValue: originName), name + ": calls origin " + originName)
         return TC.RideIn.Calls(owner: c["owner"] as? String ?? "", asOf: num(c["asOf"]), origin: org,
-                               list: callList(c["list"]))
+                               list: callList(c["list"]), live: c["live"] as? Bool ?? false)
     }
 
     static func offPlan(_ o: Any?) -> TC.RideIn.OffPlan? {
@@ -411,6 +446,10 @@ enum TravelJSON {
         r.wayOn = wayOn(o["wayOn"])
         r.cutAt = cutAt(o["cutAt"])
         if let tr = o["trip"] as? [String: Any] { r.trip = TC.TripIn(lastArr: num(tr["lastArr"]), walkAfterS: num(tr["walkAfterS"])) }
+        // (S4) the vehicle's own GPS fix along its road
+        if let a = o["anchor"] as? [String: Any], let m = num(a["alongM"]), let asOf = num(a["asOf"]) {
+            r.anchor = TC.RideIn.Anchor(owner: a["owner"] as? String ?? "", alongM: m, asOf: asOf)
+        }
         return r
     }
 
@@ -514,7 +553,11 @@ enum TravelJSON {
                             metres: int(o["metres"]), distanceText: o["distanceText"] as? String, progress: num(o["progress"]),
                             nextStop: next, lockTitle: o["lockTitle"] as? String ?? "", dockTitle: o["dockTitle"] as? String ?? "",
                             kicker: o["kicker"] as? String, words: o["words"] as? String,
-                            showChange: o["showChange"] as? Bool ?? false, tz: int(o["tz"]) ?? 3600)
+                            showChange: o["showChange"] as? Bool ?? false, tz: int(o["tz"]) ?? 3600,
+                            stops: try (o["stops"] as? [[String: Any]])?.map { try stopIn($0, name) },
+                            along: try (o["along"] as? [String: Any]).map { try alongIn($0, name) },
+                            metresBy: try (o["metresBy"] as? String).map { b in
+                                try XCTUnwrap(TC.RideFrame.MetresBy(rawValue: b), name + ": metresBy " + b) })
     }
 
     /// A `TimeView` from JSON, as `timeView` writes it.

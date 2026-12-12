@@ -13,6 +13,8 @@ extension TC {
         var watch = WatchMemory()
         /// S1b: the last ride snapshot, the frame's own Trust, Late and samples, the `ride truth` memory.
         var ride = RideMemory()
+        /// (S4) The vehicle key the rows belong to and the highest call index passed (TCAlong, INV-19).
+        var along = AlongMemory()
         /// S2a: the start gate's run of looks, its open ask, what was started or refused.
         var start = StartMemory()
         /// (S3a) The last change snapshot, its frame and log memory; the trip end's frame.
@@ -117,6 +119,8 @@ extension TC {
         s.t = TC.Num.whole(e.t)
         var effects: [Effect] = []
         var ride: RideFrame? = s.ride.frame
+        // (S4) the rows' memory before this step, for INV-19 (the passed index never goes back within a vehicle key)
+        let alongBefore: AlongMemory = s.along
         // (S2b) the far-start ask was made for the hand's key before this step (INV-12)
         var askedBefore = false
         switch e {
@@ -124,7 +128,7 @@ extension TC {
             effects = Watch.look(&s.watch, w)
         case .ride(let r):
             s.ride.last = r
-            let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: true)
+            let made = Ride.frame(&s.ride, &s.along, r, t: e.t, once: &s.once, newInput: true)
             ride = made.frame
             effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
             // S1u: then rule 13, the way on adopted (U3)
@@ -135,7 +139,7 @@ extension TC {
             // S1b: the ride frame is made again at the new time (a live time ages into last live, then out), from the
             // last snapshot; no new sample is taken.
             if let r = s.ride.last {
-                let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: false)
+                let made = Ride.frame(&s.ride, &s.along, r, t: e.t, once: &s.once, newInput: false)
                 ride = made.frame
                 effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
             }
@@ -168,6 +172,8 @@ extension TC {
         var gate = false
         // (S3a) a change step checks only the change and the trip (below)
         var changeStep = false
+        // (S4) a ride or clock step checks the stops by position, the metres series and the lateness seen (INV-19..21)
+        var alongStep = false
         switch e {
         case .look(let l):
             look = l
@@ -179,10 +185,12 @@ extension TC {
             gate = true
         case .change:
             changeStep = true
-        case .watch, .ride, .clock:
+        case .ride, .clock:
+            alongStep = true
+        case .watch:
             break
         }
-        let violations: [Violation]
+        var violations: [Violation]
         if changeStep {
             violations = []
         } else if gate {
@@ -199,6 +207,23 @@ extension TC {
             s.ride.frame = fixed.ride
             s.start.frame = fixed.start
             Inv.repairMemory(&s.start, violations: violations, frame: fixed)
+        }
+        // (S4) INV-19, 20, 21 on the (repaired) ride: rows rebuilt, samples dropped, an early live made late
+        if alongStep, let r = fixed.ride {
+            let found: [Violation] = Inv.checkAlong(r, before: alongBefore, samples: s.ride.samples, cross: s.ride.cross)
+            if !found.isEmpty {
+                let isTrain: Bool = r.vehicle.kind == .train
+                fixed.ride = Inv.repairAlong(r, violations: found, before: alongBefore,
+                                             lateness: s.ride.late.lateness(stops: [], now: e.t) ?? s.ride.cross.last)
+                if found.contains(where: { $0.inv == "INV-20" }) {
+                    s.ride.samples = Along.kept(s.ride.samples, isTrain: isTrain).kept
+                }
+                s.ride.frame = fixed.ride
+                if let p = fixed.ride?.along { s.along.passed = p.passed }
+                violations += found
+            }
+        }
+        if !violations.isEmpty {
             for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
                 out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v, hand: hand))))
             }

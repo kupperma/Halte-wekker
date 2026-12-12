@@ -94,14 +94,19 @@ extension TC {
             var lon: Double?
             var arr: Double?
             var sched: Double?
+            /// (S4) The call's metres along the vehicle's road (`LiveTrip.metres(ofStop:)`), owned with the calls; only
+            /// differences count; nil: not known.
+            var alongM: Double?
 
-            init(name: String, key: String, lat: Double? = nil, lon: Double? = nil, arr: Double? = nil, sched: Double? = nil) {
+            init(name: String, key: String, lat: Double? = nil, lon: Double? = nil, arr: Double? = nil, sched: Double? = nil,
+                 alongM: Double? = nil) {
                 self.name = name
                 self.key = key
                 self.lat = lat
                 self.lon = lon
                 self.arr = arr
                 self.sched = sched
+                self.alongM = alongM
             }
         }
 
@@ -111,6 +116,16 @@ extension TC {
             var asOf: Double?
             var origin: TimeIn.Origin
             var list: [Call]
+            /// (S4) The calls' `arr` are per-stop live times (the rows take them as they are).
+            var live: Bool
+
+            init(owner: String, asOf: Double?, origin: TimeIn.Origin, list: [Call], live: Bool = false) {
+                self.owner = owner
+                self.asOf = asOf
+                self.origin = origin
+                self.list = list
+                self.live = live
+            }
         }
 
         /// The leg's stops along the vehicle's road with their timetable times (`RideEta.Late`), owned by its trip.
@@ -213,6 +228,8 @@ extension TC {
         var cutAt: CutAt?
         /// (S3a) The planned trip's last arrival and the walk after it (TCTrip, SPEC 4.9); nil: no `frame.trip`.
         var trip: TripIn?
+        /// (S4) The vehicle's own GPS fix along its road (TCAlong); nil: none.
+        var anchor: Anchor?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
              vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
@@ -220,7 +237,7 @@ extension TC {
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
              legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil,
-             wayOn: WayOn? = nil, cutAt: CutAt? = nil, trip: TripIn? = nil) {
+             wayOn: WayOn? = nil, cutAt: CutAt? = nil, trip: TripIn? = nil, anchor: Anchor? = nil) {
             self.t = t
             self.tz = tz
             self.phase = phase
@@ -250,6 +267,7 @@ extension TC {
             self.wayOn = wayOn
             self.cutAt = cutAt
             self.trip = trip
+            self.anchor = anchor
         }
     }
 
@@ -326,6 +344,12 @@ extension TC {
         var showChange: Bool
         /// The timezone offset of the snapshot, for the projections' clock text.
         var tz: Int
+        /// (S4) The leg's stops by where the vehicle is (SPEC 4.10, INV-19); nil: the vehicle's own calls are not known.
+        var stops: [Stop]?
+        /// (S4) The vehicle's place the rows were made from; nil with no rows.
+        var along: Along?
+        /// (S4, ride-14) Where `metres` comes from (the road, or the straight line); nil with no metres.
+        var metresBy: MetresBy?
     }
 
     /// What the ride part of the core remembers (SPEC 3.3 `RideMemory`): the last snapshot, the frame's own Trust,
@@ -344,6 +368,19 @@ extension TC {
         var truthSource: [String: String] = [:]
         /// (S1u) The way on adopted and not yet seen in the host's snapshot (rule 13); nil: none.
         var adopted: Adopted?
+        /// (S4, INV-21) The lateness seen at the last two stops passed (oldest first), and the newest `asOf` of a live
+        /// value it beat (nil: none beaten). Reset with the Trust key.
+        var cross: [Double] = []
+        var over: Double?
+        /// (S4, ride-14) The last "km to go" shown from a good fix: when, the whole metres and where from.
+        var shown: MetresShown?
+    }
+
+    /// (S4) The last "km to go" shown from a good fix (a poorer one holds it `Along.holdMetres`).
+    struct MetresShown: Equatable, Sendable {
+        var t: Double
+        var metres: Int
+        var by: RideFrame.MetresBy
     }
 
     /// (S1u) An adopted way on, waiting for the host's snapshot of the moved leg (`from`: the leg's stop it replaced).
@@ -637,8 +674,9 @@ extension TC {
         /// One snapshot into the ride frame, with the memory's Trust, Late and samples (reset on a new key), and the
         /// log lines of this step (INV-02 drops once per key, kind and owner; INV-03 once per key; the `ride truth`
         /// line). `newInput`: a new snapshot (a sample of the distance left and the stops passed are taken); false on a
-        /// clock tick (the same snapshot at a later time).
-        static func frame(_ m: inout RideMemory, _ r: RideIn, t: Double, once: inout Set<String>,
+        /// clock tick (the same snapshot at a later time). (S4) `a`: the stops passed per vehicle key (TCAlong); the
+        /// samples are road metres only (INV-20: an impossible reading is dropped and logged once per key).
+        static func frame(_ m: inout RideMemory, _ a: inout AlongMemory, _ r: RideIn, t: Double, once: inout Set<String>,
                           newInput: Bool) -> (frame: RideFrame?, logs: [String]) {
             var logs: [String] = []
             guard r.phase != .idle, r.phase != .ended else {
@@ -666,6 +704,9 @@ extension TC {
                 m.trust = RideEta.Trust()
                 m.late = RideEta.Late()
                 m.samples = []
+                m.cross = []
+                m.over = nil
+                m.shown = nil
             }
             let clean: [TimeIn] = Time.finite(r.times)
             let b = bind(clean, vehicleKey: vKey, plannedTripId: r.leg.plannedTripId, vehicleKnown: known,
@@ -675,15 +716,21 @@ extension TC {
             }
             let used: [TimeIn] = b.used.map { clean[$0] }
             let notCalling: Bool = to.calls == .no
-            // the road counts only when it is this vehicle's (or its owner is not said); else the straight metres
+            // the road counts only when it is this vehicle's (or its owner is not said); (S4) the frame's Trust and
+            // samples take road metres only (INV-20, logs-6, ride-12, live-18)
             let roadOK: Bool = r.roadOwner == nil || r.roadOwner == vKey
             let along: Double? = roadOK ? finite(r.alongM) : nil
-            let remaining: Double? = along ?? finite(r.straightM)
             var stops: [RideEta.Stop] = []
             if let e = r.etaStops, e.owner == vKey { stops = e.list }
-            if newInput { note(&m, t: t, remaining: remaining, along: along, stops: stops) }
+            if newInput, let x = along {
+                if let bad = note(&m, t: t, along: x, stops: stops, isTrain: isTrain),
+                   once.insert("guard|INV-20|" + key).inserted {
+                    logs.append("ride guard · INV-20 " + label + " · " + bad + " · dropped")
+                }
+            }
 
             var arrival: TimeView?
+            var beaten: Double?
             if notCalling {
                 arrival = nil
             } else if !known {
@@ -695,22 +742,39 @@ extension TC {
                 }
                 arrival = Time.view(used + plan, t: t, isTrain: isTrain)
             } else {
-                arrival = trusted(&m, r, t: t, used: used, planned: planned, remaining: remaining, isTrain: isTrain,
-                                  along: along, stops: stops)
+                let tr = trusted(&m, r, t: t, used: used, planned: planned, remaining: along, isTrain: isTrain,
+                                 along: along, stops: stops)
+                arrival = tr.view
+                beaten = tr.beaten
             }
             m.used = arrival == nil ? [] : used
 
             let tt = titles(title: v.title, headsign: v.headsign, how: v.how, known: known, to: to,
                             legToShort: r.leg.to.short, stayOnTo: r.stayOnTo, choosing: r.choosing, isTrain: isTrain)
-            let metres: Int? = notCalling ? nil : remaining.map { TC.Num.whole($0) }
+            // (S4, ride-14) "km to go": the road, else the straight line, only from a good fix; a poorer one holds it
+            let shown: (metres: Int?, by: RideFrame.MetresBy?) = notCalling ? (nil, nil)
+                : metresShown(&m, r, t: t, along: along)
+            // (S4) the rows by where the vehicle is; "Next" the first of them still to come (without rows: rule 9)
+            let made = Along.rows(&a, r, vehicleKey: vKey, own: own, board: board, to: to, arrival: arrival, t: t)
+            var next: RideFrame.Next?
+            if let x = made {
+                next = Along.next(of: x.rows)
+            } else if !notCalling {
+                next = nextStop(r, own: own, notCalling: false, vehicleKey: vKey, t: t)
+            }
+            var words: String?
+            if notCalling {
+                words = notCallingWords(to, isTrain: isTrain, stop: r.leg.to.short)
+            } else if let b = beaten, arrival != nil {
+                words = Along.beatenWords(b, tz: r.tz)
+            }
             let f = RideFrame(key: key, legNo: r.legNo + 1, legCount: r.legCount, phase: r.phase, vehicle: v, known: known,
-                              planned: planned, to: to, boardIndex: full == nil ? nil : board, arrival: arrival, metres: metres,
-                              distanceText: metres.map { Project.distanceText($0) },
-                              progress: progress(r, along: along, arrival: arrival, t: t),
-                              nextStop: nextStop(r, own: own, notCalling: notCalling, vehicleKey: vKey, t: t),
-                              lockTitle: tt.lock, dockTitle: tt.dock, kicker: tt.kicker,
-                              words: notCalling ? notCallingWords(to, isTrain: isTrain, stop: r.leg.to.short) : nil,
-                              showChange: !notCalling && r.legNo + 1 < r.legCount, tz: r.tz)
+                              planned: planned, to: to, boardIndex: full == nil ? nil : board, arrival: arrival,
+                              metres: shown.metres, distanceText: shown.metres.map { Project.distanceText($0) },
+                              progress: progress(r, along: along, arrival: arrival, t: t), nextStop: next,
+                              lockTitle: tt.lock, dockTitle: tt.dock, kicker: tt.kicker, words: words,
+                              showChange: !notCalling && r.legNo + 1 < r.legCount, tz: r.tz, stops: made?.rows,
+                              along: made?.along, metresBy: shown.by)
             m.frame = f
             if notCalling, once.insert("inv03|" + key).inserted {
                 logs.append(Log.notCalling(label: label, stop: r.leg.to.short))
@@ -736,45 +800,105 @@ extension TC {
                                      title: plannedTitle(line: r.leg.line, kind: r.leg.kind), how: "none", source: nil)
         }
 
-        /// A new snapshot: a sample of the distance left (at most every 5 s, kept `RideEta.speedWindow + 60` s) and
-        /// the stops it passed (`RideEta.Late`, only along its own road with its own stops).
-        static func note(_ m: inout RideMemory, t: Double, remaining: Double?, along: Double?, stops: [RideEta.Stop]) {
-            if let x = remaining {
+        /// A new snapshot's road reading (S4, INV-20): checked against the last sample (`Along.implausible`); a
+        /// dropped one adds no sample and is not noted by Late, and what was wrong is returned for the log. A kept one is
+        /// noted by Late along its own stops (a new `passed` is a stop passed: the last two are kept for INV-21) and
+        /// becomes a sample at most every 5 s; samples are kept `RideEta.speedWindow + 60` s.
+        static func note(_ m: inout RideMemory, t: Double, along x: Double, stops: [RideEta.Stop], isTrain: Bool) -> String? {
+            let cur = RideEta.Sample(t: t, remaining: x)
+            let bad: String? = m.samples.last.flatMap { Along.implausible($0, cur, isTrain: isTrain) }
+            if bad == nil {
                 let due: Bool = m.samples.last.map { t - $0.t >= sampleEvery } ?? true
-                if due { m.samples.append(RideEta.Sample(t: t, remaining: x)) }
-                m.samples.removeAll { !(t - $0.t <= RideEta.speedWindow + 60) }
+                if due { m.samples.append(cur) }
+                if !stops.isEmpty {
+                    let before: Double? = m.late.passed
+                    m.late.note(cur, stops: stops)
+                    if let p = m.late.passed, p != before { m.cross = Array((m.cross + [p]).suffix(2)) }
+                }
             }
-            if let a = along, !stops.isEmpty {
-                m.late.note(RideEta.Sample(t: t, remaining: a), stops: stops)
+            m.samples.removeAll { !(t - $0.t <= RideEta.speedWindow + 60) }
+            return bad
+        }
+
+        /// (S4, ride-14) The metres shown ("km to go") and where from: only from a fix at most 100 m rough and 60 s old
+        /// (one with no accuracy or age said counts), the road when it is the vehicle's, else the straight line; a
+        /// poorer fix holds the last shown for 60 s (same Trust key), then none.
+        static func metresShown(_ m: inout RideMemory, _ r: RideIn, t: Double,
+                                along: Double?) -> (metres: Int?, by: RideFrame.MetresBy?) {
+            let accOK: Bool = finite(r.fixAcc).map { $0 <= Along.fixAcc } ?? true
+            let ageOK: Bool = finite(r.fixAge).map { $0 <= Along.fixAge } ?? true
+            let good: Bool = accOK && ageOK
+            if good, let x = along ?? finite(r.straightM) {
+                let by: RideFrame.MetresBy = along != nil ? .road : .straight
+                let w: Int = TC.Num.whole(x)
+                m.shown = MetresShown(t: t, metres: w, by: by)
+                return (w, by)
             }
+            if !good, let s = m.shown, t - s.t <= Along.holdMetres { return (s.metres, s.by) }
+            return (nil, nil)
         }
 
         /// Rule 6, a known vehicle: the frame's own `RideEta.Trust` over the bound inputs (live > late > timetable,
         /// physics only when impossible). The scheduled time is the bound non-plan one (on the planned ride with none
         /// and no live value: the planner's arrival, shown as `plan`). Lateness counts from 60 s; with less, a last
         /// live value lends its delay, shown as last live. Another vehicle with no time of its own at the target: nil.
+        /// (S4, INV-21, live-1) Lateness seen at the last two stops passed at least the live delay + 120 s beats the live
+        /// time (`beaten`: the live time beaten, for the words) until a newer live value agrees within 60 s.
         static func trusted(_ m: inout RideMemory, _ r: RideIn, t: Double, used: [TimeIn], planned: Bool,
-                            remaining: Double?, isTrain: Bool, along: Double?, stops: [RideEta.Stop]) -> TimeView? {
+                            remaining: Double?, isTrain: Bool, along: Double?,
+                            stops: [RideEta.Stop]) -> (view: TimeView?, beaten: Double?) {
             let w = Time.winner(used, t: t, isTrain: isTrain)
-            let liveIn: TimeIn? = w?.source == .live ? w?.input : nil
+            var liveIn: TimeIn? = w?.source == .live ? w?.input : nil
             let lastIn: TimeIn? = w?.source == .lastLive ? w?.input : nil
-            let live: Double? = liveIn?.at
             let sIn: TimeIn? = scheduledArrival(used)
             var sched: Double? = sIn?.scheduled
             var sFeed: TimeIn.Feed? = sIn?.source
-            if sched == nil, live == nil, planned, let a = finite(r.leg.plannedArr) {
+            if sched == nil, liveIn == nil, planned, let a = finite(r.leg.plannedArr) {
                 sched = a
                 sFeed = .plan
             }
-            let lateness: Double? = along != nil && !stops.isEmpty ? m.late.lateness(stops: stops, now: t) : nil
+            var lateness: Double? = along != nil && !stops.isEmpty ? m.late.lateness(stops: stops, now: t) : nil
+            var beaten: TimeIn?
+            if let li = liveIn, let s = sched {
+                let delay: Double = (li.at ?? s) - s
+                let asOf: Double = li.asOf ?? t
+                let nowL: Double? = lateness ?? m.cross.last
+                if Along.beats(m.cross, liveDelay: delay) {
+                    m.over = m.over.map { max($0, asOf) } ?? asOf
+                    beaten = li
+                } else if let over = m.over {
+                    if asOf > over, let l = nowL, abs(delay - l) <= Along.liveAgree {
+                        m.over = nil
+                    } else {
+                        beaten = li
+                    }
+                }
+                if beaten != nil {
+                    liveIn = nil
+                    lateness = nowL
+                }
+            }
+            let live: Double? = liveIn?.at
             let observed: Bool = (lateness ?? -Double.infinity) >= RideEta.lateFrom
             var lentDelay: Double?
             if let x = lastIn, let a = x.at, let ref = x.scheduled ?? sched { lentDelay = a - ref }
-            let fromLent: Bool = !observed && lentDelay != nil
-            let late: Double? = observed ? lateness : (lentDelay ?? lateness)
+            var fromLent: Bool = !observed && lentDelay != nil
+            var late: Double? = observed ? lateness : (lentDelay ?? lateness)
+            if beaten != nil {
+                late = lateness
+                fromLent = false
+            }
             let speed: Double? = RideEta.speed(m.samples, now: t) ?? finite(r.speed)
             guard let p = m.trust.update(now: t, live: live, scheduled: sched, late: late, remaining: remaining, speed: speed,
-                                         stopsLeft: max(0, r.stopsLeft ?? 0), isTrain: isTrain) else { return nil }
+                                         stopsLeft: max(0, r.stopsLeft ?? 0), isTrain: isTrain) else { return (nil, nil) }
+            let view: TimeView = trustView(p, t: t, sched: sched, sFeed: sFeed, liveIn: liveIn, lastIn: lastIn,
+                                           fromLent: fromLent)
+            return (view, p.source == .live ? nil : beaten?.at)
+        }
+
+        /// Trust's pick as the frame's time view.
+        static func trustView(_ p: RideEta.Pick, t: Double, sched: Double?, sFeed: TimeIn.Feed?, liveIn: TimeIn?,
+                              lastIn: TimeIn?, fromLent: Bool) -> TimeView {
             let at: Int = TC.Num.whole(p.eta)
             let s: Int? = sched.map { TC.Num.whole($0) }
             let d: Int? = s.map { Time.delayMin(at: Double(at), scheduled: Double($0)) }

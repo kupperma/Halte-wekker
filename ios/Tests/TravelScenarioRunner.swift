@@ -258,7 +258,12 @@ enum TravelScenarioRunner {
                 parts = Array(parts.dropFirst(2))
             }
             for part in parts {
-                cur = (cur as? [String: Any])?[part]
+                // (S4) a list element by its index (`ride.stops.0.state`)
+                if let list = cur as? [Any], let i = Int(part) {
+                    cur = i >= 0 && i < list.count ? list[i] : nil
+                } else {
+                    cur = (cur as? [String: Any])?[part]
+                }
             }
             return cur
         }
@@ -327,6 +332,9 @@ enum TravelScenarioRunner {
             // (S3a) projections of the full frame, null while there is no ride frame, with no legacy change text
             guard f.ride != nil else { return nil }
             return projectionS3a(fn, f, now: now)
+        case "activityS4":
+            // (S4) the Live Activity's stop marks (tc-project-vectors.json aboutS4)
+            return ["stops": TC.Project.activityS4(f).stops]
         case "friends", "liveLink":
             guard let x = fn == "friends" ? TC.Project.friends(f) : TC.Project.liveLink(f) else { return nil }
             var o: [String: Any] = [:]

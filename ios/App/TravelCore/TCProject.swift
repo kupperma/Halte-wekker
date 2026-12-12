@@ -433,6 +433,55 @@ extension TC {
                                changeLeaves: leaves, arrival: f.trip?.end?.at)
         }
 
+        /// (S4) The Live Activity's stop marks: where the stops along the way are on the track (0…1).
+        struct ActivityS4: Equatable {
+            var stops: [Double]
+        }
+
+        /// (S4, SPEC 3.6 LA `stops`, replaces `TripManager.stopMarks`) The frame's rows between where you got on and your
+        /// stop (only when the ride calls at it, at least 3 rows): every one for a train (more than 6: 6 picked evenly);
+        /// for a bus the first stop in each new town and the stations, at most 4. Each at its place along the road, else
+        /// by its row time, else evenly; 3 decimals.
+        static func activityS4(_ f: Frame) -> ActivityS4 {
+            guard let r = f.ride else { return ActivityS4(stops: []) }
+            return ActivityS4(stops: stopMarks(r))
+        }
+
+        static func stopMarks(_ r: RideFrame) -> [Double] {
+            guard let rows = r.stops, r.to.calls == .yes, rows.count >= 3 else { return [] }
+            let mid: [RideFrame.Stop] = Array(rows.dropFirst().dropLast())
+            var pick: [RideFrame.Stop] = []
+            if r.vehicle.kind == .train {
+                pick = mid.count <= 6 ? mid : (0..<6).map { mid[$0 * (mid.count - 1) / 5] }
+            } else {
+                func town(_ n: String) -> String {
+                    (n.components(separatedBy: ",").first ?? n).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                var last: String = town(rows[0].name)
+                for x in mid {
+                    let tn: String = town(x.name)
+                    if tn != last || x.name.lowercased().contains("station") {
+                        pick.append(x)
+                        last = tn
+                    }
+                }
+                pick = Array(pick.prefix(4))
+            }
+            let a: RideFrame.Stop = rows[0], b: RideFrame.Stop = rows[rows.count - 1]
+            var out: [Double] = []
+            for (k, x) in pick.enumerated() {
+                var fr: Double = Double(k + 1) / Double(pick.count + 1)
+                if let ta = a.at, let tb = b.at, let tx = x.at, tb > ta {
+                    fr = TC.Num.clamp(Double(tx - ta) / Double(tb - ta), 0, 1)
+                }
+                if let ma = a.m, let mb = b.m, let mx = x.m, mb > ma {
+                    fr = TC.Num.clamp(Double(mx - ma) / Double(mb - ma), 0, 1)
+                }
+                out.append(Double(TC.Num.whole(fr * 1000)) / 1000)
+            }
+            return out
+        }
+
         /// The ride notification's S3a part: the change line (as `changeText`) and the trip end at the door.
         struct NotificationS3a: Equatable {
             var change: String?

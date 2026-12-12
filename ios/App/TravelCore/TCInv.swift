@@ -10,7 +10,7 @@ extension TC {
         /// The invariants this core checks, in order.
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
                                     "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38",
-                                    "INV-15", "INV-16", "INV-17", "INV-18"]
+                                    "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21"]
         /// (S3b) Vector sections that amend an invariant of `all` (tc-inv-vectors.json `INV-14b`: INV-14 amended).
         static let amended: [String: String] = ["INV-14b": "INV-14"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
@@ -762,6 +762,9 @@ extension TC {
             case "INV-16": return "cleared"
             case "INV-17": return "made"
             case "INV-18": return "inserted"
+            case "INV-19": return "rebuilt"
+            case "INV-20": return "dropped"
+            case "INV-21": return "late"
             default: return "repaired"
             }
         }
@@ -770,5 +773,131 @@ extension TC {
             if case .stopWatching = e { return true }
             return false
         }
+    }
+}
+
+extension TC.Inv {
+    // MARK: the stops by position (S4, TCAlong; SPEC 5 INV-19, 20, 21)
+
+    /// (S4) INV-19, 20 and 21 on a ride frame, in that order. `before`: the rows' memory before the step (the vehicle
+    /// key and the passed index kept); `samples`: the frame memory's road samples of this key; `cross`: the lateness
+    /// seen at the last two stops passed.
+    static func checkAlong(_ r: TC.RideFrame, before: TC.AlongMemory, samples: [RideEta.Sample],
+                           cross: [Double]) -> [TC.Violation] {
+        var out: [TC.Violation] = []
+        if let d = inv19(r, before: before) { out.append(TC.Violation(inv: "INV-19", key: r.key, detail: d)) }
+        let det: [String] = TC.Along.kept(samples, isTrain: r.vehicle.kind == .train).details
+        if let d = det.first { out.append(TC.Violation(inv: "INV-20", key: r.key, detail: d)) }
+        if inv21Holds(r.arrival, cross: cross), let a = r.arrival {
+            let lo: Double = min(cross[cross.count - 2], cross[cross.count - 1])
+            let d: Int = a.delayMin ?? 0
+            let detail: String = "live " + (d >= 0 ? "+" : "") + String(d) + " min, passed "
+                + String(TC.Num.whole(lo)) + " s late"
+            out.append(TC.Violation(inv: "INV-21", key: r.key, detail: detail))
+        }
+        return out
+    }
+
+    /// INV-19 Stops by position, the first thing wrong (nil: none): the rows are another vehicle's; the passed index
+    /// went back within the vehicle key; a row still to come lies more than 50 m behind the vehicle; the board stop is
+    /// `next` after the vehicle moved 200 m; a row time goes back; `nextStop` is not the first `next` row.
+    static func inv19(_ r: TC.RideFrame, before: TC.AlongMemory) -> String? {
+        guard let al = r.along, let rows = r.stops else { return nil }
+        let vk: String = r.vehicle.key
+        if al.key != vk { return "rows of " + TC.Log.short(al.key) }
+        let p: Int? = al.passed
+        if before.key == vk, let kept = before.passed, (p ?? Int.min) < kept {
+            return "passed " + (p.map { String($0) } ?? "none") + " < " + String(kept)
+        }
+        if let m = al.m {
+            for x in rows where x.state == .next || x.state == .ahead {
+                if let xm = x.m, Double(xm) < Double(m) - TC.Along.passM { return x.name + " behind the vehicle" }
+            }
+        }
+        if let mv = al.moved, Double(mv) > TC.Along.boardMoved {
+            for x in rows where x.index == r.boardIndex && x.state == .next {
+                return x.name + " next after " + String(mv) + " m"
+            }
+        }
+        var hi: Int?
+        for x in rows {
+            guard let a = x.at else { continue }
+            if let h = hi, a < h { return x.name + " at " + String(a) + " before " + String(h) }
+            hi = a
+        }
+        let want: TC.RideFrame.Next? = TC.Along.next(of: rows)
+        let have: TC.RideFrame.Next? = r.nextStop
+        if want != have { return "next " + (want?.name ?? "none") + ", not " + (have?.name ?? "none") }
+        return nil
+    }
+
+    /// INV-19's repair: the rows rebuilt from themselves (the passed index raised to the kept one, to every row more
+    /// than 50 m behind the vehicle and to the board stop after 200 m; the states; the times; `nextStop`). Rows of
+    /// another vehicle are removed, with their place and `nextStop`.
+    static func rebuild(_ r: TC.RideFrame, before: TC.AlongMemory) -> TC.RideFrame {
+        guard var al = r.along, let rows = r.stops else { return r }
+        var x: TC.RideFrame = r
+        if al.key != r.vehicle.key {
+            x.stops = nil
+            x.along = nil
+            x.nextStop = nil
+            return x
+        }
+        var p: Int? = al.passed
+        if before.key == al.key, let kept = before.passed { p = max(p ?? kept, kept) }
+        if let m = al.m {
+            let behind: [Int] = rows.filter { s in s.m.map { Double($0) < Double(m) - TC.Along.passM } ?? false }.map(\.index)
+            if let b = behind.max() { p = max(p ?? b, b) }
+        }
+        if let b = r.boardIndex, let mv = al.moved, Double(mv) > TC.Along.boardMoved { p = max(p ?? b, b) }
+        let yours: Int? = r.to.calls == .yes ? r.to.index : nil
+        let yat: Int? = yours.flatMap { y in rows.first(where: { $0.index == y })?.at }
+        let fixed: [TC.RideFrame.Stop] = TC.Along.states(TC.Along.evenTimes(rows, yours: yours, yoursAt: yat), passed: p,
+                                                         yours: yours)
+        al.passed = p
+        x.along = al
+        x.stops = fixed
+        x.nextStop = TC.Along.next(of: fixed)
+        return x
+    }
+
+    /// INV-21 Observed lateness beats an early live: a live arrival while the lateness seen at the last two stops
+    /// passed is at least its delay + 120 s.
+    static func inv21Holds(_ a: TC.TimeView?, cross: [Double]) -> Bool {
+        guard let x = a, x.source == .live, let s = x.scheduled else { return false }
+        return TC.Along.beats(cross, liveDelay: Double(x.at - s))
+    }
+
+    /// INV-21's repair: the arrival from the lateness seen (`late`, at the scheduled time + `lateness`), the words
+    /// "live says HH:MM, running later", your stop's row time with it.
+    static func lateFix(_ r: TC.RideFrame, lateness: Double) -> TC.RideFrame {
+        guard let a = r.arrival, let s = a.scheduled else { return r }
+        var x: TC.RideFrame = r
+        let at: Int = TC.Num.whole(Double(s) + lateness)
+        let d: Int = TC.Time.delayMin(at: Double(at), scheduled: Double(s))
+        x.words = TC.Along.beatenWords(Double(a.at), tz: r.tz)
+        x.arrival = TC.TimeView(at: at, scheduled: s, source: .late, feed: nil, asOf: nil, ageS: nil, live: false,
+                                stale: false, delayMin: d, label: TC.Time.label(.late, d))
+        if let rows = x.stops, !rows.isEmpty, x.to.calls == .yes, let y = x.to.index {
+            let even: [TC.RideFrame.Stop] = TC.Along.evenTimes(rows, yours: y, yoursAt: at)
+            x.stops = even
+            x.nextStop = TC.Along.next(of: even)
+        }
+        return x
+    }
+
+    /// The S4 repairs in the order of the violations (INV-19, INV-21 on the frame; INV-20's is on the samples, which
+    /// the engine drops). `lateness`: the lateness seen for INV-21 (nil: the frame stays).
+    static func repairAlong(_ r: TC.RideFrame, violations: [TC.Violation], before: TC.AlongMemory,
+                            lateness: Double?) -> TC.RideFrame {
+        var x: TC.RideFrame = r
+        for v in violations {
+            switch v.inv {
+            case "INV-19": x = rebuild(x, before: before)
+            case "INV-21": if let l = lateness { x = lateFix(x, lateness: l) }
+            default: break
+            }
+        }
+        return x
     }
 }
