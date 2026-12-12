@@ -129,4 +129,27 @@ class RideTickTest {
         assertFalse("at the change, standing at its stop", RideTick.movesWith(byGPS = false, atChange = true, moving = false))
         assertFalse("not at a change: only by its own GPS", RideTick.movesWith(byGPS = false, atChange = false, moving = true))
     }
+
+    /**
+     * (travel S4, carried over from S3b; iOS `leftAtSpeed` + `nextMovingWith`) At a change with nothing found, clearly away
+     * at speed from the stop while the planned ride may start by its timetable: moving with the planned ride.
+     */
+    @Test fun leftAtSpeedOnThePlannedRide() {
+        val stop = nl.haltewekker.core.GeoPoint(51.6, 5.5)
+        fun at(m: Double, t: Double, speed: Double = 8.0, acc: Double = 10.0) =
+            nl.haltewekker.match.Fix(t, nl.haltewekker.core.GeoPoint(51.6 + m / 111_320.0, 5.5), acc, speed, 0.0)
+        val away = listOf(at(300.0, 980.0), at(380.0, 990.0), at(460.0, 1000.0))
+        assertTrue(RideTick.leftAtSpeed(away, stop, 1010.0))
+        assertFalse("still near the stop", RideTick.leftAtSpeed(listOf(at(100.0, 980.0), at(200.0, 990.0), at(300.0, 1000.0)), stop, 1010.0))
+        assertFalse("one slow fix", RideTick.leftAtSpeed(away.take(2) + at(460.0, 1000.0, speed = 2.0), stop, 1010.0))
+        assertFalse("old fixes", RideTick.leftAtSpeed(away, stop, 1040.0))
+        assertFalse("a rough fix", RideTick.leftAtSpeed(away.take(2) + at(460.0, 1000.0, acc = 200.0), stop, 1010.0))
+        assertFalse("two fixes", RideTick.leftAtSpeed(away.take(2), stop, 1010.0))
+        assertFalse("no stop", RideTick.leftAtSpeed(away, null, 1010.0))
+        assertTrue(RideTick.movesWithPlanned(found = false, atChange = true, left = true, allowed = true))
+        assertFalse("a find decides it", RideTick.movesWithPlanned(found = true, atChange = true, left = true, allowed = true))
+        assertFalse("long before it leaves", RideTick.movesWithPlanned(found = false, atChange = true, left = true, allowed = false))
+        assertFalse("not at a change", RideTick.movesWithPlanned(found = false, atChange = false, left = true, allowed = true))
+        assertFalse("not away", RideTick.movesWithPlanned(found = false, atChange = true, left = false, allowed = true))
+    }
 }

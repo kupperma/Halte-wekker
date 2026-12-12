@@ -53,6 +53,33 @@ object RideTick {
      */
     fun movesWith(byGPS: Boolean, atChange: Boolean, moving: Boolean): Boolean = byGPS || (atChange && moving)
 
+    /** (travel S4, carried over from S3b) How far from the stop you left and how fast, to be clearly away on a ride. */
+    const val LEFT_METRES = 400.0
+    const val LEFT_SPEED = 4.0
+    const val LEFT_FRESH = 30.0
+    const val LEFT_ACCURACY = 150.0
+
+    /**
+     * (travel S4, as iOS `leftAtSpeed(from:)`) Clearly away at speed from the stop you get on at: the last 3 fixes all at
+     * [LEFT_SPEED] m/s or more, the last one at most [LEFT_FRESH] s old, better than [LEFT_ACCURACY] m and more than
+     * [LEFT_METRES] from the stop. Fixes are `t, p, accuracy, speed` (VehicleMatch's).
+     */
+    fun leftAtSpeed(fixes: List<nl.haltewekker.match.Fix>, from: nl.haltewekker.core.GeoPoint?, now: Double): Boolean {
+        val f = from ?: return false
+        val last3 = fixes.takeLast(3)
+        val last = last3.lastOrNull() ?: return false
+        if (last3.size < 3 || last.t < now - LEFT_FRESH || !(last.accuracy >= 0 && last.accuracy < LEFT_ACCURACY)) return false
+        if (!last3.all { it.speed >= LEFT_SPEED }) return false
+        return nl.haltewekker.core.Geo.metres(last.p, f) > LEFT_METRES
+    }
+
+    /**
+     * (travel S4, carried over from S3b; iOS `nextMovingWith` in the no-match branch) At a change the detect look found
+     * nothing, and you're clearly away at speed from the stop while the planned ride may be started by its timetable
+     * (`TimetableStart.allowed`): you move with the planned ride, so the change call says made, never "maybe missing".
+     */
+    fun movesWithPlanned(found: Boolean, atChange: Boolean, left: Boolean, allowed: Boolean): Boolean = !found && atChange && left && allowed
+
     /** At a change (Android): the leg index has moved on to the next ride, no vehicle yet, the arrival kept, asleep. */
     fun atChange(index: Int, vehicle: String?, changeArrived: Double?, asleep: Boolean): Boolean =
         index > 0 && vehicle == null && changeArrived != null && asleep

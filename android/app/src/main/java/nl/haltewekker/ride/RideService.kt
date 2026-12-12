@@ -664,6 +664,10 @@ class RideService : Service() {
                         // found by its live times or its timetable while you move like a vehicle, as iOS (`RideTick.movesWith`)
                         val atChange = RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, true)
                         if (found != null && RideTick.movesWith(found.byGPS, atChange, moving)) movingWith = found.tripId to now
+                        // (travel S4, carried over from S3b, as iOS) nothing found, but clearly away at speed from the stop
+                        // while the planned ride may start by its timetable: you move with the planned ride
+                        else if (RideTick.movesWithPlanned(found != null, atChange, RideTick.leftAtSpeed(mine, leg.from, now), TimetableStart.allowed(now, leg.departure)))
+                            movingWith = leg.tripId to now
                         val nextRide = s.trip.rides.getOrNull(s.index + 1)
                         val toNext = found != null && found.byGPS && nextRide != null &&
                             LegAlarm.onRoad(listOf(found.tripId), null, nextRide.tripId, leg.tripId) is LegAlarm.Road.NextLeg
