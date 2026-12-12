@@ -432,6 +432,20 @@
    "mustNotContain": [
     "FarStart\\.asks\\("
    ]
+  },
+  {
+   "method": "oddsSkipsTookAnother",
+   "step": "s3b",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func noteBoarding\\(",
+   "mustContain": [
+    "TC\\.Change\\.outcomeOf\\(",
+    "outcome == TC\\.Change\\.tookAnother",
+    "route\\?\\.planned\\?\\[safe: index\\]"
+   ],
+   "mustNotContain": [
+    "plannedRide\\(index\\)"
+   ]
   }
  ]
 }

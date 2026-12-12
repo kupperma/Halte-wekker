@@ -78,6 +78,10 @@ extension TC {
         case startRide(vehicleKey: String, why: String, allowLongWayRefusal: Bool)
         /// (S2a) "Which one?" through the host's existing ask; a loud one also as a heads-up notice (never the alarm).
         case ask(AskIn)
+        /// (S3b) How the change to leg `toLeg` (1-based) went, once that leg is under way: `made`, `missed` or
+        /// `tookAnother` (SPEC 4.8, change-22); `boardedKey` the ride it started on. Only made and missed count in the
+        /// change odds (the host's `noteBoarding` records them with the same `Change.outcomeOf`).
+        case outcome(toLeg: Int, outcome: String, plannedKey: String, boardedKey: String?)
     }
 
     /// A broken invariant (SPEC 5): which, for what key, and what was wrong.
@@ -215,16 +219,43 @@ extension TC {
     }
 
     /// (S3a) `frame.change` and `frame.trip` of this step into the state, their log lines and guard lines into `out`;
-    /// returns INV-13, 14, 36's violations (repaired in the frames). A ride step that leaves no ride frame forgets the
-    /// change snapshot and its log memory.
+    /// returns the change invariants' violations (repaired in the frames). A ride step that leaves no ride frame forgets
+    /// the change snapshot, its log memory, its hold and its told outcomes. (S3b) Once leg k+1 is under way the change's
+    /// outcome is told once (an effect and a log line) and the change is over: its snapshot and hold are dropped, so the
+    /// new leg never shows the old change for a step (no one-step "missed" line, no trip-end flicker). The call is
+    /// `Change.called` with the engine's hold.
     private static func changeAndTrip(_ s: inout State, _ e: Event, ride: RideFrame?, frame: Frame,
                                       out: inout [Effect]) -> [Violation] {
         if case .ride = e, ride == nil {
             s.change.last = nil
             s.change.logged = [:]
+            s.change.hold = nil
+            s.change.outcomes = []
         }
-        let notCalling: Bool = ride.map { Project.notCalling($0) } ?? false
-        let cf: ChangeFrame? = Change.frame(e.t, s.change.last, legNo: ride?.legNo, notCalling: notCalling)
+        let side: Change.RideSide? = ride.map { Change.RideSide($0) }
+        var cIn: ChangeIn? = s.change.last
+        if cIn?.isLastLeg == true { cIn = nil }
+        if let c = cIn, let sd = side, Change.legStarted(sd, toLeg: c.nextLeg + 1, c) {
+            let toLeg: Int = c.nextLeg + 1
+            if s.change.outcomes.insert(toLeg).inserted {
+                let o = Change.outcome(e.t, c, sd)
+                if let x = o.outcome, let p = c.planned {
+                    out.append(.outcome(toLeg: toLeg, outcome: x, plannedKey: p.key, boardedKey: o.boardedKey))
+                    out.append(.log(kind: .ride, line: Change.outcomeLine(x, c)))
+                }
+            }
+            s.change.last = nil
+            s.change.hold = nil
+            cIn = nil
+        }
+        var cf: ChangeFrame?
+        if let c = cIn {
+            let made = Change.called(e.t, c, side: side, hold: s.change.hold, holding: true)
+            cf = made.frame
+            s.change.hold = made.hold
+        } else {
+            s.change.hold = nil
+        }
         for l in Change.log(&s.change, cf) { out.append(.log(kind: .ride, line: l)) }
         var tf: TripFrame?
         if let r = ride, let tripIn = s.ride.last?.trip {
@@ -233,14 +264,14 @@ extension TC {
         var g: Frame = frame
         g.change = cf
         g.trip = tf
-        let c3: Inv.Checked = Inv.checkS3a(frame: g)
-        for v in c3.violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+        let checked: Inv.Checked = Inv.checkChange(frame: g)
+        for v in checked.violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
             let label: String = ride.map { Log.label(line: $0.vehicle.line, key: $0.vehicle.key) } ?? v.key
             out.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
         }
-        s.change.frame = c3.frame.change
-        s.trip.frame = c3.frame.trip
-        return c3.violations
+        s.change.frame = checked.frame.change
+        s.trip.frame = checked.frame.trip
+        return checked.violations
     }
 
     /// The guard line's label: the watch's line for INV-05; the hand's row for INV-12; the vehicle's `line·last4` for a

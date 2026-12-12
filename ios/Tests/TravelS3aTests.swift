@@ -25,7 +25,9 @@ final class TravelS3aTests: XCTestCase {
 
     func test_sections() throws {
         let change = try Self.file("tc-change-vectors.json")
-        XCTAssertEqual(Set(change.filter { $0.value is [Any] }.keys), ["nextRide", "window", "missedPlanned"])
+        // (S3b adds call, instead, choices, showChange, fresh, outcome: TravelS3bTests)
+        XCTAssertEqual(Set(change.filter { $0.value is [Any] }.keys),
+                       ["nextRide", "window", "missedPlanned", "call", "instead", "choices", "showChange", "fresh", "outcome"])
         let trip = try Self.file("tc-trip-vectors.json")
         XCTAssertEqual(Set(trip.filter { $0.value is [Any] }.keys), ["end", "doorEnd", "legsLeft"])
     }

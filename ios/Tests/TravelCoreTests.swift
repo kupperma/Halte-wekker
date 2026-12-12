@@ -260,7 +260,11 @@ final class TravelCoreTests: XCTestCase {
     func test_invSections() throws {
         let w = try TravelFiles.object("tc-inv-vectors.json")
         let present = Set(w.filter { $0.value is [Any] }.keys)
-        XCTAssertEqual(present, Set(TC.Inv.all), "tc-inv-vectors.json sections and TC.Inv.all differ")
+        // (S3b) an amending section (INV-14b) checks an invariant of `all` again
+        let amending = Set(TC.Inv.amended.keys)
+        XCTAssertTrue(amending.isSubset(of: present), "tc-inv-vectors.json has every amending section")
+        XCTAssertTrue(Set(TC.Inv.amended.values).isSubset(of: Set(TC.Inv.all)), "an amended invariant is one of TC.Inv.all")
+        XCTAssertEqual(present.subtracting(amending), Set(TC.Inv.all), "tc-inv-vectors.json sections and TC.Inv.all differ")
     }
 
     /// INV-05 (watch life): a frame and the step's effects in; the violations and the effects after the release repair

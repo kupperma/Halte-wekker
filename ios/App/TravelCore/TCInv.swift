@@ -9,7 +9,10 @@ extension TC {
     enum Inv {
         /// The invariants this core checks, in order.
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-                                    "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38"]
+                                    "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38",
+                                    "INV-15", "INV-16", "INV-17", "INV-18"]
+        /// (S3b) Vector sections that amend an invariant of `all` (tc-inv-vectors.json `INV-14b`: INV-14 amended).
+        static let amended: [String: String] = ["INV-14b": "INV-14"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
         static let startInvs: Set<String> = ["INV-09", "INV-10", "INV-11", "INV-12", "INV-38"]
 
@@ -547,40 +550,37 @@ extension TC {
             return nil
         }
 
-        // MARK: the change and the trip (S3a): one next ride, its window, one trip end
+        // MARK: the change and the trip (S3a, S3b): one next ride, its window, its call, one trip end
 
-        /// A frame after the S3a repairs, and what was found.
+        /// A frame after the change repairs, and what was found.
         struct Checked: Equatable {
             var frame: Frame
             var violations: [Violation]
         }
 
-        /// INV-13, INV-14, INV-36 on `frame.change` and `frame.trip` (checked on every ride, clock and change step, after
-        /// the ride's own), in that order. `shown13`/`shown36`: what each surface showed (nil: the projections of this
-        /// frame). Repair degrades only: INV-14 drops rows outside the window and calls the ride missed; INV-36 makes
-        /// doorEnd again; INV-13 rebuilds the projections (the frame stays). Vectors: tc-inv-vectors.json `aboutS3a`.
-        static func checkS3a(frame: Frame, shown13: [String: Project.Shown13]? = nil,
-                             shown36: [String: Int?]? = nil) -> Checked {
-            let found: [Violation] = [inv13(frame, shown: shown13), inv14(frame), inv36(frame, shown: shown36)]
-                .compactMap { $0 }
+        /// INV-13, INV-14, INV-36 (S3a), then INV-15, 16, 17, 18 (S3b) on `frame.change` and `frame.trip` (checked on
+        /// every ride, clock and change step, after the ride's own), in that order. `shown13`/`shown36`: what each
+        /// surface showed (nil: the projections of this frame). Repair degrades only: INV-14 drops rows outside the
+        /// window and calls the ride missed (not a waived call); INV-36 makes doorEnd again; INV-13 rebuilds the
+        /// projections (the frame stays); INV-15 calls it cancelled; INV-16 hides the section with its choices and
+        /// Switch; INV-17 calls it made; INV-18 puts the ride back in the choices. Vectors: tc-inv-vectors.json
+        /// `aboutS3a`, `aboutS3b`.
+        static func checkChange(frame: Frame, shown13: [String: Project.Shown13]? = nil,
+                                shown36: [String: Int?]? = nil) -> Checked {
+            let found: [Violation] = [inv13(frame, shown: shown13), inv14(frame), inv36(frame, shown: shown36),
+                                      inv15(frame), inv16(frame), inv17(frame), inv18(frame)].compactMap { $0 }
             if found.isEmpty { return Checked(frame: frame, violations: []) }
             var g: Frame = frame
             for v in found {
                 switch v.inv {
-                case "INV-14":
-                    guard var c = g.change else { continue }
-                    let a: Int = c.anchor
-                    c.instead = c.instead.filter { Change.inWindow($0.dep, anchor: a) }
-                    if c.ride.dep != nil && !Change.rideInWindow(c.ride.dep, anchor: a) {
-                        c.call = Change.missed
-                        c.reason = Change.outside
-                        c.inWindow = false
-                    }
-                    g.change = c
                 case "INV-36":
                     guard var tr = g.trip else { continue }
                     tr.doorEnd = tr.end.map { $0.at + tr.walkAfterS }
                     g.trip = tr
+                case "INV-14", "INV-15", "INV-16", "INV-17", "INV-18":
+                    guard var c = g.change else { continue }
+                    repairChange(&c, v.inv)
+                    g.change = c
                 default:
                     break
                 }
@@ -588,8 +588,94 @@ extension TC {
             return Checked(frame: g, violations: found)
         }
 
+        /// (S3a) The same check (S3a frames have none of the S3b fields, so INV-15..18 never fire on them).
+        static func checkS3a(frame: Frame, shown13: [String: Project.Shown13]? = nil,
+                             shown36: [String: Int?]? = nil) -> Checked {
+            checkChange(frame: frame, shown13: shown13, shown36: shown36)
+        }
+
+        private static func repairChange(_ c: inout ChangeFrame, _ inv: String) {
+            switch inv {
+            case "INV-14":
+                let a: Int = c.anchor
+                c.instead = c.instead.filter { Change.inWindow($0.dep, anchor: a) }
+                if c.ride.dep != nil && !Change.rideInWindow(c.ride.dep, anchor: a) && !exempt14(c) {
+                    c.call = Change.missed
+                    c.reason = Change.outside
+                    c.inWindow = false
+                }
+                if c.instead.isEmpty && c.canSwitch != nil { c.canSwitch = false }
+            case "INV-15":
+                c.call = Change.cancelled
+                c.reason = nil
+            case "INV-16":
+                c.showChange = false
+                if c.choices != nil { c.choices = [] }
+                c.canSwitch = false
+            case "INV-17":
+                c.call = Change.made
+                c.reason = nil
+                c.instead = []
+                c.canSwitch = false
+            case "INV-18":
+                let r: ChangeFrame.Ride = c.ride
+                let reach: String = c.reach ?? ""
+                let row = ChangeFrame.Choice(key: r.key, line: r.line, kind: r.kind, name: r.name, from: r.from,
+                                             dep: r.dep, arr: r.arr, reach: reach, yours: true,
+                                             run: reach == Reach.Verdict.canRun.rawValue)
+                c.choices = ((c.choices ?? []) + [row]).sorted(by: Change.before)
+            default:
+                break
+            }
+        }
+
         private static func none(_ x: Int?) -> String {
             x.map { String($0) } ?? "none"
+        }
+
+        /// (S3b) INV-14's amendment: a ride outside its own window may also be called look out or maybe (at the change,
+        /// near its stop, no live time) or pending or tight (its own GPS says not left), cancelled or made.
+        static func exempt14(_ c: ChangeFrame) -> Bool {
+            if c.call == Change.missed || c.call == Change.cancelled || c.call == Change.made { return true }
+            let live: Bool = c.ride.dep?.source == .live
+            if c.near == true && !live && (c.call == Change.lookOut || c.call == Change.maybe) { return true }
+            if c.seen == Reach.Seen.notLeft.rawValue && c.counted { return true }
+            return false
+        }
+
+        /// (S3b) INV-15 Cancelled is never to come: a ride whose Reach is cancelled is never counted down.
+        static func inv15(_ frame: Frame) -> Violation? {
+            guard let c = frame.change, c.reach == Reach.Verdict.cancelled.rawValue, c.counted else { return nil }
+            return Violation(inv: "INV-15", key: c.ride.key, detail: c.ride.key + " cancelled, call " + c.call)
+        }
+
+        /// (S3b) INV-16 No change section after the end: none once leg k+1 is boarded, and no choices or Switch without
+        /// the section.
+        static func inv16(_ frame: Frame) -> Violation? {
+            guard let c = frame.change else { return nil }
+            let late: Bool = c.boarded == true && c.showChange
+            let stray: Bool = !c.showChange && (!(c.choices ?? []).isEmpty || c.canSwitch == true)
+            guard late || stray else { return nil }
+            return Violation(inv: "INV-16", key: c.ride.key, detail: c.ride.key + " after the end")
+        }
+
+        /// (S3b) INV-17 Made when aboard: never look out, maybe or missed while leg k+1's vehicle is the ride or you move
+        /// with it.
+        static func inv17(_ frame: Frame) -> Violation? {
+            guard let c = frame.change, c.aboard == true else { return nil }
+            guard c.call == Change.lookOut || c.call == Change.maybe || c.call == Change.missed else { return nil }
+            return Violation(inv: "INV-17", key: c.ride.key, detail: c.ride.key + " aboard, call " + c.call)
+        }
+
+        /// (S3b) INV-18 Planned kept while reachable: while choices are offered and the ride can be made (Reach to come,
+        /// may be late or can run; not missed, cancelled or made), it is one of them.
+        static func inv18(_ frame: Frame) -> Violation? {
+            guard let c = frame.change, let rows = c.choices, c.showChange, c.boarded != true else { return nil }
+            let ok: [String] = [Reach.Verdict.toCome.rawValue, Reach.Verdict.mayBeLate.rawValue, Reach.Verdict.canRun.rawValue]
+            guard let reach = c.reach, ok.contains(reach) else { return nil }
+            if c.call == Change.missed || c.call == Change.cancelled || c.call == Change.made { return nil }
+            if rows.contains(where: { $0.key == c.ride.key }) { return nil }
+            return Violation(inv: "INV-18", key: c.ride.key, detail: c.ride.key + " not in choices")
         }
 
         /// The surfaces INV-13 reads, in its order.
@@ -603,7 +689,7 @@ extension TC {
             let n: Project.Next? = Project.next(frame)
             let seen: [String: Project.Shown13] = shown ?? Project.shown13(frame)
             let wantKey: String? = n?.key
-            let wantDep: Int? = n?.call == Change.pending ? n?.dep : nil
+            let wantDep: Int? = n.flatMap { Change.counted($0.call) ? $0.dep : nil }
             for name in surfaces13 {
                 guard let v = seen[name] else { continue }
                 if let want = wantDep {
@@ -626,7 +712,7 @@ extension TC {
                 return Violation(inv: "INV-14", key: i.key, detail: "instead " + i.key + " outside")
             }
             let d: TimeView? = c.ride.dep
-            if d != nil && !Change.rideInWindow(d, anchor: c.anchor) && c.call != Change.missed {
+            if d != nil && !Change.rideInWindow(d, anchor: c.anchor) && !exempt14(c) {
                 return Violation(inv: "INV-14", key: c.ride.key, detail: c.ride.key + " outside, call " + c.call)
             }
             return nil
@@ -672,6 +758,10 @@ extension TC {
             case "INV-13": return "projections rebuilt"
             case "INV-14": return "missed"
             case "INV-36": return "projections rebuilt"
+            case "INV-15": return "cancelled"
+            case "INV-16": return "cleared"
+            case "INV-17": return "made"
+            case "INV-18": return "inserted"
             default: return "repaired"
             }
         }

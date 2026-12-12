@@ -375,7 +375,8 @@ extension TC {
 
         // MARK: S3a: the next ride and the trip end (SPEC 3.6, 4.8, 4.9)
 
-        /// The next ride every surface shows (INV-13): dep, label and arr only while pending; a missed ride has words.
+        /// The next ride every surface shows (INV-13): dep, label and arr only while counted down (pending, S3b also
+        /// tight); every other call has words (S3a missed; S3b look out, maybe, cancelled, made).
         struct Next: Equatable {
             var key: String
             var line: String
@@ -393,26 +394,27 @@ extension TC {
         static func next(_ f: Frame) -> Next? {
             guard let c = f.change, c.showChange else { return nil }
             let r: ChangeFrame.Ride = c.ride
-            let pending: Bool = !c.missed
-            let dep: TimeView? = pending ? r.dep : nil
+            let counted: Bool = c.counted
+            let dep: TimeView? = counted ? r.dep : nil
             return Next(key: r.key, line: r.line, kind: r.kind, name: r.name, from: r.from, dep: dep?.at,
-                        label: dep?.label, arr: pending ? r.arr?.at : nil, call: c.call,
-                        words: pending ? nil : Change.missedWords(c))
+                        label: dep?.label, arr: counted ? r.arr?.at : nil, call: c.call,
+                        words: counted ? nil : Change.words(c))
         }
 
-        /// "Then bus 9 at HH:MM from Stop B" for a pending next ride with a departure (no " from …" without a stop).
+        /// "Then bus 9 at HH:MM from Stop B" for a counted-down next ride with a departure (no " from …" without a stop).
         static func nextText(_ f: Frame) -> String? {
-            guard let n = next(f), let dep = n.dep, n.call == Change.pending else { return nil }
+            guard let n = next(f), let dep = n.dep, Change.counted(n.call) else { return nil }
             let tz: Int = f.change?.tz ?? 3600
             let from: String = n.from.map { " from " + $0 } ?? ""
             return "Then " + n.name + " at " + TC.Num.hhmm(Double(dep), tz) + from
         }
 
-        /// The change section's words: the host's own while pending, the core's when missed; S1b's rule without a change.
+        /// The change section's words: the core's for a call with words, else the host's own; S1b's rule without a
+        /// change.
         static func changeText(_ f: Frame, legacy: String?) -> String? {
             guard f.change != nil else { return f.ride?.showChange == true ? legacy : nil }
             guard let n = next(f) else { return nil }
-            return n.call == Change.missed ? n.words : legacy
+            return n.words ?? legacy
         }
 
         /// The Live Activity's S3a part: the next line, the change words, the departure counted down (pending only)
@@ -426,7 +428,7 @@ extension TC {
 
         static func activityS3a(_ f: Frame, now: Double, legacyChangeText: String?) -> ActivityS3a {
             let n: Next? = next(f)
-            let leaves: Int? = n?.call == Change.pending ? n?.dep : nil
+            let leaves: Int? = n.flatMap { Change.counted($0.call) ? $0.dep : nil }
             return ActivityS3a(nextText: nextText(f), changeText: changeText(f, legacy: legacyChangeText),
                                changeLeaves: leaves, arrival: f.trip?.end?.at)
         }
@@ -455,7 +457,7 @@ extension TC {
 
         static func legsS3a(_ f: Frame) -> LegsS3a {
             let n: Next? = next(f)
-            let e = End(dep: n?.call == Change.pending ? n?.dep : nil, end: f.trip?.doorEnd)
+            let e = End(dep: n.flatMap { Change.counted($0.call) ? $0.dep : nil }, end: f.trip?.doorEnd)
             return LegsS3a(friends: e, liveLink: e, tabs: e)
         }
 
