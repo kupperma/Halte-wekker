@@ -120,6 +120,9 @@ data class RideState(
      *  the next stop, earliest there first; and one clearly sooner than the planned one, offered quietly. */
     val changeChoices: List<ChangeChoices.Option> = emptyList(),
     val changeFaster: FasterCard? = null,
+    /** (travel S4, carried over from S3b change-22) Legs a Switch or Faster rewrote ("k|tripId", `RideTick.switchedKey`):
+     *  their change's outcome is "took another". Kept with the ride, so a restart of the service doesn't lose it. */
+    val switchedLegs: List<String> = emptyList(),
     /** (0.19.9, iOS 0.52.5 `RideStops`) "Bolkenplein isn't on the 158 · nearest: Veghel, Noord"; and the stop you had
      *  before you tapped another one (its name, for "Your stop: … · Undo"). */
     val exitNote: String? = null,

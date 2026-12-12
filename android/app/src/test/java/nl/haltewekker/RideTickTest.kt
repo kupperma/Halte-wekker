@@ -152,4 +152,21 @@ class RideTickTest {
         assertFalse("not at a change", RideTick.movesWithPlanned(found = false, atChange = false, left = true, allowed = true))
         assertFalse("not away", RideTick.movesWithPlanned(found = false, atChange = true, left = false, allowed = true))
     }
+
+    /** (travel S4, carried over from S3b) The choices pool is asked before the change event on the first pass at a change onto a bus. */
+    @Test fun choicesAskedBeforeTheChangeReadsThem() {
+        assertTrue(RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = false))
+        assertFalse("not at the change yet", RideTick.choicesFirst(atChange = false, nextIsTrain = false, madeBefore = false))
+        assertFalse("a train has no choices", RideTick.choicesFirst(atChange = true, nextIsTrain = true, madeBefore = false))
+        assertFalse("made: you are on it", RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = true))
+    }
+
+    /** (travel S4, carried over from S3b change-22) A leg a Switch or Faster rewrote, by its key, kept with the ride state. */
+    @Test fun switchedLegsKeptWithTheRide() {
+        val legs = listOf(RideTick.switchedKey(1, "t9"))
+        assertTrue(RideTick.switched(legs, 1, "t9"))
+        assertFalse("another leg", RideTick.switched(legs, 2, "t9"))
+        assertFalse("another ride on that leg", RideTick.switched(legs, 1, "t8"))
+        assertFalse(RideTick.switched(emptyList(), 1, "t9"))
+    }
 }

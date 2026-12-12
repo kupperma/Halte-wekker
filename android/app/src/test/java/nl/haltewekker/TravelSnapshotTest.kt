@@ -793,4 +793,19 @@ class TravelSnapshotTest {
         assertNull(TravelSnapshot.anchor("B1", null, road, "B1"))
         assertNull(TravelSnapshot.anchor("B1", fix.copy(lat = lat + 0.01), road, "B1"))   // 1.1 km off the road
     }
+
+    /**
+     * (travel S4, carried over from S3b change-22) The legs a Switch or Faster rewrote are kept with the ride's saved state
+     * (`RideStore`'s JSON), so a restart of the service still tells the core "took another"; an older saved ride reads none.
+     */
+    @Test fun switchedLegsSurviveARestart() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val s = state().copy(switchedLegs = listOf(RideTick.switchedKey(1, "t9")))
+        val back = json.decodeFromString(RideState.serializer(), json.encodeToString(RideState.serializer(), s))
+        assertEquals(s.switchedLegs, back.switchedLegs)
+        assertTrue(RideTick.switched(back.switchedLegs, 1, "t9"))
+        val old = json.encodeToString(RideState.serializer(), state()).replace(Regex(",?\"switchedLegs\":\\[\\]"), "")
+        assertFalse(old.contains("switchedLegs"))
+        assertEquals(emptyList<String>(), json.decodeFromString(RideState.serializer(), old).switchedLegs)
+    }
 }

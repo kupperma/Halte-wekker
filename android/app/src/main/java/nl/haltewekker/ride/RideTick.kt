@@ -80,6 +80,19 @@ object RideTick {
      */
     fun movesWithPlanned(found: Boolean, atChange: Boolean, left: Boolean, allowed: Boolean): Boolean = !found && atChange && left && allowed
 
+    /** (travel S3b change-22; S4 kept in `RideState.switchedLegs`) The key of leg [k] when a Switch or Faster rewrote it. */
+    fun switchedKey(k: Int, tripId: String?): String = "$k|$tripId"
+
+    /** Leg [k] runs the ride a Switch or Faster chose: the core is told the ride was chosen (`switchedTo`). */
+    fun switched(legs: List<String>, k: Int, tripId: String?): Boolean = switchedKey(k, tripId) in legs
+
+    /**
+     * (travel S4, carried over from S3b) The change's choices pool is asked before the `change` event reads it: at a change
+     * onto a bus while the core's last call there isn't "made" ([madeBefore]), so the first pass at a change sends the
+     * options too. The ask keeps its own 2-minute gate (`updateChoices`): no new ask.
+     */
+    fun choicesFirst(atChange: Boolean, nextIsTrain: Boolean, madeBefore: Boolean): Boolean = atChange && !nextIsTrain && !madeBefore
+
     /** At a change (Android): the leg index has moved on to the next ride, no vehicle yet, the arrival kept, asleep. */
     fun atChange(index: Int, vehicle: String?, changeArrived: Double?, asleep: Boolean): Boolean =
         index > 0 && vehicle == null && changeArrived != null && asleep

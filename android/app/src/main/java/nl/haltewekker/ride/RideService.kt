@@ -1137,7 +1137,7 @@ class RideService : Service() {
         RideCacheStore.clear(this)
         RideStore.set(this, null)
         travelEnd()                                         // (travel S1b) the core's ride ends with it
-        switchedLegs.clear(); movingWith = null; choicePool = null      // (travel S3b) the change's memory goes with the ride
+        movingWith = null; choicePool = null      // (travel S3b) the change's memory goes with the ride (`switchedLegs` with its state)
         stopRide()
     }
 
@@ -1784,6 +1784,11 @@ class RideService : Service() {
         val learned = nl.haltewekker.travel.Habits.changeMinutes(nl.haltewekker.travel.HabitStore.book.value)
         // (travel S3b) what the call reads beyond the board, from what the ride already has: the next ride's own GPS at the
         // change, your fix, the ride you move with, your walk, the feeding vehicle's own fix, the change's choices
+        // (travel S4, carried over from S3b) at a change onto a bus the choices pool is asked before the call reads it, so
+        // the first pass at the change has it too: the same ask, at most every 2 minutes, while the core's last call there
+        // isn't "made" (this pass's call comes after it)
+        val madeBefore = TravelHost.frame.value.change?.call == nl.haltewekker.travelcore.Change.MADE
+        if (RideTick.choicesFirst(atChange, next.isTrain, madeBefore)) updateChoices(k, next, prev, now)
         val pool = choicePool?.takeIf { it.first == "$k|${next.fromId}" }
         val x = changeExtra(s, next, nextSeen(next, atChange, now), pool, atChange, now)
         // (S3a fix) the time you need at the change, the guide's own (`ChangeGuide.need`: the walk or your learned change
@@ -1808,10 +1813,9 @@ class RideService : Service() {
         writeChange(line, miss, target?.tripId)
         pendingSwitch = target
         // (travel S3b, INV-16/18) at a change onto a bus, the choices as the core keeps them; none once you are on it
-        if (atChange && !next.isTrain && fc?.call != nl.haltewekker.travelcore.Change.MADE) {
-            updateChoices(k, next, prev, now)
-            showChoices(k, next, fc)
-        } else if (s.changeChoices.isNotEmpty() || s.changeFaster != null) RideStore.update(this) { it.copy(changeChoices = emptyList(), changeFaster = null) }
+        if (atChange && !next.isTrain && fc?.call != nl.haltewekker.travelcore.Change.MADE) showChoices(k, next, fc)
+        else RideStore.state.value?.takeIf { it.changeChoices.isNotEmpty() || it.changeFaster != null }?.let {
+            RideStore.update(this) { it.copy(changeChoices = emptyList(), changeFaster = null) } }
     }
 
     /**
@@ -1826,7 +1830,7 @@ class RideService : Service() {
         val i = TravelHost.guard("change") { TravelSnapshot.change(s, atChange, board?.third.orEmpty(), board?.second, arrive, TravelHost.tz(now), needS, x) } ?: return null
         val k = if (atChange) s.index else s.index + 1
         // (travel S3b, change-22) a Switch or Faster rewrote this leg: the core is told the ride was chosen (`switchedTo`)
-        val c = if (!i.isLastLeg && switchedLegs.contains("$k|${s.trip.rides.getOrNull(k)?.tripId}")) i.copy(switchedTo = i.planned.key) else i
+        val c = if (!i.isLastLeg && RideTick.switched(s.switchedLegs, k, s.trip.rides.getOrNull(k)?.tripId)) i.copy(switchedTo = i.planned.key) else i
         travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Change(now, c)))
         return TravelHost.frame.value.change
     }
@@ -1861,8 +1865,6 @@ class RideService : Service() {
 
     /** (travel S3b, change-8) The trip you move with by its own GPS (the detect look while no vehicle is set), and when. */
     private var movingWith: Pair<String, Double>? = null
-    /** (travel S3b) Legs a Switch or Faster rewrote ("k|tripId"): their change's outcome is "took another" (change-22). */
-    private val switchedLegs = mutableSetOf<String>()
 
     /**
      * (S3a review) The guide's words and switch, written only when one of them changed: the guide runs on every pass
@@ -1949,7 +1951,8 @@ class RideService : Service() {
         val rides = s.trip.rides.toMutableList().also { it[k] = ride }
         val end = if (k == rides.size - 1) o.arrival + (s.trip.end - next.arrival).coerceAtLeast(0.0) else s.trip.end
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = end), changeFaster = null, changeMiss = null, changeSwitch = null) }
-        switchedLegs += "$k|${o.tripId}"                    // (travel S3b, change-22) chosen: its outcome is "took another"
+        // (travel S3b, change-22) chosen: its outcome is "took another" (S4: kept with the ride, `RideState.switchedLegs`)
+        RideStore.update(this) { it.copy(switchedLegs = it.switchedLegs + RideTick.switchedKey(k, o.tripId)) }
         routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         FieldLog.ride("change · took the faster one: ${FieldFormat.vehicle(o.line, o.tripId, o.isTrain)} at ${Notifications.time(o.departure)}" +
             (if (o.letter.isEmpty()) "" else " from ${o.letter}") + " instead of the ${next.line}")
@@ -2014,7 +2017,8 @@ class RideService : Service() {
         val rides = cur.trip.rides.take(k) + p.rides
         val kms = cur.wakeKm.take(k) + p.rides.map { WakeRules.wakeKm(it.isTrain, st.busKm, st.trainKm) }
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = p.end), wakeKm = kms, changeMiss = null, changeSwitch = null) }
-        p.rides.firstOrNull()?.let { switchedLegs += "$k|${it.tripId}" }   // (travel S3b, change-22) chosen: "took another"
+        // (travel S3b, change-22) chosen: "took another" (S4: kept with the ride, `RideState.switchedLegs`)
+        p.rides.firstOrNull()?.let { r -> RideStore.update(this) { it.copy(switchedLegs = it.switchedLegs + RideTick.switchedKey(k, r.tripId)) } }
         routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         FieldLog.ride("change · switched to ${FieldFormat.vehicle(instead.line, instead.tripId, instead.isTrain)} at ${Notifications.time(instead.departure)}")
         pendingSwitch = null
