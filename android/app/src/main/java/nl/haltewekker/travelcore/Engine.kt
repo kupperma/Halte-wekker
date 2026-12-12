@@ -141,7 +141,8 @@ object TC {
             m.samples.clear()
             m.samples += a.samples.map { RideEta.Sample(it.t, it.m) }
         }
-        a.ride.along?.let { m.along.passed = it.passed }
+        // S4 fix: INV-19's repair is kept under the same keep rule as the rows (a time pass shown is not kept)
+        if (a.violations.any { it.inv == "INV-19" }) a.ride.along?.let { Along.keepPassed(m.along, it.passed, it.by, null) }
         return c.copy(frame = c.frame.copy(ride = a.ride), violations = c.violations + a.violations)
     }
 

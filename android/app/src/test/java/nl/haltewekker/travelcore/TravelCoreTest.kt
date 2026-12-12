@@ -995,7 +995,7 @@ class TravelCoreTest {
         assertTrue("$name: along $got want ${w["along"]}", TravelCanon.same(w["along"], got))
     }
 
-    @Test fun passed() = alongSection("passed", 4) { name, w, _, steps ->
+    @Test fun passed() = alongSection("passed", 5) { name, w, _, steps ->
         assertEquals("$name: passed", J.arr(w["passed"]).map { J.int(it) }, steps.map { it.frame.ride?.along?.passed })
     }
 
@@ -1009,7 +1009,7 @@ class TravelCoreTest {
         assertTrue("$name: nextStop $got want ${w["nextStop"]}", TravelCanon.same(w["nextStop"], got))
     }
 
-    @Test fun samples() = alongSection("samples", 6) { name, w, s, steps ->
+    @Test fun samples() = alongSection("samples", 8) { name, w, s, steps ->
         val want = J.arr(w["samples"]).map { p -> J.arr(p).let { J.long(it[0])!! to J.long(it[1])!! } }
         assertEquals("$name: samples", want, s.ride.samples.map { Num.round(it.t) to Num.round(it.remaining) })
         val r = lastRide(steps)

@@ -207,10 +207,9 @@ class RideMemory {
     /** S4: the lateness (s) at the last two stops Late saw passed; the asOf of the live beaten by them (INV-21). */
     val cross = mutableListOf<Double>()
     var over: Double? = null
-    /** S4: km to go: the last reading of a good fix, the last shown, and whether the last reading was shown. */
+    /** S4: km to go: the last reading of a good fix and the last shown (held until a newer good reading replaces it). */
     var reading: Reading? = null
     var shown: Reading? = null
-    var cur = false
 }
 
 /** S1u: an adopted way on, waiting for the host's snapshot of the moved leg (`from`: the leg's stop it replaced). */
@@ -536,7 +535,6 @@ object Ride {
             m.over = null
             m.reading = null
             m.shown = null
-            m.cur = false
         }
 
         // rule 5
@@ -550,20 +548,22 @@ object Ride {
         val notCalling = to.calls == Calls.NO
 
         // rule 10 (S4, INV-20): the distance left is road metres only (the vehicle's own road); a reading implausible
-        // against the last sample kept is dropped (logged once per key), never noted by Late; the stops passed
+        // against the last sample kept is dropped (logged once per key), never noted by Late; the stops passed.
+        // S4 fix: every reading is timed by its fix (t - fixAge), so a snapshot of an old fix is no new reading at t
         val roadOk = i.roadOwner == null || i.roadOwner == vKey
         val along = if (roadOk) fin(i.alongM) else null
         val straight = fin(i.straightM)
         val es = i.etaStops
         val stops = if (es != null && es.owner == vKey) es.list else emptyList()
+        val tf = Along.fixTime(i.fixAge, t)
         if (fresh && along != null) {
             val prev = m.samples.lastOrNull()
-            val bad = prev?.let { Along.implausible(it.t, it.remaining, t, along, isTrain) }
+            val bad = prev?.let { Along.implausible(it.t, it.remaining, tf, along, isTrain) }
             if (bad != null) {
                 if (once.add("guard|INV-20|$key")) logs += Log.guard("INV-20", label, bad, "dropped")
             } else {
-                if (prev == null || t - prev.t >= SAMPLE_EVERY) m.samples += RideEta.Sample(t, along)
-                if (stops.isNotEmpty() && m.late.note(RideEta.Sample(t, along), stops)) m.late.passed?.let { lp ->
+                if (prev == null || tf - prev.t >= SAMPLE_EVERY) m.samples += RideEta.Sample(tf, along)
+                if (stops.isNotEmpty() && m.late.note(RideEta.Sample(tf, along), stops)) m.late.passed?.let { lp ->
                     m.cross += lp
                     while (m.cross.size > 2) m.cross.removeAt(0)
                 }
@@ -590,24 +590,23 @@ object Ride {
         val how = v?.how ?: "none"
         val titles = titles(title, known, headsign, how, to, leg.to.short, i.stayOnTo, i.choosing, isTrain)
         // S4 km to go (ride-14, F3): from a fix acc ≤ 100 and age ≤ 60 (unknown counts as good); road metres, else the
-        // straight line (labelled); a spike, or straight while road was shown in the last 60 s, holds the last shown 60 s
+        // straight line (labelled); a spike, or straight while road was shown in the last 60 s, is not shown. S4 fix: the
+        // last shown holds until a newer good reading replaces it (ride-14 "not updated": the ride GPS sends no fix while
+        // the vehicle stands, never hidden); readings timed by their fix
         if (fresh) {
             val acc = fin(i.fixAcc)
             val age = fin(i.fixAge)
             val good = (acc == null || acc <= Along.FIX_ACC) && (age == null || age <= Along.FIX_AGE)
             val x = along ?: straight
-            var ok = false
             if (good && x != null) {
-                val r = Reading(t, x, if (along != null) "road" else "straight")
-                ok = Along.metresOk(m.reading, m.shown, r, isTrain)
+                val r = Reading(tf, x, if (along != null) "road" else "straight")
+                val ok = Along.metresOk(m.reading, m.shown, r, isTrain)
                 m.reading = r
                 if (ok) m.shown = r.copy(x = Num.round(x).toDouble())
             }
-            m.cur = ok
         }
         val sh = m.shown
-        val showMetres = !notCalling && sh != null && (m.cur || t - sh.t <= Along.HOLD_METRES)
-        val metres = if (showMetres) Num.round(sh!!.x) else null
+        val metres = if (!notCalling && sh != null) Num.round(sh.x) else null
         // S4 rows and the next stop by where the vehicle is (4.10); without its own calls, the host's (S1b rule 9)
         val al = Along.rows(m.along, i, vKey, own, board, to, arrival, t)
         val nextStop = when {
@@ -643,7 +642,7 @@ object Ride {
             showChange = !notCalling && i.legNo + 1 < i.legCount,
             stops = al?.first,
             along = al?.second,
-            metresBy = if (showMetres) sh!!.by else null,
+            metresBy = if (metres != null) sh?.by else null,
         )
         m.frame = frame
 

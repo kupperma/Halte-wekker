@@ -14,10 +14,14 @@ data class RowFrame(val index: Int, val name: String, val key: String, val lat: 
 /** S4: where the vehicle is: its key (the rows belong to it), `by` you | vehicle | time, `m` its metres, the passed index, metres moved. */
 data class AlongFrame(val key: String, val by: String, val m: Long?, val passed: Int?, val moved: Long?)
 
-/** S4: the passed index kept per vehicle key (INV-19: it never decreases within a key; a new key starts afresh, ride-10). */
+/**
+ * S4: the passed index kept per vehicle key (INV-19: it never decreases within a key; a new key starts afresh, ride-10)
+ * and whether a place (you or vehicle metres) was ever known for the key ([Along.keepPassed]).
+ */
 class AlongMemory {
     var key: String? = null
     var passed: Int? = null
+    var placed = false
 }
 
 /** S4: a km-to-go reading: time, metres, `road` or `straight`. */
@@ -45,7 +49,10 @@ object Along {
     const val BACK_S = 60.0
     const val LATE_OVER = 120.0
     const val LIVE_AGREE = 60.0
+    /** Straight metres are not shown within this many seconds of road metres shown (ride-12). */
     const val HOLD_METRES = 60.0
+    /** S4 fix: two readings under this many seconds apart are too close for a speed (the jump and back rules still hold). */
+    const val MIN_DT = 1.0
     val YOU_HOW = setOf("gps", "live", "hand")
 
     const val PASSED = "passed"
@@ -144,11 +151,16 @@ object Along {
         val s0 = fin(i.startStraightM)
         val s1 = fin(i.straightM)
         val moved = if (va != null && mb != null) va - mb else if (s0 != null && s1 != null) s0 - s1 else null
-        if (moved != null && moved > BOARD_MOVED) p = maxOf(p ?: board, board)
-        val kept = mem.passed
-        if (mem.key == vKey && kept != null) p = maxOf(p ?: kept, kept)
-        mem.key = vKey
-        mem.passed = p
+        val boardP = if (moved != null && moved > BOARD_MOVED) board else null
+        if (boardP != null) p = maxOf(p ?: boardP, boardP)
+        if (mem.key != vKey) {
+            mem.key = vKey
+            mem.passed = null
+            mem.placed = false
+        }
+        mem.passed?.let { kept -> p = maxOf(p ?: kept, kept) }
+        if (va != null) mem.placed = true
+        keepPassed(mem, p, by, boardP)
         val yours = if (calling) to.index else null
         var rows = idx.map { k ->
             val c = own[k]
@@ -159,16 +171,37 @@ object Along {
         return rows to AlongFrame(vKey, by, va?.let(Num::round), p, moved?.let(Num::round))
     }
 
+    /**
+     * S4 fix: the kept passed index after a step whose rows show `p` (`by` you | vehicle | time; `boardP` the board index
+     * when moved > 200 m, else null). A place pass, the board rule and a time pass while no place was ever known for the
+     * key are kept; once a place was known, a time pass is shown but not kept, so the place undoes it when it comes back
+     * (a late bus standing with no fix is not moved past its next stop for good). INV-19 compares with this index.
+     */
+    fun keepPassed(mem: AlongMemory, p: Int?, by: String, boardP: Int?) {
+        if (by != "time" || !mem.placed) mem.passed = p
+        else if (boardP != null) mem.passed = maxOf(mem.passed ?: boardP, boardP)
+    }
+
+    /** S4 fix: when the reading's fix was taken: `t - fixAge` (fixAge known and > 0), else `t`. */
+    fun fixTime(fixAge: Double?, t: Double): Double {
+        val a = fin(fixAge)
+        return if (a != null && a > 0) t - a else t
+    }
+
     // ------------------------------------------------------------------ metres (INV-20)
 
-    /** Null when the reading may follow `prev`, else the detail ("+356 m in 2 s"; + is remaining up). */
+    /**
+     * Null when the reading may follow `prev`, else the detail ("+356 m in 2 s"; + is remaining up). Times are fix times
+     * ([fixTime]); a reading of the same fix (dt ≤ 0) is never judged; the speed cap needs dt ≥ [MIN_DT].
+     */
     fun implausible(prevT: Double, prevM: Double, t: Double, m: Double, isTrain: Boolean): String? {
         val dt = t - prevT
         if (dt <= 0) return null
         val dm = m - prevM
         val cap = if (isTrain) TRAIN_MAX else BUS_MAX
         val back = dm > BACK_M && dt < BACK_S
-        if (abs(dm) / dt > cap || (-dm > JUMP_M && dt < JUMP_S) || back) {
+        val fast = dt >= MIN_DT && abs(dm) / dt > cap
+        if (fast || (-dm > JUMP_M && dt < JUMP_S) || back) {
             return "${if (dm >= 0) "+" else "-"}${Num.round(abs(dm))} m in ${Num.round(dt)} s"
         }
         return null
@@ -185,7 +218,7 @@ object Along {
         return prev.any { implausible(it.t, it.x, cur.t, cur.x, isTrain) == null }
     }
 
-    /** INV-21's words: "live says 10:10, running later". */
+    /** INV-21's words: "live says <the live time, HH:MM in the ride's zone>, running later". */
     fun beatenWords(at: Long, tz: Int): String = "live says ${Num.hhmm(at.toDouble(), tz)}, running later"
 
     // ------------------------------------------------------------------ TCInv (S4): INV-19, INV-20, INV-21
