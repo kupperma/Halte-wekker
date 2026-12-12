@@ -24,13 +24,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,105 +43,37 @@ import nl.haltewekker.core.Geo
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.core.Iso
 import nl.haltewekker.data.Transit
-import nl.haltewekker.data.TripStop
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.live.LiveFeeds
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.match.RidePick
 import nl.haltewekker.ride.RideService
 import nl.haltewekker.ride.RideState
-import nl.haltewekker.ride.RideStops
 import nl.haltewekker.ride.VehicleSource
 import nl.haltewekker.ui.Card
 import nl.haltewekker.ui.Fmt
 import nl.haltewekker.ui.LinePill
 import nl.haltewekker.ui.Locator
-import nl.haltewekker.ui.ds.Toast
 import nl.haltewekker.ui.theme.DS
 
-/** (0.19.9, iOS 0.52.5) The stops of the bus or train you're on (its whole trip), every minute while the ride is open. */
+/**
+ * The ride's bar: done in the line's colour, (0.19.9) every stop still to come a dot, a long run said. (travel S4) The
+ * dots are the frame's rows still to come by where the vehicle is (`TravelScreens.dots`), never a fetch or a clock of
+ * the screen's own.
+ */
 @Composable
-fun rememberVehicleStops(tripId: String?): List<TripStop> {
-    val stops by produceState(emptyList<TripStop>(), tripId) {
-        val id = tripId ?: return@produceState
-        while (true) {
-            try { Transit.trip(id)?.stops?.let { value = it } } catch (_: Exception) {}
-            delay(60_000)
-        }
-    }
-    return stops
-}
-
-/** Its stops from where you got on up to yours (yours last), by the nearest to the leg's two ends; empty: not known. */
-fun legStops(s: RideState, stops: List<TripStop>): List<TripStop> {
-    val leg = s.leg ?: return emptyList()
-    val to = leg.to ?: return emptyList()
-    val timed = stops.withIndex().filter { (it.value.arrival ?: it.value.departure) != null }
-    val end = timed.minByOrNull { Geo.metres(it.value.point, to) }?.takeIf { Geo.metres(it.value.point, to) < 1500 } ?: return emptyList()
-    val start = leg.from?.let { f -> timed.filter { it.index < end.index }.minByOrNull { Geo.metres(it.value.point, f) }?.takeIf { Geo.metres(it.value.point, f) < 1500 } }
-    return stops.subList(start?.index ?: 0, end.index + 1)
-}
-
-/** The ride's bar: done in the line's colour, (0.19.9) every stop still to come a dot by its time, a long run said. */
-@Composable
-fun StopsBar(progress: Double, kind: VehicleKind, bar: RideStops.Bar?, fill: androidx.compose.ui.graphics.Color? = null, runText: String? = null) {
+fun StopsBar(progress: Double, kind: VehicleKind, dots: List<Double>, fill: androidx.compose.ui.graphics.Color? = null, runText: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp).semantics { contentDescription = "Trip ${(progress * 100).toInt()} percent done" }) {
             val w = maxWidth
             Box(Modifier.fillMaxWidth().height(10.dp).align(Alignment.CenterStart).background(DS.t.surface3, CircleShape))
             Box(Modifier.width(w * progress.coerceIn(0.03, 1.0).toFloat()).height(10.dp).align(Alignment.CenterStart).background(fill ?: DS.t.kind(kind), CircleShape))
-            bar?.dots?.forEach { f ->
+            dots.forEach { f ->
                 Box(Modifier.offset(x = (w - 6.dp) * f.toFloat()).size(6.dp).align(Alignment.CenterStart).background(DS.t.surface, CircleShape))
             }
         }
-        // (0.21.28, iOS 0.54.26) the long run with its ends (`RideStops.run`), never a bare "no stops · 14 min"
+        // (0.21.28, iOS 0.54.26) the long run with its ends (`TravelScreens.longRun`), never a bare "no stops · 14 min"
         runText?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
-    }
-}
-
-/**
- * (0.19.9, iOS 0.52.5) Stops ahead: the next 3, "N more stops ›" (opens the rest), then yours; on the last leg a tap on
- * one makes it your stop, with Undo; "Bolkenplein isn't on the 158 · nearest: …" when your own stop isn't one of them.
- */
-@Composable
-fun StopsAheadCard(s: RideState, leg: List<TripStop>, now: Double) {
-    val context = LocalContext.current
-    var open by rememberSaveable(s.index) { mutableStateOf(false) }
-    val r = s.leg ?: return
-    val ahead = leg.dropLast(1).drop(1).filter { (it.arrival ?: it.departure ?: 0.0) > now }
-    val (rows, more) = RideStops.list(ahead.size, open)
-    val canSet = s.index == s.trip.rides.size - 1
-    Card {
-        Text("Stops ahead", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DS.t.text, modifier = Modifier.semantics { heading() })
-        s.exitNote?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
-        s.stopUndo?.let { was ->
-            androidx.compose.runtime.key(r.toStop) {
-                DS.Toast(RideStops.setWords(r.toStop), onUndo = { RideService.send(context, RideService.ACTION_UNDO_STOP) }, seconds = 8.0)
-            }
-        }
-        ahead.take(rows).forEachIndexed { k, st ->
-            StopLine(st.name, st.arrival ?: st.departure, next = k == 0, yours = false,
-                onTap = if (canSet) ({ RideService.setStop(context, st.name, st.point.lat, st.point.lon, st.arrival ?: st.departure ?: 0.0) }) else null)
-        }
-        if (more > 0) Text(RideStops.moreWords(more), Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button) { open = true }
-            .padding(start = 22.dp, top = 12.dp, bottom = 12.dp), color = DS.t.accentText, fontWeight = FontWeight.SemiBold)
-        // (travel S1c, INV-01) your stop's time is the frame's (none when it doesn't call there, or no frame of this leg yet)
-        val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
-        StopLine(r.toStop, nl.haltewekker.ride.TravelScreens.ride(frame, s.index)?.arrival?.at?.toDouble(), next = false, yours = true, onTap = null)
-    }
-}
-
-@Composable
-private fun StopLine(name: String, time: Double?, next: Boolean, yours: Boolean, onTap: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).then(if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier)
-        .semantics { contentDescription = listOfNotNull(name, if (next) "next" else null, if (yours) "your stop" else null, time?.let { Fmt.time(it) },
-            if (onTap != null) "Tap to make it your stop" else null).joinToString(", ") },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(10.dp).background(if (yours) DS.t.accent else if (next) DS.t.text else DS.t.surface3, CircleShape))
-        Text(name, color = DS.t.text, fontWeight = if (yours || next) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, modifier = Modifier.weight(1f))
-        if (next) Text("next", color = DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-        if (yours) Text("your stop", color = DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-        time?.let { Text(Fmt.time(it), color = DS.t.text, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -160,9 +89,10 @@ fun RidePickSheet(s: RideState, onClose: () -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
-    val rows by produceState(emptyList<RidePick.Row>()) {
+    var rows by remember { mutableStateOf(emptyList<RidePick.Row>()) }
+    LaunchedEffect(Unit) {
         while (true) {
-            value = try { pickRows(context, s) } catch (_: Exception) { value }
+            rows = try { pickRows(context, s) } catch (_: Exception) { rows }
             loaded = true
             delay(10_000)
         }

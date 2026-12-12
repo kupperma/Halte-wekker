@@ -1,6 +1,10 @@
 package nl.haltewekker.ride
 
 import nl.haltewekker.data.TransitParse
+import nl.haltewekker.core.Geo
+import nl.haltewekker.core.GeoPoint
+import nl.haltewekker.live.GPSFix
+import nl.haltewekker.travelcore.AnchorIn
 import nl.haltewekker.travelcore.CallIn
 import nl.haltewekker.travelcore.CallsIn
 import nl.haltewekker.travelcore.CutAtIn
@@ -64,6 +68,8 @@ object TravelSnapshot {
         val liveCached: Boolean = false,
         val overlaid: Boolean = false,
         val cutAt: CutAtIn? = null,
+        /** (travel S4) the vehicle's own GPS on its road ([anchor]). */
+        val anchor: AnchorIn? = null,
     )
 
     /** The road left along the vehicle's road at the last reconcile, its length, whose road it is, the stops left. */
@@ -96,11 +102,62 @@ object TravelSnapshot {
     fun coreSkips(f: nl.haltewekker.travelcore.RideFrame?, index: Int, tripId: String): Boolean =
         f != null && f.known && f.notCalling && f.legNo == index + 1 && f.vehicle.key == tripId
 
-    /** A trip answer's stops as the vehicle's calls, owned by `owner` (the trip asked for). */
+    /**
+     * A trip answer's stops as the vehicle's calls, owned by `owner` (the trip asked for). (travel S4) `live`: its times
+     * are the vehicle's own live ones per stop (a live answer, not the copy saved on the phone).
+     */
     fun calls(owner: String, t: TransitParse.LiveTrip, saved: Boolean, asOf: Double?): CallsIn = CallsIn(owner, asOf,
         if (saved) Origin.SAVED else Origin.FETCHED,
         t.stops.map { CallIn(it.name, it.stopId.ifEmpty { it.name }, it.point.lat, it.point.lon, it.arrival ?: it.departure,
-            it.scheduledArrival ?: it.scheduledDeparture) })
+            it.scheduledArrival ?: it.scheduledDeparture) }, live = t.live && !saved)
+
+    /** (travel S4) How far off the vehicle's road a call or the vehicle's own fix may be and still be placed on it (m). */
+    const val ON_ROAD = 150.0
+
+    /**
+     * (travel S4 fix) How far off the road a call between where you got on and your stop may be and still be placed on
+     * it, between its neighbours: the most `WakeRoad.cut` accepts for the road's end stops (m).
+     */
+    const val OFF_ROAD = 500.0
+
+    /**
+     * (travel S4, SPEC 4.10) The calls with their metres along the vehicle's road (`wakeRoute`: from where you got on to
+     * your stop), each within [ON_ROAD] of it; only when the road is the calls' own vehicle's (`roadOwner`). The same
+     * origin as [anchor] and as the road left (`alongM`). Calls off the road (before you got on, after your stop) get none.
+     * S4 fix: a stop further off its road shape (a bus station's bay, a stop on a side street) up to [OFF_ROAD] still gets
+     * metres: your stop's call (`mine`) the road's end (the road was cut at it, as the stops' remaining metres count it),
+     * another call its own place held between the placed calls around it (never out of order). Before, they got none,
+     * and your stop's none lost "you" (your own position on the vehicle) for the whole ride.
+     */
+    fun alongCalls(c: CallsIn?, road: List<GeoPoint>, roadOwner: String?, mine: Int? = null): CallsIn? {
+        if (c == null || road.size < 2 || roadOwner != c.owner) return c
+        val proj = c.list.map { x -> Geo.project(GeoPoint(x.lat, x.lon), road) }
+        val m = proj.map { p -> p?.takeIf { it.crossTrack <= ON_ROAD }?.along }.toMutableList()
+        val total = Geo.length(road)
+        // your stop is the road's end (the road was cut at it): placed there only when it projects onto the end
+        val end = mine?.takeIf { k -> k in m.indices && proj[k]?.let { it.along >= total - ON_ROAD } == true }
+        if (end != null && m[end] == null && proj[end]!!.crossTrack <= OFF_ROAD) m[end] = total
+        val placed = m.toList()
+        for (k in m.indices) {
+            if (placed[k] != null || (end != null && k > end)) continue
+            val p = proj[k]?.takeIf { it.crossTrack <= OFF_ROAD } ?: continue
+            val lo = (k - 1 downTo 0).firstNotNullOfOrNull { placed[it] } ?: continue
+            val hi = (k + 1 until placed.size).firstNotNullOfOrNull { placed[it] } ?: continue
+            if (lo <= hi) m[k] = p.along.coerceIn(lo, hi)
+        }
+        return c.copy(list = c.list.mapIndexed { k, x -> x.copy(alongM = m[k]) })
+    }
+
+    /**
+     * (travel S4, SPEC 4.10) The vehicle's own GPS on its road (`RideIn.anchor`): its fix from the feeds as last read
+     * (`RealPositions.usable`, no new ask) placed on the road within [ON_ROAD], owned by the vehicle; null without a fix,
+     * a road of its own or off it.
+     */
+    fun anchor(owner: String?, fix: GPSFix?, road: List<GeoPoint>, roadOwner: String?): AnchorIn? {
+        if (owner == null || fix == null || road.size < 2 || owner != roadOwner) return null
+        val p = Geo.project(GeoPoint(fix.lat, fix.lon), road)?.takeIf { it.crossTrack <= ON_ROAD } ?: return null
+        return AnchorIn(owner, p.along, fix.at)
+    }
 
     /**
      * (S1b review, K15) The vehicle's calls when the trip look found no call of it near your stop (`wakeTrip` gives
@@ -261,6 +318,7 @@ object TravelSnapshot {
             wayOn = wayOn(s),
             cutAt = k.cutAt,
             tripIn = trip(s),
+            anchor = k.anchor,
         )
     }
 

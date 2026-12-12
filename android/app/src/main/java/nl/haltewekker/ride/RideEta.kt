@@ -121,12 +121,14 @@ object RideEta {
         var passed: Double? = null
             private set
 
-        fun note(s: Sample, stops: List<Stop>) {
-            if (!s.t.isFinite() || !s.remaining.isFinite()) return
-            val p = last ?: run { last = s; return }
-            if (s.t <= p.t) return
-            if (s.remaining > p.remaining + BACK_SLACK) { last = null; return }
+        /** Notes a reading; true when it saw a stop passed (travel S4: two passes with the same lateness are two). */
+        fun note(s: Sample, stops: List<Stop>): Boolean {
+            if (!s.t.isFinite() || !s.remaining.isFinite()) return false
+            val p = last ?: run { last = s; return false }
+            if (s.t <= p.t) return false
+            if (s.remaining > p.remaining + BACK_SLACK) { last = null; return false }
             val r = min(p.remaining, s.remaining)
+            var hit = false
             if (s.t - p.t <= CROSS_GAP && p.remaining > r) {
                 var best: Stop? = null
                 var at = 0.0
@@ -139,9 +141,10 @@ object RideEta {
                     best = st
                     at = p.t + f * (s.t - p.t)
                 }
-                best?.let { passed = at - it.scheduled }
+                best?.let { passed = at - it.scheduled; hit = true }
             }
             last = Sample(s.t, r)
+            return hit
         }
 
         /** s late now: as it passed its last stop, and at least as late as the next stop's time gone by. */

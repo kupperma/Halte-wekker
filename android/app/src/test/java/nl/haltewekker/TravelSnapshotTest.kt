@@ -759,4 +759,91 @@ class TravelSnapshotTest {
         assertEquals("the change to the last ride carries its planner arrival", lastArr,
             TravelSnapshot.change(two.copy(trip = trip, index = 1), false, emptyList(), null, arr + 1800, 3600).planned.arrSched!!, 0.0)
     }
+
+    /**
+     * (travel S4, SPEC 4.10) The calls placed on the vehicle's road (from where you got on to your stop): each within
+     * 150 m gets its metres along it, the ones off it (before you got on, after your stop) none; only on its own road.
+     * The live flag goes with a live answer, never the copy saved on the phone.
+     */
+    @Test fun callsAlongTheRoad() {
+        val road = listOf(GeoPoint(lat, lonAt(5400.0)), GeoPoint(lat, lonAt(6963.0)))
+        val c = TravelSnapshot.calls("B1", busTrip(), false, t0)
+        assertTrue(c.live)
+        assertFalse(TravelSnapshot.calls("B1", busTrip(), true, null).live)
+        val placed = TravelSnapshot.alongCalls(c, road, "B1")!!
+        assertNull(placed.list[8].alongM)                              // 600 m before where you got on
+        assertEquals(0.0, placed.list[9].alongM!!, 1.0)                // Hub H, where you got on
+        assertEquals(1200.0, placed.list[11].alongM!!, 1.0)            // Stop S
+        assertEquals(1563.0, placed.list[12].alongM!!, 1.0)            // Stop T, your stop
+        assertNull(placed.list[13].alongM)                             // past your stop
+        // another vehicle's road, or none: no metres
+        assertNull(TravelSnapshot.alongCalls(c, road, "B2")!!.list[11].alongM)
+        assertNull(TravelSnapshot.alongCalls(c, emptyList(), "B1")!!.list[11].alongM)
+    }
+
+    /**
+     * (travel S4 review fix) Stops further off the road shape than 150 m (a bus station's bay, your stop on a side street):
+     * your stop's call is the road's end (the road was cut there), Stop S its own place held between the calls around it;
+     * a call 600 m off, past your stop or before where you got on still gets none. Before the fix your stop got none and
+     * the core never had "you" (your own position on the vehicle).
+     */
+    @Test fun callsOffTheRoadShapeArePlacedBetweenTheirNeighbours() {
+        val road = listOf(GeoPoint(lat, lonAt(5400.0)), GeoPoint(lat, lonAt(6963.0)))
+        val north = 0.0027                                                          // about 300 m
+        val t = busTrip()
+        val off = t.copy(stops = t.stops.mapIndexed { i, st ->
+            when (i) {
+                10 -> st.copy(point = GeoPoint(lat + 0.0054, st.point.lon))         // Stop C10, 600 m off
+                11 -> st.copy(point = GeoPoint(lat + north, st.point.lon))          // Stop S, 300 m off
+                12 -> st.copy(point = GeoPoint(lat + north * 0.8, st.point.lon))    // Stop T, your stop, 240 m off
+                else -> st
+            }
+        })
+        val c = TravelSnapshot.calls("B1", off, false, t0)
+        val mine = mine(t)
+        assertEquals(12, mine)
+        val placed = TravelSnapshot.alongCalls(c, road, "B1", mine)!!
+        assertEquals(0.0, placed.list[9].alongM!!, 1.0)                // Hub H, where you got on (on the road)
+        assertNull(placed.list[10].alongM)                             // 600 m off: none
+        assertEquals(1200.0, placed.list[11].alongM!!, 1.0)            // Stop S, between Hub H and your stop
+        assertEquals(1563.0, placed.list[12].alongM!!, 1.0)            // Stop T: the road's end
+        assertNull(placed.list[13].alongM)                             // past your stop
+        assertNull(placed.list[8].alongM)                              // before where you got on
+        val unknownMine = TravelSnapshot.alongCalls(c, road, "B1", null)!!
+        assertNull(unknownMine.list[12].alongM)                        // your stop not known: no end to hold it to
+        assertNull(unknownMine.list[11].alongM)                        // nothing placed after Stop S
+        // a stale index that is not at the road's end places nothing at the end
+        assertNull(TravelSnapshot.alongCalls(c, road, "B1", 11)!!.list[12].alongM)
+        // within 150 m nothing changes (as callsAlongTheRoad)
+        assertEquals(TravelSnapshot.alongCalls(TravelSnapshot.calls("B1", t, false, t0), road, "B1"),
+            TravelSnapshot.alongCalls(TravelSnapshot.calls("B1", t, false, t0), road, "B1", mine))
+    }
+
+    /** (travel S4) The vehicle's own GPS on its road: placed within 150 m, its fix time as asOf; never another vehicle's road. */
+    @Test fun anchorOnTheRoad() {
+        val road = listOf(GeoPoint(lat, lonAt(5400.0)), GeoPoint(lat, lonAt(6963.0)))
+        val fix = nl.haltewekker.live.GPSFix(lat + 0.0005, lonAt(6000.0), null, t0 + 900)
+        val a = TravelSnapshot.anchor("B1", fix, road, "B1")!!
+        assertEquals("B1", a.owner)
+        assertEquals(600.0, a.alongM!!, 1.0)
+        assertEquals(t0 + 900, a.asOf!!, 0.0)
+        assertNull(TravelSnapshot.anchor("B1", fix, road, "B2"))
+        assertNull(TravelSnapshot.anchor("B1", null, road, "B1"))
+        assertNull(TravelSnapshot.anchor("B1", fix.copy(lat = lat + 0.01), road, "B1"))   // 1.1 km off the road
+    }
+
+    /**
+     * (travel S4, carried over from S3b change-22) The legs a Switch or Faster rewrote are kept with the ride's saved state
+     * (`RideStore`'s JSON), so a restart of the service still tells the core "took another"; an older saved ride reads none.
+     */
+    @Test fun switchedLegsSurviveARestart() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val s = state().copy(switchedLegs = listOf(RideTick.switchedKey(1, "t9")))
+        val back = json.decodeFromString(RideState.serializer(), json.encodeToString(RideState.serializer(), s))
+        assertEquals(s.switchedLegs, back.switchedLegs)
+        assertTrue(RideTick.switched(back.switchedLegs, 1, "t9"))
+        val old = json.encodeToString(RideState.serializer(), state()).replace(Regex(",?\"switchedLegs\":\\[\\]"), "")
+        assertFalse(old.contains("switchedLegs"))
+        assertEquals(emptyList<String>(), json.decodeFromString(RideState.serializer(), old).switchedLegs)
+    }
 }

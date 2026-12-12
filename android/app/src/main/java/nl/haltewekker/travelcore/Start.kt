@@ -526,7 +526,13 @@ object Start {
         return out
     }
 
-    /** INV-10: the key liveness starts (the best; in a tie the planned or docked row, else the first); null in 5.3's tie. */
+    /**
+     * INV-10: the key liveness starts (the best; in a tie the planned or docked row, else the first); null in 5.3's tie.
+     * (Note, S4 carried over) Liveness asks no evidence level (INV-09 does not hold for it, [byLiveness]): after
+     * [LIVE_LOOKS] ready looks at vehicle speed its best may be E1 or E0, not planned or docked, outside
+     * `TimetableStart.allowed`, so long as the hard refusals and rule 2 (no E1/E0 under an E3) left it. By design
+     * (SPEC 4.6 rule 5): a rider on a fitting vehicle at speed gets a ride.
+     */
     fun livenessKey(l: LookIn): String? {
         val left = ranked(filter(l))
         val tied = tied(l, left)

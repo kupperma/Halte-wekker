@@ -55,6 +55,8 @@ object RideStops {
         return "${first.name} isn’t on $what" + (nearest?.let { " · nearest: $it" } ?: "")
     }
 
+    /** By the stops' times (the shared ride-stops vectors). (travel S4) No screen uses it: the ride bar's dots and its long
+     *  run go by the frame's rows, by where the vehicle is (`TravelScreens.dots`, `longRun`). */
     fun bar(stops: List<Double?>, start: Double, end: Double, now: Double): Bar {
         if (end <= start) return Bar(emptyList(), emptyList())
         val span = end - start

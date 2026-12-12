@@ -1,5 +1,7 @@
 package nl.haltewekker.travelcore
 
+import nl.haltewekker.ride.RideEta
+
 /**
  * The travel core's one entry (SPEC 3.3, iOS `TC.step`): `step(s, e)` mutates `s` and returns the frame, the effects
  * for the host to run and the invariants it repaired. Deterministic: the same state and event give the same result; no
@@ -13,6 +15,9 @@ object TC {
     fun step(s: State, e: Event): Step {
         val t: Double
         val effects = mutableListOf<Effect>()
+        // S4: the passed index kept before this step (INV-19)
+        val prevKey = s.ride.along.key
+        val prevPassed = s.ride.along.passed
         when (e) {
             is Event.Watch -> { t = e.i.t; effects += Watch.look(s.watch, e.i) }
             // S1a: a clock tick moves the frame's time. Every time rule of S1a needs a fresh look (the verdict and hold are
@@ -50,7 +55,9 @@ object TC {
         val checked = if (e is Event.Look) Inv.checkStart(frame, effects, e.i)
         else if (h != null) Inv.checkHand(frame, effects, h.first, h.second)
         else if (gate || e is Event.Change) Inv.Checked(frame, effects, emptyList())
-        else Inv.check(frame, effects, s.ride.used, vehicle = s.ride.last?.vehicle)
+        else Inv.check(frame, effects, s.ride.used, vehicle = s.ride.last?.vehicle).let { c ->
+            if (e is Event.Ride || e is Event.Clock) along(s, c, t, prevKey, prevPassed) else c
+        }
         val guards = checked.violations.mapNotNull { v ->
             if (!s.once.add("guard|${v.inv}|${v.key}")) null
             else {
@@ -117,6 +124,26 @@ object TC {
         }
         val out = checked.frame.copy(change = s.change.frame, trip = s.trip.frame)
         return Step(out, checked.effects + guards + s3a, viol)
+    }
+
+    /**
+     * S4: INV-19, 20, 21 on the ride frame after the S1c ones (TCAlong, SPEC 4.10); their repairs on the frame, the
+     * Trust's samples (INV-20) and the kept passed index (INV-19); the violations join the step's (guards logged once).
+     */
+    private fun along(s: State, c: Inv.Checked, t: Double, prevKey: String?, prevPassed: Int?): Inv.Checked {
+        val r = c.frame.ride ?: return c
+        val m = s.ride
+        val isTrain = r.vehicle.kind == "train"
+        val samples = m.samples.map { Along.Sample(it.t, it.remaining) }
+        val a = Along.check(r, prevKey, prevPassed, samples, isTrain, m.cross, m.late.lateness(emptyList(), t))
+        if (a.violations.isEmpty()) return c
+        if (a.violations.any { it.inv == "INV-20" }) {
+            m.samples.clear()
+            m.samples += a.samples.map { RideEta.Sample(it.t, it.m) }
+        }
+        // S4 fix: INV-19's repair is kept under the same keep rule as the rows (a time pass shown is not kept)
+        if (a.violations.any { it.inv == "INV-19" }) a.ride.along?.let { Along.keepPassed(m.along, it.passed, it.by, null) }
+        return c.copy(frame = c.frame.copy(ride = a.ride), violations = c.violations + a.violations)
     }
 
     private fun ride(s: State, i: RideIn, fresh: Boolean, effects: MutableList<Effect>) {
