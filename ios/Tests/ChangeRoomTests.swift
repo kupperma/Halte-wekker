@@ -136,7 +136,7 @@ final class ChangeRoomTests: XCTestCase {
     // MARK: the slow-bus push (travel S3a review)
 
     private func push(missed: Bool, room: Double, fresh: Bool, later: String = "") -> SlowBusPush.Words? {
-        SlowBusPush.words(missed: missed, room: room, fresh: fresh, then: "Intercity", at: "Breda", depText: "15:52",
+        SlowBusPush.words(missed: missed, room: room, fresh: fresh, then: "Intercity", at: "Breda", depText: "12:13",
                           vehicle: "Bus 5", grade: "C", later: later)
     }
 
@@ -144,10 +144,10 @@ final class ChangeRoomTests: XCTestCase {
     /// missed (gone more than a minute before you're there). Before the review fix no push came at all; now "You'll
     /// likely miss", without the missed ride's time, with the ride offered instead.
     func test_slowBusPush_missedStillTold() {
-        let w = push(missed: true, room: -4, fresh: true, later: " The next Intercity leaves 16:22.")
+        let w = push(missed: true, room: -4, fresh: true, later: " The next Intercity leaves 12:43.")
         XCTAssertEqual(w?.title, "You’ll likely miss the Intercity at Breda")
-        XCTAssertEqual(w?.body, "This Bus 5 is slow (C-rank) and gets there after the Intercity leaves. The next Intercity leaves 16:22.")
-        XCTAssertFalse(w?.body.contains("15:52") ?? true, "a missed ride's time is never shown")
+        XCTAssertEqual(w?.body, "This Bus 5 is slow (C-rank) and gets there after the Intercity leaves. The next Intercity leaves 12:43.")
+        XCTAssertFalse(w?.body.contains("12:13") ?? true, "a missed ride's time is never shown")
         // with walk 0 too (the room is the departure against the arrival only)
         XCTAssertNotNil(push(missed: true, room: -1.5, fresh: true))
     }
@@ -162,13 +162,13 @@ final class ChangeRoomTests: XCTestCase {
     /// A ride to come: as before (0.42.3): "likely miss" more than a minute short with fresh data, with its time; else
     /// "Tight change" with its time and the minutes.
     func test_slowBusPush_toCome() {
-        let miss = push(missed: false, room: -2, fresh: true, later: " The next Intercity leaves 16:22.")
+        let miss = push(missed: false, room: -2, fresh: true, later: " The next Intercity leaves 12:43.")
         XCTAssertEqual(miss?.title, "You’ll likely miss the Intercity at Breda")
-        XCTAssertEqual(miss?.body, "This Bus 5 is slow (C-rank) and gets there after the Intercity at 15:52 leaves. The next Intercity leaves 16:22.")
+        XCTAssertEqual(miss?.body, "This Bus 5 is slow (C-rank) and gets there after the Intercity at 12:13 leaves. The next Intercity leaves 12:43.")
         let tight = push(missed: false, room: 3.4, fresh: true)
         XCTAssertEqual(tight?.title, "Tight change at Breda")
-        XCTAssertEqual(tight?.body, "This Bus 5 is slow (C-rank): 3 min to the Intercity at 15:52. Be at the doors and go straight across.")
+        XCTAssertEqual(tight?.body, "This Bus 5 is slow (C-rank): 3 min to the Intercity at 12:13. Be at the doors and go straight across.")
         XCTAssertEqual(push(missed: false, room: -2, fresh: false)?.title, "Tight change at Breda")
-        XCTAssertEqual(push(missed: false, room: -2, fresh: false)?.body.contains(": 0 min to the Intercity at 15:52"), true)
+        XCTAssertEqual(push(missed: false, room: -2, fresh: false)?.body.contains(": 0 min to the Intercity at 12:13"), true)
     }
 }

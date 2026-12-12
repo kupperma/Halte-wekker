@@ -56,6 +56,10 @@ enum ChangeGuide {
         return max(least, max(w, mine))
     }
 
+    /// (travel S3a review, as Android's `ChangeGuide.need(walk, learned) * 60`) The time you need at the change as the
+    /// core's `ChangeIn.walkS`, seconds: rides offered instead are only ones you make with it.
+    static func needS(walk: Int, learned: Double?) -> Double { need(walk: walk, learned: learned) * 60 }
+
     /// "Platform 5 → 7"; across the same platform "Same platform (5)"; onto a bus "Platform 5 → bus 306"; from a bus
     /// "To platform 7"; only where you get in "Arrive at platform 5"; nothing known: nil.
     static func platforms(arrive a: String?, next: Ride) -> String? {

@@ -301,4 +301,30 @@ final class TravelS3aTests: XCTestCase {
         XCTAssertEqual(f?.instead.map(\.key), ["made", "later"])
         XCTAssertEqual(TC.Change.reachBy(off + 30, c), Int(off) + 150)
     }
+
+    /// (S3a review, as Android) The host sends the time you need at the change as `walkS` (`ChangeGuide.needS`): the
+    /// walk, or your learned change time (at most 2 min over the walk), never under a minute. A ride you'd make only by
+    /// the bare walk isn't offered instead when you usually need longer.
+    func test_insteadNeedsYourChangeTime() throws {
+        XCTAssertEqual(ChangeGuide.needS(walk: 0, learned: nil), 60)
+        XCTAssertEqual(ChangeGuide.needS(walk: 2, learned: nil), 120)
+        XCTAssertEqual(ChangeGuide.needS(walk: 2, learned: 3.5), 210)
+        XCTAssertEqual(ChangeGuide.needS(walk: 2, learned: 10), 240, "learned at most 2 min over the walk")
+        let off: Double = Self.a + 960
+        var c: TC.ChangeIn = Self.change(t: off + 30, dep: off - 600)
+        c.arrive = TC.ChangeIn.Arrive(at: off, off: true)
+        c.walkS = ChangeGuide.needS(walk: 2, learned: 3.5)
+        func option(_ key: String, _ dep: Double) -> TC.ChangeIn.Ride {
+            TC.ChangeIn.Ride(key: key, line: "9", kind: .bus, from: TC.ChangeIn.Stop(name: "Stop B", key: "stop:b"),
+                             depSched: dep, arrSched: dep + 1200, callsAtLegEnd: true)
+        }
+        c.options = [option("byTheWalk", off + 150), option("youMake", off + 240)]
+        let f = TC.Change.frame(off + 30, c, legNo: 1, notCalling: false)
+        XCTAssertEqual(f?.instead.map(\.key), ["youMake"])
+        XCTAssertEqual(TC.Change.reachBy(off + 30, c), Int(off) + 240)
+        // the app's change snapshot sends it so (TripManager is not in the test target: read from its source)
+        let text: String = try TravelFiles.source("ios/App/TripManager.swift")
+        let r = try XCTUnwrap(try SourceScan.bodyRange(text, "func changeSnapshot\\("))
+        XCTAssertTrue(SourceScan.slice(text, r).contains("c.walkS = ChangeGuide.needS("), "changeSnapshot sends the need")
+    }
 }

@@ -5549,8 +5549,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// for the next one drops under the 6 minutes a change after such a bus needs, it tells you, once for this leg, so
     /// you're at the doors and go straight across; with no room left at all, that you'll likely miss it and when the
     /// next one leaves. (Only a notification: the alarm is as it was.)
-    /// (travel S3a, change-12, ride-4) By the frame's change: the next ride's own departure and the walk at the change
-    /// (`frame.change.ride.dep`, `walkS`, INV-13); not run when the change isn't shown (a vehicle that doesn't call at
+    /// (travel S3a, change-12, ride-4) By the frame's change: the next ride's own departure (`frame.change.ride.dep`,
+    /// INV-13) and the walk at the change; not run when the change isn't shown (a vehicle that doesn't call at
     /// your stop). (S3a review) For a ride the frame calls missed: never "tight" for it, but still "You'll likely miss",
     /// without its time and naming the first ride offered instead (`SlowBusPush`).
     private func checkTightChange() {
@@ -5559,7 +5559,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let key = "\(r.id)|\(index)"
         guard tightTold != key else { return }
         let dep = Date(timeIntervalSince1970: Double(d.at))
-        let walk: Double = Double(c.walkS ?? 0) / 60
+        // the walk itself, as before S3a (the frame's walkS is the time you need, learned change time included)
+        let walk: Double = Double(changeWalkMin(key: c.ride.key))
         let room = dep.timeIntervalSince(arr) / 60 - walk
         guard let g = rideGrade(v), ChangeRoom.warnOnRide(grade: g, roomMinutes: room) else { return }
         func what(_ train: Bool, _ line: String, _ name: String) -> String { train ? (line == "IC" ? "Intercity" : name.isEmpty ? line : name) : "bus \(line)" }
@@ -6846,12 +6847,19 @@ extension TripManager {
         if pl.arrSched == nil, index + 2 == legs.count { pl.arrSched = tripLastArr }
         var c = TC.ChangeIn(t: t, tz: tz, nextLeg: index + 1, legCount: legs.count, planned: pl)
         c.arrive = changeArrive(now: now)
-        let pool: [(ride: Ride, asOf: Date?)] = changePool()
-        let walkMin: Int = pick?.walkBefore ?? pool.first(where: { $0.ride.tripId == pl.key })?.ride.walkBefore ?? next?.walkBefore ?? 0
-        c.walkS = Double(max(0, walkMin) * 60)
+        // (S3a review, as Android) the time you need at the change, the guide's own: the core offers instead only a ride
+        // you make with it, so its first row is the guide's Switch target
+        c.walkS = ChangeGuide.needS(walk: changeWalkMin(key: pl.key), learned: Habits.changeMinutes(HabitStore.shared.book))
         c.options = changeOptions(leg: n, pick: pick)
         c.switchedTo = pick.map(\.tripId)
         return c
+    }
+
+    /// (travel S3a) The planned walk at the change, minutes: the ride picked at the change, else the held ride of the
+    /// next ride's key, else `refreshEta`'s.
+    private func changeWalkMin(key: String) -> Int {
+        let pick: Ride? = legPick.flatMap { $0.leg == index + 1 ? $0.ride : nil }
+        return max(0, pick?.walkBefore ?? changePool().first(where: { $0.ride.tripId == key })?.ride.walkBefore ?? next?.walkBefore ?? 0)
     }
 
     /// (travel S3a, SPEC 4.9) The trip input of the ride snapshot: the planned trip's arrival at the last stop and the
