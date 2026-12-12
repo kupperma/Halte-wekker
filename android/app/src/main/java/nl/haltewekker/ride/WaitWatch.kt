@@ -132,6 +132,18 @@ object WaitStore {
     val watching: StateFlow<Boolean> = _watching
     internal val _atVehicleSpeed = MutableStateFlow(false)
     val atVehicleSpeed: StateFlow<Boolean> = _atVehicleSpeed
+    /**
+     * (travel S2b rule 7, dock-11) The vehicle the start gate says you are boarding (E2 or better, at your stop), from the
+     * watching's last look; null: none. The dock is BOARDING only on it, never on [atVehicleSpeed] alone.
+     */
+    internal val _boarding = MutableStateFlow<nl.haltewekker.travelcore.BoardingVehicle?>(null)
+    val boarding: StateFlow<nl.haltewekker.travelcore.BoardingVehicle?> = _boarding
+    /**
+     * (travel S2b, carried over from S2a) The rows of the start gate's open "Which one?" from the watching's last look
+     * (rule 4's order); empty: no ask. The dock lists them, and a tap is the gate's `user pick`.
+     */
+    internal val _asked = MutableStateFlow<List<nl.haltewekker.travel.BoardAsk.Vehicle>>(emptyList())
+    val asked: StateFlow<List<nl.haltewekker.travel.BoardAsk.Vehicle>> = _asked
 
     /**
      * (travel S1a, SPEC 4.4) The ways' live departures as `RideService` last heard them while it watches, also with the
@@ -186,7 +198,7 @@ object WaitStore {
     /** The service let go of it (a trip started, you're there, …). */
     internal fun ended(stopped: String? = null) {
         if (stopped != null) stoppedFor = stopped
-        _request.value = null; _watching.value = false; _atVehicleSpeed.value = false
+        _request.value = null; _watching.value = false; _atVehicleSpeed.value = false; _boarding.value = null; _asked.value = emptyList()
         _standing.value = null; declined = emptySet(); _lookingOff.value = null
     }
 }

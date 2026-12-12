@@ -70,4 +70,7 @@ object Log {
 
     /** S2a: `ride gate · refused 306·0004 · a long way round` (the host's start path said no; one line per refusal). */
     fun gateRefused(label: String, why: String): String = "ride gate · refused $label · $why"
+
+    /** S2b rule 8: `ride gate · far start 305·0001 · its stop 2400 m` (the far-start ask, once per key). */
+    fun gateFar(label: String, metres: Double): String = "ride gate · far start $label · its stop ${Num.round(metres)} m"
 }

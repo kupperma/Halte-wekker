@@ -247,7 +247,9 @@ private fun Root() {
         val here = Locator.last(context)
         val m = if (stop != null && here != null) nl.haltewekker.core.Geo.metres(here, stop) else null
         val known = FarStartGate.take()
-        if (index == 0 && resumed == null && nl.haltewekker.travel.FarStart.asks(m, vehicleKnown = known, sure = sure)) {
+        // (travel S2b rule 8, dock-12) through the core's byHand: far from the stop with no vehicle known near you, it
+        // asks "Start anyway" first; going on with a trip (a later leg, a resumed one) never asks
+        if (index == 0 && resumed == null && !nl.haltewekker.ride.HandStart.go(t, m, near = known, sure = sure)) {
             nl.haltewekker.logs.FieldLog.ride("start · asked first · no vehicle · its stop ${nl.haltewekker.logs.FieldFormat.metres(m)} from you")
             farAsk = t to to
             return

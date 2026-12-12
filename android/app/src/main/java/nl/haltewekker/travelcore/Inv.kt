@@ -215,21 +215,25 @@ object Inv {
         "INV-09" -> "asks instead"
         "INV-10" -> "started"
         "INV-38" -> "asks loudly"
+        "INV-11" -> "moving"
+        "INV-12" -> "asks first"
         else -> "repaired"
     }
 
     // ------------------------------------------------------------------ S2a: the start gate (INV-09, INV-10, INV-38)
 
-    /** The start gate's invariants (S2a). */
-    val START = setOf("INV-09", "INV-10", "INV-38")
+    /** The start gate's invariants (S2a; S2b INV-11 and INV-12). */
+    val START = setOf("INV-09", "INV-10", "INV-38", "INV-11", "INV-12")
 
     /**
-     * INV-09, 10 and 38 on a look's step (`frame.start` and the effects as the gate made them, with that look), checked in
-     * that order and repaired in that order: the repaired frame and effects. Vectors: tc-inv-vectors.json INV-09/10/38.
+     * INV-09, 10, 38 and (S2b) 11 on a look's step (`frame.start` and the effects as the gate made them, with that look),
+     * checked in that order and repaired in that order: the repaired frame and effects. `shown`: the dock's board as the
+     * host showed it (null: the projection of this frame, moving at the look's speed). Vectors: tc-inv-vectors.json.
      */
-    fun checkStart(frame: Frame, effects: List<Effect>, look: LookIn): Checked {
+    fun checkStart(frame: Frame, effects: List<Effect>, look: LookIn, shown: Board? = null): Checked {
         val st = frame.start
-        val found = listOfNotNull(inv09(look, effects), st?.let { inv10(it, look) }, st?.let { inv38(it, look, effects) })
+        val found = listOfNotNull(inv09(look, effects), st?.let { inv10(it, look) }, st?.let { inv38(it, look, effects) },
+            st?.let { inv11(it, look, Start.atSpeed(look), shown) })
         if (found.isEmpty()) return Checked(frame, effects, emptyList())
         var out = effects
         var x = st
@@ -241,12 +245,53 @@ object Inv {
     }
 
     /**
+     * INV-11 Boarding names its vehicle (S2b, dock-11): `boardingVehicle` is a candidate of the look left after rules 1-2,
+     * E2+, near its stop, as the look has it; the dock is `boarding` only with it and titled with its name.
+     */
+    fun inv11(st: StartFrame, l: LookIn, moving: Boolean, shown: Board? = null): Violation? {
+        val v = st.boardingVehicle
+        val b = shown ?: Start.board(st, moving)
+        if (v == null) return if (b.state == Board.State.BOARDING) Violation("INV-11", "", "boarding without a vehicle") else null
+        val c = Start.ranked(Start.filter(l)).firstOrNull { it.key == v.key } ?: return Violation("INV-11", v.key, "not a candidate")
+        if (Start.level(c) < 2) return Violation("INV-11", v.key, "below E2")
+        if (!c.nearStop) return Violation("INV-11", v.key, "not near the stop")
+        if (v != BoardingVehicle(c.key, c.line, c.kind, Start.level(c))) return Violation("INV-11", v.key, "not as the look has it")
+        if (b.state != Board.State.BOARDING || b.title != Start.boardingTitle(v)) return Violation("INV-11", v.key, "the title does not name it")
+        return null
+    }
+
+    /**
+     * INV-12 FarStart (S2b, dock-12), on a hand step: a `startRide` by hand for a row not near, its stop known more than
+     * 1000 m away, needs "Start anyway" after the far-start ask made before this step. Repair: that start becomes the
+     * far-start ask. Vectors: tc-inv-vectors.json INV-12.
+     */
+    fun checkHand(frame: Frame, effects: List<Effect>, h: HandIn, askedBefore: Boolean): Checked {
+        val bad = effects.any { it is Effect.StartRide && it.why == Start.BY_HAND && it.vehicleKey == h.key } &&
+            Start.byHand(h.metresToStop, h.near) == Start.Hand.FAR_START && !(h.sure && askedBefore)
+        if (!bad) return Checked(frame, effects, emptyList())
+        val a = AskIn(listOf(h.key), false, Start.FAR_WHY)
+        val out = effects.map { if (it is Effect.StartRide && it.vehicleKey == h.key && it.why == Start.BY_HAND) Effect.Ask(a) else it }
+        val st = frame.start?.copy(decision = StartFrame.Decision.ASK, key = null, why = Start.FAR_WHY, ask = a, longWay = false)
+        return Checked(frame.copy(start = st), out, listOf(Violation("INV-12", h.key, "no far start first")))
+    }
+
+    /**
      * INV-09 Start evidence: a startRide is never on a ride just ended or a bus on rough fixes; one not caused by
      * liveness, an unanswered tie or a pick is on the single top candidate, ready and allowed to start on its evidence.
      */
     fun inv09(l: LookIn, effects: List<Effect>): Violation? {
-        for (e in effects) {
-            if (e !is Effect.StartRide) continue
+        for (e0 in effects) {
+            if (e0 !is Effect.StartRide) continue
+            var e: Effect.StartRide = e0
+            if (e.vehicleKey.isEmpty()) {
+                // S2b rule 10: a start without a vehicle key is the planned ride's from a nextLeg look by its timetable
+                val left = Start.ranked(Start.filter(l))
+                val best = left.firstOrNull()
+                val ok = best != null && Start.tied(l, left).isEmpty() && Start.ready(l) && Start.mayStart(best, l) &&
+                    Start.nextLegByTimetable(l, best)
+                if (!ok) return Violation("INV-09", "", "no vehicle key")
+                e = Effect.StartRide(best!!.key, "E1", e.allowLongWayRefusal)
+            }
             val key = e.vehicleKey
             if (key in l.justEnded) return Violation("INV-09", key, "a ride just ended on it")
             l.candidates.firstOrNull { it.key == key }?.let { c -> Start.hardRefusal(c, l)?.let { return Violation("INV-09", key, it) } }
@@ -294,7 +339,7 @@ object Inv {
 
     /** The release repair of a start invariant on the effects (removal or a downgrade to an ask; INV-10 the start). */
     private fun repairStart(v: Violation, effects: List<Effect>, l: LookIn): List<Effect> = when (v.inv) {
-        "INV-09" -> effects.map { if (it is Effect.StartRide && it.vehicleKey == v.key) Effect.Ask(AskIn(listOf(v.key), false, "evidence")) else it }
+        "INV-09" -> effects.map { if (it is Effect.StartRide && it.vehicleKey == v.key) Effect.Ask(AskIn(evidenceRows(v, l), false, "evidence")) else it }
         "INV-10" -> effects.filter { it !is Effect.StartRide && it !is Effect.Ask } + Effect.StartRide(v.key, Start.LIVENESS_WHY, false)
         "INV-38" -> {
             val keys = Start.tied(l).map { it.key }.toSet()
@@ -305,11 +350,16 @@ object Inv {
 
     /** The release repair of a start invariant on `frame.start`. */
     private fun repairStart(v: Violation, st: StartFrame, l: LookIn): StartFrame = when (v.inv) {
-        "INV-09" -> AskIn(listOf(v.key), false, "evidence").let { st.copy(decision = StartFrame.Decision.ASK, key = null, longWay = false, why = it.why, ask = it) }
+        "INV-09" -> AskIn(evidenceRows(v, l), false, "evidence").let { st.copy(decision = StartFrame.Decision.ASK, key = null, longWay = false, why = it.why, ask = it) }
+        "INV-11" -> st.copy(boardingVehicle = null)
         "INV-10" -> st.copy(decision = StartFrame.Decision.START, key = v.key, longWay = false, why = Start.LIVENESS_WHY, ask = null)
         "INV-38" -> loudAsk(l).let { st.copy(decision = StartFrame.Decision.ASK, key = null, longWay = false, why = it.why, ask = it) }
         else -> st
     }
+
+    /** INV-09's ask rows: the start's key; for a start without a vehicle key (rule 10) the look's best, if any. */
+    private fun evidenceRows(v: Violation, l: LookIn): List<String> =
+        if (v.key.isNotEmpty()) listOf(v.key) else listOfNotNull(Start.ranked(Start.filter(l)).firstOrNull()?.key)
 
     /** The gate's memory after a repair: its frame; a start the repair emitted is in force, one it dropped never was. */
     fun repairMemory(m: StartMemory, violations: List<Violation>, start: StartFrame?) {
@@ -320,7 +370,7 @@ object Inv {
                 m.startedFlag = false
             }
             "INV-09", "INV-38" -> {
-                if (m.started == v.key || v.inv == "INV-38") m.started = null
+                if (m.started == v.key || v.inv == "INV-38" || v.key.isEmpty()) m.started = null
                 m.ask = start?.ask
             }
         }

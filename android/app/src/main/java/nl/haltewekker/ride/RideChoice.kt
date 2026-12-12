@@ -68,6 +68,11 @@ class RideChoice {
     private val previous = HashMap<String, GPSFix>()
 
     val active: Boolean get() = cands.size > 1
+    /**
+     * (travel S2b review, live-14) The last look's trips whose GPS came from NS's train positions (stamped when fetched,
+     * no age of their own): never E3 at the start gate (`StartLook.judged`).
+     */
+    @Volatile var noOwnAge: Set<String> = emptySet(); private set
     val usualBreaksTie: Boolean get() = usualHeld != null
 
     /** Starts choosing between `list` (the one shown first): at most 3, never the same ones again within 10 minutes of a choice that timed out. */
@@ -104,7 +109,7 @@ class RideChoice {
         for (c in list) trip(c.tripId, now)?.let { byTrip[c.tripId] = it }
         if (list != cands) return Outcome.None
         val plain = list.mapNotNull { c -> byTrip[c.tripId]?.let { track(c.tripId, c.line, c.isTrain, it) } }
-        val tracks = if (real) withGPS(plain, byTrip, now) else plain
+        val tracks = if (real) withGPS(plain, byTrip, now) else plain.also { noOwnAge = emptySet() }
         val judgedAll = VehicleMatch.judgeAll(fixes, tracks, strictTimes = false)
         onJudged(judgedAll)
         val names = list.associate { it.tripId to it.line }
@@ -200,8 +205,9 @@ class RideChoice {
     private suspend fun withGPS(tracks: List<VehicleTrack>, byTrip: Map<String, TransitParse.LiveTrip>, now: Double): List<VehicleTrack> {
         val buses = try { if (tracks.any { !it.isTrain }) LiveFeeds.busFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
         val trains = try { if (tracks.any { it.isTrain }) LiveFeeds.trainFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
-        return tracks.map { t ->
-            val f = if (t.isTrain) RealPositions.trainNumber(byTrip[t.tripId]?.num ?: "")?.let { n -> trains[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
+        val ns = HashSet<String>()
+        val out = tracks.map { t ->
+            val f = if (t.isTrain) RealPositions.trainNumber(byTrip[t.tripId]?.num ?: "")?.let { n -> trains[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
             else RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
             if (f == null) t else {
                 val p = previous[t.tripId]?.takeIf { it.at < f.at }
@@ -209,6 +215,8 @@ class RideChoice {
                 t.copy(gps = VehicleGPS(f, p))
             }
         }
+        noOwnAge = ns
+        return out
     }
 
     private fun trainPatternOut(list: List<Cand>, byTrip: Map<String, TransitParse.LiveTrip>, fixes: List<Fix>): Set<String> {

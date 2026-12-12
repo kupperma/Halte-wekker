@@ -5,6 +5,7 @@ package nl.haltewekker.travelcore
  * for the host to run and the invariants it repaired. Deterministic: the same state and event give the same result; no
  * clock, no I/O, no randomness (SPEC 2.3, checked by `TravelPurityTest`). Grows per step: S1a has the watching, S1b the ride.
  * S2a: the start gate before boarding (`look`, `startResult`, `user` pick; `startRide`, `ask`; `frame.start`, INV-09/10/38).
+ * S2b: the in-ride places, the boarding vehicle (INV-11) and the by-hand starts (`user` hand, INV-12).
  */
 object TC {
     fun step(s: State, e: Event): Step {
@@ -31,16 +32,26 @@ object TC {
             is Event.StartResult -> { t = e.i.t; effects += Start.result(s.start, s.once, e.i) }
             is Event.User -> { t = e.i.t; e.i.pick?.let { effects += Start.pick(s.start, s.once, it) } }
         }
+        // S2b rule 8: a by-hand start (INV-12 checked on its step)
+        var hand: Pair<HandIn, Boolean>? = null
+        if (e is Event.User && e.i.pick == null) e.i.hand?.let { h ->
+            val (_, out, asked) = Start.hand(s.start, s.once, h)
+            effects += out
+            hand = h to asked
+        }
         val frame = Frame(Num.round(t), s.watch.last?.let(Watch::frame), s.ride.frame, s.start.frame)
         // the start invariants on a look's step (with that look); the others on the watching's and the ride's events
         val gate = e is Event.Look || e is Event.StartResult || e is Event.User
+        val h = hand
         val checked = if (e is Event.Look) Inv.checkStart(frame, effects, e.i)
+        else if (h != null) Inv.checkHand(frame, effects, h.first, h.second)
         else if (gate) Inv.Checked(frame, effects, emptyList())
         else Inv.check(frame, effects, s.ride.used, vehicle = s.ride.last?.vehicle)
         val guards = checked.violations.mapNotNull { v ->
             if (!s.once.add("guard|${v.inv}|${v.key}")) null
             else {
                 val label = if (v.inv == "INV-05") s.watch.last?.line ?: v.key
+                else if (v.inv == "INV-12") Log.label(h?.first?.line ?: "", v.key)
                 else if (v.inv in Inv.START) {
                     if (v.key.isEmpty()) "gate" else Log.label(s.start.last?.candidates?.firstOrNull { it.key == v.key }?.line ?: "", v.key)
                 }
@@ -50,6 +61,13 @@ object TC {
         }
         if (!gate) checked.frame.ride?.let { s.ride.frame = it }
         if (e is Event.Look && checked.violations.isNotEmpty()) Inv.repairMemory(s.start, checked.violations, checked.frame.start)
+        if (h != null && checked.violations.isNotEmpty()) {
+            // INV-12's repair: the far-start ask is made (remembered as asked); the start never was
+            s.start.frame = checked.frame.start
+            s.start.farAsked += h.first.key
+            if (s.start.started == h.first.key) s.start.started = null
+            if (s.start.picked == h.first.key) s.start.picked = null
+        }
         return Step(checked.frame, checked.effects + guards, checked.violations)
     }
 
@@ -80,7 +98,7 @@ sealed interface Event {
     data class Look(val i: LookIn) : Event
     /** S2a: what the host's start path did with a `startRide`. */
     data class StartResult(val i: StartResultIn) : Event
-    /** S2a: what you did on a screen (the answer to "Which one?"). */
+    /** S2a: what you did on a screen (the answer to "Which one?"); S2b a by-hand start from a row. */
     data class User(val i: UserIn) : Event
 }
 

@@ -83,7 +83,15 @@ object TravelCanon {
         "place" to JsonPrimitive(st.place), "best" to st.best?.let(::JsonPrimitive), "level" to st.level?.let(::JsonPrimitive),
         "tie" to JsonArray(st.tie.map(::JsonPrimitive)), "looks" to JsonPrimitive(st.looks), "decision" to JsonPrimitive(st.decision.key),
         "key" to st.key?.let(::JsonPrimitive), "why" to JsonPrimitive(st.why), "ask" to st.ask?.let(::ask), "longWay" to JsonPrimitive(st.longWay),
+        "boardingVehicle" to st.boardingVehicle?.let(::boardingVehicle),
     )
+
+    /** S2b rule 7: `frame.start.boardingVehicle`. */
+    fun boardingVehicle(v: BoardingVehicle): JsonObject = obj("key" to JsonPrimitive(v.key), "line" to JsonPrimitive(v.line),
+        "kind" to JsonPrimitive(v.kind), "level" to JsonPrimitive(v.level))
+
+    /** S2b rule 7: the dock's board (no title for none). */
+    fun board(b: Board): JsonObject = obj("state" to JsonPrimitive(b.state.key), "title" to b.title?.let(::JsonPrimitive))
 
     fun ask(a: AskIn): JsonObject = obj("rows" to JsonArray(a.rows.map(::JsonPrimitive)), "loud" to JsonPrimitive(a.loud), "why" to JsonPrimitive(a.why))
 
@@ -229,7 +237,18 @@ object TravelDecode {
         place = J.str(o["place"])!!, best = J.str(o["best"]), level = J.int(o["level"]), tie = J.strings(o["tie"]), looks = J.int(o["looks"]) ?: 0,
         decision = StartFrame.Decision.entries.single { it.key == J.str(o["decision"]) }, key = J.str(o["key"]), why = J.str(o["why"]) ?: "",
         ask = J.obj(o["ask"])?.let(::ask), longWay = J.bool(o["longWay"]) ?: false,
+        boardingVehicle = J.obj(o["boardingVehicle"])?.let(::boardingVehicle),
     )
+
+    /** (S2b) `frame.start.boardingVehicle`. */
+    fun boardingVehicle(o: JsonObject) = BoardingVehicle(J.str(o["key"])!!, J.str(o["line"]) ?: "", J.str(o["kind"]) ?: "bus", J.int(o["level"])!!)
+
+    /** (S2b) The dock's board as a case's `shown` gives it. */
+    fun board(o: JsonObject) = Board(Board.State.entries.single { it.key == J.str(o["state"]) }, J.str(o["title"]))
+
+    /** (S2b) A by-hand row: {key, line, kind, metresToStop?, near, sure}. */
+    fun hand(o: JsonObject) = HandIn(J.str(o["key"])!!, J.str(o["line"]) ?: "", J.str(o["kind"]) ?: "bus", J.num(o["metresToStop"]),
+        J.bool(o["near"]) ?: false, J.bool(o["sure"]) ?: false)
 
     /** (S2a) The effects of the shared files (`log` lines need their `logKind`, ride by default). */
     fun effect(o: JsonObject): Effect = when (val k = J.str(o["kind"])) {
@@ -244,7 +263,7 @@ object TravelDecode {
     fun gateEvent(e: JsonObject, t: Double, tz: Int): Event? = when {
         e.containsKey("look") -> Event.Look(lookIn(J.obj(e["look"])!!, t, tz))
         e.containsKey("startResult") -> J.obj(e["startResult"])!!.let { Event.StartResult(StartResultIn(t, J.str(it["key"])!!, J.str(it["refused"]))) }
-        e.containsKey("user") -> Event.User(UserIn(t, J.str(J.obj(e["user"])!!["pick"])))
+        e.containsKey("user") -> J.obj(e["user"])!!.let { u -> Event.User(UserIn(t, J.str(u["pick"]), J.obj(u["hand"])?.let(::hand))) }
         else -> null
     }
 

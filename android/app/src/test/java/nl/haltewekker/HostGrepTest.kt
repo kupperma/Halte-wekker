@@ -113,6 +113,37 @@ class HostGrepTest {
     /** (U8, review low) The school morning check's other way to school plans from your saved Home too, never from the last fix. */
     @Test fun morningCheckPlansFromHome() = check("morningCheckPlansFromHome")
 
+    /**
+     * (travel S2b rule 8, dock-12) A dock row is a start by hand: only a row whose vehicle is near you (its metres known,
+     * yours within its kind's own reach, another within the rows' reach) counts as a vehicle known near you, so a row far
+     * off goes through the core's far-start ask like "I'm on it" does.
+     */
+    @Test fun byHandRows() = check("byHandRows")
+
+    /** (travel S2b rule 8, INV-12) "I'm on it" starts through the core's `byHand` (`HandStart.go`), not the old far-start rule. */
+    @Test fun byHandThroughCore() = check("byHandThroughCore")
+
+    /** (travel S2b rule 8) A pick by hand on the ride goes through the core's `byHand` too (`HandStart.onRide`). */
+    @Test fun byHandOnRide() = check("byHandOnRide")
+
+    /** (travel S2b, SPEC 4.6) Going away from a leg's stop, the next leg starts only through the gate's `nextLeg` look (`runRide`). */
+    @Test fun nextLegOnlyFromGate() = check("nextLegOnlyFromGate")
+
+    /**
+     * (travel S2b, carried over from S2a) The start gate's plain "Which one?" has a screen: the watching publishes its open
+     * ask's rows for the dock, and a tapped row of it is the gate's `user pick` (`RideService.gatePick`), not a start by hand.
+     */
+    @Test fun dockPicksTheGateAsk() = check("dockPicksTheGateAsk")
+
+    /** (travel S2b) The rows the dock lists come from the gate's open ask, published with its boarding vehicle. */
+    @Test fun gateAskPublished() = check("gateAskPublished")
+
+    /**
+     * (travel S2b, carried over from S2a; iOS `holdDocked`, F18) While the dock holds its ride, the watching look's pick is
+     * the docked ride against another line below E3 (`StartLook.held`); it only changes the look, never starts a ride.
+     */
+    @Test fun heldDockedPick() = check("heldDockedPick")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
