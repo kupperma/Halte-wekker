@@ -222,4 +222,69 @@ class StartLookTest {
         assertFalse(StartLook.nearStop(gps.copy(movesWithYou = false), 900.0))
         assertEquals(listOf(true, true), StartLook.withNearStop(listOf(gps, tt), 120.0).map { it.nearStop })
     }
+
+    private fun live(key: String, line: String, cost: Double, docked: Boolean = false, calls: Calls = Calls.UNKNOWN) =
+        LookIn.Candidate(key = key, line = line, kind = "bus", evidence = LookIn.Evidence.LIVE, costS = cost, onYourRoad = true,
+            docked = docked, callsAtTarget = calls)
+
+    private fun lookAt(t: Double, cs: List<LookIn.Candidate>, pick: String?, moving: Double = 9.0) =
+        LookIn(t = t, place = "board", movingMps = moving, movingS = if (moving >= 6) 60.0 else 0.0, ready = true, pick = pick, candidates = cs)
+
+    /**
+     * (travel S2b, carried over from S2a; iOS test_line2AgainstTheDocked370, field case F18) The dock held the 370 and the
+     * look found the 2 by its live times: the docked ride is the look's pick (`StartLook.held`, its row by its timetable,
+     * `StartLook.dockedRow`), so the gate asks "Which one?" with the 370 first and starts the 370 at the 3rd look, never
+     * the 2 by itself. Standing at the stop it asks on every look and starts nothing.
+     */
+    @Test fun line2AgainstTheDocked370() {
+        val two = live("T2", "2", 10.0, calls = Calls.YES)
+        val row = StartLook.dockedRow("T370", "370", isTrain = false, planned = false)
+        assertEquals(1, Start.level(row))
+        assertTrue(row.docked && row.onYourRoad && !row.planned)
+        assertEquals("bus", row.kind)
+        assertEquals("train", StartLook.dockedRow("IC", "Intercity", isTrain = true, planned = true).kind)
+        val core = State()
+        val started = mutableListOf<Effect.StartRide>()
+        for (k in 0 until 3) {
+            var l = lookAt(100.0 + 5 * k, listOf(two, row), pick = "T2")
+            val held = StartLook.held(l, "T370", held = true)
+            assertEquals("T370", held)
+            l = l.copy(pick = held)
+            val step = TC.step(core, Event.Look(l))
+            assertTrue("look ${k + 1}: ${step.violations}", step.violations.isEmpty())
+            if (k < 2) assertEquals(listOf(listOf("T370", "T2")), step.effects.filterIsInstance<Effect.Ask>().map { it.ask.rows })
+            started += step.effects.filterIsInstance<Effect.StartRide>()
+        }
+        assertEquals("never the 2 by itself", listOf("T370"), started.map { it.vehicleKey })
+        assertEquals(listOf("tie unanswered · the docked ride"), started.map { it.why })
+        val standing = State()
+        for (k in 0 until 4) {
+            val step = TC.step(standing, Event.Look(lookAt(100.0 + 5 * k, listOf(two, row), pick = "T370", moving = 0.0)))
+            assertTrue(step.violations.isEmpty())
+            assertTrue(step.effects.none { it is Effect.StartRide })
+            assertEquals(nl.haltewekker.travelcore.StartFrame.Decision.ASK, step.frame.start?.decision)
+        }
+    }
+
+    /**
+     * (iOS test_heldOnlyAgainstAnotherLineBelowE3) Not held: nothing held; no docked ride or not a row; the docked ride is
+     * the best itself; the best moves with you by its own GPS (E3); another run of the same line; the docked row does
+     * not fit or was just ended.
+     */
+    @Test fun heldOnlyAgainstAnotherLineBelowE3() {
+        val two = live("T2", "2", 10.0)
+        val row = StartLook.dockedRow("T370", "370", isTrain = false, planned = false)
+        val l = lookAt(0.0, listOf(two, row), pick = "T2")
+        assertNull(StartLook.held(l, "T370", held = false))
+        assertNull(StartLook.held(l, null, held = true))
+        assertNull("not a row of the look", StartLook.held(l, "T379", held = true))
+        assertNull("the docked ride is the best", StartLook.held(lookAt(0.0, listOf(live("T370", "370", 3.0, docked = true), two), null), "T370", held = true))
+        val gps2 = LookIn.Candidate(key = "T2", line = "2", kind = "bus", evidence = LookIn.Evidence.GPS, costS = 10.0, gpsAgeS = 8.0,
+            movesWithYou = true, onYourRoad = true)
+        assertNull("the 2 by its own GPS moving with you", StartLook.held(lookAt(0.0, listOf(gps2, row), null), "T370", held = true))
+        assertNull("another run of the same line", StartLook.held(lookAt(0.0, listOf(live("T370b", "370", 4.0), row), null), "T370", held = true))
+        assertNull(StartLook.held(lookAt(0.0, listOf(two, row.copy(fail = "not your way")), null), "T370", held = true))
+        assertNull(StartLook.held(l.copy(justEnded = listOf("T370")), "T370", held = true))
+        assertEquals("T370", StartLook.held(l, "T370", held = true))
+    }
 }

@@ -138,6 +138,33 @@ object StartLook {
         }
     }
 
+    /**
+     * (travel S2b, carried over from S2a; iOS `GatePick.dockedRow`) The dock's ride as a row of a watching look the
+     * matcher left it out of, while the dock holds it (`DockHold`): by its timetable (E1), on your road by that hold,
+     * docked (and planned when the way watched starts with it). Its calls are not known here.
+     */
+    fun dockedRow(key: String, line: String, isTrain: Boolean, planned: Boolean): LookIn.Candidate =
+        LookIn.Candidate(key = key, line = line, kind = if (isTrain) "train" else "bus", evidence = LookIn.Evidence.TIMETABLE,
+            onYourRoad = true, planned = planned, docked = true, source = "transitous")
+
+    /**
+     * (travel S2b, carried over from S2a; iOS `GatePick.held`, the field ride of the line 2 against the docked 370, iOS
+     * 0.54.29) The dock held the 370 (you at its stop as it was due) and the look started the 2, fitting by its live times
+     * alone; you were on the 370. While the dock holds its ride (`held`: `DockHold` waiting, or boarding at vehicle speed
+     * by its stop around its time) and the gate's best is another line without its own GPS moving with you (below E3),
+     * the docked row is the place's pick: the gate runs the two as a tie (`Start.group`), "Which one?" asks, and an
+     * unanswered ask starts the docked one at the 3rd look (U4). Null: not that case (nothing held, the docked ride not a
+     * fitting row or the best itself, the best on its own GPS, or the same line).
+     */
+    fun held(l: LookIn, docked: String?, held: Boolean): String? {
+        if (!held || docked == null) return null
+        val row = l.candidates.firstOrNull { it.key == docked } ?: return null
+        if (row.fail != null || nl.haltewekker.travelcore.Start.hardRefusal(row, l) != null) return null
+        val best = nl.haltewekker.travelcore.Start.ranked(nl.haltewekker.travelcore.Start.filter(l)).firstOrNull() ?: return null
+        if (best.key == docked || nl.haltewekker.travelcore.Start.level(best) >= 3 || WaitStart.sameLine(best.line, row.line)) return null
+        return docked
+    }
+
     /** The trip id of the ride docked in the core's watch frame (`tripId|scheduledDeparture`), else null. */
     fun dockedTrip(w: WatchFrame?): String? = w?.dockedKey?.substringBefore('|')?.takeIf { it.isNotEmpty() }
 

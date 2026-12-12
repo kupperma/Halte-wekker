@@ -138,6 +138,12 @@ class HostGrepTest {
     /** (travel S2b) The rows the dock lists come from the gate's open ask, published with its boarding vehicle. */
     @Test fun gateAskPublished() = check("gateAskPublished")
 
+    /**
+     * (travel S2b, carried over from S2a; iOS `holdDocked`, F18) While the dock holds its ride, the watching look's pick is
+     * the docked ride against another line below E3 (`StartLook.held`); it only changes the look, never starts a ride.
+     */
+    @Test fun heldDockedPick() = check("heldDockedPick")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

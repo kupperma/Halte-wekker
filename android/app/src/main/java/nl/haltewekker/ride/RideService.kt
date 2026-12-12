@@ -2855,7 +2855,7 @@ class RideService : Service() {
         val (st, line) = WaitWatch.begin(watch, Iso.now(), nl.haltewekker.friends.FriendChats.foreground)
         watch = st; watchDest = r.destId
         waitLook.reset()
-        gateToldAt = null
+        gateToldAt = null; heldLogged = null
         FieldLog.ride(line)
         watchOff(Iso.now())                                                     // (travel S1a) the core's watch starts again too
         WaitStore._watching.value = true
@@ -3134,7 +3134,14 @@ class RideService : Service() {
         if (!standSent) {
             val docked = StartLook.dockedTrip(TravelHost.frame.value.watch)
             val pick = (out.call as? WaitStart.Call.Start)?.id
-            val look = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, pick != null, pick, r, last, moving, now)
+            var look = gateLook(seen.cands.map { StartLook.candidate(it, seen, docked) }, pick != null, pick, r, last, moving, now)
+            // (travel S2b, carried over from S2a; iOS `holdDocked`) the line 2 against the docked 370: while the dock holds
+            // its ride and the gate's best is another line below E3, the docked ride is the look's pick (a row by its
+            // timetable when the matcher left it out): asked, then the docked one at the 3rd look, never the other alone
+            heldDocked(look, docked, r)?.let { (l, row) ->
+                look = l
+                if (row != null) seen = seen.copy(lines = seen.lines + (row.key to row.line), trains = seen.trains + (row.key to (row.kind == "train")))
+            }
             val byRoute = seen.cands.firstOrNull { it.byRoute }?.id
             val routeHow = BoardStart.how(moving, route?.along ?: 0.0)
             val speedHow = VehicleSpeed.how(moving, kind)
@@ -3152,6 +3159,30 @@ class RideService : Service() {
         }
         watch = WaitWatch.paced(watch, fast, moving, key, now)
         return WaitWatch.nextLook(watch, fast, out.progress, now)
+    }
+
+    /** (travel S2b) The docked ride the last held look logged ("the dock holds"), once per ride. */
+    private var heldLogged: String? = null
+
+    /**
+     * (travel S2b, carried over from S2a; iOS `GoStore.holdDocked`) A watching look the place's rule said yes to, while
+     * the dock holds its ride (the core's watch frame: `DockHold` waiting or boarding) and the gate's best is another
+     * line below E3 (`StartLook.held`): the look with the docked ride as its pick, and the row added when the matcher left
+     * it out (null: none added). Null: not that case, the look as it was.
+     */
+    private fun heldDocked(look: nl.haltewekker.travelcore.LookIn, docked: String?, r: WaitWatch.Request): Pair<nl.haltewekker.travelcore.LookIn, nl.haltewekker.travelcore.LookIn.Candidate?>? {
+        val w = TravelHost.frame.value.watch ?: return null
+        if (!look.ready || docked == null || w.hold == nl.haltewekker.travel.DockHold.Why.NONE) return null
+        val way = r.ways.firstOrNull { it.first.tripId == docked } ?: return null
+        val added = if (look.candidates.none { it.key == docked })
+            StartLook.dockedRow(docked, way.first.line, way.first.isTrain, planned = r.watched?.first?.tripId == docked) else null
+        val l = if (added != null) look.copy(candidates = look.candidates + added) else look
+        val p = StartLook.held(l, docked, held = true) ?: return null
+        if (heldLogged != docked) {
+            heldLogged = docked
+            FieldLog.match("wait · the dock holds ${FieldFormat.vehicle(way.first.line, docked, way.first.isTrain)} · asks before another line")
+        }
+        return l.copy(pick = p) to added
     }
 
     /**
