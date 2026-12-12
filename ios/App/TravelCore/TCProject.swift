@@ -491,7 +491,7 @@ extension TC {
             var ahead: [RideFrame.Stop]
             var last: RideFrame.Stop?
             var dots: [Double]
-            var run: Run?
+            var gap: Run?
         }
 
         /// A long run with no stop: from the row it starts at (nil: from where the vehicle is), to the row it ends at
@@ -524,12 +524,12 @@ extension TC {
                 if let p = progress, c <= p { continue }
                 dots.append(c)
             }
-            return RideRows(ahead: ahead, last: last, dots: dots, run: run(ahead, first: first, endAt: endAt, now: now))
+            return RideRows(ahead: ahead, last: last, dots: dots, gap: gap(ahead, first: first, endAt: endAt, now: now))
         }
 
         /// The first long run: from the vehicle's spot (`now`, no earlier than the first row's time and no later than
         /// the end) over the rows still to come with a time, to the end.
-        static func run(_ ahead: [RideFrame.Stop], first: RideFrame.Stop, endAt: Int?, now: Double) -> Run? {
+        static func gap(_ ahead: [RideFrame.Stop], first: RideFrame.Stop, endAt: Int?, now: Double) -> Run? {
             guard let end = endAt.map({ Double($0) }) else { return nil }
             let start: Double = first.at.map { Double($0) } ?? now
             guard end > start else { return nil }

@@ -90,6 +90,11 @@ enum TravelScenarioRunner {
     /// Every event through the core from a fresh state.
     static func run(_ list: [Event], _ name: String) -> (results: [Result], failures: [String]) {
         var s = TC.State()
+        return run(list, name, state: &s)
+    }
+
+    /// Every event through the core from `s`, which is left as the last step left it (S4: the Trust's samples).
+    static func run(_ list: [Event], _ name: String, state s: inout TC.State) -> (results: [Result], failures: [String]) {
         var out: [Result] = []
         var bad: [String] = []
         var tz = 3600                           // a clock event's offset: the last look's (the files' `about`)

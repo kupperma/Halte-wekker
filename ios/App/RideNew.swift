@@ -417,7 +417,7 @@ struct RideViewNew: View {
     /// big number says. (travel S4) From the frame's rows (`TC.Project.rideRows`): the stops still to come by where the
     /// vehicle is, never by the clock.
     private func runOf(now: Date, to: String) -> RideStops.Run? {
-        guard let r = trip.rideRows(now: now)?.run else { return nil }
+        guard let r = trip.rideRows(now: now)?.gap else { return nil }
         return RideStops.Run(from: r.from.map { Fmt.stop($0) }, to: r.to.map { Fmt.stop($0) } ?? to, minutes: r.minutes)
     }
 

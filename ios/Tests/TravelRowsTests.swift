@@ -56,11 +56,11 @@ final class TravelRowsTests: XCTestCase {
         let rows = [row(0, "Stop A", .passed, at: t0, m: nil), row(1, "Stop B", .next, at: t0 + 300, m: nil),
                     row(2, "Stop C", .ahead, at: t0 + 1200, m: nil), row(3, "Stop E", .yours, at: t0 + 1500, m: nil)]
         let v = try XCTUnwrap(TC.Project.rideRows(frame(rows, arrivalAt: t0 + 1500), progress: nil, now: Double(t0 + 60)))
-        XCTAssertEqual(v.run, TC.Project.Run(from: "Stop B", to: "Stop C", minutes: 15))
+        XCTAssertEqual(v.gap, TC.Project.Run(from: "Stop B", to: "Stop C", minutes: 15))
         // from where it is: no row to come before a long run to the end
         let late = [row(0, "Stop A", .passed, at: t0, m: nil), row(1, "Stop E", .yours, at: t0 + 1500, m: nil)]
         let w = try XCTUnwrap(TC.Project.rideRows(frame(late, arrivalAt: t0 + 1500), progress: nil, now: Double(t0 + 60)))
-        XCTAssertEqual(w.run, TC.Project.Run(from: nil, to: nil, minutes: 24))
+        XCTAssertEqual(w.gap, TC.Project.Run(from: nil, to: nil, minutes: 24))
     }
 
     /// It doesn't call at your stop: the last row is its last call (no arrival of yours).
