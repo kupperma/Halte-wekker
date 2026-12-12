@@ -416,7 +416,7 @@ struct GoViewNew: View {
             if let h = Risk.history(t) { DSNote(icon: "clock.arrow.circlepath", tint: DS.accentText, text: h) }
             Rectangle().fill(DS.divider).frame(height: 1)
             DSHeader(title: "Your trip")
-            TripLine(trip: t, others: go.others, dest: destWord, rails: rails(t)) { r in
+            TripLine(trip: t, others: go.others, dest: destWord, end: trip.doorEnd(of: t), rails: rails(t)) { r in
                 openRoute(LiveTrackTarget(tripId: r.tripId, line: r.line, headsign: r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign,
                                             stopName: r.fromStop, time: r.departure, rail: r.isTrain))
             }

@@ -4311,7 +4311,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                       later: instead, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, outsideWindow: true)
             rideLog("change · the planned \(ChangeGuide.label(planned)) is outside the next-ride window: missed",
                     once: "window|\(index)|\(planned.tripId)", every: 300)
-            if instead.isEmpty, Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
+            // (on the way only, as before S3a: at the change the next stop's departures are looked up already)
+            if instead.isEmpty, phase != .transfer, Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
             if g != changeGuide { changeGuide = g }
             return
         }
@@ -5546,36 +5547,36 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// next one leaves. (Only a notification: the alarm is as it was.)
     /// (travel S3a, change-12, ride-4) By the frame's change: the next ride's own departure and the walk at the change
     /// (`frame.change.ride.dep`, `walkS`, INV-13); not run when the change isn't shown (a vehicle that doesn't call at
-    /// your stop) nor for a missed ride (never "tight" for it).
+    /// your stop). (S3a review) For a ride the frame calls missed: never "tight" for it, but still "You'll likely miss",
+    /// without its time and naming the first ride offered instead (`SlowBusPush`).
     private func checkTightChange() {
         guard !demo, phase == .sleeping || phase == .awake, let v = vehicle, !v.isTrain, let r = route, index + 1 < legs.count,
-              let arr = shownArrival, let c = frameChange, c.showChange, !c.missed, let d = c.ride.dep else { return }
+              let arr = shownArrival, let c = frameChange, c.showChange, let d = c.ride.dep else { return }
         let key = "\(r.id)|\(index)"
         guard tightTold != key else { return }
         let dep = Date(timeIntervalSince1970: Double(d.at))
         let walk: Double = Double(c.walkS ?? 0) / 60
         let room = dep.timeIntervalSince(arr) / 60 - walk
         guard let g = rideGrade(v), ChangeRoom.warnOnRide(grade: g, roomMinutes: room) else { return }
+        func what(_ train: Bool, _ line: String, _ name: String) -> String { train ? (line == "IC" ? "Intercity" : name.isEmpty ? line : name) : "bus \(line)" }
+        // (0.42.3) the next one named only when it isn't this line again: the first ride the core offers instead of a
+        // missed one; else the next one refreshEta found that you can make, if it's a later one
+        var later: String = ""
+        if c.missed {
+            if let i = c.instead.first, !(i.line == v.line && (i.kind == .train) == v.isTrain) {
+                later = " The next \(i.name) leaves \(Fmt.hhmm(Date(timeIntervalSince1970: Double(i.dep.at))))."
+            }
+        } else if let n = next {
+            let again: Bool = n.tripId == v.tripId || (n.line == v.line && n.isTrain == v.isTrain)
+            if n.departure > dep && !again { later = " The next \(what(n.isTrain, n.line, n.name)) leaves \(Fmt.hhmm(n.departure))." }
+        }
+        // (0.42.3) "likely miss" only more than a minute short with fresh data of this bus (`MissCall`)
+        guard let w = SlowBusPush.words(missed: c.missed, room: room, fresh: feedingFresh(now: Date()), then: c.ride.name,
+                                        at: leg?.to.short ?? "your stop", depText: Fmt.hhmm(dep), vehicle: v.title, grade: g,
+                                        later: later) else { return }
         tightTold = key
         rideLog(FieldFormat.rideTight(Self.logLabel(v), grade: g, minutes: room))
-        func what(_ train: Bool, _ line: String, _ name: String) -> String { train ? (line == "IC" ? "Intercity" : name.isEmpty ? line : name) : "bus \(line)" }
-        let then: String = c.ride.name
-        let at = leg?.to.short ?? "your stop"
-        // (0.42.3) "likely miss" only more than a minute short with fresh data of this bus (`MissCall`); the next one named
-        // only when it isn't this line again
-        if room < -MissCall.margin, feedingFresh(now: Date()) {
-            // too late for it by its times: the next one refreshEta found that you can make, if it's a later one
-            let later: String = next.flatMap { (n: Ride) -> String? in
-                let again: Bool = n.tripId == v.tripId || (n.line == v.line && n.isTrain == v.isTrain)
-                return n.departure > dep && !again ? " The next \(what(n.isTrain, n.line, n.name)) leaves \(Fmt.hhmm(n.departure))." : nil
-            } ?? ""
-            tellBus("You’ll likely miss the \(then) at \(at)",
-                    "This \(v.title) is slow (\(g)-rank) and gets there after the \(then) at \(Fmt.hhmm(dep)) leaves.\(later)")
-        } else {
-            let mins: Int = max(0, Int(room.rounded()))
-            tellBus("Tight change at \(at)",
-                    "This \(v.title) is slow (\(g)-rank): \(mins) min to the \(then) at \(Fmt.hhmm(dep)). Be at the doors and go straight across.")
-        }
+        tellBus(w.title, w.body)
     }
 
     /// The speed rank of the bus you're on, only read: its ride as planned (the stretch the planner ranks), with its own
@@ -6400,6 +6401,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             text = s3.changeText
             leaves = s3.changeLeaves.map { Date(timeIntervalSince1970: Double($0)) }
             change = c.showChange && !c.missed
+            // (travel S3a review) the guide told a miss of the frame's ride (`MissCall`, the frame still pending): its words
+            // name the ride instead, so no countdown to the one that has left
+            if frameGuide?.missed == true { leaves = nil }
         }
         return (stopNext, riding ? a?.delay : nil, platform, text, leaves, change ? frameGuide?.missText : nil)
     }

@@ -105,3 +105,36 @@ enum ChangeRoom {
         grade == "C" && roomMinutes.isFinite && roomMinutes < needed(afterGrade: "C")
     }
 }
+
+/// The slow-bus push about the change ahead (`TripManager.checkTightChange`). Plain values, so it can be tested.
+/// - The next ride to come (`missed` false): more than `MissCall.margin` short with fresh data of the bus you're on,
+///   "You'll likely miss" it, with its time; else "Tight change", with its time.
+/// - (travel S3a review) The next ride the travel core calls missed (it leaves more than a minute before you're
+///   there, SPEC 4.8): still "You'll likely miss" it, so you can think again before you're there, but without its time
+///   (a missed ride's time is never shown) and naming the first ride offered instead (`later`). Never "Tight change"
+///   (change-4). Nothing without fresh data of the bus you're on, or when you're not short of it after all.
+enum SlowBusPush {
+    struct Words: Equatable {
+        let title: String
+        let body: String
+    }
+
+    /// `room`: minutes from when you're there (less the walk) to its departure; `then`: its name ("bus 1",
+    /// "Intercity"); `at`: the change; `depText`: its departure "HH:MM"; `vehicle`: the bus you're on ("Bus 5");
+    /// `later`: " The next … leaves HH:MM." or "".
+    static func words(missed: Bool, room: Double, fresh: Bool, then: String, at: String, depText: String, vehicle: String,
+                      grade: String, later: String) -> Words? {
+        let short: Bool = room < -MissCall.margin && fresh
+        let title: String = "You’ll likely miss the \(then) at \(at)"
+        if missed {
+            guard short else { return nil }
+            return Words(title: title, body: "This \(vehicle) is slow (\(grade)-rank) and gets there after the \(then) leaves.\(later)")
+        }
+        if short {
+            return Words(title: title, body: "This \(vehicle) is slow (\(grade)-rank) and gets there after the \(then) at \(depText) leaves.\(later)")
+        }
+        let mins: Int = max(0, Int(room.rounded()))
+        return Words(title: "Tight change at \(at)",
+                     body: "This \(vehicle) is slow (\(grade)-rank): \(mins) min to the \(then) at \(depText). Be at the doors and go straight across.")
+    }
+}

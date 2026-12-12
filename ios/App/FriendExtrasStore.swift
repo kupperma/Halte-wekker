@@ -356,7 +356,9 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         if t.phase == .transfer, let l = t.legs[safe: t.index + 1] {
             let stop: TripCard.Spot = Self.spot(l.from)
             guard stop.point != nil else { return nil }
-            let next: TripCard.Ride? = t.next.map { (r: Ride) -> TripCard.Ride in TripCards.ride(r) }
+            // (travel S3a review, INV-13) the frame's next ride (a missed one: the first offered instead), never
+            // `refreshEta`'s own next ride
+            let next: TripCard.Ride? = t.frameNextRide.map { (r: Ride) -> TripCard.Ride in TripCards.ride(r) }
             return WaitTarget(stop: stop, ride: next)
         }
         guard t.waitingToBoard, let l = t.leg else { return nil }
@@ -366,7 +368,8 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
         if let p = t.route?.planned?[safe: t.index], !p.tripId.isEmpty {
             // (travel S1c) the leg's one arrival (the planned ride's before you're on, `TC.Project.friends`)
             let eta: Date? = t.legFrame.flatMap { TC.Project.friends($0)?.eta }.map { Date(timeIntervalSince1970: Double($0)) }
-            let arr: Date = max(p.departure, eta ?? t.arrival ?? p.departure)
+            // (travel S3a review, INV-36) else the frame's trip end at the last stop, never `refreshEta`'s
+            let arr: Date = max(p.departure, eta ?? t.frameTripEnd ?? p.departure)
             ride = TripCard.Ride(mode: p.isTrain ? "train" : "bus", line: p.isTrain ? Transit.trainLabel(p.line) : p.line, trip: p.tripId,
                                  from: stop, to: Self.spot(l.to), dep: p.departure, arr: arr)
         }
@@ -646,7 +649,8 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
     private func myRides(_ now: Date) -> [TripCard.Ride] {
         guard let t = trip, t.phase != .idle, t.phase != .finished, !t.demo else { return [] }
         var out: [TripCard.Ride] = []
-        let end: Date = t.arrival ?? now.addingTimeInterval(3600)
+        // (travel S3a review, INV-36) the frame's trip end at the last stop, never `refreshEta`'s
+        let end: Date = t.frameTripEnd ?? now.addingTimeInterval(3600)
         if let v = t.vehicle, let l = t.leg {
             let dep: Date = t.legFrom ?? now
             // (travel S1c, K12) the leg's one arrival (`TC.Project.friends`), else the trip's end
@@ -657,7 +661,8 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
             r.num = FriendTravelShare.shared.numbers[v.tripId]
             out.append(r)
         }
-        if t.phase == .transfer, let n = t.next { out.append(TripCards.ride(n)) }
+        // (travel S3a review, INV-13) at a change the frame's next ride, never `refreshEta`'s
+        if t.phase == .transfer, let n = t.frameNextRide { out.append(TripCards.ride(n)) }
         let planned: [PlannedRide] = t.route?.planned ?? []
         for (k, p) in planned.enumerated() where k > t.index && !p.tripId.isEmpty && !out.contains(where: { $0.trip == p.tripId }) {
             guard let l = t.legs[safe: k] else { continue }

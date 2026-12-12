@@ -450,7 +450,9 @@ struct RideTabsSection<Current: View>: View {
     /// else the plan's.
     private func rideFor(_ k: Int) -> Ride? {
         guard let l = trip.legs[safe: k] else { return nil }
-        if k == trip.index + 1, let n = trip.frameNextRide { return n }     // (travel S3a, INV-13) the frame's next ride
+        // (travel S3a, INV-13) the frame's next ride; (S3a review) a missed one stays the plan's ride throughout (its line,
+        // platform and stops; no time of its own), never mixed with the ride offered instead
+        if k == trip.index + 1, trip.frameChange?.missed != true, let n = trip.frameNextRide { return n }
         if let r = door?.rides[safe: k], trip.plannedRide(k).map({ $0.tripId == r.tripId }) ?? true { return r }
         guard let p = trip.plannedRide(k) else { return nil }
         let dep: Date = p.departure

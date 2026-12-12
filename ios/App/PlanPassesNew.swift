@@ -174,7 +174,7 @@ struct ArrivePassNew: View {
                         }
                     }
                     Divider().overlay(DS.divider)
-                    TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest)
+                    TripLine(trip: t, others: planner.arriveOptions.filter { $0.id != t.id }, dest: dest, end: trip.doorEnd(of: t))
                     VStack(spacing: DS.s8) {
                         DSPrimaryButton(title: "Take this trip", icon: "bolt.fill", action: go)
                         // (0.27) to a friend or a group: "Thursday: be at BUas by 09:00, this way"

@@ -2479,6 +2479,9 @@ struct TripLine: View {
     let trip: DoorTrip
     let others: [DoorTrip]
     let dest: String
+    /// (travel S3a review, INV-36) When you're there, at the door: the caller's `TripManager.doorEnd(of:)` (the frame's
+    /// door end while it is the trip running, else the trip's own).
+    let end: Date
     /// NS's word on its trains (their platform now) by ride id, for the platform chips.
     var rails: [String: RailInfo] = [:]
     var tap: (Ride) -> Void = { _ in }
@@ -2524,7 +2527,7 @@ struct TripLine: View {
             stops.append(Stop(name: Fmt.place(trip.last.toStop), time: trip.last.arrival, sub: "then \(trip.walkAfter) min walk"))
             segs.append(Seg(ride: nil, height: 24))
         }
-        stops.append(Stop(name: dest, time: trip.end, sub: "you’re there", end: true))
+        stops.append(Stop(name: dest, time: end, sub: "you’re there", end: true))
         return (stops, segs, boardAt)
     }
 

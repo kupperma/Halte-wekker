@@ -98,7 +98,27 @@ final class LegacyReaderTests: XCTestCase {
             bad += try Self.violations(["file": f, "forbidden": [".next", ".nextOptions", ".changeGuide"]])
             bad += try Self.tripReads(TravelFiles.source(f), ["next", "nextOptions", "arrival", "changeGuide"]).map { f + " " + $0 }
         }
+        // (S3a review) friends' "wait for me" target and ride list, and the change page (`ArrivalViewNew`): the same
+        // reads, in those bodies only (the rest of those files has other `next`s: a school alarm's, a delay's)
+        let scoped: [(file: String, within: String)] = [
+            ("ios/App/FriendExtrasStore.swift", "func rideWaitTarget\\("),
+            ("ios/App/FriendExtrasStore.swift", "private func myRides\\("),
+            ("ios/App/RideNew.swift", "struct ArrivalViewNew\\b"),
+        ]
+        for x in scoped {
+            let text: String = try TravelFiles.source(x.file)
+            guard let r = try SourceScan.bodyRange(text, x.within) else {
+                bad.append(x.file + ": no body for " + x.within)
+                continue
+            }
+            let body: String = SourceScan.slice(text, r)
+            bad += try Self.violations(["file": x.file, "within": x.within, "forbidden": [".next", ".nextOptions", ".changeGuide"]])
+            bad += try Self.tripReads(body, ["next", "nextOptions", "arrival", "changeGuide"]).map { x.file + " (" + x.within + ") " + $0 }
+        }
         let bodies: [[String: Any]] = [
+            // (S3a review, INV-36) the plan timeline's "you're there" row: the end its caller gives (`doorEnd(of:)`),
+            // never the planned trip's own
+            ["file": "ios/App/Go.swift", "within": "private var layout:", "forbidden": [".end"]],
             ["file": "ios/App/TripManager.swift", "within": "var nextText: String\\?", "forbidden": ["next"]],
             // (`a` is the activity projection of the frame: its arrival is the frame's, INV-01)
             ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
