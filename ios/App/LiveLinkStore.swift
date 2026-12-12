@@ -215,7 +215,8 @@ final class LiveLinkStore: ObservableObject {
             // (travel S3a, INV-13) the frame's next ride: its own departure (`TC.Project.legsS3a`, none for a missed one),
             // late only from a live time
             dep = t.frameLegs.liveLink.dep.map { Date(timeIntervalSince1970: Double($0)) }
-            if dep != nil, let n = t.frameNextRide, n.live { late = max(0, n.delay) }
+            // (travel S3b, parity with Android) its lateness from the frame (`frameNextLate`): "on time" only when live
+            if dep != nil { late = t.frameNextLate }
         } else if t.waitingToBoard {
             let planned: PlannedRide? = t.route?.planned?[safe: t.index]
             let first: Ride? = planned.flatMap { p in rides.first { $0.tripId == p.tripId } } ?? rides.first
@@ -293,7 +294,11 @@ final class LiveLinkStore: ObservableObject {
                 x.stops = r.stops[a...b].map { Self.stopIn($0, planned: true) }
             }
             let ride: Ride? = tripId.flatMap { id in rides.first { $0.tripId == id } }
-            if k != t.index, let r = ride, r.live { x.late = max(0, r.delay) }
+            if k == t.index + 1, t.frameNext != nil {
+                x.late = t.frameNextLate          // (travel S3b, parity with Android: the frame's, none when missed)
+            } else if k != t.index, let r = ride, r.live {
+                x.late = max(0, r.delay)
+            }
             if k >= t.index { x.notes = notes(p, leg: l, cancelled: ride?.cancelled ?? false) }
             legs.append(x)
         }

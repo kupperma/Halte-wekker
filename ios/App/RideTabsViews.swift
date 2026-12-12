@@ -452,7 +452,7 @@ struct RideTabsSection<Current: View>: View {
         guard let l = trip.legs[safe: k] else { return nil }
         // (travel S3a, INV-13) the frame's next ride; (S3a review) a missed one stays the plan's ride throughout (its line,
         // platform and stops; no time of its own), never mixed with the ride offered instead
-        if k == trip.index + 1, trip.frameChange?.missed != true, let n = trip.frameNextRide { return n }
+        if k == trip.index + 1, trip.frameChange.map(TripManager.changeGone) != true, let n = trip.frameNextRide { return n }
         if let r = door?.rides[safe: k], trip.plannedRide(k).map({ $0.tripId == r.tripId }) ?? true { return r }
         guard let p = trip.plannedRide(k) else { return nil }
         let dep: Date = p.departure
@@ -546,7 +546,7 @@ struct RideTabsSection<Current: View>: View {
     /// own source) and arrival while it is to come; a missed ride shows no time of its own.
     private func nextTab(_ l: inout RideTabs.LegIn, _ x: TC.Project.Next, dep d: TC.TimeView?) {
         let train: Bool = x.kind == .train
-        let pending: Bool = x.call == TC.Change.pending
+        let pending: Bool = TC.Change.counted(x.call)
         l.line = train ? Transit.trainLabel(x.line) : x.line
         l.name = train ? Self.trainName(l.line) : (l.line.isEmpty ? "Bus" : "Bus \(l.line)")
         l.dep = x.dep.map(Double.init)
@@ -554,6 +554,25 @@ struct RideTabsSection<Current: View>: View {
         l.arr = x.arr.map(Double.init)
         l.schedArr = nil
         l.live = pending && d?.source == .live
+        // (travel S3b, parity with Android) its words from the frame: missed, may have left, look out, on it (cancelled:
+        // struck); while counted down "on time" only for a live time, "last known" for a lent one
+        if x.call == TC.Change.cancelled {
+            l.cancelled = true
+        } else if !pending {
+            l.shown = RideTabs.Shown(delay: nil, label: Self.nextWord(x.call))
+        } else if let d {
+            l.shown = RideTabs.Shown(delay: d.delayMin, label: d.label, stale: d.source == .lastLive)
+        }
+    }
+
+    /// (travel S3b) Tab k+1's word for a call that isn't counted down (`TC.Change`).
+    static func nextWord(_ call: String) -> String {
+        switch call {
+        case TC.Change.maybe: return RideTabs.maybeWord
+        case TC.Change.lookOut: return RideTabs.lookOutWord
+        case TC.Change.made: return RideTabs.madeWord
+        default: return RideTabs.missedWord
+        }
     }
 
     /// NS for a train leg: cancelled, its live time and platform from the board (not for the one you're on: you've

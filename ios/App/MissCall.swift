@@ -55,11 +55,15 @@ enum MissCall {
         var seen: Seen
         /// How far you are from its stop (nil: not known).
         var youMetres: Double?
+        /// (travel S3b, change-8, logs-7) You are moving with it (the next-leg look has you on it): you made it, never
+        /// "maybe missing" it.
+        var movingWith: Bool
 
-        init(live: Bool = true, seen: Seen = .none, youMetres: Double? = nil) {
+        init(live: Bool = true, seen: Seen = .none, youMetres: Double? = nil, movingWith: Bool = false) {
             self.live = live
             self.seen = seen
             self.youMetres = youMetres
+            self.movingWith = movingWith
         }
     }
 
@@ -108,8 +112,10 @@ enum MissCall {
     /// At the change: its own GPS first (at or before the stop: coming; well past it within a minute of its time or
     /// later: gone). Without GPS and without a live time: "look out for it" from its time until 3 minutes after, and
     /// as long as you're near its stop; missed only after that. With a live time: a minute's grace, then "maybe" for
-    /// up to 3 minutes ("look out for it" near its stop), then missed.
+    /// up to 3 minutes ("look out for it" near its stop), then missed. (travel S3b) Moving with it: fine (you're on it).
     static func atChange(departure: Date, next: Next, now: Date) -> Call {
+        // (travel S3b, change-8) on it already: made, whatever its clock says
+        if next.movingWith { return .fine }
         let past: TimeInterval = now.timeIntervalSince(departure)
         switch next.seen {
         case .notLeft:
@@ -162,10 +168,25 @@ enum MissCall {
         return (n, .maybe, false)
     }
 
+    /// (travel S3b, SPEC 4.8) The guide's call for the core's (`frame.change.call`, held by the core already): pending and
+    /// made count as fine (to come, or you're on it), cancelled as missed (the guide says cancelled itself); nil: not a
+    /// call the core makes.
+    static func core(_ c: String) -> Call? {
+        switch c {
+        case TC.Change.pending, TC.Change.made: return .fine
+        case TC.Change.tight: return .tight
+        case TC.Change.lookOut: return .lookOut
+        case TC.Change.maybe: return .maybe
+        case TC.Change.missed, TC.Change.cancelled: return .missed
+        default: return nil
+        }
+    }
+
     /// (travel S3a review, as Android's `RideTick.windowMiss`) The frame's miss outside the next-ride window through the
     /// same hold (`step`, `key` one per next ride): nil when it isn't outside; else `maybe` for the first minute ("May
     /// have left · Look out for it", no switch), then `missed` (told: the core's words and the ride instead). When the
-    /// ride comes back in the window the guide's own call takes the same hold and takes a told miss back.
+    /// ride comes back in the window the guide's own call takes the same hold and takes a told miss back. (travel S3b: the
+    /// core holds a fresh miss itself and calls a miss outside the window at once; the guide follows it, `core`.)
     static func windowMiss(_ h: Hold, outside: Bool, key: String, now: Date) -> (hold: Hold, call: Call, retract: Bool)? {
         outside ? step(h, call: .missed, key: key, now: now) : nil
     }

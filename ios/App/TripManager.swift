@@ -409,11 +409,20 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     var pickedTripId: String? { legPick?.ride.tripId }
 
     private func clearChoices() {
-        legPick = nil; changeFaster = nil; changeChoices = []; choicesAt = nil; choicesKey = ""
+        legPick = nil; changeFaster = nil; changeChoices = []; choicesAt = nil; choicesKey = ""; choicesRun = false
     }
+    /// (travel S3b, INV-18) The planned ride in the choices is "Yours · run": it leaves before your walk by the board,
+    /// but it may still come or you can run for it.
+    @Published private(set) var choicesRun = false
     private var readyTold = false                         // "Get ready" one stop before yours, told for this leg
     // 0.42.3: a field log of 27 November (`MissCall`, `ShortLeg`, `RideGuards.plannedNextAmong`)
     private var missHold = MissCall.Hold()                // a miss is told only once it has held a minute
+    /// (travel S3b, change-8, logs-7) At a change, the next leg's look has you moving with this ride (its key, the leg,
+    /// when): the change's call is `made`, never "maybe missing" (`movingWithNext`).
+    private var nextMovingWith: (leg: Int, key: String, at: Date)?
+    /// (travel S3b, change-22, logs-11) The ride a Switch or Faster took for a leg (its index, the trip id): boarding
+    /// it is "took another", never counted as a change made or missed (`noteBoarding`).
+    private var changeSwitched: (leg: Int, key: String)?
     private var quietLeg = false                          // awake without the alarm (short, or started inside its wake)
     private var ringInUse = false                         // (0.42.9) the ring now is the one chime while you used the phone
     /// (0.42.9) Where the vehicle you're on really goes (its last stop, else the planned headsign): the ride's headline.
@@ -661,6 +670,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if !demo { BatteryMeter.rideStart() }             // (a ride already on ends there first)
         resumable = nil                                   // (a new trip: the one you ended isn't gone on with)
         clearChoices()
+        changeSwitched = nil
         route = r
         tripDest = dest ?? Self.destOf(r, direction); finalLooked = nil      // (0.54.28)
         boardAlternatives = alternatives
@@ -1057,6 +1067,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                  fromPlan: Bool = false) {
         guard index + 1 < legs.count else { return }
         index += 1
+        // (travel S3b, change-17, INV-16) the change is made: its choices and Faster go (the pick stays the leg's ride)
+        changeFaster = nil; changeChoices = []; choicesAt = nil; choicesKey = ""
         NoticeSweep.drop(.legStarted)                     // (0.42.25) the last leg's notices are old now
         sound.startTrip()
         setBackup(backup ?? backupMinutes)
@@ -1127,7 +1139,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         detectTask?.cancel(); detectTask = nil
         demoTask?.cancel(); demoTask = nil; demo = false
         finishTask?.cancel(); finishTask = nil; finishedAt = nil
-        watchLeft = nil; transferAnchor = nil; changeSince = nil; changeFirst = nil; changePlanned = nil
+        watchLeft = nil; transferAnchor = nil; changeSince = nil; changeFirst = nil; changePlanned = nil; nextMovingWith = nil
+        changeSwitched = nil
         setBackup(0)
         loudThisRide = false                              // (0.43.4) "Out loud this ride" ends with it
         sound.endTrip()
@@ -2197,6 +2210,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     if let p = planned, let l = self.legs[safe: li], self.leftAtSpeed(from: l.from) {
                         let dep: Date = self.liveDeparture(of: p, leg: li).at
                         left = TimetableStart.allowed(now: now, departure: dep)
+                        // (travel S3b, change-8) clearly away on it by its timetable: moving with it
+                        if left, forNextLeg { self.nextMovingWith = (leg: li, key: p.tripId, at: now) }
                         if !left, now < dep {
                             let label = TripManager.logLabel(Vehicle(tripId: p.tripId, line: p.line, isTrain: p.isTrain))
                             let mins = Int((dep.timeIntervalSince(now) / 60).rounded())
@@ -2226,6 +2241,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 // (0.43.4) this look for `RideGuards.switchToFitting`: the best, whether it fits, and its kind against the
                 // planned one's
                 let fitsNow: Bool = m.cost < R.expected
+                // (travel S3b, change-8, logs-7) going away from the change with one that fits you: moving with it
+                if forNextLeg, gateOpen, fitsNow { self.nextMovingWith = (leg: li, key: m.vehicle.tripId, at: Date()) }
                 let sameKindNow: Bool = planned.map { $0.isTrain == m.vehicle.isTrain } ?? false
                 fitLooks.append(RideGuards.FitLook(at: Date(), best: m.vehicle.tripId, fits: fitsNow, sameKind: sameKindNow, heldMetres: nil))
                 if fitLooks.count > 6 { fitLooks.removeFirst(fitLooks.count - 6) }
@@ -4255,6 +4272,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         return MissCall.seen(vehicleMetres: at, stopMetres: stopAt, fixAge: now.timeIntervalSince(f.at))
     }
 
+    /// (travel S3b, change-8, logs-7) The ride the next leg's look has you moving with at this change, while that look
+    /// is at most `MissCall.hold` old; nil otherwise.
+    private func movingWithNext(now: Date) -> String? {
+        guard phase == .transfer, let m = nextMovingWith, m.leg == index + 1, now.timeIntervalSince(m.at) <= MissCall.hold else { return nil }
+        return m.key
+    }
+
     /// (0.42.3) The ride you're on has fresh data on when you're in (`MissCall.fresh`): its own GPS, or its live times.
     private func feedingFresh(now: Date) -> Bool {
         let gpsAge: TimeInterval? = vehicle.flatMap { RealPositionsStore.shared.fix(for: $0.tripId, now: now) }.map { now.timeIntervalSince($0.at) }
@@ -4305,11 +4329,22 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let grade: String? = phase == .transfer ? nil : rideGradeNow
         // (travel S3a, change-1, logs-12) the planned ride outside the next-ride window: missed, never tight nor "run",
         // its time never shown; the rides the core offers instead, in its order; the next ones looked up once a minute.
-        // (S3a review, 0.42.3 as Android) told through the guide's hold (`MissCall.windowMiss`): "May have left · Look out
-        // for it" for a minute (the guide below, no switch), then the core's words; taken back when it comes back
-        let held = MissCall.windowMiss(missHold, outside: fc?.missed == true, key: "\(index)|\(planned.tripId)", now: now)
-        if let h = held { missHold = h.hold }
-        if let c = fc, c.missed, held?.call == .missed {
+        // (travel S3b) said as the core calls it: at once (the S3a guide's own minute's hold is the core's now, for the
+        // misses it holds); taken back when it comes back
+        // (travel S3b, change-6, INV-15) a cancelled next ride: said so at once (no hold), never counted down, the core's
+        // rides instead with the switch
+        if let c = fc, c.call == TC.Change.cancelled {
+            let instead: [ChangeGuide.Ride] = c.instead.map { guideRide(key: $0.key, line: $0.line, kind: $0.kind, dep: $0.dep, base: nil) }
+            let g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
+                                      later: instead, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, cancelled: true)
+            rideLog("change · the planned \(ChangeGuide.label(planned)) is cancelled", once: "cancelled|\(index)|\(planned.tripId)", every: 300)
+            if instead.isEmpty, phase != .transfer, Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
+            if g != changeGuide { changeGuide = g }
+            return
+        }
+        // (travel S3b, SPEC 4.8) the core holds a fresh miss a minute itself ("maybe"); a miss outside the window it calls
+        // at once (rule 3 waives it at the change while its own GPS says not left, or near its stop with no live time)
+        if let c = fc, c.reason == TC.Change.outside, c.call == TC.Change.missed {
             let instead: [ChangeGuide.Ride] = c.instead.map { guideRide(key: $0.key, line: $0.line, kind: $0.kind, dep: $0.dep, base: nil) }
             let g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
                                       later: instead, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, outsideWindow: true)
@@ -4334,18 +4369,29 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if atChange, let f = lastFix, let p = nextStop, now.timeIntervalSince(f.timestamp) < 120, f.horizontalAccuracy >= 0, f.horizontalAccuracy < 150 {
             you = f.distance(from: CLLocation(latitude: p.coordinate.latitude, longitude: p.coordinate.longitude))
         }
-        let known = MissCall.Next(live: pg.live, seen: seen, youMetres: you)
+        let known = MissCall.Next(live: pg.live, seen: seen, youMetres: you, movingWith: movingWithNext(now: now) == planned.tripId)
         let fresh: Bool = atChange || feedingFresh(now: now)
-        let first: MissCall.Call = held != nil ? .missed
-            : ChangeGuide.call(arrive: arr, next: planned, learned: learned, now: now, atChange: atChange, seen: known, fresh: fresh)
-        let step = held ?? MissCall.step(missHold, call: first, key: "\(index)|\(planned.tripId)", now: now)
+        // (travel S3b, SPEC 4.8) the core's call on its next ride (cancelled, made, the window, on the way, at the change
+        // by `Reach`), held by the core (no second hold here), with only the rides it offers instead (`Reach` not left,
+        // cancelled or too late: change-15, change-20); the guide's own call and hold only without a change frame
+        let core: MissCall.Call? = fc.flatMap { MissCall.core($0.call) }
+        if let c = fc, TC.Change.offers(c.call) {
+            later = c.instead.map { guideRide(key: $0.key, line: $0.line, kind: $0.kind, dep: $0.dep, base: nil) }
+        }
+        let first: MissCall.Call = core
+            ?? ChangeGuide.call(arrive: arr, next: planned, learned: learned, now: now, atChange: atChange, seen: known, fresh: fresh)
+        let wasMissed: Bool = changeGuide?.missed == true && changeGuide?.planned?.tripId == planned.tripId
+        let step: (hold: MissCall.Hold, call: MissCall.Call, retract: Bool) = core.map { c in
+            (hold: MissCall.Hold(key: "\(index)|\(planned.tripId)"), call: c, retract: wasMissed && c != .missed)
+        } ?? MissCall.step(missHold, call: first, key: "\(index)|\(planned.tripId)", now: now)
         missHold = step.hold
         var changeAt: [GeoPoint] = []
         if let p = nextStop { changeAt.append(GeoPoint(p.coordinate)) }
         if let l = legs[safe: index] { changeAt.append(GeoPoint(l.to.coordinate)) }
         let g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
                                   later: later, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, atChange: atChange,
-                                  seen: known, fresh: fresh, call: step.call, feeding: feedingRide(), changeAt: changeAt)
+                                  seen: known, fresh: fresh, call: step.call, feeding: feedingRide(), changeAt: changeAt,
+                                  framed: core != nil)
         let at: String = Fmt.hhmm(planned.departure)
         if seen == .notLeft, now.timeIntervalSince(planned.departure) > MissRule.grace {
             rideLog("change · the \(at) is still at or before the stop by its own GPS: not missed",
@@ -4364,8 +4410,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         // (night fix, change-4) no ride instead on the way: tight while it leaves after you're there, else missed
         if step.call == .missed, !atChange, g.target.tripId == planned.tripId {
+            let why: String = core != nil ? "missed (the call: \(fc?.reason ?? "missed"))" : "the \(at) leaves before you're there, missed"
             rideLog(g.call == .tight ? "change · no ride instead from the change: tight, run for the \(at)"
-                    : "change · no ride instead from the change: the \(at) leaves before you're there, missed",
+                    : "change · no ride instead from the change: \(why)",
                     once: "noinstead|\(index)|\(planned.tripId)|\(g.missed)", every: 300)
             // (0.54.25) the next ones from when you're there now (`refreshEta` plans from `shownArrival`), once a minute
             if Date().timeIntervalSince(lastEta) >= 60 { refreshEta(force: true) }
@@ -4378,6 +4425,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// The change guide's switch is offered: the planned one is missed, another one is made, and the trip is a planned
     /// one (its rides known leg by leg) so the rest can be planned again.
     var canSwitchChange: Bool {
+        // (travel S3b) never where the core offers no switch (`frame.change.canSwitch`)
+        guard frameChange?.canSwitch != false else { return false }
         guard let g = changeGuide, g.missed, let p = g.planned, g.target.tripId != p.tripId, let r = route,
               let c = r.custom, let pl = r.planned, pl.count == c.count else { return false }
         return index + 1 < c.count
@@ -4407,6 +4456,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let plannedNow: [PlannedRide] = Array(planned[...i]) + restPlanned
         let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: legsNow, planned: plannedNow, plannedEnd: r.plannedEnd)
         legPick = nil; changeFaster = nil
+        changeSwitched = (leg: i + 1, key: t.first.tripId)       // (travel S3b, change-22)
         route = nr
         legs = nr.legs(direction)
         next = t.first
@@ -4546,14 +4596,24 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let walked = samples.filter { $0.timestamp >= here.timestamp.addingTimeInterval(-240) }.map { Fix($0) }
             if let w = Habits.walkSpeed(of: walked) { HabitStore.shared.addWalk(w) }
         }
-        if index > 0, changeToRecord, let a = changeArrived, let p = plannedRide(index) {
+        // (travel S3b, change-22, logs-11) against the plan's own ride for the leg (never the one picked at the change);
+        // a ride a Switch or Faster took, or one picked by hand that isn't the planned one, is "took another": not
+        // counted (`TC.Change.outcomeOf`, the engine's own rule), only made or missed go into your change odds
+        if index > 0, changeToRecord, let a = changeArrived, let p = route?.planned?[safe: index] {
             changeToRecord = false
             let from = GeoPoint(l.from.coordinate)
             let dep = stops.filter { Geo.metres(GeoPoint($0.coordinate), from) <= 1500 }
                 .min { Geo.metres(GeoPoint($0.coordinate), from) < Geo.metres(GeoPoint($1.coordinate), from) }?.arrival
-            if let made = ChangeOdds.made(plannedTrip: p.tripId, plannedDeparture: p.departure, boardedTrip: v.tripId, boardedDeparture: dep) {
-                HabitStore.shared.recordChange(from: a.fromLine, to: p.line, at: l.from.name, time: p.departure, made: made)
-                rideLog("change · \(made ? "made it" : "missed it") · \(a.fromLine) → \(p.line) at \(l.from.short)")
+            let switched: Bool = changeSwitched.map { $0.leg == index } ?? false
+            let boardedDep: Int? = dep.map { TC.Num.whole($0.timeIntervalSince1970) }
+            let outcome: String? = TC.Change.outcomeOf(plannedKey: p.tripId, boardedKey: v.tripId, switched: switched, byHand: pickedByHand,
+                                                       boardedDep: boardedDep, plannedDep: TC.Num.whole(p.departure.timeIntervalSince1970))
+            if outcome == TC.Change.tookAnother {
+                rideLog("change · took another · \(a.fromLine) → \(v.line) at \(l.from.short): not counted")
+            } else if let o = outcome {
+                let ok: Bool = o == TC.Change.made
+                HabitStore.shared.recordChange(from: a.fromLine, to: p.line, at: l.from.name, time: p.departure, made: ok)
+                rideLog("change · \(ok ? "made it" : "missed it") · \(a.fromLine) → \(p.line) at \(l.from.short)")
             }
         }
     }
@@ -5555,7 +5615,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// without its time and naming the first ride offered instead (`SlowBusPush`).
     private func checkTightChange() {
         guard !demo, phase == .sleeping || phase == .awake, let v = vehicle, !v.isTrain, let r = route, index + 1 < legs.count,
-              let arr = shownArrival, let c = frameChange, c.showChange, let d = c.ride.dep else { return }
+              let arr = shownArrival, let c = frameChange, c.showChange, c.call != TC.Change.cancelled, c.call != TC.Change.made,
+              let d = c.ride.dep else { return }
         let key = "\(r.id)|\(index)"
         guard tightTold != key else { return }
         let dep = Date(timeIntervalSince1970: Double(d.at))
@@ -5567,7 +5628,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // (0.42.3) the next one named only when it isn't this line again: the first ride the core offers instead of a
         // missed one; else the next one refreshEta found that you can make, if it's a later one
         var later: String = ""
-        if c.missed {
+        if TC.Change.offers(c.call) {
             if let i = c.instead.first, !(i.line == v.line && (i.kind == .train) == v.isTrain) {
                 later = " The next \(i.name) leaves \(Fmt.hhmm(Date(timeIntervalSince1970: Double(i.dep.at))))."
             }
@@ -5787,7 +5848,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return w
         }
         let now: TimeInterval = Date().timeIntervalSince1970
-        let ranked = ChangeChoices.rank(opts, now: now)
+        // (travel S3b, change-5, logs-9, INV-18) the planned one stays while the core keeps it in its choices (it can
+        // still come or you can run for it: `frame.change.choices`, its own `Reach`), marked "Yours · run" for a run
+        let fc: TC.ChangeFrame? = frameChange
+        let mine: String? = plannedRide(index + 1)?.tripId ?? fc?.ride.key
+        let yours: TC.ChangeFrame.Choice? = fc?.choices?.first { $0.yours && $0.key == mine }
+        let ranked: [ChangeChoices.Option] = ChangeChoices.keepingYours(opts, now: now, ahead: Double(TC.Change.windowAhead),
+                                                                        yoursKey: mine, keep: yours != nil)
+        let run: Bool = yours?.run ?? false
+        if run != choicesRun { choicesRun = run }
         if ranked != changeChoices { changeChoices = ranked }
         let summary: String = ranked.prefix(5).map { o in
             "\(o.line) \(Fmt.hhmm(Date(timeIntervalSince1970: o.departure)))\(o.letter.isEmpty ? "" : " \(o.letter)") → \(Fmt.hhmm(Date(timeIntervalSince1970: o.arrival)))"
@@ -5845,6 +5914,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                   arrival: arr, headsign: o.headsign)
         let was: String = plannedRide(index + 1)?.line ?? next?.line ?? ""
         legPick = (leg: index + 1, planned: planned, ride: ride)
+        changeSwitched = (leg: index + 1, key: o.tripId)         // (travel S3b, change-22)
         next = ride
         if index + 2 == legs.count { arrival = arr }
         changePlanned = TransferPolicy.Listed(id: o.tripId, departure: dep)
@@ -6405,7 +6475,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let s3: TC.Project.ActivityS3a = travelS3a
             text = s3.changeText
             leaves = s3.changeLeaves.map { Date(timeIntervalSince1970: Double($0)) }
-            change = c.showChange && !c.missed
+            change = c.showChange && c.counted
             // (travel S3a review) the guide told a miss of the frame's ride (`MissCall`, the frame still pending): its words
             // name the ride instead, so no countdown to the one that has left
             if frameGuide?.missed == true { leaves = nil }
@@ -6852,7 +6922,50 @@ extension TripManager {
         c.walkS = ChangeGuide.needS(walk: changeWalkMin(key: pl.key), learned: Habits.changeMinutes(HabitStore.shared.book))
         c.options = changeOptions(leg: n, pick: pick)
         c.switchedTo = pick.map(\.tripId)
+        // (travel S3b, SPEC 4.7, 4.8) the next ride's own GPS against its stop, you at the change and your walk
+        let own: (left: Bool?, age: Double?) = changeOwnGps(pl.key, now: now)
+        c.planned?.ownGpsLeft = own.left
+        c.planned?.ownGpsAgeS = own.age
+        c.you = changeYou(stop: n.from, now: now)
+        c.walk = Self.walkIn()
         return c
+    }
+
+    /// (travel S3b, SPEC 4.7) Your walk as `WalkPlan.mine` takes it: your learned speed, its walks, the planner's speed.
+    static func walkIn() -> TC.WalkIn {
+        let b: HabitBook = HabitStore.shared.book
+        return TC.WalkIn(speedMps: Habits.walkSpeed(b), walks: b.walks.count,
+                         plannerSpeedMps: HabitStore.pedestrianSpeed() ?? Habits.plannerWalk)
+    }
+
+    /// (travel S3b) The next ride's own GPS at the change (`plannedSeen`): past its stop (true), at or before it (false),
+    /// and how old that fix is; nil, nil: none that places it.
+    private func changeOwnGps(_ id: String, now: Date) -> (left: Bool?, age: Double?) {
+        guard phase == .transfer, let f = RealPositionsStore.shared.fix(for: id) else { return (nil, nil) }
+        let age: Double = now.timeIntervalSince(f.at)
+        switch plannedSeen(id) {
+        case .gone: return (true, age)
+        case .notLeft: return (false, age)
+        case .none: return (nil, nil)
+        }
+    }
+
+    /// (travel S3b, SPEC 4.8 `you`) At the change: how far you are from the next ride's stop (a fix at most 2 minutes
+    /// old and good to 150 m), whether you are going toward it (20 m nearer than half a minute before), and the ride
+    /// the next leg's look has you moving with. On the way: you, nothing known yet (the core calls by your arrival).
+    private func changeYou(stop: Place, now: Date) -> TC.ChangeIn.You {
+        guard phase == .transfer else { return TC.ChangeIn.You() }
+        let p = CLLocation(latitude: stop.coordinate.latitude, longitude: stop.coordinate.longitude)
+        var metres: Double?
+        if let f = lastFix, now.timeIntervalSince(f.timestamp) < 120, f.horizontalAccuracy >= 0, f.horizontalAccuracy < 150 {
+            metres = f.distance(from: p)
+        }
+        var toward = false
+        if let m = metres, let before = samples.last(where: { now.timeIntervalSince($0.timestamp) >= 30 && now.timeIntervalSince($0.timestamp) < 90 }),
+           before.horizontalAccuracy >= 0, before.horizontalAccuracy < 150 {
+            toward = before.distance(from: p) - m >= 20
+        }
+        return TC.ChangeIn.You(metresToStop: metres, movingToward: toward, movingWithKey: movingWithNext(now: now))
     }
 
     /// (travel S3a) The planned walk at the change, minutes: the ride picked at the change, else the held ride of the
@@ -6874,10 +6987,32 @@ extension TripManager {
         (route?.plannedEnd ?? plannedRide(legs.count - 1)?.arrival)?.timeIntervalSince1970
     }
 
+    /// (travel S3b, change-17, INV-16) The change section's choices and Faster are shown only while the frame shows the
+    /// change (not once leg k+1 is boarded, not on the last leg, not when the ride doesn't call at its stop) and you are
+    /// not on the next ride already (made: `frame.change.choices` is empty then).
+    var changeShown: Bool {
+        guard index + 1 < legs.count else { return false }
+        guard let c = frameChange else { return true }
+        return c.showChange && c.call != TC.Change.made
+    }
+
+    /// (travel S3b) The frame's next ride is gone: missed or cancelled (the screens offer the first ride instead).
+    nonisolated static func changeGone(_ c: TC.ChangeFrame) -> Bool {
+        c.call == TC.Change.missed || c.call == TC.Change.cancelled
+    }
+
     /// (travel S3a) The change of the frame after the leg you're on (`fromLeg` is that leg, 1-based); nil otherwise.
     var frameChange: TC.ChangeFrame? {
         guard let c = TravelHost.shared.frame.change, c.fromLeg == index + 1 else { return nil }
         return c
+    }
+
+    /// (travel S3b, parity with Android's `TravelScreens.nextDep`) The next ride's lateness as the live page takes it
+    /// (`TC.Project.pageLate`): 0 ("on time") only from a live time, a lent or late one only when not 0; none when it is
+    /// not counted down (missed, cancelled, look out, maybe, made).
+    var frameNextLate: Int? {
+        guard let c = frameChange, c.showChange, c.counted, let d = c.ride.dep else { return nil }
+        return TC.Project.pageLate(TC.Project.shareLate(d), live: d.source == .live)
     }
 
     /// (travel S3a, INV-13) The next ride every surface shows (`TC.Project.next`): its departure only while pending.
@@ -6898,7 +7033,7 @@ extension TripManager {
     /// while pending; a missed one is never offered: the first ride offered instead then (`instead`, the core's order).
     private var frameOffered: (key: String, line: String, kind: TC.Kind, dep: TC.TimeView, arr: TC.TimeView?)? {
         guard let c = frameChange, c.showChange else { return nil }
-        if c.missed {
+        if Self.changeGone(c) {
             guard let i = c.instead.first else { return nil }
             return (i.key, i.line, i.kind, i.dep, i.arr)
         }
@@ -6983,8 +7118,13 @@ extension TripManager {
             let at: Date = changeSince ?? now
             return TC.ChangeIn.Arrive(at: at.timeIntervalSince1970, off: true)
         }
-        if let a = TravelHost.shared.frame.ride?.arrival { return TC.ChangeIn.Arrive(at: Double(a.at)) }
-        return shownArrival.map { TC.ChangeIn.Arrive(at: $0.timeIntervalSince1970) }
+        // (travel S3b, change-16) fresh only from the ride's own GPS (its age here) or the frame's live arrival (the core
+        // reads that from the ride frame itself), never from "a vehicle is known"
+        let gpsAge: Double? = vehicle.flatMap { RealPositionsStore.shared.fix(for: $0.tripId, now: now) }.map { now.timeIntervalSince($0.at) }
+        if let a = TravelHost.shared.frame.ride?.arrival {
+            return TC.ChangeIn.Arrive(at: Double(a.at), gpsAgeS: gpsAge)
+        }
+        return shownArrival.map { TC.ChangeIn.Arrive(at: $0.timeIntervalSince1970, gpsAgeS: gpsAge) }
     }
 
     /// (travel S3a) The rides the app holds for the next leg, each with when it was had: the ride picked at the change,

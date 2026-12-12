@@ -141,9 +141,22 @@ enum RideTabs {
         if isShort(l) { return ("Short train", .warn) }
         if k == current && l.tracked { return ("live", .live) }
         if k == current, let s = l.shown { return shownState(s) }
+        // (travel S3b, parity with Android) the next ride's tab from the frame: missed, may have left, look out (warn), on
+        // it, or its label (or "last known") as the current one's; nothing said: as before
+        if k == current + 1, let s = l.shown {
+            if [missedWord, maybeWord, lookOutWord].contains(s.label) { return (s.label, .warn) }
+            if s.label == madeWord { return (madeWord, .ok) }
+            if s.calling, !s.label.isEmpty || s.stale { return shownState(s) }
+        }
         if l.live { return ("on time", .ok) }
         return ("timetable", .muted)
     }
+
+    /// (travel S3b) The next ride's tab when the frame calls it missed, maybe missed, look out, or made.
+    static let missedWord: String = "missed"
+    static let maybeWord: String = "may have left"
+    static let lookOutWord: String = "look out"
+    static let madeWord: String = "on it"
 
     /// (travel S1c) The current leg's words from the frame's label: "on time" (a live time), "2 early", "timetable",
     /// "planned"; a last live time with no lateness "last known"; else "estimate". Never "on time" from a time that isn't

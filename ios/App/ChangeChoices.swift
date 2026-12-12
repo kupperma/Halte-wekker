@@ -97,6 +97,20 @@ enum ChangeChoices {
         }.map(\.element)
     }
 
+    /// (travel S3b, change-5, logs-9, INV-18) `rank` up to `ahead` s from now, with yours (`yoursKey`) kept while `keep`
+    /// (the core keeps it in its choices: it can still come or you can run for it, though it leaves sooner than your
+    /// walk to it by this board), where it gets there among the rest. A cancelled one is never put back.
+    static func keepingYours(_ options: [Option], now: TimeInterval, ahead: TimeInterval, yoursKey: String?, keep: Bool) -> [Option] {
+        var rows: [Option] = rank(options, now: now).filter { $0.departure <= now + ahead }
+        guard keep, let k = yoursKey, !rows.contains(where: { $0.tripId == k }),
+              let p = options.first(where: { $0.tripId == k && !$0.cancelled }) else { return rows }
+        let at: Int = rows.firstIndex { o in
+            o.arrival > p.arrival || (o.arrival == p.arrival && o.departure > p.departure)
+        } ?? rows.count
+        rows.insert(p, at: at)
+        return rows
+    }
+
     /// The one to offer instead of the planned one: it gets there at least `gain` sooner than the planned one does
     /// (as listed, else `plannedArrival`), and can be walked to with `spare` to go. The earliest there of those. Nil:
     /// none, or nothing to compare with. A delay of the planned one at the stop its trip starts from is only predicted

@@ -7,6 +7,8 @@ struct DSChangeChoiceList: View {
     let dest: String
     let mine: String?
     var updated: Date? = nil
+    /// (travel S3b, INV-18) Yours leaves before your walk: "Yours · run".
+    var run: Bool = false
     @State private var more = false
 
     var body: some View {
@@ -15,7 +17,7 @@ struct DSChangeChoiceList: View {
             DSHeader(title: "Next buses to \(dest)", sub: updated.map { "updated \(Fmt.hhmm($0))" })
                 .padding(.bottom, 6)
             ForEach(shown) { o in
-                DSChangeChoiceRow(o: o, mine: o.tripId == mine)
+                DSChangeChoiceRow(o: o, mine: o.tripId == mine, run: run)
             }
             if choices.count > 6 {
                 Button { withAnimation(DS.quick) { more.toggle() } } label: {
@@ -31,6 +33,7 @@ struct DSChangeChoiceList: View {
 struct DSChangeChoiceRow: View {
     let o: ChangeChoices.Option
     let mine: Bool
+    var run: Bool = false
 
     var body: some View {
         let dep = Date(timeIntervalSince1970: o.departure)
@@ -47,7 +50,7 @@ struct DSChangeChoiceRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("From \(from) · \(walk) min walk").font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(2)
                 if mine {
-                    Label("Yours", systemImage: "checkmark").font(DS.caption).foregroundStyle(DS.accentSoftText)
+                    Label(run ? "Yours · run" : "Yours", systemImage: "checkmark").font(DS.caption).foregroundStyle(DS.accentSoftText)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(DS.accentSoft, in: Capsule())
                 }

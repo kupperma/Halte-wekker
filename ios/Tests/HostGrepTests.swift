@@ -56,6 +56,11 @@ final class HostGrepTests: XCTestCase {
     /// `TC.Start.byHand`) and starts only on its `startRide`; it no longer asks `FarStart` by itself.
     func test_byHandThroughCore() throws { try check("byHandThroughCore") }
 
+    /// S3b (change-22, logs-11): the change outcome when the next leg starts goes into your change odds only when made or
+    /// missed (`TC.Change.outcome`), never for a ride a Switch, Faster or a pick by hand took instead ("took another"),
+    /// and against the plan's own ride for the leg (never the one picked at the change, `plannedRide(index)`).
+    func test_oddsSkipsTookAnother() throws { try check("oddsSkipsTookAnother") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

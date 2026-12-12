@@ -37,6 +37,18 @@ final class MissCallTests: XCTestCase {
         XCTAssertEqual(MissCall.atChange(departure: at(0), next: unknownWhere, now: at(181)), .missed)
     }
 
+    /// (travel S3b, change-8, logs-7) Moving with the next ride (the next-leg look has you on it; a field ride said
+    /// "maybe missing" a few minutes after its time while on bus 1): fine at any time after its departure, never maybe or missed.
+    func test_s3b_movingWithItIsNeverMaybe() {
+        let on = MissCall.Next(live: false, seen: .none, youMetres: 470, movingWith: true)
+        for s in [-60.0, 78, 179, 181, 600] {
+            XCTAssertEqual(MissCall.atChange(departure: at(0), next: on, now: at(s)), .fine, "moving with it at \(s) s")
+        }
+        let liveOn = MissCall.Next(live: true, seen: .gone, youMetres: 900, movingWith: true)
+        XCTAssertEqual(MissCall.atChange(departure: at(0), next: liveOn, now: at(240)), .fine, "even its own GPS past the stop: you're on it")
+        XCTAssertEqual(MissCall.Next(live: false), MissCall.Next(live: false, movingWith: false), "not moving with it by default")
+    }
+
     func test_1a_theGuideSaysLookOutQuietly() {
         let next = bus("city-1", "1", 0)
         let later = [bus("city-8", "8", 300)]

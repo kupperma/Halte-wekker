@@ -87,13 +87,16 @@ enum ChangeGuide {
     /// 0.42.3 (`MissCall`): `seen` what is known of it at the change (a live time, its own GPS, how near you are; nil:
     /// a live time, and `notLeft`); `fresh` the ride you're on has fresh data (on the way); `call` the call as held
     /// (`MissCall.step`; nil: as this look has it); `feeding`/`changeAt` for the ride instead (`MissCall.sane`).
+    /// (travel S3b, SPEC 4.8) `framed`: `call` is the core's (`frame.change.call`, `later` its rides instead): a miss stays
+    /// a miss, never turned into "tight, run" here.
     static func guide(arrive: Date, arrivePlatform: String?, fromTrain: Bool, grade: String?, next: Ride, later: [Ride],
                       learned: Double?, now: Date, hhmm: (Date) -> String, atChange: Bool = false, notLeft: Bool = false,
                       seen: MissCall.Next? = nil, fresh: Bool = true, call: MissCall.Call? = nil,
-                      feeding: MissCall.Feeding? = nil, changeAt: [GeoPoint] = [], outsideWindow: Bool = false) -> Guide {
-        if outsideWindow {
+                      feeding: MissCall.Feeding? = nil, changeAt: [GeoPoint] = [], outsideWindow: Bool = false,
+                      cancelled: Bool = false, framed: Bool = false) -> Guide {
+        if outsideWindow || cancelled {
             return windowMiss(arrive: arrive, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: next,
-                              instead: later, learned: learned, now: now, hhmm: hhmm)
+                              instead: later, learned: learned, now: now, hhmm: hhmm, cancelled: cancelled)
         }
         let from: Date = max(arrive, now)
         var c: MissCall.Call = call ?? self.call(arrive: arrive, next: next, learned: learned, now: now, atChange: atChange,
@@ -108,7 +111,7 @@ enum ChangeGuide {
             // missed, said so, and the next ones are looked up (it said "Tight change · Run" for the 05:27 at noon).
             if let i = instead {
                 target = i
-            } else if !atChange, canRun(departure: next.departure, arrive: arrive) {
+            } else if !atChange, !framed, canRun(departure: next.departure, arrive: arrive) {
                 c = .tight
             }
         }
@@ -132,13 +135,15 @@ enum ChangeGuide {
     /// (travel S3a, change-1, logs-12) The planned ride is outside the next-ride window (`TC.Change`, it leaves before
     /// you're there or the data is another day's): missed, never tight and never "run", its time never shown nor counted
     /// down; the first of the rides offered instead (`frame.change.instead`, in the core's order) that you make.
+    /// (travel S3b, change-6, INV-15) A cancelled one the same way at once: "cancelled", never counted down.
     static func windowMiss(arrive: Date, arrivePlatform: String?, fromTrain: Bool, grade: String?, next: Ride, instead: [Ride],
-                           learned: Double?, now: Date, hhmm: (Date) -> String) -> Guide {
+                           learned: Double?, now: Date, hhmm: (Date) -> String, cancelled: Bool = false) -> Guide {
         let from: Date = max(arrive, now)
         let made: Ride? = instead.first { r in
             r.tripId != next.tripId && r.departure.timeIntervalSince(from) / 60 >= need(walk: r.walk, learned: learned)
         }
-        let text: String = windowWords(planned: next, instead: made, hhmm: hhmm)
+        let text: String = cancelled ? cancelledWords(planned: next, instead: made, hhmm: hhmm)
+            : windowWords(planned: next, instead: made, hhmm: hhmm)
         guard let i = made else {
             var g = Guide(target: next, minutes: 0, platforms: nil, walk: nil, countdown: "Looking for the next one", tight: true,
                           missed: true, planned: next, missText: text)
@@ -153,6 +158,13 @@ enum ChangeGuide {
         g.call = .missed
         g.note = words.note
         return g
+    }
+
+    /// (travel S3b, change-6) "The planned bus 1 is cancelled · next: bus 8 at HH:MM".
+    static func cancelledWords(planned: Ride, instead: Ride?, hhmm: (Date) -> String) -> String {
+        let what: String = "The planned \(label(planned)) is cancelled"
+        guard let i = instead else { return what }
+        return what + " · next: \(label(i)) at \(hhmm(i.departure))"
     }
 
     /// (travel S3a) "Can’t make the planned bus 1 · next: bus 8 at HH:MM": the planned ride's time is never shown.

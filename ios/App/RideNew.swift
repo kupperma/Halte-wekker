@@ -866,8 +866,9 @@ struct ArrivalViewNew: View {
             // (travel S3a, INV-13) the guide made from the frame's next ride
             ChangeGuideRows(guide: g, at: trip.leg?.to.short ?? n.from.short).dsPanel()
         }
-        if let f = trip.changeFaster {
-            // (0.46.1) another bus gets there clearly sooner: quietly, one tap to take it
+        if let f = trip.changeFaster, trip.changeShown {
+            // (0.46.1) another bus gets there clearly sooner: quietly, one tap to take it (travel S3b, INV-16: while the
+            // change is shown)
             DSFasterNote(offer: f).dsPanel()
         }
         if let r = trip.frameNextRide, let c = trip.changeChoices.first(where: { $0.tripId == r.tripId }), c.origin, c.delayMinutes >= 5 {
@@ -897,9 +898,10 @@ struct ArrivalViewNew: View {
             .dsPanel()
         }
         let dest: String = n.mode == .train || !RoleWords.current.onCorridor ? n.to.short : "Veghel"
-        if n.mode == .bus && !trip.changeChoices.isEmpty {
+        if n.mode == .bus && !trip.changeChoices.isEmpty && trip.changeShown {
             // (0.46.1) every stop letter's buses that get there, the first there on top (`ChangeChoices`)
-            DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.frameChange?.ride.key)
+            DSChangeChoiceList(choices: trip.changeChoices, dest: dest, mine: trip.plannedRide(trip.index + 1)?.tripId ?? trip.frameChange?.ride.key,
+                               run: trip.choicesRun)
                 .dsPanel()
         } else {
             DSTransferList(all: trip.upcoming, updated: trip.upcomingAt, error: trip.upcomingError, mode: n.mode,
