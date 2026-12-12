@@ -15,8 +15,9 @@ extension TC {
         var ride = RideMemory()
         /// S2a: the start gate's run of looks, its open ask, what was started or refused.
         var start = StartMemory()
-        /// (S3a) The last change snapshot, and the change and trip parts made from it.
+        /// (S3a) The last change snapshot, its frame and log memory; the trip end's frame.
         var change = ChangeMemory()
+        var trip = TripMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -39,7 +40,7 @@ extension TC {
         case startResult(StartResultIn)
         /// (S2a: the answer to "Which one?") What you did on a screen.
         case user(UserIn)
-        /// (S3a) The change ahead (SPEC 4.8), after each change-guide refresh and on each beat at or before a change.
+        /// (S3a) The change snapshot at t (SPEC 3.4: `TripManager` on each beat of a ride, outside the trip-fetch gate).
         case change(ChangeIn)
 
         var t: Double {
@@ -93,9 +94,9 @@ extension TC {
         var ride: RideFrame?
         /// (S2a) The start gate's last decision; nil before the first look.
         var start: StartFrame?
-        /// (S3a) The change ahead; nil on the last leg, or with no change snapshot.
+        /// (S3a) The next ride at the change; nil on the last leg, without a ride or a change snapshot.
         var change: ChangeFrame?
-        /// (S3a) The trip end; nil with neither a ride nor a change snapshot.
+        /// (S3a) The one trip end; nil without a ride or the snapshot's trip input.
         var trip: TripFrame?
     }
 
@@ -119,8 +120,6 @@ extension TC {
             effects = Watch.look(&s.watch, w)
         case .ride(let r):
             s.ride.last = r
-            // (S3a) no trip: no change ahead, no trip end
-            if r.phase == .idle { s.change.last = nil }
             let made = Ride.frame(&s.ride, r, t: e.t, once: &s.once, newInput: true)
             ride = made.frame
             effects = made.logs.map { Effect.log(kind: .ride, line: $0) }
@@ -151,20 +150,11 @@ extension TC {
                 askedBefore = made.asked
             }
         case .change(let c):
+            // (S3a) the host's change snapshot; the frame is made below
             s.change.last = c
         }
-        // (S3a) the change and trip parts, made again at this time on a change, ride or clock event (the next ride's
-        // departure never freezes at the change, change-2); the other events keep them as they were
-        switch e {
-        case .change, .ride, .clock:
-            let c: ChangeIn? = s.change.last
-            s.change.frame = c.flatMap { Change.frame($0, t: e.t, ride: ride) }
-            s.change.trip = Trip.frame(ride: ride, change: c, changeFrame: s.change.frame, t: e.t)
-        case .watch, .look, .startResult, .user:
-            break
-        }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame,
-                          change: s.change.frame, trip: s.change.trip)
+                          change: s.change.frame, trip: s.trip.frame)
         // (S1c) the vehicle input of the snapshot the ride frame was made from, for INV-07
         let vehicle: RideIn.Vehicle? = ride != nil ? s.ride.last?.vehicle : nil
         // (S2a) the look the start part was made from, for INV-09/10/38; only on a look (a result or a pick decides
@@ -172,6 +162,8 @@ extension TC {
         var look: LookIn?
         var hand: UserIn.Hand?
         var gate = false
+        // (S3a) a change step checks only the change and the trip (below)
+        var changeStep = false
         switch e {
         case .look(let l):
             look = l
@@ -181,27 +173,74 @@ extension TC {
             gate = true
         case .startResult:
             gate = true
-        case .watch, .ride, .clock, .change:
+        case .change:
+            changeStep = true
+        case .watch, .ride, .clock:
             break
         }
-        let violations: [Violation] = gate
-            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look, hand: hand,
-                        askedBefore: askedBefore)
-            : Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle, look: look)
-        guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
-        var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look, hand: hand)
-        let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)
-        s.ride.frame = fixed.ride
-        s.start.frame = fixed.start
-        if !gate {
-            s.change.frame = fixed.change
-            s.change.trip = fixed.trip
+        let violations: [Violation]
+        if changeStep {
+            violations = []
+        } else if gate {
+            violations = Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look,
+                                   hand: hand, askedBefore: askedBefore)
+        } else {
+            violations = Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle, look: look)
         }
-        Inv.repairMemory(&s.start, violations: violations, frame: fixed)
-        for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
-            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v, hand: hand))))
+        var out: [Effect] = effects
+        var fixed: Frame = frame
+        if !violations.isEmpty {
+            out = Inv.repair(effects: effects, violations: violations, frame: frame, look: look, hand: hand)
+            fixed = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)
+            s.ride.frame = fixed.ride
+            s.start.frame = fixed.start
+            Inv.repairMemory(&s.start, violations: violations, frame: fixed)
+            for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v, hand: hand))))
+            }
         }
-        return Step(frame: fixed, effects: out, violations: violations)
+        // (S3a) the change and the trip end, made again at this time from the step's (repaired) ride frame on every
+        // ride, clock and change event (the next ride's departure never freezes at the change, change-2), then INV-13,
+        // 14, 36; the other events carry them as they were
+        var all: [Violation] = violations
+        switch e {
+        case .change, .ride, .clock:
+            all += changeAndTrip(&s, e, ride: fixed.ride, frame: fixed, out: &out)
+        case .watch, .look, .startResult, .user:
+            break
+        }
+        fixed.change = s.change.frame
+        fixed.trip = s.trip.frame
+        return Step(frame: fixed, effects: out, violations: all)
+    }
+
+    /// (S3a) `frame.change` and `frame.trip` of this step into the state, their log lines and guard lines into `out`;
+    /// returns INV-13, 14, 36's violations (repaired in the frames). A ride step that leaves no ride frame forgets the
+    /// change snapshot and its log memory.
+    private static func changeAndTrip(_ s: inout State, _ e: Event, ride: RideFrame?, frame: Frame,
+                                      out: inout [Effect]) -> [Violation] {
+        if case .ride = e, ride == nil {
+            s.change.last = nil
+            s.change.logged = [:]
+        }
+        let notCalling: Bool = ride.map { Project.notCalling($0) } ?? false
+        let cf: ChangeFrame? = Change.frame(e.t, s.change.last, legNo: ride?.legNo, notCalling: notCalling)
+        for l in Change.log(&s.change, cf) { out.append(.log(kind: .ride, line: l)) }
+        var tf: TripFrame?
+        if let r = ride, let tripIn = s.ride.last?.trip {
+            tf = Trip.frame(e.t, legNo: r.legNo, legCount: r.legCount, arrival: r.arrival, trip: tripIn, change: cf)
+        }
+        var g: Frame = frame
+        g.change = cf
+        g.trip = tf
+        let c3: Inv.Checked = Inv.checkS3a(frame: g)
+        for v in c3.violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+            let label: String = ride.map { Log.label(line: $0.vehicle.line, key: $0.vehicle.key) } ?? v.key
+            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
+        }
+        s.change.frame = c3.frame.change
+        s.trip.frame = c3.frame.trip
+        return c3.violations
     }
 
     /// The guard line's label: the watch's line for INV-05; the hand's row for INV-12; the vehicle's `line·last4` for a
@@ -209,9 +248,6 @@ extension TC {
     static func label(_ s: State, _ v: Violation, hand: UserIn.Hand? = nil) -> String {
         if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
         if v.inv == "INV-12", let h = hand { return Log.label(line: h.line, key: h.key) }
-        if Inv.changeInvs.contains(v.inv), let c = s.change.frame {
-            return Log.label(line: c.ride.line, key: c.ride.key)
-        }
         if Inv.startInvs.contains(v.inv) {
             let line: String = s.start.last?.candidates.first(where: { $0.key == v.key })?.line ?? ""
             return v.key.isEmpty ? "gate" : Log.label(line: line, key: v.key)

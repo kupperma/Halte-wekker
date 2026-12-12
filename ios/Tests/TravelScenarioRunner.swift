@@ -22,9 +22,10 @@ enum TravelScenarioRunner {
         let violations: [String]
     }
 
-    /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick; S2b the `user` hand). A scenario of a
-    /// shipped step with another kind fails.
-    static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user"]
+    /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick; S2b the `user` hand;
+    /// S3a `change` and `changePatch`). A scenario of a shipped step with another kind fails.
+    static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user", "change",
+                                     "changePatch"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
     static let thinned: Set<String> = ["watch", "look", "dock", "change"]
 
@@ -93,8 +94,11 @@ enum TravelScenarioRunner {
         var bad: [String] = []
         var tz = 3600                           // a clock event's offset: the last look's (the files' `about`)
         var lastRide: [String: Any]?            // the last RideIn as JSON, for `ridePatch`
+        var lastChange: [String: Any]?          // (S3a) the last ChangeIn as JSON, for `changePatch`
         for e in list {
-            guard let event = coreEvent(e, name, tz: &tz, lastRide: &lastRide, &bad) else { continue }
+            guard let event = coreEvent(e, name, tz: &tz, lastRide: &lastRide, lastChange: &lastChange, &bad) else {
+                continue
+            }
             let r: TC.Step = TC.step(&s, event)
             var effects: [[String: Any]] = []
             var logs: [String] = []
@@ -109,8 +113,30 @@ enum TravelScenarioRunner {
     }
 
     private static func coreEvent(_ e: Event, _ name: String, tz: inout Int, lastRide: inout [String: Any]?,
-                                  _ bad: inout [String]) -> TC.Event? {
+                                  lastChange: inout [String: Any]?, _ bad: inout [String]) -> TC.Event? {
         switch e.kind {
+        case "change", "changePatch":
+            // (S3a) a whole ChangeIn, or a JSON merge patch (RFC 7386) on the last one; the event's `t` is the snapshot's
+            var o: [String: Any]
+            if e.kind == "change" {
+                guard let whole = e.payload as? [String: Any] else {
+                    bad.append("\(name): change event at \(e.t) is not an object")
+                    return nil
+                }
+                o = whole
+            } else {
+                guard let base = lastChange, let patched = mergePatch(base, e.payload) as? [String: Any] else {
+                    bad.append("\(name): changePatch at \(e.t) without a change before it")
+                    return nil
+                }
+                o = patched
+            }
+            lastChange = o
+            guard let c = try? TravelJSON.changeIn(o, name, t: e.t) else {
+                bad.append("\(name): change event at \(e.t) does not read")
+                return nil
+            }
+            return .change(c)
         case "ride", "ridePatch":
             // a whole RideIn, or a JSON merge patch (RFC 7386) on the last one; the event's `t` is the snapshot's
             var o: [String: Any]
@@ -297,6 +323,10 @@ enum TravelScenarioRunner {
             put(&o, "delay", b.delay)
             put(&o, "words", b.words)
             return o
+        case "next", "activityS3a", "notificationS3a", "legsS3a":
+            // (S3a) projections of the full frame, null while there is no ride frame, with no legacy change text
+            guard f.ride != nil else { return nil }
+            return projectionS3a(fn, f, now: now)
         case "friends", "liveLink":
             guard let x = fn == "friends" ? TC.Project.friends(f) : TC.Project.liveLink(f) else { return nil }
             var o: [String: Any] = [:]
@@ -305,6 +335,48 @@ enum TravelScenarioRunner {
             put(&o, "late", x.late)
             put(&o, "pageLate", x.pageLate)
             return o
+        default:
+            return nil
+        }
+    }
+
+    /// (S3a) `project.next`, `activityS3a`, `notificationS3a`, `legsS3a` as JSON (tc-project-vectors.json aboutS3a), nils
+    /// left out; `next` nil when there is none.
+    static func projectionS3a(_ fn: String, _ f: TC.Frame, now: Double, legacy: String? = nil) -> [String: Any]? {
+        func put(_ o: inout [String: Any], _ k: String, _ v: Any?) { if let x = v { o[k] = x } }
+        switch fn {
+        case "next":
+            guard let n = TC.Project.next(f) else { return nil }
+            var o: [String: Any] = ["key": n.key, "line": n.line, "kind": n.kind.rawValue, "name": n.name, "call": n.call]
+            put(&o, "from", n.from)
+            put(&o, "dep", n.dep)
+            put(&o, "label", n.label)
+            put(&o, "arr", n.arr)
+            put(&o, "words", n.words)
+            return o
+        case "activityS3a":
+            let a = TC.Project.activityS3a(f, now: now, legacyChangeText: legacy)
+            var o: [String: Any] = [:]
+            put(&o, "nextText", a.nextText)
+            put(&o, "changeText", a.changeText)
+            put(&o, "changeLeaves", a.changeLeaves)
+            put(&o, "arrival", a.arrival)
+            return o
+        case "notificationS3a":
+            let n = TC.Project.notificationS3a(f, now: now, legacyChangeLine: legacy)
+            var o: [String: Any] = [:]
+            put(&o, "change", n.change)
+            put(&o, "end", n.end)
+            return o
+        case "legsS3a":
+            let l = TC.Project.legsS3a(f)
+            func end(_ e: TC.Project.End) -> [String: Any] {
+                var o: [String: Any] = [:]
+                put(&o, "dep", e.dep)
+                put(&o, "end", e.end)
+                return o
+            }
+            return ["friends": end(l.friends), "liveLink": end(l.liveLink), "tabs": end(l.tabs)]
         default:
             return nil
         }

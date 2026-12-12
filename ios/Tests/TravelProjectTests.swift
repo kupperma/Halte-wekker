@@ -4,8 +4,9 @@ import XCTest
 /// Android's TravelCoreTest. Each case is a canonical frame and `now`; the dock row's detail layout is this platform's,
 /// so only the substrings it must and must not hold are shared.
 final class TravelProjectTests: XCTestCase {
+    /// (S3a's sections `next`, `activityS3a`, `notificationS3a`, `legsS3a`: TravelS3aTests.)
     private static let sections: Set<String> = ["dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends",
-                                                "liveLink"]
+                                                "liveLink", "next", "activityS3a", "notificationS3a", "legsS3a"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {

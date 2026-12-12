@@ -8194,5 +8194,2105 @@
    "why": "the edge starts"
   }
  ],
- "aboutS2b": "S2b (SPEC 5). INV-09 gains the start without a vehicle key (rule 10): a startRide with vehicleKey '' is read as the look's single best when that is the planned ride at E1 on a nextLeg look, ready, inside the timetable window (then INV-09 as before with why 'E1'), else ('no vehicle key', key ''): repaired to ask {rows [the best's key] or [], loud false, why 'evidence'}, frame.start decision ask (no key), why 'evidence', longWay false. INV-11 (on a look's step, checked after 09, 10, 38): frame.start.boardingVehicle is a candidate of the look left after rules 1-2 ('not a candidate'), E2+ ('below E2'), nearStop ('not near the stop'), with the look's key, line, kind and level ('not as the look has it'); and the dock's board (the case's `shown`, else the projection with moving = movingMps >= 6 or movingS >= 30) is boarding only with a vehicle ('boarding without a vehicle', key '') and then titled with its name ('the title does not name it'). Repair: boardingVehicle dropped; want.repaired.board is the projection of the repaired start. INV-12 (on a hand step; a case: frame {t, start}, hand, askedBefore, effects): a startRide 'by hand' for a row not near with metresToStop > 1000 needs sure and askedBefore ('no far start first'). Repair: that startRide becomes ask {rows [key], loud false, why 'far start'}; frame.start decision ask (no key), why 'far start', the ask, longWay false; the key is remembered as asked and no longer started or picked. Release logs 'ride guard · <INV> <label> · <detail> · <moving|asks first>' once per (INV, key)."
+ "aboutS2b": "S2b (SPEC 5). INV-09 gains the start without a vehicle key (rule 10): a startRide with vehicleKey '' is read as the look's single best when that is the planned ride at E1 on a nextLeg look, ready, inside the timetable window (then INV-09 as before with why 'E1'), else ('no vehicle key', key ''): repaired to ask {rows [the best's key] or [], loud false, why 'evidence'}, frame.start decision ask (no key), why 'evidence', longWay false. INV-11 (on a look's step, checked after 09, 10, 38): frame.start.boardingVehicle is a candidate of the look left after rules 1-2 ('not a candidate'), E2+ ('below E2'), nearStop ('not near the stop'), with the look's key, line, kind and level ('not as the look has it'); and the dock's board (the case's `shown`, else the projection with moving = movingMps >= 6 or movingS >= 30) is boarding only with a vehicle ('boarding without a vehicle', key '') and then titled with its name ('the title does not name it'). Repair: boardingVehicle dropped; want.repaired.board is the projection of the repaired start. INV-12 (on a hand step; a case: frame {t, start}, hand, askedBefore, effects): a startRide 'by hand' for a row not near with metresToStop > 1000 needs sure and askedBefore ('no far start first'). Repair: that startRide becomes ask {rows [key], loud false, why 'far start'}; frame.start decision ask (no key), why 'far start', the ask, longWay false; the key is remembered as asked and no longer started or picked. Release logs 'ride guard · <INV> <label> · <detail> · <moving|asks first>' once per (INV, key).",
+ "INV-13": [
+  {
+   "name": "clean: every surface shows the next ride's departure",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600,
+     "walkS": 120
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "activity": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "notification": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "friends": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "liveLink": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    }
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600,
+      "walkS": 120
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "tab, activity, notification, friends and live link show change.ride's dep"
+  },
+  {
+   "name": "the tab shows the planned departure",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600,
+     "walkS": 120
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001200
+    },
+    "activity": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "notification": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "friends": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "liveLink": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-13"
+    ],
+    "details": [
+     "tab 1797001200 ≠ 1797001260"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600,
+      "walkS": 120
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "change-14: the tab computing its own (planned) time"
+  },
+  {
+   "name": "the live link shows another ride",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600,
+     "walkS": 120
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "activity": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "notification": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "friends": {
+     "key": "T9a|1797001200|stop:b",
+     "dep": 1797001260
+    },
+    "liveLink": {
+     "key": "T8a|1797001080|stop:b",
+     "dep": 1797001260
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-13"
+    ],
+    "details": [
+     "liveLink 1797001260 ≠ 1797001260"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600,
+      "walkS": 120
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "ride-5: two rides at once"
+  },
+  {
+   "name": "a missed ride is never counted down",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "missed",
+     "fromLeg": 1,
+     "inWindow": false,
+     "instead": [
+      {
+       "arr": {
+        "at": 1797010200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797010200,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797009120,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009120,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T8m|1797009120|stop:b",
+       "kind": "bus",
+       "line": "8",
+       "name": "bus 8"
+      }
+     ],
+     "reason": "outsideWindow",
+     "ride": {
+      "arr": {
+       "at": 1797009900,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797009900,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 40,
+       "asOf": 1797008560,
+       "at": 1797008580,
+       "delayMin": 0,
+       "feed": "ovapi",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797008580,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9m|1797008580|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008600,
+    "trip": {
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "activity": {
+     "key": "T9m|1797008580|stop:b",
+     "dep": 1797008580
+    },
+    "notification": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "friends": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "liveLink": {
+     "key": "T9m|1797008580|stop:b"
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-13"
+    ],
+    "details": [
+     "activity 1797008580 ≠ none"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [
+       {
+        "arr": {
+         "at": 1797010200,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797010200,
+         "source": "plan",
+         "stale": false
+        },
+        "dep": {
+         "at": 1797009120,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797009120,
+         "source": "plan",
+         "stale": false
+        },
+        "from": "Stop B",
+        "key": "T8m|1797009120|stop:b",
+        "kind": "bus",
+        "line": "8",
+        "name": "bus 8"
+       }
+      ],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797009900,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009900,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 40,
+        "asOf": 1797008560,
+        "at": 1797008580,
+        "delayMin": 0,
+        "feed": "ovapi",
+        "label": "on time",
+        "live": true,
+        "scheduled": 1797008580,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9m|1797008580|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "a missed ride has no departure on any surface"
+  },
+  {
+   "name": "clean: missed, no surface has a departure",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "missed",
+     "fromLeg": 1,
+     "inWindow": false,
+     "instead": [
+      {
+       "arr": {
+        "at": 1797010200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797010200,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797009120,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009120,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T8m|1797009120|stop:b",
+       "kind": "bus",
+       "line": "8",
+       "name": "bus 8"
+      }
+     ],
+     "reason": "outsideWindow",
+     "ride": {
+      "arr": {
+       "at": 1797009900,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797009900,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 40,
+       "asOf": 1797008560,
+       "at": 1797008580,
+       "delayMin": 0,
+       "feed": "ovapi",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797008580,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9m|1797008580|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008600,
+    "trip": {
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "activity": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "notification": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "friends": {
+     "key": "T9m|1797008580|stop:b"
+    },
+    "liveLink": {
+     "key": "T9m|1797008580|stop:b"
+    }
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [
+       {
+        "arr": {
+         "at": 1797010200,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797010200,
+         "source": "plan",
+         "stale": false
+        },
+        "dep": {
+         "at": 1797009120,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797009120,
+         "source": "plan",
+         "stale": false
+        },
+        "from": "Stop B",
+        "key": "T8m|1797009120|stop:b",
+        "kind": "bus",
+        "line": "8",
+        "name": "bus 8"
+       }
+      ],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797009900,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009900,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 40,
+        "asOf": 1797008560,
+        "at": 1797008580,
+        "delayMin": 0,
+        "feed": "ovapi",
+        "label": "on time",
+        "live": true,
+        "scheduled": 1797008580,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9m|1797008580|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "missed: every surface without dep"
+  },
+  {
+   "name": "clean: no change shown",
+   "inv": "INV-13",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": false,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "shown13": {
+    "tab": {},
+    "activity": {},
+    "notification": {},
+    "friends": {},
+    "liveLink": {}
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": false,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "showChange false: no next ride, no departure"
+  }
+ ],
+ "INV-14": [
+  {
+   "name": "clean: pending in the window",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600,
+     "walkS": 120
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600,
+      "walkS": 120
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "dep in [anchor-60, anchor+3h], pending"
+  },
+  {
+   "name": "clean: the 05:27 called missed",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "missed",
+     "fromLeg": 1,
+     "inWindow": false,
+     "instead": [],
+     "reason": "outsideWindow",
+     "ride": {
+      "arr": {
+       "at": 1797051000,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797051000,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "at": 1797049620,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797049620,
+       "source": "plan",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9k|1797049620|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008400
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797051000,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797051000,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797049620,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797049620,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9k|1797049620|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     }
+    }
+   },
+   "why": "outside the window with call missed holds"
+  },
+  {
+   "name": "an instead row outside the window",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "missed",
+     "fromLeg": 1,
+     "inWindow": false,
+     "instead": [
+      {
+       "arr": {
+        "at": 1797010200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797010200,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797009120,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009120,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T8m|1797009120|stop:b",
+       "kind": "bus",
+       "line": "8",
+       "name": "bus 8"
+      },
+      {
+       "arr": {
+        "at": 1797051000,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797051000,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797049620,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797049620,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T3x|1797049620|stop:b",
+       "kind": "bus",
+       "line": "3",
+       "name": "bus 3"
+      }
+     ],
+     "reason": "outsideWindow",
+     "ride": {
+      "arr": {
+       "at": 1797009900,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797009900,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 40,
+       "asOf": 1797008560,
+       "at": 1797008580,
+       "delayMin": 0,
+       "feed": "ovapi",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797008580,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9m|1797008580|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008600,
+    "trip": {
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-14"
+    ],
+    "details": [
+     "instead T3x|1797049620|stop:b outside"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [
+       {
+        "arr": {
+         "at": 1797010200,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797010200,
+         "source": "plan",
+         "stale": false
+        },
+        "dep": {
+         "at": 1797009120,
+         "delayMin": 0,
+         "feed": "plan",
+         "label": "planned",
+         "live": false,
+         "scheduled": 1797009120,
+         "source": "plan",
+         "stale": false
+        },
+        "from": "Stop B",
+        "key": "T8m|1797009120|stop:b",
+        "kind": "bus",
+        "line": "8",
+        "name": "bus 8"
+       }
+      ],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797009900,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009900,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 40,
+        "asOf": 1797008560,
+        "at": 1797008580,
+        "delayMin": 0,
+        "feed": "ovapi",
+        "label": "on time",
+        "live": true,
+        "scheduled": 1797008580,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9m|1797008580|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "logs-12: a next-day 05:27 offered: the row is dropped"
+  },
+  {
+   "name": "a ride outside the window still pending",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "at": 1797051000,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797051000,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "at": 1797049620,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797049620,
+       "source": "plan",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9k|1797049620|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008400
+   },
+   "want": {
+    "violations": [
+     "INV-14"
+    ],
+    "details": [
+     "T9k|1797049620|stop:b outside, call pending"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797051000,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797051000,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797049620,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797049620,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9k|1797049620|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     }
+    }
+   },
+   "why": "logs-12: the 05:27 at 18:00 counted as a next: repaired to missed"
+  },
+  {
+   "name": "a ride gone before you arrive still pending",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797000800,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600,
+     "walkS": 120
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797002880,
+     "end": {
+      "ageS": 0,
+      "asOf": 1797001000,
+      "at": 1797002460,
+      "delayMin": 1,
+      "feed": "ovapi",
+      "label": "+1",
+      "live": true,
+      "scheduled": 1797002400,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-14"
+    ],
+    "details": [
+     "T9a|1797001200|stop:b outside, call pending"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797000800,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600,
+      "walkS": 120
+     },
+     "trip": {
+      "doorEnd": 1797002880,
+      "end": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "change-1: left before the anchor - 60: missed"
+  }
+ ],
+ "INV-36": [
+  {
+   "name": "clean: every surface shows the one trip end",
+   "inv": "INV-36",
+   "frame": {
+    "t": 1797009020,
+    "trip": {
+     "doorEnd": 1797010020,
+     "end": {
+      "ageS": 20,
+      "asOf": 1797009000,
+      "at": 1797009600,
+      "delayMin": 2,
+      "feed": "ovapi",
+      "label": "+2",
+      "live": true,
+      "scheduled": 1797009480,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 0,
+     "walkAfterS": 420
+    }
+   },
+   "shown36": {
+    "activity": 1797009600,
+    "notification": 1797010020,
+    "friends": 1797010020,
+    "liveLink": 1797010020,
+    "tabs": 1797010020
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "trip": {
+      "doorEnd": 1797010020,
+      "end": {
+       "ageS": 20,
+       "asOf": 1797009000,
+       "at": 1797009600,
+       "delayMin": 2,
+       "feed": "ovapi",
+       "label": "+2",
+       "live": true,
+       "scheduled": 1797009480,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 0,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "activity the station end, the others the door end"
+  },
+  {
+   "name": "doorEnd not end + walk",
+   "inv": "INV-36",
+   "frame": {
+    "t": 1797009020,
+    "trip": {
+     "doorEnd": 1797009900,
+     "end": {
+      "ageS": 20,
+      "asOf": 1797009000,
+      "at": 1797009600,
+      "delayMin": 2,
+      "feed": "ovapi",
+      "label": "+2",
+      "live": true,
+      "scheduled": 1797009480,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 0,
+     "walkAfterS": 420
+    }
+   },
+   "want": {
+    "violations": [
+     "INV-36"
+    ],
+    "details": [
+     "doorEnd 1797009900 ≠ 1797010020"
+    ],
+    "repaired": {
+     "trip": {
+      "doorEnd": 1797010020,
+      "end": {
+       "ageS": 20,
+       "asOf": 1797009000,
+       "at": 1797009600,
+       "delayMin": 2,
+       "feed": "ovapi",
+       "label": "+2",
+       "live": true,
+       "scheduled": 1797009480,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 0,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "doorEnd recomputed from end.at + walkAfterS"
+  },
+  {
+   "name": "friends show the refreshed arrival",
+   "inv": "INV-36",
+   "frame": {
+    "t": 1797009020,
+    "trip": {
+     "doorEnd": 1797010020,
+     "end": {
+      "ageS": 20,
+      "asOf": 1797009000,
+      "at": 1797009600,
+      "delayMin": 2,
+      "feed": "ovapi",
+      "label": "+2",
+      "live": true,
+      "scheduled": 1797009480,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 0,
+     "walkAfterS": 420
+    }
+   },
+   "shown36": {
+    "activity": 1797009600,
+    "notification": 1797010020,
+    "friends": 1797009300,
+    "liveLink": 1797010020,
+    "tabs": 1797010020
+   },
+   "want": {
+    "violations": [
+     "INV-36"
+    ],
+    "details": [
+     "friends 1797009300 ≠ 1797010020"
+    ],
+    "repaired": {
+     "trip": {
+      "doorEnd": 1797010020,
+      "end": {
+       "ageS": 20,
+       "asOf": 1797009000,
+       "at": 1797009600,
+       "delayMin": 2,
+       "feed": "ovapi",
+       "label": "+2",
+       "live": true,
+       "scheduled": 1797009480,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 0,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "ride-5: friends computing their own end"
+  },
+  {
+   "name": "the activity shows the door",
+   "inv": "INV-36",
+   "frame": {
+    "t": 1797009020,
+    "trip": {
+     "doorEnd": 1797010020,
+     "end": {
+      "ageS": 20,
+      "asOf": 1797009000,
+      "at": 1797009600,
+      "delayMin": 2,
+      "feed": "ovapi",
+      "label": "+2",
+      "live": true,
+      "scheduled": 1797009480,
+      "source": "live",
+      "stale": false
+     },
+     "legsLeft": 0,
+     "walkAfterS": 420
+    }
+   },
+   "shown36": {
+    "activity": 1797010020,
+    "notification": 1797010020,
+    "friends": 1797010020,
+    "liveLink": 1797010020,
+    "tabs": 1797010020
+   },
+   "want": {
+    "violations": [
+     "INV-36"
+    ],
+    "details": [
+     "activity 1797010020 ≠ 1797009600"
+    ],
+    "repaired": {
+     "trip": {
+      "doorEnd": 1797010020,
+      "end": {
+       "ageS": 20,
+       "asOf": 1797009000,
+       "at": 1797009600,
+       "delayMin": 2,
+       "feed": "ovapi",
+       "label": "+2",
+       "live": true,
+       "scheduled": 1797009480,
+       "source": "live",
+       "stale": false
+      },
+      "legsLeft": 0,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "the Live Activity arrival is the station kind"
+  },
+  {
+   "name": "the tabs show the planned end",
+   "inv": "INV-36",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797002460,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797002400,
+       "source": "live",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 0,
+       "asOf": 1797001000,
+       "at": 1797001260,
+       "delayMin": 1,
+       "feed": "ovapi",
+       "label": "+1",
+       "live": true,
+       "scheduled": 1797001200,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9a|1797001200|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797001000,
+    "trip": {
+     "doorEnd": 1797004500,
+     "end": {
+      "at": 1797004200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797004200,
+      "source": "plan",
+      "stale": false
+     },
+     "legsLeft": 2,
+     "walkAfterS": 300
+    }
+   },
+   "shown36": {
+    "activity": 1797004200,
+    "notification": 1797004500,
+    "friends": 1797004500,
+    "liveLink": 1797004500,
+    "tabs": 1797004200
+   },
+   "want": {
+    "violations": [
+     "INV-36"
+    ],
+    "details": [
+     "tabs 1797004200 ≠ 1797004500"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797002460,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797002400,
+        "source": "live",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 0,
+        "asOf": 1797001000,
+        "at": 1797001260,
+        "delayMin": 1,
+        "feed": "ovapi",
+        "label": "+1",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9a|1797001200|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "doorEnd": 1797004500,
+      "end": {
+       "at": 1797004200,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797004200,
+       "source": "plan",
+       "stale": false
+      },
+      "legsLeft": 2,
+      "walkAfterS": 300
+     }
+    }
+   },
+   "why": "ride-6: the tabs' end is the door kind"
+  },
+  {
+   "name": "clean: no end, no surface shows one",
+   "inv": "INV-36",
+   "frame": {
+    "change": {
+     "anchor": 1797008700,
+     "call": "missed",
+     "fromLeg": 1,
+     "inWindow": false,
+     "instead": [],
+     "reason": "outsideWindow",
+     "ride": {
+      "arr": {
+       "at": 1797009900,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797009900,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "ageS": 40,
+       "asOf": 1797008560,
+       "at": 1797008580,
+       "delayMin": 0,
+       "feed": "ovapi",
+       "label": "on time",
+       "live": true,
+       "scheduled": 1797008580,
+       "source": "live",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9m|1797008580|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797008600,
+    "trip": {
+     "legsLeft": 1,
+     "walkAfterS": 420
+    }
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797008700,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797009900,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797009900,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "ageS": 40,
+        "asOf": 1797008560,
+        "at": 1797008580,
+        "delayMin": 0,
+        "feed": "ovapi",
+        "label": "on time",
+        "live": true,
+        "scheduled": 1797008580,
+        "source": "live",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9m|1797008580|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     },
+     "trip": {
+      "legsLeft": 1,
+      "walkAfterS": 420
+     }
+    }
+   },
+   "why": "a missed next ride: no trip end anywhere"
+  }
+ ],
+ "aboutS3a": "S3a (SPEC 5). The frame here is {t, change?, trip?} (canonical; tc-change-vectors.json, tc-trip-vectors.json). Checked on every ride, clock and change step after the ride's own invariants, in the order 13, 14, 36. INV-13 one next ride: next = TCProject.next(frame) (tc-project-vectors.json aboutS3a); each surface of shown13 (tab, activity, notification, friends, liveLink, in that order; default: the projections) must show next's dep when next is pending, else no dep, and a surface with a key must show next's key; detail '<surface> <dep or none> ≠ <want or none>', key next's key ('' without one). Repair: none on the frame (the projections are rebuilt from it). INV-14 window: every instead row's dep in [anchor-60, anchor+10800] (detail 'instead <key> outside', key the row's key); a ride with a dep outside the window has call missed (detail '<key> outside, call <call>'). Repair (degrade only): rows outside dropped; call missed, reason outsideWindow, inWindow false. INV-36 one trip end: doorEnd == end.at + walkAfterS, both null without end (detail 'doorEnd <v> ≠ <want>'); each surface of shown36 (activity: station end.at; notification, friends, liveLink, tabs: doorEnd) equals it (detail '<surface> <v> ≠ <want>', 'none' for null), key 'trip'. Repair: doorEnd recomputed (the projections rebuilt). want: {violations, details, repaired {change, trip}} (canonical). Guard log line once per (INV, key): 'ride guard · <INV> <label> · <detail> · <words>', label the ride's Log.label(line, key) or the key; words INV-13 'projections rebuilt', INV-14 'missed', INV-36 'projections rebuilt'. Generated by navrebuild/s3a-gen/gen_s3a.py."
 }

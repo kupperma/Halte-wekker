@@ -86,7 +86,103 @@ enum TravelJSON {
         if let w = f.watch { out["watch"] = watch(w) }
         if let r = f.ride { out["ride"] = ride(r) }
         if let st = f.start { out["start"] = start(st) }
+        if let c = f.change { out["change"] = change(c) }
+        if let tr = f.trip { out["trip"] = trip(tr) }
         return out
+    }
+
+    // MARK: S3a
+
+    /// (S3a) `frame.change` (tc-change-vectors.json), nils left out.
+    static func change(_ c: TC.ChangeFrame) -> [String: Any] {
+        let r: TC.ChangeFrame.Ride = c.ride
+        var ride: [String: Any] = ["key": r.key, "line": r.line, "kind": r.kind.rawValue, "name": r.name,
+                                   "switched": r.switched]
+        if let f = r.from { ride["from"] = f }
+        if let d = r.dep { ride["dep"] = timeView(d) }
+        if let a = r.arr { ride["arr"] = timeView(a) }
+        let rows: [[String: Any]] = c.instead.map { i in
+            var o: [String: Any] = ["key": i.key, "line": i.line, "kind": i.kind.rawValue, "name": i.name,
+                                    "dep": timeView(i.dep)]
+            if let f = i.from { o["from"] = f }
+            if let a = i.arr { o["arr"] = timeView(a) }
+            return o
+        }
+        var out: [String: Any] = ["tz": c.tz, "fromLeg": c.fromLeg, "toLeg": c.toLeg, "anchor": c.anchor, "ride": ride,
+                                  "inWindow": c.inWindow, "call": c.call, "showChange": c.showChange, "instead": rows]
+        if let x = c.reason { out["reason"] = x }
+        if let w = c.walkS { out["walkS"] = w }
+        return out
+    }
+
+    /// (S3a) `frame.trip` (tc-trip-vectors.json), nils left out.
+    static func trip(_ t: TC.TripFrame) -> [String: Any] {
+        var out: [String: Any] = ["walkAfterS": t.walkAfterS, "legsLeft": t.legsLeft]
+        if let e = t.end { out["end"] = timeView(e) }
+        if let d = t.doorEnd { out["doorEnd"] = d }
+        return out
+    }
+
+    /// (S3a) A ChangeIn (tc-change-vectors.json about); `t` from the event around it.
+    static func changeIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.ChangeIn {
+        var arrive: TC.ChangeIn.Arrive?
+        if let a = o["arrive"] as? [String: Any], let at = num(a["at"]) {
+            arrive = TC.ChangeIn.Arrive(at: at, off: a["off"] as? Bool ?? false)
+        }
+        let planned: TC.ChangeIn.Ride? = try (o["planned"] as? [String: Any]).map { try changeRide($0, name) }
+        var options: [TC.ChangeIn.Ride] = []
+        for x in o["options"] as? [[String: Any]] ?? [] { options.append(try changeRide(x, name)) }
+        return TC.ChangeIn(t: t, tz: int(o["tz"]) ?? 3600, nextLeg: int(o["nextLeg"]) ?? 0,
+                           legCount: int(o["legCount"]) ?? 1, isLastLeg: o["isLastLeg"] as? Bool ?? false,
+                           arrive: arrive, planned: planned, switchedTo: o["switchedTo"] as? String, options: options,
+                           walkS: num(o["walkS"]))
+    }
+
+    static func changeRide(_ o: [String: Any], _ name: String) throws -> TC.ChangeIn.Ride {
+        var from: TC.ChangeIn.Stop?
+        if let f = o["from"] as? [String: Any] {
+            from = TC.ChangeIn.Stop(name: f["name"] as? String ?? "", short: f["short"] as? String, key: f["key"] as? String ?? "")
+        }
+        var dep: [TC.TimeIn] = []
+        for x in o["depTimes"] as? [[String: Any]] ?? [] { dep.append(try timeIn(x, name)) }
+        var arr: [TC.TimeIn] = []
+        for x in o["arrTimes"] as? [[String: Any]] ?? [] { arr.append(try timeIn(x, name)) }
+        return TC.ChangeIn.Ride(key: try XCTUnwrap(o["key"] as? String, name + ": ride key"), line: o["line"] as? String ?? "",
+                                kind: try kind(o["kind"], name), from: from, depSched: num(o["depSched"]), depTimes: dep,
+                                arrSched: num(o["arrSched"]), arrTimes: arr, cancelled: o["cancelled"] as? Bool ?? false,
+                                callsAtLegEnd: o["callsAtLegEnd"] as? Bool ?? false)
+    }
+
+    /// (S3a) `frame.change` from its canonical JSON.
+    static func changeFrameIn(_ o: [String: Any], _ name: String) throws -> TC.ChangeFrame {
+        let r = try XCTUnwrap(o["ride"] as? [String: Any], name + ": change ride")
+        let ride = TC.ChangeFrame.Ride(key: try XCTUnwrap(r["key"] as? String, name + ": change ride key"),
+                                       line: r["line"] as? String ?? "", kind: try kind(r["kind"], name),
+                                       name: r["name"] as? String ?? "", from: r["from"] as? String,
+                                       dep: try (r["dep"] as? [String: Any]).map { try timeViewIn($0, name) },
+                                       arr: try (r["arr"] as? [String: Any]).map { try timeViewIn($0, name) },
+                                       switched: r["switched"] as? Bool ?? false)
+        var rows: [TC.ChangeFrame.Row] = []
+        for i in o["instead"] as? [[String: Any]] ?? [] {
+            let dep: TC.TimeView = try timeViewIn(try XCTUnwrap(i["dep"] as? [String: Any], name + ": instead dep"), name)
+            rows.append(TC.ChangeFrame.Row(key: i["key"] as? String ?? "", line: i["line"] as? String ?? "",
+                                           kind: try kind(i["kind"], name), name: i["name"] as? String ?? "",
+                                           from: i["from"] as? String, dep: dep,
+                                           arr: try (i["arr"] as? [String: Any]).map { try timeViewIn($0, name) }))
+        }
+        return TC.ChangeFrame(tz: int(o["tz"]) ?? 3600, fromLeg: try XCTUnwrap(int(o["fromLeg"]), name + ": fromLeg"),
+                              toLeg: try XCTUnwrap(int(o["toLeg"]), name + ": toLeg"),
+                              anchor: try XCTUnwrap(int(o["anchor"]), name + ": anchor"), ride: ride,
+                              inWindow: try bool(o["inWindow"], name + ": inWindow"),
+                              call: try XCTUnwrap(o["call"] as? String, name + ": call"), reason: o["reason"] as? String,
+                              showChange: try bool(o["showChange"], name + ": showChange"), instead: rows,
+                              walkS: int(o["walkS"]))
+    }
+
+    /// (S3a) `frame.trip` from its canonical JSON.
+    static func tripFrameIn(_ o: [String: Any], _ name: String) throws -> TC.TripFrame {
+        TC.TripFrame(end: try (o["end"] as? [String: Any]).map { try timeViewIn($0, name) }, doorEnd: int(o["doorEnd"]),
+                     walkAfterS: int(o["walkAfterS"]) ?? 0, legsLeft: int(o["legsLeft"]) ?? 0)
     }
 
     /// (S2a) The start gate's part (SPEC 4.6), nils left out.
@@ -268,6 +364,7 @@ enum TravelJSON {
         r.stayOnTo = o["stayOnTo"] as? String
         r.wayOn = wayOn(o["wayOn"])
         r.cutAt = cutAt(o["cutAt"])
+        if let tr = o["trip"] as? [String: Any] { r.trip = TC.TripIn(lastArr: num(tr["lastArr"]), walkAfterS: num(tr["walkAfterS"])) }
         return r
     }
 
@@ -311,6 +408,8 @@ enum TravelJSON {
         }
         if let r = o["ride"] as? [String: Any] { f.ride = try rideFrameIn(r, name) }
         if let st = o["start"] as? [String: Any] { f.start = try startIn(st, name) }
+        if let c = o["change"] as? [String: Any] { f.change = try changeFrameIn(c, name) }
+        if let tr = o["trip"] as? [String: Any] { f.trip = try tripFrameIn(tr, name) }
         return f
     }
 

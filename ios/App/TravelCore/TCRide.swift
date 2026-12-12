@@ -211,6 +211,8 @@ extension TC {
         var wayOn: WayOn?
         /// (S1c) Where the vehicle ends today when NS says it ends early (rule 2); nil: no such notice.
         var cutAt: CutAt?
+        /// (S3a) The planned trip's last arrival and the walk after it (TCTrip, SPEC 4.9); nil: no `frame.trip`.
+        var trip: TripIn?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
              vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
@@ -218,7 +220,7 @@ extension TC {
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
              legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil,
-             wayOn: WayOn? = nil, cutAt: CutAt? = nil) {
+             wayOn: WayOn? = nil, cutAt: CutAt? = nil, trip: TripIn? = nil) {
             self.t = t
             self.tz = tz
             self.phase = phase
@@ -247,6 +249,7 @@ extension TC {
             self.stayOnTo = stayOnTo
             self.wayOn = wayOn
             self.cutAt = cutAt
+            self.trip = trip
         }
     }
 

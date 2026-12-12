@@ -35,14 +35,9 @@ extension TC {
             var next: String?
             /// Minutes late, while riding, only from a live, last live or late time.
             var delay: Int?
-            /// The change ahead; nil when the frame shows no change. (S3a) `changeLeaves` is the next ride's departure
-            /// (`frame.change`, INV-13), never a missed ride's; the words are the host's change line.
+            /// The change ahead (the legacy values until S3a); nil when the frame shows no change.
             var changeText: String?
             var changeLeaves: Int?
-            /// (S3a) "Then bus 1 at HH:MM from Stop B" (`frame.change`, INV-13); nil when the frame shows no change.
-            var nextText: String? = nil
-            /// (S3a) The trip end at the last stop (`frame.trip.end.at`, station kind, INV-36).
-            var tripArrival: Int? = nil
         }
 
         /// The ride notification (S1b, Android's surface; the same words on both platforms).
@@ -55,10 +50,6 @@ extension TC {
             var progress: Double
             /// The leg's arrival (INV-01).
             var chronometer: Int?
-            /// (S3a) The change line (`frame.change`, INV-13); nil when the frame shows no change.
-            var change: String? = nil
-            /// (S3a) The trip end at the door (`frame.trip.doorEnd`, INV-36).
-            var tripEnd: Int? = nil
         }
 
         /// The ride screen's hero (S1c): the frame's arrival with its label and delay, the kicker, the countdown (the
@@ -147,58 +138,6 @@ extension TC {
             /// What the live link's page gets (0: "on time", only from a live time; it shows no "early"): `late` when
             /// 1 or more (at most 600), 0 for a live time at or before its timetable, else nil.
             var pageLate: Int?
-            /// (S3a) At a change, the next ride's departure (`frame.change`, INV-13; never a missed ride's).
-            var dep: Int? = nil
-            /// (S3a) The trip end at the door (`frame.trip.doorEnd`, INV-36).
-            var end: Int? = nil
-        }
-
-        /// (S3a) Tab k+1 and the change footer: the next ride's line and times (`frame.change`, INV-13). A missed ride
-        /// shows no time of its own (it is never counted down or offered); the rides offered instead follow.
-        struct NextTab: Equatable {
-            struct Offer: Equatable {
-                var key: String
-                var line: String
-                var kind: Kind
-                var dep: Int?
-                var arr: Int?
-            }
-
-            var key: String
-            var line: String
-            var kind: Kind
-            var from: String
-            /// The departure shown: the next ride's own (live when fresh); nil for a missed ride.
-            var dep: Int?
-            var depScheduled: Int?
-            var depLabel: String?
-            /// Minutes late at the departure, only from a live, last live or late time.
-            var delay: Int?
-            var arr: Int?
-            /// The departure shown is a live time.
-            var live: Bool
-            var cancelled: Bool
-            var missed: Bool
-            var planned: Bool
-            var showChange: Bool
-            /// The rides offered instead, in their order.
-            var instead: [Offer]
-        }
-
-        /// (S3a) Each surface's next-ride departure (INV-13) and trip end (INV-36): what the projections show.
-        struct ChangeShown: Equatable {
-            /// The next ride's departure on the countdown surfaces: the Live Activity, friends, the live link.
-            var activity: Int?
-            var friends: Int?
-            var liveLink: Int?
-            /// Tab k+1's ride key and departure.
-            var tabKey: String?
-            var tab: Int?
-            /// The trip end: the Live Activity's (station kind); the notification's, friends', the live link's (door).
-            var activityEnd: Int?
-            var notificationEnd: Int?
-            var friendsEnd: Int?
-            var liveLinkEnd: Int?
         }
 
         /// Each surface's leg arrival (INV-01): they all show the frame's.
@@ -285,25 +224,15 @@ extension TC {
         /// The Live Activity: the lock title, your stop (none when the vehicle doesn't call there), the frame's arrival,
         /// distance and bar; while riding the next stop and the delay; the change only while the frame shows one
         /// (`legacyChange`: the legacy change line and its departure until S3a).
-        /// (S3a) With a change part, the change shows by its rule and counts down to the next ride's departure only.
         static func activity(_ f: Frame, now: Double, legacyChange: (text: String?, leaves: Double?)?) -> Activity? {
             guard let r = f.ride else { return nil }
             let calling: Bool = r.to.calls != .no
             let riding: Bool = r.phase == .riding
-            let show: Bool = f.change.map { $0.showChange } ?? r.showChange
-            let leaves: Int?
-            if let c = f.change {
-                leaves = Change.leaves(c)
-            } else {
-                leaves = show ? legacyChange?.leaves.map { TC.Num.whole($0) } : nil
-            }
-            var a = Activity(legTitle: r.lockTitle, stopName: calling ? r.to.spoken : nil, arrival: r.arrival?.at,
-                             distanceText: r.distanceText, progress: r.progress ?? 0, isTrain: r.vehicle.kind == .train,
-                             next: riding ? r.nextStop?.name : nil, delay: riding ? delay(r.arrival) : nil,
-                             changeText: show ? legacyChange?.text : nil, changeLeaves: leaves)
-            a.nextText = f.change.flatMap(Change.nextText)
-            a.tripArrival = f.trip?.end?.at
-            return a
+            return Activity(legTitle: r.lockTitle, stopName: calling ? r.to.spoken : nil, arrival: r.arrival?.at,
+                            distanceText: r.distanceText, progress: r.progress ?? 0, isTrain: r.vehicle.kind == .train,
+                            next: riding ? r.nextStop?.name : nil, delay: riding ? delay(r.arrival) : nil,
+                            changeText: r.showChange ? legacyChange?.text : nil,
+                            changeLeaves: r.showChange ? legacyChange?.leaves.map { TC.Num.whole($0) } : nil)
         }
 
         /// The minutes late shown: only from a live, last live or late time.
@@ -329,11 +258,8 @@ extension TC {
             if let x = a, x.stale, let asOf = x.asOf { parts.append("last known " + TC.Num.hhmm(Double(asOf), r.tz)) }
             if let d = r.distanceText { parts.append(d + " to go") }
             if let x = a { parts.append("there " + TC.Num.hhmm(Double(x.at), r.tz)) }
-            var n = Notification(title: r.lockTitle, parts: parts, text: parts.joined(separator: " · "),
-                                 progress: r.progress ?? 0, chronometer: a?.at)
-            n.change = f.change.flatMap(Change.nextText)
-            n.tripEnd = f.trip?.doorEnd
-            return n
+            return Notification(title: r.lockTitle, parts: parts, text: parts.joined(separator: " · "),
+                                progress: r.progress ?? 0, chronometer: a?.at)
         }
 
         /// What each surface shows as the leg's arrival (INV-01).
@@ -402,39 +328,8 @@ extension TC {
             guard let r = f.ride else { return nil }
             let a: TimeView? = r.arrival
             let late: Int? = shareLate(a)
-            var s = Share(to: notCalling(r) ? nil : r.to.short, eta: a?.at, late: late,
-                          pageLate: pageLate(late, live: a?.source == .live))
-            s.dep = f.change.flatMap(Change.leaves)
-            s.end = f.trip?.doorEnd
-            return s
-        }
-
-        /// (S3a) Tab k+1 and the change footer, from `frame.change` (INV-13); nil without a change part.
-        static func nextTab(_ f: Frame) -> NextTab? {
-            guard let c = f.change else { return nil }
-            let r: ChangeFrame.Ride = c.ride
-            let missed: Bool = c.call == .missed
-            let d: TimeView? = missed ? nil : r.dep
-            let offers: [NextTab.Offer] = c.instead.map {
-                NextTab.Offer(key: $0.key, line: $0.line, kind: $0.kind, dep: $0.dep?.at, arr: $0.arr?.at)
-            }
-            let arr: Int? = missed ? nil : r.arr?.at
-            return NextTab(key: r.key, line: r.line, kind: r.kind, from: r.from.short, dep: d?.at,
-                           depScheduled: d?.scheduled, depLabel: d?.label, delay: delay(d), arr: arr,
-                           live: d?.source == .live, cancelled: r.cancelled, missed: missed, planned: r.planned,
-                           showChange: c.showChange, instead: offers)
-        }
-
-        /// (S3a) What each surface shows as the next ride's departure and the trip end (INV-13, INV-36).
-        static func changeShown(_ f: Frame, now: Double) -> ChangeShown {
-            let a: Activity? = activity(f, now: now, legacyChange: nil)
-            let fr: Share? = friends(f)
-            let ll: Share? = liveLink(f)
-            let tab: NextTab? = nextTab(f)
-            let n: Notification? = notification(f, now: now)
-            return ChangeShown(activity: a?.changeLeaves, friends: fr?.dep, liveLink: ll?.dep, tabKey: tab?.key,
-                               tab: tab?.dep, activityEnd: a?.tripArrival, notificationEnd: n?.tripEnd,
-                               friendsEnd: fr?.end, liveLinkEnd: ll?.end)
+            return Share(to: notCalling(r) ? nil : r.to.short, eta: a?.at, late: late,
+                         pageLate: pageLate(late, live: a?.source == .live))
         }
 
         /// The live link, the leg you're on: as friends (4.5); the page gets `pageLate`.
@@ -476,6 +371,117 @@ extension TC {
                 return String(tenths / 10) + "." + String(tenths % 10) + " km"
             }
             return String(TC.Num.whole(Double(x) / 1000)) + " km"
+        }
+
+        // MARK: S3a: the next ride and the trip end (SPEC 3.6, 4.8, 4.9)
+
+        /// The next ride every surface shows (INV-13): dep, label and arr only while pending; a missed ride has words.
+        struct Next: Equatable {
+            var key: String
+            var line: String
+            var kind: Kind
+            var name: String
+            var from: String?
+            var dep: Int?
+            var label: String?
+            var arr: Int?
+            var call: String
+            var words: String?
+        }
+
+        /// Nil without a change, or when the change is not shown.
+        static func next(_ f: Frame) -> Next? {
+            guard let c = f.change, c.showChange else { return nil }
+            let r: ChangeFrame.Ride = c.ride
+            let pending: Bool = !c.missed
+            let dep: TimeView? = pending ? r.dep : nil
+            return Next(key: r.key, line: r.line, kind: r.kind, name: r.name, from: r.from, dep: dep?.at,
+                        label: dep?.label, arr: pending ? r.arr?.at : nil, call: c.call,
+                        words: pending ? nil : Change.missedWords(c))
+        }
+
+        /// "Then bus 9 at HH:MM from Stop B" for a pending next ride with a departure (no " from …" without a stop).
+        static func nextText(_ f: Frame) -> String? {
+            guard let n = next(f), let dep = n.dep, n.call == Change.pending else { return nil }
+            let tz: Int = f.change?.tz ?? 3600
+            let from: String = n.from.map { " from " + $0 } ?? ""
+            return "Then " + n.name + " at " + TC.Num.hhmm(Double(dep), tz) + from
+        }
+
+        /// The change section's words: the host's own while pending, the core's when missed; S1b's rule without a change.
+        static func changeText(_ f: Frame, legacy: String?) -> String? {
+            guard f.change != nil else { return f.ride?.showChange == true ? legacy : nil }
+            guard let n = next(f) else { return nil }
+            return n.call == Change.missed ? n.words : legacy
+        }
+
+        /// The Live Activity's S3a part: the next line, the change words, the departure counted down (pending only)
+        /// and the trip end at the last stop (station kind).
+        struct ActivityS3a: Equatable {
+            var nextText: String?
+            var changeText: String?
+            var changeLeaves: Int?
+            var arrival: Int?
+        }
+
+        static func activityS3a(_ f: Frame, now: Double, legacyChangeText: String?) -> ActivityS3a {
+            let n: Next? = next(f)
+            let leaves: Int? = n?.call == Change.pending ? n?.dep : nil
+            return ActivityS3a(nextText: nextText(f), changeText: changeText(f, legacy: legacyChangeText),
+                               changeLeaves: leaves, arrival: f.trip?.end?.at)
+        }
+
+        /// The ride notification's S3a part: the change line (as `changeText`) and the trip end at the door.
+        struct NotificationS3a: Equatable {
+            var change: String?
+            var end: Int?
+        }
+
+        static func notificationS3a(_ f: Frame, now: Double, legacyChangeLine: String?) -> NotificationS3a {
+            NotificationS3a(change: changeText(f, legacy: legacyChangeLine), end: f.trip?.doorEnd)
+        }
+
+        /// Friends, the live link and the tabs at a change: the next ride's departure (pending only) and the door end.
+        struct End: Equatable {
+            var dep: Int?
+            var end: Int?
+        }
+
+        struct LegsS3a: Equatable {
+            var friends: End
+            var liveLink: End
+            var tabs: End
+        }
+
+        static func legsS3a(_ f: Frame) -> LegsS3a {
+            let n: Next? = next(f)
+            let e = End(dep: n?.call == Change.pending ? n?.dep : nil, end: f.trip?.doorEnd)
+            return LegsS3a(friends: e, liveLink: e, tabs: e)
+        }
+
+        /// INV-13's surfaces: each one's (key, dep) as these projections make them.
+        struct Shown13: Equatable {
+            var key: String?
+            var dep: Int?
+        }
+
+        static func shown13(_ f: Frame) -> [String: Shown13] {
+            let k: String? = next(f)?.key
+            let a: ActivityS3a = activityS3a(f, now: Double(f.t), legacyChangeText: nil)
+            let l: LegsS3a = legsS3a(f)
+            return ["tab": Shown13(key: k, dep: l.tabs.dep), "activity": Shown13(key: k, dep: a.changeLeaves),
+                    "notification": Shown13(key: k, dep: a.changeLeaves), "friends": Shown13(key: k, dep: l.friends.dep),
+                    "liveLink": Shown13(key: k, dep: l.liveLink.dep)]
+        }
+
+        /// INV-36's surfaces: the activity the station end; the notification, friends, the live link and the tabs the
+        /// door end.
+        static func shown36(_ f: Frame) -> [String: Int?] {
+            let a: ActivityS3a = activityS3a(f, now: Double(f.t), legacyChangeText: nil)
+            let n: NotificationS3a = notificationS3a(f, now: Double(f.t), legacyChangeLine: nil)
+            let l: LegsS3a = legsS3a(f)
+            return ["activity": a.arrival, "notification": n.end, "friends": l.friends.end,
+                    "liveLink": l.liveLink.end, "tabs": l.tabs.end]
         }
     }
 }
