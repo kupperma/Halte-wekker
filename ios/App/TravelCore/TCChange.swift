@@ -160,10 +160,15 @@ extension TC {
     /// (S3a) The next ride and its window (SPEC 4.8; ride-5, change-1, change-2, change-3, change-12, logs-12). Pure: no
     /// clock, no I/O. As Android's `Change`.
     enum Change {
-        /// s: a ride may leave this long before the anchor and still be the next one.
+        /// s: a ride whose departure is live (fresh) may leave this long before the anchor and still be the next one.
         static let windowBack: Int = 60
+        /// s: a departure that is not live (a lent last-live time, a timetable or the plan) gets the look-out grace of
+        /// `MissCall.unsure` (180 s): such a bus is often still there, so the window never calls it missed sooner (S3a fix).
+        static let windowBackUnsure: Int = 180
         /// s: and at most this long after it (3 h).
         static let windowAhead: Int = 10_800
+        /// s: a ride offered instead leaves at least this long after you are there (the walk, if longer).
+        static let leastNeed: Int = 60
         static let pending: String = "pending"
         static let missed: String = "missed"
         static let outside: String = "outsideWindow"
@@ -207,9 +212,29 @@ extension TC {
             return Num.whole(max(t, a.at))
         }
 
+        /// An offered ride's window (INV-14): `[anchor − 60, anchor + 3 h]`.
         static func inWindow(_ v: TimeView?, anchor: Int) -> Bool {
             guard let v = v else { return false }
             return v.at >= anchor - windowBack && v.at <= anchor + windowAhead
+        }
+
+        /// How long before the anchor the next ride may leave: 60 s when its departure is live, else 180 s.
+        static func back(_ v: TimeView) -> Int {
+            v.source == .live ? windowBack : windowBackUnsure
+        }
+
+        /// The next ride's own window (`frame.change.inWindow`): `[anchor − back(dep), anchor + 3 h]`.
+        static func rideInWindow(_ v: TimeView?, anchor: Int) -> Bool {
+            guard let v = v else { return false }
+            return v.at >= anchor - back(v) && v.at <= anchor + windowAhead
+        }
+
+        /// When an offered ride must leave at the earliest to be one you make: you are there at `max(t, arrive.at)` (now,
+        /// once you got off) and need the walk at the change, at least `leastNeed`.
+        static func reachBy(_ t: Double, _ c: ChangeIn) -> Int {
+            let there: Int = Num.whole(max(t, c.arrive?.at ?? t))
+            let need: Int = max(leastNeed, Num.whole(max(0, c.walkS ?? 0)))
+            return there + need
         }
 
         private static func from(_ r: ChangeIn.Ride) -> String? {
@@ -239,10 +264,13 @@ extension TC {
             return Num.bytesLess(a.key, b.key)
         }
 
+        /// The rides offered instead of a missed one: they call at the leg's end, run, are in the window and you make
+        /// them (they leave at `reachBy` or later).
         static func instead(_ t: Double, _ c: ChangeIn, rideKey: String, anchor: Int) -> [ChangeFrame.Row] {
+            let by: Int = reachBy(t, c)
             let offered: [ChangeIn.Ride] = c.options.filter { $0.key != rideKey && $0.callsAtLegEnd && !$0.cancelled }
             let rows: [ChangeFrame.Row] = offered.compactMap { row(t, $0) }
-            return rows.filter { inWindow($0.dep, anchor: anchor) }.sorted(by: before)
+            return rows.filter { inWindow($0.dep, anchor: anchor) && $0.dep.at >= by }.sorted(by: before)
         }
 
         /// `frame.change` for `c` at t, given the step's (repaired) ride frame's 1-based `legNo` (nil: no ride frame)
@@ -256,7 +284,7 @@ extension TC {
             let a: Int = anchor(t, c.arrive)
             let dep: TimeView? = view(t, ride, .dep)
             let arr: TimeView? = view(t, ride, .arr)
-            let win: Bool = inWindow(dep, anchor: a)
+            let win: Bool = rideInWindow(dep, anchor: a)
             let miss: Bool = dep != nil && !win
             let next = ChangeFrame.Ride(key: ride.key, line: ride.line, kind: ride.kind, name: name(ride.kind, ride.line),
                                         from: from(ride), dep: dep, arr: arr, switched: chosen != nil)
@@ -285,7 +313,8 @@ extension TC {
 
         /// What a missed ride's section says (never a countdown).
         static func missedWords(_ c: ChangeFrame) -> String {
-            let before: Bool = c.ride.dep.map { $0.at < c.anchor - windowBack } ?? false
+            // (missed before the window, else after it: another day's)
+            let before: Bool = c.ride.dep.map { $0.at < c.anchor } ?? false
             var w: String = before ? "Missed the " + c.ride.name : "No " + c.ride.name + " soon"
             if let i = c.instead.first {
                 w += " · take " + i.name + " at " + Num.hhmm(Double(i.dep.at), c.tz)

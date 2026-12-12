@@ -240,12 +240,13 @@ final class TravelS3aTests: XCTestCase {
         XCTAssertNil(s.change.last)
     }
 
-    /// The window is made again at every clock event: the planned ride gone a minute before you get there is missed
-    /// (never counted down), and the trip end falls away (never one from a ride you will not make).
+    /// The window is made again at every clock event: the planned ride gone before you get there (by its timetable more
+    /// than the 180 s look-out grace) is missed (never counted down), and the trip end falls away (never one from a ride
+    /// you will not make).
     func test_engineMissedOnTheClock() {
         var s = TC.State()
         _ = TC.step(&s, .ride(Self.ride(t: Self.a + 100)))
-        _ = TC.step(&s, .change(Self.change(t: Self.a + 110, dep: Self.a + 880)))
+        _ = TC.step(&s, .change(Self.change(t: Self.a + 110, dep: Self.a + 700)))
         let st: TC.Step = TC.step(&s, .clock(t: Self.a + 200, tz: 3600))
         XCTAssertEqual(st.frame.change?.call, TC.Change.missed)
         XCTAssertEqual(st.frame.change?.reason, TC.Change.outside)
@@ -253,5 +254,51 @@ final class TravelS3aTests: XCTestCase {
         XCTAssertNil(st.frame.trip?.end)
         XCTAssertNil(st.frame.trip?.doorEnd)
         XCTAssertFalse(st.violations.contains { ["INV-13", "INV-14", "INV-36"].contains($0.inv) })
+    }
+
+    /// (S3a review, the F10 shape) The next bus has no live time and leaves by its timetable 120 s before you get off:
+    /// it is still to come (the look-out of `MissCall.unsure`, 180 s), never missed straight away; with a fresh live
+    /// departure at the same time it is missed (the 60 s edge); by its timetable 181 s before, missed too.
+    func test_windowNoLiveLookOutGrace() {
+        let off: Double = Self.a + 960
+        func frame(_ dep: Double, live: Bool) -> TC.ChangeFrame? {
+            var c: TC.ChangeIn = Self.change(t: off + 30, dep: dep)
+            c.arrive = TC.ChangeIn.Arrive(at: off, off: true)
+            if live, var p = c.planned {
+                p.depTimes = [TC.TimeIn(owner: p.key, stopKey: "stop:b", at: dep, scheduled: dep, kind: .dep, source: .ovapi,
+                                        asOf: off)]
+                c.planned = p
+            }
+            return TC.Change.frame(off + 30, c, legNo: 1, notCalling: false)
+        }
+        let noLive = frame(off - 120, live: false)
+        XCTAssertEqual(noLive?.call, TC.Change.pending)
+        XCTAssertEqual(noLive?.inWindow, true)
+        XCTAssertEqual(noLive?.instead, [])
+        XCTAssertEqual(frame(off - 180, live: false)?.call, TC.Change.pending)
+        XCTAssertEqual(frame(off - 181, live: false)?.call, TC.Change.missed)
+        let live = frame(off - 120, live: true)
+        XCTAssertEqual(live?.ride.dep?.source, .live)
+        XCTAssertEqual(live?.call, TC.Change.missed)
+        XCTAssertEqual(live?.reason, TC.Change.outside)
+        XCTAssertEqual(frame(off - 60, live: true)?.call, TC.Change.pending)
+    }
+
+    /// (S3a review) A ride offered instead of a missed one is one you make: it leaves at or after when you are there plus
+    /// the walk (at least 60 s), never one that left while you walked.
+    func test_insteadYouMake() {
+        let off: Double = Self.a + 960
+        var c: TC.ChangeIn = Self.change(t: off + 30, dep: off - 600)
+        c.arrive = TC.ChangeIn.Arrive(at: off, off: true)
+        c.walkS = 120
+        func option(_ key: String, _ dep: Double) -> TC.ChangeIn.Ride {
+            TC.ChangeIn.Ride(key: key, line: "9", kind: .bus, from: TC.ChangeIn.Stop(name: "Stop B", key: "stop:b"),
+                             depSched: dep, arrSched: dep + 1200, callsAtLegEnd: true)
+        }
+        c.options = [option("gone", off + 30), option("walk", off + 149), option("made", off + 150), option("later", off + 900)]
+        let f = TC.Change.frame(off + 30, c, legNo: 1, notCalling: false)
+        XCTAssertEqual(f?.call, TC.Change.missed)
+        XCTAssertEqual(f?.instead.map(\.key), ["made", "later"])
+        XCTAssertEqual(TC.Change.reachBy(off + 30, c), Int(off) + 150)
     }
 }

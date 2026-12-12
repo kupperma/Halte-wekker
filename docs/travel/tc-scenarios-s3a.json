@@ -1076,7 +1076,7 @@
     "change-1"
    ],
    "regression": [],
-   "source": "synthetic: you got off at 15:56; bus 9 (15:55½, no live time) is still to come",
+   "source": "synthetic: you got off at 15:56; bus 9 (15:55½, no live time) is still to come; then it reads 15:54¾ (still in the 3 min look-out grace), then 15:52¾ (missed); at 16:10 bus 8 at 16:05 is gone and the one at 16:15 is offered",
    "platform": "both",
    "repaired": [],
    "modes": [
@@ -1185,6 +1185,22 @@
         "arrTimes": [],
         "cancelled": false,
         "callsAtLegEnd": true
+       },
+       {
+        "key": "T8c|1797002100|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797002100,
+        "depTimes": [],
+        "arrSched": 1797003300,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
        }
       ]
      }
@@ -1236,6 +1252,22 @@
         "arrTimes": [],
         "cancelled": false,
         "callsAtLegEnd": true
+       },
+       {
+        "key": "T8c|1797002100|stop:b",
+        "line": "8",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797002100,
+        "depTimes": [],
+        "arrSched": 1797003300,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
        }
       ]
      }
@@ -1250,7 +1282,20 @@
      }
     },
     {
+     "t": 1797001650,
+     "clock": true
+    },
+    {
      "t": 1797001700,
+     "changePatch": {
+      "planned": {
+       "depSched": 1797000770,
+       "key": "T9b|1797000770|stop:b"
+      }
+     }
+    },
+    {
+     "t": 1797001800,
      "clock": true
     }
    ],
@@ -1276,29 +1321,44 @@
      "eq": 1797000930
     },
     {
-     "t": 1797001700,
+     "t": 1797001600,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797001600,
+     "path": "project.next.dep",
+     "eq": 1797000890
+    },
+    {
+     "t": 1797001800,
      "path": "change.call",
      "eq": "missed"
     },
     {
-     "t": 1797001700,
+     "t": 1797001800,
      "path": "change.reason",
      "eq": "outsideWindow"
     },
     {
-     "t": 1797001700,
+     "t": 1797001800,
      "path": "project.next.words",
-     "eq": "Missed the bus 9 · take bus 8 at 16:05"
+     "eq": "Missed the bus 9 · take bus 8 at 16:15"
     },
     {
-     "t": 1797001700,
+     "t": 1797001800,
      "path": "project.next.dep",
      "isNull": true
     },
     {
      "t": 1797001600,
      "path": "log",
-     "contains": "ride change · 1→2 bus 9 15:54 · missed · outside the window"
+     "contains": "ride change · 1→2 bus 9 15:54 · pending"
+    },
+    {
+     "t": 1797001700,
+     "path": "log",
+     "contains": "ride change · 1→2 bus 9 15:52 · missed · outside the window"
     }
    ]
   },
@@ -1994,6 +2054,18 @@
      }
     },
     {
+     "t": 1797000330,
+     "clock": true
+    },
+    {
+     "t": 1797000340,
+     "changePatch": {
+      "arrive": {
+       "at": 1797001090
+      }
+     }
+    },
+    {
      "t": 1797000360,
      "clock": true
     }
@@ -2020,6 +2092,16 @@
      "eq": 1797000900
     },
     {
+     "t": 1797000300,
+     "path": "change.call",
+     "eq": "pending"
+    },
+    {
+     "t": 1797000300,
+     "path": "change.anchor",
+     "eq": 1797001040
+    },
+    {
      "t": 1797000360,
      "path": "change.call",
      "eq": "missed"
@@ -2027,7 +2109,7 @@
     {
      "t": 1797000360,
      "path": "change.anchor",
-     "eq": 1797001040
+     "eq": 1797001090
     },
     {
      "t": 1797000360,
@@ -2036,7 +2118,7 @@
     },
     {
      "within": [
-      1797000300,
+      1797000340,
       1797000360
      ],
      "path": "project.activityS3a.changeLeaves",

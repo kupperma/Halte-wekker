@@ -571,7 +571,7 @@ extension TC {
                     guard var c = g.change else { continue }
                     let a: Int = c.anchor
                     c.instead = c.instead.filter { Change.inWindow($0.dep, anchor: a) }
-                    if c.ride.dep != nil && !Change.inWindow(c.ride.dep, anchor: a) {
+                    if c.ride.dep != nil && !Change.rideInWindow(c.ride.dep, anchor: a) {
                         c.call = Change.missed
                         c.reason = Change.outside
                         c.inWindow = false
@@ -626,7 +626,7 @@ extension TC {
                 return Violation(inv: "INV-14", key: i.key, detail: "instead " + i.key + " outside")
             }
             let d: TimeView? = c.ride.dep
-            if d != nil && !Change.inWindow(d, anchor: c.anchor) && c.call != Change.missed {
+            if d != nil && !Change.rideInWindow(d, anchor: c.anchor) && c.call != Change.missed {
                 return Violation(inv: "INV-14", key: c.ride.key, detail: c.ride.key + " outside, call " + c.call)
             }
             return nil
