@@ -118,6 +118,12 @@ class RideService : Service() {
             try { context.startService(i) } catch (_: Exception) { try { ContextCompat.startForegroundService(context, i) } catch (_: Exception) {} }
         }
 
+        /** (travel S2b) A row of the start gate's "Which one?" picked on the dock: the gate's `user pick` (as the loud ask's buttons). */
+        fun gatePick(context: Context, tripId: String) {
+            val i = Intent(context, RideService::class.java).setAction(ACTION_GATE_PICK).putExtra(EXTRA_TRIP, tripId)
+            try { context.startService(i) } catch (_: Exception) {}
+        }
+
         private fun newState(context: Context, trip: DoorTrip, destination: String, index: Int): RideState {
             val st = (context.applicationContext as App).store.settings.value
             val now = Iso.now()
@@ -3135,8 +3141,8 @@ class RideService : Service() {
             val g = GateLook(seen, r, mine) { if (it == byRoute) routeHow else speedHow }
             lastGate = g
             // (travel S2b rule 7, dock-11) the dock's BOARDING follows the gate's boarding vehicle, never your speed alone
-            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)).also { publishBoarding() }, g) != null) return 0.0
-        } else WaitStore._boarding.value = null
+            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)).also { publishBoarding(seen) }, g) != null) return 0.0
+        } else { WaitStore._boarding.value = null; WaitStore._asked.value = emptyList() }
         if (!watch.watching || RideStore.state.value != null) return 0.0
         val key: String? = when (val call = out.call) {
             // the gate holds it (a tie asked, a look short, refused): a new key each look keeps the looks quick
@@ -3148,9 +3154,15 @@ class RideService : Service() {
         return WaitWatch.nextLook(watch, fast, out.progress, now)
     }
 
-    /** (travel S2b rule 7) The gate's boarding vehicle (its last board look), for the dock's BOARDING (`WaitStore.boarding`). */
-    private fun publishBoarding() {
-        WaitStore._boarding.value = TravelHost.frame.value.start?.takeIf { it.place == "board" }?.boardingVehicle
+    /**
+     * (travel S2b rule 7) The gate's boarding vehicle (its last board look), for the dock's BOARDING (`WaitStore.boarding`);
+     * and (carried over from S2a) the rows of its open "Which one?" (`WaitStore.asked`), each named from the look.
+     */
+    private fun publishBoarding(seen: WaitLook.Seen) {
+        val st = TravelHost.frame.value.start?.takeIf { it.place == "board" }
+        WaitStore._boarding.value = st?.boardingVehicle
+        WaitStore._asked.value = st?.ask?.takeIf { st.decision == nl.haltewekker.travelcore.StartFrame.Decision.ASK }?.rows
+            ?.map { nl.haltewekker.travel.BoardAsk.Vehicle(it, seen.lines[it] ?: "", seen.trains[it] ?: false) } ?: emptyList()
     }
 
     /**

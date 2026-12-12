@@ -34,7 +34,7 @@ import nl.haltewekker.ui.theme.DS
  * others (a pick rides it on this trip's first leg). NS trains other than its own aren't offered: they have no trip.
  */
 fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boolean, atStop: Boolean, stopMetres: Double?, seen: Boolean,
-                  now: Double = Iso.now(), fast: Boolean = false): BoardAsk.Input {
+                  now: Double = Iso.now(), fast: Boolean = false, asked: List<BoardAsk.Vehicle> = emptyList()): BoardAsk.Input {
     val f = t.first
     val near = NearVehicles.fresh(now)
     val ns = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { "ns$it" } else null
@@ -47,15 +47,18 @@ fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boole
     }
     return BoardAsk.Input(riding = riding, docked = docked, standing = standing,
         own = BoardAsk.Vehicle(f.tripId, f.line, f.isTrain, f.headsign), departure = f.departure, now = now, stopMetres = stopMetres,
-        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true, fast = fast)
+        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true, fast = fast, asked = asked)
 }
 
 /**
  * Start the docked trip `t` on `row`: its own bus as "I'm on it", another one picked by hand for its first leg. The start
  * goes through the core's by-hand rule (`onStart` → `HandStart.go`, travel S2b rule 8): a row whose vehicle is known
- * near you is not asked "Start anyway"; the "your trip" row from far away is (dock-12).
+ * near you is not asked "Start anyway"; the "your trip" row from far away is (dock-12). A row of the start gate's own
+ * "Which one?" (`row.asked`) answers the gate instead (its `user pick`, run by the watching's `runGate`): no start by
+ * hand beside it.
  */
 fun startOnRow(context: android.content.Context, t: DoorTrip, row: BoardAsk.Row, onStart: (DoorTrip) -> Unit) {
+    if (row.asked) { RideService.gatePick(context, row.vehicle.tripId); return }
     if (BoardAsk.rowNear(row)) FarStartGate.known()
     onStart(t)
     if (!row.yours) RideService.pick(context, row.vehicle.tripId, row.vehicle.line, row.vehicle.isTrain)

@@ -133,4 +133,37 @@ class BoardAskTest {
         assertFalse(BoardAsk.rowNear(row(null, yours = true)))
         assertFalse(BoardAsk.rowNear(row(Double.NaN, yours = false)))
     }
+
+    /**
+     * (travel S2b, carried over from S2a) The start gate's "Which one?" on the dock: its rows in its order (each once, at
+     * most three), the list whatever else holds, a row marked as the gate's (a tap is its pick); one row is no ask.
+     */
+    @Test fun gateAskRows() {
+        val own = BoardAsk.Vehicle("T305a", "305", false, "Eindhoven")
+        val other = BoardAsk.Vehicle("T157a", "157", false)
+        val near = BoardAsk.Vehicle("T157a", "157", false, "Boxtel", metres = 40.0)
+        val base = BoardAsk.Input(docked = true, own = own, departure = 1000.0, now = 0.0, stopMetres = 30.0,
+            vehicles = listOf(near), asked = listOf(other, own, other))
+        assertTrue(BoardAsk.asking(base))
+        assertEquals(BoardAsk.Prompt.PICK, BoardAsk.prompt(base))
+        val rows = BoardAsk.rows(base)
+        assertEquals(listOf("T157a", "T305a"), rows.map { it.id })
+        assertTrue(rows.all { it.asked })
+        assertEquals(listOf(false, true), rows.map { it.yours })
+        assertEquals(40.0, rows[0].vehicle.metres!!, 0.0)
+        assertEquals("Boxtel", rows[0].vehicle.headsign)
+        assertEquals("Eindhoven", rows[1].vehicle.headsign)
+        assertEquals(BoardAsk.PICK_TITLE, BoardAsk.pickTitle(base.copy(fast = true)))
+        // one row, or none: no ask, as before
+        val one = base.copy(asked = listOf(other))
+        assertFalse(BoardAsk.asking(one))
+        assertEquals(BoardAsk.Prompt.NONE, BoardAsk.prompt(one.copy(vehicles = emptyList())))
+        assertTrue(BoardAsk.rows(one).none { it.asked })
+        // riding or standing: nothing
+        assertEquals(BoardAsk.Prompt.NONE, BoardAsk.prompt(base.copy(riding = true)))
+        assertEquals(BoardAsk.Prompt.NONE, BoardAsk.prompt(base.copy(standing = true)))
+        // at most three rows
+        val four = (1..4).map { BoardAsk.Vehicle("T$it", "$it", false) }
+        assertEquals(3, BoardAsk.rows(base.copy(asked = four)).size)
+    }
 }

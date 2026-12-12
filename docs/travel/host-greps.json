@@ -370,6 +370,27 @@
    "mustNotContain": [
     "boardedPlannedNext\\("
    ]
+  },
+  {
+   "method": "dockPicksTheGateAsk",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/BoardAskUi.kt",
+   "within": "fun startOnRow\\b",
+   "mustContain": [
+    "if \\(row\\.asked\\) \\{ RideService\\.gatePick\\(context, row\\.vehicle\\.tripId\\); return \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "gateAskPublished",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun publishBoarding\\b",
+   "mustContain": [
+    "WaitStore\\._asked\\.value = ",
+    "\\.ask\\?\\.takeIf \\{ st\\.decision == nl\\.haltewekker\\.travelcore\\.StartFrame\\.Decision\\.ASK \\}"
+   ],
+   "mustNotContain": []
   }
  ]
 }

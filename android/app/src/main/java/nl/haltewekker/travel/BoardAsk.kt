@@ -20,7 +20,8 @@ object BoardAsk {
 
     data class Vehicle(val tripId: String, val line: String, val isTrain: Boolean, val headsign: String = "", val metres: Double? = null)
 
-    data class Row(val vehicle: Vehicle, val yours: Boolean) { val id: String get() = vehicle.tripId }
+    /** `asked`: a row of the start gate's open "Which one?" (travel S2b): a tap answers the gate (its `user pick`). */
+    data class Row(val vehicle: Vehicle, val yours: Boolean, val asked: Boolean = false) { val id: String get() = vehicle.tripId }
 
     data class Input(
         val riding: Boolean = false,
@@ -38,6 +39,11 @@ object BoardAsk {
         val sameKind: Boolean = false,
         /** (travel S2b, dock-11) you move at vehicle speed (`WaitStore.atVehicleSpeed`): with no boarding vehicle, the pick ask. */
         val fast: Boolean = false,
+        /**
+         * (travel S2b, carried over from S2a) the rows the start gate asks "Which one?" between (its open ask while it
+         * watches, rule 4's order: planned, docked, E3, cost); fewer than two: none.
+         */
+        val asked: List<Vehicle> = emptyList(),
     )
 
     enum class Prompt(val key: String) { NONE("none"), CONFIRM("confirm"), PICK("pick") }
@@ -51,6 +57,8 @@ object BoardAsk {
     /** What the dock shows: nothing new (its "I'm on it"), the question, or the list. */
     fun prompt(i: Input): Prompt {
         if (i.riding || !i.docked || i.standing || i.own.tripId.isEmpty()) return Prompt.NONE
+        // (travel S2b) the start gate asks which one: its rows, each one tap that answers it
+        if (asking(i)) return Prompt.PICK
         val near = ownNear(i)
         if (i.seen || i.moving || i.fast) {
             if (near) return Prompt.CONFIRM
@@ -66,8 +74,24 @@ object BoardAsk {
         return if (i.atStop && due) Prompt.CONFIRM else Prompt.NONE
     }
 
-    /** The nearest within `AROUND` (nearest first, each once), at most `MAX_ROWS`, your trip's own always among them. */
+    /** (travel S2b) The start gate holds a "Which one?" between two or more rows. */
+    fun asking(i: Input): Boolean = i.asked.map { it.tripId }.filter { it.isNotEmpty() }.distinct().size >= 2
+
+    /**
+     * The nearest within `AROUND` (nearest first, each once), at most `MAX_ROWS`, your trip's own always among them.
+     * (travel S2b) While the start gate asks which one: its rows in its order (at most `MAX_ROWS`, each once), with the
+     * metres of the vehicles around you where known.
+     */
     fun rows(i: Input): List<Row> {
+        if (asking(i)) {
+            val ids = HashSet<String>()
+            return i.asked.filter { it.tripId.isNotEmpty() && ids.add(it.tripId) }.take(MAX_ROWS).map { a ->
+                val v = i.vehicles.firstOrNull { it.tripId == a.tripId }
+                val yours = a.tripId == i.own.tripId
+                val h = a.headsign.ifEmpty { v?.headsign?.takeIf { it.isNotEmpty() } ?: if (yours) i.own.headsign else "" }
+                Row(a.copy(line = a.line.ifEmpty { v?.line ?: "" }, headsign = h, metres = v?.metres ?: a.metres), yours, asked = true)
+            }
+        }
         val seen = HashSet<String>()
         val near = ArrayList<Vehicle>()
         for (v in i.vehicles) {
@@ -90,7 +114,7 @@ object BoardAsk {
     }
 
     /** (travel S2b, dock-11) The list's title: speed alone with no boarding vehicle asks which kind first. */
-    fun pickTitle(i: Input): String = if (i.fast && !i.seen && !ownNear(i)) MOVING_TITLE else PICK_TITLE
+    fun pickTitle(i: Input): String = if (!asking(i) && i.fast && !i.seen && !ownNear(i)) MOVING_TITLE else PICK_TITLE
 
     const val MOVING_TITLE = "Are you on a bus or train?"
 

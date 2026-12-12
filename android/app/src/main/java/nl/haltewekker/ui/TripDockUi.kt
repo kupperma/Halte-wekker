@@ -223,6 +223,8 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     val boarding by WaitStore.boarding.collectAsState()
     val board = nl.haltewekker.travelcore.Start.board(boarding?.let { nl.haltewekker.travelcore.StartFrame("board", boardingVehicle = it) }, fast)
     val seen = board.state == nl.haltewekker.travelcore.Board.State.BOARDING
+    // (travel S2b) the start gate's open "Which one?": its rows on the dock, a tap answers it
+    val asked by WaitStore.asked.collectAsState()
     val request by WaitStore.request.collectAsState()
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
@@ -247,9 +249,9 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     var picking by remember(t.id) { mutableStateOf(false) }
     val asking = !d.planned && request != null && s in listOf(TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP)
     // (0.21.11) at its stop also when a fresh position puts you there (a trip planned from home, you walked there)
-    val askIn = remember(nearSeen, now, asking, standing, seen, fast, away, riding, walkFix) {
+    val askIn = remember(nearSeen, now, asking, standing, seen, fast, asked, away, riding, walkFix) {
         boardAskInput(t, asking, riding, standing != null, TripDock.atStop(f.walkBefore, away) || DockWalker.shared.near(f.from, Iso.now()), away, seen,
-            fast = fast)
+            fast = fast, asked = asked)
     }
     val ask = when {
         !asking || riding || standing != null -> nl.haltewekker.travel.BoardAsk.Prompt.NONE
