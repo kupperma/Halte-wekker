@@ -82,7 +82,8 @@ object RideTabs {
         if (index < current) return if (nl.haltewekker.match.OwnCalls.legDone(index, current, l.dep, now)) "done" to Tone.DONE else "skipped" to Tone.MUTED
         if (isCancelled(l)) return "Cancelled" to Tone.WARN
         if (has(l, "endsEarly", warnOnly = true) != null) return "Ends early" to Tone.WARN
-        val shown = l.shown?.takeIf { index == current }
+        // (travel S3a fix) the next ride's words come from the frame too (`TravelScreens.nextDep`)
+        val shown = l.shown?.takeIf { index >= current }
         if (shown != null && !shown.calling) return "Doesn’t stop" to Tone.WARN
         val m = late(l, index == current)
         if (m >= 1) return "+$m" to Tone.LATE
@@ -124,7 +125,7 @@ object RideTabs {
         if (index < current || isCancelled(l)) return way
         val d = l.dep ?: return way
         val m = floor((d - now) / 60).toInt()
-        val src = if (l.live) (if (l.train) "NS live times" else "live times") else "times from the timetable"
+        val src = if (l.shown?.stale == true) "last known times" else if (l.live) (if (l.train) "NS live times" else "live times") else "times from the timetable"
         return if (m >= 1) "leaves in $m min · $src" else "$way · $src"
     }
 

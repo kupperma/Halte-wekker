@@ -217,6 +217,9 @@ object Inv {
         "INV-38" -> "asks loudly"
         "INV-11" -> "moving"
         "INV-12" -> "asks first"
+        "INV-13" -> "projections rebuilt"
+        "INV-14" -> "missed"
+        "INV-36" -> "projections rebuilt"
         else -> "repaired"
     }
 
@@ -374,5 +377,67 @@ object Inv {
                 m.ask = start?.ask
             }
         }
+    }
+    // ------------------------------------------------------------------ S3a: one next ride, its window, one trip end
+
+    /**
+     * INV-13, INV-14, INV-36 on `frame.change` and `frame.trip` (checked on every ride, clock and change step, after the
+     * ride's own). `shown13`/`shown36`: what each surface showed (null: the projections of this frame). Repair degrades
+     * only: INV-14 drops rows outside the window and calls the ride missed; INV-36 recomputes doorEnd; INV-13 rebuilds
+     * the projections (the frame stays). Vectors: tc-inv-vectors.json `aboutS3a`.
+     */
+    fun checkS3a(frame: Frame, shown13: Map<String, Project.Shown13>? = null, shown36: Map<String, Long?>? = null): Checked {
+        val found = listOfNotNull(inv13(frame, shown13), inv14(frame), inv36(frame, shown36))
+        if (found.isEmpty()) return Checked(frame, emptyList(), emptyList())
+        var change = frame.change
+        var trip = frame.trip
+        for (v in found) when (v.inv) {
+            "INV-14" -> change = change?.let { c ->
+                val rows = c.instead.filter { Change.inWindow(it.dep, c.anchor) }
+                val d = c.ride.dep
+                if (d != null && !Change.rideInWindow(d, c.anchor)) c.copy(instead = rows, call = Change.MISSED, reason = Change.OUTSIDE, inWindow = false)
+                else c.copy(instead = rows)
+            }
+            "INV-36" -> trip = trip?.let { t -> t.copy(doorEnd = t.end?.let { it.at + t.walkAfterS }) }
+        }
+        return Checked(frame.copy(change = change, trip = trip), emptyList(), found)
+    }
+
+    private fun none(x: Long?): String = x?.toString() ?: "none"
+
+    fun inv13(frame: Frame, shown: Map<String, Project.Shown13>? = null): Violation? {
+        val n = Project.next(frame)
+        val seen = shown ?: Project.shown13(frame)
+        val wantKey = n?.key
+        val wantDep = n?.takeIf { it.call == Change.PENDING }?.dep
+        for (s in listOf("tab", "activity", "notification", "friends", "liveLink")) {
+            val v = seen[s] ?: continue
+            if (wantDep == null) {
+                if (v.dep != null) return Violation("INV-13", wantKey ?: "", "$s ${v.dep} ≠ none")
+            } else if (v.dep != wantDep || (v.key != null && v.key != wantKey)) {
+                return Violation("INV-13", wantKey ?: "", "$s ${none(v.dep)} ≠ $wantDep")
+            }
+        }
+        return null
+    }
+
+    fun inv14(frame: Frame): Violation? {
+        val c = frame.change ?: return null
+        for (i in c.instead) if (!Change.inWindow(i.dep, c.anchor)) return Violation("INV-14", i.key, "instead ${i.key} outside")
+        val d = c.ride.dep
+        if (d != null && !Change.rideInWindow(d, c.anchor) && c.call != Change.MISSED) return Violation("INV-14", c.ride.key, "${c.ride.key} outside, call ${c.call}")
+        return null
+    }
+
+    fun inv36(frame: Frame, shown: Map<String, Long?>? = null): Violation? {
+        val t = frame.trip ?: return null
+        val wantDoor = t.end?.let { it.at + t.walkAfterS }
+        if (t.doorEnd != wantDoor) return Violation("INV-36", "trip", "doorEnd ${none(t.doorEnd)} ≠ ${none(wantDoor)}")
+        val seen = shown ?: Project.shown36(frame)
+        val want = mapOf("activity" to t.end?.at, "notification" to wantDoor, "friends" to wantDoor, "liveLink" to wantDoor, "tabs" to wantDoor)
+        for (s in listOf("activity", "notification", "friends", "liveLink", "tabs")) {
+            if (seen.containsKey(s) && seen[s] != want[s]) return Violation("INV-36", "trip", "$s ${none(seen[s])} ≠ ${none(want[s])}")
+        }
+        return null
     }
 }

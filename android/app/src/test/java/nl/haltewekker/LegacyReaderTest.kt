@@ -63,6 +63,17 @@ class LegacyReaderTest {
         checkStep("s1c")
     }
 
+    /**
+     * S3a (SPEC 4.8, 4.9, 2.6, A.2; ride-5, ride-6, change-14, INV-13, INV-36): the ride tabs and arrival card, the ride
+     * notification, the live page's trip (`LiveTripV2.fromRide`), the shared trip (`FriendTravelShare.build`) and the
+     * live link (`LiveLinkStore.state`) read the one trip end (`frame.trip`: `TravelScreens.doorEnd`, `walkAfterMin`)
+     * and the next ride's departure (`frame.change`: `TravelScreens.nextDep`), never the trip's own `end` or walk, or a
+     * change guide of their own (`ChangeGuide`); the tabs' next ride and the 'Your change' row count down to the core's.
+     */
+    @Test fun s3a() {
+        checkStep("s3a")
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     @Test fun schema() {
         val methods = LegacyReaderTest::class.java.methods.filter { it.isAnnotationPresent(Test::class.java) }.map { it.name }.toSet()

@@ -1,6 +1,7 @@
 package nl.haltewekker.travelcore
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import nl.haltewekker.travel.DockHold
 import nl.haltewekker.travel.DueLeft
@@ -17,7 +18,8 @@ import org.junit.Test
  * S1b: TCRide (tc-ride-vectors.json, SPEC 4.3; arrival and nextStop through a fresh `State`), TCProject
  * (tc-project-vectors.json, SPEC 3.6, 4.5) and TCInv INV-01, 02, 03, 04, 06, 08. S1u: TCRide rule 13 (`wayOn`, U3).
  * S1c: the cut (`target` cases with cutAt), `kind`, `source`; rideHero, tab, bus, friends, liveLink; INV-07. S2a: rule 13 on
- * the cut list (`wayOn`), TCStart (tc-start-vectors.json, SPEC 4.6) and INV-09, 10, 38.
+ * the cut list (`wayOn`), TCStart (tc-start-vectors.json, SPEC 4.6) and INV-09, 10, 38. S3a: TCChange
+ * (tc-change-vectors.json, SPEC 4.8), TCTrip (tc-trip-vectors.json, SPEC 4.9), the S3a projections and INV-13, 14, 36.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -26,15 +28,20 @@ class TravelCoreTest {
     private val ride: JsonObject by lazy { TravelFiles.json("tc-ride-vectors.json") }
     private val project: JsonObject by lazy { TravelFiles.json("tc-project-vectors.json") }
     private val start: JsonObject by lazy { TravelFiles.json("tc-start-vectors.json") }
+    private val change: JsonObject by lazy { TravelFiles.json("tc-change-vectors.json") }
+    private val trip: JsonObject by lazy { TravelFiles.json("tc-trip-vectors.json") }
 
     /** Every section has its test and every test its section (VECTORS-PLAN 3). Grows with each vector file. */
     @Test fun coverage() {
         assertEquals(setOf("isLive", "view", "delay", "label", "hhmm", "minutesRound"), J.sections(time))
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-            "INV-09", "INV-10", "INV-38", "INV-11", "INV-12"), J.sections(inv))
+            "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36"), J.sections(inv))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
-        assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink"), J.sections(project))
+        assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
+            "next", "activityS3a", "notificationS3a", "legsS3a"), J.sections(project))
+        assertEquals(setOf("nextRide", "window", "missedPlanned"), J.sections(change))
+        assertEquals(setOf("end", "doorEnd", "legsLeft"), J.sections(trip))
         assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness", "boardingVehicle", "byHand", "inRide"), J.sections(start))
     }
 
@@ -693,6 +700,102 @@ class TravelCoreTest {
         for (c in cs) { val r = frame(c["in"]!!.jsonObject["frame"]!!.jsonObject).ride!!; leg(J.str(c["name"]), c["want"]!!.jsonObject, Project.liveLink(r), r) }
     }
 
+    // ------------------------------------------------------------------ S3a: TCChange, TCTrip, projections, INV-13/14/36
+
+    private fun changeSection(section: String, min: Int) {
+        val cs = J.cases(change, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            val r = i["ride"]!!.jsonObject
+            val got = Change.frame(J.num(i["t"])!!, TravelDecode.changeIn(i["change"]!!.jsonObject), J.int(r["legNo"]), J.bool(r["notCalling"]) ?: false)
+            assertTrue("${J.str(c["name"])}: ${got?.let(TravelCanon::change)}", TravelCanon.same(c["want"], got?.let(TravelCanon::change)))
+        }
+    }
+
+    @Test fun nextRide() = changeSection("nextRide", 12)
+    @Test fun window() = changeSection("window", 8)
+    @Test fun missedPlanned() = changeSection("missedPlanned", 4)
+
+    private fun tripSection(section: String, min: Int) {
+        val cs = J.cases(trip, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            val r = i["ride"]!!.jsonObject
+            val ti = i["trip"]!!.jsonObject
+            val got = Trip.frame(J.num(i["t"])!!, J.int(r["legNo"])!!, J.int(r["legCount"])!!, J.obj(r["arrival"])?.let(TravelDecode::timeView),
+                TripIn(J.num(ti["lastArr"]), J.num(ti["walkAfterS"])), J.obj(i["change"])?.let(TravelDecode::changeFrame))
+            assertTrue("${J.str(c["name"])}: ${TravelCanon.trip(got)}", TravelCanon.same(c["want"], TravelCanon.trip(got)))
+        }
+    }
+
+    @Test fun end() = tripSection("end", 6)
+    @Test fun doorEnd() = tripSection("doorEnd", 4)
+    @Test fun legsLeft() = tripSection("legsLeft", 2)
+
+    /** The S3a projection cases: the frame, with `rideShowChange` standing in for frame.ride.showChange. */
+    private fun s3aFrame(c: JsonObject): Frame {
+        val i = c["in"]!!.jsonObject
+        val f = frame(i["frame"]!!.jsonObject)
+        return J.bool(i["rideShowChange"])?.let { show -> f.copy(ride = stubRide(show)) } ?: f
+    }
+
+    private fun stubRide(show: Boolean): RideFrame = TravelDecode.rideFrame(J.cases(inv, "INV-01")[0]["frame"]!!.jsonObject["ride"]!!.jsonObject)
+        .copy(showChange = show)
+
+    private fun s3aProject(section: String, min: Int, got: (Frame, JsonObject) -> JsonObject?) {
+        val cs = J.cases(project, section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val g = got(s3aFrame(c), c["in"]!!.jsonObject)
+            assertTrue("${J.str(c["name"])}: $g", TravelCanon.same(c["want"], g))
+        }
+    }
+
+    @Test fun next() = s3aProject("next", 5) { f, _ -> TravelCanon.projectS3a(f)["next"]?.let { it as JsonObject } }
+    @Test fun activityS3a() = s3aProject("activityS3a", 5) { f, i ->
+        val a = Project.activityS3a(f, J.num(i["now"])!!, J.str(i["legacyChangeText"]))
+        TravelCanon.obj("nextText" to a.nextText?.let(::JsonPrimitive), "changeText" to a.changeText?.let(::JsonPrimitive),
+            "changeLeaves" to a.changeLeaves?.let(::JsonPrimitive), "arrival" to a.arrival?.let(::JsonPrimitive))
+    }
+    @Test fun notificationS3a() = s3aProject("notificationS3a", 4) { f, i ->
+        val n = Project.notificationS3a(f, J.num(i["now"])!!, J.str(i["legacyChangeText"]))
+        TravelCanon.obj("change" to n.change?.let(::JsonPrimitive), "end" to n.end?.let(::JsonPrimitive))
+    }
+    @Test fun legsS3a() = s3aProject("legsS3a", 4) { f, _ -> TravelCanon.projectS3a(f)["legsS3a"] as JsonObject }
+
+    private fun s3aInv(id: String, min: Int) {
+        val cs = J.cases(inv, id)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val s13 = J.obj(c["shown13"])?.let { o -> o.mapValues { (_, v) -> v.jsonObject.let { Project.Shown13(J.str(it["key"]), J.long(it["dep"])) } } }
+            val s36 = J.obj(c["shown36"])?.let { o -> o.mapValues { J.long(it.value) } }
+            val got = Inv.checkS3a(frame(c["frame"]!!.jsonObject), s13, s36)
+            val want = c["want"]!!.jsonObject
+            assertEquals("$name: violations", J.strings(want["violations"]), got.violations.map { it.inv })
+            assertEquals("$name: details", J.strings(want["details"]), got.violations.map { it.detail })
+            val rep = want["repaired"]!!.jsonObject
+            assertTrue("$name: change ${got.frame.change}", TravelCanon.same(rep["change"], got.frame.change?.let(TravelCanon::change)))
+            assertTrue("$name: trip ${got.frame.trip}", TravelCanon.same(rep["trip"], got.frame.trip?.let(TravelCanon::trip)))
+        }
+    }
+
+    @Test fun inv13() = s3aInv("INV-13", 5)
+    @Test fun inv14() = s3aInv("INV-14", 4)
+    @Test fun inv36() = s3aInv("INV-36", 5)
+
+    /** Names of the next ride's line (SPEC 4.8). */
+    @Test fun changeName() {
+        assertEquals("Intercity", Change.name("train", "IC"))
+        assertEquals("Sprinter", Change.name("train", "SPR"))
+        assertEquals("train", Change.name("train", ""))
+        assertEquals("bus 9", Change.name("bus", "9"))
+        assertEquals("bus", Change.name("replacementBus", ""))
+        assertEquals("tram 2", Change.name("tram", "2"))
+    }
+
     // ------------------------------------------------------------------ S1b: TCInv on frame.ride
 
     /** The ride invariants: the violations that fire, the repaired ride (canonical) and the surfaces after INV-01. */
@@ -789,7 +892,8 @@ class TravelCoreTest {
         fun frame(o: JsonObject) = Frame(J.long(o["t"])!!, J.obj(o["watch"])?.let { w ->
             WatchFrame(J.bool(w["watching"])!!, J.bool(w["idle"])!!, J.str(w["dockedKey"]), J.long(w["anchor"]), verdict(J.str(w["verdict"])!!),
                 hold(J.str(w["hold"])!!), J.bool(w["moved"])!!, J.long(w["deadline"]), J.bool(w["mayStop"])!!)
-        }, J.obj(o["ride"])?.let(TravelDecode::rideFrame))
+        }, J.obj(o["ride"])?.let(TravelDecode::rideFrame), change = J.obj(o["change"])?.let(TravelDecode::changeFrame),
+            trip = J.obj(o["trip"])?.let(TravelDecode::tripFrame))
 
         fun effect(o: JsonObject): Effect = when (val k = J.str(o["kind"])) {
             "stopWatching" -> Effect.StopWatching(J.str(o["why"])!!)

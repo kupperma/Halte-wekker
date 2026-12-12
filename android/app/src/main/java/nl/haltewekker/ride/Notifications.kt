@@ -138,7 +138,11 @@ object Notifications {
         if (s.offline) parts.add("no network: going by the saved stops and times")
         val text = parts.joinToString(" · ")
         // (A8) the change line (the miss first) under it
-        val change = listOfNotNull(s.platformNote, s.changeMiss, s.changeLine).firstOrNull()
+        // (travel S3a, SPEC 3.6, 4.8) by the frame's change (`TravelScreens.changeWords`, `Project.notificationS3a`'s rule):
+        // the guide's line while the next ride is pending, the core's words once it is missed, none while the change isn't
+        // shown (the ride doesn't call there)
+        val words = TravelScreens.changeWords(TravelHost.frame.value, s.changeMiss, s.changeLine)
+        val change = listOfNotNull(s.platformNote, words.miss, words.line).firstOrNull()
         // (0.10.25, iOS 0.43.4) no headphones with the wake-up armed: it says it'll only buzz, first
         val st = (context.applicationContext as nl.haltewekker.App).store.settings.value
         val buzz = s.buzzOnly(st.headphonesOnly, st.outLoudLater)

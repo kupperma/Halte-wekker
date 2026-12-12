@@ -18,6 +18,11 @@ import nl.haltewekker.travelcore.TimeIn
 import nl.haltewekker.travelcore.TimeKind
 import nl.haltewekker.travelcore.VehicleIn
 import nl.haltewekker.travelcore.WayOnIn
+import nl.haltewekker.travelcore.ArriveIn
+import nl.haltewekker.travelcore.ChangeIn
+import nl.haltewekker.travelcore.ChangeRide
+import nl.haltewekker.travelcore.ChangeStop
+import nl.haltewekker.travelcore.TripIn
 
 /**
  * (travel S1b, SPEC 3.4 "snapshot building rule", 4.3) The leg as the travel core reads it (`RideIn`), built from the
@@ -253,6 +258,60 @@ object TravelSnapshot {
             stayOnTo = s.stayOnTo,
             wayOn = wayOn(s),
             cutAt = k.cutAt,
+            tripIn = trip(s),
         )
+    }
+
+    /**
+     * (travel S3a, SPEC 4.9) `RideIn.trip`: the planned last leg's arrival (as the trip was planned) and the walk after
+     * it, the planned trip's end minus that arrival (what `RideTabsUi` computed). The core's `frame.trip` gives the one
+     * trip end every surface shows (INV-36).
+     */
+    fun trip(s: RideState): TripIn? {
+        val last = s.trip.rides.lastOrNull() ?: return null
+        return TripIn(last.arrival, (s.trip.end - last.arrival).coerceAtLeast(0.0))     // as `DoorTrip.walkAfter`, never below 0
+    }
+
+    /** (travel S3a) A ride's RideKey (SPEC 4.8): trip, scheduled departure, the stop it leaves from. */
+    fun rideKey(tripId: String, scheduledDeparture: Double, fromId: String): String = "$tripId|${scheduledDeparture.toLong()}|$fromId"
+
+    /**
+     * (travel S3a, SPEC 4.8, change-2/18) The change snapshot for the core, from the trip and the next ride's board as
+     * the change guide already read it (no new ask). `atChange`: Android's leg index has already moved to the next ride
+     * ([RideTick.atChange]); the next ride is then the leg itself. `arriveAt`: when you get there (the frame's arrival),
+     * or, at the change, when you got off. The planned ride is the trip's own (an explicit Switch already replaced it
+     * there), its departure its board row's live time when the board has it live (fetched, no age of its own:
+     * `fetchedAt`, so it lends its delay, never "live"); the options are the board's other rides of its line (the
+     * guide's later pool). No ride after this one: `isLastLeg`.
+     *
+     * (S3a fix) The planned ride's arrival is the planner's (`arrival`, as `trip`'s `lastArr`), so the trip end does not
+     * jump from the planner time to the timetable time at the leg boundary. An option calls at the leg's end only when
+     * it runs the planned ride's way (the same headsign; unknown: not offered), never the same line the other way.
+     * `needS`: the time you need at the change ([ChangeGuide.need]: the walk, or your learned change time, at least a
+     * minute), so a ride offered instead is one you make; null: the planned walk.
+     */
+    fun change(s: RideState, atChange: Boolean, board: List<nl.haltewekker.data.BoardDeparture>, boardAt: Double?, arriveAt: Double?, tz: Int,
+               needS: Double? = null): ChangeIn {
+        val n = s.trip.rides.size
+        val k = if (atChange) s.index else s.index + 1
+        val next = s.trip.rides.getOrNull(k)
+            ?: return ChangeIn(tz, nextLeg = maxOf(0, n - 1), legCount = n, isLastLeg = true, planned = ChangeRide(""))
+        val key = rideKey(next.tripId, next.scheduledDeparture, next.fromId)
+        val row = board.firstOrNull { it.tripId == next.tripId }
+        fun dep(owner: String, b: nl.haltewekker.data.BoardDeparture?) = listOfNotNull(b?.takeIf { it.live }?.let {
+            TimeIn(owner, null, next.fromId, it.time, it.scheduled, TimeKind.DEP, Feed.TRANSITOUS, null, Origin.FETCHED, boardAt)
+        })
+        val from = ChangeStop(next.fromStop, null, next.fromId)
+        val planned = ChangeRide(key, next.line, if (next.isTrain) "train" else "bus", from, next.scheduledDeparture, dep(key, row),
+            next.arrival, emptyList(), next.cancelled || row?.cancelled == true, true)
+        val line = WrongBus.norm(next.line)
+        val way = WrongBus.norm(next.headsign)
+        val options = board.filter { it.tripId != next.tripId && WrongBus.norm(it.line) == line }.map { b ->
+            val bk = rideKey(b.tripId, b.scheduled, b.stopId)
+            ChangeRide(bk, b.line, if (b.train) "train" else "bus", ChangeStop(b.stopName, null, b.stopId), b.scheduled, dep(bk, b),
+                null, emptyList(), b.cancelled, way.isNotEmpty() && WrongBus.norm(b.headsign) == way)
+        }
+        return ChangeIn(tz, nextLeg = k, legCount = n, arrive = arriveAt?.let { ArriveIn(it, atChange) }, planned = planned,
+            options = options, walkS = needS ?: (next.walkBefore * 60.0))
     }
 }

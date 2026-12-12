@@ -202,7 +202,8 @@ object FriendTravelShare {
             to = ends ?: spot(leg.toStop, leg.toLat, leg.toLon),
             dest = dest,
             eta = share?.eta?.let { Math.floor(it) },
-            end = Math.floor(s.trip.end),
+            // (travel S3a, INV-36) the one trip end, door kind, from the frame; none while the core has none
+            end = nl.haltewekker.ride.TravelScreens.doorEnd(nl.haltewekker.ride.TravelHost.frame.value, s.index)?.let { Math.floor(it) },
             pos = pos,
             leg = s.index + 1,
             legs = s.trip.rides.size,

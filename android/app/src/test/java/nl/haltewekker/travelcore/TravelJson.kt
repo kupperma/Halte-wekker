@@ -76,7 +76,48 @@ object TravelCanon {
         },
         "ride" to f.ride?.let(::ride),
         "start" to f.start?.let(::start),
+        "change" to f.change?.let(::change),
+        "trip" to f.trip?.let(::trip),
     )
+
+    /** S3a: `frame.change` (tc-change-vectors.json). */
+    fun change(c: ChangeFrame): JsonObject = obj(
+        "tz" to JsonPrimitive(c.tz), "fromLeg" to JsonPrimitive(c.fromLeg), "toLeg" to JsonPrimitive(c.toLeg), "anchor" to JsonPrimitive(c.anchor),
+        "ride" to c.ride.let { r ->
+            obj("key" to JsonPrimitive(r.key), "line" to JsonPrimitive(r.line), "kind" to JsonPrimitive(r.kind), "name" to JsonPrimitive(r.name),
+                "from" to r.from?.let(::JsonPrimitive), "dep" to r.dep?.let(::time), "arr" to r.arr?.let(::time), "switched" to JsonPrimitive(r.switched))
+        },
+        "inWindow" to JsonPrimitive(c.inWindow), "call" to JsonPrimitive(c.call), "reason" to c.reason?.let(::JsonPrimitive),
+        "showChange" to JsonPrimitive(c.showChange),
+        "instead" to JsonArray(c.instead.map { i ->
+            obj("key" to JsonPrimitive(i.key), "line" to JsonPrimitive(i.line), "kind" to JsonPrimitive(i.kind), "name" to JsonPrimitive(i.name),
+                "from" to i.from?.let(::JsonPrimitive), "dep" to time(i.dep), "arr" to i.arr?.let(::time))
+        }),
+        "walkS" to c.walkS?.let(::JsonPrimitive),
+    )
+
+    /** S3a: `frame.trip` (tc-trip-vectors.json). */
+    fun trip(t: TripFrame): JsonObject = obj("end" to t.end?.let(::time), "doorEnd" to t.doorEnd?.let(::JsonPrimitive),
+        "walkAfterS" to JsonPrimitive(t.walkAfterS), "legsLeft" to JsonPrimitive(t.legsLeft))
+
+    /** S3a: the projections of the full frame (`project.next`, `activityS3a`, `notificationS3a`, `legsS3a`). */
+    fun projectS3a(f: Frame): JsonObject {
+        fun s(x: String?) = x?.let(::JsonPrimitive)
+        fun l(x: Long?) = x?.let(::JsonPrimitive)
+        val a = Project.activityS3a(f, f.t.toDouble(), null)
+        val n = Project.notificationS3a(f, f.t.toDouble(), null)
+        val g = Project.legsS3a(f)
+        fun end(e: Project.End) = obj("dep" to l(e.dep), "end" to l(e.end))
+        return obj(
+            "next" to Project.next(f)?.let { x ->
+                obj("key" to s(x.key), "line" to s(x.line), "kind" to s(x.kind), "name" to s(x.name), "from" to s(x.from), "dep" to l(x.dep),
+                    "label" to s(x.label), "arr" to l(x.arr), "call" to s(x.call), "words" to s(x.words))
+            },
+            "activityS3a" to obj("nextText" to s(a.nextText), "changeText" to s(a.changeText), "changeLeaves" to l(a.changeLeaves), "arrival" to l(a.arrival)),
+            "notificationS3a" to obj("change" to s(n.change), "end" to l(n.end)),
+            "legsS3a" to obj("friends" to end(g.friends), "liveLink" to end(g.liveLink), "tabs" to end(g.tabs)),
+        )
+    }
 
     /** `frame.start` (S2a, SPEC 4.6): nulls left out. */
     fun start(st: StartFrame): JsonObject = obj(
@@ -338,8 +379,50 @@ object TravelDecode {
                 WayOnIn(J.str(w["owner"])!!, name, J.str(w["short"]) ?: name, J.str(w["key"])!!, J.num(w["lat"]), J.num(w["lon"]))
             },
             cutAt = J.obj(o["cutAt"])?.let(::cutAt),
+            tripIn = J.obj(o["trip"])?.let { TripIn(J.num(it["lastArr"]), J.num(it["walkAfterS"])) },
         )
     }
+
+    /** (S3a) A ChangeIn (tc-change-vectors.json about). */
+    fun changeIn(o: JsonObject) = ChangeIn(
+        tz = J.int(o["tz"]) ?: 3600,
+        nextLeg = J.int(o["nextLeg"]) ?: 0,
+        legCount = J.int(o["legCount"]) ?: 1,
+        isLastLeg = J.bool(o["isLastLeg"]) ?: false,
+        arrive = J.obj(o["arrive"])?.let { a -> J.num(a["at"])?.let { ArriveIn(it, J.bool(a["off"]) ?: false) } },
+        planned = changeRide(J.obj(o["planned"])!!),
+        switchedTo = J.str(o["switchedTo"]),
+        options = J.arr(o["options"]).map { changeRide(it.jsonObject) },
+        walkS = J.num(o["walkS"]),
+    )
+
+    fun changeRide(o: JsonObject) = ChangeRide(
+        key = J.str(o["key"])!!, line = J.str(o["line"]) ?: "", kind = J.str(o["kind"]) ?: "bus",
+        from = J.obj(o["from"])?.let { ChangeStop(J.str(it["name"]) ?: "", J.str(it["short"]), J.str(it["key"]) ?: "") },
+        depSched = J.num(o["depSched"]), depTimes = J.arr(o["depTimes"]).map { timeIn(it.jsonObject) },
+        arrSched = J.num(o["arrSched"]), arrTimes = J.arr(o["arrTimes"]).map { timeIn(it.jsonObject) },
+        cancelled = J.bool(o["cancelled"]) ?: false, callsAtLegEnd = J.bool(o["callsAtLegEnd"]) ?: false,
+    )
+
+    /** (S3a) `frame.change` from its canonical JSON. */
+    fun changeFrame(o: JsonObject): ChangeFrame {
+        val r = o["ride"]!!.jsonObject
+        return ChangeFrame(
+            tz = J.int(o["tz"]) ?: 3600, fromLeg = J.int(o["fromLeg"])!!, toLeg = J.int(o["toLeg"])!!, anchor = J.long(o["anchor"])!!,
+            ride = NextRideFrame(J.str(r["key"])!!, J.str(r["line"]) ?: "", J.str(r["kind"]) ?: "bus", J.str(r["name"])!!, J.str(r["from"]),
+                J.obj(r["dep"])?.let(::timeView), J.obj(r["arr"])?.let(::timeView), J.bool(r["switched"]) ?: false),
+            inWindow = J.bool(o["inWindow"])!!, call = J.str(o["call"])!!, reason = J.str(o["reason"]), showChange = J.bool(o["showChange"])!!,
+            instead = J.arr(o["instead"]).map { x ->
+                val i = x.jsonObject
+                InsteadRow(J.str(i["key"])!!, J.str(i["line"]) ?: "", J.str(i["kind"]) ?: "bus", J.str(i["name"])!!, J.str(i["from"]),
+                    timeView(i["dep"]!!.jsonObject), J.obj(i["arr"])?.let(::timeView))
+            },
+            walkS = J.long(o["walkS"]),
+        )
+    }
+
+    /** (S3a) `frame.trip` from its canonical JSON. */
+    fun tripFrame(o: JsonObject) = TripFrame(J.obj(o["end"])?.let(::timeView), J.long(o["doorEnd"]), J.long(o["walkAfterS"]) ?: 0, J.int(o["legsLeft"]) ?: 0)
 
     /** A vehicle input `{tripId, line, kind, headsign, title, how, source}` (RideIn.vehicle; S1c inv cases' `vehicle`). */
     fun vehicle(v: JsonObject) = VehicleIn(J.str(v["tripId"])!!, J.str(v["line"]) ?: "", J.str(v["kind"])!!, J.str(v["headsign"]) ?: "",

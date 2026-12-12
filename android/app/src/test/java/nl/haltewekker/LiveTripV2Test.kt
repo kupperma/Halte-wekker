@@ -238,6 +238,17 @@ class LiveTripV2Test {
         assertEquals("the next leg keeps its plan", now + 3800, cut.legs[2].arr!!, 0.0)
         val old = LiveTripV2.fromRide(late, 0, "Campus", null, saved, null, null, null, now)
         assertEquals("without the frame: the plan's arrival and delay", now + 900, old.legs[0].arr!!, 0.0)
+        // (travel S3a fix) the next ride's departure and its lateness both from the frame: +4 by the board while the
+        // planner says on time; a missed one has neither, never the plan's departure
+        val planLive = trip.copy(rides = listOf(trip.rides[0], trip.rides[1].copy(live = true)))
+        val next = LiveTripV2.fromRide(planLive, 0, "Campus", LiveTripV2.Current(now + 960, next = LiveTripV2.NextLeg(1, now + 1740, 4)),
+            saved, null, null, null, now)
+        assertEquals(now + 1740, next.legs[2].dep!!, 0.0)
+        assertEquals(4, next.legs[2].late)
+        val gone = LiveTripV2.fromRide(planLive, 0, "Campus", LiveTripV2.Current(now + 960, next = LiveTripV2.NextLeg(1, null, null)),
+            saved, null, null, null, now)
+        assertNull("missed: no departure", gone.legs[2].dep)
+        assertNull(gone.legs[2].late)
         assertEquals(3, old.legs[0].late)
         assertEquals("0E7A55", LiveTripV2.face(null))
         assertNotNull(LiveTripV2.face("3c157621a97cf055f5804a9826c6d1e1"))

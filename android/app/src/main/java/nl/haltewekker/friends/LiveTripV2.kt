@@ -319,7 +319,18 @@ object LiveTripV2 {
      * instead of your stop while it doesn't call there (`to`, `toPt`; null `to`: the leg's own stop). Its minutes late
      * are the page's own (`LiveState.late`), so the leg itself carries none.
      */
-    data class Current(val arr: Double?, val to: String? = null, val toPt: GeoPoint? = null)
+    data class Current(val arr: Double?, val to: String? = null, val toPt: GeoPoint? = null,
+                       /** (travel S3a, INV-36) the trip end, door kind (`frame.trip.doorEnd`); null: none known. */
+                       val doorEnd: Double? = null,
+                       /** (travel S3a, INV-13) the next ride's leg, departure and lateness (`frame.change`); null: none. */
+                       val next: NextLeg? = null)
+
+    /**
+     * (travel S3a) The next ride as the frame has it (`TravelScreens.nextDep`): its leg (0-based), its departure (null:
+     * missed or not known, and then none is shown, never the plan's) and its minutes late from that same time
+     * (`Project.pageLate`; null: none to tell).
+     */
+    data class NextLeg(val leg: Int, val dep: Double?, val late: Int?)
 
     fun fromRide(
         trip: DoorTrip, index: Int, destination: String, current: Current?, saved: SavedRide?, vehicle: Vehicle?,
@@ -339,15 +350,19 @@ object LiveTripV2 {
             val mode = if (r.isTrain) "train" else r.mode.uppercase().let { m -> if (m.contains("TRAM")) "tram" else if (m.contains("SUBWAY") || m.contains("METRO")) "metro" else if (m.contains("FERRY")) "ferry" else "bus" }
             val c = coach?.takeIf { it.first == r.tripId && r.isTrain }?.second
             val cur = current?.takeIf { k == index }
+            // (travel S3a fix) the next ride's departure and lateness from the frame alike: a missed one has neither
+            val nx = current?.next?.takeIf { it.leg == k }
             legs.add(LegIn(mode, line = if (r.isTrain) TransitLabel.train(r.line, r.name) else r.line, num = r.num.ifEmpty { null }, from = r.fromStop,
-                to = cur?.to ?: r.toStop, dep = r.departure, arr = if (cur != null) cur.arr else r.arrival, depPlatform = r.platform ?: r.plannedPlatform,
-                coach = c?.n, deck = c?.seat?.deck, late = if (cur == null && r.live) r.delay else null,
+                to = cur?.to ?: r.toStop, dep = if (nx != null) nx.dep else r.departure, arr = if (cur != null) cur.arr else r.arrival, depPlatform = r.platform ?: r.plannedPlatform,
+                coach = c?.n, deck = c?.seat?.deck, late = if (nx != null) nx.late else if (cur == null && r.live) r.delay else null,
                 fromPt = r.from, toPt = if (cur?.to != null) cur.toPt else r.to, road = if (k >= index) roads(r.tripId) ?: emptyList() else emptyList(),
                 stops = if (k > index) later(r.tripId)?.let { cut(it, r, planned = true) } ?: emptyList() else emptyList(),
                 notes = if (k < index) emptyList() else (if (r.cancelled) listOf(LiveNote("cancelled")) else emptyList()) + notes(k, r)))
         }
         val last = trip.rides.last()
-        if (trip.walkAfter > 0) legs.add(LegIn("walk", from = last.toStop, to = destination.ifEmpty { last.toStop }, dep = last.arrival, arr = trip.end, mins = trip.walkAfter))
+        // (travel S3a, INV-36) the walk ends at the core's door end; without a frame (or with none), the plan's walk
+        if (trip.walkAfter > 0) legs.add(LegIn("walk", from = last.toStop, to = destination.ifEmpty { last.toStop }, dep = last.arrival,
+            arr = current?.doorEnd ?: (last.arrival + trip.walkAfter * 60), mins = trip.walkAfter))
         var stops = emptyList<StopIn>()
         var shape = emptyList<GeoPoint>()
         val leg = trip.rides.getOrNull(index)

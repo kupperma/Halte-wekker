@@ -31,6 +31,7 @@
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ride/Notifications.kt", "within": "fun ride\\(", "forbidden": [".end", "ChangeGuide"]},
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveTripV2.kt", "within": "fun fromRide\\(", "roots": ["frame", "current"], "forbidden": [".end", "ChangeGuide"]},
   {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/FriendTravelShare.kt", "within": "fun build\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]},
-  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveLinkStore.kt", "within": "fun state\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]}
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/friends/LiveLinkStore.kt", "within": "fun state\\(", "roots": ["frame", "share"], "forbidden": [".end", "ChangeGuide"]},
+  {"step": "s3a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideScreen.kt", "within": "fun changeWalk\\(", "roots": ["frame", "nd"], "forbidden": [".departure", ".scheduledDeparture", "ChangeGuide"]}
  ]
 }

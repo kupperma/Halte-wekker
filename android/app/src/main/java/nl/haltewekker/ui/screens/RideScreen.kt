@@ -81,6 +81,16 @@ import nl.haltewekker.ui.theme.DS
  * title, the GPS line, the one big number (minutes to your stop) with the way along under it, how far and how fast,
  * the stops ahead, then the change; Hold to end the trip stays at the bottom, above Android's own bar.
  */
+/**
+ * (travel S3a fix, INV-13) "Walk there" at the change: to the next ride's stop (leg `index`, `nx`), leaving when the
+ * frame's change says (`TravelScreens.nextDep`, the same time the tab, the lock screen and the guide show); no time when
+ * it is missed or not known, never the plan's departure. Null: no stop to walk to.
+ */
+internal fun changeWalk(nx: nl.haltewekker.data.Ride, nd: TravelScreens.NextDep?, index: Int): WalkTarget? {
+    val to = nx.from ?: return null
+    return WalkTarget(to, nx.fromStop, nx.platform, nd?.takeIf { it.leg == index }?.at, walkWhat(nx))
+}
+
 @Composable
 fun RideScreen(s: RideState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -294,14 +304,16 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // (0.21.30) off the plan: the current leg by the one you're on, its own calls
         if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops, lf) { CurrentStops(s, legStops, now, vehicleStops, lf) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
-        if (s.changeLine != null || s.changeMiss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
+        // (travel S3a, SPEC 4.8) its words by the frame's change, as the notification's (`TravelScreens.changeWords`)
+        val words = TravelScreens.changeWords(frame, s.changeMiss, s.changeLine)
+        if (words.line != null || words.miss != null || s.platformNote != null || s.changeFaster != null || s.changeChoices.isNotEmpty()) Panel {
             Text("Your change", color = DS.t.text, style = DSType.headline, modifier = Modifier.semantics { heading() })
             // (0.10.6) getting off for it: which side
             if (!(s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING)) s.doorSide?.let { Text("Get off at ${leg?.toStop ?: "your stop"}: ${it.replaceFirstChar { c -> c.lowercase() }}", color = DS.t.text) }
             // (0.10.1) a train of the trip got another platform, or is cancelled
             s.platformNote?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
-            s.changeMiss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
-            s.changeLine?.let { Text(it, color = DS.t.text) }
+            words.miss?.let { Text(it, color = DS.t.warning, fontWeight = FontWeight.SemiBold) }
+            words.line?.let { Text(it, color = DS.t.text) }
             if (s.changeSwitch != null) QuietButton("Switch to that one") { RideService.send(context, RideService.ACTION_SWITCH_CHANGE) }
             // (0.13.1, iOS 0.46.1) field, 1 December: the 306 "+21" at the stop its trip starts from left at 18:59 after all
             s.changeChoices.firstOrNull { it.tripId == leg?.tripId && it.origin && it.delayMinutes >= 5 }?.let { c ->
@@ -321,9 +333,10 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }
             // (0.10.0, iOS 0.41) at the change: walk there with arrows (or in the maps app)
             val atChange = s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING
-            val nx = if (atChange) leg else s.trip.rides.getOrNull(s.index + 1)
-            val at = nx?.from
-            if (atChange && nx != null && at != null) WalkThere(WalkTarget(at, nx.fromStop, nx.platform, nx.departure, walkWhat(nx)))
+            // (travel S3a) at the change the leg is the next ride; before it nothing walks you there. It leaves when the
+            // frame's change says (S3a fix, INV-13), as the tab and the lock screen count down
+            val nx = leg?.takeIf { atChange }
+            if (atChange && nx != null) changeWalk(nx, TravelScreens.nextDep(frame), s.index)?.let { WalkThere(it) }
         }
         if (s.offline) Note("No network: going by the stops and times saved on your phone.", icon = "icloud.slash")
         if (s.roughGPS || s.reducedGPS || s.changeLowGPS) Text(when {

@@ -5,6 +5,11 @@ import nl.haltewekker.data.TripStop
 import nl.haltewekker.data.VehicleKind
 import nl.haltewekker.ride.TravelScreens
 import nl.haltewekker.travelcore.Calls
+import nl.haltewekker.travelcore.Change
+import nl.haltewekker.travelcore.ChangeFrame
+import nl.haltewekker.travelcore.InsteadRow
+import nl.haltewekker.travelcore.NextRideFrame
+import nl.haltewekker.travelcore.TripFrame
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.Frame
 import nl.haltewekker.travelcore.RideFrame
@@ -158,5 +163,100 @@ class TravelScreensTest {
         assertEquals(TravelScreens.OffBody.LOOKING, TravelScreens.offBody(offer = false, looking = true, none = false))
         assertEquals(TravelScreens.OffBody.NONE_FOUND, TravelScreens.offBody(offer = false, looking = false, none = true))
         assertEquals(TravelScreens.OffBody.OFFER, TravelScreens.offBody(offer = true, looking = true, none = true))
+    }
+
+    // ------------------------------------------------------------------ S3a: the next ride, its words and the one trip end
+
+    private fun change(call: String = Change.PENDING, show: Boolean = true, dep: TimeView? = time(1_001_200, Source.LIVE, 2)) = ChangeFrame(
+        3600, 1, 2, 1_000_960, NextRideFrame("T9a|1001080|stop:b", "9", "bus", "bus 9", "Stop B", dep, null, false),
+        call == Change.PENDING, call, if (call == Change.MISSED) Change.OUTSIDE else null, show,
+        if (call == Change.MISSED) listOf(InsteadRow("T8a|1001500|stop:b", "8", "bus", "bus 8", "Stop B", time(1_001_500, Source.TIMETABLE, null), null))
+        else emptyList(), 120)
+
+    /** (S3a, SPEC 4.8) The panel and the notification: the guide's words while pending, the core's once missed, none hidden. */
+    @Test fun changeWordsByTheFrame() {
+        val pending = Frame(1_000_000, null, ride(), change = change())
+        assertEquals(TravelScreens.ChangeWords(null, "Change: 4 min"), TravelScreens.changeWords(pending, null, "Change: 4 min"))
+        val c = change(call = Change.MISSED)
+        val missed = TravelScreens.changeWords(Frame(1_000_000, null, ride(), change = c), "the guide's miss", "Change: 4 min")
+        assertEquals(TravelScreens.ChangeWords(Change.missedWords(c), null), missed)
+        assertTrue(missed.miss!!.startsWith("No bus 9 soon · take bus 8 at "))
+        val hidden = Frame(1_000_000, null, ride(), change = change(show = false))
+        assertEquals(TravelScreens.ChangeWords(null, null), TravelScreens.changeWords(hidden, null, "Change: 4 min"))
+        // no change section yet: S1b's rule (the ride frame's showChange); no ride frame: the guide's as they are
+        assertEquals(TravelScreens.ChangeWords(null, null), TravelScreens.changeWords(Frame(1_000_000, null, ride()), null, "Change: 4 min"))
+        assertEquals(TravelScreens.ChangeWords("m", "l"), TravelScreens.changeWords(Frame(1_000_000, null, null), "m", "l"))
+    }
+
+    /** (S3a, INV-13, change-14) The tabs, friends and the live link count down to the frame's next ride, pending only. */
+    @Test fun nextDepFromTheFrame() {
+        val d = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change()))!!
+        assertEquals(1, d.leg)
+        assertEquals(1_001_200.0, d.at!!, 0.0)
+        assertEquals(1_001_080.0, d.scheduled!!, 0.0)
+        assertTrue(d.live)
+        assertEquals(2, d.late)
+        assertFalse(TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(dep = time(1_001_080, Source.TIMETABLE, null))))!!.live)
+        assertNull(TravelScreens.nextDep(Frame(1_000_000, null, ride())))
+        assertNull("no change shown: none", TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(show = false))))
+    }
+
+    /**
+     * (S3a review, medium) A missed next ride (F16: the last 306 of the day gone, the plan's next run tomorrow) shows no
+     * departure on the tab, the live page or the live link: the reader gets the leg with no time, never falls back to the
+     * plan's, and the tab says "missed".
+     */
+    @Test fun missedNextRideHasNoDeparture() {
+        val m = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(call = Change.MISSED)))!!
+        assertEquals(1, m.leg)
+        assertNull(m.at)
+        assertNull(m.late)
+        assertFalse(m.live)
+        val tab = nl.haltewekker.ride.RideTabs.LegIn(false, "306", "Bus 306", "Stop B", "Stop C", dep = m.at, schedDep = m.scheduled,
+            live = m.live, shown = m.shown)
+        assertEquals("missed" to nl.haltewekker.ride.RideTabs.Tone.MUTED, nl.haltewekker.ride.RideTabs.state(tab, 1, 0))
+        assertEquals("–", nl.haltewekker.ride.RideTabs.tabs(listOf(tab, tab), 0, 0, { "x" })[1].at)
+    }
+
+    /**
+     * (S3a review, low) The board's times at a change are lent (last live, no age of their own): the next tab never says
+     * "on time" for one, and the live link sends no 0 from it; a lent delay still shows as +N. A live time says "on time".
+     */
+    @Test fun lentNextDepartureNeverLooksLive() {
+        fun time(at: Long, source: Source, delay: Int?, stale: Boolean = false) =
+            this.time(at, source, delay, stale).copy(label = nl.haltewekker.travelcore.Time.label(source, delay))
+        fun tab(d: TravelScreens.NextDep) = nl.haltewekker.ride.RideTabs.state(nl.haltewekker.ride.RideTabs.LegIn(false, "1", "Bus 1", "Stop B",
+            "Stop C", dep = d.at, schedDep = d.scheduled, live = d.live, shown = d.shown), 1, 0)
+        val lent = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(dep = time(1_001_080, Source.LAST_LIVE, 0, stale = true))))!!
+        assertNull("no 0 from a lent time", lent.late)
+        assertEquals("last known", tab(lent).first)
+        val lentLate = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(dep = time(1_001_260, Source.LAST_LIVE, 3, stale = true))))!!
+        assertEquals(3, lentLate.late)
+        assertEquals("+3", tab(lentLate).first)
+        val live = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(dep = time(1_001_080, Source.LIVE, 0))))!!
+        assertEquals(0, live.late)
+        assertEquals("on time" to nl.haltewekker.ride.RideTabs.Tone.OK, tab(live))
+    }
+
+    /** (S3a review, medium) "Walk there" at the change leaves when the frame's change says, never at the plan's time. */
+    @Test fun walkThereLeavesByTheFrame() {
+        val nx = nl.haltewekker.data.Ride("T9a", "9", "9", false, 1_001_080.0, 1_001_080.0, 1_002_000.0, 1_002_000.0, "Stop B", "stop:b", "Stop C",
+            fromLat = 51.65, fromLon = 5.40)
+        val d = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change()))
+        assertEquals(1_001_200.0, nl.haltewekker.ui.screens.changeWalk(nx, d, 1)!!.leaves!!, 0.0)
+        val gone = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change(call = Change.MISSED)))
+        assertNull("missed: no time, not the plan's", nl.haltewekker.ui.screens.changeWalk(nx, gone, 1)!!.leaves)
+        assertNull("another leg's change: none", nl.haltewekker.ui.screens.changeWalk(nx, d, 2)!!.leaves)
+        assertNull(nl.haltewekker.ui.screens.changeWalk(nx.copy(fromLat = null), d, 1))
+    }
+
+    /** (S3a, INV-36) The trip end, door kind, only with a frame of the leg you're on; the walk in whole minutes. */
+    @Test fun doorEndFromTheFrame() {
+        val f = Frame(1_000_000, null, ride(legNo = 2), trip = TripFrame(time(1_002_000, Source.LIVE, 2), 1_002_420, 420, 1))
+        assertEquals(1_002_420.0, TravelScreens.doorEnd(f, 1)!!, 0.0)
+        assertNull(TravelScreens.doorEnd(f, 0))
+        assertNull(TravelScreens.doorEnd(f.copy(trip = TripFrame(null, null, 420, 1)), 1))
+        assertEquals(7, TravelScreens.walkAfterMin(f))
+        assertEquals(0, TravelScreens.walkAfterMin(f.copy(trip = null)))
     }
 }
