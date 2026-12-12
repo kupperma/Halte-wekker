@@ -824,13 +824,24 @@ extension TC {
                 let due: Bool = m.samples.last.map { t - $0.t >= sampleEvery } ?? true
                 if due { m.samples.append(cur) }
                 if !stops.isEmpty {
-                    let before: Double? = m.late.passed
+                    let hit: Bool = crossesStop(m.late, cur, stops: stops)
                     m.late.note(cur, stops: stops)
-                    if let p = m.late.passed, p != before { m.cross = Array((m.cross + [p]).suffix(2)) }
+                    if hit, let p = m.late.passed { m.cross = Array((m.cross + [p]).suffix(2)) }
                 }
             }
             m.samples.removeAll { !(t - $0.t <= RideEta.speedWindow + 60) }
             return bad
+        }
+
+        /// (S4, INV-21) This note crosses a stop's mark (its metres + `RideEta.atStop`) by `RideEta.Late`'s own rule: a
+        /// later reading, not further back than `backSlack`, within `crossGap` of the last. Two passes with the same
+        /// lateness are two stops passed.
+        static func crossesStop(_ late: RideEta.Late, _ cur: RideEta.Sample, stops: [RideEta.Stop]) -> Bool {
+            guard let p = late.last, cur.t.isFinite, cur.remaining.isFinite, cur.t > p.t,
+                  cur.remaining <= p.remaining + RideEta.backSlack else { return false }
+            let r: Double = min(p.remaining, cur.remaining)
+            guard cur.t - p.t <= RideEta.crossGap, p.remaining > r else { return false }
+            return stops.contains { p.remaining > $0.remaining + RideEta.atStop && $0.remaining + RideEta.atStop >= r }
         }
 
         /// (S4, ride-14, F3) The metres shown ("km to go") and where from. A new snapshot's reading counts only from a
@@ -857,8 +868,11 @@ extension TC {
         }
 
         /// (S4, F3) A good "km to go" reading is shown unless it is a spike: implausible (the INV-20 rule) against both
-        /// the reading before it and the last one shown, of the same kind (road or straight). A change of kind is shown.
+        /// the reading before it and the last one shown, of the same kind (road or straight), or straight while road
+        /// metres were shown in the last 60 s. A change of kind is shown otherwise.
         static func metresOK(_ m: RideMemory, _ cur: MetresReading, isTrain: Bool) -> Bool {
+            // road metres shown in the last 60 s: a straight reading doesn't replace them (logs-6, ride-12)
+            if cur.by == .straight, let s = m.shown, s.by == .road, cur.t - s.t <= Along.holdMetres { return false }
             var prev: [RideEta.Sample] = []
             if let p = m.reading, p.by == cur.by { prev.append(RideEta.Sample(t: p.t, remaining: p.x)) }
             if let p = m.shown, p.by == cur.by { prev.append(RideEta.Sample(t: p.t, remaining: Double(p.metres))) }

@@ -31,6 +31,10 @@ extension TC {
         /// m, s: a forward move (metres left going down) of more than `jumpM` in under `jumpS` is dropped.
         static let jumpM: Double = 500
         static let jumpS: Double = 10
+        /// m, s: (S4 decision, F3) a move back (metres left going up) of more than `backM` within `backS` is dropped: on
+        /// the road a vehicle doesn't drive back, that is a projection onto another part of it.
+        static let backM: Double = 150
+        static let backS: Double = 60
         /// s: observed lateness at the last two stops passed this much over the live delay beats the live time.
         static let lateOver: Double = 120
         /// s: a newer live time this close to the lateness seen is believed again.
@@ -177,28 +181,47 @@ extension TC {
         }
 
         /// Nil when a road reading may follow the sample before it; else what is wrong with it ("+356 m in 2 s": the
-        /// metres left went up 356 m in 2 s). Wrong: faster than the cap, or forward more than 500 m in under 10 s.
+        /// metres left went up 356 m in 2 s). Wrong: faster than the cap, forward more than 500 m in under 10 s, or back
+        /// more than 150 m in under 60 s.
         static func implausible(_ prev: RideEta.Sample, _ cur: RideEta.Sample, isTrain: Bool) -> String? {
             let dt: Double = cur.t - prev.t
             guard dt > 0 else { return nil }
             let dm: Double = cur.remaining - prev.remaining
             let tooFast: Bool = abs(dm) / dt > cap(isTrain: isTrain)
             let jump: Bool = -dm > jumpM && dt < jumpS
-            guard tooFast || jump else { return nil }
+            let back: Bool = dm > backM && dt < backS
+            guard tooFast || jump || back else { return nil }
             return (dm >= 0 ? "+" : "-") + String(Num.whole(abs(dm))) + " m in " + String(Num.whole(dt)) + " s"
         }
 
         /// The samples that keep one series, each against the one kept before it, and what was wrong with each one
         /// left out ("<t> +356 m in 2 s").
         static func kept(_ samples: [RideEta.Sample], isTrain: Bool) -> (kept: [RideEta.Sample], details: [String]) {
-            var kept: [RideEta.Sample] = []
+            let r = kept(samples.map { Reading(sample: $0, by: "road") }, isTrain: isTrain)
+            return (r.kept.map(\.sample), r.details)
+        }
+
+        /// A metres reading and how it was measured ("road", "straight").
+        struct Reading: Equatable, Sendable {
+            var sample: RideEta.Sample
+            var by: String
+        }
+
+        /// INV-20's repair over readings that say how they were measured: one not on the road is left out
+        /// ("<t> straight"), each road one against the one kept before it as above.
+        static func kept(_ readings: [Reading], isTrain: Bool) -> (kept: [Reading], details: [String]) {
+            var kept: [Reading] = []
             var details: [String] = []
-            for s in samples {
-                if let k = kept.last, let bad = implausible(k, s, isTrain: isTrain) {
-                    details.append(String(Int(s.t)) + " " + bad)
+            for x in readings {
+                if x.by != "road" {
+                    details.append(String(Int(x.sample.t)) + " " + x.by)
                     continue
                 }
-                kept.append(s)
+                if let k = kept.last, let bad = implausible(k.sample, x.sample, isTrain: isTrain) {
+                    details.append(String(Int(x.sample.t)) + " " + bad)
+                    continue
+                }
+                kept.append(x)
             }
             return (kept, details)
         }

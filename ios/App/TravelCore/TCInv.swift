@@ -784,9 +784,16 @@ extension TC.Inv {
     /// seen at the last two stops passed.
     static func checkAlong(_ r: TC.RideFrame, before: TC.AlongMemory, samples: [RideEta.Sample],
                            cross: [Double]) -> [TC.Violation] {
+        let road: [TC.Along.Reading] = samples.map { TC.Along.Reading(sample: $0, by: "road") }
+        return checkAlong(r, before: before, readings: road, cross: cross)
+    }
+
+    /// (S4) The same over readings that say how they were measured (a straight-line one breaks INV-20 too).
+    static func checkAlong(_ r: TC.RideFrame, before: TC.AlongMemory, readings: [TC.Along.Reading],
+                           cross: [Double]) -> [TC.Violation] {
         var out: [TC.Violation] = []
         if let d = inv19(r, before: before) { out.append(TC.Violation(inv: "INV-19", key: r.key, detail: d)) }
-        let det: [String] = TC.Along.kept(samples, isTrain: r.vehicle.kind == .train).details
+        let det: [String] = TC.Along.kept(readings, isTrain: r.vehicle.kind == .train).details
         if let d = det.first { out.append(TC.Violation(inv: "INV-20", key: r.key, detail: d)) }
         if inv21Holds(r.arrival, cross: cross), let a = r.arrival {
             let lo: Double = min(cross[cross.count - 2], cross[cross.count - 1])
