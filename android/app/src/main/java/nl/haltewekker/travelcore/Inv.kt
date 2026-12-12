@@ -395,7 +395,7 @@ object Inv {
             "INV-14" -> change = change?.let { c ->
                 val rows = c.instead.filter { Change.inWindow(it.dep, c.anchor) }
                 val d = c.ride.dep
-                if (d != null && !Change.inWindow(d, c.anchor)) c.copy(instead = rows, call = Change.MISSED, reason = Change.OUTSIDE, inWindow = false)
+                if (d != null && !Change.rideInWindow(d, c.anchor)) c.copy(instead = rows, call = Change.MISSED, reason = Change.OUTSIDE, inWindow = false)
                 else c.copy(instead = rows)
             }
             "INV-36" -> trip = trip?.let { t -> t.copy(doorEnd = t.end?.let { it.at + t.walkAfterS }) }
@@ -425,7 +425,7 @@ object Inv {
         val c = frame.change ?: return null
         for (i in c.instead) if (!Change.inWindow(i.dep, c.anchor)) return Violation("INV-14", i.key, "instead ${i.key} outside")
         val d = c.ride.dep
-        if (d != null && !Change.inWindow(d, c.anchor) && c.call != Change.MISSED) return Violation("INV-14", c.ride.key, "${c.ride.key} outside, call ${c.call}")
+        if (d != null && !Change.rideInWindow(d, c.anchor) && c.call != Change.MISSED) return Violation("INV-14", c.ride.key, "${c.ride.key} outside, call ${c.call}")
         return null
     }
 

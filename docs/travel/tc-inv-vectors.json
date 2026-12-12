@@ -9304,7 +9304,192 @@
      }
     }
    },
-   "why": "dep in [anchor-60, anchor+3h], pending"
+   "why": "a live dep in [anchor-60, anchor+3h], pending"
+  },
+  {
+   "name": "clean: no live time, 160 s before the anchor, pending",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "at": 1797002400,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797002400,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "at": 1797000840,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797000840,
+       "source": "plan",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9w|1797000840|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797001000
+   },
+   "want": {
+    "violations": [],
+    "details": [],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "pending",
+      "fromLeg": 1,
+      "inWindow": true,
+      "instead": [],
+      "ride": {
+       "arr": {
+        "at": 1797002400,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797002400,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797000840,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797000840,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9w|1797000840|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     }
+    }
+   },
+   "why": "a dep that is not live may leave up to 180 s before the anchor and stay pending (S3a fix)"
+  },
+  {
+   "name": "no live time, 181 s before the anchor, still pending",
+   "inv": "INV-14",
+   "frame": {
+    "change": {
+     "anchor": 1797001000,
+     "call": "pending",
+     "fromLeg": 1,
+     "inWindow": true,
+     "instead": [],
+     "ride": {
+      "arr": {
+       "at": 1797002400,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797002400,
+       "source": "plan",
+       "stale": false
+      },
+      "dep": {
+       "at": 1797000819,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797000840,
+       "source": "plan",
+       "stale": false
+      },
+      "from": "Stop B",
+      "key": "T9w|1797000840|stop:b",
+      "kind": "bus",
+      "line": "9",
+      "name": "bus 9",
+      "switched": false
+     },
+     "showChange": true,
+     "toLeg": 2,
+     "tz": 3600
+    },
+    "t": 1797001000
+   },
+   "want": {
+    "violations": [
+     "INV-14"
+    ],
+    "details": [
+     "T9w|1797000840|stop:b outside, call pending"
+    ],
+    "repaired": {
+     "change": {
+      "anchor": 1797001000,
+      "call": "missed",
+      "fromLeg": 1,
+      "inWindow": false,
+      "instead": [],
+      "reason": "outsideWindow",
+      "ride": {
+       "arr": {
+        "at": 1797002400,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797002400,
+        "source": "plan",
+        "stale": false
+       },
+       "dep": {
+        "at": 1797000819,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797000840,
+        "source": "plan",
+        "stale": false
+       },
+       "from": "Stop B",
+       "key": "T9w|1797000840|stop:b",
+       "kind": "bus",
+       "line": "9",
+       "name": "bus 9",
+       "switched": false
+      },
+      "showChange": true,
+      "toLeg": 2,
+      "tz": 3600
+     }
+    }
+   },
+   "why": "past the 180 s grace a ride with no live time is missed: repaired to missed"
   },
   {
    "name": "clean: the 05:27 called missed",
@@ -10294,5 +10479,5 @@
    "why": "a missed next ride: no trip end anywhere"
   }
  ],
- "aboutS3a": "S3a (SPEC 5). The frame here is {t, change?, trip?} (canonical; tc-change-vectors.json, tc-trip-vectors.json). Checked on every ride, clock and change step after the ride's own invariants, in the order 13, 14, 36. INV-13 one next ride: next = TCProject.next(frame) (tc-project-vectors.json aboutS3a); each surface of shown13 (tab, activity, notification, friends, liveLink, in that order; default: the projections) must show next's dep when next is pending, else no dep, and a surface with a key must show next's key; detail '<surface> <dep or none> ≠ <want or none>', key next's key ('' without one). Repair: none on the frame (the projections are rebuilt from it). INV-14 window: every instead row's dep in [anchor-60, anchor+10800] (detail 'instead <key> outside', key the row's key); a ride with a dep outside the window has call missed (detail '<key> outside, call <call>'). Repair (degrade only): rows outside dropped; call missed, reason outsideWindow, inWindow false. INV-36 one trip end: doorEnd == end.at + walkAfterS, both null without end (detail 'doorEnd <v> ≠ <want>'); each surface of shown36 (activity: station end.at; notification, friends, liveLink, tabs: doorEnd) equals it (detail '<surface> <v> ≠ <want>', 'none' for null), key 'trip'. Repair: doorEnd recomputed (the projections rebuilt). want: {violations, details, repaired {change, trip}} (canonical). Guard log line once per (INV, key): 'ride guard · <INV> <label> · <detail> · <words>', label the ride's Log.label(line, key) or the key; words INV-13 'projections rebuilt', INV-14 'missed', INV-36 'projections rebuilt'. Generated by navrebuild/s3a-gen/gen_s3a.py."
+ "aboutS3a": "S3a (SPEC 5). The frame here is {t, change?, trip?} (canonical; tc-change-vectors.json, tc-trip-vectors.json). Checked on every ride, clock and change step after the ride's own invariants, in the order 13, 14, 36. INV-13 one next ride: next = TCProject.next(frame) (tc-project-vectors.json aboutS3a); each surface of shown13 (tab, activity, notification, friends, liveLink, in that order; default: the projections) must show next's dep when next is pending, else no dep, and a surface with a key must show next's key; detail '<surface> <dep or none> ≠ <want or none>', key next's key ('' without one). Repair: none on the frame (the projections are rebuilt from it). INV-14 window: every instead row's dep in [anchor-60, anchor+10800] (detail 'instead <key> outside', key the row's key); a ride with a dep outside its window [anchor-back, anchor+10800] (back 60 when dep.source is live, else 180; tc-change-vectors.json) has call missed (detail '<key> outside, call <call>'). Repair (degrade only): rows outside dropped; call missed, reason outsideWindow, inWindow false. INV-36 one trip end: doorEnd == end.at + walkAfterS, both null without end (detail 'doorEnd <v> ≠ <want>'); each surface of shown36 (activity: station end.at; notification, friends, liveLink, tabs: doorEnd) equals it (detail '<surface> <v> ≠ <want>', 'none' for null), key 'trip'. Repair: doorEnd recomputed (the projections rebuilt). want: {violations, details, repaired {change, trip}} (canonical). Guard log line once per (INV, key): 'ride guard · <INV> <label> · <detail> · <words>', label the ride's Log.label(line, key) or the key; words INV-13 'projections rebuilt', INV-14 'missed', INV-36 'projections rebuilt'. Generated by navrebuild/s3a-gen/gen_s3a.py."
 }

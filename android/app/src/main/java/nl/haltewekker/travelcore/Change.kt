@@ -70,8 +70,16 @@ class ChangeMemory {
 }
 
 object Change {
+    /** s: a ride whose departure is live (fresh) may leave this long before the anchor and still be the next one. */
     const val WINDOW_BACK = 60L
+    /**
+     * s: a departure that is not live (a lent last-live time, a timetable or the plan) gets the look-out grace of
+     * `MissCall.UNSURE` (180 s): such a bus is often still there, so the window never calls it missed sooner (S3a fix).
+     */
+    const val WINDOW_BACK_UNSURE = 180L
     const val WINDOW_AHEAD = 10800L
+    /** s: a ride offered instead leaves at least this long after you are there (the walk, if longer). */
+    const val LEAST_NEED = 60L
     const val PENDING = "pending"
     const val MISSED = "missed"
     const val OUTSIDE = "outsideWindow"
@@ -100,7 +108,21 @@ object Change {
         else -> Num.round(maxOf(t, a.at))
     }
 
+    /** An offered ride's window (INV-14): `[anchor - 60, anchor + 3 h]`. */
     fun inWindow(v: TimeView?, anchor: Long): Boolean = v != null && v.at >= anchor - WINDOW_BACK && v.at <= anchor + WINDOW_AHEAD
+
+    /** How long before the anchor the next ride may leave: 60 s when its departure is live, else 180 s. */
+    fun back(v: TimeView): Long = if (v.source == Source.LIVE) WINDOW_BACK else WINDOW_BACK_UNSURE
+
+    /** The next ride's own window (`frame.change.inWindow`): `[anchor - back(dep), anchor + 3 h]`. */
+    fun rideInWindow(v: TimeView?, anchor: Long): Boolean = v != null && v.at >= anchor - back(v) && v.at <= anchor + WINDOW_AHEAD
+
+    /**
+     * When an offered ride must leave at the earliest to be one you make: you are there at `max(t, arrive.at)` (now,
+     * once you got off) and need the walk at the change, at least [LEAST_NEED].
+     */
+    fun reachBy(t: Double, c: ChangeIn): Long =
+        Num.round(maxOf(t, c.arrive?.at ?: t)) + maxOf(LEAST_NEED, Num.round(maxOf(0.0, c.walkS ?: 0.0)))
 
     private fun from(r: ChangeRide): String? = r.from?.let { it.short ?: it.name }
 
@@ -121,9 +143,12 @@ object Change {
         }
     }
 
-    fun instead(t: Double, c: ChangeIn, rideKey: String, anchor: Long): List<InsteadRow> =
-        c.options.filter { it.key != rideKey && it.callsAtLegEnd && !it.cancelled }
-            .mapNotNull { row(t, it) }.filter { inWindow(it.dep, anchor) }.sortedWith(ORDER)
+    /** The rides offered instead of a missed one: they call at the leg's end, run, are in the window and you make them. */
+    fun instead(t: Double, c: ChangeIn, rideKey: String, anchor: Long): List<InsteadRow> {
+        val by = reachBy(t, c)
+        return c.options.filter { it.key != rideKey && it.callsAtLegEnd && !it.cancelled }
+            .mapNotNull { row(t, it) }.filter { inWindow(it.dep, anchor) && it.dep.at >= by }.sortedWith(ORDER)
+    }
 
     /**
      * `frame.change` for `c` at t, given the step's (repaired) ride frame's 1-based `legNo` (null: no ride frame) and
@@ -138,7 +163,7 @@ object Change {
         val a = anchor(t, c.arrive)
         val dep = view(t, ride, TimeKind.DEP)
         val arr = view(t, ride, TimeKind.ARR)
-        val win = inWindow(dep, a)
+        val win = rideInWindow(dep, a)
         val missed = dep != null && !win
         return ChangeFrame(
             tz = c.tz, fromLeg = nl, toLeg = nl + 1, anchor = a,
@@ -167,7 +192,7 @@ object Change {
     /** What a missed ride's section says (never a countdown). */
     fun missedWords(c: ChangeFrame): String {
         val dep = c.ride.dep
-        val before = dep != null && dep.at < c.anchor - WINDOW_BACK
+        val before = dep != null && dep.at < c.anchor           // missed before the window (else after it: another day's)
         var w = if (before) "Missed the ${c.ride.name}" else "No ${c.ride.name} soon"
         c.instead.firstOrNull()?.let { w += " · take ${it.name} at ${Num.hhmm(it.dep.at.toDouble(), c.tz)}" }
         return w
