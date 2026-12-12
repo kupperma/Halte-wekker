@@ -341,8 +341,10 @@ object LiveLinkStore {
                 ?: num.toIntOrNull()?.let { nl.haltewekker.live.LiveFeeds.trains[it] }?.let { nl.haltewekker.live.RealPositions.usable(it, tripId, now) }
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
             val f = nl.haltewekker.ride.TravelHost.frame.value
+            // (travel S4) the leg's stops and the next one by where the vehicle is: the frame's rows of this leg
             val cur = LiveTripV2.Current(share?.eta, share?.endsAt?.let(nl.haltewekker.ui.Fmt::place), share?.endPoint,
-                doorEnd = nl.haltewekker.ride.TravelScreens.doorEnd(f, s.index), next = nd?.let { LiveTripV2.NextLeg(it.leg, it.at, it.late) })
+                doorEnd = nl.haltewekker.ride.TravelScreens.doorEnd(f, s.index), next = nd?.let { LiveTripV2.NextLeg(it.leg, it.at, it.late) },
+                rows = nl.haltewekker.ride.TravelScreens.ride(f, s.index)?.stops)
             val trip = LiveTripV2.fromRide(s.trip, s.index, s.destination, cur, saved, fix?.let { LiveTripV2.Vehicle(it.lat, it.lon, it.at) },
                 coach, LiveTripV2.face(FriendStore.myAccount), now, MusicShareStore.forLink(running(s)),
                 roads = { id -> nl.haltewekker.ride.RideCacheStore.saved(id, s.startedAt, now)?.shape }, pic = l.pic.takeIf { it > 0 },

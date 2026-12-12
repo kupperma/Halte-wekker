@@ -194,7 +194,7 @@ private fun TabBanner(b: RideTabs.Banner) {
  * tap-to-make-it-your-stop).
  */
 @Composable
-fun RideTabsSection(s: RideState, now: Double, own: List<TripStop> = emptyList(), ride: RideFrame? = null, current: @Composable () -> Unit) {
+fun RideTabsSection(s: RideState, now: Double, ride: RideFrame? = null, current: @Composable () -> Unit) {
     val context = LocalContext.current
     val reduce = reduceMotion()
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -218,7 +218,7 @@ fun RideTabsSection(s: RideState, now: Double, own: List<TripStop> = emptyList()
         }
     }
     val clock: (Double) -> String = { Fmt.time(it) }
-    val legs = rides.mapIndexed { k, r -> legIn(s, k, r, codes[k], rows, stops, own, ride, now, nextDep) }.let { l ->
+    val legs = rides.mapIndexed { k, r -> legIn(s, k, r, codes[k], rows, stops, ride, now, nextDep) }.let { l ->
         l.mapIndexed { k, x -> if (k + 1 < l.size) x.copy(tightAfter = tight(s, x, l[k + 1], k, ride)) else x }
     }.mapIndexed { k, x -> if (k > s.index && RideTabs.isCancelled(x)) x.copy(alternative = alternative(s, k)) else x }
     val sel = RideTabs.selected(s.index, legs.size, picked, pickedOn)
@@ -352,7 +352,7 @@ private fun ArrivalCard(s: RideState, last: RideTabs.LegIn, clock: (Double) -> S
 private fun trainName(line: String) = when (line) { "IC" -> "Intercity"; "SPR" -> "Sprinter"; "" -> "Train"; else -> line }
 
 private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String, List<TrainNoticeStore.Row>>, stops: Map<String, List<String>>,
-                  own: List<TripStop> = emptyList(), ride: RideFrame? = null, now: Double = nl.haltewekker.core.Iso.now(),
+                  ride: RideFrame? = null, now: Double = nl.haltewekker.core.Iso.now(),
                   nextDep: TravelScreens.NextDep? = null): RideTabs.LegIn {
     val cur = k == s.index
     // (U1U8) the leg you're on by its frame's line; before its first frame, the plan's (never the legacy vehicle line)
@@ -372,7 +372,8 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
             schedArr = ride?.arrival?.scheduled?.toDouble(), shown = ride?.let { TravelScreens.shown(it, now) })
         // (0.21.30, iOS 0.54.28) it doesn't stop at this leg's stop: the leg is the one you're on, to its own last stop
         // (travel S1c: by the frame, the planned ride too; to where it ends today when NS says it ends early)
-        TravelScreens.ownEnd(ride, s.headsign, own)?.let { (to, at) ->
+        // (travel S4) its own calls are the frame's rows
+        TravelScreens.ownEndRow(ride, s.headsign)?.let { (to, at) ->
             l = l.copy(to = Fmt.place(to), arr = at, schedArr = null, arrPlatform = null)
         }
     } else {
@@ -412,17 +413,18 @@ private fun alternative(s: RideState, k: Int): String? {
     return "Next: the ${o.line} at ${Fmt.time(o.departure)} from ${nl.haltewekker.ride.ChangeChoices.fromWords(o.letter, o.stop)}, there at ${Fmt.time(o.arrival)}"
 }
 
-private data class Ahead(val name: String, val at: Double?, val lat: Double, val lon: Double)
-
-/** The leg you're on, in its panel: every stop still to come (the next 3, "N more stops ›", then yours), a tap making
- *  one your stop on the last leg, with Undo; the next one's minutes green when live and 10 or fewer. */
+/**
+ * The leg you're on, in its panel: every stop still to come (the next 3, "N more stops ›", then yours), a tap making one
+ * your stop on the last leg, with Undo; the next one's minutes green when live and 10 or fewer. (travel S4, ride-2,
+ * live-20) The stops still to come are the frame's rows by where the vehicle is (`TravelScreens.ahead`), never the ones
+ * whose times went by: a late bus without live times keeps the stops it hasn't reached.
+ */
 @Composable
-fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double, own: List<TripStop> = emptyList(), ride: RideFrame? = null) {
+fun CurrentStops(s: RideState, now: Double, ride: RideFrame? = null) {
     val r0 = s.leg ?: return
     // (0.21.30, iOS 0.54.28) it doesn't stop at this leg's stop: its own calls still to come, to its last stop
-    // (travel S1c: by the frame, the planned ride too; up to where NS says it ends today)
-    val ownCalls = if (TravelScreens.notCalling(ride)) TravelScreens.ownCalls(own, ride?.to?.cutAt) else emptyList()
-    if (ownCalls.size >= 2) { OwnStops(s, ownCalls, now, RideTabsLook.fill(r0.isTrain), TravelScreens.live(ride)); return }
+    // (travel S1c: by the frame, the planned ride too; up to where NS says it ends today; S4: the frame's rows)
+    TravelScreens.ownAhead(ride)?.let { own -> OwnStops(s, own, now, RideTabsLook.fill(r0.isTrain), TravelScreens.live(ride)); return }
     val context = LocalContext.current
     var open by rememberSaveable(s.index) { mutableStateOf(false) }
     val r = s.leg ?: return
@@ -435,16 +437,14 @@ fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double, own: List<
             DS.Toast(RideStops.setWords(r.toStop), onUndo = { RideService.send(context, RideService.ACTION_UNDO_STOP) }, seconds = 8.0)
         }
     }
-    val ahead: List<Ahead> = if (legStops.size >= 2) legStops.dropLast(1).drop(1).filter { (it.arrival ?: it.departure ?: 0.0) > now }
-        .map { Ahead(it.name, it.arrival ?: it.departure, it.point.lat, it.point.lon) }
-        else listOfNotNull(s.nextStop?.takeIf { it != r.toStop }?.let { Ahead(it, null, 0.0, 0.0) })
+    val ahead = TravelScreens.ahead(ride)
     val (rows, more) = RideStops.list(ahead.size, open)
     ahead.take(rows).forEachIndexed { k, st ->
         val mins = st.at?.let { Math.ceil((it - now) / 60).toInt() }
         val tag = if (k == 0) mins?.let { RideTabs.nextTag(it, live) } ?: ("next" to false) else null
         RideRailRow(st.name, st.at?.let { Fmt.time(it) }, color, tag = tag?.first, tagColor = if (tag?.second == true) DS.t.accentText else DS.t.secondary,
             strong = k == 0, first = k == 0,
-            onTap = if (canSet && st.at != null) ({ RideService.setStop(context, st.name, st.lat, st.lon, st.at ?: now) }) else null)
+            onTap = if (canSet && st.at != null && st.lat != null && st.lon != null) ({ RideService.setStop(context, st.name, st.lat, st.lon, st.at) }) else null)
     }
     if (more > 0) Row(Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "$more more stops" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -462,15 +462,16 @@ fun CurrentStops(s: RideState, legStops: List<TripStop>, now: Double, own: List<
     }
 }
 
-/** (0.21.30, iOS 0.54.28 `ownStops`) Its own calls still to come (the next 3, "N more stops ›"), its last stop last. */
+/** (0.21.30, iOS 0.54.28 `ownStops`) Its own calls still to come (the next 3, "N more stops ›"), its last stop last.
+ *  (travel S4) The frame's rows still to come by where it is (`TravelScreens.ownAhead`), never by the clock. */
 @Composable
-private fun OwnStops(s: RideState, own: List<TripStop>, now: Double, color: androidx.compose.ui.graphics.Color, live: Boolean) {
+private fun OwnStops(s: RideState, own: List<TravelScreens.Ahead>, now: Double, color: androidx.compose.ui.graphics.Color, live: Boolean) {
     var open by rememberSaveable(s.index, s.vehicleTripId) { mutableStateOf(false) }
     val last = own.last()
-    val ahead = own.dropLast(1).filter { (it.arrival ?: it.departure ?: 0.0) > now }
+    val ahead = own.dropLast(1)
     val (rows, more) = RideStops.list(ahead.size, open)
     ahead.take(rows).forEachIndexed { k, st ->
-        val at = st.arrival ?: st.departure
+        val at = st.at
         val mins = at?.let { Math.ceil((it - now) / 60).toInt() }
         val tag = if (k == 0) mins?.let { RideTabs.nextTag(it, live) } ?: ("next" to false) else null
         RideRailRow(Fmt.place(st.name), at?.let { Fmt.time(it) }, color, tag = tag?.first, tagColor = if (tag?.second == true) DS.t.accentText else DS.t.secondary,
@@ -481,7 +482,7 @@ private fun OwnStops(s: RideState, own: List<TripStop>, now: Double, color: andr
         Box(Modifier.padding(start = 5.dp, end = 5.dp).width(4.dp).height(DS.hit).background(color))
         Text(RideStops.moreWords(more), color = DS.t.text, style = DSType.subStrong)
     }
-    RideRailRow(Fmt.place(last.name), (last.arrival ?: last.departure)?.let { Fmt.time(it) }, color, tag = "last stop", tagColor = DS.t.secondary,
+    RideRailRow(Fmt.place(last.name), last.at?.let { Fmt.time(it) }, color, tag = "last stop", tagColor = DS.t.secondary,
         strong = true, end = true, first = ahead.isEmpty(), last = true)
 }
 

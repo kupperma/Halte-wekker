@@ -5,6 +5,8 @@ import nl.haltewekker.travelcore.Change
 import nl.haltewekker.travelcore.Frame
 import nl.haltewekker.travelcore.Project
 import nl.haltewekker.travelcore.RideFrame
+import nl.haltewekker.travelcore.RowFrame
+import nl.haltewekker.travelcore.Along
 import nl.haltewekker.travelcore.Source
 
 /**
@@ -115,18 +117,109 @@ object TravelScreens {
 
     /**
      * (0.21.30, iOS 0.54.28 `OwnNext`; S1c review) While the one you're on doesn't call at your stop, the hero counts to
-     * its own next call: that call (its index in `stops`, its time) and the call before it (its time), among its own calls
-     * up to the stop NS says it ends at today (`cutAt`): never a stop past the cut. Null: none still to come.
+     * its own next call: that call (its index among its own calls, its time) and the call before it (its time), up to
+     * the stop NS says it ends at today (`cutAt`): never a stop past the cut. (travel S4) By where it is: [ownNextRow].
      */
     data class Next(val index: Int, val name: String, val at: Double, val before: Double?)
 
-    fun ownNext(stops: List<nl.haltewekker.data.TripStop>, cutAt: String?, now: Double): Next? {
-        val own = ownCalls(stops, cutAt)
-        val calls = own.map { nl.haltewekker.match.TrainRules.Call(it.point, it.arrival ?: it.departure, it.name) }
-        val i = nl.haltewekker.match.OwnCalls.next(calls, now)
+    // ------------------------------------------------------------------ travel S4: the frame's stop rows (SPEC 4.10)
+
+    /** A stop still to come as the screens list it: from the frame's rows (lat/lon known), else the frame's next stop. */
+    data class Ahead(val name: String, val at: Double?, val lat: Double?, val lon: Double?)
+
+    private fun comes(x: RowFrame) = x.state == Along.NEXT || x.state == Along.AHEAD
+
+    /**
+     * (travel S4, ride-2, live-20) The stops between where you got on and your stop still to come, by where the vehicle
+     * is (`frame.ride.stops`: next and ahead), never by the clock: a late bus with no live times keeps the stops it hasn't
+     * reached. Without rows (its calls unknown) the frame's next stop alone (not yours); none without a frame.
+     */
+    fun ahead(r: RideFrame?): List<Ahead> {
+        val rows = r?.stops
+        if (!rows.isNullOrEmpty()) return rows.drop(1).filter(::comes).map { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) }
+        return listOfNotNull(r?.nextStop?.takeIf { it.name != r.to.name }?.let { Ahead(it.name, it.at?.toDouble(), null, null) })
+    }
+
+    /** (travel S4) The time of the row you got on at, the start of the leg's bar; null without rows. */
+    fun boardAt(r: RideFrame?): Double? = r?.stops?.firstOrNull()?.at?.toDouble()
+
+    /**
+     * (travel S4, ride-12) The ride bar's dots: each stop still to come between where you got on and yours, at its share
+     * of the road when it, the first row and yours have road metres, else of the time from `start` to `end`; 0..1.
+     */
+    fun dots(r: RideFrame?, start: Double, end: Double): List<Double> {
+        val rows = r?.stops ?: return emptyList()
+        if (rows.size < 2) return emptyList()
+        val m0 = rows.first().m
+        val my = rows.firstOrNull { it.state == Along.YOURS }?.m
+        return rows.drop(1).filter(::comes).mapNotNull { x ->
+            val f = if (m0 != null && my != null && x.m != null && my > m0) (x.m - m0).toDouble() / (my - m0)
+                else x.at?.takeIf { end > start }?.let { (it - start) / (end - start) }
+            f?.coerceIn(0.0, 1.0)
+        }
+    }
+
+    /**
+     * (travel S4, as `RideStops.run` over the rows) The first run of [RideStops.GAP_LABEL] or more with no stop, among the
+     * stops still to come by where the vehicle is and then yours (`endName` at `end`), from now (or the leg's `start`,
+     * before it left): "Tilburg → Breda · no stops · 14 min". Null: none.
+     */
+    fun longRun(r: RideFrame?, endName: String, start: Double, end: Double, now: Double): RideStops.Run? {
+        if (end <= start) return null
+        val ahead = ahead(r).filter { it.at != null && it.at < end }.map { it.name to it.at!! } + (endName to end)
+        var prevName: String? = null
+        var prevAt = maxOf(start, minOf(now, end))
+        for ((n, t) in ahead) {
+            if (t - prevAt >= RideStops.GAP_LABEL) return RideStops.Run(prevName, n, Math.floor((t - prevAt) / 60 + 0.5).toInt())
+            prevName = n; prevAt = t
+        }
+        return null
+    }
+
+    /** (travel S4, rule 2) The rows up to the stop NS says the vehicle ends at today (by station name); all without a cut. */
+    fun ownRows(r: RideFrame?): List<RowFrame> {
+        val rows = r?.stops.orEmpty()
+        val c = r?.to?.cutAt ?: return rows
+        val k = nl.haltewekker.match.TrainRules.stationKey(c)
+        if (k.isEmpty()) return rows
+        val i = rows.indexOfFirst { nl.haltewekker.match.TrainRules.stationKey(it.name) == k }
+        return if (i < 0) rows else rows.subList(0, i + 1)
+    }
+
+    /**
+     * (travel S4, as [ownNext] over the rows) While the one you're on doesn't call at your stop: its next call by where it
+     * is (the first row not passed, up to NS's cut) with its time, and the time of the row before. Null: none to come.
+     */
+    fun ownNextRow(r: RideFrame?): Next? {
+        if (!notCalling(r)) return null
+        val own = ownRows(r)
+        val i = own.indexOfFirst(::comes)
         if (i < 0) return null
-        val at = calls[i].arrival ?: return null
-        return Next(i, own[i].name, at, calls.getOrNull(i - 1)?.arrival)
+        val at = own[i].at ?: return null
+        return Next(i, own[i].name, at.toDouble(), own.getOrNull(i - 1)?.at?.toDouble())
+    }
+
+    /**
+     * (travel S4) Its own calls still to come while it doesn't call at your stop (up to NS's cut, by where it is), its
+     * last one last (alone once it passed the others). Null while it calls there or with fewer than 2 own rows.
+     */
+    fun ownAhead(r: RideFrame?): List<Ahead>? {
+        if (!notCalling(r)) return null
+        val own = ownRows(r)
+        if (own.size < 2) return null
+        return own.dropLast(1).filter(::comes).map { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) } +
+            own.last().let { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) }
+    }
+
+    /** (travel S4, as [ownEnd] over the rows) Where it ends while it doesn't call at your stop, with its time there. */
+    fun ownEndRow(r: RideFrame?, headsign: String?): Pair<String, Double?>? {
+        if (!notCalling(r)) return null
+        val cut = r?.to?.cutAt
+        val last = ownRows(r).lastOrNull()
+        val at = last?.at?.toDouble()
+        if (cut != null) return cut to at
+        val name = headsign?.takeIf { it.isNotBlank() } ?: last?.name ?: return null
+        return name to at
     }
 
     /** What the off-plan panel shows under its title (S1c review). */

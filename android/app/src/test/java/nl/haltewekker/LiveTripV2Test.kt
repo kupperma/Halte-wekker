@@ -174,6 +174,33 @@ class LiveTripV2Test {
         assertTrue(!String(FriendJson.encode(LiveState.serializer(), s)).contains(nl.haltewekker.logs.Maker.NAME))
     }
 
+    /**
+     * (travel S4, live-20) The live page's stops and next one as the frame's rows put them, by where the bus is: a late
+     * bus without live times has Stop C next although its time went by; the saved copy lends the timetable time ("+N").
+     */
+    @Test fun nextByTheFramesRows() {
+        val (base, trip, now) = input()
+        fun row(i: Int, n: String, state: String, at: Long) = nl.haltewekker.travelcore.RowFrame(i, n, "k$i", 51.0 + i * 0.01, 5.0, state, at, null)
+        val rows = listOf(row(0, "Stop A", "passed", (now - 600).toLong()), row(1, "Stop B", "passed", (now - 300).toLong()),
+            row(2, "Stop C", "next", (now - 60).toLong()), row(3, "Stop D", "yours", (now + 300).toLong()))
+        val saved = listOf(LiveTripV2.StopIn("Stop A", 51.0, 5.0, now - 600, now - 600), LiveTripV2.StopIn("Stop C", 51.02, 5.0, now - 60, now - 120))
+        val (stops, next) = LiveTripV2.rows(rows, saved)!!
+        assertEquals(2, next)
+        assertEquals(listOf("Stop A", "Stop B", "Stop C", "Stop D"), stops.map { it.name })
+        assertEquals(now - 120, stops[2].p!!, 0.0)
+        assertNull(stops[1].p)
+        assertEquals(now - 60, stops[2].t!!, 0.0)
+        val s = LiveTripV2.build(base.copy(state = "riding"), trip.copy(stops = stops, next = next), now)
+        assertEquals(2, s.next)
+        // by their times alone Stop D would be next
+        assertEquals(3, LiveTripV2.build(base.copy(state = "riding"), trip.copy(stops = stops), now).next)
+        // all passed: the last; a row without its place, or a single row: none (the saved copy stands)
+        assertEquals(3, LiveTripV2.rows(rows.map { it.copy(state = "passed") }, saved)!!.second)
+        assertNull(LiveTripV2.rows(rows.take(1), saved))
+        assertNull(LiveTripV2.rows(rows.map { it.copy(lat = null) }, saved))
+        assertNull(LiveTripV2.rows(null, saved))
+    }
+
     @Test fun roadAndBudget() {
         // a long straight road thins to its two ends; a winding one to at most 200 points
         val straight = (0..500).map { GeoPoint(51.0 + it * 0.0001, 5.0) }

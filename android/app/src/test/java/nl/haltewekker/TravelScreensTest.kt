@@ -12,7 +12,9 @@ import nl.haltewekker.travelcore.NextRideFrame
 import nl.haltewekker.travelcore.TripFrame
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.Frame
+import nl.haltewekker.travelcore.NextStopFrame
 import nl.haltewekker.travelcore.RideFrame
+import nl.haltewekker.travelcore.RowFrame
 import nl.haltewekker.travelcore.RidePhase
 import nl.haltewekker.travelcore.Source
 import nl.haltewekker.travelcore.TimeView
@@ -34,12 +36,13 @@ class TravelScreensTest {
         TimeView(at, at - 60L * (delay ?: 0), source, Feed.OVAPI, at - 30, 30, source == Source.LIVE, stale, delay, "")
 
     private fun ride(legNo: Int = 1, calls: Calls = Calls.YES, cutAt: String? = null, arrival: TimeView? = time(1_000_000, Source.LIVE, 3),
-                     how: String = "live", kind: String = "bus", line: String = "4", words: String? = null) = RideFrame(
+                     how: String = "live", kind: String = "bus", line: String = "4", words: String? = null,
+                     stops: List<RowFrame>? = null, nextStop: NextStopFrame? = null) = RideFrame(
         key = "k", legNo = legNo, legCount = 2, phase = RidePhase.RIDING, tz = 60, known = true, planned = true, boardIndex = 0,
         vehicle = VehicleFrame("v", line, kind, "Centraal", if (kind == "train") "Intercity" else "Bus $line", how, "ovapi"),
         to = ToFrame("Stop A", "A", "A", "a", calls, null, "A", false, cutAt),
-        arrival = if (calls == Calls.NO) null else arrival, metres = 900, distanceText = "900 m", progress = 0.5, nextStop = null,
-        lockTitle = "", dockTitle = "", kicker = "You’re on", words = words, showChange = false,
+        arrival = if (calls == Calls.NO) null else arrival, metres = 900, distanceText = "900 m", progress = 0.5, nextStop = nextStop,
+        lockTitle = "", dockTitle = "", kicker = "You’re on", words = words, showChange = false, stops = stops,
     )
 
     @Test fun onlyTheLegYoureOn() {
@@ -124,14 +127,72 @@ class TravelScreensTest {
         assertNull(far.endPoint)
     }
 
-    /** (S1c review, K15) The hero's count while it doesn't call at your stop goes to its own next call, never past NS's cut. */
+    private fun row(i: Int, n: String, state: String, at: Long?, m: Long? = null, lat: Double? = 52.0) = RowFrame(i, n, "k$i", lat, lat?.let { 5.0 }, state, at, m)
+
+    /**
+     * (S1c review, K15; travel S4) The hero's count while it doesn't call at your stop goes to its own next call by where
+     * it is (the frame's rows), never past NS's cut.
+     */
     @Test fun ownNextStopsAtTheCut() {
-        assertEquals("Eindhoven Centraal", TravelScreens.ownNext(icStops, null, 250.0)?.name)
-        assertNull(TravelScreens.ownNext(icStops, "'s-Hertogenbosch", 250.0))     // past the last stop it reaches today
-        val n = TravelScreens.ownNext(icStops, "'s-Hertogenbosch", 150.0)!!
+        val past = listOf(row(0, "Utrecht Centraal", "passed", 100), row(1, "'s-Hertogenbosch", "passed", 200), row(2, "Eindhoven Centraal", "next", 300))
+        assertEquals("Eindhoven Centraal", TravelScreens.ownNextRow(ride(calls = Calls.NO, stops = past))?.name)
+        assertNull(TravelScreens.ownNextRow(ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", stops = past)))     // past the last stop it reaches today
+        val early = listOf(row(0, "Utrecht Centraal", "passed", 100), row(1, "'s-Hertogenbosch", "next", 200), row(2, "Eindhoven Centraal", "ahead", 300))
+        val n = TravelScreens.ownNextRow(ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", stops = early))!!
         assertEquals("'s-Hertogenbosch", n.name)
         assertEquals(200.0, n.at, 0.0)
         assertEquals(100.0, n.before!!, 0.0)
+        assertNull(TravelScreens.ownNextRow(ride(stops = early)))                  // it calls at your stop: no own count
+        // its own calls still to come, its last one last, up to the cut; where it ends with its time there
+        assertEquals(listOf("'s-Hertogenbosch", "Eindhoven Centraal"), TravelScreens.ownAhead(ride(calls = Calls.NO, stops = early))?.map { it.name })
+        // all passed up to the cut: its last stop alone, never the stop past the cut
+        assertEquals(listOf("'s-Hertogenbosch"), TravelScreens.ownAhead(ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", stops = past))?.map { it.name })
+        assertNull(TravelScreens.ownAhead(ride(stops = early)))
+        assertEquals("'s-Hertogenbosch" to 200.0, TravelScreens.ownEndRow(ride(calls = Calls.NO, cutAt = "'s-Hertogenbosch", stops = early), "Eindhoven Centraal"))
+        assertEquals("Eindhoven Centraal" to 300.0, TravelScreens.ownEndRow(ride(calls = Calls.NO, stops = early), "Eindhoven Centraal"))
+        assertNull(TravelScreens.ownEndRow(ride(stops = early), "Eindhoven Centraal"))
+    }
+
+    /**
+     * (travel S4, ride-2, live-20, DoD) The stops still to come go by where the bus is: a late bus with no live times
+     * keeps Stop C and Stop D although their times went by; without rows, the frame's next stop alone (never yours).
+     */
+    @Test fun aheadByWhereTheBusIs() {
+        val rows = listOf(row(0, "Stop A", "passed", 1_000), row(1, "Stop B", "passed", 1_100), row(2, "Stop C", "next", 1_200),
+            row(3, "Stop D", "ahead", 1_300), row(4, "Stop A", "yours", 1_400))
+        val late = TravelScreens.ahead(ride(stops = rows))
+        assertEquals(listOf("Stop C", "Stop D"), late.map { it.name })   // at 1_350 by the clock both would be gone
+        assertEquals(1_200.0, late[0].at!!, 0.0)
+        // the row you got on at is never "still to come", even before it left
+        val before = listOf(row(0, "Stop A", "next", 1_000), row(1, "Stop B", "ahead", 1_100), row(2, "Stop C", "yours", 1_200))
+        assertEquals(listOf("Stop B"), TravelScreens.ahead(ride(stops = before)).map { it.name })
+        assertEquals(1_000.0, TravelScreens.boardAt(ride(stops = before))!!, 0.0)
+        // no rows: the frame's next stop, never your stop; nothing without a frame
+        assertEquals(listOf("Stop B"), TravelScreens.ahead(ride(nextStop = NextStopFrame("Stop B", 1_100))).map { it.name })
+        assertEquals(emptyList<String>(), TravelScreens.ahead(ride(nextStop = NextStopFrame("Stop A", 1_100))).map { it.name })
+        assertEquals(emptyList<String>(), TravelScreens.ahead(null).map { it.name })
+    }
+
+    /** (travel S4, ride-12) The bar's dots: by road metres when known, else by time between the bar's ends; passed stops none. */
+    @Test fun dotsByRoadThenTime() {
+        val byRoad = listOf(row(0, "A", "passed", 0, 0), row(1, "B", "passed", 100, 1_000), row(2, "C", "next", 200, 3_000),
+            row(3, "D", "ahead", 300, 6_000), row(4, "E", "yours", 1_000, 10_000))
+        assertEquals(listOf(0.3, 0.6), TravelScreens.dots(ride(stops = byRoad), 0.0, 1_000.0))
+        val byTime = byRoad.map { it.copy(m = null) }
+        assertEquals(listOf(0.2, 0.3), TravelScreens.dots(ride(stops = byTime), 0.0, 1_000.0))
+        assertEquals(emptyList<Double>(), TravelScreens.dots(null, 0.0, 1_000.0))
+    }
+
+    /** (travel S4) The long run among the stops still to come by where the vehicle is: "Tilburg → Breda · no stops · 14 min". */
+    @Test fun longRunByPosition() {
+        val rows = listOf(row(0, "Eindhoven Centraal", "passed", 0), row(1, "Tilburg", "next", 600), row(2, "Breda", "yours", 1_440))
+        val r = TravelScreens.longRun(ride(stops = rows), "Breda", 0.0, 1_440.0, 300.0)!!
+        assertEquals("Tilburg → Breda · no stops · 14 min", nl.haltewekker.ride.RideStops.runWords(r))
+        // the train runs late without live times: Tilburg's time went by but it hasn't got there; the run still starts there
+        val late = TravelScreens.longRun(ride(stops = rows), "Breda", 0.0, 1_440.0, 700.0)!!
+        assertEquals("Tilburg", late.from)
+        assertEquals(14, late.minutes)
+        assertNull(TravelScreens.longRun(ride(stops = rows.take(2) + row(2, "Breda", "yours", 900)), "Breda", 0.0, 900.0, 300.0))
     }
 
     /** (S1c review) The tab's footer for a cut says the frame's words, not "doesn't stop there". */

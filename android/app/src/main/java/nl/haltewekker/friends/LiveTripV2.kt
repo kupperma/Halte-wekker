@@ -130,6 +130,8 @@ object LiveTripV2 {
         val music: LiveMusic? = null,
         /** (0.10.8) The version of your picture the relay has (`LiveFace`), when it has one. */
         val pic: Int? = null,
+        /** (travel S4) The first of [stops] not passed, by where the vehicle is (the frame's rows); null: by their times. */
+        val next: Int? = null,
     )
 
     /** A name or place as sent: no control characters, single spaces, at most `max` characters. */
@@ -248,8 +250,10 @@ object LiveTripV2 {
         }
         val src = if (t.stops.size > MAX_STOPS) t.stops.take(MAX_STOPS - 1) + t.stops.last() else t.stops
         val stops = src.map { stop(it) }
+        // (travel S4, live-20) the next stop by where the vehicle is (the frame's rows), else by the stops' times
         val next = if (stops.isEmpty()) null else if (base.state == "waiting") 0
-        else stops.indexOfFirst { it.t != null && it.t > now }.let { if (it < 0) stops.size - 1 else it }
+        else t.next?.let { n -> if (n >= src.size - 1 && n < t.stops.size - 1) max(0, src.size - 2) else min(n, src.size - 1) }
+            ?: stops.indexOfFirst { it.t != null && it.t > now }.let { if (it < 0) stops.size - 1 else it }
         val pos = t.vehicle?.let { LiveState.Position(r5(it.lat), r5(it.lon), floor(it.at), "gps") } ?: base.pos?.copy(src = "phone")
         val music = t.music?.let { m ->
             val title = clean(m.title, 80)
@@ -323,7 +327,9 @@ object LiveTripV2 {
                        /** (travel S3a, INV-36) the trip end, door kind (`frame.trip.doorEnd`); null: none known. */
                        val doorEnd: Double? = null,
                        /** (travel S3a, INV-13) the next ride's leg, departure and lateness (`frame.change`); null: none. */
-                       val next: NextLeg? = null)
+                       val next: NextLeg? = null,
+                       /** (travel S4) the leg's stop rows (`frame.ride.stops`); null: none known. */
+                       val rows: List<nl.haltewekker.travelcore.RowFrame>? = null)
 
     /**
      * (travel S3a) The next ride as the frame has it (`TravelScreens.nextDep`): its leg (0-based), its departure (null:
@@ -375,7 +381,26 @@ object LiveTripV2 {
                 shape = saved.shape
             }
         }
-        return Trip(legs, cur, stops, shape, vehicle, face, true, music, pic)
+        // (travel S4, SPEC 4.10) the leg's stops and the next one as the frame's rows put them, by where the vehicle is
+        val byRows = rows(current?.rows, stops)
+        return Trip(legs, cur, byRows?.first ?: stops, shape, vehicle, face, true, music, pic, byRows?.second)
+    }
+
+    /**
+     * (travel S4, live-20) The leg's stops as the frame's rows put them: each row's place and time (whole seconds, by
+     * where the vehicle is), its timetable time from the saved copy's stop of that name (in order) for the page's "+N",
+     * and the first row not passed (the last when all are). Null: fewer than 2 rows, or a row without its place.
+     */
+    fun rows(rows: List<nl.haltewekker.travelcore.RowFrame>?, saved: List<StopIn>): Pair<List<StopIn>, Int>? {
+        if (rows == null || rows.size < 2 || rows.any { it.lat == null || it.lon == null }) return null
+        var from = 0
+        val out = rows.map { r ->
+            val k = (from until saved.size).firstOrNull { saved[it].name == r.name }
+            if (k != null) from = k + 1
+            StopIn(r.name, r.lat!!, r.lon!!, r.at?.toDouble(), k?.let { saved[it].p })
+        }
+        val next = rows.indexOfFirst { it.state != nl.haltewekker.travelcore.Along.PASSED }.let { if (it < 0) rows.size - 1 else it }
+        return out to next
     }
 
     /** A saved ride's stop as `build` takes it; `planned`: with its timetable time (the page shows "+N" off it). */

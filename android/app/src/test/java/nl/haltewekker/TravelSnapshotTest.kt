@@ -759,4 +759,38 @@ class TravelSnapshotTest {
         assertEquals("the change to the last ride carries its planner arrival", lastArr,
             TravelSnapshot.change(two.copy(trip = trip, index = 1), false, emptyList(), null, arr + 1800, 3600).planned.arrSched!!, 0.0)
     }
+
+    /**
+     * (travel S4, SPEC 4.10) The calls placed on the vehicle's road (from where you got on to your stop): each within
+     * 150 m gets its metres along it, the ones off it (before you got on, after your stop) none; only on its own road.
+     * The live flag goes with a live answer, never the copy saved on the phone.
+     */
+    @Test fun callsAlongTheRoad() {
+        val road = listOf(GeoPoint(lat, lonAt(5400.0)), GeoPoint(lat, lonAt(6963.0)))
+        val c = TravelSnapshot.calls("B1", busTrip(), false, t0)
+        assertTrue(c.live)
+        assertFalse(TravelSnapshot.calls("B1", busTrip(), true, null).live)
+        val placed = TravelSnapshot.alongCalls(c, road, "B1")!!
+        assertNull(placed.list[8].alongM)                              // 600 m before where you got on
+        assertEquals(0.0, placed.list[9].alongM!!, 1.0)                // Hub H, where you got on
+        assertEquals(1200.0, placed.list[11].alongM!!, 1.0)            // Stop S
+        assertEquals(1563.0, placed.list[12].alongM!!, 1.0)            // Stop T, your stop
+        assertNull(placed.list[13].alongM)                             // past your stop
+        // another vehicle's road, or none: no metres
+        assertNull(TravelSnapshot.alongCalls(c, road, "B2")!!.list[11].alongM)
+        assertNull(TravelSnapshot.alongCalls(c, emptyList(), "B1")!!.list[11].alongM)
+    }
+
+    /** (travel S4) The vehicle's own GPS on its road: placed within 150 m, its fix time as asOf; never another vehicle's road. */
+    @Test fun anchorOnTheRoad() {
+        val road = listOf(GeoPoint(lat, lonAt(5400.0)), GeoPoint(lat, lonAt(6963.0)))
+        val fix = nl.haltewekker.live.GPSFix(lat + 0.0005, lonAt(6000.0), null, t0 + 900)
+        val a = TravelSnapshot.anchor("B1", fix, road, "B1")!!
+        assertEquals("B1", a.owner)
+        assertEquals(600.0, a.alongM!!, 1.0)
+        assertEquals(t0 + 900, a.asOf!!, 0.0)
+        assertNull(TravelSnapshot.anchor("B1", fix, road, "B2"))
+        assertNull(TravelSnapshot.anchor("B1", null, road, "B1"))
+        assertNull(TravelSnapshot.anchor("B1", fix.copy(lat = lat + 0.01), road, "B1"))   // 1.1 km off the road
+    }
 }

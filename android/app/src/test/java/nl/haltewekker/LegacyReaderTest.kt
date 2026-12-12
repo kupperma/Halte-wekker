@@ -75,6 +75,21 @@ class LegacyReaderTest {
     }
 
     /** Every entry is well formed, and every step with android entries has its test method here. */
+    /**
+     * S4 (SPEC 4.10, 2.6, A.2; ride-2, live-6, ride-10): the ride screen, its tabs, its stops and the live link go by the
+     * frame's rows (`frame.ride.stops` through `TravelScreens.ahead`, `dots`, `longRun`, `ownNextRow`, `ownAhead`), never a
+     * stop list the screen fetched itself, the legacy next stop, or the stops whose times went by.
+     */
+    @Test fun s4() {
+        checkStep("s4")
+        val clock = Regex("""\(it\.arrival \?: it\.departure( \?: 0\.0)?\) > now""")
+        val bad = listOf("RideStopsUi.kt", "RideTabsUi.kt", "RideScreen.kt").flatMap { n ->
+            val text = SourceScan.code(TravelFiles.repo("android/app/src/main/java/nl/haltewekker/ui/screens/$n").readText())
+            text.split('\n').withIndex().filter { (_, l) -> clock.containsMatchIn(l) || "Transit.trip(" in l }.map { (i, l) -> "$n line ${i + 1}: ${l.trim()}" }
+        }
+        assertEquals("stops by the clock or an own fetch (S4):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+    }
+
     @Test fun schema() {
         val methods = LegacyReaderTest::class.java.methods.filter { it.isAnnotationPresent(Test::class.java) }.map { it.name }.toSet()
         for (c in checks()) {

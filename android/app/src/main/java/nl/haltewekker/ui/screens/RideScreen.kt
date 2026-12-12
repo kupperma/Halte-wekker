@@ -104,8 +104,6 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     val lf = TravelScreens.ride(frame, s.index)
     val notCalling = TravelScreens.notCalling(lf)
     // (0.19.9, iOS 0.52.5) its stops (every one, on the bar and in Stops ahead), and "I'm actually on…"
-    val vehicleStops = rememberVehicleStops(s.vehicleTripId)
-    val legStops = remember(vehicleStops, s.index, leg?.toStop) { legStops(s, vehicleStops) }
     var picking by remember { mutableStateOf(false) }
     if (picking) RidePickSheet(s) { picking = false }
 
@@ -223,14 +221,15 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             // (0.21.30, iOS 0.54.28) it doesn't stop at your stop: the count goes to its own next call, by time
             // (travel S1c, INV-01) the frame's arrival and metres, as the dock and the notification count them
             // (S1c review) its own calls up to where NS says it ends today: never a count to a stop past the cut
-            val own = if (notCalling) TravelScreens.ownNext(vehicleStops, lf?.to?.cutAt, now) else null
+            // (travel S4) its next call by where it is (the frame's rows), never by the clock or a fetch of the screen's
+            val own = if (notCalling) TravelScreens.ownNextRow(lf) else null
             val arrivalAt = if (notCalling) own?.at else lf?.arrival?.at?.toDouble()
             val metresLeft = if (notCalling) null else lf?.metres?.toDouble()
             val cd = nl.haltewekker.ride.RideBar.countdown(arrivalAt, metresLeft, now)
             val mins = cd?.takeIf { it.unit == "min" }?.value?.toIntOrNull()
             val arriving = cd != null && cd.unit.isEmpty()
-            val start = own?.before ?: legStops.firstOrNull()?.let { it.departure ?: it.arrival } ?: leg.departure
-            val end = arrivalAt ?: legStops.lastOrNull()?.arrival ?: leg.arrival
+            val start = own?.before ?: TravelScreens.boardAt(lf) ?: leg.departure
+            val end = arrivalAt ?: leg.arrival
             val byTime = ((now - start) / (end - start).coerceAtLeast(60.0)).coerceIn(0.0, 1.0)
             val legSpan = leg.from?.let { f -> leg.to?.let { t -> nl.haltewekker.core.Geo.metres(f, t) } }
             val byDistance = metresLeft?.let { d -> legSpan?.takeIf { it > 200 }?.let { (1 - d / it).coerceIn(0.0, 1.0) } }
@@ -252,11 +251,11 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
                         if (arrivalAt != null && unit == "min") Text("there at ${Fmt.time(arrivalAt)}", color = DS.t.secondary, style = DSType.sub)
                     }
                 }
-                // (0.19.9) the way along with every stop as a tick (`RideStops.bar`)
-                // (0.21.28, iOS 0.54.26) the long run said with its ends ("Tilburg → Breda · no stops · 14 min"), by the same time
-                val longRun = if (own == null && legStops.size >= 2) nl.haltewekker.ride.RideStops.run(legStops.drop(1).dropLast(1).map { it.name to (it.arrival ?: it.departure) },
-                    leg.toStop, start, end, now) else null
-                StopsBar(p, leg.kind, if (own == null && legStops.size >= 2) nl.haltewekker.ride.RideStops.bar(legStops.drop(1).map { it.arrival }, start, end, now) else null,
+                // (0.19.9) the way along with every stop as a tick; (0.21.28, iOS 0.54.26) the long run said with its ends
+                // ("Tilburg → Breda · no stops · 14 min"). (travel S4, ride-12) Both of the frame's rows still to come, by
+                // where the vehicle is (`TravelScreens.dots`, `longRun`), never the stops whose times went by
+                val longRun = if (own == null) TravelScreens.longRun(lf, leg.toStop, start, end, now) else null
+                StopsBar(p, leg.kind, if (own == null) TravelScreens.dots(lf, start, end) else emptyList(),
                     fill = RideTabsLook.fill(leg.isTrain), runText = longRun?.let { nl.haltewekker.ride.RideStops.runWords(it) })
             }
             // how far, how fast (iOS `stats`)
@@ -302,7 +301,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         // (0.21.14, iOS 0.54.12, V2) a tab per leg: its stops (the one you're on: every stop ahead, tap to make it yours), what
         // NS says, the change after it; the arrival under them
         // (0.21.30) off the plan: the current leg by the one you're on, its own calls
-        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, vehicleStops, lf) { CurrentStops(s, legStops, now, vehicleStops, lf) }
+        if (leg != null && s.phase != Phase.FINISHED) RideTabsSection(s, now, lf) { CurrentStops(s, now, lf) }
         // (A8, iOS 0.39) the change ahead: platforms, walk, minutes; a miss with the one you make instead
         // (travel S3a, SPEC 4.8) its words by the frame's change, as the notification's (`TravelScreens.changeWords`)
         val words = TravelScreens.changeWords(frame, s.changeMiss, s.changeLine)

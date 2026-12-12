@@ -1179,17 +1179,51 @@ class RideService : Service() {
         val now = Iso.now()
         val road = travelRoad
         val kept = TravelSnapshot.Kept(wakeLive, wakeLiveOwner, wakeLiveAsOf, etaTripId, etaTripSaved, etaSchedAt, etaMine, etaTripStops,
-            ovLive, ovLiveOwner, ownCalls, road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion,
+            ovLive, ovLiveOwner, callsAlong(), road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion,
             liveCached = wakeLiveCached,
             // (travel S1c, rules 2 and 11) iRail laid its times over the vehicle's answer; NS's "ends early" for the
             // leg's planned train, from its board as already read (no new ask)
             overlaid = s.vehicleTripId?.let(Transit::overlaid) ?: false,
-            cutAt = travelCutAt(s))
+            cutAt = travelCutAt(s),
+            anchor = travelAnchor(s, now))
         // (S1b review) an error building the snapshot never stops the caller (a ring, the next leg's backup): logged once
         val i = TravelHost.guard("snapshot") { TravelSnapshot.build(s, kept, now, TravelHost.tz(now)) } ?: return
         travelLast = i
         travelSent = travelSig(s)
         travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Ride(i)))
+    }
+
+    /** (travel S4) The vehicle's calls placed on its road, kept while neither changes (projecting is not free). */
+    private var alongMemo: Triple<nl.haltewekker.travelcore.CallsIn, List<GeoPoint>, nl.haltewekker.travelcore.CallsIn?>? = null
+
+    /**
+     * (travel S4, SPEC 4.10) The vehicle's calls with their metres along its road (`TravelSnapshot.alongCalls`), so the
+     * core puts its stop rows by where the vehicle is; worked out again only when the calls or the road change.
+     */
+    private fun callsAlong(): nl.haltewekker.travelcore.CallsIn? {
+        val c = ownCalls ?: return null
+        val road = wakeRoute
+        alongMemo?.let { (mc, mr, out) -> if (mc === c && mr === road) return out }
+        val out = TravelSnapshot.alongCalls(c, road, wakeRouteOwner)
+        alongMemo = Triple(c, road, out)
+        return out
+    }
+
+    /**
+     * (travel S4, SPEC 4.10) The vehicle's own GPS on its road (`TravelSnapshot.anchor`), from OVapi's or NS's positions
+     * as last read (`LiveFeeds`: no new ask), only with real positions on; null without one.
+     */
+    private fun travelAnchor(s: RideState, now: Double): nl.haltewekker.travelcore.AnchorIn? {
+        val v = s.vehicleTripId ?: return null
+        val leg = s.leg ?: return null
+        if (!app.store.settings.value.realPositions) return null
+        return try {
+            // a train by its number: the planned one's, else the one the trip look found for it
+            val f = if (s.vehicleIsTrain ?: leg.isTrain) ((if (v == leg.tripId) RealPositions.trainNumber(leg.num) else null) ?: look.trainNumbers[v])
+                ?.let { n -> LiveFeeds.trains[n] }?.let { RealPositions.usable(it, v, now, RealPositions.MATCH_FRESH) }
+                else RealPositions.usable(LiveFeeds.buses.fixes, v, now, RealPositions.MATCH_FRESH)
+            TravelSnapshot.anchor(v, f, wakeRoute, wakeRouteOwner)
+        } catch (_: Exception) { null }
     }
 
     /**
