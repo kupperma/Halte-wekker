@@ -153,12 +153,33 @@ class RideTickTest {
         assertFalse("not away", RideTick.movesWithPlanned(found = false, atChange = true, left = false, allowed = true))
     }
 
+    /**
+     * (travel S4 review fix, as iOS) The timetable gate of "moving with the planned ride" goes by the ride's live
+     * departure as the core has it: a bus 6 min late (planned 1_000, live 1_360) is not allowed at 900 (2 min before its
+     * planned time, 7.7 min before it leaves); another ride's departure never counts; no frame: the planned time.
+     */
+    @Test fun movingWithPlannedByItsLiveDeparture() {
+        val key = "t1|1000|s1"
+        val late = nl.haltewekker.travelcore.NextRideFrame(key, "305", "bus", "Bus 305", "Stop A",
+            nl.haltewekker.travelcore.TimeView(1_360, 1_000, nl.haltewekker.travelcore.Source.LIVE, null, 900, 60, true, false, 6, "live"), null, false)
+        assertEquals(1_360.0, RideTick.liveDeparture(late, key, 1_000.0), 0.0)
+        assertFalse(nl.haltewekker.ride.TimetableStart.allowed(900.0, RideTick.liveDeparture(late, key, 1_000.0)))
+        assertTrue("by the planned time it would have been", nl.haltewekker.ride.TimetableStart.allowed(900.0, 1_000.0))
+        assertEquals("another ride's departure", 1_000.0, RideTick.liveDeparture(late.copy(key = "t2|1000|s1"), key, 1_000.0), 0.0)
+        assertEquals("no change frame", 1_000.0, RideTick.liveDeparture(null, key, 1_000.0), 0.0)
+        assertEquals("no departure known", 1_000.0, RideTick.liveDeparture(late.copy(dep = null), key, 1_000.0), 0.0)
+    }
+
     /** (travel S4, carried over from S3b) The choices pool is asked before the change event on the first pass at a change onto a bus. */
     @Test fun choicesAskedBeforeTheChangeReadsThem() {
         assertTrue(RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = false))
         assertFalse("not at the change yet", RideTick.choicesFirst(atChange = false, nextIsTrain = false, madeBefore = false))
         assertFalse("a train has no choices", RideTick.choicesFirst(atChange = true, nextIsTrain = true, madeBefore = false))
         assertFalse("made: you are on it", RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = true))
+        // (S4 review fix) made last pass, but you no longer move with the next ride: this pass can't be made, asked first
+        assertFalse("still moving with it", RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = true, movingWithNext = true))
+        assertTrue("made → not made: asked on this pass", RideTick.choicesFirst(atChange = true, nextIsTrain = false, madeBefore = true, movingWithNext = false))
+        assertFalse("a train still has none", RideTick.choicesFirst(atChange = true, nextIsTrain = true, madeBefore = true, movingWithNext = false))
     }
 
     /** (travel S4, carried over from S3b change-22) A leg a Switch or Faster rewrote, by its key, kept with the ride state. */

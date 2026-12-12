@@ -132,13 +132,17 @@ object TravelScreens {
     /**
      * (travel S4, ride-2, live-20) The stops between where you got on and your stop still to come, by where the vehicle
      * is (`frame.ride.stops`: next and ahead), never by the clock: a late bus with no live times keeps the stops it hasn't
-     * reached. Without rows (its calls unknown) the frame's next stop alone (not yours); none without a frame.
+     * reached. The row you got on at is one while it is next (S4 review fix: the list starts where "Next:" says, the
+     * frame's next stop). Without rows (its calls unknown) the frame's next stop alone (not yours); none without a frame.
      */
     fun ahead(r: RideFrame?): List<Ahead> {
         val rows = r?.stops
-        if (!rows.isNullOrEmpty()) return rows.drop(1).filter(::comes).map { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) }
+        if (!rows.isNullOrEmpty()) return rows.filter(::comes).map { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) }
         return listOfNotNull(r?.nextStop?.takeIf { it.name != r.to.name }?.let { Ahead(it.name, it.at?.toDouble(), null, null) })
     }
+
+    /** The rows still to come after the one you got on at (the bar's dots and its long run start there). */
+    private fun afterBoard(rows: List<RowFrame>): List<RowFrame> = rows.drop(1).filter(::comes)
 
     /** (travel S4) The time of the row you got on at, the start of the leg's bar; null without rows. */
     fun boardAt(r: RideFrame?): Double? = r?.stops?.firstOrNull()?.at?.toDouble()
@@ -152,7 +156,7 @@ object TravelScreens {
         if (rows.size < 2) return emptyList()
         val m0 = rows.first().m
         val my = rows.firstOrNull { it.state == Along.YOURS }?.m
-        return rows.drop(1).filter(::comes).mapNotNull { x ->
+        return afterBoard(rows).mapNotNull { x ->
             val f = if (m0 != null && my != null && x.m != null && my > m0) (x.m - m0).toDouble() / (my - m0)
                 else x.at?.takeIf { end > start }?.let { (it - start) / (end - start) }
             f?.coerceIn(0.0, 1.0)
@@ -166,7 +170,9 @@ object TravelScreens {
      */
     fun longRun(r: RideFrame?, endName: String, start: Double, end: Double, now: Double): RideStops.Run? {
         if (end <= start) return null
-        val ahead = ahead(r).filter { it.at != null && it.at < end }.map { it.name to it.at!! } + (endName to end)
+        val rows = r?.stops
+        val toCome = if (!rows.isNullOrEmpty()) afterBoard(rows).map { Ahead(it.name, it.at?.toDouble(), it.lat, it.lon) } else ahead(r)
+        val ahead = toCome.filter { it.at != null && it.at < end }.map { it.name to it.at!! } + (endName to end)
         var prevName: String? = null
         var prevAt = maxOf(start, minOf(now, end))
         for ((n, t) in ahead) {

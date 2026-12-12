@@ -253,6 +253,13 @@ class LiveTripV2Test {
         assertEquals("upper", t.legs[2].deck)
         assertEquals("Campus", t.legs[3].to)
         assertEquals(listOf("Veghel, Busstation", "Son", "Eindhoven Centraal"), t.stops.map { it.name })
+        // (travel S4 review fix) no rows (its calls unknown): the frame's next stop, not the stops' times (Son's time,
+        // now + 400, is still to come but the frame says the bus is past it); without a frame's next stop the times
+        val pastSon = LiveTripV2.fromRide(trip, 0, "Campus", LiveTripV2.Current(now + 960, nextStop = "Eindhoven Centraal"), saved, null, null, null, now)
+        assertEquals(2, pastSon.next)
+        assertEquals(2, LiveTripV2.build(LiveState(name = "Sam", state = "riding", mode = "bus", t = now), pastSon, now).next)
+        assertNull(LiveTripV2.fromRide(trip, 0, "Campus", LiveTripV2.Current(now + 960, nextStop = "Somewhere else"), saved, null, null, null, now).next)
+        assertEquals(1, LiveTripV2.build(LiveState(name = "Sam", state = "riding", mode = "bus", t = now), LiveTripV2.fromRide(trip, 0, "Campus", LiveTripV2.Current(now + 960), saved, null, null, null, now), now).next)
         assertEquals(2, LiveTripV2.fromRide(trip, 1, "Campus", null, null, null, null, null, now).leg)
         // (travel S1c, liveLink) the leg you're on is the frame's: its arrival (none when the frame has none, never the
         // plan's), where the one you're on ends when it isn't the plan's stop, and no delay of the plan's ride

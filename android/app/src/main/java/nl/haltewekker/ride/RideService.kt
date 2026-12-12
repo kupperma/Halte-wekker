@@ -666,7 +666,9 @@ class RideService : Service() {
                         if (found != null && RideTick.movesWith(found.byGPS, atChange, moving)) movingWith = found.tripId to now
                         // (travel S4, carried over from S3b, as iOS) nothing found, but clearly away at speed from the stop
                         // while the planned ride may start by its timetable: you move with the planned ride
-                        else if (RideTick.movesWithPlanned(found != null, atChange, RideTick.leftAtSpeed(mine, leg.from, now), TimetableStart.allowed(now, leg.departure)))
+                        else if (RideTick.movesWithPlanned(found != null, atChange, RideTick.leftAtSpeed(mine, leg.from, now),
+                                TimetableStart.allowed(now, RideTick.liveDeparture(TravelHost.frame.value.change?.ride,
+                                    TravelSnapshot.rideKey(leg.tripId, leg.scheduledDeparture, leg.fromId), leg.departure))))
                             movingWith = leg.tripId to now
                         val nextRide = s.trip.rides.getOrNull(s.index + 1)
                         val toNext = found != null && found.byGPS && nextRide != null &&
@@ -1199,6 +1201,7 @@ class RideService : Service() {
 
     /** (travel S4) The vehicle's calls placed on its road, kept while neither changes (projecting is not free). */
     private var alongMemo: Triple<nl.haltewekker.travelcore.CallsIn, List<GeoPoint>, nl.haltewekker.travelcore.CallsIn?>? = null
+    private var alongMine: Int? = null
 
     /**
      * (travel S4, SPEC 4.10) The vehicle's calls with their metres along its road (`TravelSnapshot.alongCalls`), so the
@@ -1207,9 +1210,11 @@ class RideService : Service() {
     private fun callsAlong(): nl.haltewekker.travelcore.CallsIn? {
         val c = ownCalls ?: return null
         val road = wakeRoute
-        alongMemo?.let { (mc, mr, out) -> if (mc === c && mr === road) return out }
-        val out = TravelSnapshot.alongCalls(c, road, wakeRouteOwner)
+        val mine = etaMine
+        alongMemo?.let { (mc, mr, out) -> if (mc === c && mr === road && alongMine == mine) return out }
+        val out = TravelSnapshot.alongCalls(c, road, wakeRouteOwner, mine)
         alongMemo = Triple(c, road, out)
+        alongMine = mine
         return out
     }
 
@@ -1788,7 +1793,8 @@ class RideService : Service() {
         // the first pass at the change has it too: the same ask, at most every 2 minutes, while the core's last call there
         // isn't "made" (this pass's call comes after it)
         val madeBefore = TravelHost.frame.value.change?.call == nl.haltewekker.travelcore.Change.MADE
-        if (RideTick.choicesFirst(atChange, next.isTrain, madeBefore)) updateChoices(k, next, prev, now)
+        val movingWithNext = movingWith?.let { now - it.second <= RideTick.MOVING_KEEP && it.first == next.tripId } == true
+        if (RideTick.choicesFirst(atChange, next.isTrain, madeBefore, movingWithNext)) updateChoices(k, next, prev, now)
         val pool = choicePool?.takeIf { it.first == "$k|${next.fromId}" }
         val x = changeExtra(s, next, nextSeen(next, atChange, now), pool, atChange, now)
         // (S3a fix) the time you need at the change, the guide's own (`ChangeGuide.need`: the walk or your learned change

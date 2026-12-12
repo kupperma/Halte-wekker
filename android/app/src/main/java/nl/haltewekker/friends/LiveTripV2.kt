@@ -250,7 +250,8 @@ object LiveTripV2 {
         }
         val src = if (t.stops.size > MAX_STOPS) t.stops.take(MAX_STOPS - 1) + t.stops.last() else t.stops
         val stops = src.map { stop(it) }
-        // (travel S4, live-20) the next stop by where the vehicle is (the frame's rows), else by the stops' times
+        // (travel S4, live-20) the next stop by where the vehicle is (the frame's rows, else its next stop: `fromRide`);
+        // by the stops' times only without a frame's either (a link without a ride frame degrades to the timetable)
         val next = if (stops.isEmpty()) null else if (base.state == "waiting") 0
         else t.next?.let { n -> if (n >= src.size - 1 && n < t.stops.size - 1) max(0, src.size - 2) else min(n, src.size - 1) }
             ?: stops.indexOfFirst { it.t != null && it.t > now }.let { if (it < 0) stops.size - 1 else it }
@@ -329,7 +330,9 @@ object LiveTripV2 {
                        /** (travel S3a, INV-13) the next ride's leg, departure and lateness (`frame.change`); null: none. */
                        val next: NextLeg? = null,
                        /** (travel S4) the leg's stop rows (`frame.ride.stops`); null: none known. */
-                       val rows: List<nl.haltewekker.travelcore.RowFrame>? = null)
+                       val rows: List<nl.haltewekker.travelcore.RowFrame>? = null,
+                       /** (travel S4 review fix) the frame's next stop (`frame.ride.nextStop`), for when it has no rows. */
+                       val nextStop: String? = null)
 
     /**
      * (travel S3a) The next ride as the frame has it (`TravelScreens.nextDep`): its leg (0-based), its departure (null:
@@ -381,9 +384,12 @@ object LiveTripV2 {
                 shape = saved.shape
             }
         }
-        // (travel S4, SPEC 4.10) the leg's stops and the next one as the frame's rows put them, by where the vehicle is
+        // (travel S4, SPEC 4.10) the leg's stops and the next one as the frame's rows put them, by where the vehicle is;
+        // (S4 review fix) without rows (its calls unknown) the frame's next stop among the saved stops; the stops' own
+        // times (`build`) only when the frame has neither
         val byRows = rows(current?.rows, stops)
-        return Trip(legs, cur, byRows?.first ?: stops, shape, vehicle, face, true, music, pic, byRows?.second)
+        val byNext = if (byRows != null) null else current?.nextStop?.let { n -> stops.indexOfFirst { it.name == n }.takeIf { it >= 0 } }
+        return Trip(legs, cur, byRows?.first ?: stops, shape, vehicle, face, true, music, pic, byRows?.second ?: byNext)
     }
 
     /**

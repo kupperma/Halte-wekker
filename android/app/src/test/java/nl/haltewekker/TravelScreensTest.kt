@@ -163,9 +163,15 @@ class TravelScreensTest {
         val late = TravelScreens.ahead(ride(stops = rows))
         assertEquals(listOf("Stop C", "Stop D"), late.map { it.name })   // at 1_350 by the clock both would be gone
         assertEquals(1_200.0, late[0].at!!, 0.0)
-        // the row you got on at is never "still to come", even before it left
+        // (S4 review fix) the row you got on at is still to come while it is next, so the list starts where "Next:" (the
+        // frame's next stop) says; once passed it is gone; the bar's dots never count it
         val before = listOf(row(0, "Stop A", "next", 1_000), row(1, "Stop B", "ahead", 1_100), row(2, "Stop C", "yours", 1_200))
-        assertEquals(listOf("Stop B"), TravelScreens.ahead(ride(stops = before)).map { it.name })
+        val f = ride(stops = before, nextStop = NextStopFrame("Stop A", 1_000))
+        assertEquals(listOf("Stop A", "Stop B"), TravelScreens.ahead(f).map { it.name })
+        assertEquals(f.nextStop!!.name, TravelScreens.ahead(f).first().name)
+        assertEquals(listOf("Stop B"), TravelScreens.ahead(ride(stops = before.mapIndexed { i, x ->
+            when (i) { 0 -> x.copy(state = "passed"); 1 -> x.copy(state = "next"); else -> x } })).map { it.name })
+        assertEquals(listOf(0.5), TravelScreens.dots(ride(stops = before), 1_000.0, 1_200.0))
         assertEquals(1_000.0, TravelScreens.boardAt(ride(stops = before))!!, 0.0)
         // no rows: the frame's next stop, never your stop; nothing without a frame
         assertEquals(listOf("Stop B"), TravelScreens.ahead(ride(nextStop = NextStopFrame("Stop B", 1_100))).map { it.name })

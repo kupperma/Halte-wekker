@@ -80,6 +80,15 @@ object RideTick {
      */
     fun movesWithPlanned(found: Boolean, atChange: Boolean, left: Boolean, allowed: Boolean): Boolean = !found && atChange && left && allowed
 
+    /**
+     * (travel S4 review fix, as iOS `liveDeparture(of:leg:)`) When the leg's ride leaves for [movesWithPlanned]'s
+     * timetable gate: the core's departure of the change's ride (`frame.change.ride.dep`, live when known) when that ride
+     * is this leg's ([legKey], `TravelSnapshot.rideKey`), else the leg's planned departure. A bus 6 min late is not "may
+     * start by its timetable" 2 min before its planned time.
+     */
+    fun liveDeparture(changeRide: nl.haltewekker.travelcore.NextRideFrame?, legKey: String, planned: Double): Double =
+        changeRide?.takeIf { it.key == legKey }?.dep?.at?.toDouble() ?: planned
+
     /** (travel S3b change-22; S4 kept in `RideState.switchedLegs`) The key of leg [k] when a Switch or Faster rewrote it. */
     fun switchedKey(k: Int, tripId: String?): String = "$k|$tripId"
 
@@ -89,9 +98,12 @@ object RideTick {
     /**
      * (travel S4, carried over from S3b) The change's choices pool is asked before the `change` event reads it: at a change
      * onto a bus while the core's last call there isn't "made" ([madeBefore]), so the first pass at a change sends the
-     * options too. The ask keeps its own 2-minute gate (`updateChoices`): no new ask.
+     * options too. The ask keeps its own 2-minute gate (`updateChoices`): no new ask. S4 review fix: "made" on Android
+     * comes only from moving with the next ride ([movingWithNext]: the trip you move with, fresh, is the next ride's);
+     * once that is gone this pass's call can't be "made", so the pool is asked first on that pass too, not one pass late.
      */
-    fun choicesFirst(atChange: Boolean, nextIsTrain: Boolean, madeBefore: Boolean): Boolean = atChange && !nextIsTrain && !madeBefore
+    fun choicesFirst(atChange: Boolean, nextIsTrain: Boolean, madeBefore: Boolean, movingWithNext: Boolean = true): Boolean =
+        atChange && !nextIsTrain && !(madeBefore && movingWithNext)
 
     /** At a change (Android): the leg index has moved on to the next ride, no vehicle yet, the arrival kept, asleep. */
     fun atChange(index: Int, vehicle: String?, changeArrived: Double?, asleep: Boolean): Boolean =
