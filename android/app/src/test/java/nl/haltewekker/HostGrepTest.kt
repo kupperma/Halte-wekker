@@ -113,6 +113,22 @@ class HostGrepTest {
     /** (U8, review low) The school morning check's other way to school plans from your saved Home too, never from the last fix. */
     @Test fun morningCheckPlansFromHome() = check("morningCheckPlansFromHome")
 
+    /**
+     * (travel S2b rule 8, dock-12) A dock row is a start by hand: only a row whose vehicle is near you (its metres known,
+     * yours within its kind's own reach, another within the rows' reach) counts as a vehicle known near you, so a row far
+     * off goes through the core's far-start ask like "I'm on it" does.
+     */
+    @Test fun byHandRows() = check("byHandRows")
+
+    /** (travel S2b rule 8, INV-12) "I'm on it" starts through the core's `byHand` (`HandStart.go`), not the old far-start rule. */
+    @Test fun byHandThroughCore() = check("byHandThroughCore")
+
+    /** (travel S2b rule 8) A pick by hand on the ride goes through the core's `byHand` too (`HandStart.onRide`). */
+    @Test fun byHandOnRide() = check("byHandOnRide")
+
+    /** (travel S2b, SPEC 4.6) Going away from a leg's stop, the next leg starts only through the gate's `nextLeg` look (`runRide`). */
+    @Test fun nextLegOnlyFromGate() = check("nextLegOnlyFromGate")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

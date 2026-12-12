@@ -83,6 +83,20 @@ object StartLook {
         return OnBoardLook.Found(o.tripId, o.line, o.isTrain, gps, emptyList(), gps || j?.realTime == true)
     }
 
+    /** m: you this close to the ride's first stop: a vehicle that fits you is at your stop (rule 7's `nearStop`). */
+    const val NEAR_STOP = 300.0
+
+    /**
+     * (travel S2b rule 7, dock-11) Whether `c` is at your stop, for the boarding vehicle: next to you by its own GPS (it
+     * moves with you), or fitting you while you are within [NEAR_STOP] of the ride's first stop (`toStop`, null: not
+     * known). Never by your speed alone: a candidate is needed.
+     */
+    fun nearStop(c: LookIn.Candidate, toStop: Double?): Boolean =
+        (c.evidence == LookIn.Evidence.GPS && c.movesWithYou) || (toStop != null && toStop.isFinite() && toStop >= 0 && toStop <= NEAR_STOP)
+
+    /** The candidates with rule 7's `nearStop` set. */
+    fun withNearStop(cs: List<LookIn.Candidate>, toStop: Double?): List<LookIn.Candidate> = cs.map { it.copy(nearStop = nearStop(it, toStop)) }
+
     /** Why `c` does not fit you, as `WaitStart` judges it; null: it may. */
     fun fail(c: WaitStart.Candidate): String? = when {
         c.reaches == false && c.toward != true -> "not your way"

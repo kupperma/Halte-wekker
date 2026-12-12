@@ -77,7 +77,7 @@ object TravelHost {
      * [send] hands back (`LegacyDeciderTest.startsOnlyFromEffects` reads this list from the source). iOS:
      * `TravelHost.effectRunners`.
      */
-    val EFFECT_RUNNERS: Map<String, List<String>> = mapOf("android/app/src/main/java/nl/haltewekker/ride/RideService.kt" to listOf("runGate", "runRegion"))
+    val EFFECT_RUNNERS: Map<String, List<String>> = mapOf("android/app/src/main/java/nl/haltewekker/ride/RideService.kt" to listOf("runGate", "runRegion", "runRide"))
 
     /** The phone's offset from UTC at `t` (epoch s), for the core's clock text. */
     fun tz(t: Double): Int = TimeZone.getDefault().getOffset((t * 1000).toLong()) / 1000

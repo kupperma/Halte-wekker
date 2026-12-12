@@ -10,6 +10,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import nl.haltewekker.travel.BoardAsk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -92,5 +94,43 @@ class BoardAskTest {
                 c["next"]!!.jsonArray.map { it.jsonPrimitive.content }, c.b("canPlanOnBoard"))
             assertEquals(c.s("name"), c.s("want"), key(s))
         }
+    }
+
+    private fun dock(fast: Boolean, seen: Boolean, ownMetres: Double?, others: List<BoardAsk.Vehicle> = emptyList()): BoardAsk.Input {
+        val own = BoardAsk.Vehicle("T1-0001", "1", false)
+        return BoardAsk.Input(docked = true, own = own, departure = 1000.0, now = 0.0, stopMetres = 200.0, seen = seen, fast = fast,
+            vehicles = listOfNotNull(ownMetres?.let { own.copy(metres = it) }) + others)
+    }
+
+    /** (travel S2b rule 7, dock-11) At vehicle speed with no boarding vehicle: the pick ask, never "On the 1 now?". */
+    @Test fun speedAloneAsksBusOrTrain() {
+        val i = dock(fast = true, seen = false, ownMetres = null)
+        assertEquals(BoardAsk.Prompt.PICK, BoardAsk.prompt(i))
+        assertEquals(BoardAsk.MOVING_TITLE, BoardAsk.pickTitle(i))
+        assertEquals("Are you on a bus or train?", BoardAsk.MOVING_TITLE)
+        // the gate's boarding vehicle: the question for your own trip
+        val seen = dock(fast = true, seen = true, ownMetres = null)
+        assertEquals(BoardAsk.Prompt.CONFIRM, BoardAsk.prompt(seen))
+        assertEquals(BoardAsk.PICK_TITLE, BoardAsk.pickTitle(seen))
+        // your own bus next to you: the question, whatever the speed
+        assertEquals(BoardAsk.Prompt.CONFIRM, BoardAsk.prompt(dock(fast = true, seen = false, ownMetres = 80.0)))
+        // standing still with nothing near: nothing new, as before
+        assertEquals(BoardAsk.Prompt.NONE, BoardAsk.prompt(dock(fast = false, seen = false, ownMetres = null)))
+        // another bus near you at speed: the list
+        val other = BoardAsk.Vehicle("T2-0002", "2", false, metres = 150.0)
+        assertEquals(BoardAsk.Prompt.PICK, BoardAsk.prompt(dock(fast = true, seen = false, ownMetres = null, others = listOf(other))))
+    }
+
+    /** (travel S2b rule 8, dock-12) A row counts as a vehicle known near you only when it is near: else the far-start ask. */
+    @Test fun rowNear() {
+        fun row(m: Double?, yours: Boolean, train: Boolean = false) = BoardAsk.Row(BoardAsk.Vehicle("T1-0001", "1", train, metres = m), yours)
+        assertTrue(BoardAsk.rowNear(row(150.0, yours = true)))
+        assertFalse(BoardAsk.rowNear(row(250.0, yours = true)))
+        assertTrue(BoardAsk.rowNear(row(350.0, yours = true, train = true)))
+        assertFalse(BoardAsk.rowNear(row(450.0, yours = true, train = true)))
+        assertTrue(BoardAsk.rowNear(row(550.0, yours = false)))
+        assertFalse(BoardAsk.rowNear(row(650.0, yours = false)))
+        assertFalse(BoardAsk.rowNear(row(null, yours = true)))
+        assertFalse(BoardAsk.rowNear(row(Double.NaN, yours = false)))
     }
 }

@@ -326,6 +326,50 @@
     "lastJudged",
     "roughGPSAge"
    ]
+  },
+  {
+   "method": "byHandRows",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/BoardAskUi.kt",
+   "within": "fun startOnRow\\b",
+   "mustContain": [
+    "if \\(BoardAsk\\.rowNear\\(row\\)\\) FarStartGate\\.known\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "byHandThroughCore",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/MainActivity.kt",
+   "within": "fun start\\(t: nl\\.haltewekker\\.data\\.DoorTrip",
+   "mustContain": [
+    "HandStart\\.go\\("
+   ],
+   "mustNotContain": [
+    "FarStart\\.asks\\("
+   ]
+  },
+  {
+   "method": "byHandOnRide",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun handPicked\\b",
+   "mustContain": [
+    "HandStart\\.onRide\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegOnlyFromGate",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun awayLook\\b",
+   "mustContain": [
+    "runRide\\(TravelHost\\.send\\("
+   ],
+   "mustNotContain": [
+    "boardedPlannedNext\\("
+   ]
   }
  ]
 }

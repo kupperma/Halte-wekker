@@ -31,10 +31,13 @@ object BoardAsk {
         val now: Double,
         val stopMetres: Double? = null,
         val atStop: Boolean = false,
+        /** (travel S2b rule 7) the start gate's boarding vehicle is set (E2+ at your stop); before S2b: at vehicle speed. */
         val seen: Boolean = false,
         val moving: Boolean = false,
         val vehicles: List<Vehicle> = emptyList(),
         val sameKind: Boolean = false,
+        /** (travel S2b, dock-11) you move at vehicle speed (`WaitStore.atVehicleSpeed`): with no boarding vehicle, the pick ask. */
+        val fast: Boolean = false,
     )
 
     enum class Prompt(val key: String) { NONE("none"), CONFIRM("confirm"), PICK("pick") }
@@ -49,9 +52,12 @@ object BoardAsk {
     fun prompt(i: Input): Prompt {
         if (i.riding || !i.docked || i.standing || i.own.tripId.isEmpty()) return Prompt.NONE
         val near = ownNear(i)
-        if (i.seen || i.moving) {
+        if (i.seen || i.moving || i.fast) {
             if (near) return Prompt.CONFIRM
             if (rows(i).any { !it.yours }) return Prompt.PICK
+            // (travel S2b, dock-11) speed alone, no vehicle the gate sees you board: "Are you on a bus or train?", never
+            // "On the <planned line> now?"
+            if (i.fast && !i.seen) return Prompt.PICK
             val far = i.stopMetres?.let { it.isFinite() && it > STOP_NEAR } ?: false
             return if (far) Prompt.NONE else Prompt.CONFIRM
         }
@@ -81,6 +87,22 @@ object BoardAsk {
         if (top.any { it.tripId == own }) return top.map { Row(it, it.tripId == own) }
         val mine = i.vehicles.firstOrNull { it.tripId == own }?.let { i.own.copy(metres = it.metres) } ?: i.own
         return near.filter { it.tripId != own }.take(MAX_ROWS - 1).map { Row(it, false) } + Row(mine, true)
+    }
+
+    /** (travel S2b, dock-11) The list's title: speed alone with no boarding vehicle asks which kind first. */
+    fun pickTitle(i: Input): String = if (i.fast && !i.seen && !ownNear(i)) MOVING_TITLE else PICK_TITLE
+
+    const val MOVING_TITLE = "Are you on a bus or train?"
+
+    /**
+     * (travel S2b rule 8, dock-12) A row's vehicle is known near you: another one from the vehicles around you, or your
+     * trip's own found near (as [ownNear]). The "your trip" row is there also from far away: then it is not near, and a
+     * start from it asks FarStart first.
+     */
+    fun rowNear(r: Row): Boolean {
+        val m = r.vehicle.metres ?: return false
+        if (!m.isFinite() || m < 0) return false
+        return if (r.yours) m <= (if (r.vehicle.isTrain) OWN_NEAR_TRAIN else OWN_NEAR_BUS) else m <= AROUND
     }
 
     fun name(line: String, isTrain: Boolean): String =

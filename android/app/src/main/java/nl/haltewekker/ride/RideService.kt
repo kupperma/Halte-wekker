@@ -348,7 +348,8 @@ class RideService : Service() {
             ACTION_UNDO_STOP -> undoYourStop()
             ACTION_PICK -> intent.getStringExtra(EXTRA_TRIP)?.let { pickByHand(it, intent.getStringExtra(EXTRA_LINE) ?: "", intent.getBooleanExtra(EXTRA_TRAIN, false)) }
             ACTION_DISMISS -> RideStore.update(this) { if (intent.getStringExtra(EXTRA_WHAT) == "other") { it.otherAtStop?.let { a -> otherClosed.add(a.tripId) }; it.copy(otherAtStop = null) } else it.copy(wrongBus = null) }
-            ACTION_PICK_AGAIN -> pickAgain()
+            // (travel S2b) "Pick again" starts nothing: it lets the vehicle go and the next detect look goes through the gate
+            ACTION_PICK_AGAIN -> pickAgain() // TC: hand S2b
             ACTION_SWITCH_CHANGE -> scope.launch { switchChange() }
             ACTION_BETTER_TAKE -> takeBetterStop()
             ACTION_BETTER_KEEP -> keepPlan()
@@ -647,25 +648,17 @@ class RideService : Service() {
                             }
                             f = null
                         }
-                        // (0.9.1, iOS 0.42.3) the next leg's planned ride, with you by its own GPS: you're on the next leg
-                        if (f != null && f.byGPS && LegAlarm.onRoad(listOf(f.tripId), null, s.trip.rides.getOrNull(s.index + 1)?.tripId, leg.tripId) is LegAlarm.Road.NextLeg) {
-                            boardedPlannedNext(f.tripId, f.line, f.isTrain, "found on board", ownGps = true)
-                            f = null
-                        }
-                        if (f != null) {
-                            RideStore.update(this) {
-                                // (travel S1c) the vehicle through its one write (`setVehicle`), with its own kind
-                                setVehicle(it, f.tripId, f.line, f.isTrain, if (f.byGPS || moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES)
-                                    .copy(vehicleOwnGps = f.tripId.takeIf { f.byGPS })      // (travel S1u) confirmed only by its own GPS
-                            }
-                            FieldLog.match(FieldFormat.detect(mine.size, "${f.line}·${f.tripId.takeLast(4)}", f.byGPS, f.tripId == leg.tripId))
-                            RideStore.state.value?.let { cur -> noteBoarding(cur, f.tripId, mine) }
-                            // (0.10.3, iOS 0.42.4) got on a stop or two before the planned one: the leg starts there
-                            run { val ff = f; scope.launch { try { boardedHere(ff.tripId, ff.line, ff.isTrain) } catch (_: Exception) {} } }
-                            // (A7) others that fit about as well: keep choosing between them (iOS `beginChoosing`)
-                            if (f.others.isNotEmpty()) beginChoosing(listOf(RideChoice.Cand(f.tripId, f.line, f.isTrain)) + f.others)
-                            else scope.launch { afterFound(f.tripId, split = false) }
-                        }
+                        // (0.9.1, iOS 0.42.3) the next leg's planned ride, with you by its own GPS: you're on the next leg.
+                        // (travel S2b, SPEC 4.6) the find goes through the start gate: a `nextLeg` look for that, else a
+                        // `detect` look for this leg (nothing found: the gate's run of looks ends). The vehicle is set, or
+                        // the next leg started, only on the gate's start (`runRide`); an equal fit asks the chooser.
+                        val found = f
+                        val nextRide = s.trip.rides.getOrNull(s.index + 1)
+                        val toNext = found != null && found.byGPS && nextRide != null &&
+                            LegAlarm.onRoad(listOf(found.tripId), null, nextRide.tripId, leg.tripId) is LegAlarm.Road.NextLeg
+                        val rl = RideLook(s.index, toNext, if (toNext && nextRide != null) nextRide else leg, found?.let { findCands(it, look.lastJudged) } ?: emptyList(),
+                            found?.tripId, found, look.lastJudged, "found on board", mine, moving)
+                        runRide(TravelHost.send(nl.haltewekker.travelcore.Event.Look(rideLook(rl, now))), rl)
                     }
                 }
                 // (A7) on a confirmed train: the other trains on your track, by their own NS positions, every 2 minutes
@@ -1078,7 +1071,7 @@ class RideService : Service() {
         val s0 = RideStore.state.value ?: return
         val leg = s0.leg ?: return
         FieldLog.ride(FieldFormat.handPick(FieldFormat.vehicle(leg.line, leg.tripId, leg.isTrain), vehicleText(s0), s0.distance, null))
-        handPicked(leg.tripId, leg.line, leg.isTrain)
+        handPicked(leg.tripId, leg.line, leg.isTrain) // TC: hand S2b
         notifyRide(force = true)
     }
 
@@ -1463,8 +1456,13 @@ class RideService : Service() {
         val cur = RideStore.state.value ?: return
         if (cur.index != index) return
         when (val r = LegAlarm.onRoad(found, cur.vehicleTripId, next.tripId, cur.leg?.tripId)) {
-            is LegAlarm.Road.NextLeg -> boardedPlannedNext(r.tripId, l.lastLines[r.tripId] ?: next.line, next.isTrain, "on its road",
-                ownGps = l.lastJudged.any { it.id == r.tripId && nl.haltewekker.match.ChooseGPS.passedByGPS(it) })
+            // (travel S2b, SPEC 4.6) a `nextLeg` look of what is on your road, its planned ride the pick: the next leg starts
+            // only on the gate's start (`runRide`); held (a tie asked, its timetable not yet), it looks again later
+            is LegAlarm.Road.NextLeg -> {
+                val judged = l.lastJudged.filter { it.cost != null }
+                val rl = RideLook(index, true, next, judged.map(StartLook::judged), r.tripId, null, judged, "on its road", fixes.toList(), true, l.lastLines)
+                if (!runRide(TravelHost.send(nl.haltewekker.travelcore.Event.Look(rideLook(rl, now))), rl)) { legClosest = cur.distance; awayLooked = false }
+            }
             LegAlarm.Road.CarryOn -> { legClosest = cur.distance; awayLooked = false }
             LegAlarm.Road.Nothing -> {
                 rideLogOnce("away|$index", 300.0, "away · going away from this leg's stop · ${found.size} on your road, not the next leg's planned ride: looks again later")
@@ -1479,6 +1477,7 @@ class RideService : Service() {
      * alarm armed, the plan kept, nothing to pick. `ownGps` (travel S1u): its own GPS fitted you in the look that found it.
      */
     private fun boardedPlannedNext(tripId: String, line: String, isTrain: Boolean, why: String, ownGps: Boolean) {
+        // (travel S2b) reached only from the start gate's `nextLeg` looks (`runRide`)
         val s = RideStore.state.value ?: return
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) || s.index + 1 >= s.trip.rides.size) return
         val now = Iso.now()
@@ -1866,7 +1865,7 @@ class RideService : Service() {
         chooseJob = scope.launch {
             delay(8_000)
             while (isActive && choice.active) {
-                chooseLook()
+                chooseLook() // TC: D1
                 if (!choice.active) break
                 delay(12_000)
             }
@@ -1894,7 +1893,11 @@ class RideService : Service() {
                     choice.clear()
                     RideStore.update(this) { it.copy(choosing = emptyList(), ask = null) }
                     Notifications.cancelTag(this, Notifications.ASK_TAG, Notifications.NEWS_ID + 3)
-                    boardedPlannedNext(c.tripId, c.line, c.isTrain, "found on board", ownGps)
+                    // (travel S2b, SPEC 4.6) the next leg starts only on the start gate's start: a `nextLeg` look of the one it settled on
+                    val nextRide = s.trip.rides.getOrNull(s.index + 1) ?: return
+                    val f = OnBoardLook.Found(c.tripId, c.line, c.isTrain, ownGps, emptyList(), ownGps || judged.any { it.id == c.tripId && it.realTime })
+                    val rl = RideLook(s.index, true, nextRide, findCands(f, judged), c.tripId, f, judged, "found on board", fixes.toList(), true)
+                    runRide(TravelHost.send(nl.haltewekker.travelcore.Event.Look(rideLook(rl, now))), rl)
                     return
                 }
                 RideStore.update(this) { it.copy(choosing = emptyList(), ask = null) }
@@ -1931,7 +1934,7 @@ class RideService : Service() {
         val train = s.ask?.train ?: (s.leg?.isTrain ?: false)
         Notifications.cancelTag(this, Notifications.ASK_TAG, Notifications.NEWS_ID + 3)
         FieldLog.ride("which ${if (train) "train" else "bus"} · ${FieldFormat.vehicle(line, tripId, train)} (answered)")
-        handPicked(tripId, line, train)
+        handPicked(tripId, line, train) // TC: hand S2b
         scope.launch { stayOnIfItGoes(tripId) }
     }
 
@@ -1939,14 +1942,19 @@ class RideService : Service() {
     private fun pickByHand(tripId: String, line: String, train: Boolean) {
         val s = RideStore.state.value ?: return
         FieldLog.ride(FieldFormat.handPick(FieldFormat.vehicle(line, tripId, train), vehicleText(s), s.distance, null))
-        handPicked(tripId, line, train)
+        handPicked(tripId, line, train) // TC: hand S2b
         scope.launch { stayOnIfItGoes(tripId) }
     }
 
-    /** A pick by hand: that one for the rest of this leg; your usual line learns it (+2), and not the one it had (−1). */
+    /**
+     * A pick by hand: that one for the rest of this leg; your usual line learns it (+2), and not the one it had (−1).
+     * (travel S2b rule 8) Through the core's by-hand rule (the vehicle you are on is near you: it starts, logged, and
+     * the gate's next look holds it as your pick).
+     */
     private fun handPicked(tripId: String, line: String, train: Boolean) {
         val s0 = RideStore.state.value ?: return
         val leg = s0.leg ?: return
+        if (!HandStart.onRide(tripId, line, train)) return
         val had = s0.vehicleLine
         if (s0.vehicleTripId != null && s0.vehicleTripId != tripId && had != null && WrongBus.norm(had) != WrongBus.norm(line))
             learnLine(had, train, leg.departure, nl.haltewekker.match.UsualLine.NOT_THIS)
@@ -1960,6 +1968,10 @@ class RideService : Service() {
     /** "Pick again" on the wrong-bus card: forget the one it found and look again. */
     private fun pickAgain() {
         choice.clear(); look.reset()
+        // (travel S2b) the start gate's run of looks ends (a detect look that sees nothing): the one you picked by hand
+        // is no longer held as your pick, so the next detect look decides afresh
+        val now = Iso.now()
+        TravelHost.send(nl.haltewekker.travelcore.Event.Look(nl.haltewekker.travelcore.LookIn(t = now, tz = TravelHost.tz(now), place = "detect")))
         RideStore.update(this) { setVehicle(it.copy(offWords = null, offLooking = false, offNone = false, better = it.better?.takeIf { b -> !b.offPlan }, wrongBus = null, choosing = emptyList()), null, null, null, VehicleSource.NONE) }
         etaAt = 0.0
         notifyRide(force = true)
@@ -2611,6 +2623,93 @@ class RideService : Service() {
     }
 
     /**
+     * (travel S2b, SPEC 4.6) An in-ride look for the start gate (`place: detect` for this leg's vehicle, `nextLeg` for the
+     * next leg's planned ride; iOS `.look(place:)`), and what its start needs (`runRide`): the leg it looked on, the
+     * planned ride it is for, its candidates and the host's own pick (null: the host's rule found none, not `ready`),
+     * the find and its judgement, why (for the log), your fixes and whether you move like a vehicle.
+     */
+    private class RideLook(
+        val index: Int, val next: Boolean, val planned: nl.haltewekker.data.Ride, val cands: List<nl.haltewekker.travelcore.LookIn.Candidate>,
+        val pick: String?, val f: OnBoardLook.Found?, val judged: List<nl.haltewekker.match.Judgement>, val why: String,
+        val mine: List<Fix>, val moving: Boolean, val lines: Map<String, String> = emptyMap(),
+    )
+
+    /** (travel S2b) A find and the ones it can't tell from it, each on its own evidence from the look's judgement. */
+    private fun findCands(f: OnBoardLook.Found, judged: List<nl.haltewekker.match.Judgement>): List<nl.haltewekker.travelcore.LookIn.Candidate> {
+        val cs = ArrayList<nl.haltewekker.travelcore.LookIn.Candidate>()
+        for (id in listOf(f.tripId) + f.others.map { it.tripId }) {
+            val j = judged.firstOrNull { it.id == id && it.cost != null }
+            if (j != null) cs.add(StartLook.judged(j)) else if (id == f.tripId) cs.add(StartLook.found(f))
+        }
+        return cs
+    }
+
+    /** (travel S2b) The gate's look of `c`: the planned ride's candidate `planned`, its timetable window, how you move. */
+    private fun rideLook(c: RideLook, now: Double): nl.haltewekker.travelcore.LookIn {
+        val moving = WaitStart.moving(WaitStart.since(c.mine, rideEndedAt), now)
+        return nl.haltewekker.travelcore.LookIn(t = now, tz = TravelHost.tz(now), place = if (c.next) "nextLeg" else "detect",
+            movingMps = moving.speed, movingS = moving.seconds, roughAcc = StartLook.roughAcc(c.mine.lastOrNull()?.accuracy),
+            ready = c.pick != null, pick = c.pick, justEnded = StartLook.ended(WaitStart.ended(endedRides, now)),
+            timetableAllowed = TimetableStart.allowed(now, c.planned.departure),
+            candidates = c.cands.map { it.copy(planned = it.key == c.planned.tripId) })
+    }
+
+    /**
+     * (travel S2b, SPEC 3.7/4.6) An in-ride look's effects: on the gate's start this leg's vehicle is set (`detect`), or
+     * the next leg starts on its planned ride (`nextLeg`, rule 10's start without a vehicle key being that ride); the
+     * host's answer goes back (`startResult`). One `startRide` per decision: a start the gate already made for that key
+     * (a pick by hand, a start let go since) holds in the frame's start, and counts for a ride that has none yet. An
+     * equal fit asked (`ask`) keeps the chooser looking (D1); nothing else starts. True: started.
+     */
+    private fun runRide(fx: List<nl.haltewekker.travelcore.Effect>, c: RideLook): Boolean {
+        val s = RideStore.state.value ?: return false
+        if (s.index != c.index || s.finished) return false
+        val keys = fx.filterIsInstance<nl.haltewekker.travelcore.Effect.StartRide>().map { it.vehicleKey.ifEmpty { c.planned.tripId } }
+        val place = if (c.next) "nextLeg" else "detect"
+        val held = TravelHost.frame.value.start?.takeIf { it.place == place && it.decision == nl.haltewekker.travelcore.StartFrame.Decision.START }?.key
+        val key = keys.firstOrNull() ?: held?.takeIf { k -> c.cands.any { it.key == k } }
+        if (key == null) {
+            val f = c.f
+            if (!c.next && f != null && !choice.active && fx.any { it is nl.haltewekker.travelcore.Effect.Ask })
+                beginChoosing(listOf(RideChoice.Cand(f.tripId, f.line, f.isTrain)) + f.others)
+            return false
+        }
+        val why: String? = if (c.next) {
+            if (key != c.planned.tripId) "not the next leg's planned ride"
+            else {
+                val ownGps = c.judged.any { it.id == key && nl.haltewekker.match.ChooseGPS.passedByGPS(it) } || c.f?.let { it.tripId == key && it.byGPS } == true
+                val line = c.lines[key] ?: c.f?.takeIf { it.tripId == key }?.line ?: c.judged.firstOrNull { it.id == key }?.line?.takeIf { it.isNotBlank() } ?: c.planned.line
+                boardedPlannedNext(key, line, c.planned.isTrain, c.why, ownGps) // TC: look S2b
+                if (RideStore.state.value?.index == c.index + 1) null else "this leg goes on"
+            }
+        } else if (s.vehicleTripId != null || s.phase != Phase.SLEEPING) "a vehicle already"
+        else {
+            val on = c.f?.let { StartLook.foundFor(it, key, c.judged) }
+            if (on == null) "not in the look" else { detected(on, c); null }
+        }
+        if (key in keys) TravelHost.send(nl.haltewekker.travelcore.Event.StartResult(nl.haltewekker.travelcore.StartResultIn(Iso.now(), key, why)))
+        return why == null
+    }
+
+    /** (travel S2b) The gate started `f` on this leg (a detect look): the vehicle, its log, where you got on, the chooser. */
+    private fun detected(f: OnBoardLook.Found, c: RideLook) {
+        val leg = RideStore.state.value?.leg ?: return
+        RideStore.update(this) {
+            // (travel S1c) the vehicle through its one write (`setVehicle`), with its own kind
+            setVehicle(it, f.tripId, f.line, f.isTrain, if (f.byGPS || c.moving) VehicleSource.BY_GPS else VehicleSource.BY_TIMES)
+                .copy(vehicleOwnGps = f.tripId.takeIf { f.byGPS })      // (travel S1u) confirmed only by its own GPS
+        }
+        FieldLog.match(FieldFormat.detect(c.mine.size, "${f.line}·${f.tripId.takeLast(4)}", f.byGPS, f.tripId == leg.tripId))
+        RideStore.state.value?.let { cur -> noteBoarding(cur, f.tripId, c.mine) }
+        // (0.10.3, iOS 0.42.4) got on a stop or two before the planned one: the leg starts there
+        scope.launch { try { boardedHere(f.tripId, f.line, f.isTrain) } catch (_: Exception) {} }
+        // (A7) others that fit about as well: keep choosing between them (iOS `beginChoosing`)
+        val all = c.f?.let { listOf(RideChoice.Cand(it.tripId, it.line, it.isTrain)) + it.others } ?: emptyList()
+        if (all.size > 1) beginChoosing(listOf(RideChoice.Cand(f.tripId, f.line, f.isTrain)) + all.filter { it.tripId != f.tripId })
+        else scope.launch { afterFound(f.tripId, split = false) }
+    }
+
+    /**
      * (travel S2a, SPEC 4.6) A region look for the start gate (`place: region`, iOS `regionLook`): the one it found and
      * the ones it can't tell from it, each on its own evidence from this look's judgement; none when it found none (the
      * gate's run of looks ends). The rides just ended, how you move. Not `ready` yet (the region's rule sets it, with
@@ -3035,8 +3134,9 @@ class RideService : Service() {
             val speedHow = VehicleSpeed.how(moving, kind)
             val g = GateLook(seen, r, mine) { if (it == byRoute) routeHow else speedHow }
             lastGate = g
-            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)), g) != null) return 0.0
-        }
+            // (travel S2b rule 7, dock-11) the dock's BOARDING follows the gate's boarding vehicle, never your speed alone
+            if (runGate(TravelHost.send(nl.haltewekker.travelcore.Event.Look(look)).also { publishBoarding() }, g) != null) return 0.0
+        } else WaitStore._boarding.value = null
         if (!watch.watching || RideStore.state.value != null) return 0.0
         val key: String? = when (val call = out.call) {
             // the gate holds it (a tie asked, a look short, refused): a new key each look keeps the looks quick
@@ -3048,6 +3148,11 @@ class RideService : Service() {
         return WaitWatch.nextLook(watch, fast, out.progress, now)
     }
 
+    /** (travel S2b rule 7) The gate's boarding vehicle (its last board look), for the dock's BOARDING (`WaitStore.boarding`). */
+    private fun publishBoarding() {
+        WaitStore._boarding.value = TravelHost.frame.value.start?.takeIf { it.place == "board" }?.boardingVehicle
+    }
+
     /**
      * (travel S2a, SPEC 4.6) A watching look for the start gate (`place: board`, iOS `gateLook`): its candidates, the
      * watched ride docked in the core's frame with its verdict, the rides just ended, how you move and how rough your
@@ -3056,12 +3161,14 @@ class RideService : Service() {
     private fun gateLook(cs: List<nl.haltewekker.travelcore.LookIn.Candidate>, ready: Boolean, pick: String?, r: WaitWatch.Request, last: Fix?,
                          moving: WaitStart.Moving, now: Double): nl.haltewekker.travelcore.LookIn {
         val planned = r.watched?.first
+        // (travel S2b rule 7) a candidate at your stop: by its own GPS next to you, or you near the ride's first stop
+        val toStop = planned?.from?.let { s -> last?.p?.let { Geo.metres(it, s) } }
         return nl.haltewekker.travelcore.LookIn(t = now, tz = TravelHost.tz(now), place = "board", movingMps = moving.speed,
             movingS = moving.seconds, roughAcc = StartLook.roughAcc(last?.accuracy), ready = ready, pick = pick,
             watched = StartLook.watched(TravelHost.frame.value.watch, planned?.line ?: ""),
             justEnded = StartLook.ended(WaitStart.ended(endedRides, now)),
             timetableAllowed = planned?.let { TimetableStart.allowed(now, it.departure) } ?: false, target = planned?.toStop,
-            candidates = cs)
+            candidates = StartLook.withNearStop(cs, toStop))
     }
 
     /** What a watching look's `startRide` starts with: the look's vehicles, the way it watches, your fixes, how it knew. */

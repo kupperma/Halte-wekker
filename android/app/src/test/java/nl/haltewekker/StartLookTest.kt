@@ -209,4 +209,17 @@ class StartLookTest {
         assertNull(StartLook.foundFor(f, "z", emptyList()))
         assertEquals(LookIn.Evidence.GPS, StartLook.found(f).evidence)
     }
+
+    /** (travel S2b rule 7) At your stop: by its own GPS next to you, or you within 300 m of the ride's first stop; never by speed. */
+    @Test fun nearStop() {
+        val gps = LookIn.Candidate(key = "a", line = "1", kind = "bus", evidence = LookIn.Evidence.GPS, movesWithYou = true, onYourRoad = true)
+        val tt = gps.copy(key = "b", evidence = LookIn.Evidence.TIMETABLE, movesWithYou = false)
+        assertTrue(StartLook.nearStop(gps, null))
+        assertFalse(StartLook.nearStop(tt, null))
+        assertTrue(StartLook.nearStop(tt, 300.0))
+        assertFalse(StartLook.nearStop(tt, 301.0))
+        assertFalse(StartLook.nearStop(tt, Double.NaN))
+        assertFalse(StartLook.nearStop(gps.copy(movesWithYou = false), 900.0))
+        assertEquals(listOf(true, true), StartLook.withNearStop(listOf(gps, tt), 120.0).map { it.nearStop })
+    }
 }

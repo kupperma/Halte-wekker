@@ -34,7 +34,7 @@ import nl.haltewekker.ui.theme.DS
  * others (a pick rides it on this trip's first leg). NS trains other than its own aren't offered: they have no trip.
  */
 fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boolean, atStop: Boolean, stopMetres: Double?, seen: Boolean,
-                  now: Double = Iso.now()): BoardAsk.Input {
+                  now: Double = Iso.now(), fast: Boolean = false): BoardAsk.Input {
     val f = t.first
     val near = NearVehicles.fresh(now)
     val ns = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { "ns$it" } else null
@@ -47,12 +47,16 @@ fun boardAskInput(t: DoorTrip, docked: Boolean, riding: Boolean, standing: Boole
     }
     return BoardAsk.Input(riding = riding, docked = docked, standing = standing,
         own = BoardAsk.Vehicle(f.tripId, f.line, f.isTrain, f.headsign), departure = f.departure, now = now, stopMetres = stopMetres,
-        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true)
+        atStop = atStop, seen = seen, moving = near?.moving ?: false, vehicles = list, sameKind = true, fast = fast)
 }
 
-/** Start the docked trip `t` on `row`: its own bus as "I'm on it", another one picked by hand for its first leg. */
+/**
+ * Start the docked trip `t` on `row`: its own bus as "I'm on it", another one picked by hand for its first leg. The start
+ * goes through the core's by-hand rule (`onStart` → `HandStart.go`, travel S2b rule 8): a row whose vehicle is known
+ * near you is not asked "Start anyway"; the "your trip" row from far away is (dock-12).
+ */
 fun startOnRow(context: android.content.Context, t: DoorTrip, row: BoardAsk.Row, onStart: (DoorTrip) -> Unit) {
-    FarStartGate.known()        // (0.21.3) a bus or train near you, picked: not asked "Start anyway"
+    if (BoardAsk.rowNear(row)) FarStartGate.known()
     onStart(t)
     if (!row.yours) RideService.pick(context, row.vehicle.tripId, row.vehicle.line, row.vehicle.isTrain)
 }
@@ -65,7 +69,7 @@ fun startOnRow(context: android.content.Context, t: DoorTrip, row: BoardAsk.Row,
 @Composable
 fun BoardAskBlock(prompt: BoardAsk.Prompt, own: BoardAsk.Vehicle, rows: List<BoardAsk.Row>, onYes: () -> Unit,
                   onRow: (BoardAsk.Row) -> Unit, onAnother: () -> Unit, back: (() -> Unit)?,
-                  ink: androidx.compose.ui.graphics.Color = DS.t.accentText) {
+                  ink: androidx.compose.ui.graphics.Color = DS.t.accentText, title: String = BoardAsk.PICK_TITLE) {
     Column(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (prompt == BoardAsk.Prompt.CONFIRM) {
             Text(BoardAsk.question(own.line, own.isTrain), color = DS.t.text, fontWeight = FontWeight.Bold,
@@ -74,7 +78,7 @@ fun BoardAskBlock(prompt: BoardAsk.Prompt, own: BoardAsk.Vehicle, rows: List<Boa
             Text(BoardAsk.another(own.isTrain), Modifier.fillMaxWidth().heightIn(min = DS.hit).clickable(role = Role.Button, onClick = onAnother)
                 .padding(vertical = 12.dp), color = ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
         } else if (prompt == BoardAsk.Prompt.PICK) {
-            Text(BoardAsk.PICK_TITLE, color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+            Text(title, color = DS.t.text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() })
             rows.forEachIndexed { k, r ->
                 if (k > 0) HorizontalDivider(color = DS.t.divider)
