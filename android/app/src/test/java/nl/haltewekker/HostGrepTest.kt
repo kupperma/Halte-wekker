@@ -159,7 +159,7 @@ class HostGrepTest {
     /** (travel S3b, change-16) The change guide's call is the core's: no "fresh" because a vehicle is known, no hold of its own. */
     @Test fun callFromFrame() = check("callFromFrame")
 
-    /** (travel S3b, change-8) The detect look's find by its own GPS is the ride you move with, for the change call. */
+    /** (travel S3b, change-8) The detect look's find is the ride you move with, for the change call: by its own GPS, and at a change also by its times while you move like a vehicle (S3b review, as iOS). */
     @Test fun movingWithFromDetect() = check("movingWithFromDetect")
 
     /** (travel S3b) Where you are goes to the change call only at the change, from a fresh fix good to 150 m (as iOS). */

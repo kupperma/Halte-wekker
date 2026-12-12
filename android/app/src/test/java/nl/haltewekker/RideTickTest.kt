@@ -118,4 +118,15 @@ class RideTickTest {
             Regex("""RideTick\.changeDue\([^)]*\)\)\s*updateChangeGuide\(now, tripEvery\)""").containsMatchIn(after))
         assertEquals("one call site", 1, Regex("""(?<!fun )updateChangeGuide\(now""").findAll(src).count())
     }
+
+    /**
+     * (travel S3b review, change-8, logs-7) The detect look's find is the ride you move with: by its own GPS anywhere; at
+     * a change also by its live times or its timetable, but only while you move like a vehicle (as iOS `nextMovingWith`).
+     */
+    @Test fun movesWithByItsTimesOnlyAtAChangeWhileMoving() {
+        assertTrue("its own GPS, anywhere", RideTick.movesWith(byGPS = true, atChange = false, moving = false))
+        assertTrue("at the change, riding it", RideTick.movesWith(byGPS = false, atChange = true, moving = true))
+        assertFalse("at the change, standing at its stop", RideTick.movesWith(byGPS = false, atChange = true, moving = false))
+        assertFalse("not at a change: only by its own GPS", RideTick.movesWith(byGPS = false, atChange = false, moving = true))
+    }
 }

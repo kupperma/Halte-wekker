@@ -660,8 +660,10 @@ class RideService : Service() {
                         // the next leg started, only on the gate's start (`runRide`); an equal fit asks the chooser.
                         val found = f
                         // (travel S3b, change-8) the ride you move with by its own GPS: the change call says made, never
-                        // "maybe missing", while the gate is still on its run of looks
-                        if (found != null && found.byGPS) movingWith = found.tripId to now
+                        // "maybe missing", while the gate is still on its run of looks. (S3b review) At a change also one
+                        // found by its live times or its timetable while you move like a vehicle, as iOS (`RideTick.movesWith`)
+                        val atChange = RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, true)
+                        if (found != null && RideTick.movesWith(found.byGPS, atChange, moving)) movingWith = found.tripId to now
                         val nextRide = s.trip.rides.getOrNull(s.index + 1)
                         val toNext = found != null && found.byGPS && nextRide != null &&
                             LegAlarm.onRoad(listOf(found.tripId), null, nextRide.tripId, leg.tripId) is LegAlarm.Road.NextLeg

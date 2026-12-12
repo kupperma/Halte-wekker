@@ -10,6 +10,7 @@ import nl.haltewekker.match.OwnCalls
 import nl.haltewekker.match.TrainRules
 import nl.haltewekker.ride.Phase
 import nl.haltewekker.ride.RideState
+import nl.haltewekker.ride.RideTick
 import nl.haltewekker.ride.TravelSnapshot
 import nl.haltewekker.ride.VehicleSource
 import nl.haltewekker.ride.BetterCard
@@ -688,6 +689,31 @@ class TravelSnapshotTest {
         assertEquals(nl.haltewekker.ride.MissCall.Call.MISSED, call(nl.haltewekker.travelcore.Change.CANCELLED))
         assertEquals(m, call(nl.haltewekker.travelcore.Change.MADE))
         assertEquals(m, TravelSnapshot.guideCall(null))
+    }
+
+    /**
+     * (S3b review, medium; F10 shape) The connecting ride has no GPS of its own and no live time. You get on it at the
+     * change; the detect look finds it by its timetable while you move like a vehicle (`RideTick.movesWith`), so the
+     * call is made from its time + 180 s on, never "May have missed" until the start gate starts the leg. Without that
+     * find it is "May have missed" (you are 30 m from its stop).
+     */
+    @Test fun ridingTheNextRideByItsTimetableIsMade() {
+        val off = t0 + 3600
+        val sched = off + 120
+        val s = changeState(off - 30, sched).copy(index = 1, changeArrived = off)
+        val at = RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, true)
+        assertTrue("at the change", at)
+        assertTrue(RideTick.movesWith(byGPS = false, atChange = at, moving = true))
+        val now = sched + 200
+        val near = GeoPoint(breda.lat + 0.00027, breda.lon)
+        val with = TravelSnapshot.change(s, true, emptyList(), null, off, 3600, x = TravelSnapshot.ChangeExtra(you = near, movingWithTrip = "P2"))
+        assertEquals("the ride you move with is the planned one", with.planned.key, with.you!!.movingWithKey)
+        val made = nl.haltewekker.travelcore.Change.called(now, with, 2, false, false, null, false).frame!!
+        assertEquals(nl.haltewekker.travelcore.Change.MADE, made.call)
+        assertEquals("On the Intercity", nl.haltewekker.travelcore.Change.words(made))
+        val without = TravelSnapshot.change(s, true, emptyList(), null, off, 3600, x = TravelSnapshot.ChangeExtra(you = near))
+        assertNull(without.you!!.movingWithKey)
+        assertEquals(nl.haltewekker.travelcore.Change.MAYBE, nl.haltewekker.travelcore.Change.called(now, without, 2, false, false, null, false).frame!!.call)
     }
 
     /**

@@ -503,7 +503,8 @@
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "private suspend fun tickLoop\\b",
    "mustContain": [
-    "if \\(found != null && found\\.byGPS\\) movingWith = found\\.tripId to now"
+    "val atChange = RideTick\\.atChange\\(s\\.index, s\\.vehicleTripId, s\\.changeArrived, true\\)",
+    "if \\(found != null && RideTick\\.movesWith\\(found\\.byGPS, atChange, moving\\)\\) movingWith = found\\.tripId to now"
    ],
    "mustNotContain": []
   },
