@@ -77,7 +77,9 @@ object TC {
         val viol = checked.violations.toMutableList()
         if (e is Event.Clock || e is Event.Ride || e is Event.Change) {
             val ride = checked.frame.ride
-            if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear(); s.change.hold = null }
+            // the ride ended (or none runs): the change, its log memory, its hold and the outcomes told go with it, so a
+            // later trip in the same process gets its own outcome for a leg number an earlier trip used (as iOS)
+            if (e is Event.Ride && ride == null) { s.change.last = null; s.change.logged.clear(); s.change.hold = null; s.change.outcomes.clear() }
             var cIn = s.change.last?.takeIf { !it.isLastLeg }
             // S3b: once leg k+1 is under way, its outcome once (change-22), then the change is over (no stale call on
             // the new leg's first step, carried over from S3a)

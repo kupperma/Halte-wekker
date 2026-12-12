@@ -810,6 +810,23 @@ class TravelCoreTest {
         assertEquals("every verdict has a case", setOf(Reach.CANCELLED, Reach.LEFT, Reach.MAY_BE_LATE, Reach.TOO_LATE, Reach.CAN_RUN, Reach.TO_COME), seen)
     }
 
+    /**
+     * (S3b review) A distance or pace that is not a finite number is unknown, as iOS `TC.Reach`: to come before the
+     * departure (not too late), left in the grace (not "may be late"), and the planner's or a brisk pace.
+     */
+    @Test fun notFiniteIsUnknown() {
+        val dep = TimeView(1000, 1000, Source.TIMETABLE, null, null, null, false, false, null, "")
+        val live = TimeView(1000, 1000, Source.LIVE, null, null, null, false, false, null, "")
+        for (m in listOf(Double.POSITIVE_INFINITY, Double.NaN)) {
+            assertEquals(Reach.TO_COME, Reach.verdict(900.0, dep, false, m, false, null, null))
+            assertEquals(Reach.TO_COME, Reach.verdict(900.0, live, false, m, false, null, null))
+            assertEquals(Reach.LEFT, Reach.verdict(1000.0 + DueLeft.PASS_GRACE + 1, dep, false, m, false, null, null))
+        }
+        assertEquals(Reach.TOO_LATE, Reach.verdict(900.0, dep, false, 5000.0, false, null, null))
+        assertEquals(1.2, Reach.pace(WalkIn(Double.POSITIVE_INFINITY, 99, 1.2)), 1e-9)
+        assertEquals(DockHold.BRISK, Reach.pace(WalkIn(Double.NaN, 99, Double.NaN)), 1e-9)
+    }
+
     /** The S3b call sections: `Change.called` without the engine's hold (tc-change-vectors.json aboutS3b). */
     private fun callSection(section: String, min: Int) {
         val cs = J.cases(change, section)
@@ -862,6 +879,32 @@ class TravelCoreTest {
         assertEquals("The bus 9 should be leaving now · look out for it", Change.words(f.copy(call = Change.LOOK_OUT)))
         assertEquals("May have missed the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MAYBE)))
         assertEquals("", Change.words(f.copy(call = Change.TIGHT)))
+        // (S3b review) a miss says why: on the way you will miss it, at the change it was missed (left, gone, or before
+        // you got there); only the window's miss of a ride after the anchor (another day's) is "No <ride> soon"
+        assertEquals("You’ll miss the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.ON_THE_WAY)))
+        assertEquals("Missed the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.LEFT)))
+        assertEquals("Missed the bus 9 · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.GONE)))
+        val dep = f.ride.dep!!.at
+        assertEquals("No bus 9 soon · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep)))
+        assertEquals("No bus 9 soon · take bus 8 at 16:10", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep - 60)))
+        assertEquals("Missed the bus 9", Change.words(f.copy(call = Change.MISSED, reason = Change.OUTSIDE, anchor = dep + 1, instead = emptyList())))
+    }
+
+    /**
+     * (S3b review, change-22) Two trips in one state (one app session, `TravelHost` keeps its state as long as the
+     * process): the first trip's ride ends, so the second trip's change into the same leg number gets its own outcome.
+     * Before the fix the outcome told for leg 2 stayed after the ride ended and the second trip recorded nothing.
+     */
+    @Test fun outcomeAgainOnTheNextTrip() {
+        val sc = J.arr(TravelFiles.json("tc-scenarios-s3b.json")["scenarios"]).map { it.jsonObject }.first { J.str(it["id"]) == "s3b-outcome-two-trips" }
+        val problems = mutableListOf<String>()
+        val rs = nl.haltewekker.TravelRunner.run(J.arr(sc["events"]).map { it.jsonObject }) { problems += it }
+        assertEquals(emptyList<String>(), problems)
+        val out = rs.flatMap { r -> r.effects.filterIsInstance<Effect.Outcome>().map { r.t to it } }
+        assertEquals("one outcome per trip", 2, out.size)
+        assertEquals(listOf(2, 2), out.map { it.second.toLeg })
+        assertEquals(listOf(Change.OUT_MADE, Change.OUT_MADE), out.map { it.second.outcome })
+        assertTrue("the second one on the second trip", out[1].first - out[0].first > 3600)
     }
 
     /** Names of the next ride's line (SPEC 4.8). */

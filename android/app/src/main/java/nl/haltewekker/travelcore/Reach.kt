@@ -30,14 +30,17 @@ object Reach {
     fun pace(walk: WalkIn?): Double {
         if (walk == null) return DockHold.BRISK
         val sp = walk.speedMps
-        if (walk.walks >= WalkPlan.WALKS_NEEDED && sp != null && sp > 0) return sp
+        if (walk.walks >= WalkPlan.WALKS_NEEDED && sp != null && sp.isFinite() && sp > 0) return sp
         val p = walk.plannerSpeedMps
-        return if (p != null && p > 0) p else DockHold.BRISK
+        return if (p != null && p.isFinite() && p > 0) p else DockHold.BRISK
     }
 
-    /** Still to come, by `d`: too late at a brisk walk, only at a run (above your pace), or at your pace. */
+    /**
+     * Still to come, by `d`: too late at a brisk walk, only at a run (above your pace), or at your pace. A distance that
+     * is not a finite number counts as unknown (to come), as iOS `TC.Reach.by` (S3b review).
+     */
     private fun by(t: Double, d: Double, metres: Double?, walk: WalkIn?): String {
-        if (metres == null || metres <= DueLeft.NEAR_METRES) return TO_COME
+        if (metres == null || !metres.isFinite() || metres <= DueLeft.NEAR_METRES) return TO_COME
         val left = d - t
         if (metres * DockHold.STREETS / DockHold.BRISK > left) return TOO_LATE
         if (metres * DockHold.STREETS / pace(walk) > left) return CAN_RUN
@@ -57,7 +60,7 @@ object Reach {
         if (t > at + DueLeft.GRACE) return LEFT
         if (t > at + DueLeft.PASS_GRACE) {
             // K10: on your way there counts; moving toward the stop never disqualifies (`movingToward` is not read)
-            val m = metres ?: return LEFT
+            val m = metres?.takeIf { it.isFinite() } ?: return LEFT
             return if (DockHold.reach(m, at + DueLeft.GRACE, t)) MAY_BE_LATE else LEFT
         }
         return by(t, at + DueLeft.GRACE, metres, walk)

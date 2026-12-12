@@ -224,11 +224,21 @@ object Change {
         return if (was != null && was.first == r.key) listOf(head + "${was.second} → ${c.call}$tail") else listOf(head + c.call + tail)
     }
 
-    /** What a missed ride's section says (never a countdown). */
+    /**
+     * What a missed ride's section says (never a countdown), by why it is missed: on the way "You’ll miss the X" (you get
+     * there too late for it); outside the window after the anchor "No X soon" (the data is of another day: no such ride
+     * soon); every other miss "Missed the X" (it left before you got there, or it left or is gone at the change). (S3b
+     * review: the ride exists and you missed it, so only the window's miss after the anchor says "No X soon".)
+     */
     fun missedWords(c: ChangeFrame): String {
         val dep = c.ride.dep
         val before = dep != null && dep.at < c.anchor           // missed before the window (else after it: another day's)
-        var w = if (before) "Missed the ${c.ride.name}" else "No ${c.ride.name} soon"
+        val n = c.ride.name
+        var w = when (c.reason) {
+            ON_THE_WAY -> "You’ll miss the $n"
+            LEFT, GONE -> "Missed the $n"
+            else -> if (before) "Missed the $n" else "No $n soon"        // outsideWindow: S3a's rule
+        }
         c.instead.firstOrNull()?.let { w += " · take ${it.name} at ${Num.hhmm(it.dep.at.toDouble(), c.tz)}" }
         return w
     }
