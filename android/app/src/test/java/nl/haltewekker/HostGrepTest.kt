@@ -144,6 +144,33 @@ class HostGrepTest {
      */
     @Test fun heldDockedPick() = check("heldDockedPick")
 
+    /** (travel S3b, change-15) The ride instead (and its Switch) is the core's first offered one, never the line's next on the board. */
+    @Test fun insteadPoolFiltered() = check("insteadPoolFiltered")
+
+    /** (travel S3b, change-15) An option calls at the leg's end only by its way or the choices pool (rides that get there). */
+    @Test fun insteadCallsAtLegEnd() = check("insteadCallsAtLegEnd")
+
+    /** (travel S3b, change-15, SPEC 4.8) Switch picks the plan by the ride's RideKey; the minute's match only as the fallback. */
+    @Test fun switchByRideKey() = check("switchByRideKey")
+
+    /** (travel S3b, change-17, INV-16) On the last leg (and once the next is boarded) the choices and Faster go. */
+    @Test fun choicesClearedOnFinalLeg() = check("choicesClearedOnFinalLeg")
+
+    /** (travel S3b, change-16) The change guide's call is the core's: no "fresh" because a vehicle is known, no hold of its own. */
+    @Test fun callFromFrame() = check("callFromFrame")
+
+    /** (travel S3b, change-8) The detect look's find by its own GPS is the ride you move with, for the change call. */
+    @Test fun movingWithFromDetect() = check("movingWithFromDetect")
+
+    /** (travel S3b, change-22, logs-11) Change odds count made and missed, never a ride taken on purpose. */
+    @Test fun oddsSkipsTookAnother() = check("oddsSkipsTookAnother")
+
+    /** (travel S3b, change-22) Boarding no longer guesses whether you made the change: only the core's outcome counts. */
+    @Test fun oddsOnlyFromOutcome() = check("oddsOnlyFromOutcome")
+
+    /** (travel S3b, change-22) The core's outcome effect is run after a ride or change step. */
+    @Test fun outcomeRun() = check("outcomeRun")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

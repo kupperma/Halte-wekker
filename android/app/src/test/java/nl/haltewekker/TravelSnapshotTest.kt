@@ -589,6 +589,107 @@ class TravelSnapshotTest {
             nl.haltewekker.ride.MissCall.step(told.hold, nl.haltewekker.ride.MissCall.Call.FINE, key, now + 75).retract)
     }
 
+    private fun poolRow(trip: String, line: String, at: Double, arrival: Double, stop: String = "b2", lat: Double? = null, lon: Double? = null,
+                        walk: Double = 120.0) =
+        nl.haltewekker.ride.ChangeChoices.Option(trip, line, "D", "Breda", at, at, true, false, arrival, walk, false, stop, lat, lon, "Eindhoven")
+
+    /**
+     * (travel S3b, SPEC 4.7, 4.8) What the call reads beyond the board: the next ride's own GPS read at the change (and
+     * its fix age), its trip, where you are, the ride you move with, your walk and the feeding vehicle's own fix age; the
+     * options are the planned line's board rows and the choices pool's other lines, which all call at the leg's end
+     * (change-15: a board row of the planned line the other way calls there only when the pool has it).
+     */
+    @Test fun changeSendsTheCallsInputs() {
+        val arr = t0 + 3600
+        val s = changeState(arr, arr + 600)
+        val board = listOf(boardRow("P2", arr + 600, "Eindhoven"), boardRow("R1", arr + 300, "Roosendaal"), boardRow("Q2", arr + 960, "Eindhoven"))
+        val you = GeoPoint(breda.lat + 0.001, breda.lon)
+        val pool = listOf(poolRow("B158", "158", arr + 420, arr + 2400, lat = breda.lat, lon = breda.lon + 0.002),
+            poolRow("R1", "IC", arr + 300, arr + 2700, stop = "b"), poolRow("P2", "IC", arr + 600, arr + 2400, stop = "b"))
+        val walk = nl.haltewekker.travelcore.WalkIn(1.4, 6, 1.2)
+        val x = TravelSnapshot.ChangeExtra(seenLeft = false, seenAgeS = 20.0, you = you, movingWithTrip = "B158", walk = walk,
+            arriveGpsAgeS = 30.0, pool = pool, poolAt = arr - 60)
+        val c = TravelSnapshot.change(s, false, board, arr - 30, arr, 3600, 240.0, x)
+        assertEquals(false, c.planned.ownGpsLeft)
+        assertEquals(20.0, c.planned.ownGpsAgeS!!, 0.0)
+        assertEquals("P2", c.planned.trip)
+        assertEquals(30.0, c.arrive!!.gpsAgeS!!, 0.0)
+        assertEquals(walk, c.walk)
+        assertEquals(Geo.metres(you, breda), c.you!!.metresToStop!!, 0.5)
+        val b158 = TravelSnapshot.rideKey("B158", arr + 420, "b2")
+        assertEquals("the ride you move with by its key", b158, c.you!!.movingWithKey)
+        assertEquals(listOf(TravelSnapshot.rideKey("R1", arr + 300, "b"), TravelSnapshot.rideKey("Q2", arr + 960, "b"), b158), c.options.map { it.key })
+        assertEquals("R1 the other way calls there by the pool; Q2 by its way; the 158 by the pool", listOf(true, true, true), c.options.map { it.callsAtLegEnd })
+        assertEquals(arr + 2700, c.options[0].arrSched!!, 0.0)
+        val o158 = c.options[2]
+        assertEquals("B158", o158.trip)
+        assertEquals(arr + 2400, o158.arrSched!!, 0.0)
+        assertEquals(arr - 60, o158.depTimes.single().fetchedAt!!, 0.0)
+        assertEquals(Geo.metres(you, GeoPoint(breda.lat, breda.lon + 0.002)), o158.metresToStop!!, 0.5)
+        // nothing read: none sent
+        val bare = TravelSnapshot.change(s, false, board, arr - 30, arr, 3600, 240.0)
+        assertNull(bare.planned.ownGpsLeft); assertNull(bare.planned.ownGpsAgeS); assertNull(bare.you); assertNull(bare.walk)
+        assertEquals("without the pool R1 runs the other way", listOf(false, true), bare.options.map { it.callsAtLegEnd })
+        // a read without its age is sent without one; no read never with an age
+        assertNull(TravelSnapshot.change(s, false, board, null, arr, 3600, null, TravelSnapshot.ChangeExtra(seenAgeS = 20.0)).planned.ownGpsAgeS)
+    }
+
+    /**
+     * (travel S3b, change-15, SPEC 4.8) The switch target is the core's first ride instead, by its RideKey: its board row,
+     * else its choices pool row (its stop letter, walk and stop); none for a key it was not sent.
+     */
+    @Test fun switchTargetByRideKey() {
+        val arr = t0 + 3600
+        val s = changeState(arr, arr + 600)
+        val next = s.trip.rides[1]
+        val board = listOf(boardRow("Q2", arr + 960, "Eindhoven"))
+        val pool = listOf(poolRow("B158", "158", arr + 420, arr + 2400, lat = breda.lat, lon = breda.lon + 0.002, walk = 180.0))
+        val q = TravelSnapshot.switchTarget(TravelSnapshot.rideKey("Q2", arr + 960, "b"), board, pool, next)!!
+        assertEquals("Q2", q.tripId); assertEquals("7", q.platform); assertEquals(4, q.walk); assertEquals("b", q.stopId)
+        assertEquals(TravelSnapshot.rideKey("Q2", arr + 960, "b"), q.key)
+        val b = TravelSnapshot.switchTarget(TravelSnapshot.rideKey("B158", arr + 420, "b2"), board, pool, next)!!
+        assertEquals("B158", b.tripId); assertEquals("D", b.platform); assertEquals(3, b.walk); assertEquals("b2", b.stopId); assertFalse(b.isTrain)
+        assertEquals(GeoPoint(breda.lat, breda.lon + 0.002), b.from)
+        assertNull(TravelSnapshot.switchTarget("X|1|b", board, pool, next))
+    }
+
+    /**
+     * (travel S3b, INV-18, change-5, logs-9) The choices shown are the core's, in its order, each by its pool row (the
+     * board's own row of a trip first), "run" as the core says; a choice without a pool row is left out; no choices: none.
+     */
+    @Test fun choicesAreTheCores() {
+        val at = t0 + 3600
+        val planned = nl.haltewekker.ride.ChangeChoices.Option("P2", "IC", "", "Breda", at + 30, at, false, false, at + 2400, 0.0, true, "b")
+        val boardOwn = planned.copy(departure = at + 90, live = true, origin = true)
+        val b158 = poolRow("B158", "158", at + 420, at + 2300)
+        val pool = listOf(boardOwn, b158, planned)
+        fun row(key: String, run: Boolean, yours: Boolean) = nl.haltewekker.travelcore.ChoiceRow(key, "", "bus", "", null, null, null,
+            if (run) nl.haltewekker.travelcore.Reach.CAN_RUN else nl.haltewekker.travelcore.Reach.TO_COME, yours, run)
+        val core = listOf(row(TravelSnapshot.rideKey("B158", at + 420, "b2"), false, false), row(TravelSnapshot.rideKey("P2", at, "b"), true, true),
+            row("Q9|1|b", false, false))
+        val rows = TravelSnapshot.choiceRows(pool, core)
+        assertEquals(listOf("B158", "P2"), rows.map { it.tripId })
+        assertEquals(listOf(false, true), rows.map { it.run })
+        assertTrue("the board's own row of the planned trip", rows[1].live && rows[1].origin)
+        assertEquals(emptyList<nl.haltewekker.ride.ChangeChoices.Option>(), TravelSnapshot.choiceRows(pool, null))
+        assertEquals(emptyList<nl.haltewekker.ride.ChangeChoices.Option>(), TravelSnapshot.choiceRows(pool, emptyList()))
+    }
+
+    /** (travel S3b, SPEC 4.8) The guide's call is the core's: counted ones counted down, the rest as the guide says them. */
+    @Test fun guideCallByTheCore() {
+        val m = nl.haltewekker.ride.MissCall.Call.FINE
+        fun call(c: String) = TravelSnapshot.guideCall(nl.haltewekker.travelcore.ChangeFrame(3600, 1, 2, 0, nl.haltewekker.travelcore.NextRideFrame(
+            "k", "9", "bus", "bus 9", null, null, null, false), true, c, null, true, emptyList(), null))
+        assertEquals(m, call(nl.haltewekker.travelcore.Change.PENDING))
+        assertEquals(nl.haltewekker.ride.MissCall.Call.TIGHT, call(nl.haltewekker.travelcore.Change.TIGHT))
+        assertEquals(nl.haltewekker.ride.MissCall.Call.LOOK_OUT, call(nl.haltewekker.travelcore.Change.LOOK_OUT))
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MAYBE, call(nl.haltewekker.travelcore.Change.MAYBE))
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MISSED, call(nl.haltewekker.travelcore.Change.MISSED))
+        assertEquals(nl.haltewekker.ride.MissCall.Call.MISSED, call(nl.haltewekker.travelcore.Change.CANCELLED))
+        assertEquals(m, call(nl.haltewekker.travelcore.Change.MADE))
+        assertEquals(m, TravelSnapshot.guideCall(null))
+    }
+
     /**
      * (S3a review, highs; F10 shape) Morning: you get off the Intercity at the change 90 s after the connecting bus's
      * planned time, and the bus has no live time (only the board's lent time, or nothing). It is not called missed: the

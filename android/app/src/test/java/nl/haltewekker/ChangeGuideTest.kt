@@ -106,6 +106,22 @@ class ChangeGuideTest {
         assertNull(ChangeGuide.pickPlan(listOf("x" to at(20.0), "y" to at(30.0)), i))
     }
 
+    /**
+     * (travel S3b, change-15, SPEC 4.8) Switch picks the plan by the ride's RideKey, else its trip; a departure within a
+     * minute only as the fallback, and only on its line from its stop (never another line's ride leaving then).
+     */
+    @Test fun pickPlanByKeyThenTripThenSameLineMinute() {
+        val i = ChangeGuide.Ride("r", "4", false, at(25.0), key = "r|1|s", stopId = "s")
+        fun f(trip: String, m: Double, key: String = "$trip|0|s", line: String = "4", stop: String = "s") = ChangeGuide.First(trip, at(m), key, line, stop)
+        assertEquals(1, ChangeGuide.pickPlanByKey(listOf(f("x", 25.0), f("r2", 26.0, key = "r|1|s")), i))
+        assertEquals(1, ChangeGuide.pickPlanByKey(listOf(f("x", 20.0, line = "5"), f("r", 25.0)), i))
+        assertEquals(1, ChangeGuide.pickPlanByKey(listOf(f("x", 25.5, line = "5"), f("y", 25.5)), i))
+        assertNull("another line at that minute", ChangeGuide.pickPlanByKey(listOf(f("x", 25.5, line = "5")), i))
+        assertNull("its line from another stop", ChangeGuide.pickPlanByKey(listOf(f("y", 25.5, stop = "t")), i))
+        assertNull(ChangeGuide.pickPlanByKey(listOf(f("y", 30.0)), i))
+        assertEquals("no stop known: by line", 0, ChangeGuide.pickPlanByKey(listOf(f("y", 25.5, stop = "t")), i.copy(stopId = null)))
+    }
+
     /** (0.21.27, iOS 0.54.25) 9 December, the 158 for the 09:41 IC (platform A → 7, 4 min walk): the change row by the same
      *  time as the card. 09:33: 8 min; 09:35: 6 min; 09:44: "You’ll miss the 09:41 IC · next 10:11"; 09:37:30: tight. */
     @Test fun field158_theChangeGoesByTheSameTime() {

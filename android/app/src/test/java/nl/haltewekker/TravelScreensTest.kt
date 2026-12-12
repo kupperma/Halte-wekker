@@ -188,6 +188,24 @@ class TravelScreensTest {
         assertEquals(TravelScreens.ChangeWords("m", "l"), TravelScreens.changeWords(Frame(1_000_000, null, null), "m", "l"))
     }
 
+    /**
+     * (travel S3b, SPEC 4.8) By the call: a counted one has the guide's line and no miss; one that offers a ride instead
+     * (missed, cancelled, maybe) is the miss in the core's words; look out and made the line in the core's words.
+     */
+    @Test fun changeWordsByTheCall() {
+        fun f(call: String) = Frame(1_000_000, null, ride(), change = change(call = call).copy(call = call))
+        assertEquals(TravelScreens.ChangeWords(null, "Tight change"), TravelScreens.changeWords(f(Change.TIGHT), "a stale miss", "Tight change"))
+        assertEquals(TravelScreens.ChangeWords("The bus 9 is cancelled", null), TravelScreens.changeWords(f(Change.CANCELLED), null, "4 min to change"))
+        assertEquals(TravelScreens.ChangeWords("May have missed the bus 9", null), TravelScreens.changeWords(f(Change.MAYBE), null, "4 min to change"))
+        assertEquals(TravelScreens.ChangeWords(null, "The bus 9 should be leaving now · look out for it"),
+            TravelScreens.changeWords(f(Change.LOOK_OUT), null, "4 min to change"))
+        assertEquals(TravelScreens.ChangeWords(null, "On the bus 9"), TravelScreens.changeWords(f(Change.MADE), "a stale miss", "4 min to change"))
+        // a cancelled next ride: no departure, struck, "cancelled"
+        val d = TravelScreens.nextDep(f(Change.CANCELLED))!!
+        assertNull(d.at); assertTrue(d.cancelled); assertEquals("cancelled", d.shown!!.label)
+        assertFalse(TravelScreens.nextDep(f(Change.PENDING))!!.cancelled)
+    }
+
     /** (S3a, INV-13, change-14) The tabs, friends and the live link count down to the frame's next ride, pending only. */
     @Test fun nextDepFromTheFrame() {
         val d = TravelScreens.nextDep(Frame(1_000_000, null, ride(), change = change()))!!

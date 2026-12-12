@@ -38,6 +38,12 @@ object RideTick {
     fun windowMiss(hold: MissCall.Hold, outside: Boolean, key: String, now: Double): MissCall.Step? =
         if (outside) MissCall.step(hold, MissCall.Call.MISSED, key, now) else null
 
+    /**
+     * (travel S3b, change-8) s: the ride you move with by its own GPS (a detect look's find) counts this long for the
+     * change call (`YouIn.movingWithKey`), as `MissCall.GPS_FRESH`.
+     */
+    const val MOVING_KEEP = 90.0
+
     /** At a change (Android): the leg index has moved on to the next ride, no vehicle yet, the arrival kept, asleep. */
     fun atChange(index: Int, vehicle: String?, changeArrived: Double?, asleep: Boolean): Boolean =
         index > 0 && vehicle == null && changeArrived != null && asleep

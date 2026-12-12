@@ -1,6 +1,7 @@
 package nl.haltewekker.ride
 
 import nl.haltewekker.data.VehicleKind
+import nl.haltewekker.travelcore.Change
 import nl.haltewekker.travelcore.Frame
 import nl.haltewekker.travelcore.Project
 import nl.haltewekker.travelcore.RideFrame
@@ -176,22 +177,32 @@ object TravelScreens {
      * fix; logs-12, F16). `live`: the time carries a delay of its own to tell (live, or a lent last-live one); `late`
      * the minutes late as a page says them (`Project.pageLate`: 1 or more as they are, 0 only from a live time);
      * `shown` its words (SPEC 4.2: "on time" only from a live time, "last known" for a lent one). Null: no change shown.
+     * (travel S3b) Only a counted call (pending, tight) has a departure; a cancelled one is `cancelled`.
      */
     data class NextDep(val leg: Int, val at: Double?, val scheduled: Double?, val live: Boolean, val key: String,
-                       val late: Int? = null, val shown: RideTabs.Shown? = null)
+                       val late: Int? = null, val shown: RideTabs.Shown? = null, val cancelled: Boolean = false)
 
     /**
      * (travel S3a, SPEC 3.6, 4.8) The change section's words, by the frame's change (`Project.changeText`): the guide's own
      * (`miss`, `line`) while the next ride is pending, the core's words once it is missed, none while the change isn't
      * shown (the ride you're on doesn't call at the change stop). Without a ride frame (a ride just restored, or ended)
      * the guide's. The "Your change" panel and the ride notification read the same words.
+     *
+     * (travel S3b, SPEC 4.8) By the call: a counted one (pending, tight) has the guide's line and never a miss; one that
+     * offers a ride instead (missed, cancelled, maybe) is the miss, in the core's words; look out and made are the line,
+     * in the core's words (`Change.words`, through `Project.changeText`).
      */
     data class ChangeWords(val miss: String?, val line: String?)
 
     fun changeWords(f: Frame, miss: String?, line: String?): ChangeWords {
         if (f.ride == null) return ChangeWords(miss, line)
         val w = TravelHost.guard("change words") { Project.changeText(f, miss ?: line) } ?: return ChangeWords(null, null)
-        return if (f.change?.missed == true) ChangeWords(w, null) else ChangeWords(miss, line)
+        val c = f.change ?: return ChangeWords(miss, line)
+        return when (c.call) {
+            in Change.COUNTED -> ChangeWords(null, line)
+            in Change.OFFERS -> ChangeWords(w, null)
+            else -> ChangeWords(null, w)
+        }
     }
 
     fun nextDep(f: Frame): NextDep? {
@@ -203,6 +214,9 @@ object TravelScreens {
         return NextDep(c.toLeg - 1, at?.toDouble(), d?.scheduled?.toDouble(), told, c.ride.key,
             late = if (told) Project.pageLate(d!!.delayMin, d.source == Source.LIVE) else null,
             shown = if (c.missed) RideTabs.Shown(null, "missed")
-                else d?.let { RideTabs.Shown(it.delayMin, it.label, stale = it.source == Source.LAST_LIVE) })
+                else if (c.call == Change.CANCELLED) RideTabs.Shown(null, "cancelled")
+                else d?.let { RideTabs.Shown(it.delayMin, it.label, stale = it.source == Source.LAST_LIVE) },
+            // (travel S3b, change-6, INV-15) cancelled by the core (its board row too): struck, never to come
+            cancelled = c.call == Change.CANCELLED)
     }
 }

@@ -432,6 +432,130 @@
    "mustNotContain": [
     "FarStart\\.asks\\("
    ]
+  },
+  {
+   "method": "insteadPoolFiltered",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun updateChangeGuide\\b",
+   "mustContain": [
+    "fc\\?\\.takeIf \\{ it\\.canSwitch == true \\}\\?\\.instead\\?\\.firstOrNull\\(\\)",
+    "TravelSnapshot\\.switchTarget\\("
+   ],
+   "mustNotContain": [
+    "board\\.filter \\{ !it\\.cancelled && WrongBus\\.norm\\(it\\.line\\) == WrongBus\\.norm\\(next\\.line\\)",
+    "later\\.map"
+   ]
+  },
+  {
+   "method": "insteadCallsAtLegEnd",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelSnapshot.kt",
+   "within": "fun change\\(",
+   "mustContain": [
+    "p != null \\|\\| \\(way\\.isNotEmpty\\(\\) && WrongBus\\.norm\\(b\\.headsign\\) == way\\)",
+    "o\\.cancelled, true, null, null, metres\\(x\\.you, o\\.lat, o\\.lon\\), o\\.tripId\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "switchByRideKey",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun switchChange\\b",
+   "mustContain": [
+    "ChangeGuide\\.pickPlanByKey\\(",
+    "TravelSnapshot\\.rideKey\\("
+   ],
+   "mustNotContain": [
+    "ChangeGuide\\.pickPlan\\("
+   ]
+  },
+  {
+   "method": "choicesClearedOnFinalLeg",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun updateChangeGuide\\b",
+   "mustContain": [
+    "\\?: run \\{(?:(?!\\breturn\\b)[\\s\\S])*changeChoices = emptyList\\(\\), changeFaster = null\\)(?:(?!\\breturn\\b)[\\s\\S])*return\\s*\\}",
+    "fc\\?\\.call != nl\\.haltewekker\\.travelcore\\.Change\\.MADE"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "callFromFrame",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun updateChangeGuide\\b",
+   "mustContain": [
+    "call = TravelSnapshot\\.guideCall\\(fc\\)"
+   ],
+   "mustNotContain": [
+    "vehicleSource",
+    "MissCall\\.step\\(",
+    "ChangeGuide\\.call\\(",
+    "windowMiss\\("
+   ]
+  },
+  {
+   "method": "movingWithFromDetect",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun tickLoop\\b",
+   "mustContain": [
+    "if \\(found != null && found\\.byGPS\\) movingWith = found\\.tripId to now"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "oddsSkipsTookAnother",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun recordOutcome\\b",
+   "mustContain": [
+    "if \\(e\\.outcome != nl\\.haltewekker\\.travelcore\\.Change\\.OUT_MADE && e\\.outcome != nl\\.haltewekker\\.travelcore\\.Change\\.OUT_MISSED\\) return",
+    "HabitStore\\.recordChange\\("
+   ],
+   "mustNotContain": [
+    "OUT_TOOK_ANOTHER"
+   ]
+  },
+  {
+   "method": "oddsOnlyFromOutcome",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun noteBoarding\\b",
+   "mustContain": [
+    "addWalk\\("
+   ],
+   "mustNotContain": [
+    "ChangeOdds\\.made\\(",
+    "recordChange\\("
+   ]
+  },
+  {
+   "method": "outcomeRun",
+   "step": "s3b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun travelEffects\\b",
+   "mustContain": [
+    "is nl\\.haltewekker\\.travelcore\\.Effect\\.Outcome -> recordOutcome\\(e\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "oddsSkipsTookAnother",
+   "step": "s3b",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func noteBoarding\\(",
+   "mustContain": [
+    "TC\\.Change\\.outcome\\(",
+    "outcome == TC\\.Change\\.tookAnother",
+    "route\\?\\.planned\\?\\[safe: index\\]"
+   ],
+   "mustNotContain": [
+    "plannedRide\\(index\\)"
+   ]
   }
  ]
 }

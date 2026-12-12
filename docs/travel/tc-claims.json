@@ -431,7 +431,8 @@
    "ios": "HostGrepTests/test_goMapStartsHere"
   },
   "change-22": {
-   "ios": "HostGrepTests/test_oddsSkipsTookAnother"
+   "ios": "HostGrepTests/test_oddsSkipsTookAnother",
+   "android": "HostGrepTest/oddsSkipsTookAnother"
   }
  }
 }

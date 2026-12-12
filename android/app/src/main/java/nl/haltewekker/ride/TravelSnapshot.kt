@@ -23,6 +23,8 @@ import nl.haltewekker.travelcore.ChangeIn
 import nl.haltewekker.travelcore.ChangeRide
 import nl.haltewekker.travelcore.ChangeStop
 import nl.haltewekker.travelcore.TripIn
+import nl.haltewekker.travelcore.WalkIn
+import nl.haltewekker.travelcore.YouIn
 
 /**
  * (travel S1b, SPEC 3.4 "snapshot building rule", 4.3) The leg as the travel core reads it (`RideIn`), built from the
@@ -289,9 +291,14 @@ object TravelSnapshot {
      * it runs the planned ride's way (the same headsign; unknown: not offered), never the same line the other way.
      * `needS`: the time you need at the change ([ChangeGuide.need]: the walk, or your learned change time, at least a
      * minute), so a ride offered instead is one you make; null: the planned walk.
+     *
+     * (travel S3b) `x`: what the call reads beyond the board ([ChangeExtra]). The options are the planned line's board
+     * rows (calling at the leg's end when they run its way, or when the choices pool has them) and the choices pool's
+     * other rides, which all get there (change-15). `boardedNextKey` stays null: once you are on leg k+1 Android's leg
+     * index has moved on and the next snapshot is of the change after it (or the last leg's, `isLastLeg`).
      */
     fun change(s: RideState, atChange: Boolean, board: List<nl.haltewekker.data.BoardDeparture>, boardAt: Double?, arriveAt: Double?, tz: Int,
-               needS: Double? = null): ChangeIn {
+               needS: Double? = null, x: ChangeExtra = ChangeExtra()): ChangeIn {
         val n = s.trip.rides.size
         val k = if (atChange) s.index else s.index + 1
         val next = s.trip.rides.getOrNull(k)
@@ -302,16 +309,101 @@ object TravelSnapshot {
             TimeIn(owner, null, next.fromId, it.time, it.scheduled, TimeKind.DEP, Feed.TRANSITOUS, null, Origin.FETCHED, boardAt)
         })
         val from = ChangeStop(next.fromStop, null, next.fromId)
+        // (S3b) its own GPS read at the change (`RideService.nextSeen`), with that fix's age; the trip it is, for the outcome
+        // (`ChangeRide`'s S3b fields by position: here a named `trip` argument reads as the wake target to check-a0)
         val planned = ChangeRide(key, next.line, if (next.isTrain) "train" else "bus", from, next.scheduledDeparture, dep(key, row),
-            next.arrival, emptyList(), next.cancelled || row?.cancelled == true, true)
+            next.arrival, emptyList(), next.cancelled || row?.cancelled == true, true, x.seenLeft, x.seenAgeS?.takeIf { x.seenLeft != null }, null, next.tripId)
         val line = WrongBus.norm(next.line)
         val way = WrongBus.norm(next.headsign)
-        val options = board.filter { it.tripId != next.tripId && WrongBus.norm(it.line) == line }.map { b ->
+        // (S3b, change-15) the change's own choices pool (`updateChoices`: the station's rides that get to the leg's end)
+        // calls there whatever its line; a board row of the planned line only when it runs the planned ride's way
+        val pool = x.pool.filter { it.tripId != next.tripId }.associateBy { rideKey(it.tripId, it.scheduled, it.stopId) }
+        val boardRides = board.filter { it.tripId != next.tripId && WrongBus.norm(it.line) == line }.map { b ->
             val bk = rideKey(b.tripId, b.scheduled, b.stopId)
+            val p = pool[bk]
             ChangeRide(bk, b.line, if (b.train) "train" else "bus", ChangeStop(b.stopName, null, b.stopId), b.scheduled, dep(bk, b),
-                null, emptyList(), b.cancelled, way.isNotEmpty() && WrongBus.norm(b.headsign) == way)
+                p?.arrival, emptyList(), b.cancelled, p != null || (way.isNotEmpty() && WrongBus.norm(b.headsign) == way), null, null, null, b.tripId)
         }
-        return ChangeIn(tz, nextLeg = k, legCount = n, arrive = arriveAt?.let { ArriveIn(it, atChange) }, planned = planned,
-            options = options, walkS = needS ?: (next.walkBefore * 60.0))
+        val onBoard = boardRides.map { it.key }.toSet()
+        val poolRides = pool.filterKeys { it !in onBoard }.map { (pk, o) ->
+            val t = listOfNotNull(o.takeIf { it.live }?.let {
+                TimeIn(pk, null, o.stopId, it.departure, it.scheduled, TimeKind.DEP, Feed.TRANSITOUS, null, Origin.FETCHED, x.poolAt)
+            })
+            ChangeRide(pk, o.line, if (o.isTrain) "train" else "bus", ChangeStop(o.stop, null, o.stopId), o.scheduled, t, o.arrival, emptyList(),
+                o.cancelled, true, null, null, metres(x.you, o.lat, o.lon), o.tripId)
+        }
+        val options = boardRides + poolRides
+        // (S3b, change-8) the ride you move with by its own GPS, by its key; where you are, from a fresh fix
+        val moving = x.movingWithTrip?.let { t -> (listOf(planned) + options).firstOrNull { it.trip == t }?.key }
+        val metres = metres(x.you, next.fromLat, next.fromLon)
+        return ChangeIn(tz, nextLeg = k, legCount = n, arrive = arriveAt?.let { ArriveIn(it, atChange, x.arriveGpsAgeS) }, planned = planned,
+            options = options, walkS = needS ?: (next.walkBefore * 60.0),
+            you = if (metres != null || moving != null) YouIn(metres, false, moving) else null, walk = x.walk)
+    }
+
+    private fun metres(you: nl.haltewekker.core.GeoPoint?, lat: Double?, lon: Double?): Double? {
+        if (you == null || lat == null || lon == null) return null
+        return nl.haltewekker.core.Geo.metres(you, nl.haltewekker.core.GeoPoint(lat, lon)).takeIf { it.isFinite() }
+    }
+
+    /**
+     * (travel S3b, SPEC 4.7, 4.8) What the change reads beyond the board, from what the ride already has (no new ask):
+     * `seenLeft`/`seenAgeS` the next ride's own GPS read at the change (`RideService.nextSeen`: past its stop, not left
+     * it, null none) and that fix's age; `you` your fix while fresh (2 min); `movingWithTrip` the trip you move with by
+     * its own GPS (the detect look at the change, kept 90 s); `walk` your walk as `WalkPlan` reads it; `arriveGpsAgeS`
+     * the age of the feeding vehicle's own fix (the positions feed as last read); `pool` the change's choices
+     * (`updateChoices`: the station's rides that get to the leg's end, each trip once), asked at `poolAt`.
+     */
+    data class ChangeExtra(
+        val seenLeft: Boolean? = null,
+        val seenAgeS: Double? = null,
+        val you: nl.haltewekker.core.GeoPoint? = null,
+        val movingWithTrip: String? = null,
+        val walk: WalkIn? = null,
+        val arriveGpsAgeS: Double? = null,
+        val pool: List<ChangeChoices.Option> = emptyList(),
+        val poolAt: Double? = null,
+    )
+
+    /**
+     * (travel S3b, INV-18, change-5, logs-9) The change's choices as the core keeps them (`frame.change.choices`, in its
+     * order: Reach in place of "leaves after now + walk", the planned ride kept while it can still come), each shown by
+     * its row of the choices pool (its stop letter, walk and arrival) with "run" when the core says so. A choice the pool
+     * has no row for (a board row of the planned line) is left out; no choices from the core: none.
+     */
+    fun choiceRows(pool: List<ChangeChoices.Option>, choices: List<nl.haltewekker.travelcore.ChoiceRow>?): List<ChangeChoices.Option> {
+        if (choices.isNullOrEmpty()) return emptyList()
+        val byKey = LinkedHashMap<String, ChangeChoices.Option>()
+        for (o in pool) byKey.putIfAbsent(rideKey(o.tripId, o.scheduled, o.stopId), o)     // the board's own (live) row first
+        val seen = HashSet<String>()
+        return choices.mapNotNull { c -> byKey[c.key]?.takeIf { seen.add(it.tripId) }?.copy(run = c.run) }
+    }
+
+    /**
+     * (travel S3b, change-15, SPEC 4.8) The ride the core offers instead (`frame.change.instead`'s first, by its RideKey)
+     * as the switch target: the board row or the choices pool row it was sent from. Null: not one of those.
+     */
+    fun switchTarget(key: String, board: List<nl.haltewekker.data.BoardDeparture>, pool: List<ChangeChoices.Option>,
+                     next: nl.haltewekker.data.Ride): ChangeGuide.Ride? {
+        board.firstOrNull { rideKey(it.tripId, it.scheduled, it.stopId) == key }?.let {
+            return ChangeGuide.Ride(it.tripId, it.line, it.train, it.time, it.platform, next.walkBefore, next.from, key = key, stopId = it.stopId)
+        }
+        val o = pool.firstOrNull { rideKey(it.tripId, it.scheduled, it.stopId) == key } ?: return null
+        val at = if (o.lat != null && o.lon != null) nl.haltewekker.core.GeoPoint(o.lat, o.lon) else next.from
+        return ChangeGuide.Ride(o.tripId, o.line, o.isTrain, o.departure, o.letter.ifEmpty { null }, Math.round(o.walk / 60).toInt(), at,
+            key = key, stopId = o.stopId)
+    }
+
+    /**
+     * (travel S3b, SPEC 4.8) The change guide's call by the core's (`frame.change.call`): pending (the guide's fine) and
+     * tight are counted down; look out and maybe as the guide says them; missed and cancelled are a miss; made is no
+     * call (no countdown words: `TravelScreens.changeWords` says it). No frame change: the guide counts down (FINE).
+     */
+    fun guideCall(c: nl.haltewekker.travelcore.ChangeFrame?): MissCall.Call = when (c?.call) {
+        nl.haltewekker.travelcore.Change.TIGHT -> MissCall.Call.TIGHT
+        nl.haltewekker.travelcore.Change.LOOK_OUT -> MissCall.Call.LOOK_OUT
+        nl.haltewekker.travelcore.Change.MAYBE -> MissCall.Call.MAYBE
+        nl.haltewekker.travelcore.Change.MISSED, nl.haltewekker.travelcore.Change.CANCELLED -> MissCall.Call.MISSED
+        else -> MissCall.Call.FINE
     }
 }
