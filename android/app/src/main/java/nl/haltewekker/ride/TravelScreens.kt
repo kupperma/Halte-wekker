@@ -156,4 +156,31 @@ object TravelScreens {
     /** The title and the line under it ("Intercity to Zwolle" / "Get off at Tilburg"), by the frame's vehicle. */
     fun headline(r: RideFrame, legTo: String, stayOnTo: String?): Pair<String, String?> =
         nl.haltewekker.match.TrainRules.headline(r.vehicle.title, r.vehicle.headsign, legTo, stayOnTo)
+
+    // ------------------------------------------------------------------ S3a: the next ride and the one trip end
+
+    /**
+     * (travel S3a, INV-36, SPEC 4.9) The trip end, door kind: `frame.trip.doorEnd` while the frame is of the leg you're on
+     * (`index`, 0-based). Null otherwise, and when the core has none (a missed next ride, a last leg that doesn't call
+     * at your stop): no end then, never the plan's or `refreshEta`'s.
+     */
+    fun doorEnd(f: Frame, index: Int): Double? = f.trip?.takeIf { ride(f, index) != null }?.doorEnd?.toDouble()
+
+    /** (travel S3a) The walk after the last leg in whole minutes, as the frame has it (0 without a trip frame). */
+    fun walkAfterMin(f: Frame): Int = f.trip?.let { Math.round(it.walkAfterS / 60.0).toInt() } ?: 0
+
+    /**
+     * (travel S3a, INV-13, change-14, ride-5/6) The next ride every surface shows: its leg (0-based) and its departure
+     * as the frame has it (`Project.legsS3a`: only while its change is shown and not missed), with its scheduled time
+     * and whether that time came from a live answer (live or lent). Null: no next ride to count down to.
+     */
+    data class NextDep(val leg: Int, val at: Double, val scheduled: Double?, val live: Boolean, val key: String)
+
+    fun nextDep(f: Frame): NextDep? {
+        val c = f.change ?: return null
+        val at = Project.legsS3a(f).tabs.dep ?: return null
+        val d = c.ride.dep
+        return NextDep(c.toLeg - 1, at.toDouble(), d?.scheduled?.toDouble(),
+            d?.source == Source.LIVE || d?.source == Source.LAST_LIVE, c.ride.key)
+    }
 }

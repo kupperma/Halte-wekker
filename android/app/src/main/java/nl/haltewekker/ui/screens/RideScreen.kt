@@ -321,7 +321,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
             }
             // (0.10.0, iOS 0.41) at the change: walk there with arrows (or in the maps app)
             val atChange = s.index > 0 && s.vehicleTripId == null && s.phase == Phase.SLEEPING
-            val nx = if (atChange) leg else s.trip.rides.getOrNull(s.index + 1)
+            // (travel S3a) at the change the leg is the next ride; before it nothing walks you there
+            val nx = leg?.takeIf { atChange }
             val at = nx?.from
             if (atChange && nx != null && at != null) WalkThere(WalkTarget(at, nx.fromStop, nx.platform, nx.departure, walkWhat(nx)))
         }

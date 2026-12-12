@@ -203,6 +203,11 @@ fun RideTabsSection(s: RideState, now: Double, own: List<TripStop> = emptyList()
     var openLeg by rememberSaveable { mutableStateOf<Int?>(null) }
     val rows by TrainNoticeStore.rows.collectAsState()
     val stops by TrainNoticeStore.stops.collectAsState()
+    // (travel S3a, ride-6, change-14) the next ride's live departure (`frame.change`) and the one trip end (`frame.trip`)
+    val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+    val nextDep = TravelScreens.nextDep(frame)
+    val door = TravelScreens.doorEnd(frame, s.index)
+    val walkAfter = TravelScreens.walkAfterMin(frame)
     val rides = s.trip.rides
     // NS's boards for the trains still to come (as `TrainNoticeLines` asks: the background lane, at most once a minute)
     val codes = rides.mapIndexed { k, r -> if (k >= s.index && r.isTrain) TrainNoticeStore.code(context, r) else null }
@@ -213,7 +218,7 @@ fun RideTabsSection(s: RideState, now: Double, own: List<TripStop> = emptyList()
         }
     }
     val clock: (Double) -> String = { Fmt.time(it) }
-    val legs = rides.mapIndexed { k, r -> legIn(s, k, r, codes[k], rows, stops, own, ride, now) }.let { l ->
+    val legs = rides.mapIndexed { k, r -> legIn(s, k, r, codes[k], rows, stops, own, ride, now, nextDep) }.let { l ->
         l.mapIndexed { k, x -> if (k + 1 < l.size) x.copy(tightAfter = tight(s, x, l[k + 1], k, ride)) else x }
     }.mapIndexed { k, x -> if (k > s.index && RideTabs.isCancelled(x)) x.copy(alternative = alternative(s, k)) else x }
     val sel = RideTabs.selected(s.index, legs.size, picked, pickedOn)
@@ -224,17 +229,17 @@ fun RideTabsSection(s: RideState, now: Double, own: List<TripStop> = emptyList()
             if (reduce) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             else (fadeIn(tween(280, easing = ease)) + slideInHorizontally(tween(280, easing = ease)) { if (targetState >= initialState) 40 else -40 }) togetherWith fadeOut(tween(120))
         }, label = "leg") { k ->
-            legs.getOrNull(k)?.let { l -> Panel(s, l, k, legs, now, clock, openLeg == k, { openLeg = k }, ride, current) }
+            legs.getOrNull(k)?.let { l -> Panel(s, l, k, legs, now, clock, openLeg == k, { openLeg = k }, ride, door, walkAfter, current) }
         }
-        if (legs.size > 1) legs.lastOrNull()?.let { last -> ArrivalCard(s, last, clock, ride) }
+        if (legs.size > 1) legs.lastOrNull()?.let { last -> ArrivalCard(s, last, clock, ride, door, walkAfter) }
         // (0.21.30) a single leg off the plan: where the way on gets you, once found
-        else if (s.better?.offPlan == true) legs.lastOrNull()?.let { last -> ArrivalCard(s, last, clock, ride) }
+        else if (s.better?.offPlan == true) legs.lastOrNull()?.let { last -> ArrivalCard(s, last, clock, ride, door, walkAfter) }
     }
 }
 
 @Composable
 private fun Panel(s: RideState, l: RideTabs.LegIn, k: Int, legs: List<RideTabs.LegIn>, now: Double, clock: (Double) -> String, open: Boolean,
-                  onOpen: () -> Unit, ride: RideFrame?, current: @Composable () -> Unit) {
+                  onOpen: () -> Unit, ride: RideFrame?, door: Double?, walkAfter: Int, current: @Composable () -> Unit) {
     val cur = k == s.index
     val (st, tone) = RideTabs.state(l, k, s.index, now)
     val shape = RoundedCornerShape(RideTabsLook.cardRadius)
@@ -255,7 +260,6 @@ private fun Panel(s: RideState, l: RideTabs.LegIn, k: Int, legs: List<RideTabs.L
         // the change after it, or the walk at the end
         val next = legs.getOrNull(k + 1)
         val c = next?.let { RideTabs.change(l, it) }
-        val walkAfter = Math.max(0, Math.round((s.trip.end - (s.trip.rides.lastOrNull()?.arrival ?: s.trip.end)) / 60).toInt())
         // (0.21.30, iOS 0.54.28) the one you're on doesn't stop at this leg's stop: no change there, said in orange
         // (travel S1c) by the frame: the planned ride too
         // (S1c review) NS's cut in the frame's own words ("This train ends at Tilburg today"), never "doesn't stop there"
@@ -263,7 +267,8 @@ private fun Panel(s: RideState, l: RideTabs.LegIn, k: Int, legs: List<RideTabs.L
         val line = when {
             offHere -> TravelScreens.footer(ride, l.train, Fmt.place(s.leg?.toStop ?: l.to))
             c != null -> c.text
-            next == null -> RideTabs.end(walkAfter, s.destination, l.arr?.let { it + walkAfter * 60 }, clock)
+            // (travel S3a, INV-36) the one trip end, door kind (none when the core has none)
+            next == null -> RideTabs.end(walkAfter, s.destination, door, clock)
             else -> null
         }
         if (line != null) {
@@ -320,13 +325,13 @@ private fun middleStops(s: RideState, k: Int): List<TripStop> {
 }
 
 @Composable
-private fun ArrivalCard(s: RideState, last: RideTabs.LegIn, clock: (Double) -> String, ride: RideFrame?) {
+private fun ArrivalCard(s: RideState, last: RideTabs.LegIn, clock: (Double) -> String, ride: RideFrame?, door: Double?, walkAfter: Int) {
     // (0.21.30, iOS 0.54.28) off the plan: the way on's end once found ("Do this"), no time while it isn't
     val offer = s.better?.takeIf { it.offPlan }?.trip
-    val endAt = offer?.end ?: s.trip.end
-    val lastArr = offer?.last?.arrival ?: s.trip.rides.lastOrNull()?.arrival ?: s.trip.end
-    val walk = Math.max(0, Math.round((endAt - lastArr) / 60).toInt())
-    val at = if (offer != null) lastArr + walk * 60 else if (TravelScreens.notCalling(ride)) null else last.arr?.let { it + walk * 60 }
+    val lastArr = offer?.last?.arrival
+    val walk = if (offer != null && lastArr != null) Math.max(0, Math.round((offer.end - lastArr) / 60).toInt()) else walkAfter
+    // (travel S3a, ride-6, INV-36) the trip end is the core's door end (`frame.trip.doorEnd`), none while it has none
+    val at = if (offer != null && lastArr != null) lastArr + walk * 60 else if (TravelScreens.notCalling(ride)) null else door
     // (0.21.29) the place and the stop together: "BUas" over "get off at St.Ignatiusstraat · 3 min walk"
     val words = nl.haltewekker.data.MyStop.card(s.destination, offer?.last?.toStop ?: last.to, walk)
     val shape = RoundedCornerShape(RideTabsLook.cardRadius)
@@ -347,7 +352,8 @@ private fun ArrivalCard(s: RideState, last: RideTabs.LegIn, clock: (Double) -> S
 private fun trainName(line: String) = when (line) { "IC" -> "Intercity"; "SPR" -> "Sprinter"; "" -> "Train"; else -> line }
 
 private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String, List<TrainNoticeStore.Row>>, stops: Map<String, List<String>>,
-                  own: List<TripStop> = emptyList(), ride: RideFrame? = null, now: Double = nl.haltewekker.core.Iso.now()): RideTabs.LegIn {
+                  own: List<TripStop> = emptyList(), ride: RideFrame? = null, now: Double = nl.haltewekker.core.Iso.now(),
+                  nextDep: TravelScreens.NextDep? = null): RideTabs.LegIn {
     val cur = k == s.index
     // (U1U8) the leg you're on by its frame's line; before its first frame, the plan's (never the legacy vehicle line)
     val line = if (cur) ride?.vehicle?.line ?: r.line else r.line
@@ -359,7 +365,8 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
         val tracked = s.legTracked
         // (travel S1c, INV-01, ride-8) the frame's arrival, delay and label (`Project.tab`): the same as the lock screen's,
         // late only by the vehicle's own live data or the stops it passed late, "on time" only from a live time
-        l = l.copy(dep = r.departure, arr = ride?.arrival?.at?.toDouble(), live = TravelScreens.live(ride), tracked = tracked,
+        // (travel S3a) at a change the leg is already the next ride: its departure is the core's change (INV-13)
+        l = l.copy(dep = nextDep?.takeIf { it.leg == k }?.at ?: r.departure, arr = ride?.arrival?.at?.toDouble(), live = TravelScreens.live(ride), tracked = tracked,
             schedArr = ride?.arrival?.scheduled?.toDouble(), shown = ride?.let { TravelScreens.shown(it, now) })
         // (0.21.30, iOS 0.54.28) it doesn't stop at this leg's stop: the leg is the one you're on, to its own last stop
         // (travel S1c: by the frame, the planned ride too; to where it ends today when NS says it ends early)
@@ -367,8 +374,11 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
             l = l.copy(to = Fmt.place(to), arr = at, schedArr = null, arrPlatform = null)
         }
     } else {
-        l = l.copy(dep = r.departure, schedDep = r.scheduledDeparture, arr = r.arrival, schedArr = r.scheduledArrival,
-            live = k == s.index + 1 && r.live, cancelled = k > s.index && r.cancelled)
+        // (travel S3a, change-14, INV-13) the next ride by the core's change (its own live departure, rebuilt every pass);
+        // the legs after it as planned
+        val nd = nextDep?.takeIf { it.leg == k }
+        l = l.copy(dep = nd?.at ?: r.departure, schedDep = nd?.scheduled ?: r.scheduledDeparture, arr = r.arrival, schedArr = r.scheduledArrival,
+            live = nd?.live ?: false, cancelled = k > s.index && r.cancelled)
     }
     if (r.isTrain && k >= s.index && code != null) {
         val lines = TrainNoticeStore.lines(rows, stops, code, r, r.toStop)
