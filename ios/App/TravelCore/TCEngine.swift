@@ -15,6 +15,8 @@ extension TC {
         var ride = RideMemory()
         /// S2a: the start gate's run of looks, its open ask, what was started or refused.
         var start = StartMemory()
+        /// (S3a) The last change snapshot, and the change and trip parts made from it.
+        var change = ChangeMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -37,6 +39,8 @@ extension TC {
         case startResult(StartResultIn)
         /// (S2a: the answer to "Which one?") What you did on a screen.
         case user(UserIn)
+        /// (S3a) The change ahead (SPEC 4.8), after each change-guide refresh and on each beat at or before a change.
+        case change(ChangeIn)
 
         var t: Double {
             switch self {
@@ -46,6 +50,7 @@ extension TC {
             case .look(let l): return l.t
             case .startResult(let r): return r.t
             case .user(let u): return u.t
+            case .change(let c): return c.t
             }
         }
     }
@@ -88,6 +93,10 @@ extension TC {
         var ride: RideFrame?
         /// (S2a) The start gate's last decision; nil before the first look.
         var start: StartFrame?
+        /// (S3a) The change ahead; nil on the last leg, or with no change snapshot.
+        var change: ChangeFrame?
+        /// (S3a) The trip end; nil with neither a ride nor a change snapshot.
+        var trip: TripFrame?
     }
 
     /// One step's result.
@@ -139,8 +148,21 @@ extension TC {
                 effects = made.effects
                 askedBefore = made.asked
             }
+        case .change(let c):
+            s.change.last = c
         }
-        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame)
+        // (S3a) the change and trip parts, made again at this time on a change, ride or clock event (the next ride's
+        // departure never freezes at the change, change-2); the other events keep them as they were
+        switch e {
+        case .change, .ride, .clock:
+            let c: ChangeIn? = s.change.last
+            s.change.frame = c.flatMap { Change.frame($0, t: e.t, ride: ride) }
+            s.change.trip = Trip.frame(ride: ride, change: c, changeFrame: s.change.frame, t: e.t)
+        case .watch, .look, .startResult, .user:
+            break
+        }
+        let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame,
+                          change: s.change.frame, trip: s.change.trip)
         // (S1c) the vehicle input of the snapshot the ride frame was made from, for INV-07
         let vehicle: RideIn.Vehicle? = ride != nil ? s.ride.last?.vehicle : nil
         // (S2a) the look the start part was made from, for INV-09/10/38; only on a look (a result or a pick decides
@@ -157,7 +179,7 @@ extension TC {
             gate = true
         case .startResult:
             gate = true
-        case .watch, .ride, .clock:
+        case .watch, .ride, .clock, .change:
             break
         }
         let violations: [Violation] = gate
@@ -169,6 +191,10 @@ extension TC {
         let fixed: Frame = Inv.repair(frame: frame, violations: violations, vehicle: vehicle, look: look)
         s.ride.frame = fixed.ride
         s.start.frame = fixed.start
+        if !gate {
+            s.change.frame = fixed.change
+            s.change.trip = fixed.trip
+        }
         Inv.repairMemory(&s.start, violations: violations, frame: fixed)
         for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
             out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v, hand: hand))))
@@ -181,6 +207,9 @@ extension TC {
     static func label(_ s: State, _ v: Violation, hand: UserIn.Hand? = nil) -> String {
         if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
         if v.inv == "INV-12", let h = hand { return Log.label(line: h.line, key: h.key) }
+        if Inv.changeInvs.contains(v.inv), let c = s.change.frame {
+            return Log.label(line: c.ride.line, key: c.ride.key)
+        }
         if Inv.startInvs.contains(v.inv) {
             let line: String = s.start.last?.candidates.first(where: { $0.key == v.key })?.line ?? ""
             return v.key.isEmpty ? "gate" : Log.label(line: line, key: v.key)

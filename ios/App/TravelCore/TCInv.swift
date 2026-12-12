@@ -9,9 +9,11 @@ extension TC {
     enum Inv {
         /// The invariants this core checks, in order.
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
-                                    "INV-09", "INV-10", "INV-11", "INV-12", "INV-38"]
+                                    "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
         static let startInvs: Set<String> = ["INV-09", "INV-10", "INV-11", "INV-12", "INV-38"]
+        /// The change and trip parts' (S3a).
+        static let changeInvs: Set<String> = ["INV-13", "INV-14", "INV-36"]
 
         /// Every violation of the frame and the effects, the ride's in the order INV-01, 02, 03, 04, 06, 07, 08 (as
         /// Android's). `used`: the inputs the ride's arrival was made from (INV-02); nil: not known here, so INV-02 is
@@ -20,9 +22,12 @@ extension TC {
         /// `look`: the start gate's look of this step (INV-09, 10, 38, 11); nil: not a look, so they are not checked.
         /// `board`: what the dock showed before boarding (INV-11); nil: the projection of this frame. `hand`: this step's
         /// start by hand (INV-12), `askedBefore`: the far-start ask for its key was made before this step; nil: none.
+        /// (S3a) `changeShown`: what the surfaces showed as the next ride's departure and the trip end (INV-13, INV-36);
+        /// nil: the frame's own projections.
         static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil,
                           vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil, board: Board? = nil,
-                          hand: UserIn.Hand? = nil, askedBefore: Bool = false) -> [Violation] {
+                          hand: UserIn.Hand? = nil, askedBefore: Bool = false,
+                          changeShown: Project.ChangeShown? = nil) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
                 if let v = inv01(frame, shown: shown) { out.append(v) }
@@ -45,6 +50,12 @@ extension TC {
                 }
             }
             if let h = hand, let v = inv12(h, effects: effects, asked: askedBefore) { out.append(v) }
+            if frame.change != nil || frame.trip != nil {
+                let cs: Project.ChangeShown = changeShown ?? Project.changeShown(frame, now: Double(frame.t))
+                if let v = inv13(frame, shown: cs) { out.append(v) }
+                if let c = frame.change, let v = inv14(c) { out.append(v) }
+                if let v = inv36(frame, shown: cs) { out.append(v) }
+            }
             return out
         }
 
@@ -144,7 +155,7 @@ extension TC {
                 }
                 g.start = st
             }
-            return repairRide(frame: g, violations: violations, vehicle: vehicle)
+            return repairChange(frame: repairRide(frame: g, violations: violations, vehicle: vehicle), violations: violations)
         }
 
         /// The start memory after the repairs: a start the repair emitted (INV-10) is the one started; a start the
@@ -547,6 +558,90 @@ extension TC {
             return nil
         }
 
+        // MARK: the change and the trip (S3a)
+
+        /// The change and trip parts' repairs: INV-14 makes the next ride `missed` and drops the offers outside the
+        /// window; INV-36 makes `doorEnd` again from `end`; INV-13's projections are made again from the frame. A ride
+        /// that doesn't call at your stop (INV-03's repair) shows no change.
+        static func repairChange(frame: Frame, violations: [Violation]) -> Frame {
+            var f: Frame = frame
+            for v in violations {
+                switch v.inv {
+                case "INV-14":
+                    guard var c = f.change else { continue }
+                    let a: Double = Double(c.anchor)
+                    c.instead = c.instead.filter { x in x.dep.map { Change.inWindow(Double($0.at), anchor: a) } ?? false }
+                    let inside: Bool = c.ride.dep.map { Change.inWindow(Double($0.at), anchor: a) } ?? false
+                    if !inside && c.ride.dep != nil {
+                        c.call = .missed
+                        c.reason = Change.outsideWindow
+                        c.inWindow = false
+                    }
+                    f.change = c
+                case "INV-36":
+                    guard var tr = f.trip else { continue }
+                    tr.doorEnd = tr.end.map { $0.at + tr.walkAfterS }
+                    f.trip = tr
+                case "INV-03":
+                    f.change?.showChange = false
+                default:
+                    break
+                }
+            }
+            return f
+        }
+
+        /// INV-13 One next ride: the Live Activity's countdown, friends and the live link at a change count down to the
+        /// next ride's departure (none for a missed ride, none when the change is not shown), and tab k+1 shows the next
+        /// ride itself. Repair: the projections are made again from `change`.
+        static func inv13(_ f: Frame, shown s: Project.ChangeShown) -> Violation? {
+            guard let c = f.change else { return nil }
+            let want: Int? = Change.leaves(c)
+            var bad: [String] = []
+            if f.ride != nil {
+                if s.activity != want { bad.append("activity") }
+                if s.friends != want { bad.append("friends") }
+                if s.liveLink != want { bad.append("liveLink") }
+            }
+            let tabDep: Int? = c.call == .missed ? nil : c.ride.dep?.at
+            if s.tabKey != nil && (s.tabKey != c.ride.key || s.tab != tabDep) { bad.append("tab") }
+            guard !bad.isEmpty else { return nil }
+            return Violation(inv: "INV-13", key: c.ride.key, detail: bad.joined(separator: ", ") + " differ")
+        }
+
+        /// INV-14 Next ride window: every ride offered instead departs in `[anchor − 60, anchor + 3 h]`; the next ride
+        /// itself only with a `missed` call when outside.
+        static func inv14(_ c: ChangeFrame) -> Violation? {
+            let a: Double = Double(c.anchor)
+            for x in c.instead {
+                guard let d = x.dep, Change.inWindow(Double(d.at), anchor: a) else {
+                    return Violation(inv: "INV-14", key: x.key, detail: "offered outside the window")
+                }
+            }
+            if c.call != .missed, let d = c.ride.dep, !Change.inWindow(Double(d.at), anchor: a) {
+                return Violation(inv: "INV-14", key: c.ride.key, detail: "next ride outside the window")
+            }
+            return nil
+        }
+
+        /// INV-36 One trip end: `doorEnd == end.at + walkAfterS`; the Live Activity shows `end.at`, the notification,
+        /// friends and the live link `doorEnd`. Repair: `doorEnd` and the projections are made again from `end`.
+        static func inv36(_ f: Frame, shown s: Project.ChangeShown) -> Violation? {
+            guard let tr = f.trip else { return nil }
+            var bad: [String] = []
+            let door: Int? = tr.end.map { $0.at + tr.walkAfterS }
+            if tr.doorEnd != door { bad.append("doorEnd") }
+            if f.ride != nil {
+                if s.activityEnd != tr.end?.at { bad.append("activity") }
+                if s.notificationEnd != tr.doorEnd { bad.append("notification") }
+                if s.friendsEnd != tr.doorEnd { bad.append("friends") }
+                if s.liveLinkEnd != tr.doorEnd { bad.append("liveLink") }
+            }
+            guard !bad.isEmpty else { return nil }
+            let key: String = f.ride?.key ?? f.change?.ride.key ?? "trip"
+            return Violation(inv: "INV-36", key: key, detail: bad.joined(separator: ", ") + " differ")
+        }
+
         /// What the release repair did, for the `ride guard ·` line.
         static func repairWords(_ inv: String) -> String {
             switch inv {
@@ -563,6 +658,9 @@ extension TC {
             case "INV-11": return "moving"
             case "INV-12": return "asks first"
             case "INV-38": return "asks loudly"
+            case "INV-13": return "projections rebuilt"
+            case "INV-14": return "missed"
+            case "INV-36": return "projections rebuilt"
             default: return "repaired"
             }
         }
