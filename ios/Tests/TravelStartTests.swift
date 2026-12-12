@@ -13,10 +13,130 @@ final class TravelStartTests: XCTestCase {
         try XCTUnwrap(o[section] as? [[String: Any]], "section " + section)
     }
 
-    /// The five sections and nothing else.
+    /// The five S2a sections and S2b's three, and nothing else.
     func test_sections() throws {
         let o = try start()
-        XCTAssertEqual(Set(o.filter { $0.value is [Any] }.keys), ["evidence", "filter", "tie", "decide", "liveness"])
+        XCTAssertEqual(Set(o.filter { $0.value is [Any] }.keys),
+                       ["evidence", "filter", "tie", "decide", "liveness", "boardingVehicle", "byHand", "inRide"])
+    }
+
+    // MARK: S2b (rules 7, 8, 10)
+
+    /// Rule 7: the look's boarding vehicle (also on the frame of a look through `TC.step`) and the dock's board.
+    func test_boardingVehicle() throws {
+        let cs = try cases(try start(), "boardingVehicle")
+        XCTAssertGreaterThanOrEqual(cs.count, 10)
+        for c in cs {
+            let name: String = "boardingVehicle/" + (c["name"] as? String ?? "")
+            let input = try XCTUnwrap(c["in"] as? [String: Any], name)
+            let l: TC.LookIn = try TravelJSON.lookIn(try XCTUnwrap(input["look"] as? [String: Any], name), name)
+            let moving: Bool = input["moving"] as? Bool ?? false
+            let w = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let bv: TC.Boarding? = TC.Start.boardingVehicle(l)
+            var st = TC.StartFrame(place: l.place, best: nil, level: nil, tie: [], looks: 0, decision: .wait, key: nil,
+                                   why: "", ask: nil)
+            st.boardingVehicle = bv
+            let got: String? = TravelJSON.start(st)["boardingVehicle"].map { TravelJSON.canonical($0) }
+            let want: String? = (w["boardingVehicle"] as? [String: Any]).map { TravelJSON.canonical($0) }
+            XCTAssertEqual(got, want, name + ": boardingVehicle")
+            let wantBoard = try XCTUnwrap(w["board"] as? [String: Any], name + ": board")
+            XCTAssertEqual(TravelJSON.canonical(TravelJSON.board(TC.Start.board(st, moving: moving))),
+                           TravelJSON.canonical(wantBoard), name + ": board")
+            var s = TC.State()
+            let step = TC.step(&s, .look(l))
+            XCTAssertEqual(step.frame.start?.boardingVehicle, bv, name + ": the look's frame")
+            XCTAssertEqual(step.violations.filter { $0.inv == "INV-11" }, [], name + ": INV-11")
+        }
+    }
+
+    /// Rule 8's answer for a row.
+    func test_byHand() throws {
+        let cs = try cases(try start(), "byHand")
+        XCTAssertGreaterThanOrEqual(cs.count, 6)
+        for c in cs {
+            let name: String = "byHand/" + (c["name"] as? String ?? "")
+            let input = try XCTUnwrap(c["in"] as? [String: Any], name)
+            let w = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let got: TC.Start.ByHand = TC.Start.byHand(near: input["near"] as? Bool ?? false,
+                                                       metresToStop: TravelJSON.num(input["metresToStop"]))
+            XCTAssertEqual(got.rawValue, w["decision"] as? String, name)
+        }
+    }
+
+    /// Rules 8 and 10 through `TC.step`: in-ride looks, starts by hand, the far-start ask.
+    func test_inRide() throws {
+        try gate("inRide", min: 12)
+    }
+
+    // MARK: INV-11, INV-12 (tc-inv-vectors.json)
+
+    /// INV-11 on a look's step (with the dock's `shown` board when the case gives one): the violations, the repaired
+    /// frame.start, effects and board.
+    func test_inv11() throws {
+        let w = try TravelFiles.object("tc-inv-vectors.json")
+        let list = try XCTUnwrap(w["INV-11"] as? [[String: Any]], "tc-inv-vectors.json section INV-11")
+        XCTAssertGreaterThanOrEqual(list.count, 8)
+        var fired = false
+        var clean = false
+        for c in list {
+            let name: String = "INV-11/" + (c["name"] as? String ?? "")
+            let frame: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(c["frame"] as? [String: Any], name), name)
+            let look: TC.LookIn = try TravelJSON.lookIn(try XCTUnwrap(c["look"] as? [String: Any], name), name,
+                                                        t: Double(frame.t))
+            let shown: TC.Board? = try (c["shown"] as? [String: Any]).map { try TravelJSON.boardIn($0, name) }
+            let effects: [TC.Effect] = try TravelJSON.effectsIn(c["effects"] as? [[String: Any]] ?? [], name)
+            let want = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let got: [TC.Violation] = TC.Inv.check(frame: frame, effects: effects, look: look, board: shown)
+            XCTAssertEqual(got.map(\.inv), TravelFiles.strings(want["violations"]), name + ": violations")
+            XCTAssertEqual(got.map(\.key), TravelFiles.strings(want["keys"]), name + ": keys")
+            XCTAssertEqual(got.map(\.detail), TravelFiles.strings(want["details"]), name + ": details")
+            let rep = try XCTUnwrap(want["repaired"] as? [String: Any], name + ": repaired")
+            let fixed: TC.Frame = TC.Inv.repair(frame: frame, violations: got, look: look)
+            let wantStart: String? = (rep["start"] as? [String: Any]).map { TravelJSON.canonical($0) }
+            XCTAssertEqual(fixed.start.map { TravelJSON.canonical(TravelJSON.start($0)) }, wantStart, name + ": repaired start")
+            let wantEffects: [TC.Effect] = try TravelJSON.effectsIn(rep["effects"] as? [[String: Any]] ?? [], name)
+            XCTAssertEqual(TC.Inv.repair(effects: effects, violations: got, frame: frame, look: look), wantEffects,
+                           name + ": repaired effects")
+            if let wb = rep["board"] as? [String: Any] {
+                let board: TC.Board = TC.Start.board(fixed.start, moving: TC.Start.atSpeed(look))
+                XCTAssertEqual(TravelJSON.canonical(TravelJSON.board(board)), TravelJSON.canonical(wb), name + ": repaired board")
+            }
+            if got.isEmpty { clean = true } else { fired = true }
+        }
+        XCTAssertTrue(fired, "INV-11 has a violating case")
+        XCTAssertTrue(clean, "INV-11 has a clean case")
+    }
+
+    /// INV-12 on a hand step (`askedBefore`: the far-start ask for the key was made before): the violations, the
+    /// repaired frame.start and effects.
+    func test_inv12() throws {
+        let w = try TravelFiles.object("tc-inv-vectors.json")
+        let list = try XCTUnwrap(w["INV-12"] as? [[String: Any]], "tc-inv-vectors.json section INV-12")
+        XCTAssertGreaterThanOrEqual(list.count, 6)
+        var fired = false
+        var clean = false
+        for c in list {
+            let name: String = "INV-12/" + (c["name"] as? String ?? "")
+            let frame: TC.Frame = try TravelJSON.frameIn(try XCTUnwrap(c["frame"] as? [String: Any], name), name)
+            let hand: TC.UserIn.Hand = try TravelJSON.handIn(try XCTUnwrap(c["hand"] as? [String: Any], name), name)
+            let asked: Bool = c["askedBefore"] as? Bool ?? false
+            let effects: [TC.Effect] = try TravelJSON.effectsIn(c["effects"] as? [[String: Any]] ?? [], name)
+            let want = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let got: [TC.Violation] = TC.Inv.check(frame: frame, effects: effects, hand: hand, askedBefore: asked)
+            XCTAssertEqual(got.map(\.inv), TravelFiles.strings(want["violations"]), name + ": violations")
+            XCTAssertEqual(got.map(\.key), TravelFiles.strings(want["keys"]), name + ": keys")
+            XCTAssertEqual(got.map(\.detail), TravelFiles.strings(want["details"]), name + ": details")
+            let rep = try XCTUnwrap(want["repaired"] as? [String: Any], name + ": repaired")
+            let fixed: TC.Frame = TC.Inv.repair(frame: frame, violations: got)
+            let wantStart: String? = (rep["start"] as? [String: Any]).map { TravelJSON.canonical($0) }
+            XCTAssertEqual(fixed.start.map { TravelJSON.canonical(TravelJSON.start($0)) }, wantStart, name + ": repaired start")
+            let wantEffects: [TC.Effect] = try TravelJSON.effectsIn(rep["effects"] as? [[String: Any]] ?? [], name)
+            XCTAssertEqual(TC.Inv.repair(effects: effects, violations: got, frame: frame, hand: hand), wantEffects,
+                           name + ": repaired effects")
+            if got.isEmpty { clean = true } else { fired = true }
+        }
+        XCTAssertTrue(fired, "INV-12 has a violating case")
+        XCTAssertTrue(clean, "INV-12 has a clean case")
     }
 
     /// Each candidate's level and hard refusal (rules 1, 9).

@@ -103,6 +103,8 @@ extension TC {
         s.t = TC.Num.whole(e.t)
         var effects: [Effect] = []
         var ride: RideFrame? = s.ride.frame
+        // (S2b) the far-start ask was made for the hand's key before this step (INV-12)
+        var askedBefore = false
         switch e {
         case .watch(let w):
             effects = Watch.look(&s.watch, w)
@@ -130,7 +132,9 @@ extension TC {
         case .user(let u):
             // (S2b) a start by hand through rule 8; else (S2a) the answer to the gate's "Which one?"
             if let h = u.hand {
-                effects = Start.hand(once: &s.once, h)
+                let made = Start.hand(&s.start, once: &s.once, h)
+                effects = made.effects
+                askedBefore = made.asked
             } else if let k = u.pick {
                 effects = Start.pick(&s.start, once: &s.once, k).effects
             }
@@ -156,7 +160,8 @@ extension TC {
             break
         }
         let violations: [Violation] = gate
-            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look, hand: hand)
+            ? Inv.check(frame: Frame(t: frame.t, start: frame.start), effects: effects, look: look, hand: hand,
+                        askedBefore: askedBefore)
             : Inv.check(frame: frame, effects: effects, used: s.ride.used, vehicle: vehicle, look: look)
         guard !violations.isEmpty else { return Step(frame: frame, effects: effects, violations: []) }
         var out: [Effect] = Inv.repair(effects: effects, violations: violations, frame: frame, look: look, hand: hand)
@@ -165,15 +170,16 @@ extension TC {
         s.start.frame = fixed.start
         Inv.repairMemory(&s.start, violations: violations, frame: fixed)
         for v in violations where s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
-            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v))))
+            out.append(.log(kind: .ride, line: Log.guardLine(v, label: label(s, v, hand: hand))))
         }
         return Step(frame: fixed, effects: out, violations: violations)
     }
 
-    /// The guard line's label: the watch's line for INV-05; the vehicle's `line·last4` for a start invariant (INV-09,
-    /// 10, 11, 12, 38); the ride's `line·last4` for a ride invariant.
-    static func label(_ s: State, _ v: Violation) -> String {
+    /// The guard line's label: the watch's line for INV-05; the hand's row for INV-12; the vehicle's `line·last4` for a
+    /// start invariant (INV-09, 10, 11, 38); the ride's `line·last4` for a ride invariant.
+    static func label(_ s: State, _ v: Violation, hand: UserIn.Hand? = nil) -> String {
         if v.inv == "INV-05" { return s.watch.last?.line ?? v.key }
+        if v.inv == "INV-12", let h = hand { return Log.label(line: h.line, key: h.key) }
         if Inv.startInvs.contains(v.inv) {
             let line: String = s.start.last?.candidates.first(where: { $0.key == v.key })?.line ?? ""
             return v.key.isEmpty ? "gate" : Log.label(line: line, key: v.key)

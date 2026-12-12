@@ -115,6 +115,13 @@ enum StartLook {
         return nil
     }
 
+    /// (travel S2b, SPEC 4.6 rule 10) The ride the gate started among `fx`: a start without a vehicle key ("", the next
+    /// leg's planned ride by its timetable) is the frame's start key, the planned ride's; nil: no start.
+    static func startedRide(_ fx: [TC.Effect]) -> String? {
+        guard let k = started(fx) else { return nil }
+        return k.isEmpty ? TravelHost.shared.frame.start?.key : k
+    }
+
     /// (travel S2b) Whether the gate's effects start `key` (a `startRide` for it).
     static func starts(_ fx: [TC.Effect], _ key: String) -> Bool {
         fx.contains { e in
@@ -134,8 +141,8 @@ enum StartLook {
 
     /// (travel S2b, SPEC 4.6 rule 8) A start by hand from a row through the gate (`TC.Start.byHand`): true when the gate
     /// starts it (`startRide` for `key`). `near`: the row's vehicle near you, or a ride runs already (never asked first).
-    static func byHand(key: String, line: String, near: Bool, metresToStop: Double? = nil) -> Bool {
-        let h = TC.UserIn.Hand(key: key, line: line, near: near, metresToStop: metresToStop)
+    static func byHand(key: String, line: String, isTrain: Bool = false, near: Bool, metresToStop: Double? = nil) -> Bool {
+        let h = TC.UserIn.Hand(key: key, line: line, kind: isTrain ? .train : .bus, near: near, metresToStop: metresToStop)
         return starts(TravelHost.shared.send(.user(TC.UserIn(t: Date().timeIntervalSince1970, hand: h))), key)
     }
 }

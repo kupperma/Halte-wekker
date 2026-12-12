@@ -97,21 +97,41 @@ enum TravelJSON {
         if let l = st.level { out["level"] = l }
         if let k = st.key { out["key"] = k }
         if let a = st.ask { out["ask"] = ["rows": a.rows, "loud": a.loud, "why": a.why] }
-        if let b = st.boardingVehicle { out["boardingVehicle"] = b }
+        if let b = st.boardingVehicle {
+            out["boardingVehicle"] = ["key": b.key, "line": b.line, "kind": b.kind.rawValue, "level": b.level] as [String: Any]
+        }
         return out
     }
 
-    /// (S2b) A `user` event: the gate's pick (`pick`), or a start by hand (`hand`: {key, line, near, metresToStop, sure}).
+    /// (S2b, rule 7) The dock's board projection: {state, title}, the title left out for none.
+    static func board(_ b: TC.Board) -> [String: Any] {
+        var out: [String: Any] = ["state": b.state.rawValue]
+        if let t = b.title { out["title"] = t }
+        return out
+    }
+
+    /// (S2b) A board projection from its JSON (`shown`, `want.board`).
+    static func boardIn(_ o: [String: Any], _ name: String) throws -> TC.Board {
+        let st: String = o["state"] as? String ?? ""
+        let mode = try XCTUnwrap(TC.Board.Mode(rawValue: st), name + ": board state " + st)
+        return TC.Board(state: mode, title: o["title"] as? String)
+    }
+
+    /// (S2b) A `user` event: the gate's pick (`pick`), or a start by hand (`hand`).
     static func userIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.UserIn {
         var hand: TC.UserIn.Hand?
-        if let h = o["hand"] as? [String: Any] {
-            hand = TC.UserIn.Hand(key: try XCTUnwrap(h["key"] as? String, name + ": hand key"), line: h["line"] as? String ?? "",
-                                  near: h["near"] as? Bool ?? false, metresToStop: num(h["metresToStop"]),
-                                  sure: h["sure"] as? Bool ?? false)
-        }
+        if let h = o["hand"] as? [String: Any] { hand = try handIn(h, name) }
         let pick: String? = o["pick"] as? String
         if hand == nil, pick == nil { XCTFail(name + ": user event with neither pick nor hand") }
         return TC.UserIn(t: num(o["t"]) ?? t, pick: pick, hand: hand)
+    }
+
+    /// (S2b, rule 8) A start by hand: {key, line, kind, metresToStop?, near, sure}.
+    static func handIn(_ h: [String: Any], _ name: String) throws -> TC.UserIn.Hand {
+        let key: String = try XCTUnwrap(h["key"] as? String, name + ": hand key")
+        return TC.UserIn.Hand(key: key, line: h["line"] as? String ?? "", kind: try kind(h["kind"], name),
+                              near: h["near"] as? Bool ?? false, metresToStop: num(h["metresToStop"]),
+                              sure: h["sure"] as? Bool ?? false)
     }
 
     /// The ride part (SPEC 3.3, S1b): the keys SPEC 3.3 names and phase, tz, known, planned and boardIndex (as the
@@ -302,10 +322,15 @@ enum TravelJSON {
         if let a = o["ask"] as? [String: Any] {
             ask = TC.AskIn(rows: a["rows"] as? [String] ?? [], loud: a["loud"] as? Bool ?? false, why: a["why"] as? String ?? "")
         }
-        return TC.StartFrame(place: o["place"] as? String ?? "", best: o["best"] as? String, level: int(o["level"]),
-                             tie: o["tie"] as? [String] ?? [], looks: int(o["looks"]) ?? 0, decision: decision,
-                             key: o["key"] as? String, why: o["why"] as? String ?? "", ask: ask,
-                             longWay: o["longWay"] as? Bool ?? false)
+        var st = TC.StartFrame(place: o["place"] as? String ?? "", best: o["best"] as? String, level: int(o["level"]),
+                               tie: o["tie"] as? [String] ?? [], looks: int(o["looks"]) ?? 0, decision: decision,
+                               key: o["key"] as? String, why: o["why"] as? String ?? "", ask: ask,
+                               longWay: o["longWay"] as? Bool ?? false)
+        if let b = o["boardingVehicle"] as? [String: Any] {
+            st.boardingVehicle = TC.Boarding(key: b["key"] as? String ?? "", line: b["line"] as? String ?? "",
+                                             kind: try kind(b["kind"], name), level: int(b["level"]) ?? 0)
+        }
+        return st
     }
 
     /// The snapshot's vehicle input (a ride input's `vehicle`, an INV-07 case's `vehicle`).

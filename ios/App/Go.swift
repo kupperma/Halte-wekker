@@ -1597,7 +1597,7 @@ final class GoStore: ObservableObject {
     /// sent, else by the same rule on this look (`TC.Start.boardingVehicle`); nil: none.
     private func boardingSeen(_ look: TC.LookIn, sent: Bool, _ ms: [Match]) -> Vehicle? {
         let f: TC.StartFrame? = TravelHost.shared.frame.start
-        let key: String? = sent && f?.place == look.place ? f?.boardingVehicle : TC.Start.boardingVehicle(look)?.key
+        let key: String? = sent && f?.place == look.place ? f?.boardingVehicle?.key : TC.Start.boardingVehicle(look)?.key
         guard let k = key else { return nil }
         return StartLook.vehicle(k, in: ms) ?? gateSeen[k]
     }
@@ -2012,7 +2012,8 @@ final class GoStore: ObservableObject {
         guard let r = RoutePlan.from(t), let trip else { return }
         let m: Double? = farMetres(t)
         let f0: Ride = t.first
-        let hand = TC.UserIn.Hand(key: f0.tripId, line: f0.line, near: seen || onBoard != nil, metresToStop: m, sure: sure)
+        let hand = TC.UserIn.Hand(key: f0.tripId, line: f0.line, kind: f0.isTrain ? .train : .bus, near: seen || onBoard != nil,
+                                  metresToStop: m, sure: sure)
         let fx: [TC.Effect] = TravelHost.shared.send(.user(TC.UserIn(t: Date().timeIntervalSince1970, hand: hand)))
         guard StartLook.starts(fx, f0.tripId) else {
             if StartLook.ask(fx) != nil {

@@ -5471,7 +5471,272 @@
      "vehicleKey": "T-IC-A"
     }
    ]
+  },
+  {
+   "id": "F10",
+   "step": "s2b",
+   "covers": [],
+   "regression": [
+    "match-3"
+   ],
+   "source": "F10, curated from a field ride (iOS 0.54.23): at the last change the next leg's bus 1 had no live time and no GPS of its own; the wait looks said 'not going yet' while you stood near its stop, then you moved off with it and the old app started the next leg by its timetable without a vehicle. The core starts it at that look, never later (rule 10), and never on another vehicle. Wait-look movement from the log, shifted; the change's other choices left out.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000003,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 15.7,
+      "movingS": 30,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000068,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 10,
+      "movingS": 83,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000134,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 0,
+      "movingS": 18,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000198,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000263,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": true,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000328,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 8.7,
+      "movingS": 30,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": true,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000392,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 6,
+      "movingS": 11,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": true,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000414,
+     "look": {
+      "tz": 3600,
+      "place": "nextLeg",
+      "movingMps": 6,
+      "movingS": 33,
+      "ready": true,
+      "justEnded": [],
+      "timetableAllowed": true,
+      "candidates": [
+       {
+        "key": "T1a",
+        "line": "1",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": true,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000413
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide"
+    },
+    {
+     "t": 1797000414,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "",
+     "why": "next leg by its timetable"
+    },
+    {
+     "t": 1797000414,
+     "path": "start.key",
+     "eq": "T1a"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000414
+     ],
+     "path": "effects",
+     "containsKind": "startRide",
+     "once": true
+    }
+   ]
   }
  ],
- "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py."
+ "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
+ "aboutS2b": "S2b field case F10 (VECTORS-PLAN 6, SPEC 6 S2b DoD): the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py."
 }

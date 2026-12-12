@@ -17,10 +17,12 @@ extension TC {
         /// Android's). `used`: the inputs the ride's arrival was made from (INV-02); nil: not known here, so INV-02 is
         /// not checked. `shown`: what the surfaces it names showed as the leg's arrival (INV-01); nil: the frame's own
         /// projections. `vehicle`: the snapshot's vehicle input (INV-07); nil: not known here, so INV-07 is not checked.
-        /// `look`: the start gate's look of this step (INV-09, 10, 11, 38); nil: not a look, so they are not checked.
-        /// `hand`: this step's start by hand (INV-12); nil: none.
+        /// `look`: the start gate's look of this step (INV-09, 10, 38, 11); nil: not a look, so they are not checked.
+        /// `board`: what the dock showed before boarding (INV-11); nil: the projection of this frame. `hand`: this step's
+        /// start by hand (INV-12), `askedBefore`: the far-start ask for its key was made before this step; nil: none.
         static func check(frame: Frame, effects: [Effect], used: [TimeIn]? = nil, shown: Project.Shown? = nil,
-                          vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil, hand: UserIn.Hand? = nil) -> [Violation] {
+                          vehicle: RideIn.Vehicle? = nil, look: LookIn? = nil, board: Board? = nil,
+                          hand: UserIn.Hand? = nil, askedBefore: Bool = false) -> [Violation] {
             var out: [Violation] = []
             if let r = frame.ride {
                 if let v = inv01(frame, shown: shown) { out.append(v) }
@@ -38,11 +40,11 @@ extension TC {
                 if let v = inv09(l, effects: effects) { out.append(v) }
                 if let st = frame.start {
                     if let v = inv10(st, l) { out.append(v) }
-                    if let v = inv11(st, l) { out.append(v) }
                     if let v = inv38(st, l, effects: effects) { out.append(v) }
+                    if let v = inv11(st, l, moving: Start.atSpeed(l), shown: board) { out.append(v) }
                 }
             }
-            if let h = hand, let v = inv12(h, effects: effects) { out.append(v) }
+            if let h = hand, let v = inv12(h, effects: effects, asked: askedBefore) { out.append(v) }
             return out
         }
 
@@ -58,8 +60,15 @@ extension TC {
                 case "INV-12":
                     // the start by hand far from the stop asks first ("Start anyway?")
                     out = out.map { e in
-                        guard case .startRide(let k, _, _) = e, k == v.key else { return e }
+                        guard case .startRide(let k, let why, _) = e, k == v.key, why == Start.handWhy else { return e }
                         return .ask(AskIn(rows: [k], loud: false, why: Start.farWhy))
+                    }
+                case "INV-09" where v.key.isEmpty:
+                    // (rule 10) a start without a vehicle key the look does not allow: an ask for the best
+                    let rows: [String] = look.map { evidenceRows($0) } ?? []
+                    out = out.map { e in
+                        guard case .startRide(let k, _, _) = e, k.isEmpty else { return e }
+                        return .ask(AskIn(rows: rows, loud: false, why: "evidence"))
                     }
                 case "INV-09":
                     // the start becomes an ask
@@ -104,7 +113,8 @@ extension TC {
                         st.key = nil
                         st.longWay = false
                         st.why = "evidence"
-                        st.ask = AskIn(rows: [v.key], loud: false, why: "evidence")
+                        let rows: [String] = v.key.isEmpty ? (look.map { evidenceRows($0) } ?? []) : [v.key]
+                        st.ask = AskIn(rows: rows, loud: false, why: "evidence")
                     case "INV-10":
                         st.decision = .start
                         st.key = v.key
@@ -114,6 +124,13 @@ extension TC {
                     case "INV-11":
                         // "boarding" names no vehicle it may not: moving, with the pick ask
                         st.boardingVehicle = nil
+                    case "INV-12":
+                        // the start by hand far from the stop becomes the far-start ask
+                        st.decision = .ask
+                        st.key = nil
+                        st.longWay = false
+                        st.why = Start.farWhy
+                        st.ask = AskIn(rows: [v.key], loud: false, why: Start.farWhy)
                     case "INV-38":
                         st.decision = .ask
                         st.key = nil
@@ -139,8 +156,13 @@ extension TC {
                     m.started = v.key
                     m.startedFlag = false
                 case "INV-09", "INV-38":
-                    if m.started == v.key || v.inv == "INV-38" { m.started = nil }
+                    if m.started == v.key || v.inv == "INV-38" || v.key.isEmpty { m.started = nil }
                     m.ask = frame.start?.ask
+                case "INV-12":
+                    // the far-start ask was made; the key is no longer started or picked
+                    m.farAsked.insert(v.key)
+                    if m.started == v.key { m.started = nil }
+                    if m.picked == v.key { m.picked = nil }
                 default:
                     break
                 }
@@ -408,7 +430,12 @@ extension TC {
         /// `TimetableStart.allowed`, with the place's rule ready (never a timetable-only one beside an E3: rule 2).
         /// Repair: the start becomes an ask.
         static func inv09(_ l: LookIn, effects: [Effect]) -> Violation? {
+            var fixed: [Effect] = []
             for e in effects {
+                guard let k = keyed(e, l) else { return Violation(inv: "INV-09", key: "", detail: "no vehicle key") }
+                fixed.append(k)
+            }
+            for e in fixed {
                 guard case .startRide(let key, let why, _) = e else { continue }
                 if l.justEnded.contains(key) { return Violation(inv: "INV-09", key: key, detail: "a ride just ended on it") }
                 if let c = l.candidates.first(where: { $0.key == key }), let h = Start.hardRefusal(c, l) {
@@ -426,6 +453,22 @@ extension TC {
                 }
             }
             return nil
+        }
+
+        /// (S2b, rule 10) A `startRide` without a vehicle key read as the look's planned ride (its evidence start, why
+        /// "E1") when the look allows it: a `nextLeg` look whose single best is the planned ride at E1, ready, inside the
+        /// timetable window; nil: it does not. Every other effect as it is.
+        static func keyed(_ e: Effect, _ l: LookIn) -> Effect? {
+            guard case .startRide(let k, _, let flag) = e, k.isEmpty else { return e }
+            let left: [LookIn.Candidate] = Start.ranked(Start.filter(l))
+            guard let best = left.first, Start.tied(l, left).isEmpty, Start.ready(l), Start.mayStart(best, l),
+                  Start.nextLegByTimetable(l, best) else { return nil }
+            return .startRide(vehicleKey: best.key, why: "E1", allowLongWayRefusal: flag)
+        }
+
+        /// The rows of INV-09's ask for a start without a vehicle key: the look's best, if any.
+        static func evidenceRows(_ l: LookIn) -> [String] {
+            Start.ranked(Start.filter(l)).first.map { [$0.key] } ?? []
         }
 
         /// The key liveness starts on a look (rule 5): the best without a tie; in a tie the planned or docked row, else
@@ -468,26 +511,37 @@ extension TC {
         // MARK: S2b
 
         /// INV-11 Boarding names its vehicle: the frame's boarding vehicle is a candidate left after rules 1-2, at E2 or
-        /// higher, near the stop (speed alone, a timetable fit or one away from the stop is never "boarding"). Repair:
-        /// none named (moving, with the pick ask).
-        static func inv11(_ st: StartFrame, _ l: LookIn) -> Violation? {
-            guard let k = st.boardingVehicle else { return nil }
-            guard let c = Start.filter(l).first(where: { $0.key == k }) else {
-                return Violation(inv: "INV-11", key: k, detail: "not a candidate that fits")
+        /// higher, near the stop, as the look has it (key, line, kind, level), and the dock's "boarding" names its line;
+        /// "boarding" without one never shows (speed alone is "moving" with the pick ask). `moving`: you move like a
+        /// vehicle; `shown`: what the dock showed (nil: the projection of this frame). Repair: none named.
+        static func inv11(_ st: StartFrame, _ l: LookIn, moving: Bool, shown: Board? = nil) -> Violation? {
+            let b: Board = shown ?? Start.board(st, moving: moving)
+            guard let bv = st.boardingVehicle else {
+                if b.state == .boarding { return Violation(inv: "INV-11", key: "", detail: "boarding without a vehicle") }
+                return nil
             }
-            if Start.level(c) < 2 { return Violation(inv: "INV-11", key: k, detail: "E" + String(Start.level(c))) }
-            if !c.nearStop { return Violation(inv: "INV-11", key: k, detail: "not near the stop") }
+            guard let c = Start.ranked(Start.filter(l)).first(where: { $0.key == bv.key }) else {
+                return Violation(inv: "INV-11", key: bv.key, detail: "not a candidate")
+            }
+            if Start.level(c) < 2 { return Violation(inv: "INV-11", key: bv.key, detail: "below E2") }
+            if !c.nearStop { return Violation(inv: "INV-11", key: bv.key, detail: "not near the stop") }
+            if bv != Boarding(key: c.key, line: c.line, kind: c.kind, level: Start.level(c)) {
+                return Violation(inv: "INV-11", key: bv.key, detail: "not as the look has it")
+            }
+            if b.state != .boarding || b.title != Start.boardingTitle(bv) {
+                return Violation(inv: "INV-11", key: bv.key, detail: "the title does not name it")
+            }
             return nil
         }
 
         /// INV-12 FarStart: a start by hand from a row whose vehicle is not near you, more than 1000 m from its first stop,
-        /// asks first ("Start anyway?") unless that was said. Repair: the start becomes that ask.
-        static func inv12(_ h: UserIn.Hand, effects: [Effect]) -> Violation? {
-            guard Start.byHand(h) == .farStart else { return nil }
+        /// needs "Start anyway" said to the far-start ask made before this step (`asked`). Repair: the start becomes that
+        /// ask.
+        static func inv12(_ h: UserIn.Hand, effects: [Effect], asked: Bool) -> Violation? {
+            guard Start.byHand(near: h.near, metresToStop: h.metresToStop) == .farStart, !(h.sure && asked) else { return nil }
             for e in effects {
-                if case .startRide(let k, _, _) = e, k == h.key {
-                    let m: Int = TC.Num.whole(h.metresToStop ?? 0)
-                    return Violation(inv: "INV-12", key: k, detail: "by hand " + String(m) + " m from the stop, not asked first")
+                if case .startRide(let k, let why, _) = e, k == h.key, why == Start.handWhy {
+                    return Violation(inv: "INV-12", key: k, detail: "no far start first")
                 }
             }
             return nil

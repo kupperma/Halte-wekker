@@ -329,7 +329,7 @@ struct TripDockBar: View {
         let own: Bool = r.yours || v.tripId == t.first.tripId
         // TC: hand S2b
         if own { go.startByHand(t, seen: BoardAsk.near(metres: v.metres, isTrain: v.isTrain)); return }
-        guard StartLook.byHand(key: v.tripId, line: v.line, near: true) else { return }
+        guard StartLook.byHand(key: v.tripId, line: v.line, isTrain: v.isTrain, near: true) else { return }
         HomeActions.startOnBoardByHand(Vehicle(tripId: v.tripId, line: v.line, isTrain: v.isTrain), live: live, trip: trip, near: near)
     }
 

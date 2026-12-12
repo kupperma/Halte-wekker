@@ -1047,7 +1047,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     func nextLegByHand() -> Bool {
         guard phase == .transfer, index + 1 < legs.count else { return false }
         let p: PlannedRide? = plannedRide(index + 1)
-        return StartLook.byHand(key: p?.tripId ?? "leg \(index + 1)", line: p?.line ?? "", near: true)
+        return StartLook.byHand(key: p?.tripId ?? "leg \(index + 1)", line: p?.line ?? "", isTrain: p?.isTrain ?? false, near: true)
     }
 
     /// `held`: the ride it holds on its road (see `heldPick`): one you picked, or (`fromPlan`) the planned one you're on
@@ -2333,7 +2333,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                                         ready: true, pick: mk)
                     let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
                     if let a = StartLook.ask(fx) { StartLook.tellLoud(a, ranked) }
-                    guard let k = StartLook.started(fx) else { lastBest = mk; continue }
+                    guard let k = StartLook.startedRide(fx) else { lastBest = mk; continue }
                     var take: Match = m
                     var takeStops: [TripStop] = stops
                     if k != mk {
@@ -2430,7 +2430,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let look: TC.LookIn = rideLook(nextLeg: nextLeg, seen, planned: p, plannedRow: true, calls: calls, ready: ready, pick: p.tripId)
         let fx: [TC.Effect] = TravelHost.shared.send(.look(look))
         if let a = StartLook.ask(fx) { StartLook.tellLoud(a, seen) }
-        guard let k = StartLook.started(fx) else { return false }
+        // (rule 10: a start without a vehicle key is the planned ride by its timetable, inside its window)
+        guard let k = StartLook.startedRide(fx) else { return false }
         let ok: Bool = k == p.tripId && (!vehicleless || TC.Start.vehicleless(look))
         let why: String? = ok ? nil : (k == p.tripId ? "no vehicle of its own outside its timetable window" : "not the one the ride's look took")
         rideStarted(k, refused: why)
@@ -2805,7 +2806,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     func choose(_ p: PanelTrip) {
         let f = p.trip.first
         // (travel S2b, SPEC 4.6 rule 8) through the start gate's `byHand`: in a ride, near
-        guard StartLook.byHand(key: f.tripId, line: f.line, near: true) else { return }
+        guard StartLook.byHand(key: f.tripId, line: f.line, isTrain: f.isTrain, near: true) else { return }
         detectTask?.cancel()
         pickedByHand = true
         let v = Vehicle(tripId: f.tripId, line: f.line, isTrain: f.isTrain)
@@ -3554,7 +3555,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     func applyHandPick(_ p: HandPick) async {
         guard phase == .sleeping || phase == .awake, index == p.leg, route?.id == p.routeId else { return }
         // (travel S2b, SPEC 4.6 rule 8) a pick by hand goes through the start gate's `byHand`: in a ride, near
-        guard StartLook.byHand(key: p.vehicle.tripId, line: p.vehicle.line, near: true) else { return }
+        guard StartLook.byHand(key: p.vehicle.tripId, line: p.vehicle.line, isTrain: p.vehicle.isTrain, near: true) else { return }
         let old = vehicle
         detectTask?.cancel(); detectTask = nil
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candGPS.restart()
