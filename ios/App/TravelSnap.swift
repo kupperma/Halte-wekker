@@ -211,4 +211,18 @@ enum TravelSnap {
         }
         return out
     }
+
+    /// (travel S3b review, change-22, SPEC 4.8 `switchedTo`) A Switch rewrote the next leg onto the ride you chose
+    /// (`switchedKey` for leg `switchedLeg`, 0-based): the core is told it was chosen (`switchedTo` = the planned ride, as
+    /// Android sends it), so the outcome once that leg runs is "took another", never "made". The planned ride keeps its own
+    /// times and its own GPS read: the copy of it among the options is dropped (the core would take that one, without
+    /// them). A pick at the change (Faster) is sent as `switchedTo` already and stays as it is.
+    static func switched(_ c: TC.ChangeIn, switchedLeg: Int?, switchedKey: String?) -> TC.ChangeIn {
+        guard c.switchedTo == nil, !c.isLastLeg, let p = c.planned, let leg = switchedLeg, let key = switchedKey,
+              leg == c.nextLeg, key == p.key else { return c }
+        var out = c
+        out.switchedTo = p.key
+        out.options.removeAll { $0.key == p.key }
+        return out
+    }
 }

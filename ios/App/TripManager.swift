@@ -4342,6 +4342,19 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if g != changeGuide { changeGuide = g }
             return
         }
+        // (travel S3b review, change-8, logs-7, INV-17) the core calls made: you move with the next ride. The guide says
+        // so in the core's words ("On the bus 1"): no countdown to a ride you're on ("It leaves before you’re there"), no
+        // switch, a miss told before taken back
+        if let c = fc, c.call == TC.Change.made {
+            let key: String = "\(index)|\(planned.tripId)"
+            if changeGuide?.missed == true, changeGuide?.planned?.tripId == planned.tripId {
+                rideLog("change · the \(Fmt.hhmm(planned.departure)) not missed after all: on it", once: "unmiss|\(key)", every: 300)
+            }
+            missHold = MissCall.Hold(key: key)
+            let g = ChangeGuide.made(next: planned, words: TC.Change.words(c) ?? "On the \(c.ride.name)")
+            if g != changeGuide { changeGuide = g }
+            return
+        }
         // (travel S3b, SPEC 4.8) the core holds a fresh miss a minute itself ("maybe"); a miss outside the window it calls
         // at once (rule 3 waives it at the change while its own GPS says not left, or near its stop with no live time)
         if let c = fc, c.reason == TC.Change.outside, c.call == TC.Change.missed {
@@ -4388,10 +4401,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var changeAt: [GeoPoint] = []
         if let p = nextStop { changeAt.append(GeoPoint(p.coordinate)) }
         if let l = legs[safe: index] { changeAt.append(GeoPoint(l.to.coordinate)) }
-        let g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
+        var g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
                                   later: later, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, atChange: atChange,
                                   seen: known, fresh: fresh, call: step.call, feeding: feedingRide(), changeAt: changeAt,
-                                  framed: core != nil)
+                                  framed: core != nil, gone: fc.map(ChangeGuide.coreGone) ?? false)
+        // (travel S3b review, change-7) the core's maybe with a ride instead: its words (as the lock screen) and its Switch
+        // onto the first ride it offers, while the planned one may still come
+        if let c = fc, c.call == TC.Change.maybe {
+            g = ChangeGuide.maybe(g, planned: planned, instead: later.first, canSwitch: c.canSwitch == true, words: TC.Change.words(c))
+        }
         let at: String = Fmt.hhmm(planned.departure)
         if seen == .notLeft, now.timeIntervalSince(planned.departure) > MissRule.grace {
             rideLog("change · the \(at) is still at or before the stop by its own GPS: not missed",
@@ -4425,9 +4443,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// The change guide's switch is offered: the planned one is missed, another one is made, and the trip is a planned
     /// one (its rides known leg by leg) so the rest can be planned again.
     var canSwitchChange: Bool {
-        // (travel S3b) never where the core offers no switch (`frame.change.canSwitch`)
-        guard frameChange?.canSwitch != false else { return false }
-        guard let g = changeGuide, g.missed, let p = g.planned, g.target.tripId != p.tripId, let r = route,
+        // (travel S3b) never where the core offers no switch (`frame.change.canSwitch`); (S3b review, change-7) also while
+        // the core calls maybe and offers one, not only once a miss is told
+        let core: Bool? = frameChange?.canSwitch
+        guard core != false else { return false }
+        guard let g = changeGuide, ChangeGuide.switchable(g, coreSwitch: core), let r = route,
               let c = r.custom, let pl = r.planned, pl.count == c.count else { return false }
         return index + 1 < c.count
     }
@@ -6928,7 +6948,9 @@ extension TripManager {
         c.planned?.ownGpsAgeS = own.age
         c.you = changeYou(stop: n.from, now: now)
         c.walk = Self.walkIn()
-        return c
+        // (travel S3b review, change-22) a Switch rewrote this leg onto the ride you chose: told to the core (`switchedTo`),
+        // so its outcome is "took another", as `noteBoarding` records it
+        return TravelSnap.switched(c, switchedLeg: changeSwitched?.leg, switchedKey: changeSwitched?.key)
     }
 
     /// (travel S3b, SPEC 4.7) Your walk as `WalkPlan.mine` takes it: your learned speed, its walks, the planner's speed.

@@ -712,11 +712,22 @@ extension TC {
             return [head + c.call + tail]
         }
 
-        /// What a missed ride's section says (never a countdown): missed before the window, else after it (another
-        /// day's), with the first ride instead.
+        /// What a missed ride's section says (never a countdown), by why it is missed: on the way "You’ll miss the X" (you
+        /// get there too late for it); outside the window after the anchor "No X soon" (the data is of another day: no
+        /// such ride soon); every other miss "Missed the X" (it left before you got there, or it left or is gone at the
+        /// change); with the first ride instead. (S3b review: the ride exists and you missed it, so only the window's miss
+        /// after the anchor says "No X soon".)
         static func missedWords(_ c: ChangeFrame) -> String {
             let before: Bool = c.ride.dep.map { $0.at < c.anchor } ?? false
-            var w: String = before ? "Missed the " + c.ride.name : "No " + c.ride.name + " soon"
+            let n: String = c.ride.name
+            var w: String
+            if c.reason == onTheWay {
+                w = "You’ll miss the " + n
+            } else if c.reason == outside && !before {
+                w = "No " + n + " soon"
+            } else {
+                w = "Missed the " + n
+            }
             if let i = c.instead.first {
                 w += " · take " + i.name + " at " + Num.hhmm(Double(i.dep.at), c.tz)
             }

@@ -88,12 +88,13 @@ enum ChangeGuide {
     /// a live time, and `notLeft`); `fresh` the ride you're on has fresh data (on the way); `call` the call as held
     /// (`MissCall.step`; nil: as this look has it); `feeding`/`changeAt` for the ride instead (`MissCall.sane`).
     /// (travel S3b, SPEC 4.8) `framed`: `call` is the core's (`frame.change.call`, `later` its rides instead): a miss stays
-    /// a miss, never turned into "tight, run" here.
+    /// a miss, never turned into "tight, run" here. (S3b review) `gone`: the core's miss is one that left (at the change,
+    /// by its time or its own GPS): said "Missed the …", as the lock screen says it, never "You’ll miss the …".
     static func guide(arrive: Date, arrivePlatform: String?, fromTrain: Bool, grade: String?, next: Ride, later: [Ride],
                       learned: Double?, now: Date, hhmm: (Date) -> String, atChange: Bool = false, notLeft: Bool = false,
                       seen: MissCall.Next? = nil, fresh: Bool = true, call: MissCall.Call? = nil,
                       feeding: MissCall.Feeding? = nil, changeAt: [GeoPoint] = [], outsideWindow: Bool = false,
-                      cancelled: Bool = false, framed: Bool = false) -> Guide {
+                      cancelled: Bool = false, framed: Bool = false, gone: Bool = false) -> Guide {
         if outsideWindow || cancelled {
             return windowMiss(arrive: arrive, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: next,
                               instead: later, learned: learned, now: now, hhmm: hhmm, cancelled: cancelled)
@@ -121,7 +122,7 @@ enum ChangeGuide {
         let words: (countdown: String, note: String?) = countdownWords(c, minutes: m)
         let walk: String? = target.walk > 0 ? "\(target.walk) min walk" : nil
         var text: String?
-        if missed { text = missWords(planned: next, instead: instead, hhmm: hhmm) }
+        if missed { text = missWords(planned: next, instead: instead, hhmm: hhmm, gone: gone) }
         // (0.54.25) under `tightUnder` minutes to change is tight too: orange, never the calm icon
         let short: Bool = m < Int(tightUnder)
         let tight: Bool = missed || note.red || c == .tight || c == .maybe || short
@@ -158,6 +159,40 @@ enum ChangeGuide {
         g.call = .missed
         g.note = words.note
         return g
+    }
+
+    /// (travel S3b review, change-8, logs-7, INV-17) The core calls `made`: you move with the next ride, so the change is
+    /// done. Its words only (`TC.Change.words`, "On the bus 1"): no minutes, no "It leaves before you’re there", never
+    /// tight, never missed, no Switch. Before this the guide ran its countdown on a ride you were already on.
+    static func made(next: Ride, words: String) -> Guide {
+        Guide(target: next, minutes: 0, platforms: nil, walk: nil, countdown: words, tight: false, missed: false,
+              planned: nil, missText: nil)
+    }
+
+    /// (travel S3b review, change-7) The core calls `maybe` and offers a Switch (`frame.change.canSwitch`, its first ride
+    /// instead): the guide keeps its "May have left · Look out for it" for the planned ride, says the core's words (the
+    /// lock screen's: "May have missed the bus 306 · take bus 306 at HH:MM") and makes that ride the Switch's target. Not
+    /// missed (the planned ride may still come). Without a ride instead or a Switch: the guide as it is.
+    static func maybe(_ g: Guide, planned: Ride, instead: Ride?, canSwitch: Bool, words: String?) -> Guide {
+        guard canSwitch, let i = instead, i.tripId != planned.tripId else { return g }
+        var out = Guide(target: i, minutes: g.minutes, platforms: g.platforms, walk: g.walk, countdown: g.countdown,
+                        tight: g.tight, missed: false, planned: planned, missText: words)
+        out.call = g.call
+        out.note = g.note
+        return out
+    }
+
+    /// (travel S3b review) The core's miss is of a ride that left: missed at the change by its time (`left`) or by its own
+    /// GPS (`gone`). On the way ("you'll miss") and outside the window are not.
+    static func coreGone(_ c: TC.ChangeFrame) -> Bool {
+        c.call == TC.Change.missed && (c.reason == TC.Change.left || c.reason == TC.Change.gone)
+    }
+
+    /// (travel S3b review) The guide offers the Switch: a told miss with a ride you make instead, or the core's own
+    /// Switch (`frame.change.canSwitch`: missed, cancelled or maybe with a ride instead) onto another ride.
+    static func switchable(_ g: Guide, coreSwitch: Bool?) -> Bool {
+        guard let p = g.planned, g.target.tripId != p.tripId else { return false }
+        return g.missed || coreSwitch == true
     }
 
     /// (travel S3b, change-6) "The planned bus 1 is cancelled · next: bus 8 at HH:MM".
@@ -220,12 +255,13 @@ enum ChangeGuide {
 
     /// (0.54.25) "You’ll miss the 09:41 IC · next 10:11" (its platform is on the line under it); another line or kind
     /// instead: "… · next: bus 306 at 10:20"; none found yet: "You’ll likely miss the 09:41 IC".
-    static func missWords(planned: Ride, instead: Ride?, hhmm: (Date) -> String) -> String {
+    /// `gone`: it has left already: the same words with "Missed the …" in place of "You’ll miss the …".
+    static func missWords(planned: Ride, instead: Ride?, hhmm: (Date) -> String, gone: Bool = false) -> String {
         let what: String = "the \(hhmm(planned.departure)) \(label(planned))"
-        guard let i = instead else { return "You’ll likely miss " + what }
+        guard let i = instead else { return (gone ? "Missed " : "You’ll likely miss ") + what }
         let same: Bool = i.isTrain == planned.isTrain && label(i) == label(planned)
         let then: String = same ? "next \(hhmm(i.departure))" : "next: \(label(i)) at \(hhmm(i.departure))"
-        return "You’ll miss " + what + " · " + then
+        return (gone ? "Missed " : "You’ll miss ") + what + " · " + then
     }
 
     /// "IC", "SPR" (a train by its kind), "bus 306".

@@ -362,4 +362,164 @@ final class TravelS3bTests: XCTestCase {
         l.shown = RideTabs.Shown(delay: 0, label: "on time")
         XCTAssertEqual(RideTabs.state(l, index: 1, current: 0).text, "on time")
     }
+
+    // MARK: the S3b review
+
+    private static func date(_ t: Double) -> Date { Date(timeIntervalSince1970: t) }
+
+    private static func clock(_ d: Date) -> String { TC.Num.hhmm(d.timeIntervalSince1970, 3600) }
+
+    private static func bus(_ id: String, _ line: String, _ t: Double, walk: Int = 1) -> ChangeGuide.Ride {
+        ChangeGuide.Ride(tripId: id, line: line, isTrain: false, departure: date(t), walk: walk)
+    }
+
+    /// Review (high, change-8, logs-7): F10, you board bus 1 three and a half minutes after its time while the leg has not
+    /// moved on: the core calls made. The guide said "It leaves before you’re there" in orange (its countdown ran on the
+    /// ride you were on); now it says the core's words, with no minutes, no orange, no Switch.
+    func test_madeGuideHasNoCountdown() throws {
+        var s = TC.State()
+        let sched: Double = Self.a + 780
+        _ = TC.step(&s, .ride(Self.ride(t: Self.a + 562)))
+        let st: TC.Step = TC.step(&s, .change(Self.f10(t: sched + 210, moving: Self.key)))
+        let c: TC.ChangeFrame = try XCTUnwrap(st.frame.change)
+        XCTAssertEqual(c.call, TC.Change.made)
+        XCTAssertEqual(c.canSwitch, false)
+        let bus1: ChangeGuide.Ride = Self.bus(Self.key, "1", sched)
+        let now: Date = Self.date(sched + 210)
+        let before = ChangeGuide.guide(arrive: Self.date(Self.a + 562), arrivePlatform: nil, fromTrain: false, grade: nil,
+                                       next: bus1, later: [], learned: nil, now: now, hhmm: Self.clock, atChange: true,
+                                       call: MissCall.core(c.call), framed: true)
+        XCTAssertEqual(before.countdown, "It leaves before you’re there", "the old path: a countdown on the ride you're on")
+        XCTAssertTrue(before.tight)
+        let said: String = try XCTUnwrap(TC.Change.words(c))
+        let g: ChangeGuide.Guide = ChangeGuide.made(next: bus1, words: said)
+        XCTAssertEqual(g.countdown, "On the bus 1")
+        XCTAssertFalse(g.countdown.contains("leaves before"))
+        XCTAssertFalse(g.countdown.contains("min"))
+        XCTAssertFalse(g.tight)
+        XCTAssertFalse(g.missed)
+        XCTAssertNil(g.missText)
+        XCTAssertNil(g.note)
+        XCTAssertEqual(g.call, .fine)
+        XCTAssertEqual(g.target.tripId, Self.key, "the screens' guide stays on the frame's ride (frameGuide)")
+        XCTAssertFalse(ChangeGuide.switchable(g, coreSwitch: c.canSwitch))
+    }
+
+    /// Review (medium, change-7): at the change bus 1 has no live time and its time has passed by more than 3 min, you
+    /// 180 m from its stop: the core calls maybe with bus 8 instead and offers the Switch (the lock screen names bus 8).
+    /// The ride screen now says the same words and offers the Switch onto bus 8, without calling the miss told.
+    func test_maybeOffersTheSwitch() throws {
+        let sched: Double = Self.a + 780
+        let t: Double = sched + 200
+        let c: TC.ChangeFrame = try XCTUnwrap(TC.Change.called(t, Self.f10(t: t, metres: 180),
+                                                               side: TC.Change.RideSide(legNo: 1)).frame)
+        XCTAssertEqual(c.call, TC.Change.maybe)
+        XCTAssertEqual(c.canSwitch, true)
+        let first: TC.ChangeFrame.Row = try XCTUnwrap(c.instead.first)
+        XCTAssertEqual(first.line, "8")
+        let words: String = try XCTUnwrap(TC.Change.words(c))
+        XCTAssertEqual(words, "May have missed the bus 1 · take bus 8 at " + Self.clock(Self.date(Double(first.dep.at))))
+        let bus1: ChangeGuide.Ride = Self.bus(Self.key, "1", sched)
+        let bus8: ChangeGuide.Ride = Self.bus(first.key, "8", Double(first.dep.at))
+        let g = ChangeGuide.guide(arrive: Self.date(Self.a + 562), arrivePlatform: nil, fromTrain: false, grade: nil, next: bus1,
+                                  later: [bus8], learned: nil, now: Self.date(t), hhmm: Self.clock, atChange: true,
+                                  call: MissCall.core(c.call), framed: true)
+        XCTAssertEqual(g.countdown, "May have left")
+        XCTAssertFalse(ChangeGuide.switchable(g, coreSwitch: c.canSwitch), "before: no ride instead, no Switch")
+        let m: ChangeGuide.Guide = ChangeGuide.maybe(g, planned: bus1, instead: bus8, canSwitch: c.canSwitch == true, words: words)
+        XCTAssertEqual(m.target.tripId, first.key, "the Switch goes to the core's first ride instead")
+        XCTAssertEqual(m.planned?.tripId, Self.key)
+        XCTAssertEqual(m.missText, words, "the lock screen's words")
+        XCTAssertEqual(m.countdown, "May have left")
+        XCTAssertEqual(m.note, "Look out for it")
+        XCTAssertEqual(m.call, .maybe)
+        XCTAssertFalse(m.missed, "maybe is not a told miss")
+        XCTAssertTrue(ChangeGuide.switchable(m, coreSwitch: c.canSwitch))
+        XCTAssertEqual(ChangeGuide.maybe(g, planned: bus1, instead: bus8, canSwitch: false, words: words), g, "no core Switch")
+        XCTAssertEqual(ChangeGuide.maybe(g, planned: bus1, instead: nil, canSwitch: true, words: words), g, "no ride instead")
+    }
+
+    /// Review (medium, change-22): you tapped Switch onto bus 8 (the route now plans bus 8 for leg 2) and board it. The
+    /// core was not told, so its outcome said made; now the snapshot says it was chosen and the outcome is took another,
+    /// as `noteBoarding` logs it. Without a Switch the same boarding is made.
+    func test_switchThenBoardTookAnother() throws {
+        let k8: String = "T8|1797001500|stop:b"
+        var c: TC.ChangeIn = Self.f10(t: Self.a + 900)
+        var p8 = TC.ChangeIn.Ride(key: k8, line: "8", kind: .bus, from: TC.ChangeIn.Stop(name: "Stop B", key: "stop:b"),
+                                  depSched: Self.a + 1500, arrSched: Self.a + 2100, callsAtLegEnd: true)
+        var copy: TC.ChangeIn.Ride = p8
+        p8.trip = "T8"
+        copy.depTimes = [TC.TimeIn(owner: k8, stopKey: "stop:b", at: Self.a + 1500, scheduled: Self.a + 1500, kind: .dep,
+                                   source: .transitous, asOf: nil)]
+        c.planned = p8
+        c.options = [copy]
+        let sw: TC.ChangeIn = TravelSnap.switched(c, switchedLeg: 1, switchedKey: k8)
+        XCTAssertEqual(sw.switchedTo, k8)
+        XCTAssertEqual(sw.options.map(\.key), [], "the planned ride keeps its own times and GPS read")
+        func board(_ ci: TC.ChangeIn) -> TC.Step {
+            var s = TC.State()
+            _ = TC.step(&s, .ride(Self.ride(t: Self.a + 562)))
+            _ = TC.step(&s, .change(ci))
+            return TC.step(&s, .ride(Self.ride(t: Self.a + 1510, legNo: 1, vehicle: "T8", line: "8")))
+        }
+        let took: TC.Step = board(sw)
+        XCTAssertTrue(took.effects.contains(.outcome(toLeg: 2, outcome: TC.Change.tookAnother, plannedKey: k8, boardedKey: k8)))
+        XCTAssertTrue(Self.lines(took).contains("ride change · outcome tookAnother · 1→2 bus 8"))
+        XCTAssertFalse(Self.lines(took).contains { $0.hasPrefix("ride change · outcome made") })
+        let made: TC.Step = board(c)
+        XCTAssertTrue(made.effects.contains(.outcome(toLeg: 2, outcome: TC.Change.made, plannedKey: k8, boardedKey: k8)))
+        // only the Switch's own leg and ride; a pick at the change (Faster) is sent as switchedTo already
+        XCTAssertEqual(TravelSnap.switched(c, switchedLeg: 2, switchedKey: k8), c)
+        XCTAssertEqual(TravelSnap.switched(c, switchedLeg: 1, switchedKey: Self.key), c)
+        XCTAssertEqual(TravelSnap.switched(c, switchedLeg: nil, switchedKey: nil), c)
+        var picked: TC.ChangeIn = c
+        picked.switchedTo = "T5|1797001200|stop:b"
+        XCTAssertEqual(TravelSnap.switched(picked, switchedLeg: 1, switchedKey: k8), picked)
+    }
+
+    /// Review (high, change-6..8 words): a ride you reach too late, or one that left, exists: it is never "No X soon".
+    /// The probe: you are in at +60 s (fresh), bus 9 leaves at +150 s, the walk is 4 min: missed on the way.
+    func test_missedWordsByReason() throws {
+        let t: Double = Self.a
+        let k9: String = "T9|1797000150|stop:b"
+        let p9 = TC.ChangeIn.Ride(key: k9, line: "9", kind: .bus, from: TC.ChangeIn.Stop(name: "Stop B", key: "stop:b"),
+                                  depSched: t + 150,
+                                  depTimes: [TC.TimeIn(owner: k9, stopKey: "stop:b", at: t + 150, scheduled: t + 150, kind: .dep,
+                                                       source: .ovapi, asOf: t - 30)],
+                                  arrSched: t + 900, callsAtLegEnd: true)
+        let o8 = TC.ChangeIn.Ride(key: "T8|1797000600|stop:b", line: "8", kind: .bus,
+                                  from: TC.ChangeIn.Stop(name: "Stop B", key: "stop:b"), depSched: t + 600,
+                                  arrSched: t + 1300, callsAtLegEnd: true)
+        let c = TC.ChangeIn(t: t, tz: 3600, nextLeg: 1, legCount: 2, arrive: TC.ChangeIn.Arrive(at: t + 60, off: false, gpsAgeS: 10),
+                            planned: p9, options: [o8], walkS: 240)
+        var f: TC.ChangeFrame = try XCTUnwrap(TC.Change.called(t, c, side: TC.Change.RideSide(legNo: 1)).frame)
+        XCTAssertEqual(f.call, TC.Change.missed)
+        XCTAssertEqual(f.reason, TC.Change.onTheWay)
+        let take: String = " · take bus 8 at " + Self.clock(Self.date(t + 600))
+        XCTAssertEqual(TC.Change.words(f), "You’ll miss the bus 9" + take)
+        f.reason = TC.Change.left
+        XCTAssertEqual(TC.Change.words(f), "Missed the bus 9" + take)
+        XCTAssertTrue(ChangeGuide.coreGone(f))
+        f.reason = TC.Change.gone
+        XCTAssertEqual(TC.Change.words(f), "Missed the bus 9" + take)
+        XCTAssertTrue(ChangeGuide.coreGone(f))
+        f.reason = TC.Change.outside
+        XCTAssertEqual(TC.Change.words(f), "No bus 9 soon" + take, "only another day's ride is 'not soon'")
+        XCTAssertFalse(ChangeGuide.coreGone(f))
+        f.ride.dep?.at = f.anchor - 600
+        XCTAssertEqual(TC.Change.words(f), "Missed the bus 9" + take)
+        f.instead = []
+        f.reason = TC.Change.onTheWay
+        XCTAssertEqual(TC.Change.words(f), "You’ll miss the bus 9")
+        XCTAssertFalse(ChangeGuide.coreGone(f))
+        // the ride screen's guide says a ride that left the same way: "Missed the …", never "You’ll miss the …"
+        let p: ChangeGuide.Ride = Self.bus(k9, "9", t + 150)
+        let i: ChangeGuide.Ride = Self.bus("T8", "8", t + 600)
+        let at: (Date) -> String = { d in "t+\(Int(d.timeIntervalSince1970 - t))" }
+        XCTAssertEqual(ChangeGuide.missWords(planned: p, instead: i, hhmm: at, gone: true),
+                       "Missed the t+150 bus 9 · next: bus 8 at t+600")
+        XCTAssertEqual(ChangeGuide.missWords(planned: p, instead: nil, hhmm: at, gone: true), "Missed the t+150 bus 9")
+        XCTAssertEqual(ChangeGuide.missWords(planned: p, instead: i, hhmm: at),
+                       "You’ll miss the t+150 bus 9 · next: bus 8 at t+600")
+    }
 }
