@@ -129,6 +129,27 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s3a (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S4 (SPEC A.2, ride-2, live-6, ride-14, live-20): the ride screen's stops, bar dots, long run and "Next:", and the
+    /// live link's stops read the frame's rows (`frame.ride.stops`, `TC.Project.rideRows`), never the app's own next stop,
+    /// its stops cut by the clock or `RideStops.bar`/`run`'s time filters; the Live Activity's stops are the frame's
+    /// (`TC.Project.activityS4`), never `stopMarks`. The shared entries when the shared file has them, and SPEC A.2's own
+    /// iOS list checked here, through any root (`trip.vehicleStops` too).
+    func test_s4() throws {
+        let shared = try checks().filter { $0["step"] as? String == "s4" && $0["platform"] as? String == "ios" }
+        if !shared.isEmpty { try checkStep("s4") }
+        let names: [String] = ["nextStop", "vehicleStops", "RideStops.bar", "RideStops.run"]
+        let files: [String] = ["ios/App/RideNew.swift", "ios/App/TripDockBar.swift", "ios/App/LiveLinkStore.swift"]
+        var bad: [String] = []
+        for f in files { bad += try Self.violations(["file": f, "forbidden": names]) }
+        let bodies: [[String: Any]] = [
+            ["file": "ios/App/TripManager.swift", "within": "private var state: TripAttributes\\.ContentState\\b",
+             "forbidden": ["stopMarks"]],
+            ["file": "ios/App/TripManager.swift", "within": "private func activityContent\\(", "forbidden": ["stopMarks", "vehicleStops"]],
+        ]
+        for c in bodies { bad += try Self.violations(c) }
+        XCTAssertEqual(bad, [], "legacy reads left in s4 (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
     /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".
     static func tripReads(_ text: String, _ names: [String]) throws -> [String] {
         let alt: String = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")

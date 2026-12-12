@@ -168,6 +168,9 @@ enum LiveTripV2 {
         var music: LiveMusic? = nil
         /// (0.42.10) The version of your picture the relay has (`LiveFace`), when it has one.
         var pic: Int? = nil
+        /// (travel S4) The first of `stops` the vehicle hasn't passed, by where it is (the frame's rows); nil: by the
+        /// clock, as before.
+        var next: Int? = nil
     }
 
     /// A name or place as sent: no control characters, single spaces, at most `max` characters.
@@ -339,6 +342,9 @@ enum LiveTripV2 {
             s.next = nil
         } else if base.state == "waiting" {
             s.next = 0
+        } else if let k = t.next {
+            // (travel S4) the frame's first row not passed, kept on the list as sent (the first ones and the last)
+            s.next = max(0, min(src.count - 1, k < maxStops - 1 ? k : src.count - 1))
         } else {
             s.next = stops.firstIndex { x in x.t.map { Double($0) > n } ?? false } ?? (stops.count - 1)
         }

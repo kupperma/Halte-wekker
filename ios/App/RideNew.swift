@@ -339,13 +339,13 @@ struct RideViewNew: View {
     }
 
     /// (0.54.28) Its own next stop and when it's there, and its stop before (for the bar), while it doesn't stop at yours.
+    /// (travel S4) The frame's rows: the first one still to come by where the vehicle is, never by the clock.
     struct OwnNext { let name: String; let at: Date; let from: Date? }
     private func ownNext(_ now: Date) -> OwnNext? {
-        guard trip.frameNotCalling else { return nil }
-        let all: [TripStop] = trip.ownCalls             // (travel S1c) up to where it ends today
-        guard let i = all.firstIndex(where: { ($0.arrival ?? .distantPast) > now }), let at = all[i].arrival else { return nil }
-        let from: Date? = i > 0 ? (all[i - 1].arrival ?? trip.legFrom) : trip.legFrom
-        return OwnNext(name: Fmt.place(all[i].name), at: at, from: from)
+        guard trip.frameNotCalling, let rows = trip.frameStops else { return nil }
+        guard let i = rows.firstIndex(where: { $0.state == .next }), let a = rows[i].at else { return nil }
+        let from: Date? = i > 0 ? (rows[i - 1].at.map { Date(timeIntervalSince1970: Double($0)) } ?? trip.legFrom) : trip.legFrom
+        return OwnNext(name: Fmt.place(rows[i].name), at: Date(timeIntervalSince1970: Double(a)), from: from)
     }
 
     /// The minutes to your stop, big (or the distance before the times are known), with how far along you are.
@@ -387,7 +387,7 @@ struct RideViewNew: View {
                     Capsule().fill(DS.surface3).frame(height: 10)
                     Capsule().fill(RideTabsLook.fill(train: train)).frame(width: max(10, w * p), height: 10)
                     // (0.52.5) every stop still to come, by its time (it was the bigger ones only: a long empty bar)
-                    ForEach(Array((own == nil ? barOf(now: now).dots : []).enumerated()), id: \.offset) { _, f in
+                    ForEach(Array((own == nil ? (trip.rideRows(now: now)?.dots ?? []) : []).enumerated()), id: \.offset) { _, f in
                         Circle().fill(DS.surface).frame(width: 6, height: 6).offset(x: min(w - 6, max(0, w * f - 3)))
                     }
                     Image(systemName: train ? "tram.fill" : "bus.fill").font(.caption.weight(.bold)).foregroundStyle(RideTabsLook.onChip)
@@ -413,25 +413,12 @@ struct RideViewNew: View {
         .overlay(RoundedRectangle(cornerRadius: RideTabsLook.cardRadius, style: .continuous).stroke(DS.divider, lineWidth: 1))
     }
 
-    /// (0.52.5) The bar's dots and long runs (`RideStops.bar`): the stops after where you got on, up to yours.
-    private func barOf(now: Date) -> RideStops.Bar {
-        guard let a = trip.legFrom, let b = trip.frameArrival else { return RideStops.Bar(dots: [], gaps: []) }   // (travel S1c)
-        let times: [Double?] = trip.vehicleStops.dropFirst().map { $0.arrival?.timeIntervalSince1970 }
-        let bar = RideStops.bar(stops: times, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
-        // (0.54.21) the bar goes by the distance along the road: its stops too, where it has them
-        guard trip.routeProgress != nil else { return bar }
-        let p: Double = trip.progress(at: now)
-        let dots: [Double] = trip.vehicleStops.dropFirst().dropLast().compactMap { trip.roadFraction($0.coordinate) }.filter { $0 > p }
-        return RideStops.Bar(dots: dots, gaps: bar.gaps)
-    }
-
-    /// (0.54.26) The long run to say under the bar (`RideStops.run`): the stops still to come before yours, then yours
-    /// at the time the big number says.
+    /// (0.54.26) The long run to say under the bar: the stops still to come before yours, then yours at the time the
+    /// big number says. (travel S4) From the frame's rows (`TC.Project.rideRows`): the stops still to come by where the
+    /// vehicle is, never by the clock.
     private func runOf(now: Date, to: String) -> RideStops.Run? {
-        guard let a = trip.legFrom, let b = trip.frameArrival else { return nil }       // (travel S1c)
-        let calls: [TripStop] = Array(trip.vehicleStops.dropFirst().dropLast())
-        let stops: [(name: String, at: Double?)] = calls.map { (name: Fmt.stop($0.name), at: $0.arrival?.timeIntervalSince1970) }
-        return RideStops.run(stops: stops, endName: to, start: a.timeIntervalSince1970, end: b.timeIntervalSince1970, now: now.timeIntervalSince1970)
+        guard let r = trip.rideRows(now: now)?.run else { return nil }
+        return RideStops.Run(from: r.from.map { Fmt.stop($0) }, to: r.to.map { Fmt.stop($0) } ?? to, minutes: r.minutes)
     }
 
     /// Small, under it: how far, how fast, the next stop.
@@ -459,19 +446,21 @@ struct RideViewNew: View {
     }
 
     /// (0.54.28) It doesn't stop at your stop: its own stops still to come, the next 3, "N more stops ›", then its last
-    /// stop (never yours: it doesn't get there, and never the plan's time for it).
+    /// stop (never yours: it doesn't get there, and never the plan's time for it). (travel S4) The frame's rows: up to
+    /// where it ends today, the ones still to come by where the vehicle is.
     @ViewBuilder private var ownStops: some View {
         let now = Date()
-        let left: [TripStop] = trip.ownCalls.filter { ($0.arrival ?? .distantPast) > now }   // (travel S1c: to its end today)
-        let ahead: [TripStop] = Array(left.dropLast())
+        let rows: TC.Project.RideRows? = trip.rideRows(now: now)
+        let ahead: [TC.RideFrame.Stop] = rows?.ahead ?? []
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
         let train: Bool = trip.frameIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
         let color: Color = RideTabsLook.fill(train: train)
         let live: Bool = trip.legLive
         ForEach(Array(ahead.prefix(l.rows).enumerated()), id: \.offset) { k, st in
-            let mins: Int? = st.arrival.map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
+            let at: Date? = st.at.map { Date(timeIntervalSince1970: Double($0)) }
+            let mins: Int? = at.map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
             let tag = mins.map { RideTabs.nextTag(minutes: $0, live: live) }
-            RideRailRow(name: Fmt.stop(st.name), time: st.arrival.map { Fmt.hhmm($0) }, tag: k == 0 ? tag?.text : nil,
+            RideRailRow(name: Fmt.stop(st.name), time: at.map { Fmt.hhmm($0) }, tag: k == 0 ? tag?.text : nil,
                         tagColor: tag?.green == true ? DS.accentText : DS.secondary, strong: k == 0, first: k == 0, color: color)
         }
         if l.more > 0 {
@@ -487,16 +476,19 @@ struct RideViewNew: View {
             .accessibilityLabel("\(l.more) more stops")
             .accessibilityHint("Shows every stop it still makes")
         }
-        if let last = left.last {
-            RideRailRow(name: Fmt.stop(last.name), time: last.arrival.map { Fmt.hhmm($0) }, tag: "last stop", tagColor: DS.secondary,
+        if let last = rows?.last {
+            let at: Date? = last.at.map { Date(timeIntervalSince1970: Double($0)) }
+            RideRailRow(name: Fmt.stop(last.name), time: at.map { Fmt.hhmm($0) }, tag: "last stop", tagColor: DS.secondary,
                         strong: true, end: true, first: ahead.isEmpty, last: true, color: color)
         }
     }
 
+    /// (travel S4) The stops still to come before yours from the frame's rows (`TC.Project.rideRows`): by where the
+    /// vehicle is, never by the clock (a late bus with no live times keeps the stops it hasn't reached), and never a stop
+    /// after yours; your stop is its own row at the frame's arrival.
     @ViewBuilder private var legStops: some View {
         let now = Date()
-        let all: [TripStop] = Array(trip.vehicleStops.dropFirst())
-        let ahead: [TripStop] = all.dropLast().filter { ($0.arrival ?? .distantPast) > now && !isYourStop($0) }
+        let ahead: [TC.RideFrame.Stop] = trip.rideRows(now: now)?.ahead ?? []
         let l = RideStops.list(count: ahead.count, open: stopsOpen)
         let train: Bool = trip.frameIsTrain              // (travel S2a) the frame's kind (a rail-replacement bus is no train)
         let color: Color = RideTabsLook.fill(train: train)
@@ -535,22 +527,15 @@ struct RideViewNew: View {
         }
     }
 
-    /// The next stop is your stop: at its time, or within 300 m of it.
-    private func isYourStop(_ n: TripStop) -> Bool {
-        if let t = n.arrival, let mine = trip.frameArrival, t == mine { return true }
-        guard let to = trip.leg?.to.coordinate else { return false }
-        let here = CLLocation(latitude: n.coordinate.latitude, longitude: n.coordinate.longitude)
-        return here.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) < 300
-    }
-
-    /// One stop still to come; on the last leg a tap makes it your stop.
-    @ViewBuilder private func stopRow(_ st: TripStop, next: Bool, color: Color, live: Bool, now: Date) -> some View {
-        let mins: Int? = st.arrival.map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
+    /// One stop still to come (a row of the frame); on the last leg a tap makes it your stop.
+    @ViewBuilder private func stopRow(_ st: TC.RideFrame.Stop, next: Bool, color: Color, live: Bool, now: Date) -> some View {
+        let at: Date? = st.at.map { Date(timeIntervalSince1970: Double($0)) }
+        let mins: Int? = at.map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
         let tag = mins.map { RideTabs.nextTag(minutes: $0, live: live) }
-        let row = RideRailRow(name: Fmt.stop(st.name), time: st.arrival.map { Fmt.hhmm($0) }, tag: next ? tag?.text : nil,
+        let row = RideRailRow(name: Fmt.stop(st.name), time: at.map { Fmt.hhmm($0) }, tag: next ? tag?.text : nil,
                               tagColor: tag?.green == true ? DS.accentText : DS.secondary, strong: next, first: next, color: color)
-        if trip.canSetYourStop {
-            Button { withAnimation(DS.quick) { trip.setYourStop(st) } } label: { row.contentShape(Rectangle()) }
+        if trip.canSetYourStop, let call = trip.call(of: st) {
+            Button { withAnimation(DS.quick) { trip.setYourStop(call) } } label: { row.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Makes it your stop")
         } else {

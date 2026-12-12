@@ -372,14 +372,24 @@ extension TC {
         /// value it beat (nil: none beaten). Reset with the Trust key.
         var cross: [Double] = []
         var over: Double?
-        /// (S4, ride-14) The last "km to go" shown from a good fix: when, the whole metres and where from.
+        /// (S4, ride-14) The last "km to go" shown from a good fix: when, the whole metres and where from; the last
+        /// good-fix reading (shown or held as a spike); whether the newest good reading is shown.
         var shown: MetresShown?
+        var reading: MetresReading?
+        var shownNow: Bool = false
     }
 
-    /// (S4) The last "km to go" shown from a good fix (a poorer one holds it `Along.holdMetres`).
+    /// (S4) The last "km to go" shown from a good fix (a poorer one, or a spike, holds it `Along.holdMetres`).
     struct MetresShown: Equatable, Sendable {
         var t: Double
         var metres: Int
+        var by: RideFrame.MetresBy
+    }
+
+    /// (S4) A good fix's "km to go" reading as it came (a spike too).
+    struct MetresReading: Equatable, Sendable {
+        var t: Double
+        var x: Double
         var by: RideFrame.MetresBy
     }
 
@@ -707,6 +717,8 @@ extension TC {
                 m.cross = []
                 m.over = nil
                 m.shown = nil
+                m.reading = nil
+                m.shownNow = false
             }
             let clean: [TimeIn] = Time.finite(r.times)
             let b = bind(clean, vehicleKey: vKey, plannedTripId: r.leg.plannedTripId, vehicleKnown: known,
@@ -751,9 +763,10 @@ extension TC {
 
             let tt = titles(title: v.title, headsign: v.headsign, how: v.how, known: known, to: to,
                             legToShort: r.leg.to.short, stayOnTo: r.stayOnTo, choosing: r.choosing, isTrain: isTrain)
-            // (S4, ride-14) "km to go": the road, else the straight line, only from a good fix; a poorer one holds it
-            let shown: (metres: Int?, by: RideFrame.MetresBy?) = notCalling ? (nil, nil)
-                : metresShown(&m, r, t: t, along: along)
+            // (S4, ride-14, F3) "km to go": the road, else the straight line, only from a good fix; a spike or a poorer
+            // fix holds it
+            let shown: (metres: Int?, by: RideFrame.MetresBy?) = metresShown(&m, r, t: t, along: along, isTrain: isTrain,
+                                                                              newInput: newInput, notCalling: notCalling)
             // (S4) the rows by where the vehicle is; "Next" the first of them still to come (without rows: rule 9)
             let made = Along.rows(&a, r, vehicleKey: vKey, own: own, board: board, to: to, arrival: arrival, t: t)
             var next: RideFrame.Next?
@@ -820,22 +833,38 @@ extension TC {
             return bad
         }
 
-        /// (S4, ride-14) The metres shown ("km to go") and where from: only from a fix at most 100 m rough and 60 s old
-        /// (one with no accuracy or age said counts), the road when it is the vehicle's, else the straight line; a
-        /// poorer fix holds the last shown for 60 s (same Trust key), then none.
-        static func metresShown(_ m: inout RideMemory, _ r: RideIn, t: Double,
-                                along: Double?) -> (metres: Int?, by: RideFrame.MetresBy?) {
-            let accOK: Bool = finite(r.fixAcc).map { $0 <= Along.fixAcc } ?? true
-            let ageOK: Bool = finite(r.fixAge).map { $0 <= Along.fixAge } ?? true
-            let good: Bool = accOK && ageOK
-            if good, let x = along ?? finite(r.straightM) {
-                let by: RideFrame.MetresBy = along != nil ? .road : .straight
-                let w: Int = TC.Num.whole(x)
-                m.shown = MetresShown(t: t, metres: w, by: by)
-                return (w, by)
+        /// (S4, ride-14, F3) The metres shown ("km to go") and where from. A new snapshot's reading counts only from a
+        /// fix at most 100 m rough and 60 s old (one with no accuracy or age said counts): the road when it is the
+        /// vehicle's, else the straight line. It is shown unless it is a spike (`metresOK`); a spike or a poorer fix
+        /// holds the last shown for 60 s (same Trust key), then none. Not calling: none shown (still noted).
+        static func metresShown(_ m: inout RideMemory, _ r: RideIn, t: Double, along: Double?, isTrain: Bool,
+                                newInput: Bool, notCalling: Bool) -> (metres: Int?, by: RideFrame.MetresBy?) {
+            if newInput {
+                let accOK: Bool = finite(r.fixAcc).map { $0 <= Along.fixAcc } ?? true
+                let ageOK: Bool = finite(r.fixAge).map { $0 <= Along.fixAge } ?? true
+                var ok = false
+                if accOK && ageOK, let x = along ?? finite(r.straightM) {
+                    let by: RideFrame.MetresBy = along != nil ? .road : .straight
+                    let cur = MetresReading(t: t, x: x, by: by)
+                    ok = metresOK(m, cur, isTrain: isTrain)
+                    m.reading = cur
+                    if ok { m.shown = MetresShown(t: t, metres: TC.Num.whole(x), by: by) }
+                }
+                m.shownNow = ok
             }
-            if !good, let s = m.shown, t - s.t <= Along.holdMetres { return (s.metres, s.by) }
-            return (nil, nil)
+            guard !notCalling, let s = m.shown, m.shownNow || t - s.t <= Along.holdMetres else { return (nil, nil) }
+            return (s.metres, s.by)
+        }
+
+        /// (S4, F3) A good "km to go" reading is shown unless it is a spike: implausible (the INV-20 rule) against both
+        /// the reading before it and the last one shown, of the same kind (road or straight). A change of kind is shown.
+        static func metresOK(_ m: RideMemory, _ cur: MetresReading, isTrain: Bool) -> Bool {
+            var prev: [RideEta.Sample] = []
+            if let p = m.reading, p.by == cur.by { prev.append(RideEta.Sample(t: p.t, remaining: p.x)) }
+            if let p = m.shown, p.by == cur.by { prev.append(RideEta.Sample(t: p.t, remaining: Double(p.metres))) }
+            if prev.isEmpty { return true }
+            let c = RideEta.Sample(t: cur.t, remaining: cur.x)
+            return prev.contains { Along.implausible($0, c, isTrain: isTrain) == nil }
         }
 
         /// Rule 6, a known vehicle: the frame's own `RideEta.Trust` over the bound inputs (live > late > timetable,

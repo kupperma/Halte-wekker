@@ -482,6 +482,69 @@ extension TC {
             return out
         }
 
+        /// (S4, SPEC 3.6 "Stops, bar dots, Next:") The ride screen's stops from the frame's rows, never by the clock
+        /// (ride-2, live-6): the rows still to come before the last (`next`, then `ahead`), the last row (your stop; when
+        /// the vehicle doesn't call there, its last call of the, maybe cut, list), the bar's dots for the rows to come
+        /// past `progress` (by road metres between the first and the last row, else by row time), and the first run of
+        /// `runGap` or more with no stop from the vehicle's spot (`now`, kept within the rows' times) to the last row.
+        struct RideRows: Equatable {
+            var ahead: [RideFrame.Stop]
+            var last: RideFrame.Stop?
+            var dots: [Double]
+            var run: Run?
+        }
+
+        /// A long run with no stop: from the row it starts at (nil: from where the vehicle is), to the row it ends at
+        /// (nil: the last row), in whole minutes.
+        struct Run: Equatable {
+            var from: String?
+            var to: String?
+            var minutes: Int
+        }
+
+        /// s: a run this long with no stop is said under the bar (`RideStops.gapLabel`).
+        static let runGap: Double = 600
+
+        static func rideRows(_ f: Frame, progress: Double?, now: Double) -> RideRows? {
+            guard let r = f.ride, let rows = r.stops, rows.count >= 2 else { return nil }
+            let last: RideFrame.Stop = rows[rows.count - 1]
+            let ahead: [RideFrame.Stop] = rows.dropLast().filter { $0.state == .next || $0.state == .ahead }
+            let first: RideFrame.Stop = rows[0]
+            let endAt: Int? = r.to.calls == .yes ? (r.arrival?.at ?? last.at) : last.at
+            var dots: [Double] = []
+            for x in ahead {
+                var fr: Double?
+                if let ma = first.m, let mb = last.m, let mx = x.m, mb > ma {
+                    fr = Double(mx - ma) / Double(mb - ma)
+                } else if let ta = first.at, let tb = endAt, let tx = x.at, tb > ta {
+                    fr = Double(tx - ta) / Double(tb - ta)
+                }
+                guard let v = fr else { continue }
+                let c: Double = TC.Num.clamp(v, 0, 1)
+                if let p = progress, c <= p { continue }
+                dots.append(c)
+            }
+            return RideRows(ahead: ahead, last: last, dots: dots, run: run(ahead, first: first, endAt: endAt, now: now))
+        }
+
+        /// The first long run: from the vehicle's spot (`now`, no earlier than the first row's time and no later than
+        /// the end) over the rows still to come with a time, to the end.
+        static func run(_ ahead: [RideFrame.Stop], first: RideFrame.Stop, endAt: Int?, now: Double) -> Run? {
+            guard let end = endAt.map({ Double($0) }) else { return nil }
+            let start: Double = first.at.map { Double($0) } ?? now
+            guard end > start else { return nil }
+            var prev: (name: String?, at: Double) = (nil, max(start, min(now, end)))
+            var marks: [(name: String?, at: Double)] = ahead.compactMap { x in x.at.map { (name: x.name, at: Double($0)) } }
+            marks.append((name: nil, at: end))
+            for x in marks {
+                if x.at - prev.at >= runGap {
+                    return Run(from: prev.name, to: x.name, minutes: Int(((x.at - prev.at) / 60).rounded()))
+                }
+                prev = x
+            }
+            return nil
+        }
+
         /// The ride notification's S3a part: the change line (as `changeText`) and the trip end at the door.
         struct NotificationS3a: Equatable {
             var change: String?

@@ -123,6 +123,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (travel S1c review) The NS cut seen for the leg's planned train, kept while the board no longer lists it.
     private var keptCut: TravelSnap.KeptCut?
     private var travelAlong: Double?
+    /// (travel S4) The vehicle's own trip answer its calls' metres along its road come from (`LiveTrip.metres(ofStop:)`),
+    /// with the trip it was asked for; and the vehicle's last GPS fix put on that road (once per fix).
+    private var alongTrip: (owner: String, trip: LiveTrip)?
+    private var alongFix: (owner: String, at: Date, metres: Double)?
     private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast; ovLiveOwner = nil }
     // (0.54.21) the wake-up's alert level (`ArrivalAlert`): what it is now, since when gentle, from how far
     @Published private(set) var alertLevel: ArrivalAlert.Level = .none
@@ -1731,6 +1735,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// on to your stop for the distance left along it. Not live (timetable only): no arrival, the road still counts.
     private func noteWakeTrip(_ t: LiveTrip, at: Date) {
         guard let l = leg, t.stops.count >= 2 else { return }
+        alongTrip = vehicle.map { (owner: $0.tripId, trip: t) }      // (travel S4) its calls' metres along its road
+        alongFix = nil
         func d(_ i: Int, _ c: CLLocationCoordinate2D) -> Double { Geo.metres(GeoPoint(t.stops[i].coordinate), GeoPoint(c)) }
         guard let mine = t.stops.indices.min(by: { d($0, l.to.coordinate) < d($1, l.to.coordinate) }), d(mine, l.to.coordinate) < 1500 else {
             wakeLive = nil; wakeRoute = []; etaTripReset()
@@ -5690,35 +5696,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// The speed rank of the bus you're on, for the ride screen's change ahead (read only: nothing is remembered).
     var rideGradeNow: String? { vehicle.flatMap { $0.isTrain ? nil : rideGrade($0) } }
 
-    /// The next stop the bus or train reaches, and when.
+    /// The next stop the bus or train reaches, and when. (travel S4) Only the snapshot's legacy input (rule 9, before
+    /// the frame has rows): no screen reads it; "Next:" is the frame's (`frame.ride.nextStop`, from its rows).
     var nextStop: TripStop? { vehicleStops.first { ($0.arrival ?? .distantPast) > Date() } }
-
-    /// The stops along the way, for the track: every station for a train; for a bus only the bigger ones
-    /// (the first stop in each new town, and stations), at most four.
-    var stopMarks: [StopMark] {
-        guard vehicleStops.count > 2, let v = vehicle else { return [] }
-        let mid = Array(vehicleStops.dropFirst().dropLast())
-        let town: (String) -> String = { $0.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) ?? $0 }
-        var picked: [(TripStop, String)] = []
-        if v.isTrain {
-            let list = mid.count <= 6 ? mid : (0..<6).map { mid[$0 * (mid.count - 1) / 5] }
-            picked = list.map { ($0, Fmt.place($0.name)) }
-        } else {
-            var last = town(vehicleStops[0].name)
-            for s in mid {
-                let t = town(s.name), station = s.name.lowercased().contains("station")
-                if t != last || station { picked.append((s, station ? Fmt.place(s.name) : t)); last = t }
-            }
-            picked = Array(picked.prefix(4))
-        }
-        let a = legFrom ?? vehicleStops.first?.arrival, b = legTo ?? vehicleStops.last?.arrival
-        return picked.enumerated().map { (i, p) -> StopMark in
-            var f = Double(i + 1) / Double(picked.count + 1)
-            if let a, let b, let t = p.0.arrival, b > a { f = min(1, max(0, t.timeIntervalSince(a) / b.timeIntervalSince(a))) }
-            if let r = roadFraction(p.0.coordinate) { f = r }        // (0.54.21) by the road, as the bar goes
-            return StopMark(name: p.1, time: p.0.arrival, fraction: f)
-        }
-    }
 
     // MARK: what leaves next
 
@@ -6444,7 +6424,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                      finalName: finalName, nextText: nextText, awake: x.awake, goingHome: direction == .home,
                      kicker: kicker, stopName: x.stopName, progress: x.progress,
                      legFrom: legFrom, legTo: x.arrive, song: song?.title, artist: song?.artist, songPlaying: song?.playing ?? false,
-                     musicApp: song?.app, stops: stopMarks.map(\.fraction), ringing: { () -> Bool in if case .alarm = phase { return true }; return false }(),
+                     musicApp: song?.app, stops: TC.Project.activityS4(TravelHost.shared.frame).stops, ringing: { () -> Bool in if case .alarm = phase { return true }; return false }(),
                      vehicle: ride.kind.rawValue, line: ride.line)
     }
 
@@ -6831,9 +6811,21 @@ extension TripManager {
         }
         r.cutAt = travelCutAt(l, planned: planned)
         if let owner = vehicleStopsOwner, !vehicleAllStops.isEmpty {
-            r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched,
-                                      list: vehicleAllStops.map(Self.travelCall))
+            // (travel S4) each call's metres along the vehicle's road and its timetable time, from its own trip answer
+            // when that answer has these very calls; its times are per-stop live times when that answer is live
+            let trip: LiveTrip? = alongTrip.flatMap { a in
+                a.owner == owner && a.trip.stops.map(\.name) == vehicleAllStops.map(\.name) ? a.trip : nil
+            }
+            var list: [TC.RideIn.Call] = []
+            for (i, s) in vehicleAllStops.enumerated() {
+                let st: LiveTrip.Stop? = trip?.stops[i]
+                let sched: Date? = st.flatMap { $0.scheduledArrival ?? $0.scheduled ?? $0.scheduledDeparture }
+                list.append(Self.travelCall(s, alongM: trip?.metres(ofStop: i), sched: sched?.timeIntervalSince1970))
+            }
+            r.calls = TC.RideIn.Calls(owner: owner, asOf: nil, origin: usingSaved ? .saved : .fetched, list: list,
+                                      live: !usingSaved && (trip?.live ?? false))
         }
+        r.anchor = travelAnchor(now: now)                 // (travel S4) the vehicle's own GPS along its road
         if !wakeRoute.isEmpty {
             r.alongM = travelAlong
             r.roadOwner = wakeLiveOwner
@@ -6928,11 +6920,26 @@ extension TripManager {
         TC.StopRef(name: p.name, short: p.short, spoken: p.spoken, key: p.key, lat: p.coordinate.latitude, lon: p.coordinate.longitude)
     }
 
-    /// One call of the vehicle: its stop and its time there.
-    nonisolated static func travelCall(_ s: TripStop) -> TC.RideIn.Call {
+    /// One call of the vehicle: its stop and its time there; (travel S4) its metres along the vehicle's road and its
+    /// timetable time, when known.
+    nonisolated static func travelCall(_ s: TripStop, alongM: Double? = nil, sched: Double? = nil) -> TC.RideIn.Call {
         let lat: Double = s.coordinate.latitude, lon: Double = s.coordinate.longitude
         let key: String = "c:\(s.name)|\(String(format: "%.5f,%.5f", lat, lon))"
-        return TC.RideIn.Call(name: s.name, key: key, lat: lat, lon: lon, arr: s.arrival?.timeIntervalSince1970)
+        return TC.RideIn.Call(name: s.name, key: key, lat: lat, lon: lon, arr: s.arrival?.timeIntervalSince1970, sched: sched,
+                              alongM: alongM)
+    }
+
+    /// (travel S4, SPEC 4.10) The vehicle's own GPS fix (OVapi's, NS's for a train) put on its own road, the same road
+    /// its calls' metres count along: its owner, its metres and the fix's own time. Put on the road once per fix (no new
+    /// ask: the fixes the positions feed already has). Nil: no usable fix, or not on its road.
+    private func travelAnchor(now: Date) -> TC.RideIn.Anchor? {
+        guard let a = alongTrip, a.owner == vehicle?.tripId, let f = RealPositionsStore.shared.fix(for: a.owner, now: now) else { return nil }
+        if let k = alongFix, k.owner == a.owner, k.at == f.at {
+            return TC.RideIn.Anchor(owner: a.owner, alongM: k.metres, asOf: f.at.timeIntervalSince1970)
+        }
+        guard let p = a.trip.gpsPlace(f, now: now) else { return nil }
+        alongFix = (owner: a.owner, at: f.at, metres: p.raw)
+        return TC.RideIn.Anchor(owner: a.owner, alongM: p.raw, asOf: f.at.timeIntervalSince1970)
     }
 
     // MARK: travel S3a: the change ahead (SPEC 4.8, 4.9)

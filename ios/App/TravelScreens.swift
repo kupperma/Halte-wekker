@@ -62,6 +62,23 @@ extension TripManager {
     /// The current tab's time, delay and label.
     var rideTab: TC.Project.Tab? { legFrame.flatMap { TC.Project.tab($0) } }
 
+    /// (travel S4, SPEC 4.10) The leg's stop rows from the frame, by where the vehicle is: passed, next, ahead, yours
+    /// (nil: no calls of the vehicle you're on yet).
+    var frameStops: [TC.RideFrame.Stop]? { legRide?.stops }
+
+    /// (travel S4) The ride screen's stops, bar dots and long run from the frame's rows (`TC.Project.rideRows`), the dots
+    /// past the bar's own progress.
+    func rideRows(now: Date = Date()) -> TC.Project.RideRows? {
+        legFrame.flatMap { TC.Project.rideRows($0, progress: progress(at: now), now: now.timeIntervalSince1970) }
+    }
+
+    /// (travel S4) The vehicle's call a row stands for (to make it your stop), when the calls are still the ones the
+    /// rows were made from.
+    func call(of row: TC.RideFrame.Stop) -> TripStop? {
+        guard vehicleAllStops.indices.contains(row.index), vehicleAllStops[row.index].name == row.name else { return nil }
+        return vehicleAllStops[row.index]
+    }
+
     /// The vehicle's own stops, up to the one NS says it ends at today (the frame's cut) when it doesn't call at yours.
     var ownCalls: [TripStop] {
         TravelSnap.ownCalls(vehicleAllStops, names: \.name, cutAt: frameNotCalling ? legRide?.to.cutAt : nil)

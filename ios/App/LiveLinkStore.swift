@@ -303,16 +303,17 @@ final class LiveLinkStore: ObservableObject {
             legs.append(x)
         }
         var trip = LiveTripV2.Trip(legs: legs, leg: t.index)
-        if let leg = t.leg, let id = curTrip, let r = RideCacheStore.shared.saved(id), r.stops.count >= 2 {
+        // (travel S4, SPEC 3.6) the leg's stops are the frame's rows, the first not passed by where the vehicle is
+        // (relay `stopList` unchanged); the road from the saved copy of its ride
+        let savedRide: SavedRide? = curTrip.flatMap { RideCacheStore.shared.saved($0) }
+        if let rows = t.frameStops, rows.count >= 2 {
+            trip.stops = rows.compactMap { Self.stopIn($0, saved: savedRide) }
+            if trip.stops.count == rows.count { trip.next = rows.firstIndex { $0.state != .passed } ?? (rows.count - 1) }
+        }
+        if let leg = t.leg, let r = savedRide, r.stops.count >= 2 {
             let a: Int = RideCache.stop(near: GeoPoint(leg.from.coordinate), in: r) ?? 0
             let b: Int = RideCache.stop(near: GeoPoint(leg.to.coordinate), in: r, after: a) ?? (r.stops.count - 1)
-            if b > a {
-                let live: Bool = r.live
-                trip.stops = r.stops[a...b].map { Self.stopIn($0, planned: live) }
-                trip.shape = r.shape
-            }
-        } else if !t.vehicleStops.isEmpty {
-            trip.stops = t.vehicleStops.map { LiveTripV2.StopIn(name: $0.name, lat: $0.coordinate.latitude, lon: $0.coordinate.longitude, t: $0.arrival?.timeIntervalSince1970) }
+            if b > a { trip.shape = r.shape }
         }
         if let id = curTrip, t.vehicle != nil, let f = RealPositionsStore.shared.fix(for: id, now: now) {
             trip.vehicle = LiveTripV2.Vehicle(lat: f.lat, lon: f.lon, at: f.at.timeIntervalSince1970)
@@ -322,6 +323,17 @@ final class LiveLinkStore: ObservableObject {
         // (listening now) the song, when you share it with live links
         trip.music = MusicShareStore.shared.forLink(travelling: FriendTravelShare.running(t) && !t.demo)
         return trip
+    }
+
+    /// (travel S4) A row of the frame as `LiveTripV2` takes it: its time; with the saved copy's timetable time for that
+    /// very call when its times are live (the page shows "+N" off it). Nil: the row has no place.
+    private static func stopIn(_ x: TC.RideFrame.Stop, saved: SavedRide?) -> LiveTripV2.StopIn? {
+        guard let lat = x.lat, let lon = x.lon else { return nil }
+        var p: Double?
+        if let r = saved, r.live, r.stops.indices.contains(x.index), r.stops[x.index].name == x.name {
+            p = r.stops[x.index].scheduled?.timeIntervalSince1970
+        }
+        return LiveTripV2.StopIn(name: x.name, lat: lat, lon: lon, t: x.at.map { Double($0) }, p: p)
     }
 
     /// A saved ride's stop as `LiveTripV2` takes it; `planned`: with its timetable time (the page shows "+N" off it).

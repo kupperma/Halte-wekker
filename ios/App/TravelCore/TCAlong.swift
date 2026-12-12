@@ -111,8 +111,10 @@ extension TC {
             var out: [RideFrame.Stop] = []
             for k in base.indices {
                 let i: Int = board + k
-                out.append(RideFrame.Stop(index: i, name: list[i].name, key: list[i].key, state: .ahead,
-                                          at: base[k].map { Num.whole($0) }, m: ms[k].map { Num.whole($0) }))
+                // (INV-01) your stop's row says the frame's arrival or nothing
+                let at: Int? = i == yours ? nil : base[k].map { Num.whole($0) }
+                out.append(RideFrame.Stop(index: i, name: list[i].name, key: list[i].key, lat: finite(list[i].lat),
+                                          lon: finite(list[i].lon), state: .ahead, at: at, m: ms[k].map { Num.whole($0) }))
             }
             let yat: Int? = calling ? arrival?.at : nil
             out = states(evenTimes(out, yours: yours, yoursAt: yat), passed: p, yours: yours)
@@ -152,13 +154,11 @@ extension TC {
                 hi = a
                 out[k].at = a
             }
-            if let yat = yoursAt {
-                for k in out.indices {
-                    if out[k].index == yours {
-                        out[k].at = yat
-                    } else if let a = out[k].at, a > yat {
-                        out[k].at = yat
-                    }
+            for k in out.indices {
+                if let y = yours, out[k].index == y {
+                    out[k].at = yoursAt
+                } else if let yat = yoursAt, let a = out[k].at, a > yat {
+                    out[k].at = yat
                 }
             }
             return out
@@ -234,6 +234,8 @@ extension TC.RideFrame {
         var index: Int
         var name: String
         var key: String
+        var lat: Double?
+        var lon: Double?
         var state: State
         var at: Int?
         var m: Int?

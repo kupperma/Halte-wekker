@@ -314,9 +314,11 @@ enum TravelJSON {
         return out
     }
 
-    /// (S4) One row of the leg's stops: {index, name, key, state, at?, m?}.
+    /// (S4) One row of the leg's stops: {index, name, key, lat?, lon?, state, at?, m?}.
     static func stop(_ x: TC.RideFrame.Stop) -> [String: Any] {
         var o: [String: Any] = ["index": x.index, "name": x.name, "key": x.key, "state": x.state.rawValue]
+        if let a = x.lat { o["lat"] = a }
+        if let a = x.lon { o["lon"] = a }
         if let a = x.at { o["at"] = a }
         if let m = x.m { o["m"] = m }
         return o
@@ -326,7 +328,7 @@ enum TravelJSON {
     static func stopIn(_ o: [String: Any], _ name: String) throws -> TC.RideFrame.Stop {
         let st: String = o["state"] as? String ?? ""
         return TC.RideFrame.Stop(index: try XCTUnwrap(int(o["index"]), name + ": row index"), name: o["name"] as? String ?? "",
-                                 key: o["key"] as? String ?? "",
+                                 key: o["key"] as? String ?? "", lat: num(o["lat"]), lon: num(o["lon"]),
                                  state: try XCTUnwrap(TC.RideFrame.Stop.State(rawValue: st), name + ": row state " + st),
                                  at: int(o["at"]), m: int(o["m"]))
     }
