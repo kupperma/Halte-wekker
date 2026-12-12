@@ -4304,8 +4304,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let fromTrain: Bool = phase == .transfer ? legs[index].mode == .train : legIsTrain
         let grade: String? = phase == .transfer ? nil : rideGradeNow
         // (travel S3a, change-1, logs-12) the planned ride outside the next-ride window: missed, never tight nor "run",
-        // its time never shown; the rides the core offers instead, in its order; the next ones looked up once a minute
-        if let c = fc, c.missed {
+        // its time never shown; the rides the core offers instead, in its order; the next ones looked up once a minute.
+        // (S3a review, 0.42.3 as Android) told through the guide's hold (`MissCall.windowMiss`): "May have left · Look out
+        // for it" for a minute (the guide below, no switch), then the core's words; taken back when it comes back
+        let held = MissCall.windowMiss(missHold, outside: fc?.missed == true, key: "\(index)|\(planned.tripId)", now: now)
+        if let h = held { missHold = h.hold }
+        if let c = fc, c.missed, held?.call == .missed {
             let instead: [ChangeGuide.Ride] = c.instead.map { guideRide(key: $0.key, line: $0.line, kind: $0.kind, dep: $0.dep, base: nil) }
             let g = ChangeGuide.guide(arrive: arr, arrivePlatform: arrivePlatform, fromTrain: fromTrain, grade: grade, next: planned,
                                       later: instead, learned: learned, now: now, hhmm: { Fmt.hhmm($0) }, outsideWindow: true)
@@ -4332,9 +4336,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         let known = MissCall.Next(live: pg.live, seen: seen, youMetres: you)
         let fresh: Bool = atChange || feedingFresh(now: now)
-        let first: MissCall.Call = ChangeGuide.call(arrive: arr, next: planned, learned: learned, now: now, atChange: atChange,
-                                                    seen: known, fresh: fresh)
-        let step = MissCall.step(missHold, call: first, key: "\(index)|\(planned.tripId)", now: now)
+        let first: MissCall.Call = held != nil ? .missed
+            : ChangeGuide.call(arrive: arr, next: planned, learned: learned, now: now, atChange: atChange, seen: known, fresh: fresh)
+        let step = held ?? MissCall.step(missHold, call: first, key: "\(index)|\(planned.tripId)", now: now)
         missHold = step.hold
         var changeAt: [GeoPoint] = []
         if let p = nextStop { changeAt.append(GeoPoint(p.coordinate)) }

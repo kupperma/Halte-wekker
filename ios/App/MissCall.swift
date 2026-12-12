@@ -162,6 +162,14 @@ enum MissCall {
         return (n, .maybe, false)
     }
 
+    /// (travel S3a review, as Android's `RideTick.windowMiss`) The frame's miss outside the next-ride window through the
+    /// same hold (`step`, `key` one per next ride): nil when it isn't outside; else `maybe` for the first minute ("May
+    /// have left · Look out for it", no switch), then `missed` (told: the core's words and the ride instead). When the
+    /// ride comes back in the window the guide's own call takes the same hold and takes a told miss back.
+    static func windowMiss(_ h: Hold, outside: Bool, key: String, now: Date) -> (hold: Hold, call: Call, retract: Bool)? {
+        outside ? step(h, call: .missed, key: key, now: now) : nil
+    }
+
     /// The rides that may be offered instead: not the ride you're on or got off (`feeding`, by trip, and by its line
     /// unless the next leg is on that line too), and, where it's known where they leave from, from the change
     /// (`changeAt`: within `changeRadius` of one of its points).

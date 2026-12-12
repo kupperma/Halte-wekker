@@ -109,6 +109,32 @@ final class MissCallTests: XCTestCase {
         XCTAssertFalse(s.retract)
     }
 
+    /// (travel S3a review) The frame's miss outside the window goes through the same hold: at the change a bus is
+    /// called missed by the window; for a minute "May have left · Look out for it" (no switch), then told; when the
+    /// window takes it back the guide's own call ("look out for it") takes the told miss back.
+    func test_s3a_windowMissHoldsAMinuteAndIsTakenBack() {
+        var h = MissCall.Hold()
+        XCTAssertNil(MissCall.windowMiss(h, outside: false, key: "1|city-1", now: at(0)), "in the window: the guide's own call")
+        guard var s = MissCall.windowMiss(h, outside: true, key: "1|city-1", now: at(0)) else { return XCTFail("outside") }
+        XCTAssertEqual(s.call, .maybe, "not told on the first look")
+        h = s.hold
+        s = MissCall.windowMiss(h, outside: true, key: "1|city-1", now: at(45))!
+        XCTAssertEqual(s.call, .maybe)
+        h = s.hold
+        s = MissCall.windowMiss(h, outside: true, key: "1|city-1", now: at(60))!
+        XCTAssertEqual(s.call, .missed, "told once it held a minute")
+        h = s.hold
+        s = MissCall.windowMiss(h, outside: true, key: "1|city-1", now: at(75))!
+        XCTAssertEqual(s.call, .missed, "stays told")
+        h = s.hold
+        XCTAssertNil(MissCall.windowMiss(h, outside: false, key: "1|city-1", now: at(90)))
+        let back = MissCall.step(h, call: .lookOut, key: "1|city-1", now: at(90))
+        XCTAssertEqual(back.call, .lookOut)
+        XCTAssertTrue(back.retract, "back in the window: the told miss is taken back")
+        let other = MissCall.windowMiss(back.hold, outside: true, key: "2|city-9", now: at(100))!
+        XCTAssertEqual(other.call, .maybe, "another change's ride starts its own hold")
+    }
+
     // MARK: (1b) on the way, on stale data
 
     func test_1b_onTheWay_missedOnlyMoreThanAMinuteShortWithFreshData() {
