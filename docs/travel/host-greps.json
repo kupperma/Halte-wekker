@@ -393,6 +393,21 @@
    "mustNotContain": []
   },
   {
+   "method": "heldDockedPick",
+   "step": "s2b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun heldDocked\\b",
+   "mustContain": [
+    "w\\.hold == nl\\.haltewekker\\.travel\\.DockHold\\.Why\\.NONE\\) return null",
+    "StartLook\\.held\\(l, docked, held = true\\) \\?: return null",
+    "return l\\.copy\\(pick = p\\) to added"
+   ],
+   "mustNotContain": [
+    "startOn\\(",
+    "TC\\.step"
+   ]
+  },
+  {
    "method": "byHandRows",
    "step": "s2b",
    "file": "ios/App/TripDockBar.swift",

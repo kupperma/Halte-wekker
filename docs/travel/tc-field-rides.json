@@ -5735,8 +5735,284 @@
      "once": true
     }
    ]
+  },
+  {
+   "id": "F18",
+   "step": "s2b",
+   "covers": [
+    "logs-4"
+   ],
+   "regression": [],
+   "source": "F18, curated from a field ride (iOS 0.54.29): the dock held the 370 while you waited at its stop as it was due; at bus speed the board confirm found the line 2 by its live times and the old app started it, the 370 not in its answer, and you were on the 370 (picked by hand seconds later). With the hosts' held pick (the docked ride the place's pick, a row by its timetable) the gate asks which one and starts the docked 370 at the 3rd look, never the 2 by itself. Movement and look spacing from the wait lines, shifted; other buses left out.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000062,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000124,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 0,
+      "movingS": 0,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000186,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 7,
+      "movingS": 3,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000192,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 9,
+      "movingS": 8,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000198,
+     "look": {
+      "tz": 3600,
+      "place": "wait",
+      "movingMps": 8,
+      "movingS": 15,
+      "ready": false,
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": []
+     }
+    },
+    {
+     "t": 1797000203,
+     "look": {
+      "tz": 3600,
+      "place": "confirm",
+      "movingMps": 8,
+      "movingS": 20,
+      "ready": true,
+      "pick": "T370a",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 10,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T370a",
+        "line": "370",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000208,
+     "look": {
+      "tz": 3600,
+      "place": "confirm",
+      "movingMps": 8,
+      "movingS": 25,
+      "ready": true,
+      "pick": "T370a",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 10,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T370a",
+        "line": "370",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000213,
+     "look": {
+      "tz": 3600,
+      "place": "confirm",
+      "movingMps": 8,
+      "movingS": 30,
+      "ready": true,
+      "pick": "T370a",
+      "justEnded": [],
+      "timetableAllowed": false,
+      "candidates": [
+       {
+        "key": "T2a",
+        "line": "2",
+        "kind": "bus",
+        "evidence": "live",
+        "costS": 10,
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": false,
+        "nearStop": false,
+        "callsAtTarget": "yes",
+        "source": "ovapi"
+       },
+       {
+        "key": "T370a",
+        "line": "370",
+        "kind": "bus",
+        "evidence": "timetable",
+        "movesWithYou": false,
+        "onYourRoad": true,
+        "planned": false,
+        "docked": true,
+        "nearStop": false,
+        "callsAtTarget": "unknown",
+        "source": "transitous"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000213
+     ],
+     "path": "effects",
+     "notContainsKind": "startRide",
+     "vehicleKey": "T2a"
+    },
+    {
+     "t": 1797000203,
+     "path": "start.tie",
+     "eq": [
+      "T2a",
+      "T370a"
+     ]
+    },
+    {
+     "t": 1797000203,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": false,
+     "rows": [
+      "T370a",
+      "T2a"
+     ]
+    },
+    {
+     "t": 1797000208,
+     "path": "effects",
+     "containsKind": "ask",
+     "loud": false,
+     "rows": [
+      "T370a",
+      "T2a"
+     ]
+    },
+    {
+     "t": 1797000213,
+     "path": "effects",
+     "containsKind": "startRide",
+     "vehicleKey": "T370a",
+     "why": "tie unanswered · the docked ride"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000213
+     ],
+     "path": "effects",
+     "containsKind": "startRide",
+     "once": true
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
- "aboutS2b": "S2b field case F10 (VECTORS-PLAN 6, SPEC 6 S2b DoD): the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py."
+ "aboutS2b": "S2b field cases F10 and F18 (VECTORS-PLAN 6, SPEC 6 S2b DoD): F10 the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. F18 (carried over from S2a) another line against the docked ride at the board confirm, with the hosts' held pick; the docked ride at the 3rd look, never the other line by itself. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py."
 }
