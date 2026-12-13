@@ -2122,6 +2122,320 @@
    ]
   },
   {
+   "name": "an automatic start with no plan of yours: your take of the stops only, nothing meant",
+   "note": "the host's start by itself with nothing planned: your take of the trip's stops with no rides (v1), the started way as the engine's switch (v2); meant holds no ride, so nothing is compared with it",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "",
+         "line": "",
+         "to": "stop:b"
+        },
+        {
+         "ride": "",
+         "line": "",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "vehicleSwitch",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T157a",
+         "line": "157",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "",
+        "no": 1,
+        "ride": "",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "",
+        "no": 2,
+        "ride": "",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "",
+       ""
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "157",
+        "no": 1,
+        "ride": "T157a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "",
+       ""
+      ],
+      "plannedBy": [
+       "engine",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "vehicleSwitch",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 vehicleSwitch → stop:z · by engine"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "an automatic start with your docked plan: meant is the plan, not the guess",
+   "note": "the host's start on a guess 157: your docked plan as your take (v1, the dock's), the started way as the engine's switch (v2); meant [T305a, T9a]",
+   "in": {
+    "events": [
+     {
+      "t": 1796996400,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T305a",
+          "line": "305",
+          "from": "stop:a",
+          "dep": 1796999400,
+          "arr": 1797000900
+         },
+         {
+          "trip": "T9a",
+          "line": "9",
+          "from": "stop:b",
+          "dep": 1797001200,
+          "arr": 1797002400
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "vehicleSwitch",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T157a",
+         "line": "157",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "157",
+        "no": 1,
+        "ride": "T157a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "engine",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "vehicleSwitch",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 vehicleSwitch → stop:z · by engine"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
    "name": "a new dock take starts a new itinerary",
    "note": "legs, meant and dest cleared; version 2 (the dock's take)",
    "in": {

@@ -1019,6 +1019,58 @@
     ", x, v0\\)"
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "wrongBusAgainstMeant",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun checkWrongBus\\(",
+   "mustContain": [
+    "meantRide\\("
+   ],
+   "mustNotContain": [
+    "tripId == leg\\.tripId\\)"
+   ]
+  },
+  {
+   "method": "seedFromHowItStarted",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": null,
+   "mustContain": [
+    "TravelEdits\\.seed\\(started, yours, plan\\?\\.let \\{ TravelEdits\\.legs\\(it\\.rides\\) \\}, canSwitch\\)",
+    "\"vehicleSwitch\", \"engine\", 1, r\\)",
+    "autoPlan = st\\.startedAt to plan",
+    "TripDockStore\\.docked\\.value\\?\\.trip",
+    "gatePicked = key"
+   ],
+   "mustNotContain": [
+    "EditIn\\(now, \"take\", \"user\", 1, TravelEdits\\.legs\\(s\\.trip\\.rides\\)"
+   ]
+  },
+  {
+   "method": "learnsAgainstMeant",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun legDone\\(",
+   "mustContain": [
+    "learnsFound\\(line, l\\.isTrain, m\\?\\.line, m\\?\\.isTrain\\)"
+   ],
+   "mustNotContain": [
+    "learnsFound\\(line, l\\.isTrain, l\\.line, l\\.isTrain\\)"
+   ]
+  },
+  {
+   "method": "gateLegFromBoarding",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun gateFor\\(",
+   "mustContain": [
+    "TravelEdits\\.legAge\\(now, s\\.legStart, s\\.vehicleTripId, foundTrip, foundAt\\)"
+   ],
+   "mustNotContain": [
+    "now - s\\.legStart"
+   ]
   }
  ]
 }
