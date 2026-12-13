@@ -130,6 +130,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     val watching by nl.haltewekker.ride.WaitStore.watching.collectAsState()
     val standing by nl.haltewekker.ride.WaitStore.standing.collectAsState()
     val lookingOff by nl.haltewekker.ride.WaitStore.lookingOff.collectAsState()
+    // (travel S5, dock-9) a trip docked: its own watching has it, Plan builds no watch request of its own
+    val dockedNow by nl.haltewekker.ui.TripDockStore.docked.collectAsState()
 
     var dest by remember { mutableStateOf(place ?: start?.let { if (it == Direction.TO_SCHOOL) profile.school else profile.home } ?: profile.school ?: profile.home) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +191,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         if (trainDay != null) return@LaunchedEffect
         more = emptyList(); moreAsked = null; alt = emptyList(); vias = null
         pageCursor = null; moreEnd = false; moreFailed = false; moreLoading = false
+        // (travel S5, plan-18) the question, to the core (one `ride plan · ask` line per question, not per refresh)
+        nl.haltewekker.ui.PlanCore.ask(whenAt, arriveBy)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val here = Locator.last(context)
@@ -242,8 +246,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         selected = k.id; pickNote = k.note
                     }
                 }
-                // (A8.1, iOS 0.40) "Time to go", later by your own walking speed once learned (2 min spare)
-                nl.haltewekker.travel.TimeToGo.check(context, trips.firstOrNull(), now)
+                // (travel S5, plan-18) the answer and its suggestion, to the core (a `ride plan · answer` line when it changed)
+                if (!checked.failed) nl.haltewekker.ui.PlanCore.answer(got, nl.haltewekker.travel.WayWords.suggested(got))
+                // (A8.1, iOS 0.40) "Time to go", later by your own walking speed once learned (2 min spare). (travel S5,
+                // plan-11) about the docked trip, else the row you tapped, else the card's suggestion, never simply the first
+                nl.haltewekker.travel.TimeToGo.check(context, nl.haltewekker.travel.PlanWatch.about(trips, nl.haltewekker.ui.TripDockStore.docked.value?.trip,
+                    selected, nl.haltewekker.travel.WayWords.suggested(trips)), now)
                 val leaveIn = got.firstOrNull()?.let { it.first.departure - now }
                 delay(if (leaveIn != null && leaveIn < 12 * 60) 20_000 else 40_000)
             }
@@ -251,15 +259,16 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     }
     // (0.10.3, iOS 0.42.4) the ways on screen are watched (the chosen one first): the trip starts by itself once you're
     // on board, wherever you get on, whatever is on screen (`RideService`, `WaitWatch`)
-    LaunchedEffect(dest, trips, selected, canStart, trainDay) {
+    // (travel S5, dock-9, plan-11, INV-22) none while a trip is docked (a chip only moves the page; the dock watches its
+    // own trip); before a tap the card's suggestion first, never simply the earliest (`PlanWatch`)
+    LaunchedEffect(dest, trips, selected, canStart, trainDay, dockedNow) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null) return@LaunchedEffect
         if (!canStart || trips.isEmpty()) return@LaunchedEffect
         val n = Iso.now()
         val live = trips.filter { it.first.departure > n - 20 * 60 }
-        val first = live.firstOrNull { it.id == selected } ?: live.firstOrNull() ?: return@LaunchedEffect
-        nl.haltewekker.ride.WaitStore.watch(context, nl.haltewekker.ride.WaitWatch.Request(d.name, d.planId, d.point,
-            listOf(first) + live.filter { it.id != first.id }))
+        val ways = nl.haltewekker.travel.PlanWatch.watch(live, dockedNow?.trip, selected, nl.haltewekker.travel.WayWords.suggested(live)) ?: return@LaunchedEffect
+        nl.haltewekker.ride.WaitStore.watch(context, nl.haltewekker.ride.WaitWatch.Request(d.name, d.planId, d.point, ways))
     }
     // (iOS 0.42.18) trains' crowd forecast for "Often full" (NS; iRail in Belgium), asked once the ways are in
     val crowdSeen by nl.haltewekker.travel.TrainCrowd.changed.collectAsState()
@@ -340,7 +349,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             "Somewhere else" to { searching = true },
             "All stops around you" to { showNearby = true })
         PlanResults(title = "To ${dc.name}", destName = dc.name, home = dc == profile.home, place = dc.point, me = here,
-            trips = all, answer = trips, selected = selected, onSelect = { selected = it; pickNote = null }, now = now,
+            trips = all, answer = trips, selected = selected, onSelect = { selected = it; pickNote = null; nl.haltewekker.ui.PlanCore.select(all.firstOrNull { t -> t.id == it }) }, now = now,
             loading = loading, loadingMore = moreLoading,
             error = if (asked && !loading && trips.isEmpty()) (nl.haltewekker.travel.TripLoad.note(loadShow) ?: "No trips found. Try again in a minute.") else null,
             show = if (asked) loadShow else nl.haltewekker.travel.TripLoad.Show.FRESH, staleAt = staleAt, onRetry = { again++ },
@@ -355,8 +364,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             loadedUntil = nl.haltewekker.travel.ResultsPaging.askFrom((trips + more).maxOfOrNull { it.first.departure }, pageCursor),
             moreEnd = moreEnd, moreFailed = moreFailed,
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
-            // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step
-                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) selected = pick.id else onStart(pick, dc.name) },
+            // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step.
+            // (travel S5, plan-10, INV-22) through `TripDockStore.plan`: more than 3 h ahead it docks as planned
+                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.plan(context, pick, dc.name, dc, all, verb = "take")) selected = pick.id else onStart(pick, dc.name) },
             dark = DS.t.isDark) {
             if (atVehicleSpeed) Note("You’re moving like a bus or train: finding the one you’re on…")
             // the bus standing with you, keep looking with the screen off: on the glass, in white
@@ -403,10 +413,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 "Somewhere else" to { searching = true })
             ChosenTripPage(title = "To ${dc.name}", menu = menu, trips = all, anchor = anchor, shown = shown,
                 dockedId = if (dk != null) anchor.id else null, step = step, now = now, destination = dc.planId, destName = dc.name,
-                home = dc == profile.home, onClose = back, onPick = { selected = it.id; pickNote = null },
-                // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step
-                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.dock(context, pick, dc.name, all, dc)) selected = pick.id else onStart(pick, dc.name) },
-                onSwitch = { sw -> trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id },
+                home = dc == profile.home, onClose = back, onPick = { selected = it.id; pickNote = null; nl.haltewekker.ui.PlanCore.chip(it) },
+                // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step.
+                // (travel S5, plan-10, INV-22) through `TripDockStore.plan`: more than 3 h ahead it docks as planned
+                onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.plan(context, pick, dc.name, dc, all, verb = "take")) selected = pick.id else onStart(pick, dc.name) },
+                onSwitch = { sw -> trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id; nl.haltewekker.ui.PlanCore.chip(sw) },
                 quiet = quiet,
                 question = st?.let { nl.haltewekker.ride.StandingWith.question(it.first.line, Fmt.time(it.first.departure)) },
                 onNo = st?.let { { nl.haltewekker.ride.WaitStore.standingNo() } },
@@ -496,10 +507,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 ordered.forEach { t ->
                     TripRow(t, now, selected = big?.id == t.id, tag = tags[t.id], busy = nl.haltewekker.travel.BusyStore.note(context, t, trips, null) { r -> if (crowdSeen >= 0) nl.haltewekker.travel.TrainCrowd.of(r) else 0 }) {
                         selected = t.id; pickNote = null          // (0.10.26) a tap picks it: Go below starts it
+                        nl.haltewekker.ui.PlanCore.select(t)       // (travel S5) the tap, to the core
                     }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
                     if (big?.id == t.id) FromStopFold(t, trips.filter { it.id != t.id }, d.planId) { sw ->
-                        trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id
+                        trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id; nl.haltewekker.ui.PlanCore.select(sw)
                     }
                     if (big?.id == t.id && selected == t.id) Card {
                         t.rides.forEach { LegRow(it) }
@@ -529,8 +541,9 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     val d2 = dest
     val pick = trips.firstOrNull { it.id == selected } ?: nl.haltewekker.travel.WayWords.suggested(trips)?.let { s -> trips.firstOrNull { it.id == s } } ?: trips.firstOrNull()
     if (d2 != null && !searching && !(showNearby && canStart) && pick != null && canStart && trainDay == null) {
-        PickPanel(pick, trips, pickNote, onPick = { selected = it; pickNote = null }) {
-            if (nl.haltewekker.ui.TripDockStore.dock(context, pick, d2.name, trips, d2)) onDocked() else onStart(pick, d2.name)
+        PickPanel(pick, trips, pickNote, onPick = { selected = it; pickNote = null; nl.haltewekker.ui.PlanCore.select(trips.firstOrNull { t -> t.id == it }) }) {
+            // (travel S5, plan-10, INV-22) Go is a Take: through `TripDockStore.plan` (more than 3 h ahead: docked as planned)
+            if (nl.haltewekker.ui.TripDockStore.plan(context, pick, d2.name, d2, trips, verb = "take")) onDocked() else onStart(pick, d2.name)
         }
     }
     }

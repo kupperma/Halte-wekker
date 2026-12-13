@@ -293,7 +293,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 SearchStart(search, predicted, target, target?.name ?: "", onTake = { t ->
                     val tg = target ?: return@SearchStart
                     searchOpen = false; search.q = ""
-                    if (!nl.haltewekker.ui.TripDockStore.dock(context, t, tg.name, next, tg)) onStart(t, tg.name)
+                    if (!nl.haltewekker.ui.TripDockStore.plan(context, t, tg.name, tg, next, verb = "take")) onStart(t, tg.name)
                 }, onMore = { p -> searchOpen = false; search.q = ""; onPlanTo(p) },
                     onPicked = { p -> searchOpen = false; search.q = ""; onPlanTo(p) }, onClose = { searchOpen = false; search.q = "" })
             }
@@ -385,7 +385,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                             QuietButton("More trips") { onPlan(dir) }
                             // (0.12.0, iOS 0.45.0) it docks the trip (watched till you're on board); it started the ride at once
                             if (ride == null) QuietButton(nl.haltewekker.travel.PlanPick.goTitle(Fmt.time(first.first.departure), first.last.toStop)) {
-                                if (!nl.haltewekker.ui.TripDockStore.dock(context, first, target.name, next, target)) onStart(first, target.name)
+                                if (!nl.haltewekker.ui.TripDockStore.plan(context, first, target.name, target, next, verb = "take")) onStart(first, target.name)
                             }
                         }
                     }

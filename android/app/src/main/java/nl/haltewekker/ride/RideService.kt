@@ -300,6 +300,8 @@ class RideService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // (travel S5, SPEC 3.4) the core's Memo back before any event (once per process; `App.onCreate` mostly did it)
+        TravelHost.restore(this)
         if (intent?.action == ACTION_WATCH) {
             if (RideStore.state.value != null) { WaitStore.ended(); return START_STICKY }      // a ride runs: nothing to watch
             if (!goForeground(watching = true)) { WaitStore.ended(); if (lookJob?.isActive != true) stopSelf(); return START_NOT_STICKY }
@@ -3178,7 +3180,9 @@ class RideService : Service() {
                 fedAsked[k] = now
                 scope.launch {
                     try {
-                        nl.haltewekker.live.TripUpdatesFeed.departure(f)?.let { at -> WaitStore.heard(k) { it.copy(fed = at, fedAt = Iso.now()) } }
+                        // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
+                        nl.haltewekker.live.TripUpdatesFeed.departure(f)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
+                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) } }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
             }

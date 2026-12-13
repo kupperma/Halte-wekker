@@ -263,7 +263,7 @@ sealed interface Effect {
     data class Want(val what: String, val rideKey: String) : Effect
 
     /** S5: the memo changed; the host stores it (SPEC 3.8) and nothing else writes it. */
-    data class Memo(val memo: nl.haltewekker.travelcore.Memo) : Effect
+    data class Memo(val memo: KeptMemo) : Effect
 }
 
 data class Violation(val inv: String, val key: String, val detail: String)

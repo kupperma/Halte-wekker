@@ -290,7 +290,7 @@ fun TakeScreen(card: TripCard, chat: String, canStart: Boolean, onStart: (DoorTr
                 val dockable = nl.haltewekker.travel.TripDock.canDock(r.trip.first.departure, System.currentTimeMillis() / 1000.0)
                 if (canStart && dockable)
                     BigButton(nl.haltewekker.travel.PlanPick.goTitle(TravelWords.clock(r.trip.first.departure), r.trip.last.toStop)) {
-                        nl.haltewekker.ui.TripDockStore.dock(context, r.trip, r.to)
+                        nl.haltewekker.ui.TripDockStore.plan(context, r.trip, r.to, null, verb = "take")
                     }
                 if (canStart && !dockable) QuietButton("I'm on it: start the ride") { onStart(r.trip, r.to) }
                 else if (!canStart) Text("A ride is running: end it first.", color = DS.t.secondary)

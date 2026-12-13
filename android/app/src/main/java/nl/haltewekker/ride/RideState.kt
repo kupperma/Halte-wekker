@@ -142,6 +142,12 @@ data class RideState(
     val alertSince: Double? = null,
     val alertStartMetres: Double? = null,
     val ackedStops: List<String> = emptyList(),
+    /**
+     * (travel S5, SPEC 3.8) The travel core's Memo while a ride runs (`TravelMemo` JSON): the docked trip's key and
+     * snapshot, the itinerary's version, the notices told, the guard lines logged. Written only by `TravelMemoStore` (from
+     * the core's `memo` effect, through `TravelHost`) and read back for the `restore` event at launch. No alarm input.
+     */
+    val travelMemo: String? = null,
 ) {
     /** (0.21.23) The time at your stop as every screen shows it (ride screen, stop row, card, dock, notification, live link). */
     /** (0.21.28, iOS 0.54.26) One time for the leg on all of them (`RideEta.screen`), never the trip's own end. */

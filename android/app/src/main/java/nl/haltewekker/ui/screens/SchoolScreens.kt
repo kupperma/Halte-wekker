@@ -406,7 +406,7 @@ fun DayScreen(onBack: () -> Unit, onSettings: () -> Unit, canStart: Boolean, onS
                 // (0.12.0, iOS 0.45.0) it docks the trip at the bottom, watched till you're on board (it started the ride at once)
                 if (canStart && t.first.departure - now < 90 * 60 && t.first.departure > now - 10 * 60)
                     BigButton(nl.haltewekker.travel.PlanPick.goTitle(Fmt.time(t.first.departure), t.last.toStop)) {
-                        if (!nl.haltewekker.ui.TripDockStore.dock(c, t, schoolName)) onStart(t, schoolName)
+                        if (!nl.haltewekker.ui.TripDockStore.plan(c, t, schoolName, null, verb = "take")) onStart(t, schoolName)
                     }
             }
         }

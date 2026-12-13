@@ -38,6 +38,9 @@ data class Memo(val tripKey: String? = null, val snap: Snapshot? = null, val pla
                 val version: Int = 0, val plannedBy: List<String> = emptyList(), val told: List<String> = emptyList(),
                 val once: List<String> = emptyList())
 
+/** The Memo by another name, for `Effect.Memo`'s field (inside `Effect`, `Memo` is the effect itself). */
+typealias KeptMemo = Memo
+
 data class DockRideFrame(val key: String, val line: String, val at: Long)
 
 /**

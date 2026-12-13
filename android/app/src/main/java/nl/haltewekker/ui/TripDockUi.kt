@@ -51,6 +51,7 @@ import nl.haltewekker.profile.SavedPlace
 import nl.haltewekker.ride.WaitStore
 import nl.haltewekker.ride.WaitWatch
 import nl.haltewekker.travel.PlanPick
+import nl.haltewekker.travel.TripKeys
 import nl.haltewekker.travel.TripDock
 import nl.haltewekker.travel.DockLine
 import nl.haltewekker.travel.DockWalker
@@ -86,33 +87,47 @@ object TripDockStore {
      * (0.14.0, iOS 0.47.0) A trip taken from Plan's train list: docked and watched now when it leaves within Fastest
      * trip's three hours (`TripDock.canDock`), else waiting in the dock as Picked until it's time (`ByTrain.watchesNow`,
      * `due`). False: nowhere to watch for.
+     * (travel S5, plan-10, INV-22) Every Take goes through here too (`verb` "take"; By train's is "byTrain"): a trip more
+     * than three hours ahead is docked as planned and watched from 20 minutes before you leave (`due`), never as a watch
+     * that stops after three hours. The core gets the record with the tapped trip's TripKey ([sync]).
      */
-    fun plan(context: Context, t: DoorTrip, to: String, place: SavedPlace?, ways: List<DoorTrip> = emptyList()): Boolean {
-        if (TripDock.canDock(t.first.departure, Iso.now())) { forget(context); return dock(context, t, to, ways, place) }
+    fun plan(context: Context, t: DoorTrip, to: String, place: SavedPlace?, ways: List<DoorTrip> = emptyList(), verb: String = "byTrain"): Boolean {
+        if (TripDock.canDock(t.first.departure, Iso.now())) { forget(context); return dock(context, t, to, ways, place, verb) }
         val p = place ?: t.last.to?.let { SavedPlace(to, it.lat, it.lon) } ?: return false
-        val d = Docked(t, to, p, ways.filter { it.id != t.id }, t.first.departure, planned = true)
+        val d = Docked(t, to, p, ways.filter { !TripKeys.same(it, t) }, t.first.departure, planned = true)
         if (_docked.value?.planned == false) WaitStore.stop(context, "dock replaced")
         _docked.value = d
         try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json.encodeToString(Docked.serializer(), d)).apply() } catch (_: Exception) {}
+        sync(verb, "planned")
         return true
     }
 
-    /** Once per run of the app: the trip planned for later comes back into the dock (unless it has gone). */
+    /**
+     * Once per run of the app: the trip planned for later comes back into the dock (unless it has gone). (travel S5) The
+     * core's docked trip came back before (`TravelHost.restore`, from its Memo); a watched trip is not kept over a
+     * restart here (as before), so the core lets go of it too ([sync]: "not kept after a restart").
+     */
     fun restore(context: Context) {
         if (restored) return
         restored = true
         if (_docked.value != null) return
-        val text = try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null } ?: return
-        val d = try { json.decodeFromString(Docked.serializer(), text) } catch (_: Exception) { null }
-        if (d == null || !nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, Iso.now(), false)) { forget(context); return }
-        _docked.value = d.copy(planned = true)
+        val d = saved(context)
+        if (d == null || !nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, Iso.now(), false)) forget(context)
+        else _docked.value = d.copy(planned = true)
+        sync("switch", "not kept after a restart")
+    }
+
+    /** The trip planned for later as kept on the phone; null: none (or unreadable). */
+    fun saved(context: Context): Docked? {
+        val text = try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null } ?: return null
+        return try { json.decodeFromString(Docked.serializer(), text) } catch (_: Exception) { null }
     }
 
     /** The planned trip: watched from 20 minutes before you leave (the same watching as any docked trip); gone: cleared. */
     fun due(context: Context, now: Double = Iso.now()) {
         val d = _docked.value ?: return
         if (!d.planned) return
-        if (!nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, now, false)) { clear(context, stopWatching = false); return }
+        if (!nl.haltewekker.travel.ByTrain.shows(d.trip.first.departure, now, false)) { clear(context, stopWatching = false, why = "gone"); return }
         if (nl.haltewekker.travel.ByTrain.watchesNow(d.trip.start, d.trip.first.departure, now)) dock(context, d.trip, d.to, d.ways, d.place)
     }
 
@@ -120,15 +135,38 @@ object TripDockStore {
         try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply() } catch (_: Exception) {}
     }
 
-    /** Dock `t` (to `to`), with the other ways to fall back on; false: nowhere to watch for (no end point). */
-    fun dock(context: Context, t: DoorTrip, to: String, ways: List<DoorTrip> = emptyList(), place: SavedPlace? = null): Boolean {
+    /**
+     * Dock `t` (to `to`), with the other ways to fall back on; false: nowhere to watch for (no end point). (travel S5)
+     * `verb`: how it came (Take; Take next, Watch again, a switch by the dock's own rule), the core's record of it.
+     */
+    fun dock(context: Context, t: DoorTrip, to: String, ways: List<DoorTrip> = emptyList(), place: SavedPlace? = null, verb: String = "take"): Boolean {
         val p = place ?: t.last.to?.let { SavedPlace(to, it.lat, it.lon) } ?: return false
-        val rest = ways.filter { it.id != t.id }
+        val rest = ways.filter { !TripKeys.same(it, t) }
         forget(context)
         WaitStore.opened()
         WaitStore.watch(context, WaitWatch.Request(p.name, p.planId, GeoPoint(p.lat, p.lon), listOf(t) + rest))
         _docked.value = Docked(t, to, p, rest, t.first.departure)
+        sync(verb, "dock follows")
         return true
+    }
+
+    /**
+     * (travel S5, SPEC 4.11, INV-22, INV-23) The core's docked TripKey follows [docked], with one record per change: the
+     * handoff that caused it (`verb`: take, byTrain, takeNext, watchAgain; else a switch by the dock's own rule, `why`);
+     * nothing docked any more, the core lets go of it (`clear`, `why`). The same key (a live move, a planned trip whose
+     * watching begins) sends nothing. The core logs each as one `ride plan ·` line (INV-24).
+     */
+    private fun sync(verb: String, why: String) {
+        val now = Iso.now()
+        val tz = nl.haltewekker.ride.TravelHost.tz(now)
+        val held = nl.haltewekker.ride.TravelHost.frame.value.dock?.tripKey
+        val d = _docked.value
+        val e = when {
+            d == null -> if (held == null) null else nl.haltewekker.travelcore.UserIn(now, clear = why, tz = tz)
+            TripKeys.of(d.trip) == held -> null
+            else -> nl.haltewekker.travelcore.UserIn(now, take = nl.haltewekker.travelcore.TakeIn(verb, TripKeys.trip(d.trip), why.takeIf { verb == "switch" }), tz = tz)
+        } ?: return
+        nl.haltewekker.ride.TravelHost.send(nl.haltewekker.travelcore.Event.User(e))
     }
 
     /**
@@ -137,7 +175,7 @@ object TripDockStore {
      * While it watches, the docked trip stays (`WatchedRide.rewatch`: the watching's anchor follows the first way that
      * has not left by itself; the next one is the dock's Take). When it doesn't, and the docked one has left with a next
      * one, that one is docked instead, so Watch again starts on it; a watching that stopped by itself is not begun again
-     * here (only Watch again does that).
+     * here (only Watch again does that). (travel S5) The same trip by its TripKey; another one is the dock's own switch.
      */
     fun rewatch(context: Context) {
         val d = _docked.value ?: return
@@ -145,8 +183,8 @@ object TripDockStore {
         val now = Iso.now()
         val t = nl.haltewekker.travel.WatchedRide.rewatch(d.trip, WaitStore.live.value, here(context), now, next(d, now),
             watching = WaitStore.request.value != null)
-        val rest = (d.ways + d.trip).filter { it.id != t.id }
-        if (t.id != d.trip.id) _docked.value = Docked(t, d.to, d.place, rest, t.first.departure)
+        val rest = (d.ways + d.trip).filter { !TripKeys.same(it, t) }
+        if (!TripKeys.same(t, d.trip)) { _docked.value = Docked(t, d.to, d.place, rest, t.first.departure); sync("switch", "gone") }
         WaitStore.watch(context, WaitWatch.Request(d.place.name, d.place.planId, GeoPoint(d.place.lat, d.place.lon), listOf(t) + rest))
     }
 
@@ -157,7 +195,7 @@ object TripDockStore {
      */
     fun watchAgain(context: Context, d: Docked) {
         val t = again(context, d, Iso.now())
-        dock(context, t, d.to, (d.ways + d.trip).filter { it.id != t.id }, d.place)
+        dock(context, t, d.to, (d.ways + d.trip).filter { !TripKeys.same(it, t) }, d.place, verb = "watchAgain")
     }
 
     /** `WatchedRide.again` with the service's live departures and where the phone last was. */
@@ -171,15 +209,17 @@ object TripDockStore {
     /** The docked departure has gone: dock the next one. */
     fun takeNext(context: Context, next: DoorTrip) {
         val d = _docked.value ?: return
-        dock(context, next, d.to, d.ways + d.trip, d.place)
+        dock(context, next, d.to, d.ways + d.trip, d.place, verb = "takeNext")
     }
 
-    /** × (and the watching stops), or a trip started (the ride has it: the watching is the service's to end). */
-    fun clear(context: Context?, stopWatching: Boolean) {
+    /** × (and the watching stops), or a trip started (the ride has it: the watching is the service's to end). (travel S5)
+     *  `why`: what the core's `clear` record says. */
+    fun clear(context: Context?, stopWatching: Boolean, why: String = if (stopWatching) "cleared" else "ride started") {
         val was = _docked.value
         _docked.value = null
         if (context != null) forget(context)
         if (stopWatching && context != null && was?.planned != true) WaitStore.stop(context, "dock cleared")
+        if (was != null) sync("take", why)
     }
 
     /** (0.15.0, iOS 0.48.0) After ×: "07:12 trip cleared · Undo" for a few seconds (`OpenTrip.undoOnClear`). */
@@ -190,7 +230,7 @@ object TripDockStore {
     /** × in the dock: the trip goes and its watching stops (as before), with Undo while there was still a trip to watch. */
     fun clearByHand(context: Context, s: TripDock.State) {
         val d = _docked.value ?: return
-        clear(context, stopWatching = true)
+        clear(context, stopWatching = true, why = "by hand")
         if (!d.planned && nl.haltewekker.travel.OpenTrip.undoOnClear(s))
             _undo.value = Undo(nl.haltewekker.travel.OpenTrip.clearedWords(Fmt.time(d.trip.first.departure)), d)
     }
@@ -200,7 +240,7 @@ object TripDockStore {
         val u = _undo.value ?: return
         _undo.value = null
         if (_docked.value != null || nl.haltewekker.ride.RideStore.state.value != null) return
-        dock(context, u.docked.trip, u.docked.to, u.docked.ways, u.docked.place)
+        dock(context, u.docked.trip, u.docked.to, u.docked.ways, u.docked.place, verb = "take")
     }
 
     fun dropUndo(u: Undo) { if (_undo.value == u) _undo.value = null }

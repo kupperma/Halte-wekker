@@ -14,10 +14,11 @@ import kotlin.math.min
  * docs/plan-pick-vectors.json.
  */
 object PlanPick {
-    data class Way(val id: String, val firstTrip: String, val lines: List<String>, val depart: Double, val time: String)
+    /** (travel S5) `key`: the trip's TripKey (`TripKeys.of`); empty: not known (the old match by first trip and minute). */
+    data class Way(val id: String, val firstTrip: String, val lines: List<String>, val depart: Double, val time: String, val key: String = "")
     data class Kept(val id: String?, val note: String?)
 
-    fun way(t: DoorTrip, time: String): Way = Way(t.id, t.first.tripId, t.rides.map { it.line }, t.first.departure, time)
+    fun way(t: DoorTrip, time: String): Way = Way(t.id, t.first.tripId, t.rides.map { it.line }, t.first.departure, time, TripKeys.of(t))
 
     fun goId(pick: String?, ways: List<Way>, fastest: String?): String? {
         if (pick != null && ways.any { it.id == pick }) return pick
@@ -25,7 +26,13 @@ object PlanPick {
         return ways.firstOrNull()?.id
     }
 
+    /**
+     * The same departure: (travel S5, SPEC 4.11, plan-12, dock-21) by the whole TripKey when both have one, so a live
+     * move is the same trip and another itinerary with the same first ride is not; else (no key) the same first trip, or
+     * the same lines within a minute.
+     */
     fun sameDeparture(a: Way, b: Way): Boolean {
+        if (a.key.isNotEmpty() && b.key.isNotEmpty()) return a.key == b.key
         if (a.firstTrip.isNotEmpty() && a.firstTrip == b.firstTrip) return true
         return a.lines == b.lines && abs(a.depart - b.depart) <= 60
     }

@@ -72,3 +72,38 @@ object TravelMemo {
         text?.takeIf { it.isNotBlank() }?.let { fromJson(Json.parseToJsonElement(it).jsonObject) }
     } catch (_: Exception) { null }
 }
+
+/**
+ * (travel S5, SPEC 3.2, 3.8) Where the Memo is kept: `RideState.travelMemo` while a ride runs (saved with the ride,
+ * `RideStore`), and always in the dock's prefs (`trip_dock`, key [KEY]: Android's `WaitStore` keeps none of its own), so
+ * it outlives the ride. Only `TravelHost` writes it, from the core's `memo` effect; it reads it back once per process for
+ * the `restore` event. Kept nowhere (a first launch on this version): the trip planned for later in the dock, as the
+ * core would hold it after its Take (SPEC 3.8 "else WaitStore's prefs").
+ */
+object TravelMemoStore {
+    const val PREFS = "trip_dock"
+    const val KEY = "travel.memo.v1"
+
+    fun save(c: android.content.Context, m: Memo) {
+        val text = TravelMemo.encode(m)
+        try { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, text).apply() } catch (_: Exception) {}
+        val r = RideStore.state.value
+        if (r != null && r.travelMemo != text) RideStore.update(c) { it.copy(travelMemo = text) }
+    }
+
+    fun load(c: android.content.Context): Memo? {
+        RideStore.state.value?.travelMemo?.let(TravelMemo::decode)?.let { return it }
+        val text = try { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null }
+        text?.let(TravelMemo::decode)?.let { return it }
+        val d = nl.haltewekker.ui.TripDockStore.saved(c) ?: return null
+        return planned(d.trip, nl.haltewekker.core.Iso.now())
+    }
+
+    /** The Memo of a trip planned for later as its Take leaves it in the core (one version, every leg by you); null: gone. */
+    fun planned(t: nl.haltewekker.data.DoorTrip, now: Double): Memo? {
+        if (!nl.haltewekker.travel.ByTrain.shows(t.first.departure, now, false)) return null
+        val p = nl.haltewekker.travel.TripKeys.trip(t)
+        val snap = nl.haltewekker.travelcore.Keys.norm(p)
+        return Memo(tripKey = snap.key, snap = snap, planned = true, version = 1, plannedBy = List(t.rides.size) { "user" })
+    }
+}
