@@ -144,7 +144,7 @@ extension TC {
 
         /// Whole minutes gained (floor).
         static func gainMin(_ liveEnd: Double, _ newEnd: Double) -> Int {
-            Num.int(((liveEnd - newEnd) / 60.0).rounded(.down))
+            Num.int(floor((liveEnd - newEnd) / 60.0))
         }
 
         /// The itinerary's legs numbered `at` or later, - 1.
