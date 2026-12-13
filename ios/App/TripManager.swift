@@ -687,9 +687,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// `picked`: you said you're on `v` (as "I'm on this one" in the list): it's the one, not a guess to check.
     /// `onIt`: without `v`, you said you're on the ride this leg was planned with ("I'm on it"): it holds while you're on
     /// its road. `how`: how it started, for the field log.
+    /// (travel S7, match-5) `yours`: with a start by itself (`auto`), the trip you planned (docked or watched); the
+    /// itinerary keeps it as what you meant when the start is on another vehicle (`itinStart`).
     func start(_ r: RoutePlan, at legIndex: Int = 0, vehicle v: Vehicle? = nil, auto: Bool = false, kms: [Double]? = nil, backup: Int? = nil, stops: [TripStop]? = nil,
                alternatives: [DoorTrip] = [], couldBe: [Vehicle] = [], picked: Bool = false, onIt: Bool = false, how: String = "hand",
-               dest: Place? = nil) {
+               dest: Place? = nil, yours: RoutePlan? = nil) {
         if !demo { BatteryMeter.rideStart() }             // (a ride already on ends there first)
         resumable = nil                                   // (a new trip: the one you ended isn't gone on with)
         clearChoices()
@@ -699,9 +701,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         boardAlternatives = alternatives
         legs = r.legs(direction)
         index = min(legIndex, legs.count - 1)
-        // (travel S7, SPEC 4.13) the trip is your version of the itinerary: its legs numbered from its first
+        // (travel S7, SPEC 4.13) the trip is your version of the itinerary, its legs numbered from its first; a start by
+        // itself on the vehicle it found is the engine's switch from the trip you planned (match-5: never what you meant)
         legBase = 0; rideBook = [:]; confirmedSince = nil
-        itinEdit("take", by: TC.Itinerary.user, at: 1, parts: itinParts(r, from: 0), dest: tripDest)
+        itinStart(r, guessed: auto && !picked && how != ItinStart.pickedHow, yours: yours)
         autoStarted = auto
         if let kms {
             for (l, k) in zip(legs, kms) { kmMem["\(l.mode.rawValue):\(l.to.key)"] = k }
@@ -3001,8 +3004,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         maxDistance = legSpan
         // the wake-up goes by the new stop: not by the old one's live arrival or road
         wakeLive = nil; wakeRoute = []; etaTripReset(); legClosest = nil; awayLooked = false
+        dropOldVersion()                                  // (travel S7, INV-29) the old version's offer and next rides go
         stayOnTo = stay ? to.short : nil
-        betterOffer = nil
         if phase == .awake { phase = .sleeping; forceArrival = false; quietLeg = false }
         if case .alarm = phase {
             // it rang for the change it now skips: that ring goes, the alarm is for the new stop
@@ -5543,15 +5546,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// RebuildGate doesn't pass, and its caller then makes none of its writes. Every other rebuild keeps its writes
     /// where and as they were (U9: the per-file counts unchanged): the core refuses those only on the host's own slip
     /// (a leg out of range), which it logs, and a rebuild main makes is never held back by it. A pretend ride (the demo)
-    /// leaves the itinerary alone.
+    /// leaves the itinerary alone. `seed`: false only for the start's own edits (`itinStart`), which make the itinerary.
     @discardableResult
     private func itinEdit(_ kind: String, by: String, at: Int, parts: [ItinPart], dest: Place? = nil,
-                          gate: TC.GateIn? = nil, offer: Bool = false) -> Bool {
+                          gate: TC.GateIn? = nil, offer: Bool = false, seed: Bool = true) -> Bool {
         guard !demo else { return true }
-        if kind != "take", !itinHoldsTrip() { seedItinerary() }
-        var written: [TC.EditLeg] = parts.map { p in
-            TC.EditLeg(ride: p.ride?.tripId ?? "", line: p.ride?.line ?? "", to: p.leg.to.key)
-        }
+        if seed, kind != "take", !itinHoldsTrip() { seedItinerary() }
+        var written: [TC.EditLeg] = parts.map(Self.editLeg)
         var first: Int = at
         if kind == "take", at > 1 {
             let done: [TC.ItinLeg] = (TravelHost.shared.frame.itinerary?.legs ?? []).filter { $0.no < at }
@@ -5570,6 +5571,32 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         if made, !offer { noteRides(parts, mine: by == TC.Itinerary.user) }
         return made
+    }
+
+    /// One part as the edit writes it: the ride's trip id and line (none: empty) and the leg's stop.
+    private static func editLeg(_ p: ItinPart) -> TC.EditLeg {
+        TC.EditLeg(ride: p.ride?.tripId ?? "", line: p.ride?.line ?? "", to: p.leg.to.key)
+    }
+
+    /// (travel S7, SPEC 4.13, INV-30, match-5) The trip's first versions in the itinerary (`ItinStart.edits`): a start of
+    /// yours is your take of the trip; a start by itself on the vehicle it found (`guessed`) is your take of the trip you
+    /// planned (`yours`), or of the trip's stops with no ride of yours when nothing was planned, then the engine's switch
+    /// onto the rides it started with. So `meantRide` is the ride you planned (or none), never the guess: the wrong-bus
+    /// check and the usual line compare with it after the ride switches to the vehicle you're really on.
+    private func itinStart(_ r: RoutePlan, guessed: Bool, yours: RoutePlan?) {
+        let started: [ItinPart] = itinParts(r, from: 0)
+        let planned: [ItinPart]? = yours.map { itinParts($0, from: 0) }
+        let plan: [ItinStart.Edit] = ItinStart.edits(guessed: guessed, started: started.map(Self.editLeg),
+                                                     yours: planned?.map(Self.editLeg))
+        for e in plan {
+            let parts: [ItinPart]
+            switch e.legs {
+            case .started: parts = started
+            case .yours: parts = planned ?? started
+            case .bare: parts = started.map { ItinPart(leg: $0.leg, ride: nil) }
+            }
+            itinEdit(e.kind, by: e.by, at: 1, parts: parts, dest: e.kind == "take" ? tripDest : nil, seed: false)
+        }
     }
 
     /// The itinerary holds the trip as it is now: a leg for each leg done before this route and one for each of its
@@ -5600,7 +5627,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         var parts: [ItinPart] = itinParts(r, from: 0)
         for k in parts.indices { parts[k] = ItinPart(leg: parts[k].leg, ride: plannedRide(k)) }
-        written += parts.map { p in TC.EditLeg(ride: p.ride?.tripId ?? "", line: p.ride?.line ?? "", to: p.leg.to.key) }
+        written += parts.map(Self.editLeg)
         rideLog("itinerary · it didn’t hold this trip: taken again as it is", once: "itin-seed|\(legBase)|\(legs.count)", every: 600)
         let fx: [TC.Effect] = TravelHost.shared.send(.edit(TC.EditIn(t: Date().timeIntervalSince1970, kind: "take",
                                                                      by: TC.Itinerary.user, legs: written, dest: tripDest?.key)))
@@ -7204,8 +7231,11 @@ extension TripManager {
         guard !demo, phase != .idle, index < legs.count else { return nil }
         let t: Double = now.timeIntervalSince1970
         let tz: Int = TravelHost.tz(now)
+        // (travel S7, INV-29, change-13) the itinerary version it is made for (built and sent at once here: the current one)
+        let version: Int? = TravelHost.shared.frame.itinerary?.version
         guard index + 1 < legs.count, let n = legs[safe: index + 1] else {
-            return TC.ChangeIn(t: t, tz: tz, nextLeg: index + 1, legCount: legs.count, isLastLeg: true, planned: nil)
+            return TC.ChangeIn(t: t, tz: tz, nextLeg: index + 1, legCount: legs.count, isLastLeg: true, planned: nil,
+                               version: version)
         }
         let original: PlannedRide? = route?.planned?[safe: index + 1]
         let pick: Ride? = legPick.flatMap { $0.leg == index + 1 ? $0.ride : nil }
@@ -7218,7 +7248,7 @@ extension TripManager {
         guard var pl = planned else { return nil }
         // the next leg is the last: its planned arrival is the trip's (the trip end, INV-36)
         if pl.arrSched == nil, index + 2 == legs.count { pl.arrSched = tripLastArr }
-        var c = TC.ChangeIn(t: t, tz: tz, nextLeg: index + 1, legCount: legs.count, planned: pl)
+        var c = TC.ChangeIn(t: t, tz: tz, nextLeg: index + 1, legCount: legs.count, planned: pl, version: version)
         c.arrive = changeArrive(now: now)
         // (S3a review, as Android) the time you need at the change, the guide's own: the core offers instead only a ride
         // you make with it, so its first row is the guide's Switch target

@@ -307,4 +307,125 @@ final class TravelS7Tests: XCTestCase {
         XCTAssertTrue(TC.Itinerary.sameVersion(asked: 4, now: 4))
         XCTAssertFalse(TC.Itinerary.sameVersion(asked: 4, now: 5))
     }
+
+    // MARK: the trip's start (S7 review: match-5, INV-30)
+
+    private static let planned305: [TC.EditLeg] = [TC.EditLeg(ride: "T305a", line: "305", to: "stop:b"),
+                                                   TC.EditLeg(ride: "T9a", line: "9", to: "stop:z")]
+    private static let guess157: [TC.EditLeg] = [TC.EditLeg(ride: "T157a", line: "157", to: "stop:b"),
+                                                 TC.EditLeg(ride: "T9a", line: "9", to: "stop:z")]
+
+    /// The start's edits (`ItinStart.edits`), as `TripManager.itinStart` sends them.
+    func test_itinStartEdits() {
+        let user: String = TC.Itinerary.user, engine: String = TC.Itinerary.engine
+        let take = ItinStart.Edit(kind: "take", by: user, legs: .started)
+        let switched = ItinStart.Edit(kind: "vehicleSwitch", by: engine, legs: .started)
+        // a start of yours (by hand, "I'm on it", a pick at the gate): your take of what it started on
+        XCTAssertEqual(ItinStart.edits(guessed: false, started: Self.guess157, yours: Self.planned305), [take])
+        // by itself on another vehicle than the trip you planned: your plan, then the engine's switch onto the one found
+        XCTAssertEqual(ItinStart.edits(guessed: true, started: Self.guess157, yours: Self.planned305),
+                       [ItinStart.Edit(kind: "take", by: user, legs: .yours), switched])
+        // by itself on the very trip you planned: your take
+        XCTAssertEqual(ItinStart.edits(guessed: true, started: Self.planned305, yours: Self.planned305), [take])
+        // by itself with nothing planned: the stops with no ride of yours, then the engine's switch
+        let bare = [ItinStart.Edit(kind: "take", by: user, legs: .bare), switched]
+        XCTAssertEqual(ItinStart.edits(guessed: true, started: Self.guess157, yours: nil), bare)
+        XCTAssertEqual(ItinStart.edits(guessed: true, started: Self.guess157, yours: []), bare)
+        // a fixed route without rides (the corridor's): its stops are all there is
+        let fixed = [TC.EditLeg(ride: "", line: "", to: "stop:e")]
+        XCTAssertEqual(ItinStart.edits(guessed: true, started: fixed, yours: nil), [take])
+        XCTAssertEqual(ItinStart.bare(Self.guess157).map(\.ride), ["", ""])
+        XCTAssertEqual(ItinStart.bare(Self.guess157).map(\.to), ["stop:b", "stop:z"])
+        XCTAssertEqual(ItinStart.pickedHow, "picked")
+    }
+
+    /// The start's edits through the engine, each with the legs it names (as `TripManager.itinStart`).
+    private static func startEdits(_ s: inout TC.State, guessed: Bool, started: [TC.EditLeg], yours: [TC.EditLeg]?) -> TC.Step? {
+        var last: TC.Step?
+        for e in ItinStart.edits(guessed: guessed, started: started, yours: yours) {
+            let ls: [TC.EditLeg]
+            switch e.legs {
+            case .started: ls = started
+            case .yours: ls = yours ?? started
+            case .bare: ls = ItinStart.bare(started)
+            }
+            last = TC.step(&s, .edit(TC.EditIn(t: t0, kind: e.kind, by: e.by, at: 1, legs: ls,
+                                               dest: e.kind == "take" ? "place:z" : nil)))
+        }
+        return last
+    }
+
+    /// match-5 in its field shape (F13): bus 305 docked, Go's board starts by itself on a guessed 157, and the ride then
+    /// switches to the 305 you are on. What you meant stays the 305: the wrong-bus check sees the vehicle you meant (no
+    /// "not your 157") and the usual line learns the 305. The start as it was before (your take of the guess) had the 157
+    /// as meant: the false wrong-bus notice and "not learned". Nothing planned: no ride of yours, the check stays silent.
+    func test_autoStartKeepsYourPlan() throws {
+        var s = TC.State()
+        let first = try XCTUnwrap(Self.startEdits(&s, guessed: true, started: Self.guess157, yours: Self.planned305))
+        XCTAssertEqual(first.violations, [])
+        XCTAssertEqual(first.frame.itinerary?.legs?.map(\.ride), ["T157a", "T9a"])
+        XCTAssertEqual(first.frame.itinerary?.legs?.map(\.by), [TC.Itinerary.engine, TC.Itinerary.engine])
+        XCTAssertEqual(TC.Itinerary.meant(first.frame.itinerary, no: 1), "T305a")
+        let back = TC.step(&s, .edit(TC.EditIn(t: Self.t0 + 300, kind: "vehicleSwitch", by: TC.Itinerary.engine, at: 1,
+                                               legs: Self.planned305)))
+        XCTAssertEqual(back.violations, [])
+        XCTAssertEqual(back.frame.itinerary?.legs?.first?.ride, "T305a")
+        XCTAssertEqual(TC.Itinerary.meant(back.frame.itinerary, no: 1), "T305a")
+        XCTAssertEqual(TC.Itinerary.meant(back.frame.itinerary, no: 2), "T9a")
+        XCTAssertEqual(back.frame.itinerary?.dest, "place:z")
+        XCTAssertTrue(UsualLine.learnsFound(line: "305", train: false, plannedLine: "305", plannedTrain: false))
+        // before the fix: the start was your take of the guess
+        var old = TC.State()
+        _ = TC.step(&old, .edit(TC.EditIn(t: Self.t0, kind: "take", by: TC.Itinerary.user, legs: Self.guess157, dest: "place:z")))
+        let oldBack = TC.step(&old, .edit(TC.EditIn(t: Self.t0 + 300, kind: "vehicleSwitch", by: TC.Itinerary.engine, at: 1,
+                                                    legs: Self.planned305)))
+        XCTAssertEqual(TC.Itinerary.meant(oldBack.frame.itinerary, no: 1), "T157a")
+        XCTAssertFalse(UsualLine.learnsFound(line: "305", train: false, plannedLine: "157", plannedTrain: false))
+        // nothing planned: no ride of yours (`meantRide` nil: no wrong-bus notice), the legs as found
+        var none = TC.State()
+        let bare = try XCTUnwrap(Self.startEdits(&none, guessed: true, started: Self.guess157, yours: nil))
+        XCTAssertEqual(bare.violations, [])
+        XCTAssertEqual(TC.Itinerary.meant(bare.frame.itinerary, no: 1), "")
+        XCTAssertEqual(bare.frame.itinerary?.legs?.map(\.ride), ["T157a", "T9a"])
+        // a start of yours (a pick): what it started on is what you meant
+        var mine = TC.State()
+        let picked = try XCTUnwrap(Self.startEdits(&mine, guessed: false, started: Self.guess157, yours: Self.planned305))
+        XCTAssertEqual(picked.violations, [])
+        XCTAssertEqual(TC.Itinerary.meant(picked.frame.itinerary, no: 1), "T157a")
+    }
+
+    // MARK: the host paths (iOS source checks; HostGrepTests keeps host-greps.json's entries one to one)
+
+    /// The body of the first declaration matching `decl`, comments left out, strings kept.
+    private static func hostBody(_ text: String, _ decl: String) throws -> String {
+        let r = try XCTUnwrap(try SourceScan.bodyRange(text, decl), decl)
+        return SourceScan.code(SourceScan.slice(text, r), keepStrings: true)
+    }
+
+    /// The S7 review's host paths, pinned: the start through `ItinStart` with the trip you planned (match-5), the
+    /// wrong-bus check and the usual line on what you meant (change-9, match-5), the stay-on through the RebuildGate
+    /// (change-10, change-11), the old version's offer and next rides gone on a stay-on route (INV-29) and the change
+    /// snapshot carrying its version (change-13).
+    func test_hostPaths() throws {
+        let tm: String = try TravelFiles.source("ios/App/TripManager.swift")
+        let go: String = try TravelFiles.source("ios/App/Go.swift")
+        let start: String = try Self.hostBody(tm, #"func start\(_ r: RoutePlan"#)
+        XCTAssertTrue(start.contains("itinStart(r, guessed: auto && !picked && how != ItinStart.pickedHow, yours: yours)"))
+        XCTAssertFalse(start.contains(#"itinEdit("take""#))
+        let itin: String = try Self.hostBody(tm, #"private func itinStart\("#)
+        XCTAssertTrue(itin.contains("ItinStart.edits(") && itin.contains("seed: false"))
+        XCTAssertTrue(try Self.hostBody(go, #"private func board\("#).contains("yours: plannedWay.flatMap(RoutePlan.from)"))
+        XCTAssertTrue(try Self.hostBody(go, #"private func runPicked\("#).contains("how: ItinStart.pickedHow"))
+        let wrong: String = try Self.hostBody(tm, #"private func checkWrongBus\("#)
+        XCTAssertTrue(wrong.contains("meantRide(index)") && wrong.contains("meantTo(index)"))
+        XCTAssertFalse(wrong.contains("plannedRide(index)"))
+        let done: String = try Self.hostBody(tm, #"func legDone\("#)
+        XCTAssertTrue(done.contains("let m: PlannedRide? = meantRide(index)") && done.contains("plannedLine: m?.line"))
+        let stay: String = try Self.hostBody(tm, #"private func stayOnIfItGoes\("#)
+        XCTAssertTrue(stay.contains(#"itinEdit("stayOn""#) && stay.contains("gate: rebuildGate("))
+        XCTAssertTrue(try Self.hostBody(tm, #"private func applyStayRoute\("#).contains("dropOldVersion()"))
+        let change: String = try Self.hostBody(tm, #"func changeSnapshot\("#)
+        XCTAssertTrue(change.contains("let version: Int? = TravelHost.shared.frame.itinerary?.version"))
+        XCTAssertEqual(change.components(separatedBy: "version: version)").count - 1, 2)
+    }
 }

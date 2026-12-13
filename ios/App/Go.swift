@@ -1763,7 +1763,7 @@ final class GoStore: ObservableObject {
     private func runPicked(_ fx: [TC.Effect]) async {
         for e in fx {
             guard case .startRide(let key, _, let flag) = e, let v = gateSeen[key], let trip, trip.phase == .idle else { continue }
-            let why: String? = await startOn(v, couldBe: [], watched: watchedWay, fixes: trip.recentFixes, how: "picked", allowLongWayRefusal: flag) // TC: effect S2a
+            let why: String? = await startOn(v, couldBe: [], watched: watchedWay, fixes: trip.recentFixes, how: ItinStart.pickedHow, allowLongWayRefusal: flag) // TC: effect S2a
             TravelHost.shared.send(.startResult(TC.StartResultIn(t: Date().timeIntervalSince1970, key: key, refused: why)))
             if let why { FieldLog.shared.add(.match, "wait · \(TripManager.logLabel(v)) · not started: \(why)") }
         }
@@ -1772,6 +1772,19 @@ final class GoStore: ObservableObject {
     /// The way it watches now (as `checkBoarding` has it), for a pick's start.
     private var watchedWay: DoorTrip? {
         asOf == nil ? (heldPlan ?? best ?? lastWatched) : nil
+    }
+
+    /// (travel S7, SPEC 4.13, INV-30, match-5) The trip you planned, for a start by itself (`board`): the one you chose,
+    /// else the one it watched before its first look put its guess on screen, else the docked one, else the one it
+    /// watches. Nil: none (looking back in time, or nothing on screen).
+    private var plannedWay: DoorTrip? {
+        guard asOf == nil else { return nil }
+        if let c = chosen { return c }
+        if let h = heldPlan { return h }
+        if let id = dockedTrip, let w = ([lastWatched, best].compactMap { $0 } + others + sameWays).first(where: { $0.first.tripId == id }) {
+            return w
+        }
+        return best ?? lastWatched
     }
 
     /// A loud "Which one?" (rule 5.3): a heads-up through `tell`, at most once a minute, never the alarm.
@@ -2009,7 +2022,9 @@ final class GoStore: ObservableObject {
                                           how: String = "Go board") -> Bool {
         // (0.43.2) moving now on a leg with more after it: not refused (`BoardStart.refuses`)
         guard let r = RoutePlan.from(t), let trip, !trip.refusesAtItsStop(r, what: "Go board onto", vehicle: v, onTheWay: true) else { return false }
-        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how, dest: dest)
+        // (travel S7, match-5) with the trip you planned: the itinerary keeps that as what you meant, not the one it found
+        trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how, dest: dest,
+                   yours: plannedWay.flatMap(RoutePlan.from))
         close(.start)
         let c = UNMutableNotificationContent()
         c.title = "You’re on the \(v.title)"
