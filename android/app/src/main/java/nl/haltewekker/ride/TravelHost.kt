@@ -33,6 +33,9 @@ object TravelHost {
     @Volatile private var app: android.content.Context? = null
     private var restored = false
 
+    /** (travel S6a) The app's context once [restore] ran (for the dock's look, `DockFeed`); null before. */
+    val appContext: android.content.Context? get() = app
+
     /**
      * (travel S5, SPEC 3.4, 3.8) Once per process, before any other event (`App.onCreate`, and `RideService.onStartCommand`
      * for a service the system brings back): the Memo kept from the last run goes back into the core (`restore`): the
@@ -51,8 +54,9 @@ object TravelHost {
 
     /**
      * Runs one event: the frame is published, `log` lines go to the field log, (S5) the Memo to `TravelMemoStore`; the
-     * other effects come back. A `want` (the docked trip's own trip answer) asks nothing here: the watching already asks
-     * the docked trip's own trip on every look (`RideService.askWay`, `WaitStore.live`), no new ask (SPEC 3.5).
+     * other effects come back. (travel S6a, SPEC 3.4) A `want` (the docked trip's own trip answer, when an answer came
+     * without it) is run here (`DockFeed.want`: its own trip through `Transit.trip`'s limiter and cache, at most once a
+     * minute by the core's own rule), so the dock keeps its times without a new loop (SPEC 3.5).
      */
     @Synchronized
     fun send(e: Event): List<Effect> {
@@ -66,8 +70,15 @@ object TravelHost {
         val o = TravelRoute.split(r.effects)
         for (l in o.logs) if (l.kind == LogKind.MATCH) FieldLog.match(l.line) else FieldLog.ride(l.line)
         o.memo?.let(::keep)
+        for (w in o.wants) want(w)
         if (BuildConfig.DEBUG) r.violations.firstOrNull()?.let(::fail)
         return o.rest
+    }
+
+    /** (travel S6a) The core's `want`, run by the dock's own ask (`DockFeed.want`); never stops the sender. */
+    private fun want(w: Effect.Want) {
+        val c = app ?: return
+        guard("want") { nl.haltewekker.ui.DockFeed.want(c, w) }
     }
 
     /**

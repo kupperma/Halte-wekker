@@ -174,6 +174,37 @@ class HostGrepTest {
     /** (travel S3b, change-22) The core's outcome effect is run after a ride or change step. */
     @Test fun outcomeRun() = check("outcomeRun")
 
+    /** (travel S6a, dock-20) The dock reads the core's frame; no last-known fix, `DueLeft` verdict or bus speed of its own. */
+    @Test fun noLocatorLastInDock() = check("noLocatorLastInDock")
+
+    /** (travel S6a, plan-16) Plan's "From where you are" is the core's best fix (`Reach.best`), never a last-known one. */
+    @Test fun noLocatorLastInPlan() = check("noLocatorLastInPlan")
+
+    /** (travel S6a, dock-13) The chosen page's "Which one are you on?" opens the list, never a start on the planned line. */
+    @Test fun pickOpensList() = check("pickOpensList")
+
+    /** (travel S6a, dock-13, dock-14) The chosen page shows the list for the core's pick and counts to the core's ring. */
+    @Test fun chosenPickOpensList() = check("chosenPickOpensList")
+
+    /** (travel S6a, SPEC 3.4) The core's `want` effects are run by the host, not dropped. */
+    @Test fun wantRun() = check("wantRun")
+
+    /** (travel S6a, SPEC 4.11) A want asks the docked trip's own trip (its first ride's), through the watching's own ask. */
+    @Test fun wantAsksTheTrip() = check("wantAsksTheTrip")
+
+    /** (travel S6a, SPEC 3.4) Every fix the watching hears is a dock look for the core (throttled in `DockFeed`). */
+    @Test fun dockLookOnEachFix() = check("dockLookOnEachFix")
+
+    /** (travel S6a, SPEC 3.4) Every watching look sends the dock's look with it. */
+    @Test fun dockLookOnEachWatchLook() = check("dockLookOnEachWatchLook")
+
+    /** (travel S6a, carried over from S5) A watched docked trip comes back watched after a restart. */
+    @Test fun watchedDockKept() = check("watchedDockKept")
+
+    /** (travel S6a, carried over from S5) A watched docked trip is kept on the phone, as one for later is. */
+    @Test fun watchedDockSaved() = check("watchedDockSaved")
+    @Test fun endedWatchNotKept() = check("endedWatchNotKept")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

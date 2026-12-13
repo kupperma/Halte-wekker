@@ -502,6 +502,9 @@ class RideService : Service() {
         fixes.addLast(fix)
         // (A7) 4 minutes kept: the moment you left the stop and the stopping patterns look that far back
         while (fixes.isNotEmpty() && now - fixes.first().t > 240) fixes.removeFirst()
+        // (travel S6a, SPEC 3.4) the docked trip's look for the core on each fix (at most every 5 s): `Reach.best` reads these
+        nl.haltewekker.ui.DockFeed.hear(loc)
+        nl.haltewekker.ui.DockFeed.send(this, now)
         nl.haltewekker.match.DepartMatch.moment(fixes.toList())?.let { d -> if (d.t > (departure?.t ?: 0.0)) departure = d }
         if (fix.speed >= 0) nl.haltewekker.travel.TravelNotes.heardSpeed(fix.t, fix.speed)
         noteChangeWalk(fix)
@@ -3134,6 +3137,8 @@ class RideService : Service() {
         waitLook.reset()
         // closed from Fastest trip: nothing held; stopped by itself or from the notification: not again until it opens again
         WaitStore.ended(stopped = if (why == "closed") null else was)
+        nl.haltewekker.ui.TripDockStore.watchEnded(this)        // (travel S6a) an ended watch is not watched again after a restart
+        nl.haltewekker.ui.DockFeed.send(this, force = true)     // (travel S6a) the dock's look: no watching now (ended)
         intervalMs = 0                      // a ride that starts asks for its own GPS pace
     }
 
@@ -3182,25 +3187,19 @@ class RideService : Service() {
                     try {
                         // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
                         nl.haltewekker.live.TripUpdatesFeed.departure(f)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
-                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) } }
+                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; nl.haltewekker.ui.DockFeed.send(this@RideService, force = true) }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
             }
         }
     }
 
-    /** One ask about a way's own trip (`Transit.trip`, its limiter and cache): its time at your stop, live or not, cancelled. */
+    /**
+     * One ask about a way's own trip (`Transit.trip`, its limiter and cache): its time at your stop, live or not, cancelled
+     * (`DockFeed.askTrip`, the same ask the core's `want` runs); (travel S6a) the dock's look with what it said, at once.
+     */
     private suspend fun askWay(w: DoorTrip, k: String) {
-        val f = w.first
-        val lt = Transit.trip(f.tripId, maxAge = nl.haltewekker.travel.DockFresh.EVERY / 2) ?: return
-        val stops = lt.stops.map { nl.haltewekker.travel.DockFresh.Stop(it.stopId, it.point, it.departure, it.scheduledDeparture, it.cancelled) }
-        val at = nl.haltewekker.travel.DockFresh.at(stops, f.fromId, f.scheduledDeparture, f.from) ?: return
-        val st = lt.stops[at]
-        val seen = nl.haltewekker.travel.DockFresh.Seen(st.departure, lt.live, st.cancelled)
-        val now = Iso.now()
-        WaitStore.heard(k) { it.copy(seen = seen, seenAt = now) }
-        FieldLog.ride(nl.haltewekker.travelcore.Log.fresh(nl.haltewekker.travel.WatchedRide.label(w), st.departure ?: f.departure, TravelHost.tz(now),
-            seen.cancelled, seen.live))
+        if (nl.haltewekker.ui.DockFeed.askTrip(w, k) != null) nl.haltewekker.ui.DockFeed.send(this, force = true)
     }
 
     private var lookLogged: Pair<String, Double>? = null
@@ -3244,6 +3243,8 @@ class RideService : Service() {
         val hint = if (app.store.settings.value.motion) WaitStart.hint(nl.haltewekker.motion.StepMotion.now(now)) else WaitStart.Hint.NONE
         val fast = WaitStart.movingRule(moving, hint) == null
         if (WaitStore.atVehicleSpeed.value != fast) WaitStore._atVehicleSpeed.value = fast
+        // (travel S6a, SPEC 3.4) each watching look: the docked trip's look for the core (your fixes, its times, your speed)
+        nl.haltewekker.ui.DockFeed.send(this, now, force = true)
         val planned = r.watched?.first
         // (0.10.26, iOS 0.43.5) keep looking with the screen off: 45 minutes with nothing found, it stops (one quiet notice)
         WaitStore.lookingOff.value?.let { since ->

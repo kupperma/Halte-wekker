@@ -74,6 +74,15 @@ class LegacyReaderTest {
         checkStep("s3a")
     }
 
+    /**
+     * S6a (SPEC 4.12, 2.6, A.2; dock-14, dock-20, plan-16, INV-25, INV-26): the dock bar, the chosen page and Plan read the
+     * core's one dock (`frame.dock` through `DockLooks.view`): no last-known fix, bus speed, `DueLeft` verdict, at-stop or
+     * ring target of their own.
+     */
+    @Test fun s6a() {
+        checkStep("s6a")
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     /**
      * S4 (SPEC 4.10, 2.6, A.2; ride-2, live-6, ride-10): the ride screen, its tabs, its stops and the live link go by the

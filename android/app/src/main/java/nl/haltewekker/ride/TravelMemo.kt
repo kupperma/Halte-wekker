@@ -97,7 +97,8 @@ object TravelMemoStore {
         val text = try { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null }
         pick(text, RideStore.state.value?.travelMemo)?.let { return it }
         val d = nl.haltewekker.ui.TripDockStore.saved(c) ?: return null
-        return planned(d.trip, nl.haltewekker.core.Iso.now())
+        // (travel S6a) a watched trip is kept on the phone too: its Memo says it is not planned
+        return planned(d.trip, nl.haltewekker.core.Iso.now())?.let { if (d.planned) it else it.copy(planned = false) }
     }
 
     /** The memo to restore: the prefs' (written on every save), else the ride's copy; null: neither readable. */

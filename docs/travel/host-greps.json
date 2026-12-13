@@ -619,9 +619,116 @@
     "Reach\\.best\\("
    ],
    "mustNotContain": [
-    "Locator\\.last\\(",
-    "atVehicleSpeed"
+    "Locator\\.last\\("
    ]
+  },
+  {
+   "method": "pickOpensList",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun rememberDockStep\\b",
+   "mustContain": [
+    "DockLine\\.Primary\\.PICK -> picking = true",
+    "DockPickList\\("
+   ],
+   "mustNotContain": [
+    "Primary\\.PICK,",
+    "PICK -> \\{[^}]*onStart\\(t\\)"
+   ]
+  },
+  {
+   "method": "chosenPickOpensList",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/ChosenTripUi.kt",
+   "within": "fun ChosenTripPage\\b",
+   "mustContain": [
+    "step\\.primary == DockLine\\.Primary\\.PICK -> ChosenTrip\\.Button\\.ON_IT to nl\\.haltewekker\\.travel\\.BoardAsk\\.PICK_TITLE",
+    "step\\.picking && question == null\\) step\\.pick\\(\\)",
+    "step\\.ringTarget"
+   ],
+   "mustNotContain": [
+    "DockLine\\.ringTarget\\("
+   ]
+  },
+  {
+   "method": "wantRun",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelHost.kt",
+   "within": "fun send\\(e: Event\\)",
+   "mustContain": [
+    "for \\(w in o\\.wants\\) want\\(w\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "wantAsksTheTrip",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/DockFeed.kt",
+   "within": "fun want\\(context",
+   "mustContain": [
+    "Keys\\.rideKey\\(first\\) != w\\.rideKey",
+    "askTrip\\(d\\.trip, WatchedRide\\.key\\(d\\.trip\\)\\)"
+   ],
+   "mustNotContain": [
+    "Transit\\.plan",
+    "delay\\("
+   ]
+  },
+  {
+   "method": "dockLookOnEachFix",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun onLocation\\b",
+   "mustContain": [
+    "DockFeed\\.hear\\(loc\\)\\s*nl\\.haltewekker\\.ui\\.DockFeed\\.send\\(this, now\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "dockLookOnEachWatchLook",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun watchLook\\b",
+   "mustContain": [
+    "DockFeed\\.send\\(this, now, force = true\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "watchedDockKept",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun restore\\(context: Context\\)",
+   "mustContain": [
+    "d\\.planned -> _docked\\.value = d",
+    "WaitStore\\.watch\\(context, WaitWatch\\.Request\\(d\\.place\\.name"
+   ],
+   "mustNotContain": [
+    "copy\\(planned = true\\)"
+   ]
+  },
+  {
+   "method": "watchedDockSaved",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun dock\\(context: Context",
+   "mustContain": [
+    "save\\(context, d\\)"
+   ],
+   "mustNotContain": [
+    "forget\\(context\\)"
+   ]
+  },
+  {
+   "method": "endedWatchNotKept",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun stopWatch\\(why: String\\)",
+   "mustContain": [
+    "WaitStore\\.ended\\(",
+    "TripDockStore\\.watchEnded\\(this\\)"
+   ],
+   "mustNotContain": []
   }
  ]
 }

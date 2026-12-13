@@ -131,9 +131,15 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
         val here = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP ||
             step.state == nl.haltewekker.travel.TripDock.State.BOARDING || step.primary == DockLine.Primary.WAIT) && shown.rides.isNotEmpty()
         val timeIds = ChosenTrip.times(anchor.id, trips.map { ChosenTrip.Time(it.id, it.first.departure, it.rides.map { r -> r.line }) }, now)
-        val (kind, label) = if (question != null && onYes != null) ChosenTrip.Button.ON_IT to "Yes, start"
-            else ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
+        val (kind, label) = when {
+            question != null && onYes != null -> ChosenTrip.Button.ON_IT to "Yes, start"
+            // (travel S6a, dock-10, INV-28) no location permission: the dock's "Allow location", never "Stopped watching"
+            dockedShown && step != null && step.needsLocation -> ChosenTrip.Button.ON_IT to nl.haltewekker.ui.ALLOW_LOCATION
+            // (travel S6a, dock-13) the core's pick opens the list ("Which one are you on?"), never "I'm on the <planned line>"
+            dockedShown && step != null && step.primary == DockLine.Primary.PICK -> ChosenTrip.Button.ON_IT to nl.haltewekker.travel.BoardAsk.PICK_TITLE
+            else -> ChosenTrip.button(dockedShown && step != null, step?.primary ?: DockLine.Primary.NONE, Fmt.time(shown.first.departure),
                 step?.walkTitle ?: "", step?.lineName ?: "", step?.next?.let { Fmt.time(it.first.departure) })
+        }
         val fit = DockDetent.fit(DockDetent.Input(detent = detent, height = (pageH - with(density) { navBottom.toDp() }).value.toDouble(),
             largeText = large, here = here, times = timeIds.size > 1,
             button = if (label == null) DockDetent.Button.NONE else if (kind == ChosenTrip.Button.WAIT) DockDetent.Button.WAIT else DockDetent.Button.GREEN,
@@ -183,7 +189,8 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     .graphicsLayer { alpha = fade.value; translationY = if (reduce) 0f else (1f - fade.value) * slide }
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, shown.start, shown.first.departure) else shown.start
+                    // (travel S6a, dock-14) the dock's own ring: the core's target, the same as the dock bar's
+                    val target = if (dockedShown && step != null) step.ringTarget else shown.start
                     val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
                     val mins = DockLine.minutes(target, now)
                     // (0.21.16, H3 "Trip line with you") at the stop you board at: "YOU'RE HERE", the ride you wait for and
@@ -240,6 +247,8 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
             // 5. one green button, a plain one under it
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // (travel S6a, dock-13) "Which one are you on?" tapped: the list, each one tap (the dock's own)
+                if (dockedShown && step != null && step.picking && question == null) step.pick() else {
                 if (question != null) Text(question, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(), style = TextStyle(fontFeatureSettings = "tnum"))
                 if (label != null && kind == ChosenTrip.Button.WAIT && fit.waitInline) {
@@ -267,6 +276,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                 }
                 val plain = if (question != null && onNo != null) ChosenQuiet("No", onNo) else quiet?.takeIf { fit.lookPinned }
                 plain?.let { q -> PlainButton(q.title, q.action) }
+                }
             }
         }
     }
@@ -297,7 +307,7 @@ private fun Legs(t: DoorTrip, center: Boolean) {
 private fun HeroRow(t: DoorTrip, dockedShown: Boolean, step: DockStep?, now: Double, fit: DockDetent.Fit, here: Boolean, wait: String?,
                     reduce: Boolean) {
     val c = DS.t
-    val target = if (dockedShown && step != null) DockLine.ringTarget(step.state, t.start, t.first.departure) else t.start
+    val target = if (dockedShown && step != null) step.ringTarget else t.start     // (travel S6a, dock-14) the core's ring
     val atStop = dockedShown && step != null && (step.state == nl.haltewekker.travel.TripDock.State.AT_STOP || step.state == nl.haltewekker.travel.TripDock.State.BOARDING)
     val mins = DockLine.minutes(target, now)
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
