@@ -173,7 +173,8 @@ final class LegacyReaderTests: XCTestCase {
     /// the leave time from the dock machine (`DockRead.leave`: `frame.dock.leaveAt`, else the same `TC.Reach.leaveAt`),
     /// never their own `WalkPlan.mine` / `WalkPlan.leave` or a Time to go of their own; GoStore paces its run loop to
     /// `frame.dock.leaveAt`, never to its own pick's start (`leaveIn: self.best`), and its own `timeToGo` is gone (the
-    /// core's `dock.timeToGo` notice). iOS's Leave widget keeps its own school plan only (R6): it has no docked part
+    /// core's `dock.timeToGo` notice); TripManager offers "Continue your trip" from the core's resume rule (logs-13).
+    /// iOS's Leave widget keeps its own school plan only (R6): it has no docked part
     /// (no App Group to share the frame; SPEC 2.7 forbids a new entitlement), so it has nothing to check here.
     func test_s6b() throws {
         let shared = try checks().filter { $0["step"] as? String == "s6b" && $0["platform"] as? String == "ios" }
@@ -188,6 +189,10 @@ final class LegacyReaderTests: XCTestCase {
         for rx in ["leaveIn:\\s*self\\.best", "\\btimeToGo\\s*\\(", "\\bWalkPlan\\.(mine|leave)\\b"] {
             if let found = try SourceScan.finds(rx, go) { bad.append("ios/App/Go.swift /" + rx + "/: " + found) }
         }
+        // logs-13 (F17): "Continue your trip" after an end by hand asks the core's resume rule on the ride frame, as
+        // HostGrepTests.test_resumeFromFrame will once host-greps.json has its ios entry
+        let resume: [String: Any] = ["within": "func endTrip\\(", "mustContain": ["TC\\.Project\\.resume\\(TravelHost\\.shared\\.frame\\)"]]
+        bad += try HostGrepTests.problems(resume, TravelFiles.source("ios/App/TripManager.swift")).map { "ios/App/TripManager.swift " + $0 }
         XCTAssertEqual(bad, [], "legacy reads left in s6b (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
