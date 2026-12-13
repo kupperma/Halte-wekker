@@ -74,6 +74,10 @@ final class HostGrepTests: XCTestCase {
     /// change, or when the core's resume rule on the ride frame says so (`TC.Project.resume`), never at a finished trip.
     func test_resumeFromFrame() throws { try check("resumeFromFrame") }
 
+    /// S7 (match-5, change-9): the wrong-bus check and usual-line learning compare with the ride of your latest version
+    /// (`TC.Itinerary.meant` on the frame), not a stored copy that follows the engine's switches.
+    func test_noStoredMeant() throws { try check("noStoredMeant") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

@@ -113,10 +113,12 @@ extension TC {
         var walk: WalkIn?
         /// (S3b) The ride (its key) leg k+1's vehicle is: you boarded it.
         var boardedNextKey: String?
+        /// (S7, INV-29) The itinerary version the snapshot was made for; an older one than the itinerary's is dropped.
+        var version: Int?
 
         init(t: Double, tz: Int = 3600, nextLeg: Int, legCount: Int, isLastLeg: Bool = false, arrive: Arrive? = nil,
              planned: Ride?, switchedTo: String? = nil, options: [Ride] = [], walkS: Double? = nil, you: You? = nil,
-             walk: WalkIn? = nil, boardedNextKey: String? = nil) {
+             walk: WalkIn? = nil, boardedNextKey: String? = nil, version: Int? = nil) {
             self.t = t
             self.tz = tz
             self.nextLeg = nextLeg
@@ -130,6 +132,7 @@ extension TC {
             self.you = you
             self.walk = walk
             self.boardedNextKey = boardedNextKey
+            self.version = version
         }
     }
 

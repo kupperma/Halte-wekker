@@ -927,6 +927,98 @@
     "if let r = route, going, let n = TripResume\\.leg\\("
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "wrongBusFixFromOwnCalls",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun wrongBusFix\\(",
+   "mustContain": [
+    "nl\\.haltewekker\\.travelcore\\.Itinerary\\.wrongBusFix\\("
+   ],
+   "mustNotContain": [
+    "plans\\.firstOrNull\\(\\)"
+   ]
+  },
+  {
+   "method": "noStoredMeant",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": null,
+   "mustContain": [
+    "TC\\.Itinerary\\.meant\\("
+   ],
+   "mustNotContain": [
+    "private var meant: PlannedRide\\?",
+    "private var meantTo: Place\\?"
+   ]
+  },
+  {
+   "method": "routeWritesThroughEdits",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": null,
+   "mustContain": [
+    "travelEdit\\(\"takeFaster\", \"user\", k \\+ 1,",
+    "travelEdit\\(\"switchChange\", \"user\", k \\+ 1, p\\.rides\\)",
+    "travelEdit\\(\"homeStop\", \"engine\",",
+    "travelEdit\\(\"replanOnto\", \"engine\", 1,",
+    "travelEdit\\(kind, by, s\\.index \\+ 1,",
+    "\"myStop\", \"engine\"\\)",
+    "\"yourStop\", \"user\"\\)",
+    "TravelEdits\\.runs\\(TravelHost\\.edit\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "stayOnThroughGate",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun stayOnIfItGoes\\(",
+   "mustContain": [
+    "travelEdit\\(\"stayOn\", \"engine\", s\\.index \\+ 1,",
+    "gateFor\\(cur, leg, now, newEnd\\)\\)\\) return"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "betterStopLiveEnd",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun betterStopLook\\(",
+   "mustContain": [
+    "TravelHost\\.frame\\.value\\.trip\\?\\.end\\?\\.at",
+    "OwnCalls\\.reaching\\(",
+    "BetterStop\\.Option\\(i, best\\.last\\.arrival, best\\.rides\\.size\\)",
+    "offer = true, gate = gate",
+    "if \\(!TravelEdits\\.offered\\(eff\\)\\) return"
+   ],
+   "mustNotContain": [
+    "best\\.rides\\.size - 1",
+    "ok\\.minByOrNull"
+   ]
+  },
+  {
+   "method": "revertOnSwitch",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun chooseLook\\(",
+   "mustContain": [
+    "revertAfterSwitch\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "changeCarriesVersion",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun updateChangeGuide\\(",
+   "mustContain": [
+    "val v0 = TravelHost\\.frame\\.value\\.itinerary\\?\\.version",
+    "version = v0\\)",
+    ", x, v0\\)"
+   ],
+   "mustNotContain": []
   }
  ]
 }

@@ -2,7 +2,8 @@ import Foundation
 
 /// (travel S5, SPEC 3.2, 3.8) The travel core's `Memo`, kept for a relaunch: the docked trip by its key and snapshot,
 /// the reminded key, the itinerary's version and who planned each leg, the notices told and the guard lines logged; (S7)
-/// the version you planned last, the fixed destination, the itinerary's legs and `meant` (absent in a Memo kept before).
+/// the itinerary's legs, your latest version's legs and its version, the destination and the engine's offer (absent in a
+/// Memo kept before).
 /// Only `TravelHost` writes it (from the core's `.memo` effect) and reads it at launch for the `restore` event. Plain
 /// Foundation (UserDefaults by injection, so the round trip is tested).
 enum TravelMemoStore {
@@ -30,20 +31,27 @@ enum TravelMemoStore {
         /// (S7) One leg of the itinerary.
         struct ItinLeg: Codable, Equatable {
             var no: Int
-            var from: String
+            var ride: String
+            var line: String
             var to: String
-            var rideKey: String
-            var plannedBy: String
+            var by: String
 
             init(_ l: TC.ItinLeg) {
                 no = l.no
-                from = l.from
+                ride = l.ride
+                line = l.line
                 to = l.to
-                rideKey = l.rideKey
-                plannedBy = l.plannedBy
+                by = l.by
             }
 
-            var leg: TC.ItinLeg { TC.ItinLeg(no: no, from: from, to: to, rideKey: rideKey, plannedBy: plannedBy) }
+            var leg: TC.ItinLeg { TC.ItinLeg(no: no, ride: ride, line: line, to: to, by: by) }
+        }
+
+        /// (S7) The engine's offer.
+        struct Offer: Codable, Equatable {
+            var kind: String
+            var version: Int
+            var to: String
         }
 
         var tripKey: String?
@@ -54,10 +62,11 @@ enum TravelMemoStore {
         var plannedBy: [String]
         var told: [String]
         var once: [String]
+        var itinLegs: [ItinLeg]?
+        var itinUserLegs: [ItinLeg]?
         var userVersion: Int?
         var dest: String?
-        var itinLegs: [ItinLeg]?
-        var itinMeant: [ItinLeg]?
+        var offer: Offer?
 
         init(_ m: TC.Memo) {
             tripKey = m.tripKey
@@ -72,10 +81,13 @@ enum TravelMemoStore {
             plannedBy = m.plannedBy
             told = m.told
             once = m.once
-            userVersion = m.userVersion > 0 ? m.userVersion : nil
-            dest = m.dest
-            itinLegs = m.legs.isEmpty ? nil : m.legs.map(ItinLeg.init)
-            itinMeant = m.meant.isEmpty ? nil : m.meant.map(ItinLeg.init)
+            if !m.legs.isEmpty {
+                itinLegs = m.legs.map(ItinLeg.init)
+                itinUserLegs = m.userLegs.map(ItinLeg.init)
+                userVersion = m.userVersion
+                dest = m.dest
+                offer = m.offer.map { Offer(kind: $0.kind, version: $0.version, to: $0.to) }
+            }
         }
 
         var memo: TC.Memo {
@@ -85,8 +97,9 @@ enum TravelMemoStore {
                             start: x.start, end: x.end)
             }
             return TC.Memo(tripKey: tripKey, snap: s, planned: planned, remind: remind, version: version, plannedBy: plannedBy,
-                           told: told, once: once, userVersion: userVersion ?? 0, dest: dest,
-                           legs: (itinLegs ?? []).map(\.leg), meant: (itinMeant ?? []).map(\.leg))
+                           told: told, once: once, legs: (itinLegs ?? []).map(\.leg),
+                           userLegs: (itinUserLegs ?? []).map(\.leg), userVersion: userVersion ?? 0, dest: dest,
+                           offer: offer.map { TC.ItinOffer(kind: $0.kind, version: $0.version, to: $0.to) })
         }
     }
 

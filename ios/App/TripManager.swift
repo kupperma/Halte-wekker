@@ -447,8 +447,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var plannedNextAt = Date.distantPast           // the next leg's planned ride last asked (its live time, platform)
     private var plannedNextTrip: (id: String, trip: LiveTrip, at: Date)?   // …and its answer (where its own GPS puts it)
     // 0.39.1: the field report of 25 November (`MissRule`, `TimetableStart`, `WrongBus`, `OtherAtStop`)
-    private var meant: PlannedRide?                       // the ride this leg was planned with (a switch it made itself keeps it)
-    private var meantTo: Place?                           // …and where that leg went
+    // (travel S7, SPEC 4.13) the ride a leg was meant with is derived (`meantRide`, `meantTo`), never kept apart
+    /// (travel S7, INV-31) The legs done before the route's first leg: a rebuild from the vehicle you're on makes the
+    /// rest of the trip a route of its own (index 0), while the itinerary keeps every leg's number (absolute, 1-based:
+    /// `legNo`).
+    private var legBase = 0
+    /// (travel S7, INV-30) The rides the trip's legs were planned with and the stops those legs went to, by ride (trip
+    /// id): the details of the ride the core says you meant (`meantRide`). Your own edits write them; the engine's only
+    /// add a ride not seen yet, so a stay-on of the engine never moves where your own leg went.
+    private var rideBook: [String: (ride: PlannedRide, to: Place)] = [:]
+    /// (travel S7, INV-32) Since when the vehicle you're on is known by its own GPS or its live times without a break
+    /// (each snapshot's `how`): the RebuildGate's 60 s.
+    private var confirmedSince: (tripId: String, at: Date)?
     private var gpsRuns: [String: WrongBus.Run] = [:]     // each vehicle's run of fits by its own GPS
     private var wrongBusTold = false                      // "You're on the 154, not your 306": told on this trip
     /// "You're on the 154 to Schijndel, not your 306" and the best way on, on the ride screen (`WrongBus`).
@@ -689,6 +699,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         boardAlternatives = alternatives
         legs = r.legs(direction)
         index = min(legIndex, legs.count - 1)
+        // (travel S7, SPEC 4.13) the trip is your version of the itinerary: its legs numbered from its first
+        legBase = 0; rideBook = [:]; confirmedSince = nil
+        itinEdit("take", by: TC.Itinerary.user, at: 1, parts: itinParts(r, from: 0), dest: tripDest)
         autoStarted = auto
         if let kms {
             for (l, k) in zip(legs, kms) { kmMem["\(l.mode.rawValue):\(l.to.key)"] = k }
@@ -754,7 +767,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         alertTask?.cancel(); alertTask = nil; alertLevel = .none; alertSince = nil      // (0.54.21: acknowledged stops kept)
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
         notStopping = nil; offLooking = false; offNone = false                                 // (0.54.28)
-        meant = plannedRide(index); meantTo = leg?.to; wrongBus = nil; otherAtStop = nil      // (0.39.1)
+        wrongBus = nil; otherAtStop = nil                 // (0.39.1; travel S7: the ride you meant is `meantRide`)
         if index > 0, !demo, let a = changeArrived, let l = leg { noteChangeWalk(arrived: a.at, at: l.from) }
         changeToRecord = index > 0 && changeArrived != nil
         Motion.shared.live(!demo, for: "trip")
@@ -910,11 +923,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // 0.38: a ride it found by itself and you rode to the end of the leg teaches your usual line (a pick by hand
         // taught it already)
         // 0.39.1: only on the line it was planned with (`UsualLine.learnsFound`): not the 154 you were on by mistake
+        // (travel S7, match-5) the line of your own plan, never the guess it switched the leg to
         if let v = vehicle, !pickedByHand, handLock == nil, Date().timeIntervalSince(legStart) >= 120 {
-            if UsualLine.learnsFound(line: v.line, train: v.isTrain, plannedLine: meant?.line, plannedTrain: meant?.isTrain) {
+            let m: PlannedRide? = meantRide(index)
+            if UsualLine.learnsFound(line: v.line, train: v.isTrain, plannedLine: m?.line, plannedTrain: m?.isTrain) {
                 learnLine(v, weight: UsualLine.confirmed)
             } else {
-                rideLog("usual line · not learned: \(Self.logLabel(v)) isn't the planned \(meant?.line ?? "?")")
+                rideLog("usual line · not learned: \(Self.logLabel(v)) isn't the planned \(m?.line ?? "?")")
             }
         }
         handLock = nil; stillOnAsk = nil                   // (a pick by hand holds for its leg only)
@@ -1177,7 +1192,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         alertTask?.cancel(); alertTask = nil; alertLevel = .none; alertSince = nil; ackedStops = []     // (0.54.21)
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
         offline = false; usingSaved = false; plannedNextAt = .distantPast; plannedNextTrip = nil
-        meant = nil; meantTo = nil; gpsRuns = [:]; wrongBus = nil; otherAtStop = nil; otherTold = []; otherClosed = []; otherBoard = nil
+        gpsRuns = [:]; wrongBus = nil; otherAtStop = nil; otherTold = []; otherClosed = []; otherBoard = nil
+        legBase = 0; rideBook = [:]; confirmedSince = nil  // (travel S7)
         RideCacheStore.shared.clear()                     // (0.39) the saved copy of the trip's rides goes with it
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.whichTrainId])
         if wasOn { NoticeSweep.drop(.rideEnded) }        // (0.42.25) its notices are old now
@@ -2878,6 +2894,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 rideLog("route · \(Self.logLabel(v)) doesn’t stop at \(l.short): stays via \(to?.short ?? r.station.short)")
             }
             if let to, to != r.station, let nr = RoutePlan.via(to) {
+                itinEdit("replanOnto", by: TC.Itinerary.engine, at: legNo(0), parts: itinParts(nr, from: 0))     // (travel S7, U9)
                 route = nr; legs = nr.legs(direction); distance = nil; maxDistance = legSpan
             }
         }
@@ -2953,6 +2970,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         custom = Array(custom[..<index]) + [Leg(mode: cur.mode, from: cur.from, to: to)] + Array(custom[(k + 1)...])
         planned = Array(planned[..<index]) + [mine] + Array(planned[(k + 1)...])
         let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: custom, planned: planned, plannedEnd: r.plannedEnd)
+        // (travel S7, INV-32, change-11) staying on by itself is an edit of the engine through the RebuildGate: on a
+        // vehicle not confirmed for a minute, on a leg under 2 minutes old, near the stop or with nothing gained it is
+        // refused (one `ride edit · refused` line) and the route stays as it is (looked at again with the next answer)
+        let sameEnd: Bool = planned.last?.tripId == r.planned?.last?.tripId
+        guard itinEdit("stayOn", by: TC.Itinerary.engine, at: legNo(index), parts: itinParts(nr, from: index),
+                       gate: rebuildGate(newEnd: sameEnd ? nil : planned.last?.arrival, now: now)) else { return false }
         applyStayRoute(nr, to: to)
         rideLog(TrainRules.stayLog(vehicle: mineLabel, reaches: to.short, at: reachesAt.map(Fmt.hhmm) ?? "", changeAt: changeAt,
                                    changeTime: changeTime, next: wasLabel, nextTime: Fmt.hhmm(was.departure), sameTrain: hit.sameTrain))
@@ -3072,7 +3095,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 me.rideLog("exit · \(lastLeg.to.name) is already its stop nearest \(home ? "home" : lastLeg.to.short)")
                 return
             }
-            me.applyHomeStop(hc[pi], at: at, was: lastLeg.to.name, wasAt: lastRide.arrival, speed: speed, place: place, why: "nearest \(home ? "home" : lastLeg.to.short) on it")
+            me.applyHomeStop(hc[pi], at: at, was: lastLeg.to.name, wasAt: lastRide.arrival, speed: speed, place: place, why: "nearest \(home ? "home" : lastLeg.to.short) on it",
+                             edit: "myStop")
         }
     }
 
@@ -3101,7 +3125,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let c = HomeAlight.Call(id: "", name: s.name, point: GeoPoint(s.coordinate), arrival: at)
         let place = GeoPoint(lastLeg.to.coordinate)
         applyHomeStop(c, at: at, was: lastLeg.to.name, wasAt: r.planned?.last?.arrival, speed: HabitStore.pedestrianSpeed() ?? WalkFirst.plannerSpeed,
-                      place: place, why: "by hand", force: true)
+                      place: place, why: "by hand", force: true, edit: "yourStop", by: TC.Itinerary.user)
         yourStopUndo = undo
         if !vehicleAllStops.isEmpty { applyStops(vehicleAllStops, owner: vehicleStopsOwner) }
     }
@@ -3110,14 +3134,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard let u = yourStopUndo else { return }
         yourStopUndo = nil
         rideLog("your stop · back to \(u.to.name)")
+        itinEdit("yourStop", by: TC.Itinerary.user, at: legNo(index), parts: itinParts(u.route, from: index))     // (travel S7, U9)
         applyStayRoute(u.route, to: u.to, stay: false)
         if !vehicleAllStops.isEmpty { applyStops(vehicleAllStops, owner: vehicleStopsOwner) }
     }
 
     func dropYourStopUndo() { yourStopUndo = nil }
 
+    /// (travel S7) `kind`, `by`: the itinerary edit it is (your home stop by itself, the stop nearest where you go on
+    /// one you didn't plan, your own stop by hand).
     private func applyHomeStop(_ c: HomeAlight.Call, at: Date, was: String, wasAt: Date?, speed: Double, place: GeoPoint,
-                               why: String = "your stop", force: Bool = false) {
+                               why: String = "your stop", force: Bool = false, edit kind: String = "homeStop",
+                               by: String = TC.Itinerary.engine) {
         guard let r = route, var custom = r.custom, var planned = r.planned, let lastLeg = custom.last, let lastRide = planned.last else { return }
         let onLast: Bool = index == custom.count - 1
         let ringing: Bool = { if case .alarm = phase { return true }; return false }()
@@ -3135,6 +3163,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         rideLog("home · off at \(c.name) \(Fmt.hhmm(at)) (\(why), \(walk) min walk) instead of \(was)\(wasTime) · on the way")
         homeLooked = "\(tripStart?.timeIntervalSince1970 ?? 0)|\(ride.tripId)|\(custom.count)"
         exitLooked = homeLooked
+        // (travel S7, U9) the last leg's new stop is an edit of that leg
+        itinEdit(kind, by: by, at: legNo(custom.count - 1), parts: itinParts(nr, from: custom.count - 1))
         if onLast {
             applyStayRoute(nr, to: to, stay: false)
         } else {
@@ -3283,6 +3313,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             : BetterStop.offerText(stop: name, dest: destWord, newAt: newAt, oldAt: Fmt.hhmm(current), then: then)
         let minutes: Int = current == Date.distantFuture ? 0 : BetterStop.minutesSooner(current: current, better: t.last.arrival)
         let log = BetterStop.log(stop: name, dest: destWord, newAt: newAt, minutes: minutes) + (offPlan ? " · off the plan" : "")
+        // (travel S7, INV-32, change-10) offered only as the engine's edit, a better stop through the RebuildGate
+        // (confirmed, the leg 2 minutes old, not near the stop, 3 minutes gained on the live trip end, or a change fewer
+        // with the change off this vehicle counted): refused, nothing is offered
+        guard offerEdit(stop: stop, trip: t, offPlan: offPlan) else { return }
         betterOffer = BetterOffer(stop: stop, reachesAt: reaches, trip: t, text: text, log: log, offPlan: offPlan,
                                   vehicleId: owner)
         rideLog(log)
@@ -3339,6 +3373,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let nr = RoutePlan(id: r.custom == nil ? "trip-own-\(o.trip.id)" : r.id, name: r.custom == nil ? "To \(last.short)" : r.name,
                            station: r.custom == nil ? last : r.station, custom: custom, planned: planned, plannedEnd: from.plannedEnd)
         notStopping = nil; offNone = false
+        // (travel S7, U9) "Do this" is your edit from this leg on; the way on taken by itself (U3), the engine's
+        itinEdit(o.offPlan ? "ownCallsReroute" : "betterStop", by: byItself ? TC.Itinerary.engine : TC.Itinerary.user,
+                 at: legNo(index), parts: itinParts(nr, from: index))
         applyStayRoute(nr, to: o.stop, stay: !o.offPlan)
         rideLog(o.log + (byItself ? " · taken by itself (U3)" : " · taken"))
         Task { await refreshVehicle() }
@@ -3605,7 +3642,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         legArrival = nil; legFrom = nil; legTo = nil
         if let nr = p.route {
             boardAlternatives = p.alternatives
-            setRoute(nr)
+            setRoute(nr, edit: "take", by: TC.Itinerary.user)     // (travel S7) your pick and the plan from it: your version
         }
         handLock = HandLock(tripId: p.vehicle.tripId, leg: index)
         stillOnAsk = nil; whichTrain = []; whichTrainTo = [:]
@@ -4495,6 +4532,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let legsNow: [Leg] = Array(custom[...i]) + restLegs
         let plannedNow: [PlannedRide] = Array(planned[...i]) + restPlanned
         let nr = RoutePlan(id: r.id, name: r.name, station: r.station, custom: legsNow, planned: plannedNow, plannedEnd: r.plannedEnd)
+        // (travel S7, U9) your switch at the change is your edit from the next leg on
+        itinEdit("switchChange", by: TC.Itinerary.user, at: legNo(i + 1), parts: itinParts(nr, from: i + 1))
         legPick = nil; changeFaster = nil
         changeSwitched = (leg: i + 1, key: t.first.tripId)       // (travel S3b, change-22)
         route = nr
@@ -5161,11 +5200,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // from it), on any leg. Your own two routes follow the station it goes to by themselves.
         if let r = route, !r.isFixed, r.single == nil {
             if let alt = boardAlternatives.first(where: { $0.first.tripId == v.tripId }), let nr = RoutePlan.from(alt) {
-                setRoute(nr)
+                setRoute(nr, edit: "vehicleSwitch")
             } else if let here = samples.last, let final = goingTo,
                       let ob = await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId), let t = Self.reaching(ob.1, final),
                       let nr = RoutePlan.from(t) {
-                setRoute(nr)
+                setRoute(nr, edit: "vehicleSwitch")
             }
         }
         await vehicleFound(v, stops: stops) // TC: D1
@@ -5233,7 +5272,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         cands = []; choosing = []
         boardAlternatives = ob.1
-        setRoute(nr)
+        setRoute(nr, edit: "wrongWay")
         await vehicleFound(v) // TC: edit S7
         rideLog(FieldFormat.rideStart(how: "wrong way", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         let rest = pool.filter { $0.tripId != v.tripId }.prefix(2).map { Vehicle(tripId: $0.tripId, line: $0.line, isTrain: $0.isTrain) }
@@ -5302,15 +5341,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         routeVersion += 1                                 // (travel S1b) only once the route is really replaced
         boardAlternatives = ob.1
         if atChange {
-            // (0.39.1) the ride you meant for the next leg stays what it was planned with
-            let was: PlannedRide? = plannedRide(index + 1)
-            let wasTo: Place? = legs[safe: index + 1]?.to
+            // (0.39.1) the ride you meant for the next leg stays what it was planned with: (travel S7) the ride of your
+            // own version (`meantRide`), the rebuild being an edit of the engine from the next leg on (U9), the legs
+            // keeping their numbers (INV-31)
+            itinEdit("replanOnto", by: TC.Itinerary.engine, at: legNo(index + 1), parts: itinParts(nr, from: 0))
+            legBase += index + 1
             clearChoices()
             route = nr; legs = nr.legs(direction); index = 0
             beginLeg(vehicle: v, stops: stops, how: "replan at a change")
-            meant = was; meantTo = wasTo
         } else {
-            setRoute(nr)
+            setRoute(nr, edit: "replanOnto")
             await vehicleFound(v, stops: stops) // TC: edit S7
             rideLog(FieldFormat.rideStart(how: "replan on board", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         }
@@ -5345,14 +5385,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// picked yourself. True: it told you now.
     @discardableResult
     private func checkWrongBus(split: Bool = false) async -> Bool {
-        guard !demo, !wrongBusTold, let v = vehicle, let m = meant, m.tripId != v.tripId, !pickedByHand, handLock == nil,
+        guard !demo, !wrongBusTold, let v = vehicle, let m = meantRide(index), m.tripId != v.tripId, !pickedByHand, handLock == nil,
               cands.isEmpty, phase == .sleeping || phase == .awake else { return false }
         let now = Date()
         guard WrongBus.sure(gpsRuns[v.tripId], split: split, now: now) else { return false }
         let urgentAsk = isRiding || going
         let stops: [TripStop] = await Transit.$urgent.withValue(urgentAsk) { await Transit.tripStops(v.tripId) }
         // (one that takes you where that leg went anyway is no wrong bus)
-        if let dest = meantTo, !stops.isEmpty, goesAhead(stops, to: dest) { return false }
+        if let dest = meantTo(index), !stops.isEmpty, goesAhead(stops, to: dest) { return false }
         let to: String = await headsign(v.tripId)
         let sameLine: Bool = WrongBus.norm(m.line) == WrongBus.norm(v.line)
         var plannedTo = ""
@@ -5479,10 +5519,184 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
     }
 
+    // MARK: (travel S7, SPEC 4.13) the itinerary: every rebuild is one versioned edit
+
+    /// One leg as an edit writes it: the leg (its stop) and the ride it is planned with.
+    private struct ItinPart {
+        let leg: Leg
+        let ride: PlannedRide?
+    }
+
+    /// The legs of `nr` from its leg `k` on, with their rides.
+    private func itinParts(_ nr: RoutePlan, from k: Int) -> [ItinPart] {
+        let all: [Leg] = nr.legs(direction)
+        guard k >= 0, k < all.count else { return [] }
+        return (k..<all.count).map { j in ItinPart(leg: all[j], ride: nr.planned?[safe: j]) }
+    }
+
+    /// The absolute number (1-based) of the route's leg `k` (INV-31).
+    private func legNo(_ k: Int) -> Int { legBase + k + 1 }
+
+    /// (travel S7, U9) A rebuild as one edit of the itinerary (`TC.Itinerary`): `kind`, by you or by the engine, the
+    /// legs from absolute leg `at` on (a take is the whole trip: the legs already done as the itinerary has them, then
+    /// these). True: applied (with `offer`: offered). An automatic stay-on or better stop (`gate`) is refused when the
+    /// RebuildGate doesn't pass, and its caller then makes none of its writes. Every other rebuild keeps its writes
+    /// where and as they were (U9: the per-file counts unchanged): the core refuses those only on the host's own slip
+    /// (a leg out of range), which it logs, and a rebuild main makes is never held back by it. A pretend ride (the demo)
+    /// leaves the itinerary alone.
+    @discardableResult
+    private func itinEdit(_ kind: String, by: String, at: Int, parts: [ItinPart], dest: Place? = nil,
+                          gate: TC.GateIn? = nil, offer: Bool = false) -> Bool {
+        guard !demo else { return true }
+        if kind != "take", !itinHoldsTrip() { seedItinerary() }
+        var written: [TC.EditLeg] = parts.map { p in
+            TC.EditLeg(ride: p.ride?.tripId ?? "", line: p.ride?.line ?? "", to: p.leg.to.key)
+        }
+        var first: Int = at
+        if kind == "take", at > 1 {
+            let done: [TC.ItinLeg] = (TravelHost.shared.frame.itinerary?.legs ?? []).filter { $0.no < at }
+            written = done.map { TC.EditLeg(ride: $0.ride, line: $0.line, to: $0.to) } + written
+            first = 1
+        }
+        let e = TC.EditIn(t: Date().timeIntervalSince1970, kind: kind, by: by, at: first, legs: written, dest: dest?.key,
+                          offer: offer, gate: gate)
+        let fx: [TC.Effect] = TravelHost.shared.send(.edit(e))
+        let made: Bool = fx.contains { x in
+            switch x {
+            case .edit: return !offer
+            case .offer: return offer
+            default: return false
+            }
+        }
+        if made, !offer { noteRides(parts, mine: by == TC.Itinerary.user) }
+        return made
+    }
+
+    /// The itinerary holds the trip as it is now: a leg for each leg done before this route and one for each of its
+    /// legs, numbered on, with the ride each goes by now and its stop.
+    private func itinHoldsTrip() -> Bool {
+        let held: [TC.ItinLeg] = TravelHost.shared.frame.itinerary?.legs ?? []
+        guard !held.isEmpty, held.count == legBase + legs.count else { return false }
+        for (k, l) in legs.enumerated() {
+            let h: TC.ItinLeg = held[legBase + k]
+            if h.no != legNo(k) || h.to != l.to.key || h.ride != (plannedRide(k)?.tripId ?? "") { return false }
+        }
+        return true
+    }
+
+    /// (travel S7, SPEC 2.5) The itinerary doesn't hold the trip as it is (a trip started before this version, another
+    /// trip docked meanwhile, a slip of the host): your trip as it is now is taken first, the legs done as the itinerary
+    /// had them (else empty), so the numbers stay. Only a downgrade: what you meant becomes the trip as it is.
+    private func seedItinerary() {
+        guard let r = route else { return }
+        let held: [TC.ItinLeg] = TravelHost.shared.frame.itinerary?.legs ?? []
+        var written: [TC.EditLeg] = []
+        for j in 0..<legBase {
+            if let h = held.first(where: { $0.no == j + 1 }) {
+                written.append(TC.EditLeg(ride: h.ride, line: h.line, to: h.to))
+            } else {
+                written.append(TC.EditLeg(ride: "", to: ""))
+            }
+        }
+        var parts: [ItinPart] = itinParts(r, from: 0)
+        for k in parts.indices { parts[k] = ItinPart(leg: parts[k].leg, ride: plannedRide(k)) }
+        written += parts.map { p in TC.EditLeg(ride: p.ride?.tripId ?? "", line: p.ride?.line ?? "", to: p.leg.to.key) }
+        rideLog("itinerary · it didn’t hold this trip: taken again as it is", once: "itin-seed|\(legBase)|\(legs.count)", every: 600)
+        let fx: [TC.Effect] = TravelHost.shared.send(.edit(TC.EditIn(t: Date().timeIntervalSince1970, kind: "take",
+                                                                     by: TC.Itinerary.user, legs: written, dest: tripDest?.key)))
+        if fx.contains(where: { if case .edit = $0 { return true } else { return false } }) { noteRides(parts, mine: true) }
+    }
+
+    /// The rides an applied edit wrote, into `rideBook`: yours always, the engine's only when not seen yet.
+    private func noteRides(_ parts: [ItinPart], mine: Bool) {
+        for p in parts {
+            guard let r = p.ride, !r.tripId.isEmpty, mine || rideBook[r.tripId] == nil else { continue }
+            rideBook[r.tripId] = (ride: r, to: p.leg.to)
+        }
+    }
+
+    /// (travel S7, INV-30, match-5, change-9) The ride you meant for the route's leg `k`: that leg's ride in the latest
+    /// version you planned yourself (`TC.Itinerary.meant` on the frame), never the guess or the rebuild of the engine
+    /// that took its place. The itinerary not holding the trip (a pretend ride, a slip): the plan's own ride, as before.
+    private func meantRide(_ k: Int) -> PlannedRide? {
+        let it: TC.ItinFrame? = TravelHost.shared.frame.itinerary
+        guard !demo, itinHoldsTrip() else { return plannedRide(k) }
+        guard let id = TC.Itinerary.meant(it, no: legNo(k)), !id.isEmpty else { return nil }
+        if let b = rideBook[id] { return b.ride }
+        return plannedRide(k).flatMap { $0.tripId == id ? $0 : nil }
+    }
+
+    /// …and where that leg of yours went.
+    private func meantTo(_ k: Int) -> Place? {
+        let it: TC.ItinFrame? = TravelHost.shared.frame.itinerary
+        guard !demo, itinHoldsTrip() else { return legs[safe: k]?.to }
+        guard let id = TC.Itinerary.meant(it, no: legNo(k)), !id.isEmpty else { return nil }
+        if let b = rideBook[id] { return b.to }
+        return plannedRide(k)?.tripId == id ? legs[safe: k]?.to : nil
+    }
+
+    /// (travel S7, INV-32) The vehicle you're on, as each snapshot knows it: its own GPS or live times start the clock
+    /// (kept while it stays that vehicle and that sure), anything else stops it.
+    private func noteConfirmed(_ tripId: String?, how: String?, now: Date) {
+        guard let id = tripId, how == "gps" || how == "live" else {
+            confirmedSince = nil
+            return
+        }
+        if confirmedSince?.tripId != id { confirmedSince = (tripId: id, at: now) }
+    }
+
+    /// (travel S7, INV-32) What the RebuildGate is given now: how the vehicle you're on is known and for how long without
+    /// a break, the leg's age, the metres and seconds to this leg's stop (the frame's arrival), the new trip end (nil:
+    /// the same last ride, so the live end itself) and the live trip end (the trip frame's, else `arrival`).
+    private func rebuildGate(newEnd: Date?, now: Date) -> TC.GateIn {
+        var how: String?
+        var confirmed: Double?
+        if let v = vehicle, let l = leg {
+            let h: String = travelHow(v, times: travelTimes(l), now: now)
+            noteConfirmed(v.tripId, how: h, now: now)
+            how = h
+            if let c = confirmedSince, c.tripId == v.tripId { confirmed = now.timeIntervalSince(c.at) }
+        }
+        let f: TC.Frame = TravelHost.shared.frame
+        let t: Double = now.timeIntervalSince1970
+        let live: Double? = f.trip?.end.map { Double($0.at) } ?? arrival?.timeIntervalSince1970
+        let stopAt: Double? = f.ride?.arrival.map { Double($0.at) } ?? legTo?.timeIntervalSince1970
+        let end: Double = newEnd?.timeIntervalSince1970 ?? live ?? t
+        return TC.GateIn(how: how, confirmedS: confirmed, legAgeS: now.timeIntervalSince(legStart), toStopM: distance,
+                         toStopS: stopAt.map { $0 - t }, newEnd: end, liveEnd: live)
+    }
+
+    /// (travel S7, INV-32) A better stop offered (or the way on from its own calls, off the plan) as the engine's edit
+    /// offer: this leg on to `stop` on the vehicle you're on, then the plan from there. A better stop goes through the
+    /// RebuildGate; the way on off the plan is not gated (nothing better can be had). True: offered.
+    private func offerEdit(stop: Place, trip t: DoorTrip, offPlan: Bool) -> Bool {
+        guard let l = leg, let from = RoutePlan.from(t) else { return false }
+        var mine: PlannedRide? = plannedRide(index)
+        if let v = vehicle, mine?.tripId != v.tripId {
+            mine = PlannedRide(tripId: v.tripId, line: v.line, isTrain: v.isTrain, departure: legFrom ?? tripStart ?? Date())
+        }
+        let parts: [ItinPart] = [ItinPart(leg: Leg(mode: l.mode, from: l.from, to: stop), ride: mine)] + itinParts(from, from: 0)
+        let gate: TC.GateIn? = offPlan ? nil : rebuildGate(newEnd: t.last.arrival, now: Date())
+        return itinEdit(offPlan ? "ownCallsReroute" : "betterStop", by: TC.Itinerary.engine, at: legNo(index), parts: parts,
+                        gate: gate, offer: true)
+    }
+
+    /// (travel S7, INV-29, change-13) A route rebuilt from the vehicle: what the old version offered goes with it (the
+    /// better stop and its word, the stay-on line, the next leg's other rides of the old route).
+    private func dropOldVersion() {
+        if betterOffer != nil { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["betterstop"]) }
+        betterOffer = nil; stayOnTo = nil; nextOptions = []
+    }
+
     /// The rest of the trip, changed under way (still on its first leg).
-    private func setRoute(_ nr: RoutePlan) {
+    /// (travel S7, SPEC 4.13) An edit of the itinerary (`kind`, by the engine unless said) from this leg on (U9): the
+    /// legs done keep their numbers (INV-31), and what the old version offered goes with it (INV-29).
+    private func setRoute(_ nr: RoutePlan, edit kind: String, by: String = TC.Itinerary.engine) {
         routeVersion += 1                                 // (travel S1b)
+        itinEdit(kind, by: by, at: legNo(index), parts: itinParts(nr, from: 0))
+        legBase += index
         clearChoices()
+        dropOldVersion()
         route = nr
         legs = nr.legs(direction)
         index = 0
@@ -5550,6 +5764,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 return
             }
             let nr = RoutePlan(id: now.id, name: "To \(end.to.short)", station: end.to, custom: c0 + ml, planned: p0 + mp, plannedEnd: more.plannedEnd)
+            // (travel S7, U9) the way on from the last stop is the engine's edit after the last leg
+            self.itinEdit("ownCallsReroute", by: TC.Itinerary.engine, at: self.legNo(c0.count), parts: self.itinParts(nr, from: c0.count))
             self.route = nr
             self.legs = nr.legs(self.direction)
             let words: String = t.rides.map { "\($0.isTrain ? Transit.trainLabel($0.line) : $0.line) \(Fmt.hhmm($0.departure))" }.joined(separator: ", ")
@@ -5928,6 +6144,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                   platform: o.letter.isEmpty ? nil : o.letter, scheduled: Date(timeIntervalSince1970: o.scheduled),
                                   arrival: arr, headsign: o.headsign)
         let was: String = plannedRide(index + 1)?.line ?? next?.line ?? ""
+        // (travel S7) your faster ride is your edit of the next leg (the legs after it as they are)
+        if let r = route {
+            var parts: [ItinPart] = itinParts(r, from: index + 1)
+            if let first = parts.first { parts[0] = ItinPart(leg: first.leg, ride: planned) }
+            itinEdit("takeFaster", by: TC.Itinerary.user, at: legNo(index + 1), parts: parts)
+        }
         legPick = (leg: index + 1, planned: planned, ride: ride)
         changeSwitched = (leg: index + 1, key: o.tripId)         // (travel S3b, change-22)
         next = ride
@@ -6326,7 +6548,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 // (travel S7, SPEC 4.13, INV-29) the route was rebuilt while this was asked: its screen fields (the trip
                 // end, the next ride, the guide's other rides) belong to the old route and are not written back; the
                 // leg's own times below are written as before (alarm inputs, rule A0)
-                if TC.Itin.sameVersion(asked: asked, now: self.routeVersion) {
+                if TC.Itinerary.sameVersion(asked: asked, now: self.routeVersion) {
                     self.arrival = t; self.next = firstNext
                     if !options.isEmpty { self.nextOptions = options }
                     self.nextOptionsAt = Date()
@@ -6832,6 +7054,7 @@ extension TripManager {
                                            legLine: legIn.line, headsign: headsign, how: how, times: r.times,
                                            overlaid: Transit.overlaid.has(v.tripId))
         }
+        noteConfirmed(r.vehicle == nil ? nil : vehicle?.tripId, how: r.vehicle?.how, now: now)     // (travel S7, INV-32)
         r.cutAt = travelCutAt(l, planned: planned)
         if let owner = vehicleStopsOwner, !vehicleAllStops.isEmpty {
             // (travel S4) each call's metres along the vehicle's road and its timetable time, from its own trip answer

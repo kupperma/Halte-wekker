@@ -190,10 +190,14 @@ enum TravelJSON {
         if let k = m.tripKey { out["tripKey"] = k }
         if let s = m.snap { out["snap"] = snap(s) }
         if let r = m.remind { out["remind"] = r }
-        if m.userVersion > 0 { out["userVersion"] = m.userVersion }
-        if let d = m.dest { out["dest"] = d }
-        if !m.legs.isEmpty { out["legs"] = m.legs.map(itinLeg) }
-        if !m.meant.isEmpty { out["meant"] = m.meant.map(itinLeg) }
+        // (S7) once the itinerary holds legs
+        if !m.legs.isEmpty {
+            out["legs"] = m.legs.map(itinLeg)
+            out["userLegs"] = m.userLegs.map(itinLeg)
+            out["userVersion"] = m.userVersion
+            if let d = m.dest { out["dest"] = d }
+            if let o = m.offer { out["offer"] = offer(o) }
+        }
         return out
     }
 
@@ -201,9 +205,9 @@ enum TravelJSON {
         TC.Memo(tripKey: o["tripKey"] as? String, snap: try (o["snap"] as? [String: Any]).map { try snapIn($0, name) },
                 planned: o["planned"] as? Bool ?? false, remind: o["remind"] as? String, version: int(o["version"]) ?? 0,
                 plannedBy: o["plannedBy"] as? [String] ?? [], told: o["told"] as? [String] ?? [],
-                once: o["once"] as? [String] ?? [], userVersion: int(o["userVersion"]) ?? 0, dest: o["dest"] as? String,
-                legs: (o["legs"] as? [[String: Any]] ?? []).map(itinLegIn),
-                meant: (o["meant"] as? [[String: Any]] ?? []).map(itinLegIn))
+                once: o["once"] as? [String] ?? [], legs: (o["legs"] as? [[String: Any]] ?? []).map(itinLegIn),
+                userLegs: (o["userLegs"] as? [[String: Any]] ?? []).map(itinLegIn), userVersion: int(o["userVersion"]) ?? 0,
+                dest: o["dest"] as? String, offer: (o["offer"] as? [String: Any]).map(offerIn))
     }
 
     /// (S5) `frame.dock`, nils left out.
@@ -278,26 +282,36 @@ enum TravelJSON {
         return d
     }
 
-    /// (S5) `frame.itinerary`; (S7) with `userVersion`, `dest`, `legs` and `meant` when set.
+    /// (S5) `frame.itinerary`; (S7) once it holds legs `userVersion`, `dest`, `legs`, `meant` and `offer`.
     static func itinerary(_ i: TC.ItinFrame) -> [String: Any] {
         var out: [String: Any] = ["version": i.version, "plannedBy": i.plannedBy]
         if let u = i.userVersion { out["userVersion"] = u }
         if let d = i.dest { out["dest"] = d }
         if let l = i.legs { out["legs"] = l.map(itinLeg) }
-        if let m = i.meant { out["meant"] = m.map(itinLeg) }
+        if let m = i.meant { out["meant"] = m }
+        if let o = i.offer { out["offer"] = offer(o) }
         return out
     }
 
     // MARK: S7
 
-    /// (S7) One leg of the itinerary: {no, from, to, rideKey, plannedBy}.
+    /// (S7) One leg of the itinerary: {no, ride, line, to, by}.
     static func itinLeg(_ l: TC.ItinLeg) -> [String: Any] {
-        ["no": l.no, "from": l.from, "to": l.to, "rideKey": l.rideKey, "plannedBy": l.plannedBy]
+        ["no": l.no, "ride": l.ride, "line": l.line, "to": l.to, "by": l.by]
     }
 
     static func itinLegIn(_ o: [String: Any]) -> TC.ItinLeg {
-        TC.ItinLeg(no: int(o["no"]) ?? 0, from: o["from"] as? String ?? "", to: o["to"] as? String ?? "",
-                   rideKey: o["rideKey"] as? String ?? "", plannedBy: o["plannedBy"] as? String ?? TC.Itin.user)
+        TC.ItinLeg(no: int(o["no"]) ?? 0, ride: o["ride"] as? String ?? "", line: o["line"] as? String ?? "",
+                   to: o["to"] as? String ?? "", by: o["by"] as? String ?? "")
+    }
+
+    /// (S7) The engine's offer: {kind, version, to}.
+    static func offer(_ o: TC.ItinOffer) -> [String: Any] {
+        ["kind": o.kind, "version": o.version, "to": o.to]
+    }
+
+    static func offerIn(_ o: [String: Any]) -> TC.ItinOffer {
+        TC.ItinOffer(kind: o["kind"] as? String ?? "", version: int(o["version"]) ?? 0, to: o["to"] as? String ?? "")
     }
 
     static func itineraryIn(_ it: [String: Any]) -> TC.ItinFrame {
@@ -305,25 +319,28 @@ enum TravelJSON {
         f.userVersion = int(it["userVersion"])
         f.dest = it["dest"] as? String
         f.legs = (it["legs"] as? [[String: Any]]).map { $0.map(itinLegIn) }
-        f.meant = (it["meant"] as? [[String: Any]]).map { $0.map(itinLegIn) }
+        f.meant = it["meant"] as? [String]
+        f.offer = (it["offer"] as? [String: Any]).map(offerIn)
         return f
     }
 
-    /// (S7) An `edit` event: {kind, by, at, legs?, dest?, to?, gainS?, gate?, tz?}; gate {level, confirmedS?, legAgeS,
-    /// metresToStop?, secondsToStop?, gainS?, changesNow?, changesAfter?}.
+    /// (S7) The RebuildGate input: {how?, confirmedS?, legAgeS, toStopM?, toStopS?, newEnd, liveEnd?}.
+    static func gateIn(_ g: [String: Any]) -> TC.GateIn {
+        TC.GateIn(how: g["how"] as? String, confirmedS: num(g["confirmedS"]), legAgeS: num(g["legAgeS"]) ?? 0,
+                  toStopM: num(g["toStopM"]), toStopS: num(g["toStopS"]), newEnd: num(g["newEnd"]) ?? 0,
+                  liveEnd: num(g["liveEnd"]))
+    }
+
+    /// (S7) An `edit` event: {kind, by, at, legs [{ride, line, to}], dest?, offer?, gate?}.
     static func editIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.EditIn {
-        var gate: TC.GateIn?
-        if let g = o["gate"] as? [String: Any] {
-            gate = TC.GateIn(level: int(g["level"]) ?? 0, confirmedS: num(g["confirmedS"]), legAgeS: num(g["legAgeS"]) ?? 0,
-                             metresToStop: num(g["metresToStop"]), secondsToStop: num(g["secondsToStop"]),
-                             gainS: num(g["gainS"]), changesNow: int(g["changesNow"]) ?? 0,
-                             changesAfter: int(g["changesAfter"]) ?? 0)
+        var legs: [TC.EditLeg] = []
+        for l in o["legs"] as? [[String: Any]] ?? [] {
+            legs.append(TC.EditLeg(ride: l["ride"] as? String ?? "", line: l["line"] as? String ?? "",
+                                   to: l["to"] as? String ?? ""))
         }
-        return TC.EditIn(t: num(o["t"]) ?? t, tz: int(o["tz"]),
-                         kind: try XCTUnwrap(o["kind"] as? String ?? o["edit"] as? String, name + ": edit kind"),
-                         by: o["by"] as? String ?? TC.Itin.engine, at: int(o["at"]) ?? 1,
-                         legs: (o["legs"] as? [[String: Any]] ?? []).map(itinLegIn), dest: o["dest"] as? String,
-                         to: o["to"] as? String ?? "", gainS: num(o["gainS"]), gate: gate)
+        return TC.EditIn(t: t, kind: try XCTUnwrap(o["kind"] as? String, name + ": edit kind"),
+                         by: o["by"] as? String ?? "", at: int(o["at"]) ?? 1, legs: legs, dest: o["dest"] as? String,
+                         offer: o["offer"] as? Bool ?? false, gate: (o["gate"] as? [String: Any]).map(gateIn))
     }
 
     // MARK: S3a
@@ -400,7 +417,8 @@ enum TravelJSON {
         return TC.ChangeIn(t: t, tz: int(o["tz"]) ?? 3600, nextLeg: int(o["nextLeg"]) ?? 0,
                            legCount: int(o["legCount"]) ?? 1, isLastLeg: o["isLastLeg"] as? Bool ?? false,
                            arrive: arrive, planned: planned, switchedTo: o["switchedTo"] as? String, options: options,
-                           walkS: num(o["walkS"]), you: you, walk: walk, boardedNextKey: o["boardedNextKey"] as? String)
+                           walkS: num(o["walkS"]), you: you, walk: walk, boardedNextKey: o["boardedNextKey"] as? String,
+                           version: int(o["version"]))
     }
 
     static func changeRide(_ o: [String: Any], _ name: String) throws -> TC.ChangeIn.Ride {
@@ -868,8 +886,9 @@ enum TravelJSON {
             case "memo":
                 out.append(.memo(try memoIn(try XCTUnwrap(e["memo"] as? [String: Any], name + ": memo"), name)))
             case "edit":
-                out.append(.edit(TC.EditOut(id: e["id"] as? String ?? "", kind: e["editKind"] as? String ?? "",
-                                            by: e["by"] as? String ?? "", version: int(e["version"]) ?? 0)))
+                out.append(.edit(what: e["what"] as? String ?? "", version: int(e["version"]) ?? 0, by: e["by"] as? String ?? ""))
+            case "offer":
+                out.append(.offer(what: e["what"] as? String ?? "", version: int(e["version"]) ?? 0))
             default:
                 XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
             }
@@ -899,8 +918,10 @@ enum TravelJSON {
             return ["kind": "want", "what": w.what, "rideKey": w.rideKey]
         case .memo(let m):
             return ["kind": "memo", "memo": memo(m)]
-        case .edit(let o):
-            return ["kind": "edit", "id": o.id, "editKind": o.kind, "by": o.by, "version": o.version]
+        case .edit(let w, let v, let b):
+            return ["kind": "edit", "what": w, "version": v, "by": b]
+        case .offer(let w, let v):
+            return ["kind": "offer", "what": w, "version": v]
         }
     }
 
