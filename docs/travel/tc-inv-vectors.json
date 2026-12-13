@@ -17476,7 +17476,12 @@
       },
       "t": 1797000000
      },
-     "effects": []
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+      }
+     ]
     }
    }
   },
@@ -17866,7 +17871,12 @@
       },
       "t": 1797000060
      },
-     "effects": []
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · answer 7 trips · best 1·T1a 15:50"
+      }
+     ]
     }
    },
    "prev": {

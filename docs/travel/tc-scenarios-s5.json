@@ -210,8 +210,19 @@
     },
     {
      "t": 1797000180,
-     "path": "dock.rides.1.key",
-     "eq": "TIC2|1797003600|stop:h"
+     "path": "dock.rides",
+     "eq": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ]
     },
     {
      "within": [
@@ -1441,8 +1452,19 @@
     },
     {
      "t": 1797000060,
-     "path": "dock.rides.1.key",
-     "eq": "TIC2|1797003600|stop:h"
+     "path": "dock.rides",
+     "eq": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ]
     },
     {
      "within": [
