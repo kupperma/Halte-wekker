@@ -26,7 +26,8 @@ final class TravelS3bTests: XCTestCase {
 
     func test_sections() throws {
         let reach = try Self.file("tc-reach-vectors.json")
-        XCTAssertEqual(Set(reach.filter { $0.value is [Any] }.keys), ["verdict"])
+        // (S6a) best and atStop join verdict (TravelS6aTests)
+        XCTAssertEqual(Set(reach.filter { $0.value is [Any] }.keys), ["verdict", "best", "atStop"])
         let change = try Self.file("tc-change-vectors.json")
         for s in ["call", "instead", "choices", "showChange", "fresh", "outcome"] {
             XCTAssertNotNil(change[s] as? [Any], "tc-change-vectors.json section " + s)

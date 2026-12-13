@@ -12,7 +12,7 @@ extension TC {
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
                                     "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38",
                                     "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21",
-                                    "INV-22", "INV-23", "INV-24", "INV-37"]
+                                    "INV-22", "INV-23", "INV-24", "INV-37", "INV-25", "INV-26", "INV-28"]
         /// (S3b) Vector sections that amend an invariant of `all` (tc-inv-vectors.json `INV-14b`: INV-14 amended).
         static let amended: [String: String] = ["INV-14b": "INV-14"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
