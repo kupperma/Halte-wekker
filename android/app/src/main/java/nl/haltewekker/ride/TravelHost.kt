@@ -61,13 +61,22 @@ object TravelHost {
      * `RideService.tell`, whichever event emitted them (the watching's clock and fixes, with the phone locked, or the
      * dock's redraw): each once, as the core marks it told. The widget's docked entry follows the frame (`DockWidget`).
      */
+    fun send(e: Event): List<Effect> = run(e) ?: emptyList()
+
+    /**
+     * (travel S7, SPEC 4.13, U9) One route rebuild through the core (`edit`): its effects, or null when the core failed
+     * (SPEC 2.5: the host then rebuilds as main did, so a broken core never loses a rebuild). The host runs its existing
+     * write of `trip.rides` only on the `edit` effect ([TravelEdits.runs]) and shows an offer only on the `offer` effect.
+     */
+    fun edit(i: nl.haltewekker.travelcore.EditIn): List<Effect>? = run(Event.Edit(i))
+
     @Synchronized
-    fun send(e: Event): List<Effect> {
+    private fun run(e: Event): List<Effect>? {
         val r = try { TC.step(state, e) } catch (x: Exception) {
             state = State()
             _frame.value = Frame(_frame.value.t, null, null)
             note("step", x)
-            return emptyList()
+            return null
         }
         if (_frame.value != r.frame) _frame.value = r.frame
         val o = TravelRoute.split(r.effects)

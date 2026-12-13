@@ -251,6 +251,36 @@ class HostGrepTest {
     /** (travel S6b fix, INV-27) The home card counts the core's leave time at its own clock, with the core's walk minutes. */
     @Test fun homeWalkFromCore() = check("homeWalkFromCore")
 
+    /** (travel S7, change-23) The wrong-bus fix is a way that starts on your vehicle, its stop among its own calls ahead. */
+    @Test fun wrongBusFixFromOwnCalls() = check("wrongBusFixFromOwnCalls")
+
+    /** (travel S7, U9, SPEC 4.13) Every rebuild of the trip's rides is an edit: its write runs on the core's answer. */
+    @Test fun routeWritesThroughEdits() = check("routeWritesThroughEdits")
+
+    /** (travel S7, change-11, INV-32) The automatic stay-on goes through the RebuildGate. */
+    @Test fun stayOnThroughGate() = check("stayOnThroughGate")
+
+    /** (travel S7, change-10, change-23, K16) Better stop: live end, the change off the vehicle counted, the core's offer. */
+    @Test fun betterStopLiveEnd() = check("betterStopLiveEnd")
+
+    /** (travel S7, change-11) A vehicle switch takes the automatic edits back to your plan. */
+    @Test fun revertOnSwitch() = check("revertOnSwitch")
+
+    /** (travel S7, INV-29, change-13) A change snapshot carries the itinerary version it was read at. */
+    @Test fun changeCarriesVersion() = check("changeCarriesVersion")
+
+    /** (travel S7 fix, match-5, INV-30) The wrong-bus check compares with the ride you meant, never the started guess. */
+    @Test fun wrongBusAgainstMeant() = check("wrongBusAgainstMeant")
+
+    /** (travel S7 fix, match-5) A trip the app started by itself is seeded as your docked plan plus the engine's switch, or as the engine's take. */
+    @Test fun seedFromHowItStarted() = check("seedFromHowItStarted")
+
+    /** (travel S7 fix, match-5) Your usual line learns against the ride you meant. */
+    @Test fun learnsAgainstMeant() = check("learnsAgainstMeant")
+
+    /** (travel S7 fix, INV-32) The RebuildGate's leg age runs from when you got on the vehicle, not from the leg's start. */
+    @Test fun gateLegFromBoarding() = check("gateLegFromBoarding")
+
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
         assertEquals("one entry per method", mine.size, mine.toSet().size)

@@ -12,6 +12,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import nl.haltewekker.travelcore.ItinLeg
+import nl.haltewekker.travelcore.ItinOffer
 import nl.haltewekker.travelcore.Memo
 import nl.haltewekker.travelcore.SnapRide
 import nl.haltewekker.travelcore.Snapshot
@@ -31,7 +33,22 @@ object TravelMemo {
         "plannedBy" to JsonArray(m.plannedBy.map(::JsonPrimitive)),
         "told" to JsonArray(m.told.map(::JsonPrimitive)),
         "once" to JsonArray(m.once.map(::JsonPrimitive)),
+        // (travel S7) the itinerary, once an edit was applied
+        "legs" to m.legs?.let { l -> JsonArray(l.map(::leg)) },
+        "userLegs" to m.userLegs?.let { l -> JsonArray(l.map(::leg)) },
+        "userVersion" to m.userVersion?.let(::JsonPrimitive),
+        "dest" to m.dest?.let(::JsonPrimitive),
+        "offer" to m.offer?.let { o -> obj("kind" to JsonPrimitive(o.kind), "to" to JsonPrimitive(o.to), "version" to JsonPrimitive(o.version)) },
     )
+
+    private fun leg(l: ItinLeg): JsonObject = obj("by" to JsonPrimitive(l.by), "line" to JsonPrimitive(l.line), "no" to JsonPrimitive(l.no),
+        "ride" to JsonPrimitive(l.ride), "to" to JsonPrimitive(l.to))
+
+    private fun legOf(e: JsonElement): ItinLeg? = (e as? JsonObject)?.let { o ->
+        ItinLeg(num(o["no"])?.toInt() ?: return null, str(o["ride"]) ?: return null, str(o["line"]) ?: "", str(o["to"]) ?: return null, str(o["by"]) ?: return null)
+    }
+
+    private fun legs(e: JsonElement?): List<ItinLeg>? = if (e == null || e is JsonNull) null else e.jsonArray.mapNotNull(::legOf)
 
     private fun snap(s: Snapshot): JsonObject = obj(
         "key" to JsonPrimitive(s.key),
@@ -61,7 +78,12 @@ object TravelMemo {
         val key = str(o["tripKey"])
         return Memo(tripKey = key, snap = if (key != null && sn != null && sn.rides.isNotEmpty()) sn else null,
             planned = (o["planned"] as? JsonPrimitive)?.booleanOrNull ?: false, remind = str(o["remind"]),
-            version = num(o["version"])?.toInt() ?: 0, plannedBy = strings(o["plannedBy"]), told = strings(o["told"]), once = strings(o["once"]))
+            version = num(o["version"])?.toInt() ?: 0, plannedBy = strings(o["plannedBy"]), told = strings(o["told"]), once = strings(o["once"]),
+            legs = legs(o["legs"]), userLegs = legs(o["userLegs"]), userVersion = num(o["userVersion"])?.toInt(), dest = str(o["dest"]),
+            offer = (o["offer"] as? JsonObject)?.let { f ->
+                val k = str(f["kind"]); val v = num(f["version"])?.toInt(); val to = str(f["to"])
+                if (k != null && v != null && to != null) ItinOffer(k, v, to) else null
+            })
             .let { if (it.snap == null) it.copy(tripKey = null) else it }
     }
 

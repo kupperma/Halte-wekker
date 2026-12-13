@@ -53,6 +53,8 @@ object TravelRunner {
         is Effect.Outcome -> "outcome"
         is Effect.Want -> "want"
         is Effect.Memo -> "memo"
+        is Effect.Edit -> "edit"
+        is Effect.Offer -> "offer"
     }
 
     /** An effect's id (S1u: `adoptWayOn`, `notice`), null for the others. */
@@ -115,6 +117,7 @@ object TravelRunner {
             "clock" -> Event.Clock(t, tz)
             "dock" -> Event.Dock(TravelDecode.dockIn(J.obj(e["dock"])!!, t))
             "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
+            "edit" -> Event.Edit(TravelDecode.editIn(J.obj(e["edit"])!!, t))
             else -> TravelDecode.gateEvent(e, t, tz) ?: throw AssertionError("event kind $k")
         }
     }
@@ -178,6 +181,8 @@ object TravelRunner {
                 // S5: a plan or dock answer; a restore
                 "dock" -> Event.Dock(TravelDecode.dockIn(J.obj(e["dock"])!!, t))
                 "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
+                // S7: one route rebuild
+                "edit" -> Event.Edit(TravelDecode.editIn(J.obj(e["edit"])!!, t))
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
             val step = TC.step(s, ev)

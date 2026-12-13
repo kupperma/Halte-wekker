@@ -14,9 +14,25 @@ import nl.haltewekker.ride.RideEta
  * `frame.itinerary`; the `want` and `memo` effects; INV-22, 23, 24, 37), after the earlier modules on every event.
  * S6a: TCDock (Dock.kt): the dock event's `look`, one dock state machine on `frame.dock` (made again on every event from
  * the last look, aged to the event's t, and the start gate's frame), its `ride dock ·` lines and INV-25, 26, 28.
+ * S7: TCItinerary (Itinerary.kt): every route rebuild is an `edit` event (versioned, `frame.itinerary` legs and meant,
+ * the `edit`/`offer` effects, INV-29..32); an edit runs as an empty user step after it, and a change snapshot of an
+ * older version is dropped the same way (INV-29). INV-29 (offer) and INV-30 close every step, before the memo.
  */
 object TC {
     fun step(s: State, e: Event): Step {
+        if (e is Event.Edit) {
+            val (eff, vs) = Itinerary.step(s, e.i)
+            return Itinerary.tail(s, e, step6(s, Event.User(UserIn(t = e.i.t))), eff, vs)
+        }
+        if (e is Event.Change) Itinerary.stale(s.dock, e.i)?.let { v ->
+            val eff = Itinerary.guard(s, v)
+            return Itinerary.tail(s, e, step6(s, Event.User(UserIn(t = e.t))), eff, listOf(v))
+        }
+        return Itinerary.tail(s, e, step6(s, e), emptyList(), emptyList())
+    }
+
+    /** Every event up to S6b (the S7 edit and a stale change run as an empty user step here). */
+    private fun step6(s: State, e: Event): Step {
         val t = timeOf(e)
         val m = s.dock
         // S6b fix: told forgets the notice ids of rides that left more than a day ago (never on a restore)
@@ -41,6 +57,7 @@ object TC {
         is Event.Change -> e.t
         is Event.Dock -> e.i.t
         is Event.Restore -> e.i.t
+        is Event.Edit -> e.i.t
     }
 
     /** S5: an answer, a restore or a plan tap touches the dock memory only; the rest of the frame is as it was. */
@@ -83,6 +100,7 @@ object TC {
             // S3a: the host's change snapshot (Android: every tick); the frame is made below
             is Event.Change -> { t = e.t; s.change.last = e.i }
             is Event.Dock, is Event.Restore -> throw IllegalArgumentException("S5 events run in s5")
+            is Event.Edit -> throw IllegalArgumentException("S7 edits run in Itinerary.step")
         }
         // S2b rule 8: a by-hand start (INV-12 checked on its step)
         var hand: Pair<HandIn, Boolean>? = null
@@ -230,6 +248,8 @@ sealed interface Event {
     data class Dock(val i: DockIn) : Event
     /** S5 relaunch (SPEC 3.8): on launch, before any other event, with the last stored memo. */
     data class Restore(val i: RestoreIn) : Event
+    /** S7: one route rebuild (take, stay on, better stop, switch, ...) through TCItinerary.apply (SPEC 4.13). */
+    data class Edit(val i: EditIn) : Event
 }
 
 data class Step(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>)
@@ -271,6 +291,15 @@ sealed interface Effect {
 
     /** S5: the memo changed; the host stores it (SPEC 3.8) and nothing else writes it. */
     data class Memo(val memo: KeptMemo) : Effect
+
+    /**
+     * S7: the edit `what` was applied as itinerary version `version` (`by` user or engine); the host runs its existing
+     * rewrite of trip.rides (U9) only on this effect, and sends the new Ride and Change snapshots in the same pass.
+     */
+    data class Edit(val what: String, val version: Int, val by: String) : Effect
+
+    /** S7: offer the edit `what` (on version `version`) with "Do this"; the host shows the card only on this effect. */
+    data class Offer(val what: String, val version: Int) : Effect
 }
 
 data class Violation(val inv: String, val key: String, val detail: String)

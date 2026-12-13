@@ -1058,10 +1058,12 @@ class RideService : Service() {
             }
         }
         // (A7, iOS 0.38/0.39.1) a ride it found by itself, ridden to the leg's end: your usual line, only the planned line
+        // (travel S7 fix, match-5) the line of the ride you meant, never the guess the app started on or switched the leg to
         s0.leg?.let { l ->
             val line = s0.vehicleLine ?: l.line
+            val m = meantRide(s0, s0.index)
             if (s0.vehicleTripId != null && (s0.vehicleSource == VehicleSource.BY_GPS || s0.vehicleSource == VehicleSource.BY_TIMES) &&
-                now - s0.legStart >= 120 && nl.haltewekker.match.UsualLine.learnsFound(line, l.isTrain, l.line, l.isTrain)) learnLine(line, l.isTrain, l.departure, nl.haltewekker.match.UsualLine.CONFIRMED)
+                now - s0.legStart >= 120 && nl.haltewekker.match.UsualLine.learnsFound(line, l.isTrain, m?.line, m?.isTrain)) learnLine(line, l.isTrain, l.departure, nl.haltewekker.match.UsualLine.CONFIRMED)
         }
         // (0.10.14, iOS 0.42.18) off a bus after a real ride: the quiet "Was it full?" (the busy-bus warning learns from it)
         // (0.10.26, iOS 0.43.5) only once the leg has really ended (`BusyAsk`): a wake-up stopped before the stop waits
@@ -1208,6 +1210,7 @@ class RideService : Service() {
     private fun sendTravel() {
         val s = RideStore.state.value ?: return
         val now = Iso.now()
+        seedItinerary(s, now)                               // (travel S7) the core holds this trip's rides
         val road = travelRoad
         val kept = TravelSnapshot.Kept(wakeLive, wakeLiveOwner, wakeLiveAsOf, etaTripId, etaTripSaved, etaSchedAt, etaMine, etaTripStops,
             ovLive, ovLiveOwner, callsAlong(), road?.along, road?.total, road?.owner, road?.left, nextStopOwner, routeVersion,
@@ -1786,6 +1789,9 @@ class RideService : Service() {
      */
     private suspend fun updateChangeGuide(now: Double, tripEvery: Double) {
         val s = RideStore.state.value ?: return
+        // (travel S7, INV-29) the itinerary version this pass reads the trip at: a snapshot built across an edit (the board
+        // ask below awaits) is of the old rides, and the core drops it
+        val v0 = TravelHost.frame.value.itinerary?.version
         val atChange = RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, s.phase == Phase.SLEEPING)
         val k = if (atChange) s.index else s.index + 1
         val any = s.trip.rides.getOrNull(k)
@@ -1793,7 +1799,7 @@ class RideService : Service() {
         val next = any?.takeIf { atChange || s.offWords == null } ?: run {
             // (travel S3a) the core still gets the change (its section hidden while the ride doesn't call there; on the
             // last leg none), from the board as last read: no ask here
-            travelChange(s, atChange, any?.let { a -> changeBoard?.takeIf { it.first == a.fromId && now - it.second < 120 } }, now)
+            travelChange(s, atChange, any?.let { a -> changeBoard?.takeIf { it.first == a.fromId && now - it.second < 120 } }, now, version = v0)
             // (travel S3b, change-17, INV-16) no change section on the last leg, nor while the ride doesn't call there:
             // the guide's words, its Switch, the choices and Faster go with it
             if (s.changeLine != null || s.changeMiss != null || s.changeSwitch != null || s.changeChoices.isNotEmpty() || s.changeFaster != null)
@@ -1825,7 +1831,7 @@ class RideService : Service() {
         val x = changeExtra(s, next, nextSeen(next, atChange, now), pool, atChange, now)
         // (S3a fix) the time you need at the change, the guide's own (`ChangeGuide.need`: the walk or your learned change
         // time): the core offers instead only a ride you make with it
-        val fc = travelChange(s, atChange, sent, now, ChangeGuide.need(next.walkBefore, learned) * 60, x)
+        val fc = travelChange(s, atChange, sent, now, ChangeGuide.need(next.walkBefore, learned) * 60, x, v0)
         val liveNext = fc?.ride?.dep?.at?.toDouble() ?: board.firstOrNull { it.tripId == next.tripId }?.time ?: next.departure
         // (0.21.27, iOS 0.54.25) by the time the card shows (`shownArrival`): 9 December "8 min to change" under "09:44"
         val arrive = if (atChange) (s.changeArrived ?: now) else (s.shownArrival ?: prev.arrival)
@@ -1857,12 +1863,17 @@ class RideService : Service() {
      * the call reads beyond the board ([changeExtra]); the core's outcome of a change comes back here too.
      */
     private fun travelChange(s: RideState, atChange: Boolean, board: Triple<String, Double, List<nl.haltewekker.data.BoardDeparture>>?, now: Double,
-                             needS: Double? = null, x: TravelSnapshot.ChangeExtra = TravelSnapshot.ChangeExtra()): nl.haltewekker.travelcore.ChangeFrame? {
+                             needS: Double? = null, x: TravelSnapshot.ChangeExtra = TravelSnapshot.ChangeExtra(),
+                             version: Int? = null): nl.haltewekker.travelcore.ChangeFrame? {
+        // (S7 fix, INV-29) read before an edit or a seed of this pass (the board ask awaits): of the old rides, not sent;
+        // the core would drop it all the same (a guard line, and in a debug build a crash)
+        if (version != null && (TravelHost.frame.value.itinerary?.version ?: version) > version) return TravelHost.frame.value.change
         val arrive = if (atChange) s.changeArrived else TravelHost.frame.value.ride?.arrival?.at?.toDouble() ?: s.shownArrival
         val i = TravelHost.guard("change") { TravelSnapshot.change(s, atChange, board?.third.orEmpty(), board?.second, arrive, TravelHost.tz(now), needS, x) } ?: return null
         val k = if (atChange) s.index else s.index + 1
         // (travel S3b, change-22) a Switch or Faster rewrote this leg: the core is told the ride was chosen (`switchedTo`)
-        val c = if (!i.isLastLeg && RideTick.switched(s.switchedLegs, k, s.trip.rides.getOrNull(k)?.tripId)) i.copy(switchedTo = i.planned.key) else i
+        val c = (if (!i.isLastLeg && RideTick.switched(s.switchedLegs, k, s.trip.rides.getOrNull(k)?.tripId)) i.copy(switchedTo = i.planned.key) else i)
+            .copy(version = version)                        // (travel S7, INV-29) the version it was read at
         travelEffects(TravelHost.send(nl.haltewekker.travelcore.Event.Change(now, c)))
         return TravelHost.frame.value.change
     }
@@ -1982,6 +1993,7 @@ class RideService : Service() {
             mode = if (o.isTrain) next.mode else "BUS", walkMetres = null)
         val rides = s.trip.rides.toMutableList().also { it[k] = ride }
         val end = if (k == rides.size - 1) o.arrival + (s.trip.end - next.arrival).coerceAtLeast(0.0) else s.trip.end
+        if (!travelEdit("takeFaster", "user", k + 1, rides.subList(k, rides.size))) return     // (travel S7, U9) your tap, an edit
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = end), changeFaster = null, changeMiss = null, changeSwitch = null) }
         // (travel S3b, change-22) chosen: its outcome is "took another" (S4: kept with the ride, `RideState.switchedLegs`)
         RideStore.update(this) { it.copy(switchedLegs = it.switchedLegs + RideTick.switchedKey(k, o.tripId)) }
@@ -1993,6 +2005,7 @@ class RideService : Service() {
         choicesAt = null
         choicePool = null
         etaAt = 0.0
+        travelEdited("takeFaster", "user")
         scheduleBackup()
         notifyRide(force = true)
     }
@@ -2048,6 +2061,7 @@ class RideService : Service() {
         val st = app.store.settings.value
         val rides = cur.trip.rides.take(k) + p.rides
         val kms = cur.wakeKm.take(k) + p.rides.map { WakeRules.wakeKm(it.isTrain, st.busKm, st.trainKm) }
+        if (!travelEdit("switchChange", "user", k + 1, p.rides)) return       // (travel S7, U9) your tap, an edit
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = rides, end = p.end), wakeKm = kms, changeMiss = null, changeSwitch = null) }
         // (travel S3b, change-22) chosen: "took another" (S4: kept with the ride, `RideState.switchedLegs`)
         p.rides.firstOrNull()?.let { r -> RideStore.update(this) { it.copy(switchedLegs = it.switchedLegs + RideTick.switchedKey(k, r.tripId)) } }
@@ -2056,6 +2070,7 @@ class RideService : Service() {
         pendingSwitch = null
         changeBoard = null; changeBoardAsked = null
         etaAt = 0.0
+        travelEdited("switchChange", "user")
         scheduleBackup()
         notifyRide(force = true)
     }
@@ -2120,6 +2135,7 @@ class RideService : Service() {
                     RideStore.update(this) { it.copy(vehicleOwnGps = c.tripId.takeIf { ownGps }) }
                     etaAt = 0.0
                     wakeRoute = emptyList(); wakeLive = null; etaTripReset()
+                    revertAfterSwitch()                     // (travel S7, change-11) the edits made for the one before go
                 } else if (ownGps && cur.vehicleTripId == out.id && cur.vehicleOwnGps != out.id) {
                     RideStore.update(this) { it.copy(vehicleOwnGps = out.id) }     // the one it showed, now by its own GPS
                 }
@@ -2213,13 +2229,15 @@ class RideService : Service() {
      */
     private suspend fun checkWrongBus(tripId: String, split: Boolean) {
         val s = RideStore.state.value ?: return
-        val leg = s.leg ?: return
-        if (s.wrongBusTold || choice.active || s.vehicleSource == VehicleSource.BY_HAND || tripId == leg.tripId) return
+        if (s.leg == null) return
+        // (travel S7 fix, match-5, INV-30) against the ride you meant, never the app's own guess: nothing meant, nothing told
+        val m = meantRide(s, s.index) ?: return
+        if (s.wrongBusTold || choice.active || s.vehicleSource == VehicleSource.BY_HAND || tripId == m.tripId) return
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) return
         val now = Iso.now()
         if (!WrongBus.sure(gpsRuns[tripId], split, now)) return
         val t = try { Transit.trip(tripId, maxAge = 60.0) } catch (_: Exception) { null } ?: return
-        val to = leg.to
+        val to = m.to
         // one that takes you where that leg went anyway is no wrong bus
         if (to != null) {
             val here = fixes.lastOrNull()?.p
@@ -2228,16 +2246,16 @@ class RideService : Service() {
         }
         val line = RideStore.state.value?.vehicleLine ?: t.line
         val dest = nl.haltewekker.ui.Fmt.place(t.headsign)
-        val plannedTo = if (WrongBus.norm(line) == WrongBus.norm(leg.line)) nl.haltewekker.ui.Fmt.place(leg.headsign) else ""
-        if (!WrongBus.differs(leg.line, plannedTo, line, dest)) return
+        val plannedTo = if (WrongBus.norm(line) == WrongBus.norm(m.line)) nl.haltewekker.ui.Fmt.place(m.headsign) else ""
+        if (!WrongBus.differs(m.line, plannedTo, line, dest)) return
         val cur = RideStore.state.value ?: return
         if (cur.wrongBusTold || cur.vehicleTripId != tripId || cur.vehicleSource == VehicleSource.BY_HAND) return
         RideStore.update(this) { it.copy(wrongBusTold = true) }
         val next = t.stops.firstOrNull { (it.arrival ?: 0.0) > now }?.let { nl.haltewekker.ui.Fmt.place(it.name) }
         val fix = wrongBusFix(t, next)
-        val title = WrongBus.title(line, dest, leg.line)
+        val title = WrongBus.title(line, dest, m.line)
         RideStore.update(this) { it.copy(wrongBus = RideAlert(title, fix, tripId)) }
-        FieldLog.ride(WrongBus.logLine(FieldFormat.label(tripId, mapOf(tripId to line)), dest, leg.line, fix) + if (split) " · roads split" else "")
+        FieldLog.ride(WrongBus.logLine(FieldFormat.label(tripId, mapOf(tripId to line)), dest, m.line, fix) + if (split) " · roads split" else "")
         Notifications.rideNote(this, WrongBus.id(s.startedAt), title, fix)
         notifyRide(force = true)
     }
@@ -2246,9 +2264,11 @@ class RideService : Service() {
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
         val v = s.vehicleTripId ?: return
-        if (s.wrongBusTold || choice.active || v == leg.tripId || s.vehicleSource == VehicleSource.BY_HAND || !app.store.settings.value.realPositions) return
+        // (travel S7 fix, match-5) the ride you meant, as [checkWrongBus] reads it
+        val m = meantRide(s, s.index) ?: return
+        if (s.wrongBusTold || choice.active || v == m.tripId || s.vehicleSource == VehicleSource.BY_HAND || !app.store.settings.value.realPositions) return
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) return
-        if (WrongBus.norm(s.vehicleLine ?: "") == WrongBus.norm(leg.line) && leg.headsign.isBlank()) return
+        if (WrongBus.norm(s.vehicleLine ?: "") == WrongBus.norm(m.line) && m.headsign.isBlank()) return
         val mine = fixes.toList()
         val judged = try { withContext(Dispatchers.Default) { choice.judgeOne(mine, RideChoice.Cand(v, s.vehicleLine ?: leg.line, leg.isTrain), now, true) } } catch (_: Exception) { emptyList() }
         noteGPSRuns(judged)
@@ -2304,7 +2324,15 @@ class RideService : Service() {
         val end = RideStore.state.value?.let { goingTo(it) } ?: return WrongBus.NO_FIX     // (0.21.30) where the trip is going
         val plans = try { Transit.plan("${here.lat},${here.lon}", "${end.lat},${end.lon}", Iso.now(), count = 5, detailed = false) } catch (_: Exception) { emptyList() }
         val mine = RideStore.state.value?.vehicleTripId
-        val p = plans.firstOrNull { it.rides.firstOrNull()?.tripId == mine } ?: plans.firstOrNull() ?: return WrongBus.NO_FIX
+        // (travel S7, change-23) only a way that starts on this vehicle and gets off at one of its own calls still ahead
+        // (TCItinerary.wrongBusFix): never the planner's first way when it is another ride's plan
+        val ahead = t.stops.indices.minByOrNull { Geo.metres(t.stops[it].point, here) } ?: 0
+        val calls = t.stops.drop(ahead)
+        fun callKey(name: String, at: GeoPoint?): String =
+            calls.firstOrNull { c -> at != null && Geo.metres(c.point, at) <= 150 }?.name?.let(nl.haltewekker.ui.Fmt::place) ?: nl.haltewekker.ui.Fmt.place(name)
+        val ways = plans.map { w -> nl.haltewekker.travelcore.Itinerary.Way(w.rides.map { r -> r.tripId to callKey(r.toStop, r.to) }) }
+        val i = nl.haltewekker.travelcore.Itinerary.wrongBusFix(mine, ways, calls.map { nl.haltewekker.ui.Fmt.place(it.name) }) ?: return WrongBus.NO_FIX
+        val p = plans[i]
         val stop = nl.haltewekker.ui.Fmt.place(p.first.toStop)
         val n = p.rides.getOrNull(1) ?: return WrongBus.fix(stop, nextStop == stop, null, null)
         return WrongBus.fix(stop, nextStop == stop, n.line, Notifications.time(n.departure))
@@ -2346,7 +2374,13 @@ class RideService : Service() {
             else leg.copy(toStop = rides[k].toStop, toLat = rides[k].toLat, toLon = rides[k].toLon, arrival = reaches, scheduledArrival = rides[k].scheduledArrival)
         val newRides = rides.subList(0, s.index) + mine + rides.subList(k + 1, rides.size)
         val kms = s.wakeKm.subList(0, minOf(s.index + 1, s.wakeKm.size)) + s.wakeKm.drop(k + 1)
+        // (travel S7, change-11, INV-32) an automatic stay-on is an edit through the RebuildGate: only on a vehicle its own
+        // GPS has confirmed for a minute, a leg 2 min old, 1.5 km and 3 min from the stop, no later than the live end
+        val now = Iso.now()
+        val newEnd = if (k + 1 >= rides.size) reaches else (TravelHost.frame.value.trip?.end?.at?.toDouble() ?: rides.last().arrival)
+        if (!travelEdit("stayOn", "engine", s.index + 1, newRides.subList(s.index, newRides.size), gateFor(cur, leg, now, newEnd))) return
         applyStay(newRides, kms, name, if (k + 1 >= rides.size) reaches else null)
+        travelEdited("stayOn", "engine")
         val was = rides[s.index + 1]
         val wasLabel = if (was.num.isEmpty()) was.line else "${was.line} ${nl.haltewekker.match.TrainRules.digits(was.num)}"
         val mineLabel = if (num.isEmpty()) FieldFormat.vehicle(cur.vehicleLine ?: leg.line, tripId, leg.isTrain) else "${cur.vehicleLine ?: leg.line} ${nl.haltewekker.match.TrainRules.digits(num)}"
@@ -2379,6 +2413,137 @@ class RideService : Service() {
         backupScheduledFor = null; scheduleBackup()
     }
 
+    // MARK: (travel S7, SPEC 4.13, U9) every rebuild of the trip's rides is an edit through the core
+
+    /** (travel S7) Since when the vehicle you are on has been confirmed by its own GPS ([TravelEdits.ownGpsSince]). */
+    private var ownGpsSince: Pair<String, Double>? = null
+    /** (travel S7) Your plan (the trip you started or last chose by a tap: its rides and wake distances), per trip start; this run only. */
+    private var userTrip: Triple<Double, DoorTrip, List<Double>>? = null
+    /** (travel S7) The leg an automatic edit for the vehicle you are on was made on ([TravelEdits.VEHICLE_BOUND]); null: none since your plan. */
+    private var autoAt: Int? = null
+    /** (travel S7 fix, match-5) Your docked plan when the app started this trip by itself: its start time and the plan; this run only. */
+    private var autoPlan: Pair<Double, DoorTrip>? = null
+    /** (travel S7 fix, match-5) The start time of a trip the app started that is yours all the same: you picked its vehicle, or edited it since. */
+    private var yoursAt: Double? = null
+    /** (travel S7 fix, match-5) The vehicle you picked on the loud ask, while the start runs that pick ([gatePick]). */
+    private var gatePicked: String? = null
+
+    /**
+     * (travel S7) The core holds this trip's rides (`frame.itinerary`); else they go to it as a `take`: the trip you
+     * started (or went on with), or the first ride on this version. Every later rebuild is an edit ([travelEdit]).
+     * (S7 fix, match-5) A trip the app started by itself is not yours ([TravelEdits.seed], iOS `itinStart`): with your
+     * docked plan, your plan is your take and the way it started on the engine's switch; with none, your take is of the
+     * trip's stops only (no ride meant), then the switch.
+     */
+    private fun seedItinerary(s: RideState, now: Double) {
+        ownGpsSince = TravelEdits.ownGpsSince(ownGpsSince, s.vehicleTripId, s.vehicleOwnGps, s.vehicleSource == VehicleSource.BY_GPS, now)
+        val yours = !s.auto || yoursAt == s.startedAt
+        if (TravelEdits.inSync(TravelHost.frame.value.itinerary, s.trip.rides)) {
+            if (userTrip?.first != s.startedAt) userTrip = if (yours) Triple(s.startedAt, s.trip, s.wakeKm) else null
+            return
+        }
+        val plan = autoPlan?.takeIf { it.first == s.startedAt }?.second
+        val started = TravelEdits.legs(s.trip.rides)
+        val canSwitch = (TravelHost.frame.value.ride?.legNo ?: 1) <= 1
+        val seed = TravelEdits.seed(started, yours, plan?.let { TravelEdits.legs(it.rides) }, canSwitch)
+        TravelHost.edit(nl.haltewekker.travelcore.EditIn(now, "take", "user", 1, seed.take, dest = s.destination))
+        var asIs = seed.then == null
+        seed.then?.let { r ->
+            // the way it started on is the engine's; refused (or a failed core): taken again as it is, so the core holds the trip
+            val fx = TravelHost.edit(nl.haltewekker.travelcore.EditIn(now, "vehicleSwitch", "engine", 1, r))
+            if (fx?.any { it is nl.haltewekker.travelcore.Effect.Edit } != true) {
+                TravelHost.edit(nl.haltewekker.travelcore.EditIn(now, "take", "user", 1, started, dest = s.destination))
+                asIs = true
+            }
+        }
+        val st = app.store.settings.value
+        userTrip = when {
+            asIs -> Triple(s.startedAt, s.trip, s.wakeKm)
+            plan != null && seed.take == TravelEdits.legs(plan.rides) -> Triple(s.startedAt, plan, plan.rides.map { WakeRules.wakeKm(it.isTrain, st.busKm, st.trainKm) })
+            else -> null                                    // your take of the stops only: no plan of yours to go back to
+        }
+        autoAt = null
+    }
+
+    /** (travel S7 fix, match-5, INV-30) The ride you meant for leg `k` ([TravelEdits.meantRide]); null: nothing meant. */
+    private fun meantRide(s: RideState, k: Int): nl.haltewekker.data.Ride? =
+        TravelEdits.meantRide(TravelHost.frame.value.itinerary, k, s.trip.rides, userTrip?.takeIf { it.first == s.startedAt }?.second?.rides)
+
+    /**
+     * (travel S7, U9) One rebuild of the trip's rides through the core: `kind` and `by` as SPEC 4.13, `at` the 1-based leg
+     * its first ride takes (this leg: index + 1), `rides` the rides from there on, `gate` for an automatic stay-on or
+     * better stop (INV-32). True: the host runs its write of `trip.rides`, unchanged and where it was ([TravelEdits.runs]).
+     */
+    private fun travelEdit(kind: String, by: String, at: Int, rides: List<nl.haltewekker.data.Ride>,
+                           gate: nl.haltewekker.travelcore.GateIn? = null): Boolean {
+        val now = Iso.now()
+        RideStore.state.value?.let { seedItinerary(it, now) }
+        return TravelEdits.runs(TravelHost.edit(nl.haltewekker.travelcore.EditIn(now, kind, by, at, TravelEdits.legs(rides), gate = gate)), by)
+    }
+
+    /**
+     * (travel S7) After an edit's write: your plan kept (a tap), or the leg of an automatic edit for this vehicle noted;
+     * the change's old holds go (INV-29), and the new ride and change snapshots go to the core in the same pass, so the
+     * arrival, the next ride and the trip end are never missing in between (change-21).
+     */
+    private fun travelEdited(kind: String, by: String) {
+        val s = RideStore.state.value ?: return
+        when {
+            kind == "revert" -> autoAt = null
+            by == "user" -> { userTrip = Triple(s.startedAt, s.trip, s.wakeKm); autoAt = null; yoursAt = s.startedAt }
+            kind in TravelEdits.VEHICLE_BOUND -> autoAt = s.index
+        }
+        pendingSwitch = null
+        choicesAt = null
+        choicePool = null
+        // (S7 fix, INV-29) what was offered for the version before goes with it, as the core's offer does: the better-stop
+        // card and the change's Switch, Faster and choices (a tap on one would write the old rides); the next pass shows
+        // them again for this version
+        RideStore.update(this) { it.copy(better = null, changeSwitch = null, changeFaster = null, changeChoices = emptyList()) }
+        sendTravel()
+        val now = Iso.now()
+        val cur = RideStore.state.value ?: return
+        val atChange = RideTick.atChange(cur.index, cur.vehicleTripId, cur.changeArrived, cur.phase == Phase.SLEEPING)
+        val a = cur.trip.rides.getOrNull(if (atChange) cur.index else cur.index + 1)
+        travelChange(cur, atChange, a?.let { r -> changeBoard?.takeIf { it.first == r.fromId && now - it.second < 120 } }, now,
+            version = TravelHost.frame.value.itinerary?.version)
+    }
+
+    /**
+     * (travel S7, INV-32) The RebuildGate's inputs for an automatic stay-on or better stop on this leg: its age, the time
+     * the vehicle has been confirmed by its own GPS, the metres (the countdown, else your last fix) and seconds (the
+     * frame's arrival, else the shown one) to the leg's stop, the new way's end and the trip's planned end.
+     */
+    private fun gateFor(s: RideState, leg: nl.haltewekker.data.Ride, now: Double, newEnd: Double): nl.haltewekker.travelcore.GateIn {
+        val confirmed = ownGpsSince?.takeIf { it.first == s.vehicleTripId }?.let { now - it.second }
+        val metres = s.distance ?: leg.to?.let { to -> fixes.lastOrNull()?.let { Geo.metres(it.p, to) } }
+        val arrives = TravelHost.frame.value.ride?.arrival?.at?.toDouble() ?: s.shownArrival ?: leg.arrival
+        val how = s.vehicleTripId?.let { TravelSnapshot.how(s.vehicleSource, s.vehicleOwnGps == it) }
+        // (S7 fix) the leg's age from when you got on it (the vehicle found on this leg), not from the leg's start
+        val age = TravelEdits.legAge(now, s.legStart, s.vehicleTripId, foundTrip, foundAt)
+        return TravelEdits.gate(age, newEnd, confirmed, metres, arrives - now, s.trip.rides.lastOrNull()?.arrival, how)
+    }
+
+    /**
+     * (travel S7, SPEC 4.13, change-11) The matcher switched vehicles: an automatic edit made for the one before (stay on,
+     * better stop, its own calls' way on) goes back to your plan (the core's `revert`), written through [applyStay] as a
+     * stay-on is; the home and exit looks may then look again for the vehicle you are on now.
+     */
+    private fun revertAfterSwitch() {
+        val s = RideStore.state.value ?: return
+        val user = userTrip?.takeIf { it.first == s.startedAt } ?: return
+        if (autoAt != s.index) return
+        val newRides = TravelEdits.revertRides(s.trip.rides, user.second.rides, s.index) ?: return
+        if (!travelEdit("revert", "engine", 1, emptyList())) return
+        val st = app.store.settings.value
+        val kms = TravelEdits.revertKms(s.wakeKm, user.third, s.index, newRides.size) { i -> WakeRules.wakeKm(newRides[i].isTrain, st.busKm, st.trainKm) }
+        applyStay(newRides, kms, nl.haltewekker.ui.Fmt.place(newRides[s.index].toStop), user.second.end, stay = false)
+        homeLooked = null; exitLooked = null
+        FieldLog.ride("edit · back to your plan after the switch: off at ${nl.haltewekker.ui.Fmt.place(newRides[s.index].toStop)}")
+        travelEdited("revert", "engine")
+        notifyRide(force = true)
+    }
+
     // MARK: (iOS 0.42.13 `HomeAlight`, 0.43.2) a way home already on: off at your own home stop
 
     private var homeLooked: String? = null
@@ -2407,6 +2572,8 @@ class RideService : Service() {
             val t = nl.haltewekker.data.HomeAlight.apply(cur.trip, stops, own, home.point, speed) ?: return@launch
             val lastLeg = cur.index == cur.trip.rides.size - 1
             if (!nl.haltewekker.data.HomeAlight.runningKeep(t.last.arrival, Iso.now(), lastLeg, cur.phase == Phase.ALARM)) return@launch
+            // (travel S7, U9) off at your own home stop by itself: the engine's edit of the last leg
+            if (!travelEdit("homeStop", "engine", cur.trip.rides.size, listOf(t.last))) return@launch
             FieldLog.ride("home · off at ${t.last.toStop} ${Notifications.time(t.last.arrival)} (your stop) instead of ${last.toStop} ${Notifications.time(last.arrival)} · on the way")
             if (lastLeg) {
                 RideStore.update(this@RideService) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + t.last, end = t.end),
@@ -2420,6 +2587,7 @@ class RideService : Service() {
                 routeVersion += 1                           // (travel S1b)
             }
             homeLooked = "${s.startedAt}|${t.last.tripId}|${cur.trip.rides.size}"
+            travelEdited("homeStop", "engine")
             notifyRide(force = true)
         }
     }
@@ -2429,15 +2597,22 @@ class RideService : Service() {
     private var exitLooked: String? = null
     private var stopUndoRide: nl.haltewekker.data.Ride? = null
 
-    /** The last leg's stop changes to `r` (its time `at`): the wake-up goes by it, as the home stop's look does. */
-    private fun moveLastStop(r: nl.haltewekker.data.Ride, end: Double) {
+    /**
+     * The last leg's stop changes to `r` (its time `at`): the wake-up goes by it, as the home stop's look does. (travel S7,
+     * U9) An edit of the last leg (`kind` by `by`): the write runs only on the core's answer.
+     */
+    private fun moveLastStop(r: nl.haltewekker.data.Ride, end: Double, kind: String, by: String): Boolean {
+        val n = RideStore.state.value?.trip?.rides?.size ?: return false
+        if (!travelEdit(kind, by, n, listOf(r))) return false
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = it.trip.rides.dropLast(1) + r, end = end),
             eta = null, shownEta = null, routeProgress = null, etaSource = null, etaDelay = null, etaSched = null, alertLevel = "none", alertSince = null, distance = null, better = null, offWords = null, offLooking = false, offNone = false, doorSide = null, doorKey = null,
             phase = if (it.phase == Phase.AWAKE) Phase.SLEEPING else it.phase, legStartMetres = null) }
         routeVersion += 1                                   // (travel S1b)
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         legClosest = null; awayLooked = false; wakeBeforeAt = null
+        travelEdited(kind, by)
         notifyRide(force = true)
+        return true
     }
 
     /**
@@ -2481,9 +2656,10 @@ class RideService : Service() {
             if (!nl.haltewekker.data.HomeAlight.runningKeep(at, Iso.now(), true, cur.phase == Phase.ALARM)) return@launch
             val c = calls[pi]
             val late = r.arrival - r.scheduledArrival
-            FieldLog.ride("home · off at ${c.name} ${Notifications.time(at)} (nearest ${if (toHome) "home" else s.destination} on it) instead of ${r.toStop} ${Notifications.time(r.arrival)} · on the way")
-            moveLastStop(r.copy(toStop = c.name, arrival = at, scheduledArrival = at - late, toLat = c.point.lat, toLon = c.point.lon),
-                at + RideStops.walkMinutes(c.point, place, speed) * 60.0)
+            // (travel S7) its stop nearest where you go, by itself: the engine's edit of the last leg
+            if (moveLastStop(r.copy(toStop = c.name, arrival = at, scheduledArrival = at - late, toLat = c.point.lat, toLon = c.point.lon),
+                    at + RideStops.walkMinutes(c.point, place, speed) * 60.0, "myStop", "engine"))
+                FieldLog.ride("home · off at ${c.name} ${Notifications.time(at)} (nearest ${if (toHome) "home" else s.destination} on it) instead of ${r.toStop} ${Notifications.time(r.arrival)} · on the way")
         }
     }
 
@@ -2495,7 +2671,7 @@ class RideService : Service() {
         stopUndoRide = r
         val late = r.arrival - r.scheduledArrival
         FieldLog.ride("your stop · $name ${Notifications.time(at)} by hand instead of ${r.toStop}")
-        moveLastStop(r.copy(toStop = name, arrival = at, scheduledArrival = at - late, toLat = lat, toLon = lon), at + (s.trip.end - r.arrival).coerceAtLeast(0.0))
+        moveLastStop(r.copy(toStop = name, arrival = at, scheduledArrival = at - late, toLat = lat, toLon = lon), at + (s.trip.end - r.arrival).coerceAtLeast(0.0), "yourStop", "user")
         RideStore.update(this) { it.copy(stopUndo = r.toStop) }
     }
 
@@ -2504,7 +2680,7 @@ class RideService : Service() {
         stopUndoRide = null
         val s = RideStore.state.value ?: return
         FieldLog.ride("your stop · back to ${r.toStop}")
-        moveLastStop(r, s.trip.end - (s.trip.last.arrival - r.arrival))
+        moveLastStop(r, s.trip.end - (s.trip.last.arrival - r.arrival), "yourStop", "user")
         RideStore.update(this) { it.copy(stopUndo = null) }
     }
 
@@ -2591,7 +2767,9 @@ class RideService : Service() {
             return
         }
         betterAt = now
-        val current = if (skips) Double.MAX_VALUE else s.trip.rides.last().arrival
+        // (travel S7, change-23, SPEC 4.13) against the trip's live end (the core's `frame.trip.end`), not the plan's
+        val liveEnd = TravelHost.frame.value.trip?.end?.at?.toDouble() ?: s.trip.rides.last().arrival
+        val current = if (skips) Double.MAX_VALUE else liveEnd
         val changes = if (skips) Int.MAX_VALUE else s.trip.rides.size - s.index - 1
         betterBusy = true
         // (S1c review) "looking" and "none found" go with `skips`, the core's "doesn't stop" too: the panel shows for it
@@ -2604,9 +2782,11 @@ class RideService : Service() {
                 val found = try { Transit.plan("${calls[i].p.lat},${calls[i].p.lon}", "${dest.lat},${dest.lon}", a + nl.haltewekker.match.BetterStop.CHANGE_ROOM, count = 3, maxTransfers = 2) } catch (_: Exception) { emptyList() }
                 if (RideStore.state.value?.vehicleTripId != tripId) return
                 val ok = found.filter { it.rides.isNotEmpty() && it.first.tripId != tripId && it.first.departure >= a + nl.haltewekker.match.BetterStop.CHANGE_ROOM &&
-                    it.rides.all { r -> r.from != null && r.to != null } }
-                val best = ok.minByOrNull { it.last.arrival } ?: continue
-                options.add(nl.haltewekker.match.BetterStop.Option(i, best.last.arrival, best.rides.size - 1))
+                    it.rides.all { r -> r.from != null && r.to != null } }.sortedBy { it.last.arrival }
+                // (travel S7, K16) the soonest way that gets you where you go (`OwnCalls.reaching`), else the soonest
+                val best = nl.haltewekker.match.OwnCalls.reaching(ok.map { it.last.to }, dest)?.let { ok[it] } ?: continue
+                // (travel S7, change-10) the change off the vehicle you're on counts: getting off for a way of n rides is n changes
+                options.add(nl.haltewekker.match.BetterStop.Option(i, best.last.arrival, best.rides.size))
                 plans[i] = best
             }
             val o = nl.haltewekker.match.BetterStop.best(current, changes, options)
@@ -2628,6 +2808,18 @@ class RideService : Service() {
                     (if (f.isTrain) (if (f.line == "IC") "Intercity" else f.line) else "bus ${f.line}") + " at ${Notifications.time(f.departure)}")
             val mins = if (skips) 0 else nl.haltewekker.match.BetterStop.minutesSooner(current, plan.last.arrival)
             val log = nl.haltewekker.match.BetterStop.log(name, destWord, newAt, mins) + (if (offPlan) " · off the plan" else "")
+            // (travel S7, SPEC 4.13) the offer is the core's: a better stop through the RebuildGate (INV-32: a vehicle its own
+            // GPS confirmed, the leg 2 min old, 1.5 km and 3 min from the stop, 3 min sooner than the live end or a change
+            // fewer and no later), the way on of one that doesn't stop there (K16) as it is, one "Do this" for either
+            val cur = RideStore.state.value ?: return
+            if (cur.vehicleTripId != tripId || cur.index != s.index) return
+            val mine = leg.copy(toStop = st.name, toLat = st.point.lat, toLon = st.point.lon, arrival = reaches)
+            val kind = if (skips) "ownCallsReroute" else "betterStop"
+            val gate = if (skips) null else gateFor(cur, leg, Iso.now(), plan.last.arrival)
+            seedItinerary(cur, Iso.now())
+            val eff = TravelHost.edit(nl.haltewekker.travelcore.EditIn(Iso.now(), kind, "engine", s.index + 1,
+                TravelEdits.legs(listOf(mine) + plan.rides), offer = true, gate = gate))
+            if (!TravelEdits.offered(eff)) return
             FieldLog.ride(log)
             RideStore.update(this) { it.copy(better = BetterCard(st.name, st.point.lat, st.point.lon, reaches, plan, text, log, offPlan = offPlan, owner = tripId), offNone = false) }
             // (travel S1u, U3) the core sees the way on first (rule 13): taken by itself, there is no offer to show
@@ -2663,8 +2855,13 @@ class RideService : Service() {
         // (travel S1u, U7) each new ride's wake distance by your settings, as at the trip's start and in a switched change
         val st = app.store.settings.value
         val kms = WayOn.takenKms(s.wakeKm, s.index, b.trip.rides.map { it.isTrain }, st.busKm, st.trainKm)
+        // (travel S7, U9) "Do this" is your edit; the way on taken by itself (U3, rule 13) the engine's
+        val kind = if (b.offPlan) "ownCallsReroute" else "betterStop"
+        val by = if (auto) "engine" else "user"
+        if (!travelEdit(kind, by, s.index + 1, newRides.subList(s.index, newRides.size))) return
         applyStay(newRides, kms, nl.haltewekker.ui.Fmt.place(b.stop), b.trip.end, stay = !b.offPlan)
         FieldLog.ride(b.log + if (auto) " · taken by itself" else " · taken")
+        travelEdited(kind, by)
         notifyRide(force = true)
     }
 
@@ -3021,8 +3218,11 @@ class RideService : Service() {
         val pick = nl.haltewekker.travelcore.Event.User(nl.haltewekker.travelcore.UserIn(Iso.now(), pick = key))
         val g = lastGate
         val reg = lastRegion
-        if (watch.watching && g != null) runGate(TravelHost.send(pick), GateLook(g.seen, g.r, fixes.toList(), g.how))
-        else if (lookJob?.isActive == true && reg != null) runRegion(TravelHost.send(pick), reg.first, reg.second)
+        gatePicked = key                                    // (S7 fix, match-5) a trip it starts on your pick is yours
+        try {
+            if (watch.watching && g != null) runGate(TravelHost.send(pick), GateLook(g.seen, g.r, fixes.toList(), g.how))
+            else if (lookJob?.isActive == true && reg != null) runRegion(TravelHost.send(pick), reg.first, reg.second)
+        } finally { gatePicked = null }
     }
 
     /** Off the corridor (iOS `autoStartDoor`): the trip to the other place that rides this bus or train, started. */
@@ -3043,6 +3243,8 @@ class RideService : Service() {
                 if (RideStore.state.value != null) return true
                 RideStore.set(this, setVehicle(newState(this, trip, destName, 0), f.tripId, f.line, f.isTrain, VehicleSource.BY_GPS)
                     .copy(auto = true, vehicleOwnGps = f.tripId.takeIf { f.byGPS }))
+                // (S7 fix, match-5) no plan of yours here: your take of its stops only, unless it started on your pick
+                if (f.tripId == gatePicked) RideStore.state.value?.let { yoursAt = it.startedAt }
                 ResumeStore.set(this, null)
                 logStart("auto (station left)")
                 lookJob = null
@@ -3513,7 +3715,9 @@ class RideService : Service() {
             .map { RideChoice.Cand(it.id, seen.lines[it.id] ?: "", seen.trains[it.id] ?: false) }
         // (travel S1u) confirmed only when its own GPS fitted you (never the planned bus by its route alone, or by its times)
         val ownGps = seen.cands.any { it.id == id && it.byGPS && !it.byRoute }
-        boardOn(boarded, r.destName, id, line, train, others, how, ownGps) // TC: look S2a
+        // (S7 fix, match-5) your docked plan, when the watch is the dock's: what you meant, whatever it started on
+        val plan = r.watched?.takeIf { w -> nl.haltewekker.travel.TripKeys.same(nl.haltewekker.ui.TripDockStore.docked.value?.trip, w) }
+        boardOn(boarded, r.destName, id, line, train, others, how, ownGps, plan) // TC: look S2a
         return null
     }
 
@@ -3597,11 +3801,13 @@ class RideService : Service() {
 
     /** On board: the trip starts by itself on `id` (the ride screen takes over) and the watching stops. */
     private fun boardOn(t: DoorTrip, destName: String, id: String, line: String, train: Boolean, others: List<RideChoice.Cand>,
-                        how: String = "auto (Fastest trip: on board)", ownGps: Boolean = false) {
+                        how: String = "auto (Fastest trip: on board)", ownGps: Boolean = false, plan: DoorTrip? = null) {
         if (RideStore.state.value != null) return
         stopWatch("the trip started")
         RideStore.set(this, setVehicle(newState(this, t, destName, 0), id, line, train, VehicleSource.BY_GPS).copy(auto = true,
             vehicleOwnGps = id.takeIf { ownGps }))
+        // (S7 fix, match-5) started on your pick: yours; else your docked plan is what you meant (the core gets it as the trip is seeded)
+        RideStore.state.value?.let { st -> if (id == gatePicked) yoursAt = st.startedAt else if (plan != null) autoPlan = st.startedAt to plan }
         ResumeStore.set(this, null)
         logStart(how)
         intervalMs = 0
@@ -3657,10 +3863,13 @@ class RideService : Service() {
         val at = ts.departure ?: ts.arrival ?: leg.departure
         val mineLeg = leg.copy(fromStop = st.name, fromId = "onboard", fromLat = st.point.lat, fromLon = st.point.lon, departure = at,
             scheduledDeparture = ts.scheduledDeparture ?: (at - (leg.departure - leg.scheduledDeparture)), walkBefore = 0, platform = null)
+        // (travel S7, U9) the leg rebuilt onto where you got on: the engine's edit (where you get off and the rest stay)
+        if (!travelEdit("replanOnto", "engine", 1, listOf(mineLeg) + cur.trip.rides.drop(1))) return
         RideStore.update(this) { it.copy(trip = it.trip.copy(rides = listOf(mineLeg) + it.trip.rides.drop(1)), legStartMetres = null) }
         routeVersion += 1                                   // (travel S1b) the leg's rides were rewritten
         etaAt = 0.0; wakeRoute = emptyList(); wakeLive = null; etaTripReset()
         FieldLog.ride("board · ${FieldFormat.vehicle(line, tripId, isTrain)} got on at its stop ${i + 1} of ${stops.size}, ${WaitStart.offMetres(leg.from, st.point)} m from where the leg was planned from")
+        travelEdited("replanOnto", "engine")
     }
 
     override fun onDestroy() {

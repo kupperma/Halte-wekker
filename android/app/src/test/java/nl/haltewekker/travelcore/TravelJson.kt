@@ -100,7 +100,14 @@ object TravelCanon {
         "leaveAt" to d.leaveAt?.let(::JsonPrimitive), "leaveWords" to d.leaveWords?.let(::JsonPrimitive),
     )
 
-    fun itinerary(i: ItinFrame): JsonObject = obj("version" to JsonPrimitive(i.version), "plannedBy" to JsonArray(i.plannedBy.map(::JsonPrimitive)))
+    fun itinerary(i: ItinFrame): JsonObject = obj("version" to JsonPrimitive(i.version), "plannedBy" to JsonArray(i.plannedBy.map(::JsonPrimitive)),
+        // S7: once an edit was applied
+        "userVersion" to i.userVersion?.let(::JsonPrimitive), "dest" to i.dest?.let(::JsonPrimitive),
+        "legs" to i.legs?.let { l -> JsonArray(l.map(::itinLeg)) }, "meant" to i.meant?.let { m -> JsonArray(m.map(::JsonPrimitive)) },
+        "offer" to i.offer?.let { o -> obj("kind" to JsonPrimitive(o.kind), "version" to JsonPrimitive(o.version), "to" to JsonPrimitive(o.to)) })
+
+    fun itinLeg(l: ItinLeg): JsonObject = obj("no" to JsonPrimitive(l.no), "ride" to JsonPrimitive(l.ride), "line" to JsonPrimitive(l.line),
+        "to" to JsonPrimitive(l.to), "by" to JsonPrimitive(l.by))
 
     /** S3a: `frame.change` (tc-change-vectors.json). */
     fun change(c: ChangeFrame): JsonObject = obj(
@@ -194,6 +201,8 @@ object TravelCanon {
             "plannedKey" to JsonPrimitive(e.plannedKey), "boardedKey" to e.boardedKey?.let(::JsonPrimitive))
         is Effect.Want -> obj("kind" to JsonPrimitive("want"), "what" to JsonPrimitive(e.what), "rideKey" to JsonPrimitive(e.rideKey))
         is Effect.Memo -> obj("kind" to JsonPrimitive("memo"), "memo" to nl.haltewekker.ride.TravelMemo.toJson(e.memo))
+        is Effect.Edit -> obj("kind" to JsonPrimitive("edit"), "what" to JsonPrimitive(e.what), "version" to JsonPrimitive(e.version), "by" to JsonPrimitive(e.by))
+        is Effect.Offer -> obj("kind" to JsonPrimitive("offer"), "what" to JsonPrimitive(e.what), "version" to JsonPrimitive(e.version))
     }
 
     /** `frame.ride` (S1b): the SPEC 3.3 keys plus phase, tz, known, planned and boardIndex. */
@@ -296,7 +305,11 @@ object TravelCanon {
     /** The member at a dotted path (`watch.anchor`), null when absent. */
     fun at(o: JsonObject, path: String): JsonElement? {
         var x: JsonElement? = o
-        for (p in path.split('.')) x = (x as? JsonObject)?.get(p) ?: return null
+        for (p in path.split('.')) {
+            // (S7, as iOS since S4) a list element by its index (`itinerary.legs.0.to`)
+            val i = p.toIntOrNull()
+            x = if (x is JsonArray && i != null) x.getOrNull(i) ?: return null else (x as? JsonObject)?.get(p) ?: return null
+        }
         return x
     }
 }
@@ -359,6 +372,9 @@ object TravelDecode {
         "want" -> Effect.Want(J.str(o["what"])!!, J.str(o["rideKey"])!!)
         "memo" -> Effect.Memo(nl.haltewekker.ride.TravelMemo.fromJson(J.obj(o["memo"])!!))
         "outcome" -> Effect.Outcome(J.int(o["toLeg"])!!, J.str(o["outcome"])!!, J.str(o["plannedKey"])!!, J.str(o["boardedKey"]))
+        // S7
+        "edit" -> Effect.Edit(J.str(o["what"])!!, J.int(o["version"])!!, J.str(o["by"])!!)
+        "offer" -> Effect.Offer(J.str(o["what"])!!, J.int(o["version"])!!)
         else -> throw AssertionError("unknown effect $k")
     }
 
@@ -409,7 +425,19 @@ object TravelDecode {
         ring = J.obj(o["ring"])?.let { DockRing(J.long(it["target"])!!, J.int(it["minutes"])!!) }, next = J.str(o["next"]),
         leaveAt = J.long(o["leaveAt"]), leaveWords = J.str(o["leaveWords"]))
 
-    fun itinFrame(o: JsonObject) = ItinFrame(J.int(o["version"]) ?: 0, J.strings(o["plannedBy"]))
+    fun itinFrame(o: JsonObject) = ItinFrame(J.int(o["version"]) ?: 0, J.strings(o["plannedBy"]), J.int(o["userVersion"]), J.str(o["dest"]),
+        o["legs"]?.let { l -> J.arr(l).map { itinLeg(it.jsonObject) } }, o["meant"]?.let { J.strings(it) },
+        J.obj(o["offer"])?.let { ItinOffer(J.str(it["kind"])!!, J.int(it["version"])!!, J.str(it["to"])!!) })
+
+    fun itinLeg(o: JsonObject) = ItinLeg(J.int(o["no"])!!, J.str(o["ride"])!!, J.str(o["line"]) ?: "", J.str(o["to"])!!, J.str(o["by"])!!)
+
+    /** (S7) The `edit` event (tc-itinerary-vectors.json about). */
+    fun editIn(o: JsonObject, t: Double) = EditIn(t, J.str(o["kind"])!!, J.str(o["by"])!!, J.int(o["at"]) ?: 1,
+        J.arr(o["legs"]).map { it.jsonObject }.map { EditLeg(J.str(it["ride"])!!, J.str(it["line"]) ?: "", J.str(it["to"])!!) },
+        J.str(o["dest"]), J.bool(o["offer"]) ?: false, J.obj(o["gate"])?.let(::gateIn))
+
+    fun gateIn(g: JsonObject) = GateIn(J.num(g["legAgeS"])!!, J.num(g["newEnd"])!!, J.num(g["confirmedS"]), J.num(g["toStopM"]), J.num(g["toStopS"]),
+        J.num(g["liveEnd"]), J.str(g["how"]))
 
     /** (S2a) One scenario event of the start gate, with its t (and the tz of the last look). */
     fun gateEvent(e: JsonObject, t: Double, tz: Int): Event? = when {
@@ -512,6 +540,7 @@ object TravelDecode {
         you = J.obj(o["you"])?.let { YouIn(J.num(it["metresToStop"]), J.bool(it["movingToward"]) ?: false, J.str(it["movingWithKey"])) },
         walk = J.obj(o["walk"])?.let(::walkIn),
         boardedNextKey = J.str(o["boardedNextKey"]),
+        version = J.int(o["version"]),
     )
 
     /** (S3b) The walk inputs (tc-reach-vectors.json). */
