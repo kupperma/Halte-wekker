@@ -261,6 +261,9 @@
   "plan-10": {
    "android": "TripDockTakeTest/farAheadDocksPlanned"
   },
+  "plan-12": {
+   "android": "PlanReplanTest/oneCopyAfterLiveMove"
+  },
   "dock-5": {
    "android": "DockBoardTest/asksEvery60sFrom30min"
   },
