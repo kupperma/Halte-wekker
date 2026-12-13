@@ -50,6 +50,8 @@ extension TC {
         case dock(DockIn)
         /// (S5, SPEC 3.8) The relaunch: the Memo the host kept, before any other event.
         case restore(RestoreIn)
+        /// (S7, SPEC 4.13) A rebuild the host is about to make; it writes it only on the step's `edit` effect.
+        case edit(EditIn)
 
         var t: Double {
             switch self {
@@ -62,6 +64,7 @@ extension TC {
             case .change(let c): return c.t
             case .dock(let d): return d.t
             case .restore(let r): return r.t
+            case .edit(let ed): return ed.t
             }
         }
     }
@@ -96,6 +99,9 @@ extension TC {
         case want(WantIn)
         /// (S5, SPEC 3.8) The host keeps it for a relaunch (`TravelMemoStore`); nothing else writes it.
         case memo(Memo)
+        /// (S7, SPEC 4.13) The edit passed: the host makes its existing route writes for it (U9), then sends the ride
+        /// and the change again in the same pass (change-21).
+        case edit(EditOut)
     }
 
     /// A broken invariant (SPEC 5): which, for what key, and what was wrong.
@@ -118,7 +124,7 @@ extension TC {
         var trip: TripFrame?
         /// (S5) The docked trip by its key; nil while the dock memory holds nothing.
         var dock: DockFrame?
-        /// (S5) The itinerary's version and who planned each leg; with the dock frame.
+        /// (S5) The itinerary's version and who planned each leg; with the dock frame. (S7) Its edits' legs, `meant`.
         var itinerary: ItinFrame?
     }
 
@@ -141,6 +147,9 @@ extension TC {
         let prev: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
         let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)
+        // (S7) the itinerary before the step, for INV-29..32 and their repairs
+        let dockBefore: DockMemory = s.dock
+        let itinBefore: ItinFrame = Itin.frame(s.dock)
         var bitBefore: Bool = s.dock.atStop
         let toldBefore: Set<String> = s.dock.told
         var frame: Frame
@@ -154,6 +163,11 @@ extension TC {
             case .restore(let r):
                 effects = Dock.restore(&s.dock, once: &s.once, r)
                 bitBefore = false
+            case .edit(let ed):
+                // (S7, INV-29) an edit that passed drops the change of the older version; the host's change snapshot
+                // of the same pass makes it again
+                effects = Itin.apply(&s.dock, ed)
+                if Itin.applied(effects) != nil { dropChange(&s) }
             default: effects = []
             }
             frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: s.ride.frame, start: s.start.frame,
@@ -200,6 +214,24 @@ extension TC {
                     }
                     if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
                         effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "none" : v.key)))
+                    }
+                }
+            }
+        }
+        // (S7) INV-29..32 on an edit step, repaired by dropping, recomputing, restoring or refusing (SPEC 2.5)
+        if case .edit = e {
+            let found7: [Violation] = Itin.check(prev: itinBefore, frame: frame, event: e, effects: effects)
+            if !found7.isEmpty {
+                effects = Itin.repair(&s.dock, before: dockBefore, event: e, effects: effects, found: found7)
+                if found7.contains(where: { $0.inv == "INV-29" }) {
+                    dropChange(&s)
+                    frame.change = nil
+                }
+                if Dock.frame(s.dock, t: t, start: s.start.frame) != nil { frame.itinerary = Itin.frame(s.dock) }
+                for v in found7 {
+                    violations.append(v)
+                    if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                        effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key)))
                     }
                 }
             }
@@ -267,10 +299,17 @@ extension TC {
     /// (S5) The event is the dock's: `dock`, `restore`, or a `user` event with an S5 member.
     static func isDockEvent(_ e: Event) -> Bool {
         switch e {
-        case .dock, .restore: return true
+        case .dock, .restore, .edit: return true
         case .user(let u): return Dock.isS5(u)
         default: return false
         }
+    }
+
+    /// (S7, INV-29) The change snapshot, its frame and hold go (an edit passed): the next change event makes them again.
+    static func dropChange(_ s: inout State) {
+        s.change.last = nil
+        s.change.hold = nil
+        s.change.frame = nil
     }
 
     /// The rules of S1a..S4 for one event (the ride, the watch, the start gate, the change, the stops), their
@@ -320,8 +359,8 @@ extension TC {
         case .change(let c):
             // (S3a) the host's change snapshot; the frame is made below
             s.change.last = c
-        case .dock, .restore:
-            // (S5) the dock's own rules (`step`)
+        case .dock, .restore, .edit:
+            // (S5, S7) the dock's and the itinerary's own rules (`step`)
             break
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame,
@@ -350,7 +389,7 @@ extension TC {
             changeStep = true
         case .ride, .clock:
             alongStep = true
-        case .watch, .dock, .restore:
+        case .watch, .dock, .restore, .edit:
             break
         }
         var violations: [Violation]
@@ -401,7 +440,7 @@ extension TC {
         switch e {
         case .change, .ride, .clock:
             all += changeAndTrip(&s, e, ride: fixed.ride, frame: fixed, out: &out)
-        case .watch, .look, .startResult, .user, .dock, .restore:
+        case .watch, .look, .startResult, .user, .dock, .restore, .edit:
             break
         }
         fixed.change = s.change.frame

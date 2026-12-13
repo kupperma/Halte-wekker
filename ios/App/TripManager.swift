@@ -6289,6 +6289,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard force || Date().timeIntervalSince(lastEta) >= RideTick.etaGap(changeIn: changeIn) else { return }
         lastEta = Date()
         let legs = self.legs, i = index, start = legStart, known = shownArrival     // (0.54.21) reconciled
+        let asked: Int = routeVersion                     // (travel S7) the route's version this answer is for
         let pick = legPick.map { (leg: $0.leg, ride: $0.ride) }
         let ways = RideNet.ways(4, inFront: UIApplication.shared.applicationState == .active)   // (0.42.12: 3 behind the screen)
         Task {
@@ -6322,10 +6323,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             }
             await MainActor.run {
                 guard self.index == i, self.phase != .idle else { return }
-                self.arrival = t; self.next = firstNext
-                if !options.isEmpty { self.nextOptions = options }
-                self.nextOptionsAt = Date()
-                self.updateChangeGuide()
+                // (travel S7, SPEC 4.13, INV-29) the route was rebuilt while this was asked: its screen fields (the trip
+                // end, the next ride, the guide's other rides) belong to the old route and are not written back; the
+                // leg's own times below are written as before (alarm inputs, rule A0)
+                if TC.Itin.sameVersion(asked: asked, now: self.routeVersion) {
+                    self.arrival = t; self.next = firstNext
+                    if !options.isEmpty { self.nextOptions = options }
+                    self.nextOptionsAt = Date()
+                    self.updateChangeGuide()
+                } else {
+                    self.rideLog("eta · answer for route v\(asked) not used: the route is v\(self.routeVersion) now",
+                                 once: "eta-stale|\(asked)", every: 600)
+                }
                 if let window, self.legArrival == nil { self.legFrom = window.0; self.legTo = window.1 }
                 self.pushActivity(force: true)
                 self.checkTightChange()

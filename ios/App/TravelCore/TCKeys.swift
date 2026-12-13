@@ -202,9 +202,16 @@ extension TC {
         var plannedBy: [String]
         var told: [String]
         var once: [String]
+        /// (S7, SPEC 3.8, 4.13) The version you planned last (0: none yet), the fixed destination, the legs and `meant`
+        /// (your latest version's legs), so a relaunch shows the same itinerary; none of them in the JSON while unset.
+        var userVersion: Int
+        var dest: String?
+        var legs: [ItinLeg]
+        var meant: [ItinLeg]
 
         init(tripKey: String? = nil, snap: TripSnap? = nil, planned: Bool = false, remind: String? = nil, version: Int = 0,
-             plannedBy: [String] = [], told: [String] = [], once: [String] = []) {
+             plannedBy: [String] = [], told: [String] = [], once: [String] = [], userVersion: Int = 0, dest: String? = nil,
+             legs: [ItinLeg] = [], meant: [ItinLeg] = []) {
             self.tripKey = tripKey
             self.snap = snap
             self.planned = planned
@@ -213,6 +220,10 @@ extension TC {
             self.plannedBy = plannedBy
             self.told = told
             self.once = once
+            self.userVersion = userVersion
+            self.dest = dest
+            self.legs = legs
+            self.meant = meant
         }
     }
 
@@ -267,10 +278,16 @@ extension TC {
         var leaveWords: String?
     }
 
-    /// (S5; S7 grows it) The itinerary's version (+1 for each new trip taken) and who planned each leg.
+    /// (S5; S7 grows it) The itinerary's version (+1 for each new trip taken, S7: and for each edit) and who planned each
+    /// leg. (S7, SPEC 4.13) Once an edit made legs: the version you planned last, the fixed destination, the legs (absolute
+    /// numbers) and `meant`, the legs of your latest version (INV-30); nil before (the S5 shape).
     struct ItinFrame: Equatable, Sendable {
         var version: Int
         var plannedBy: [String]
+        var userVersion: Int? = nil
+        var dest: String? = nil
+        var legs: [ItinLeg]? = nil
+        var meant: [ItinLeg]? = nil
     }
 
     /// (S5) The dock's memory: the docked trip and what the Memo holds, plus what the events rebuild (the answer's
@@ -301,6 +318,12 @@ extension TC {
         var lookT: Double?
         var atStop = false
         var logged: DockLogged?
+        /// (S7, SPEC 4.13) The itinerary's edits: the version you planned last, the fixed destination, the legs now and
+        /// the legs of your latest version (`meant`, derived from it, INV-30).
+        var userVersion = 0
+        var dest: String?
+        var legs: [ItinLeg] = []
+        var userLegs: [ItinLeg] = []
 
         init() {}
 
@@ -511,6 +534,10 @@ extension TC {
             m.version = mm.version
             m.plannedBy = mm.plannedBy
             m.told = Set(mm.told)
+            m.userVersion = mm.userVersion
+            m.dest = mm.dest
+            m.legs = mm.legs
+            m.userLegs = mm.meant
             dropLook(&m)
             for x in mm.once { once.insert(x) }
             return [.log(kind: .ride, line: restoreLine(m))]
@@ -545,7 +572,7 @@ extension TC {
         }
 
         static func itinerary(_ m: DockMemory) -> ItinFrame {
-            ItinFrame(version: m.version, plannedBy: m.plannedBy)
+            Itin.frame(m)
         }
 
         /// The Memo of the memory; `once` holds the guard lines of the current ride key (`guard|INV-xx|<ride key>`).
@@ -559,7 +586,8 @@ extension TC {
                 }.sorted(by: Num.bytesLess)
             }
             return Memo(tripKey: m.key, snap: m.key != nil ? m.snap : nil, planned: m.planned, remind: m.remind,
-                        version: m.version, plannedBy: m.plannedBy, told: m.told.sorted(by: Num.bytesLess), once: g)
+                        version: m.version, plannedBy: m.plannedBy, told: m.told.sorted(by: Num.bytesLess), once: g,
+                        userVersion: m.userVersion, dest: m.dest, legs: m.legs, meant: m.userLegs)
         }
 
         // MARK: invariants (INV-22, 23, 24, 37)
@@ -631,7 +659,7 @@ extension TC {
                 let mm: Memo = r.memo
                 let it: ItinFrame? = frame.itinerary
                 if nk != mm.tripKey || (it?.version ?? 0) != mm.version || (it?.plannedBy ?? []) != mm.plannedBy
-                    || (fd?.told ?? []) != mm.told.sorted(by: Num.bytesLess) {
+                    || (fd?.told ?? []) != mm.told.sorted(by: Num.bytesLess) || (it?.userVersion ?? 0) != mm.userVersion {
                     found.append(Violation(inv: "INV-37", key: mm.tripKey ?? "", detail: "restored frame differs from the memo"))
                 }
             }
@@ -691,7 +719,8 @@ extension TC {
                         d.tripKey = mm.tripKey
                         d.told = mm.told.isEmpty ? nil : mm.told.sorted(by: Num.bytesLess)
                         x.dock = d
-                        x.itinerary = ItinFrame(version: mm.version, plannedBy: mm.plannedBy)
+                        x.itinerary = ItinFrame(version: mm.version, plannedBy: mm.plannedBy,
+                                                userVersion: mm.userVersion > 0 ? mm.userVersion : nil)
                     }
                     let told: Set<String> = Set(x.dock?.told ?? [])
                     eff = eff.filter { f in

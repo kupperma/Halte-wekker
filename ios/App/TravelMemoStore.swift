@@ -1,7 +1,8 @@
 import Foundation
 
 /// (travel S5, SPEC 3.2, 3.8) The travel core's `Memo`, kept for a relaunch: the docked trip by its key and snapshot,
-/// the reminded key, the itinerary's version and who planned each leg, the notices told and the guard lines logged.
+/// the reminded key, the itinerary's version and who planned each leg, the notices told and the guard lines logged; (S7)
+/// the version you planned last, the fixed destination, the itinerary's legs and `meant` (absent in a Memo kept before).
 /// Only `TravelHost` writes it (from the core's `.memo` effect) and reads it at launch for the `restore` event. Plain
 /// Foundation (UserDefaults by injection, so the round trip is tested).
 enum TravelMemoStore {
@@ -26,6 +27,25 @@ enum TravelMemoStore {
             var end: Int?
         }
 
+        /// (S7) One leg of the itinerary.
+        struct ItinLeg: Codable, Equatable {
+            var no: Int
+            var from: String
+            var to: String
+            var rideKey: String
+            var plannedBy: String
+
+            init(_ l: TC.ItinLeg) {
+                no = l.no
+                from = l.from
+                to = l.to
+                rideKey = l.rideKey
+                plannedBy = l.plannedBy
+            }
+
+            var leg: TC.ItinLeg { TC.ItinLeg(no: no, from: from, to: to, rideKey: rideKey, plannedBy: plannedBy) }
+        }
+
         var tripKey: String?
         var snap: Snap?
         var planned: Bool
@@ -34,6 +54,10 @@ enum TravelMemoStore {
         var plannedBy: [String]
         var told: [String]
         var once: [String]
+        var userVersion: Int?
+        var dest: String?
+        var itinLegs: [ItinLeg]?
+        var itinMeant: [ItinLeg]?
 
         init(_ m: TC.Memo) {
             tripKey = m.tripKey
@@ -48,6 +72,10 @@ enum TravelMemoStore {
             plannedBy = m.plannedBy
             told = m.told
             once = m.once
+            userVersion = m.userVersion > 0 ? m.userVersion : nil
+            dest = m.dest
+            itinLegs = m.legs.isEmpty ? nil : m.legs.map(ItinLeg.init)
+            itinMeant = m.meant.isEmpty ? nil : m.meant.map(ItinLeg.init)
         }
 
         var memo: TC.Memo {
@@ -57,7 +85,8 @@ enum TravelMemoStore {
                             start: x.start, end: x.end)
             }
             return TC.Memo(tripKey: tripKey, snap: s, planned: planned, remind: remind, version: version, plannedBy: plannedBy,
-                           told: told, once: once)
+                           told: told, once: once, userVersion: userVersion ?? 0, dest: dest,
+                           legs: (itinLegs ?? []).map(\.leg), meant: (itinMeant ?? []).map(\.leg))
         }
     }
 

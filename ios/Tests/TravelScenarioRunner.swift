@@ -23,10 +23,10 @@ enum TravelScenarioRunner {
     }
 
     /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick; S2b the `user` hand;
-    /// S3a `change` and `changePatch`; S5 `dock`, `restore` and the `user` handoffs). A scenario of a shipped step with
-    /// another kind fails.
+    /// S3a `change` and `changePatch`; S5 `dock`, `restore` and the `user` handoffs; S7 `edit`). A scenario of a shipped
+    /// step with another kind fails.
     static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user", "change",
-                                     "changePatch", "dock", "restore"]
+                                     "changePatch", "dock", "restore", "edit"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
     static let thinned: Set<String> = ["watch", "look", "dock", "change"]
 
@@ -306,6 +306,13 @@ enum TravelScenarioRunner {
                 return nil
             }
             return .restore(r)
+        case "edit":
+            // (S7) a rebuild the host is about to make
+            guard let o = e.payload as? [String: Any], let ed = try? TravelJSON.editIn(o, name, t: e.t) else {
+                bad.append("\(name): edit event at \(e.t) does not read")
+                return nil
+            }
+            return .edit(ed)
         default:
             bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
             return nil

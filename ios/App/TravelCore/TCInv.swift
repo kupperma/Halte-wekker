@@ -776,6 +776,10 @@ extension TC {
             case "INV-26": return "at-stop recomputed"
             case "INV-28": return "needs location"
             case "INV-27": return "recomputed"
+            case "INV-29": return "dropped"
+            case "INV-30": return "recomputed"
+            case "INV-31": return "restored"
+            case "INV-32": return "edit refused"
             default: return "repaired"
             }
         }
