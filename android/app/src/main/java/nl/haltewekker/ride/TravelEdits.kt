@@ -5,6 +5,7 @@ import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.EditLeg
 import nl.haltewekker.travelcore.GateIn
 import nl.haltewekker.travelcore.ItinFrame
+import nl.haltewekker.travelcore.Itinerary
 
 /**
  * (travel S7, SPEC 4.13, U9) The host's side of the itinerary edits, pure (no Android, no clock): what an edit of the
@@ -32,16 +33,63 @@ object TravelEdits {
     }
 
     /**
-     * Whether the host runs its write for an edit: on the core's `edit` effect; when the core failed (null: SPEC 2.5,
-     * the rebuild as main does it); and always for your own tap (a refusal of it can only be the core out of step with
-     * the trip; the tap is never lost, the refusal is logged, and the next snapshot seeds the core again). An automatic
-     * rebuild the core refused (the RebuildGate, INV-32) is not written.
+     * Whether the host runs its write for an edit: on the core's `edit` effect, and always for your own tap (a refusal
+     * of it can only be the core out of step with the trip; the tap is never lost, the refusal is logged, and the next
+     * snapshot seeds the core again). An automatic rebuild the core refused (the RebuildGate, INV-32) is not written,
+     * nor one the core failed on (null): (S7 fix) it degrades as iOS does (SPEC 2.5), the trip stays as it was.
      */
     fun runs(effects: List<Effect>?, by: String): Boolean =
-        effects == null || by == "user" || effects.any { it is Effect.Edit }
+        by == "user" || effects?.any { it is Effect.Edit } == true
 
-    /** Whether an offer is shown: on the core's `offer` effect, or when the core failed (main shows it). */
-    fun offered(effects: List<Effect>?): Boolean = effects == null || effects.any { it is Effect.Offer }
+    /** Whether an offer is shown: only on the core's `offer` effect ((S7 fix) none when the core failed, as iOS). */
+    fun offered(effects: List<Effect>?): Boolean = effects?.any { it is Effect.Offer } == true
+
+    /**
+     * (S7 fix, match-5) How a trip goes to the core when it does not hold it: your `take` of these legs, then (`then`,
+     * null: none) the way it started on as the engine's `vehicleSwitch` from leg 1 in the same pass.
+     */
+    data class Seed(val take: List<EditLeg>, val then: List<EditLeg>? = null)
+
+    /**
+     * (S7 fix, match-5; an automatic start on a guessed vehicle never becomes meant; iOS `ItinStart.edits`) The trip as the
+     * core first gets it, from `started` (its legs as they run). Yours (you started it or picked its vehicle, or edited it
+     * since), or the core already past leg 1 (`canSwitch` false: an engine edit from leg 1 would rewrite a done leg): your
+     * take of it, taken again as it is. Started by the app itself with your docked plan (`plan`): your plan as your take,
+     * then the started legs as the engine's switch (only your take when they are your plan). With nothing planned: your
+     * take of the trip's stops with no rides ([bare]: no ride meant, so nothing is compared with it), then the switch.
+     */
+    fun seed(started: List<EditLeg>, yours: Boolean, plan: List<EditLeg>?, canSwitch: Boolean): Seed = when {
+        yours || !canSwitch -> Seed(started)
+        !plan.isNullOrEmpty() -> if (same(plan, started)) Seed(started) else Seed(plan, started)
+        bare(started) == started -> Seed(started)
+        else -> Seed(bare(started), started)
+    }
+
+    /** The legs with no rides: their stops only (iOS `ItinStart.bare`). */
+    fun bare(legs: List<EditLeg>): List<EditLeg> = legs.map { EditLeg("", "", it.to) }
+
+    /** The same rides to the same stops (a line may be written otherwise; iOS `ItinStart.same`). */
+    fun same(a: List<EditLeg>, b: List<EditLeg>): Boolean = a.map { it.ride } == b.map { it.ride } && a.map { it.to } == b.map { it.to }
+
+    /**
+     * (S7 fix, match-5, INV-30) The ride you meant for leg `k` (0-based), for the wrong-bus check and your usual line:
+     * the core's `meant(k + 1)` with the details of your plan's ride (else the trip's own ride on that leg when it is the
+     * same one). Null: nothing meant (a trip the app started by itself), and the check stays silent. While the core does
+     * not hold these rides yet (a pass behind a write): the trip's own ride, as iOS `meantRide`.
+     */
+    fun meantRide(itin: ItinFrame?, k: Int, rides: List<Ride>, plan: List<Ride>?): Ride? {
+        if (!inSync(itin, rides)) return rides.getOrNull(k)
+        val id = Itinerary.meant(itin, k + 1)?.takeIf { it.isNotEmpty() } ?: return null
+        return plan?.getOrNull(k)?.takeIf { it.tripId == id } ?: rides.getOrNull(k)?.takeIf { it.tripId == id }
+    }
+
+    /**
+     * (S7 fix, INV-32) The leg's age for the RebuildGate: from when you got on it, the later of the leg's start (the
+     * trip's start, or your arrival at the change) and when the vehicle you are on was found (`found` at `foundAt`, the
+     * ride's own record that the GPS tier reads); 0 while that record is of another vehicle (just switched).
+     */
+    fun legAge(now: Double, legStart: Double, vehicle: String?, found: String?, foundAt: Double): Double =
+        if (vehicle == null || vehicle != found) 0.0 else now - maxOf(legStart, foundAt)
 
     /**
      * The RebuildGate's inputs (SPEC 4.13, INV-32) as the host knows them: the leg's age, how long the vehicle you are

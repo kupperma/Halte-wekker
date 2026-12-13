@@ -269,6 +269,18 @@ class HostGrepTest {
     /** (travel S7, INV-29, change-13) A change snapshot carries the itinerary version it was read at. */
     @Test fun changeCarriesVersion() = check("changeCarriesVersion")
 
+    /** (travel S7 fix, match-5, INV-30) The wrong-bus check compares with the ride you meant, never the started guess. */
+    @Test fun wrongBusAgainstMeant() = check("wrongBusAgainstMeant")
+
+    /** (travel S7 fix, match-5) A trip the app started by itself is seeded as your docked plan plus the engine's switch, or as the engine's take. */
+    @Test fun seedFromHowItStarted() = check("seedFromHowItStarted")
+
+    /** (travel S7 fix, match-5) Your usual line learns against the ride you meant. */
+    @Test fun learnsAgainstMeant() = check("learnsAgainstMeant")
+
+    /** (travel S7 fix, INV-32) The RebuildGate's leg age runs from when you got on the vehicle, not from the leg's start. */
+    @Test fun gateLegFromBoarding() = check("gateLegFromBoarding")
+
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
         assertEquals("one entry per method", mine.size, mine.toSet().size)

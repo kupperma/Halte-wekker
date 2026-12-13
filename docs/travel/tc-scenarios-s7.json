@@ -174,6 +174,497 @@
    ]
   },
   {
+   "id": "s7-match5-auto-start",
+   "covers": [
+    "match-5"
+   ],
+   "regression": [],
+   "source": "synthetic, shaped on F13 as the host sends it: an automatic start on a guess 157 while bus 305 is docked; the matcher later finds the 305; meant stays the docked 305 throughout",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796996400,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T305a",
+         "line": "305",
+         "from": "stop:a",
+         "dep": 1796999940,
+         "arr": 1797000900
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1796999970,
+     "edit": {
+      "kind": "take",
+      "by": "user",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T305a",
+        "line": "305",
+        "to": "stop:b"
+       }
+      ],
+      "dest": "place:b"
+     }
+    },
+    {
+     "t": 1796999970,
+     "edit": {
+      "kind": "vehicleSwitch",
+      "by": "engine",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T157a",
+        "line": "157",
+        "to": "stop:b"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "157",
+       "plannedTripId": "T157a",
+       "plannedDep": 1796999940,
+       "plannedArr": 1797000900,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T157a",
+       "line": "157",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 157",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797000900,
+       "walkAfterS": 300
+      },
+      "calls": {
+       "owner": "T157a",
+       "asOf": 1796999940,
+       "origin": "fetched",
+       "list": [
+        {
+         "name": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5,
+         "arr": 1796999940,
+         "sched": 1796999940
+        },
+        {
+         "name": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4,
+         "arr": 1797000900,
+         "sched": 1797000900
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000300,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "157",
+       "plannedTripId": "T157a",
+       "plannedDep": 1796999940,
+       "plannedArr": 1797000900,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T305a",
+       "line": "305",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 305",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797000900,
+       "walkAfterS": 300
+      },
+      "calls": {
+       "owner": "T305a",
+       "asOf": 1796999940,
+       "origin": "fetched",
+       "list": [
+        {
+         "name": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5,
+         "arr": 1796999940,
+         "sched": 1796999940
+        },
+        {
+         "name": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4,
+         "arr": 1797000900,
+         "sched": 1797000900
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.meant",
+     "eq": [
+      "T305a"
+     ]
+    },
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.plannedBy",
+     "eq": [
+      "engine"
+     ]
+    },
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.version",
+     "eq": 2
+    },
+    {
+     "t": 1797000300,
+     "path": "itinerary.meant.0",
+     "eq": "T305a"
+    },
+    {
+     "t": 1797000300,
+     "path": "itinerary.legs.0.ride",
+     "eq": "T157a"
+    },
+    {
+     "within": [
+      1796999970,
+      1797000300
+     ],
+     "path": "effects",
+     "notContainsKind": "notice"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1796999970,
+     "path": "itinerary.meant.0",
+     "eq": "T157a",
+     "note": "before the fix: every start was your take of the started way"
+    }
+   ]
+  },
+  {
+   "id": "s7-match5-no-plan",
+   "covers": [
+    "match-5"
+   ],
+   "regression": [],
+   "source": "synthetic: the app starts a trip by itself on bus 157 with nothing docked; no ride is meant (your take of the stops only), so a later switch to the 305 is no wrong bus",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796999970,
+     "edit": {
+      "kind": "take",
+      "by": "user",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "",
+        "line": "",
+        "to": "stop:b"
+       }
+      ],
+      "dest": "place:b"
+     }
+    },
+    {
+     "t": 1796999970,
+     "edit": {
+      "kind": "vehicleSwitch",
+      "by": "engine",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T157a",
+        "line": "157",
+        "to": "stop:b"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "157",
+       "plannedTripId": "T157a",
+       "plannedDep": 1796999940,
+       "plannedArr": 1797000900,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T157a",
+       "line": "157",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 157",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797000900,
+       "walkAfterS": 300
+      },
+      "calls": {
+       "owner": "T157a",
+       "asOf": 1796999940,
+       "origin": "fetched",
+       "list": [
+        {
+         "name": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5,
+         "arr": 1796999940,
+         "sched": 1796999940
+        },
+        {
+         "name": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4,
+         "arr": 1797000900,
+         "sched": 1797000900
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000300,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a",
+        "lat": 51.6,
+        "lon": 5.5
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b",
+        "lat": 51.65,
+        "lon": 5.4
+       },
+       "kind": "bus",
+       "line": "157",
+       "plannedTripId": "T157a",
+       "plannedDep": 1796999940,
+       "plannedArr": 1797000900,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T305a",
+       "line": "305",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 305",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797000900,
+       "walkAfterS": 300
+      },
+      "calls": {
+       "owner": "T305a",
+       "asOf": 1796999940,
+       "origin": "fetched",
+       "list": [
+        {
+         "name": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5,
+         "arr": 1796999940,
+         "sched": 1796999940
+        },
+        {
+         "name": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4,
+         "arr": 1797000900,
+         "sched": 1797000900
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.meant",
+     "eq": [
+      ""
+     ]
+    },
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.plannedBy",
+     "eq": [
+      "engine"
+     ]
+    },
+    {
+     "within": [
+      1796999970,
+      1796999970
+     ],
+     "path": "itinerary.legs.0.ride",
+     "eq": "T157a"
+    },
+    {
+     "t": 1797000300,
+     "path": "itinerary.meant",
+     "eq": [
+      ""
+     ]
+    },
+    {
+     "within": [
+      1796999970,
+      1797000300
+     ],
+     "path": "effects",
+     "notContainsKind": "notice"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1796999970,
+     "path": "itinerary.meant.0",
+     "eq": "T157a",
+     "note": "before the fix: the start was your take, so the guess was meant"
+    }
+   ]
+  },
+  {
    "id": "s7-change9-meant",
    "covers": [
     "change-9"
