@@ -617,5 +617,253 @@
    "why": "150 m is not at the stop unless you were"
   }
  ],
- "aboutS6a": "S6a (SPEC 4.7). best: in {fixes: [{metres, acc, age}]} (the fixes the host heard, any order); want {index, rough} or null: the newest fix (smallest age, ties: list order) with acc <= 100 and age <= 60; else the newest with acc <= 300 and age <= 120, rough true; else null. It replaces Android Locator.last (the dock and Plan). atStop: in {bit (at the stop before), metres? (the best fix's, whole)}; want: metres known and (metres <= 120 or (bit and metres <= 200))."
+ "aboutS6a": "S6a (SPEC 4.7). best: in {fixes: [{metres, acc, age}]} (the fixes the host heard, any order); want {index, rough} or null: the newest fix (smallest age, ties: list order) with acc <= 100 and age <= 60; else the newest with acc <= 300 and age <= 120, rough true; else null. It replaces Android Locator.last (the dock and Plan). atStop: in {bit (at the stop before), metres? (the best fix's, whole)}; want: metres known and (metres <= 120 or (bit and metres <= 200)).",
+ "leaveAt": [
+  {
+   "name": "not learned: the planner's walk",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797002700,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 9 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "walks 0: walk 6, later 0: leaveAt = dep - 360"
+  },
+  {
+   "name": "learned, 2 min saved: all spare",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 300,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 6,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003000,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 4 min",
+    "walk": 4,
+    "spare": 2,
+    "learned": true
+   },
+   "why": "300 m at 1.4 m/s: ceil(3.57) = 4 min; saved 2 = spare 2, later 0: leaveAt = dep - 360 (dock-15)"
+  },
+  {
+   "name": "learned, 4 min saved: 2 later, 2 spare",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 8,
+    "metres": 300,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 6,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003000,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 4 min",
+    "walk": 4,
+    "spare": 2,
+    "learned": true
+   },
+   "why": "walk 4 of 8: saved 4, later 2, spare 2: leaveAt = dep - 480 + 120"
+  },
+  {
+   "name": "learned, no fix: the planner's metres",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 6,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003000,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 4 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": true
+   },
+   "why": "no metres: 6 * 60 * 1.25 = 450 m at 1.4 m/s = 6 min: saved 0"
+  },
+  {
+   "name": "four walks are not learned",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 300,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 4,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003000,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 4 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "WalkPlan.WALKS_NEEDED is 5"
+  },
+  {
+   "name": "Leave now at 30 s",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003210,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave now",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "<= 30 s: Leave now"
+  },
+  {
+   "name": "Leave in 1 min at 31 s",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003209,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 1 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "ceil(31 / 60) = 1"
+  },
+  {
+   "name": "Leave in 59 min",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1796999700,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 59 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "ceil(3540 / 60) = 59"
+  },
+  {
+   "name": "Leave at HH:MM from 60 min",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1796999699,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave at 16:34",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "ceil(3541 / 60) = 60: Leave at <leaveAt>"
+  },
+  {
+   "name": "past the leave time: Leave now",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003360,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave now",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "negative: Leave now"
+  },
+  {
+   "name": "a live departure moves it",
+   "in": {
+    "depAt": 1797003780,
+    "walkBefore": 6,
+    "metres": 400,
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797002700,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003420,
+    "leaveWords": "Leave in 12 min",
+    "walk": 6,
+    "spare": 0,
+    "learned": false
+   },
+   "why": "dep.at is the live time (+3): leaveAt + 180"
+  }
+ ],
+ "aboutS6b": "S6b (SPEC 4.7 leaveAt). leaveAt: in {depAt (departure.at), walkBefore (the planner's walk, whole minutes), metres? (Reach.best's, whole), walk {speedMps?, walks, plannerSpeedMps?}, now, tz}; want {leaveAt, leaveWords, walk, spare, learned}: WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(walkBefore, metres, speedMps, walks, plannerSpeedMps ?? 1.2)) (learned: walks >= 5 and speedMps known; mine = ceil(m / speed / 60), m = metres > 0 else walkBefore * 60 * plannerSpeed; walk = max(1, min(walkBefore, mine)); later = max(0, walkBefore - walk - 2); spare = walkBefore - walk - later; not learned: walk walkBefore, spare 0, later 0); leaveWords = TripDock.leaveWords(leaveAt, now, HH:MM of leaveAt): <= 30 s 'Leave now', m = ceil(s / 60), m >= 60 'Leave at HH:MM', else 'Leave in <m> min'. Never WalkPlan.mine: the walk inputs are passed."
 }

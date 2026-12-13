@@ -57,6 +57,7 @@
   {"step": "s6a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/ChosenTripUi.kt", "forbidden": ["Locator.last", "atVehicleSpeed", "DueLeft.verdict", "TripDock.atStop", "DockLine.ringTarget"]},
   {"step": "s6a", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanScreen.kt", "forbidden": ["Locator.last", "DueLeft.verdict"]},
   {"step": "s6a", "platform": "ios", "file": "ios/App/TripDockBar.swift", "forbidden": ["TripDock.atStop", "dueLate", ".hurry"]},
-  {"step": "s6a", "platform": "ios", "file": "ios/App/ChosenTripView.swift", "forbidden": ["TripDock.atStop", "dueLate", ".hurry"]}
+  {"step": "s6a", "platform": "ios", "file": "ios/App/ChosenTripView.swift", "forbidden": ["TripDock.atStop", "dueLate", ".hurry"]},
+  {"step": "s6a", "platform": "ios", "file": "ios/App/GoNew.swift", "forbidden": ["TripDock.atStop", "DockLine.atBoardingStop", "DockWalker.near", "walker.near", "hurry", "dueLate", "outside", "overdue", "isHere", "DueLeft.verdict"]}
  ]
 }

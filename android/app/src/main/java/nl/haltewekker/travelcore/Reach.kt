@@ -100,4 +100,24 @@ object Reach {
         }
         return by(t, at + DueLeft.GRACE, metres, walk)
     }
+
+    // ---------------------------------------------------------------- S6b: the one leave clock (SPEC 4.7, INV-27)
+
+    /** The planner's walking pace when the host passes none (`Habits.PLANNER_WALK`). */
+    const val PLANNER_WALK = 1.2
+
+    /** `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres. */
+    fun shown(walkBefore: Int, metres: Long?, walk: WalkIn?): WalkPlan.Shown =
+        WalkPlan.shown(walkBefore, metres?.toDouble(), walk?.speedMps, walk?.walks ?: 0, walk?.plannerSpeedMps ?: PLANNER_WALK)
+
+    /**
+     * (S6b) `leaveAt = WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(walkBefore, metres, walk))`: the planner's
+     * walk before the departure, later by what your learned walk saves beyond the 2 min spare. Whole seconds.
+     */
+    fun leaveAt(depAt: Long, walkBefore: Int, metres: Long?, walk: WalkIn?): Long =
+        Num.round(WalkPlan.leave((depAt - walkBefore * 60L).toDouble(), shown(walkBefore, metres, walk)))
+
+    /** (S6b) The words of the leave clock: `TripDock.leaveWords(leaveAt, t, HH:MM of leaveAt)`. */
+    fun leaveWords(leaveAt: Long, t: Double, tz: Int): String =
+        TripDock.leaveWords(leaveAt.toDouble(), t, Num.hhmm(leaveAt.toDouble(), tz))
 }

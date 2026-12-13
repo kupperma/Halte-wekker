@@ -22,6 +22,9 @@ data class NearIn(val trip: String, val line: String = "", val train: Boolean = 
  * times); `seen`: its own GPS (left | notLeft); `permission`: always | inUse | denied; `watching`: the host's watch runs;
  * `leaveAt`: the host's leave time (null: the docked start); `canWalk`: a walk to the first stop the dock can show;
  * `next`: the trip Take next offers.
+ * (S6b) `walkBefore`: the planner's walk to the first ride's stop in whole minutes; with it the look is an S6b look (the
+ * leave clock and the notices; without it the S6a rule stays); `stop`: that stop's public name and `what`: the host's
+ * words for the first ride ("bus 5"), for the notice words.
  */
 data class DockLook(
     val fixes: List<FixIn> = emptyList(),
@@ -39,6 +42,9 @@ data class DockLook(
     val leaveAt: Double? = null,
     val canWalk: Boolean = false,
     val next: PlanTrip? = null,
+    val walkBefore: Int? = null,
+    val stop: String? = null,
+    val what: String? = null,
 )
 
 /** (S6a) The ring: the time it counts down to and its minutes (`DockLine.minutes`). */
@@ -85,7 +91,7 @@ object Dock {
         return DockLine.primary(s, ask, canWalk, d.next != null, d.state == PLANNED, d.atStop == true).key
     }
 
-    val REPAIR_WORDS = mapOf("INV-25" to "may be late", "INV-26" to "at-stop recomputed", "INV-28" to "needs location")
+    val REPAIR_WORDS = mapOf("INV-25" to "may be late", "INV-26" to "at-stop recomputed", "INV-28" to "needs location", "INV-27" to "recomputed")
 
     /** Taken as planned and not yet within the watch lead (S5 `Keys.state` planned). */
     fun s5Planned(m: DockMemory, t: Double): Boolean {
@@ -117,7 +123,9 @@ object Dock {
         val toward = lk.movingToward
         val v = Reach.verdict(t, dep, lk.cancelled, metres?.toDouble(), toward, lk.walk, lk.seen)
         val bv = sf?.boardingVehicle
-        val leave = lk.leaveAt ?: sn.start.toDouble()
+        // S6b: with walkBefore the one leave clock (Reach.leaveAt); else the S6a rule (the host's leaveAt, the door start)
+        val leaveAt = lk.walkBefore?.let { Reach.leaveAt(dep.at, it, metres, lk.walk) }
+        val leave = leaveAt?.toDouble() ?: lk.leaveAt ?: sn.start.toDouble()
         val st = when {
             lk.permission == DENIED -> NEEDS_LOCATION
             !lk.watching -> ENDED
@@ -145,7 +153,8 @@ object Dock {
         val target = if (shown == TripDock.State.AT_STOP || shown == TripDock.State.BOARDING) dep.at else Num.round(leave)
         return f.copy(state = st, metres = metres, fixAge = fixAge, rough = rough.takeIf { it }, toward = toward.takeIf { it }, atStop = bit,
             permission = lk.permission, departure = dep, verdict = v, boardingVehicle = bv, ask = ask, primary = primary,
-            ring = DockRing(target, DockLine.minutes(target.toDouble(), t)), next = next)
+            ring = DockRing(target, DockLine.minutes(target.toDouble(), t)), next = next,
+            leaveAt = leaveAt, leaveWords = leaveAt?.let { Reach.leaveWords(it, t, m.tz) })
     }
 
     /** Drops the look and what follows from it (a new docked key, a clear, a restore). */
@@ -195,6 +204,108 @@ object Dock {
             "INV-28" -> d = d.copy(state = NEEDS_LOCATION, primary = ALLOW_LOCATION)
         }
         return d
+    }
+
+    // ---------------------------------------------------------------- S6b: Time to go and the dock notices (SPEC 4.12)
+
+    const val GO_BEFORE = 60L
+    const val GO_AFTER = 180L
+    private val GO_STATES = setOf(WATCHING, LEAVE_SOON, NEEDS_LOCATION)
+    private val QUIET_STATES = setOf(ENDED, PLANNED, BOARDING)
+
+    private fun cap(s: String) = s.replaceFirstChar { it.uppercaseChar() }
+
+    private fun nextWords(lk: DockLook, tz: Int): String {
+        val r = lk.next?.rides?.firstOrNull() ?: return "Pick another way in Plan"
+        return "Next: ${r.line.ifEmpty { "?" }} at ${Num.hhmm(Num.round(r.at ?: r.dep).toDouble(), tz)}"
+    }
+
+    /**
+     * The S6b notices for the repaired dock frame `d` at `t` (whole), before `told` is updated; each id at most once
+     * ever (not when told). Only with an S6b look (walkBefore) and a docked key. Rules: tc-scenarios-s6b.json's about.
+     */
+    fun notices(m: DockMemory, d: DockFrame?, t: Long): List<Effect.Notice> {
+        val la = d?.leaveAt ?: return emptyList()
+        val lk = m.look ?: return emptyList()
+        val wb = lk.walkBefore ?: return emptyList()
+        val r0 = m.snap?.rides?.firstOrNull() ?: return emptyList()
+        if (m.key == null) return emptyList()
+        val dep = d.departure ?: return emptyList()
+        val rk = Keys.rideKey(r0)
+        val st = d.state
+        val v = d.verdict
+        val what = lk.what?.takeIf { it.isNotEmpty() } ?: "your ride"
+        val stop = lk.stop?.takeIf { it.isNotEmpty() }
+        val hh = Num.hhmm(dep.at.toDouble(), m.tz)
+        val hs = Num.hhmm((dep.scheduled ?: r0.dep).toDouble(), m.tz)
+        val out = mutableListOf<Effect.Notice>()
+        fun add(id: String, kind: String, title: String, body: String) {
+            if (id in m.told || out.any { it.id == id }) return
+            out += Effect.Notice(id, kind, title, body)
+        }
+        if (wb >= 2 && st in GO_STATES && v != Reach.TOO_LATE && v != Reach.LEFT && v != Reach.CANCELLED &&
+            t >= la - GO_BEFORE && t <= la + GO_AFTER && t < dep.at) {
+            val sh = Reach.shown(wb, d.metres, lk.walk)
+            val to = stop?.let { " to $it" } ?: ""
+            val spare = if (sh.learned && sh.spare > 0) " (${sh.spare} min spare)" else ""
+            add("dock.timeToGo|$rk", "timeToGo", "Time to go", "${sh.walk} min walk$to$spare · $what leaves $hh")
+        }
+        if (st in QUIET_STATES) return out
+        val nw = nextWords(lk, m.tz)
+        when {
+            v == Reach.CANCELLED -> add("dock.cancelled|$rk", "cancelled", "${cap(what)} at $hs is cancelled", nw)
+            v == Reach.LEFT && st == GONE -> add("dock.left|$rk", "left", "${cap(what)} has left", nw)
+            v == Reach.TOO_LATE && (st == WATCHING || st == LEAVE_SOON) && t >= la -> add("dock.tooLate|$rk", "tooLate", "Too late for $what", nw)
+        }
+        if (dep.live && t < dep.at && v != Reach.CANCELLED && v != Reach.LEFT) {
+            val dl = dep.delayMin ?: 0
+            val pre = "dock.late|$rk|"
+            val lates = m.told.filter { it.startsWith(pre) }.mapNotNull { it.removePrefix(pre).toIntOrNull() }
+            when {
+                dl >= 2 && lates.all { kotlin.math.abs(dl - it) >= 2 } -> add("$pre$dl", "late", "${cap(what)} is $dl min late", "Leaves $hh instead of $hs")
+                dl <= -1 -> add("dock.early|$rk", "early", "${cap(what)} leaves ${-dl} min early",
+                    "Leaves $hh instead of $hs${stop?.let { " · be at $it in time" } ?: ""}")
+                dl == 0 && lates.isNotEmpty() -> add("dock.onTimeAgain|$rk", "onTimeAgain", "${cap(what)} is on time again", "Leaves $hh")
+            }
+        }
+        return out
+    }
+
+    /** The log line after a notice: "ride dock · notice <kind> · <ride> <HH:MM>". */
+    fun noticeLine(m: DockMemory, d: DockFrame, n: Effect.Notice): String {
+        val r0 = m.snap?.rides?.firstOrNull()
+        val at = d.departure?.at ?: r0?.at ?: 0L
+        return "ride dock · notice ${n.kind} · ${Log.label(r0?.line ?: "", r0?.trip ?: "")} ${Num.hhmm(at.toDouble(), m.tz)}"
+    }
+
+    /**
+     * INV-27 one leave clock (pure: the dock frame after the step, its t, tz, the step's S6b notices, told before the
+     * step): the words are TripDock.leaveWords of leaveAt; a Time to go only for the first ride and from leaveAt - 60; no
+     * notice told before.
+     */
+    fun check27(d: DockFrame?, t: Long, tz: Int, ns: List<Effect.Notice>, toldBefore: Set<String>): List<Violation> {
+        val la = d?.leaveAt ?: return emptyList()
+        val found = mutableListOf<Violation>()
+        val want = Reach.leaveWords(la, t.toDouble(), tz)
+        if (d.leaveWords != want) found += Violation("INV-27", d.tripKey ?: "", "words ${d.leaveWords}, want $want")
+        val rk = d.rides?.firstOrNull()?.key
+        for (n in ns) if (n.id.startsWith("dock.timeToGo|")) {
+            if (n.id != "dock.timeToGo|$rk") found += Violation("INV-27", n.id, "time to go for another ride")
+            else if (t < la - GO_BEFORE) found += Violation("INV-27", n.id, "time to go before leaveAt - 60")
+        }
+        for (n in ns) if (n.id in toldBefore) found += Violation("INV-27", n.id, "told before")
+        return found
+    }
+
+    /** INV-27's repair: the words recomputed, the broken notices dropped. */
+    fun repair27(d: DockFrame, ns: List<Effect.Notice>, found: List<Violation>, t: Long, tz: Int): Pair<DockFrame, List<Effect.Notice>> {
+        var f = d
+        val drop = mutableSetOf<String>()
+        for (x in found) {
+            if (x.detail.startsWith("words")) f = f.copy(leaveWords = f.leaveAt?.let { Reach.leaveWords(it, t.toDouble(), tz) })
+            else drop += x.key
+        }
+        return f to ns.filter { it.id !in drop }
     }
 
     // ---------------------------------------------------------------- logs (dock-19, plan-16; INV-24)

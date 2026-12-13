@@ -235,4 +235,33 @@ object Project {
         return linkedMapOf("activity" to a.arrival, "notification" to notificationS3a(f, f.t.toDouble(), null).end,
             "friends" to l.friends.end, "liveLink" to l.liveLink.end, "tabs" to l.tabs.end)
     }
+    // ---------------------------------------------------------------- S6b: the leave clock's surfaces and the resume rule
+
+    /** (S6b) The widget's docked entry (Android NextLeaveWidget prefs): the docked trip's one leave clock. */
+    data class Widget(val tripKey: String, val leaveAt: Long, val leaveWords: String, val departure: TimeView?)
+
+    /** {tripKey, leaveAt, leaveWords, departure} of frame.dock while a trip is docked with a leave clock, else null. */
+    fun widget(f: Frame): Widget? {
+        val d = f.dock ?: return null
+        val k = d.tripKey ?: return null
+        val la = d.leaveAt ?: return null
+        return Widget(k, la, d.leaveWords ?: "", d.departure)
+    }
+
+    /** (S6b, iOS GoPace.planWait's leaveIn, SPEC 3.5) dock.leaveAt - t, or null without a leave clock. */
+    fun planWait(f: Frame): Long? = f.dock?.leaveAt?.let { it - f.t }
+
+    /** Vehicles confirmed by their own GPS or bound live data (as S1u, `Ride.CONFIRMED`): never a hand pick. */
+    const val FAR_FROM_BOARD = 500L
+
+    /**
+     * (S6b, logs-13) Whether the ended leg may offer "Continue your trip": it had a confirmed vehicle (known, how gps or
+     * live), or you were more than 500 m from its first stop. Null without a ride frame (the host offers nothing).
+     */
+    fun resume(r: RideFrame?): Boolean? {
+        if (r == null) return null
+        val confirmed = r.known && r.vehicle.how in Ride.CONFIRMED
+        val far = (r.fromBoardM ?: return confirmed) > FAR_FROM_BOARD
+        return confirmed || far
+    }
 }

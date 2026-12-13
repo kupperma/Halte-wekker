@@ -288,10 +288,14 @@ object TravelRunner {
             "violations" -> if (x.containsKey("eq")) return J.strings(x["eq"]) == r.violations
         }
         val path = J.str(x["path"])!!
-        val v = if (path.startsWith("project.")) r.ride?.let { ride ->
-            // S1b/S1c projections of frame.ride, S3a projections of the full frame (null while there is no ride frame)
-            val p = TravelCanon.project(ride, r.t.toDouble())
-            val all = r.full?.let { JsonObject(p + TravelCanon.projectS3a(it)) } ?: p
+        val v = if (path.startsWith("project.")) {
+            // S1b/S1c projections of frame.ride, S3a projections of the full frame (none while there is no ride frame);
+            // S6b projections of the full frame (widget, planWait, resume) with or without a ride frame
+            val p = r.ride?.let { ride ->
+                val p1 = TravelCanon.project(ride, r.t.toDouble())
+                r.full?.let { JsonObject(p1 + TravelCanon.projectS3a(it)) } ?: p1
+            } ?: JsonObject(emptyMap())
+            val all = r.full?.let { JsonObject(p + TravelCanon.projectS6b(it)) } ?: p
             TravelCanon.at(all, path.removePrefix("project."))
         }
         else TravelCanon.at(r.frame, path)

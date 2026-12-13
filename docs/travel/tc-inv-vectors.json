@@ -19926,5 +19926,554 @@
    }
   }
  ],
- "aboutS6a": "S6a (SPEC 4.12, 5). event: the step's event; frame {t, dock} after it (the S6a part present); bitBefore: the at-stop bit before the step. Checked after the S5 ones whenever the dock has its S6a part, in the order INV-25, INV-26, INV-28. INV-25: (a) state gone needs verdict left or cancelled ('gone, verdict <v>'); else (b) state mayBeLate with departure.live ('may be late with a live time'); else (c) verdict left, departure not live, toward, metres known, t <= departure.at + 300 and DockHold.reach(metres, departure.at + 300, t) ('left while on the way'). INV-26: atStop must equal metres known and (metres <= 120 or (bitBefore and metres <= 200)), and state atStop needs atStop ('atStop <a>, want <b>'); else (S6a fix) the primary must be DockLine.primary on the shown state (mayBeLate is atStop only with atStop, else watching; as the frame's) at the frame's own atStop, with canWalk (the look's, given in the case), not checked for needsLocation ('primary <p>, want <q>'). INV-28: permission denied needs state needsLocation and primary allowLocation ('permission denied, state <s>'). Want: violations [{inv, key (the tripKey), detail}] and repaired {frame}: INV-25 (a) state atStop when atStop, else mayBeLate when the verdict is, else watching, next dropped; (b) state atStop when atStop, else watching; (c) verdict mayBeLate, a gone state mayBeLate (next dropped); INV-26 atStop recomputed, state atStop without it watching, then the primary recomputed (not for needsLocation); INV-28 state needsLocation, primary allowLocation. The engine logs 'ride guard · INV-xx <key> · <detail> · <words>' once per (inv, key) with the words may be late | at-stop recomputed | needs location."
+ "aboutS6a": "S6a (SPEC 4.12, 5). event: the step's event; frame {t, dock} after it (the S6a part present); bitBefore: the at-stop bit before the step. Checked after the S5 ones whenever the dock has its S6a part, in the order INV-25, INV-26, INV-28. INV-25: (a) state gone needs verdict left or cancelled ('gone, verdict <v>'); else (b) state mayBeLate with departure.live ('may be late with a live time'); else (c) verdict left, departure not live, toward, metres known, t <= departure.at + 300 and DockHold.reach(metres, departure.at + 300, t) ('left while on the way'). INV-26: atStop must equal metres known and (metres <= 120 or (bitBefore and metres <= 200)), and state atStop needs atStop ('atStop <a>, want <b>'); else (S6a fix) the primary must be DockLine.primary on the shown state (mayBeLate is atStop only with atStop, else watching; as the frame's) at the frame's own atStop, with canWalk (the look's, given in the case), not checked for needsLocation ('primary <p>, want <q>'). INV-28: permission denied needs state needsLocation and primary allowLocation ('permission denied, state <s>'). Want: violations [{inv, key (the tripKey), detail}] and repaired {frame}: INV-25 (a) state atStop when atStop, else mayBeLate when the verdict is, else watching, next dropped; (b) state atStop when atStop, else watching; (c) verdict mayBeLate, a gone state mayBeLate (next dropped); INV-26 atStop recomputed, state atStop without it watching, then the primary recomputed (not for needsLocation); INV-28 state needsLocation, primary allowLocation. The engine logs 'ride guard · INV-xx <key> · <detail> · <words>' once per (inv, key) with the words may be late | at-stop recomputed | needs location.",
+ "INV-27": [
+  {
+   "name": "clean: Time to go at leaveAt - 30",
+   "inv": "INV-27",
+   "frame": {
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797003600,
+     "departure": {
+      "at": 1797003600,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797003600,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797004800,
+     "fixAge": 5,
+     "leaveAt": 1797003240,
+     "leaveWords": "Leave now",
+     "metres": 400,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797003600,
+       "key": "T5a|1797003600|S1",
+       "line": "5"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797003240
+     },
+     "start": 1797003240,
+     "state": "leaveSoon",
+     "tripKey": "T5a|1797003600|S1",
+     "verdict": "toCome",
+     "watchKey": "T5a|1797003600|S1"
+    },
+    "t": 1797003210
+   },
+   "tz": 3600,
+   "notices": [
+    {
+     "kind": "notice",
+     "id": "dock.timeToGo|T5a|1797003600|S1",
+     "noticeKind": "timeToGo",
+     "title": "Time to go",
+     "body": "6 min walk to Stop S1 · bus 5 leaves 16:40"
+    }
+   ],
+   "toldBefore": [],
+   "why": "the words are TripDock.leaveWords; the id is the first ride's",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "t": 1797003210
+     },
+     "notices": [
+      {
+       "kind": "notice",
+       "id": "dock.timeToGo|T5a|1797003600|S1",
+       "noticeKind": "timeToGo",
+       "title": "Time to go",
+       "body": "6 min walk to Stop S1 · bus 5 leaves 16:40"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "broken: the dock says another minute",
+   "inv": "INV-27",
+   "frame": {
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797003600,
+     "departure": {
+      "at": 1797003600,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797003600,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797004800,
+     "fixAge": 5,
+     "leaveAt": 1797003240,
+     "leaveWords": "Leave in 2 min",
+     "metres": 400,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797003600,
+       "key": "T5a|1797003600|S1",
+       "line": "5"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797003240
+     },
+     "start": 1797003240,
+     "state": "leaveSoon",
+     "tripKey": "T5a|1797003600|S1",
+     "verdict": "toCome",
+     "watchKey": "T5a|1797003600|S1"
+    },
+    "t": 1797003210
+   },
+   "tz": 3600,
+   "notices": [],
+   "toldBefore": [],
+   "why": "dock-15: 'Leave in 2 min' at 30 s: repair 'Leave now'",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-27",
+      "key": "T5a|1797003600|S1",
+      "detail": "words Leave in 2 min, want Leave now"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "t": 1797003210
+     },
+     "notices": []
+    }
+   }
+  },
+  {
+   "name": "broken: Time to go before leaveAt - 60",
+   "inv": "INV-27",
+   "frame": {
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797003600,
+     "departure": {
+      "at": 1797003600,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797003600,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797004800,
+     "fixAge": 5,
+     "leaveAt": 1797003240,
+     "leaveWords": "Leave in 4 min",
+     "metres": 400,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797003600,
+       "key": "T5a|1797003600|S1",
+       "line": "5"
+      }
+     ],
+     "ring": {
+      "minutes": 4,
+      "target": 1797003240
+     },
+     "start": 1797003240,
+     "state": "watching",
+     "tripKey": "T5a|1797003600|S1",
+     "verdict": "toCome",
+     "watchKey": "T5a|1797003600|S1"
+    },
+    "t": 1797003040
+   },
+   "tz": 3600,
+   "notices": [
+    {
+     "kind": "notice",
+     "id": "dock.timeToGo|T5a|1797003600|S1",
+     "noticeKind": "timeToGo",
+     "title": "Time to go",
+     "body": "6 min walk to Stop S1 · bus 5 leaves 16:40"
+    }
+   ],
+   "toldBefore": [],
+   "why": "200 s before the leave time: dropped",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-27",
+      "key": "dock.timeToGo|T5a|1797003600|S1",
+      "detail": "time to go before leaveAt - 60"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 4 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "t": 1797003040
+     },
+     "notices": []
+    }
+   }
+  },
+  {
+   "name": "broken: Time to go for another ride",
+   "inv": "INV-27",
+   "frame": {
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797003600,
+     "departure": {
+      "at": 1797003600,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797003600,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797004800,
+     "fixAge": 5,
+     "leaveAt": 1797003240,
+     "leaveWords": "Leave now",
+     "metres": 400,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797003600,
+       "key": "T5a|1797003600|S1",
+       "line": "5"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797003240
+     },
+     "start": 1797003240,
+     "state": "leaveSoon",
+     "tripKey": "T5a|1797003600|S1",
+     "verdict": "toCome",
+     "watchKey": "T5a|1797003600|S1"
+    },
+    "t": 1797003210
+   },
+   "tz": 3600,
+   "notices": [
+    {
+     "kind": "notice",
+     "id": "dock.timeToGo|T5z|1797009000|S9",
+     "noticeKind": "timeToGo",
+     "title": "Time to go",
+     "body": "6 min walk to Stop S1 · bus 5 leaves 16:40"
+    }
+   ],
+   "toldBefore": [],
+   "why": "dock-16: Home's first trip, not the docked one: dropped",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-27",
+      "key": "dock.timeToGo|T5z|1797009000|S9",
+      "detail": "time to go for another ride"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "t": 1797003210
+     },
+     "notices": []
+    }
+   }
+  },
+  {
+   "name": "broken: told before",
+   "inv": "INV-27",
+   "frame": {
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797003600,
+     "departure": {
+      "at": 1797003600,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797003600,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797004800,
+     "fixAge": 5,
+     "leaveAt": 1797003240,
+     "leaveWords": "Leave now",
+     "metres": 400,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797003600,
+       "key": "T5a|1797003600|S1",
+       "line": "5"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797003240
+     },
+     "start": 1797003240,
+     "state": "leaveSoon",
+     "tripKey": "T5a|1797003600|S1",
+     "verdict": "toCome",
+     "watchKey": "T5a|1797003600|S1"
+    },
+    "t": 1797003210
+   },
+   "tz": 3600,
+   "notices": [
+    {
+     "kind": "notice",
+     "id": "dock.timeToGo|T5a|1797003600|S1",
+     "noticeKind": "timeToGo",
+     "title": "Time to go",
+     "body": "6 min walk to Stop S1 · bus 5 leaves 16:40"
+    }
+   ],
+   "toldBefore": [
+    "dock.timeToGo|T5a|1797003600|S1"
+   ],
+   "why": "once per RideKey, also after a relaunch: dropped",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-27",
+      "key": "dock.timeToGo|T5a|1797003600|S1",
+      "detail": "told before"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "t": 1797003210
+     },
+     "notices": []
+    }
+   }
+  }
+ ],
+ "aboutS6b": "S6b (SPEC 5 INV-27, one leave clock). frame {t, dock} after the step (before told is updated), tz, notices (the step's S6b notice effects), toldBefore (told before the step). Checked when the dock has a leaveAt, after the S6a invariants: (a) leaveWords must be TripDock.leaveWords(leaveAt, t, HH:MM of leaveAt) ('words <w>, want <x>', key the tripKey); (b) a notice with an id 'dock.timeToGo|...' must be 'dock.timeToGo|<the first ride's key (dock.rides[0].key)>' ('time to go for another ride', key the id), else (c) t >= leaveAt - 60 ('time to go before leaveAt - 60'); (d) no notice id in toldBefore ('told before', key the id). Want: violations [{inv, key, detail}] and repaired {frame (words recomputed), notices (those of b, c, d dropped)}. Guard line once per (INV-27, key) with the words 'recomputed'."
 }

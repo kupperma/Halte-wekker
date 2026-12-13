@@ -44,15 +44,15 @@ class TravelCoreTest {
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
             "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
             "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21", "INV-22", "INV-23", "INV-24", "INV-37",
-            "INV-25", "INV-26", "INV-28"), J.sections(inv))
-        assertEquals(setOf("state", "ask", "logs"), J.sections(TravelFiles.json("tc-dock-vectors.json")))
+            "INV-25", "INV-26", "INV-28", "INV-27"), J.sections(inv))
+        assertEquals(setOf("state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget"), J.sections(TravelFiles.json("tc-dock-vectors.json")))
         assertEquals(setOf("rideKey", "tripKey", "dockedChange", "handoff", "restore"), J.sections(TravelFiles.json("tc-keys-vectors.json")))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
-            "next", "activityS3a", "notificationS3a", "legsS3a", "activityS4"), J.sections(project))
+            "next", "activityS3a", "notificationS3a", "legsS3a", "activityS4", "widget"), J.sections(project))
         assertEquals(setOf("vehicleIndex", "passed", "rows", "nextStop", "samples", "observedLate"), J.sections(TravelFiles.json("tc-along-vectors.json")))
         assertEquals(setOf("nextRide", "window", "missedPlanned", "call", "instead", "choices", "showChange", "fresh", "outcome"), J.sections(change))
-        assertEquals(setOf("verdict", "best", "atStop"), J.sections(reach))
+        assertEquals(setOf("verdict", "best", "atStop", "leaveAt"), J.sections(reach))
         assertEquals(setOf("end", "doorEnd", "legsLeft"), J.sections(trip))
         assertEquals(setOf("evidence", "filter", "tie", "decide", "liveness", "boardingVehicle", "byHand", "inRide"), J.sections(start))
     }
@@ -970,6 +970,94 @@ class TravelCoreTest {
             assertTrue("$name: frame $got want ${want["repaired"]!!.jsonObject["frame"]}", TravelCanon.same(want["repaired"]!!.jsonObject["frame"], got))
         }
         assertEquals("may be late", Dock.REPAIR_WORDS["INV-25"])
+    }
+
+    // ------------------------------------------------------------------ S6b: the leave clock, Time to go, notices, INV-27
+
+    /** S6b sequences (tc-dock-vectors.json): Time to go and the dock notices, per event the dock frame and the effects. */
+    @Test fun timeToGo() = keySequences("timeToGo", 8, "tc-dock-vectors.json", itinerary = false)
+    @Test fun notices() = keySequences("notices", 5, "tc-dock-vectors.json", itinerary = false)
+
+    private fun frameOf(o: JsonObject) = Frame(J.long(o["t"])!!, null, ride = J.obj(o["ride"])?.let(TravelDecode::rideFrame),
+        dock = J.obj(o["dock"])?.let(TravelDecode::dockFrame))
+
+    /** iOS GoPace.planWait's leaveIn (SPEC 3.5): dock.leaveAt - t. */
+    @Test fun planWait() {
+        val cs = J.cases(TravelFiles.json("tc-dock-vectors.json"), "planWait")
+        assertTrue(cs.size >= 3)
+        for (c in cs) {
+            val f = frameOf(c["in"]!!.jsonObject["frame"]!!.jsonObject)
+            assertEquals(J.str(c["name"]), J.obj(c["want"])?.let { J.long(it["leaveIn"]) }, Project.planWait(f))
+        }
+    }
+
+    /** logs-13: "Continue your trip" only after a confirmed vehicle or more than 500 m from the first stop. */
+    @Test fun resume() {
+        val cs = J.cases(TravelFiles.json("tc-dock-vectors.json"), "resume")
+        assertTrue(cs.size >= 6)
+        for (c in cs) {
+            val f = frameOf(c["in"]!!.jsonObject["frame"]!!.jsonObject)
+            assertEquals(J.str(c["name"]), J.obj(c["want"])?.let { J.bool(it["offer"]) }, Project.resume(f.ride))
+        }
+    }
+
+    /** The widget's docked entry (tc-dock and tc-project widget: the same cases). */
+    @Test fun widget() {
+        for (file in listOf("tc-dock-vectors.json", "tc-project-vectors.json")) {
+            val cs = J.cases(TravelFiles.json(file), "widget")
+            assertTrue(cs.size >= 4)
+            for (c in cs) {
+                val f = frameOf(c["in"]!!.jsonObject["frame"]!!.jsonObject)
+                val got = Project.widget(f)?.let(TravelCanon::widget)
+                assertTrue("$file ${J.str(c["name"])}: $got want ${c["want"]}", TravelCanon.same(c["want"], got))
+            }
+        }
+    }
+
+    /** TCReach.leaveAt and TripDock.leaveWords (SPEC 4.7 S6b). */
+    @Test fun leaveAt() {
+        val cs = J.cases(reach, "leaveAt")
+        assertTrue(cs.size >= 10)
+        for (c in cs) {
+            val i = c["in"]!!.jsonObject
+            val w = c["want"]!!.jsonObject
+            val name = J.str(c["name"])
+            val walk = J.obj(i["walk"])?.let(TravelDecode::walkIn)
+            val metres = J.long(i["metres"])
+            val wb = J.int(i["walkBefore"])!!
+            val la = Reach.leaveAt(J.long(i["depAt"])!!, wb, metres, walk)
+            assertEquals("$name leaveAt", J.long(w["leaveAt"]), la)
+            assertEquals("$name words", J.str(w["leaveWords"]), Reach.leaveWords(la, J.num(i["now"])!!, J.int(i["tz"])!!))
+            val sh = Reach.shown(wb, metres, walk)
+            assertEquals("$name walk", J.int(w["walk"]), sh.walk)
+            assertEquals("$name spare", J.int(w["spare"]), sh.spare)
+            assertEquals("$name learned", J.bool(w["learned"]), sh.learned)
+        }
+    }
+
+    /** INV-27 one leave clock on (frame, notices, told before): the violations, the repaired frame and notices. */
+    @Test fun inv27() {
+        val cs = J.cases(inv, "INV-27")
+        assertTrue(cs.size >= 5)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val fo = c["frame"]!!.jsonObject
+            val d = TravelDecode.dockFrame(fo["dock"]!!.jsonObject)
+            val t = J.long(fo["t"])!!
+            val tz = J.int(c["tz"])!!
+            val ns = J.arr(c["notices"]).map { TravelDecode.effect(it.jsonObject) as Effect.Notice }
+            val found = Dock.check27(d, t, tz, ns, J.strings(c["toldBefore"]).toSet())
+            val want = c["want"]!!.jsonObject
+            val wv = J.arr(want["violations"]).map { it.jsonObject }.map { Violation(J.str(it["inv"])!!, J.str(it["key"])!!, J.str(it["detail"])!!) }
+            assertEquals("$name: violations", wv, found)
+            val (d2, n2) = if (found.isEmpty()) d to ns else Dock.repair27(d, ns, found, t, tz)
+            val got = TravelCanon.obj("t" to fo["t"], "dock" to TravelCanon.dock(d2))
+            val rep = want["repaired"]!!.jsonObject
+            assertTrue("$name: frame $got want ${rep["frame"]}", TravelCanon.same(rep["frame"], got))
+            val gn = kotlinx.serialization.json.JsonArray(n2.map { TravelCanon.effect(it) })
+            assertTrue("$name: notices $gn want ${rep["notices"]}", TravelCanon.same(rep["notices"], gn))
+        }
+        assertEquals("recomputed", Dock.REPAIR_WORDS["INV-27"])
     }
 
     @Test fun inv22() = s5Inv("INV-22", 4)
