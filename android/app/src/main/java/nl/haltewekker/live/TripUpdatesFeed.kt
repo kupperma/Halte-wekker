@@ -15,29 +15,42 @@ import nl.haltewekker.data.Ride
  */
 object TripUpdatesFeed {
     private val lock = Mutex()
-    private var body: ByteArray? = null
+    /** (travel S5, live-3) The last good feed with when it came in: a failed fetch keeps it (`TripUpdatesKeep`). */
+    private var kept = TripUpdatesKeep.Kept()
     private var at = 0.0
     private var failures = 0
     private val logged = HashMap<String, String>()
 
-    /** The predicted departure of the first ride `r` at its stop; null: not in the feed (or the feed didn't come). */
-    suspend fun departure(r: Ride): Double? = withContext(Dispatchers.Default) {
+    /** One predicted time and when the feed it is from came in (its own age, for the core's rules: `TC.Time`). */
+    data class Fed(val at: Double, val asOf: Double)
+
+    /**
+     * The predicted departure of the first ride `r` at its stop, with the feed's own time; null: not in the feed (or no
+     * feed). (travel S5, live-3) After a failed fetch it is the last good feed's, with that feed's `asOf`
+     * (`TripUpdatesKeep`): the caller takes it as live only while that age is within OVapi's limit.
+     */
+    suspend fun departure(r: Ride): Fed? = withContext(Dispatchers.Default) {
         val t = RealPositions.key(r.tripId) ?: return@withContext null
         val s = TripUpdates.stopKey(r.fromId) ?: return@withContext null
-        val b = feed() ?: return@withContext null
+        val k = fetchIfDue()
+        val b = TripUpdatesKeep.usable(k, Iso.now()) ?: return@withContext null
+        val asOf = k.asOf ?: return@withContext null
         val dep = TripUpdates.departure(TripUpdates.parse(b, setOf(t)).trips[t], s, r.scheduledDeparture)
         val line = TripUpdates.logLine(r.line, t, dep?.let { it - r.scheduledDeparture })
         val log = lock.withLock { if (logged[t] != line) { logged[t] = line; true } else false }
         if (log) nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.RIDE, line)
-        dep
+        dep?.let { Fed(it, asOf) }
     }
 
     /** (0.21.27, iOS 0.54.25) The predicted arrival of the trip `tripId` (Transitous's) at the stop `stopId` (Transitous's,
-     *  your stop on the ride); null: not in the feed (or the feed didn't come). */
+     *  your stop on the ride); null: not in the feed (or the feed didn't come). (travel S5) Only from a feed whose last
+     *  fetch gave it (never the one kept after a failure): the ride's time is an alarm input (SPEC 2.1), so it reads
+     *  exactly what it read before. */
     suspend fun arrival(tripId: String, stopId: String, scheduled: Double, line: String): Double? = withContext(Dispatchers.Default) {
         val t = RealPositions.key(tripId) ?: return@withContext null
         val s = TripUpdates.stopKey(stopId) ?: return@withContext null
-        val b = feed() ?: return@withContext null
+        val k = fetchIfDue()
+        val b = (if (k.fresh) k.data else null) ?: return@withContext null
         val arr = TripUpdates.arrival(TripUpdates.parse(b, setOf(t)).trips[t], s, scheduled)
         val ln = TripUpdates.logLine(line, t, arr?.let { it - scheduled })
         val log = lock.withLock { if (logged[t] != ln) { logged[t] = ln; true } else false }
@@ -45,13 +58,17 @@ object TripUpdatesFeed {
         arr
     }
 
-    private suspend fun feed(): ByteArray? = lock.withLock {
+    /** The feed, fetched again once it's `TripUpdates.EVERY` old (after failures: 1, 2, 4… minutes, at most 10). (travel
+     *  S5, live-3) A failed fetch keeps the last good feed with its own `asOf` (`TripUpdatesKeep.keep`); it used to drop it. */
+    private suspend fun fetchIfDue(): TripUpdatesKeep.Kept = lock.withLock {
         val now = Iso.now()
         val wait = if (failures == 0) TripUpdates.EVERY else minOf(600.0, TripUpdates.EVERY * Math.pow(2.0, (failures - 1).toDouble()))
-        if (now - at < wait) return@withLock body
+        if (now - at < wait) return@withLock kept
         val a = Net.get(TripUpdates.FEED_URL)
         at = Iso.now()
-        if (a.status == 200 && a.body != null && a.body.isNotEmpty()) { body = a.body; failures = 0 } else { body = null; failures++ }
-        body
+        val good = a.body?.takeIf { a.status == 200 && it.isNotEmpty() }
+        kept = TripUpdatesKeep.keep(kept, good, at)
+        failures = if (good != null) 0 else failures + 1
+        kept
     }
 }

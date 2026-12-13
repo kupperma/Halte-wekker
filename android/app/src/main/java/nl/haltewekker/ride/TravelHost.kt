@@ -29,8 +29,31 @@ object TravelHost {
     private val _frame = MutableStateFlow(Frame(0, null))
     val frame: StateFlow<Frame> = _frame
     private val failed = mutableSetOf<String>()
+    /** (travel S5) The app's context, for the Memo's store; set by [restore] (the process's first thing, `App.onCreate`). */
+    @Volatile private var app: android.content.Context? = null
+    private var restored = false
 
-    /** Runs one event: the frame is published, `log` lines go to the field log, the other effects come back. */
+    /**
+     * (travel S5, SPEC 3.4, 3.8) Once per process, before any other event (`App.onCreate`, and `RideService.onStartCommand`
+     * for a service the system brings back): the Memo kept from the last run goes back into the core (`restore`): the
+     * docked trip's key and snapshot, the itinerary's version, the notices told. None kept: nothing to restore.
+     */
+    fun restore(context: android.content.Context) {
+        synchronized(this) {
+            if (restored) return
+            restored = true
+            app = context.applicationContext
+        }
+        val m = guard("restore") { TravelMemoStore.load(context) } ?: return
+        val now = nl.haltewekker.core.Iso.now()
+        send(Event.Restore(nl.haltewekker.travelcore.RestoreIn(now, m, tz(now))))
+    }
+
+    /**
+     * Runs one event: the frame is published, `log` lines go to the field log, (S5) the Memo to `TravelMemoStore`; the
+     * other effects come back. A `want` (the docked trip's own trip answer) asks nothing here: the watching already asks
+     * the docked trip's own trip on every look (`RideService.askWay`, `WaitStore.live`), no new ask (SPEC 3.5).
+     */
     @Synchronized
     fun send(e: Event): List<Effect> {
         val r = try { TC.step(state, e) } catch (x: Exception) {
@@ -40,13 +63,20 @@ object TravelHost {
             return emptyList()
         }
         if (_frame.value != r.frame) _frame.value = r.frame
-        val out = mutableListOf<Effect>()
-        for (x in r.effects) when (x) {
-            is Effect.Log -> if (x.kind == LogKind.MATCH) FieldLog.match(x.line) else FieldLog.ride(x.line)
-            else -> out += x
-        }
+        val o = TravelRoute.split(r.effects)
+        for (l in o.logs) if (l.kind == LogKind.MATCH) FieldLog.match(l.line) else FieldLog.ride(l.line)
+        o.memo?.let(::keep)
         if (BuildConfig.DEBUG) r.violations.firstOrNull()?.let(::fail)
-        return out
+        return o.rest
+    }
+
+    /**
+     * (travel S5) The Memo to its store, on the main thread after this step (never inside a caller's own `RideStore`
+     * write, which would then put its older copy back).
+     */
+    private fun keep(m: nl.haltewekker.travelcore.Memo) {
+        val c = app ?: return
+        try { android.os.Handler(android.os.Looper.getMainLooper()).post { guard("memo") { TravelMemoStore.save(c, m) } } } catch (x: Exception) { note("memo", x) }
     }
 
     /**

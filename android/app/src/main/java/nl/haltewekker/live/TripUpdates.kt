@@ -132,3 +132,32 @@ object TripUpdates {
         return "$what · ${if (m >= 0) "+" else ""}$m min at your stop"
     }
 }
+
+/**
+ * (travel S5, live-3, SPEC 4.11 "feed keep-last-good") The last good trip-updates feed, kept with its own time (`asOf`,
+ * when it came in): one failed fetch no longer drops the whole feed. A failed fetch keeps the last good one as it was
+ * (same data, same `asOf`: it ages, it is never made new); a good one replaces it. The ages are the core's (`TC.Time`):
+ * a kept time is live while `asOf` is at most `RideEta.OV_FRESH` old, may be read up to [MAX_AGE], and is gone after
+ * that. Plain values, so the rule is tested (`TripUpdatesKeepTest`). The iOS twin is `TripUpdatesKeep`.
+ */
+object TripUpdatesKeep {
+    /** The kept feed: its bytes, when they came in (null: nothing kept) and whether the last fetch gave these very bytes. */
+    class Kept(val data: ByteArray? = null, val asOf: Double? = null, val fresh: Boolean = false)
+
+    /** The most a kept feed is read at all: the core's last-live limit (SPEC 4.2). */
+    const val MAX_AGE = 900.0
+
+    /** After a fetch: a good answer (`fetched`) is the feed from `now`; a failed one (null) keeps the last good one. */
+    fun keep(old: Kept, fetched: ByteArray?, now: Double): Kept =
+        if (fetched != null) Kept(fetched, now, true) else Kept(old.data, old.asOf, false)
+
+    /** The kept data while it may still be read (at most [MAX_AGE] old); null: none, or too old. */
+    fun usable(k: Kept, now: Double): ByteArray? {
+        val d = k.data ?: return null
+        val a = k.asOf ?: return null
+        return if (now - a <= MAX_AGE) d else null
+    }
+
+    /** A time read from a feed that came in at `asOf` is live at `now` (OVapi's limit, `RideEta.OV_FRESH`, inclusive). */
+    fun live(asOf: Double, now: Double): Boolean = now - asOf <= nl.haltewekker.ride.RideEta.OV_FRESH
+}

@@ -439,18 +439,46 @@ object Change {
         legNo != null && legNo >= c.nextLeg + 1 && ((how ?: "none") != "none" || c.boardedNextKey != null)
 
     /** (outcome, boarded key): made, tookAnother or missed; null outcome when the boarded ride is not known. */
-    fun outcome(t: Double, c: ChangeIn, vehicleKey: String?, how: String?): Pair<String?, String?> {
+    fun outcome(t: Double, c: ChangeIn, vehicleKey: String?, how: String?, board: BoardCall? = null): Pair<String?, String?> {
         val planned = c.planned
         val rides = listOf(planned) + c.options
-        val bk = c.boardedNextKey ?: rides.firstOrNull { (it.trip ?: it.key) == vehicleKey }?.key
+        val found = c.boardedNextKey ?: rides.firstOrNull { (it.trip ?: it.key) == vehicleKey }?.key
+        // S5 (carried over, LOW c): a ride outside the planned one and the options: its own board call stands in
+        val bk = found ?: board?.key
         if (c.switchedTo != null) return OUT_TOOK_ANOTHER to bk
         if (bk == null) return null to null
         if (bk == planned.key) return OUT_MADE to bk
         if (how == "hand") return OUT_TOOK_ANOTHER to bk
-        val b = rides.firstOrNull { it.key == bk } ?: return null to bk
-        val bd = view(t, b, TimeKind.DEP) ?: return null to bk
-        val pd = view(t, planned, TimeKind.DEP) ?: return null to bk
-        return (if (bd.at - pd.at <= 60) OUT_MADE else OUT_MISSED) to bk
+        val pd = view(t, planned, TimeKind.DEP)
+        val bat = if (found != null) {
+            val b = rides.firstOrNull { it.key == bk } ?: return null to bk
+            val bd = view(t, b, TimeKind.DEP) ?: return null to bk
+            if (pd == null) return null to bk
+            bd.at.toDouble()
+        } else {
+            if (pd == null) return null to bk
+            board!!.dep
+        }
+        return (if (bat - pd.at <= 60) OUT_MADE else OUT_MISSED) to bk
+    }
+
+    /** A boarded ride's own board call: its RideKey and departure (S5, carried over from S3b). */
+    data class BoardCall(val key: String, val dep: Double)
+
+    /**
+     * The boarded vehicle's own board call (S5, LOW c): the ride's own calls (owner = the vehicle key) at the frame's
+     * boardIndex; key = RideKey(vehicle, its scheduled time (else arr), the call's key), dep = arr when the calls are live
+     * (and arr known), else sched (else arr). Null without them.
+     */
+    fun boardOf(ride: RideFrame?, last: RideIn?): BoardCall? {
+        val vk = ride?.vehicle?.key ?: return null
+        val bi = ride.boardIndex ?: return null
+        val calls = last?.calls ?: return null
+        if (calls.owner != vk) return null
+        val c = calls.list.getOrNull(bi) ?: return null
+        val sched = c.sched ?: c.arr ?: return null
+        val dep = if (calls.live && c.arr != null) c.arr else sched
+        return BoardCall(Keys.rideKey(vk, sched, c.key), dep)
     }
 
     fun outcomeLog(o: String, c: ChangeIn): String =

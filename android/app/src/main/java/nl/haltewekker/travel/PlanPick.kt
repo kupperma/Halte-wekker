@@ -14,10 +14,11 @@ import kotlin.math.min
  * docs/plan-pick-vectors.json.
  */
 object PlanPick {
-    data class Way(val id: String, val firstTrip: String, val lines: List<String>, val depart: Double, val time: String)
+    /** (travel S5) `key`: the trip's TripKey (`TripKeys.of`); empty: not known (the old match by first trip and minute). */
+    data class Way(val id: String, val firstTrip: String, val lines: List<String>, val depart: Double, val time: String, val key: String = "")
     data class Kept(val id: String?, val note: String?)
 
-    fun way(t: DoorTrip, time: String): Way = Way(t.id, t.first.tripId, t.rides.map { it.line }, t.first.departure, time)
+    fun way(t: DoorTrip, time: String): Way = Way(t.id, t.first.tripId, t.rides.map { it.line }, t.first.departure, time, TripKeys.of(t))
 
     fun goId(pick: String?, ways: List<Way>, fastest: String?): String? {
         if (pick != null && ways.any { it.id == pick }) return pick
@@ -25,12 +26,37 @@ object PlanPick {
         return ways.firstOrNull()?.id
     }
 
+    /**
+     * The same departure: (travel S5, SPEC 4.11, plan-12, dock-21) by the whole TripKey when both have one, so a live
+     * move is the same trip and another itinerary with the same first ride is not; else (no key) the same first trip, or
+     * the same lines within a minute.
+     */
     fun sameDeparture(a: Way, b: Way): Boolean {
+        if (a.key.isNotEmpty() && b.key.isNotEmpty()) return a.key == b.key
         if (a.firstTrip.isNotEmpty() && a.firstTrip == b.firstTrip) return true
         return a.lines == b.lines && abs(a.depart - b.depart) <= 60
     }
 
     fun sameWay(a: Way, b: Way): Boolean = a.lines.isNotEmpty() && a.lines == b.lines
+
+    /** (travel S5, plan-12) Plan's list after a new answer, and the copy of the taken trip to keep from now on. */
+    data class Replan(val trips: List<DoorTrip>, val go: DoorTrip?)
+
+    /**
+     * (travel S5, SPEC 4.11, plan-12) A new answer in Plan or on the chosen trip page. The trip taken from Go or the dock
+     * (`go`) stays first while it has not left (`now`, as at 0.10.0) and the answer lacks it, matched by its TripKey: a
+     * live move is the same ride, though its id (the live departures) is not. When the answer has it, the answer's copy
+     * is the one shown and the one kept from then on, so a later answer without it keeps the newest time, not the
+     * Take-time copy. Every trip is in the list once by TripKey (the first copy).
+     */
+    fun replan(go: DoorTrip?, got: List<DoorTrip>, now: Double): Replan {
+        val fresh = go?.let { g -> got.firstOrNull { TripKeys.same(it, g) } }
+        val kept = go?.takeIf { fresh == null && it.first.departure > now - 60 }
+        return Replan((listOfNotNull(kept) + got).distinctBy(TripKeys::of), fresh ?: go)
+    }
+
+    /** (travel S5, plan-12) `t` put first, every other copy of the same trip (by TripKey) taken out. */
+    fun first(t: DoorTrip, trips: List<DoorTrip>): List<DoorTrip> = listOf(t) + trips.filter { !TripKeys.same(it, t) }
 
     fun afterReplan(previous: Way?, ways: List<Way>, fastest: String?): Kept {
         val fallback = goId(null, ways, fastest)

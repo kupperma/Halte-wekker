@@ -51,6 +51,8 @@ class App : Application() {
         nl.haltewekker.friends.FriendWork.update(this)
         // A4: the live link (works without a friends account) and "Share ride logs" (off unless turned on)
         nl.haltewekker.logs.FieldLog.init(this)
+        // (travel S5, SPEC 3.8) the travel core's Memo back, before any other event to it (a relaunch keeps the docked trip)
+        nl.haltewekker.ride.TravelHost.restore(this)
         nl.haltewekker.friends.LiveLinkStore.attach(this)
         nl.haltewekker.logs.LogShareStore.attach(this)
         // (listening now) the switches for sharing what you listen to (off unless turned on)

@@ -78,7 +78,21 @@ object TravelCanon {
         "start" to f.start?.let(::start),
         "change" to f.change?.let(::change),
         "trip" to f.trip?.let(::trip),
+        "dock" to f.dock?.let(::dock),
+        "itinerary" to f.itinerary?.let(::itinerary),
     )
+
+    /** S5: `frame.dock` (TCKeys part) and `frame.itinerary` (tc-keys-vectors.json). */
+    fun dock(d: DockFrame): JsonObject = obj(
+        "state" to JsonPrimitive(d.state), "tripKey" to d.tripKey?.let(::JsonPrimitive),
+        "rides" to d.rides?.let { l -> JsonArray(l.map { obj("key" to JsonPrimitive(it.key), "line" to JsonPrimitive(it.line), "at" to JsonPrimitive(it.at)) }) },
+        "dep" to d.dep?.let(::JsonPrimitive), "start" to d.start?.let(::JsonPrimitive), "end" to d.end?.let(::JsonPrimitive),
+        "inAnswer" to d.inAnswer?.let(::JsonPrimitive), "remindKey" to d.remindKey?.let(::JsonPrimitive), "watchKey" to d.watchKey?.let(::JsonPrimitive),
+        "selected" to d.selected?.let(::JsonPrimitive), "tapped" to d.tapped?.let(::JsonPrimitive), "best" to d.best?.let(::JsonPrimitive),
+        "told" to d.told?.let { l -> JsonArray(l.map(::JsonPrimitive)) },
+    )
+
+    fun itinerary(i: ItinFrame): JsonObject = obj("version" to JsonPrimitive(i.version), "plannedBy" to JsonArray(i.plannedBy.map(::JsonPrimitive)))
 
     /** S3a: `frame.change` (tc-change-vectors.json). */
     fun change(c: ChangeFrame): JsonObject = obj(
@@ -160,6 +174,8 @@ object TravelCanon {
             "why" to JsonPrimitive(e.ask.why))
         is Effect.Outcome -> obj("kind" to JsonPrimitive("outcome"), "toLeg" to JsonPrimitive(e.toLeg), "outcome" to JsonPrimitive(e.outcome),
             "plannedKey" to JsonPrimitive(e.plannedKey), "boardedKey" to e.boardedKey?.let(::JsonPrimitive))
+        is Effect.Want -> obj("kind" to JsonPrimitive("want"), "what" to JsonPrimitive(e.what), "rideKey" to JsonPrimitive(e.rideKey))
+        is Effect.Memo -> obj("kind" to JsonPrimitive("memo"), "memo" to nl.haltewekker.ride.TravelMemo.toJson(e.memo))
     }
 
     /** `frame.ride` (S1b): the SPEC 3.3 keys plus phase, tz, known, planned and boardIndex. */
@@ -319,14 +335,48 @@ object TravelDecode {
         "log" -> Effect.Log(LogKind.entries.single { it.key == (J.str(o["logKind"]) ?: "ride") }, J.str(o["line"])!!)
         "startRide" -> Effect.StartRide(J.str(o["vehicleKey"])!!, J.str(o["why"]) ?: "", J.bool(o["allowLongWayRefusal"]) ?: false)
         "ask" -> Effect.Ask(ask(o))
+        // S5
+        "notice" -> Effect.Notice(J.str(o["id"])!!, J.str(o["noticeKind"]) ?: "", J.str(o["title"]) ?: "", J.str(o["body"]) ?: "")
+        "want" -> Effect.Want(J.str(o["what"])!!, J.str(o["rideKey"])!!)
+        "memo" -> Effect.Memo(nl.haltewekker.ride.TravelMemo.fromJson(J.obj(o["memo"])!!))
+        "outcome" -> Effect.Outcome(J.int(o["toLeg"])!!, J.str(o["outcome"])!!, J.str(o["plannedKey"])!!, J.str(o["boardedKey"]))
         else -> throw AssertionError("unknown effect $k")
     }
+
+    /** S5: a TripIn ride, a TripIn, a dock answer, the S5 user members, a restore; the frame's dock and itinerary. */
+    fun planRide(o: JsonObject) = PlanRide(J.str(o["trip"])!!, J.str(o["line"]) ?: "", J.str(o["from"])!!, J.num(o["dep"])!!, J.num(o["at"]),
+        J.num(o["arr"]), J.str(o["kind"]))
+
+    fun planTrip(o: JsonObject) = PlanTrip(J.arr(o["rides"]).map { planRide(it.jsonObject) }, J.num(o["start"]), J.num(o["end"]))
+
+    fun dockIn(o: JsonObject, t: Double) = DockIn(t, J.arr(o["trips"]).map { planTrip(it.jsonObject) }, J.int(o["best"]), J.str(o["source"]) ?: "dock", J.int(o["tz"]))
+
+    fun restoreIn(o: JsonObject, t: Double) = RestoreIn(t, J.obj(o["memo"])?.let { nl.haltewekker.ride.TravelMemo.fromJson(it) }, J.int(o["tz"]))
+
+    fun userIn(u: JsonObject, t: Double): UserIn {
+        val verb = Keys.TAKES.firstOrNull { u.containsKey(it) }
+        val take = verb?.let { v ->
+            if (v == "switch") J.obj(u["switch"])!!.let { sw -> TakeIn(v, planTrip(J.obj(sw["to"])!!), J.str(sw["why"])) }
+            else TakeIn(v, planTrip(J.obj(u[v])!!))
+        }
+        return UserIn(t, J.str(u["pick"]), J.obj(u["hand"])?.let(::hand), take = take, remind = J.obj(u["remind"])?.let(::planTrip),
+            chip = J.str(u["chip"]), select = J.str(u["select"]),
+            ask = J.obj(u["ask"])?.let { AskPlanIn(J.str(it["mode"]) ?: "now", J.num(it["at"])) },
+            clear = J.obj(u["clear"])?.let { J.str(it["why"]) ?: "cleared" }, tz = J.int(u["tz"]))
+    }
+
+    fun dockFrame(o: JsonObject) = DockFrame(J.str(o["state"]) ?: "none", J.str(o["tripKey"]),
+        o["rides"]?.let { r -> J.arr(r).map { it.jsonObject }.map { DockRideFrame(J.str(it["key"])!!, J.str(it["line"]) ?: "", J.long(it["at"])!!) } },
+        J.long(o["dep"]), J.long(o["start"]), J.long(o["end"]), J.bool(o["inAnswer"]), J.str(o["remindKey"]), J.str(o["watchKey"]),
+        J.str(o["selected"]), J.str(o["tapped"]), J.str(o["best"]), o["told"]?.let { J.strings(it) })
+
+    fun itinFrame(o: JsonObject) = ItinFrame(J.int(o["version"]) ?: 0, J.strings(o["plannedBy"]))
 
     /** (S2a) One scenario event of the start gate, with its t (and the tz of the last look). */
     fun gateEvent(e: JsonObject, t: Double, tz: Int): Event? = when {
         e.containsKey("look") -> Event.Look(lookIn(J.obj(e["look"])!!, t, tz))
         e.containsKey("startResult") -> J.obj(e["startResult"])!!.let { Event.StartResult(StartResultIn(t, J.str(it["key"])!!, J.str(it["refused"]))) }
-        e.containsKey("user") -> J.obj(e["user"])!!.let { u -> Event.User(UserIn(t, J.str(u["pick"]), J.obj(u["hand"])?.let(::hand))) }
+        e.containsKey("user") -> Event.User(userIn(J.obj(e["user"])!!, t))
         else -> null
     }
 
