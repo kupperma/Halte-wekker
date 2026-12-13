@@ -136,6 +136,8 @@ extension TC {
     /// on it, and the Memo is emitted when it changed (SPEC 3.8).
     static func step(_ s: inout State, _ e: Event) -> Step {
         let t: Double = e.t
+        // (S6b review) told forgets the notice ids of rides that left more than a day ago (never on a restore)
+        if case .restore = e {} else { Keys.pruneTold(&s.dock, t: t) }
         let prev: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
         let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)

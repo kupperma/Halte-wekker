@@ -7,6 +7,28 @@ import Foundation
 /// emits the `Memo` the host keeps for a relaunch. Android's twin is travelcore/Keys.kt.
 extension TC {
     enum Keys {
+        /// (S6b review) `told` keeps a ride's notice ids this long after its scheduled departure (the RideKey's seconds).
+        static let toldKeep: Double = 86_400
+
+        /// The scheduled departure in a notice id `dock.<kind>|<trip>|<dep>|<from>[|…]`; nil when that is not a number.
+        static func toldDep(_ id: String) -> Int? {
+            let parts = id.split(separator: "|", omittingEmptySubsequences: false)
+            guard parts.count >= 4 else { return nil }
+            return Int(parts[2])
+        }
+
+        /// (S6b review) At the start of every step but a restore, `told` drops the ids of rides whose scheduled departure
+        /// is more than `toldKeep` before `t` (an id it cannot read stays): no notice of such a ride can come again, and
+        /// the set (and the Memo) no longer grows with every ride. A restore takes the Memo's told as it is (INV-37). As
+        /// Android's `Keys.pruneTold`.
+        static func pruneTold(_ m: inout DockMemory, t: Double) {
+            let keep: Set<String> = m.told.filter { id in
+                guard let d = toldDep(id) else { return true }
+                return !(Double(d) < t - toldKeep)
+            }
+            if keep.count != m.told.count { m.told = keep }
+        }
+
         /// `trip|<scheduled departure, whole seconds cut toward zero>|from` (the live time never enters it).
         static func rideKey(trip: String, dep: Double, from: String) -> String {
             trip + "|" + String(Num.int(dep)) + "|" + from

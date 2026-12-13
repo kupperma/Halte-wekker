@@ -67,6 +67,91 @@ final class TravelS6bTests: XCTestCase {
         }
     }
 
+    /// (S6b review, SPEC 4.7 "streets x 1.3") The best fix is a straight line; WalkPlan walks the route. A 13 min street
+    /// walk planned at your own pace (the planner already plans with it) is about 750 m straight: as a straight line it
+    /// was a 10 min walk, so the leave time moved 1 min later and you reached the stop after the bus. Along streets it
+    /// is 975 m, 13 min: nothing saved, the planner's leave time stays. A 20 min walk (1154 m straight) moved 2 min.
+    func test_leaveAtWalksStreets() {
+        XCTAssertEqual(TC.Reach.streetMetres(300), 390)
+        XCTAssertEqual(TC.Reach.streetMetres(751), 976)          // 976.3, whole metres
+        XCTAssertNil(TC.Reach.streetMetres(nil))
+        let mine = TC.WalkIn(speedMps: 1.25, walks: 6, plannerSpeedMps: 1.25)
+        let dep: Int = 1797003600
+        XCTAssertEqual(TC.Reach.leaveAt(depAt: dep, walkBefore: 13, metres: 750, walk: mine), dep - 13 * 60)
+        XCTAssertEqual(TC.Reach.shown(walkBefore: 13, metres: 750, walk: mine).walk, 13)
+        XCTAssertEqual(TC.Reach.leaveAt(depAt: dep, walkBefore: 20, metres: 1154, walk: mine), dep - 20 * 60)
+        // a faster walker still gains, by what the street walk saves beyond the 2 min spare: 975 m at 1.6 m/s is 11 min
+        let fast = TC.WalkIn(speedMps: 1.6, walks: 6, plannerSpeedMps: 1.25)
+        let sh: WalkPlan.Shown = TC.Reach.shown(walkBefore: 13, metres: 750, walk: fast)
+        XCTAssertEqual(sh.walk, 11)
+        XCTAssertEqual(sh.later, 0)
+        XCTAssertEqual(sh.spare, 2)
+        XCTAssertEqual(TC.Reach.leaveAt(depAt: dep, walkBefore: 13, metres: 750, walk: fast), dep - 13 * 60)
+        // never later than the street walk allows: depAt - leaveAt >= the street walk's minutes at your speed
+        for straight in stride(from: 100, through: 1500, by: 50) {
+            for wb in 2...20 {
+                let la: Int = TC.Reach.leaveAt(depAt: dep, walkBefore: wb, metres: straight, walk: mine)
+                let streetMin: Double = Double(straight) * 1.3 / 1.25 / 60
+                XCTAssertGreaterThanOrEqual(Double(dep - la) / 60, min(Double(wb), streetMin) - 0.0001,
+                                            "\(straight) m straight, \(wb) min planned")
+            }
+        }
+    }
+
+    /// (S6b review, K10) Waiting at the stop for a bus with no live time, 6 min after its time: the dock is gone (S6a,
+    /// Reach left at its time + 300 s) but "has left" waits until its time + 900 s (DockHold.waitWindow) while you stay at
+    /// the stop and its own GPS has not seen it leave; a live time, leaving the stop or its GPS past the stop tells it.
+    func test_leftHeldAtTheStop() {
+        let sched: Int = 1797003600
+        func dep(live: Bool) -> TC.TimeView {
+            TC.TimeView(at: sched, scheduled: sched, source: live ? .live : .timetable, feed: live ? .transitous : nil,
+                        asOf: live ? sched : nil, ageS: live ? 0 : nil, live: live, stale: false, delayMin: 0,
+                        label: live ? "on time" : "timetable")
+        }
+        var d = TC.DockFrame(state: "gone")
+        d.departure = dep(live: false)
+        d.verdict = "left"
+        d.atStop = true
+        let lk = TC.DockLookIn()
+        XCTAssertTrue(TC.DockRules.leftHeld(d, lk, t: sched + 360))              // 6 min late, at the stop: held
+        XCTAssertTrue(TC.DockRules.leftHeld(d, lk, t: sched + 899))
+        XCTAssertFalse(TC.DockRules.leftHeld(d, lk, t: sched + 900))             // the hold limit: told
+        var seen = lk
+        seen.seen = .left
+        XCTAssertFalse(TC.DockRules.leftHeld(d, seen, t: sched + 360))           // its own GPS past the stop
+        var away = d
+        away.atStop = false
+        XCTAssertFalse(TC.DockRules.leftHeld(away, lk, t: sched + 360))          // not at the stop
+        var live = d
+        live.departure = dep(live: true)
+        XCTAssertFalse(TC.DockRules.leftHeld(live, lk, t: sched + 360))          // a fresh live time that has gone
+    }
+
+    /// (S6b review) The told set forgets a ride's notice ids a day after its scheduled departure, so the Memo no longer
+    /// grows with every commute; an id it cannot read stays; a restore takes the Memo's set as it is (INV-37).
+    func test_toldForgetsOldRides() {
+        XCTAssertEqual(TC.Keys.toldDep("dock.timeToGo|T5a|1797003600|S1"), 1797003600)
+        XCTAssertEqual(TC.Keys.toldDep("dock.late|T5a|1797003600|S1|4"), 1797003600)
+        XCTAssertNil(TC.Keys.toldDep("dock.faster|T5a"))
+        XCTAssertNil(TC.Keys.toldDep("dock.left|T5a|soon|S1"))
+        var m = TC.DockMemory()
+        let old: String = "dock.timeToGo|T305a|1796900000|S1"
+        let today: String = "dock.late|T5a|1797003600|S1|4"
+        let odd: String = "dock.left|T5a|soon|S1"
+        m.told = [old, today, odd]
+        TC.Keys.pruneTold(&m, t: 1796900000 + 86_400)                             // exactly a day: kept
+        XCTAssertEqual(m.told, [old, today, odd])
+        TC.Keys.pruneTold(&m, t: 1796900000 + 86_401)
+        XCTAssertEqual(m.told, [today, odd])
+        // through the engine: a restore keeps the Memo's told, the next event drops the old ride's ids
+        var s = TC.State()
+        let memo = TC.Memo(told: [old, today])
+        _ = TC.step(&s, .restore(TC.RestoreIn(t: 1797003000, memo: memo)))
+        XCTAssertEqual(s.dock.told, [old, today])
+        _ = TC.step(&s, .clock(t: 1797003060, tz: 3600))
+        XCTAssertEqual(s.dock.told, [today])
+    }
+
     // MARK: Time to go and the dock notices (SPEC 4.12 S6b)
 
     /// The event cases: per step the whole dock frame, the effects in order and the violations.

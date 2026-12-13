@@ -95,11 +95,18 @@ extension TC {
         /// m/s: the planner's walking pace when the host passes none (`Habits.PLANNER_WALK`, Android's twin).
         static let plannerWalk: Double = 1.2
 
-        /// `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres:
-        /// `walkBefore` is the planner's walk to the first ride's stop in whole minutes.
+        /// (S6b review, SPEC 4.7 "streets x 1.3 as DockHold.streets") The walk's length from the best fix's straight
+        /// metres: along streets, `streets` (1.3) times the straight line, whole metres (as `by` and `reachable` walk it).
+        /// `WalkPlan` takes the walk's own length, so the straight line alone made the walk short and the leave time late.
+        static func streetMetres(_ metres: Int?) -> Double? {
+            metres.map { Num.round(Double($0) * streets) }
+        }
+
+        /// `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres along
+        /// streets (`streetMetres`): `walkBefore` is the planner's walk to the first ride's stop in whole minutes.
         static func shown(walkBefore: Int, metres: Int?, walk: WalkIn?) -> WalkPlan.Shown {
             let pace: Double = walk.map { $0.plannerSpeedMps > 0 ? $0.plannerSpeedMps : plannerWalk } ?? plannerWalk
-            return WalkPlan.shown(planned: walkBefore, metres: metres.map(Double.init), speed: walk?.speedMps,
+            return WalkPlan.shown(planned: walkBefore, metres: streetMetres(metres), speed: walk?.speedMps,
                                   walks: walk?.walks ?? 0, plannerSpeed: pace)
         }
 

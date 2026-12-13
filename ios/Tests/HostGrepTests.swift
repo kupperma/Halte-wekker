@@ -70,6 +70,10 @@ final class HostGrepTests: XCTestCase {
     /// on whichever train the planner finds nearest the minute, and tells the core (`byTrain`).
     func test_byTrainPassesKey() throws { try check("byTrainPassesKey") }
 
+    /// S6b (logs-13, F17): "Continue your trip" after an end by hand goes on only when the ride had got going: at a
+    /// change, or when the core's resume rule on the ride frame says so (`TC.Project.resume`), never at a finished trip.
+    func test_resumeFromFrame() throws { try check("resumeFromFrame") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

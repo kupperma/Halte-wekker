@@ -992,8 +992,10 @@ final class GoStore: ObservableObject {
         }
         if let m = missed, now.timeIntervalSince(m.at) >= 120, trip?.phase == .idle {
             missed = nil
-            // (travel S6b) the dock's own notice for that ride (has left, too late) said it already: not twice
-            if Self.coreTold(["left", "tooLate"], m.trip.first) { return }
+            // (travel S6b) the dock's own notice for that ride (has left, too late) said it already: not twice; (S6b
+            // review, K10) and while the dock machine has that trip it tells "has left" itself, held while you wait at
+            // the stop for a bus with no live time, so this never says it before (or instead of) the machine
+            if Self.coreTold(["left", "tooLate"], m.trip.first) || Self.coreOwns(m.trip) { return }
             tell("\(Self.title(m.trip.first)) has left", "Next: \(Self.what(p.first)) at \(Fmt.hhmm(p.first.departure)) from \(Fmt.place(p.first.fromStop)) · \(d.short) \(Fmt.hhmm(p.end))", kind: "late")
         }
     }
@@ -2192,6 +2194,13 @@ final class GoStore: ObservableObject {
         case "cancelled": return "cancelled"
         default: return "late"
         }
+    }
+
+    /// (travel S6b review) The dock machine has `t` docked with its leave clock (an S6b look): its own notices tell what
+    /// happens to it (has left, held at the stop while a bus with no live time may only be late), not this store's.
+    static func coreOwns(_ t: DoorTrip) -> Bool {
+        guard let d = TravelHost.shared.frame.dock else { return false }
+        return d.tripKey == t.key && d.leaveAt != nil
     }
 
     /// (travel S6b) The core told one of the dock's notices `kinds` ("left", "tooLate", "cancelled") for the ride `r`

@@ -206,6 +206,9 @@ final class LegacyReaderTests: XCTestCase {
             // an on-board trip has no walk: an S6a look, no leave clock or late notices for it (as Android's DockFeed)
             ("ios/App/Go.swift", ["within": "private func lookIn\\(",
                                   "mustContain": ["look\\.walkBefore = f\\.fromId != \"onboard\" \\? f\\.walkBefore : nil"]]),
+            // (K10) while the dock machine has the missed trip docked with its leave clock, it tells "has left" itself
+            // (held while you wait at the stop for a bus with no live time): the store's own words never come first
+            ("ios/App/Go.swift", ["mustContain": ["coreTold\\(\\[\"left\", \"tooLate\"\\], m\\.trip\\.first\\) \\|\\| Self\\.coreOwns\\(m\\.trip\\)"]]),
         ]
         for (f, e) in page { bad += try HostGrepTests.problems(e, TravelFiles.source(f)).map { f + " " + $0 } }
         XCTAssertEqual(bad, [], "legacy reads left in s6b (SPEC A.2):\n" + bad.joined(separator: "\n"))

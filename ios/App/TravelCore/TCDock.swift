@@ -461,13 +461,21 @@ extension TC.DockRules {
         return "Next: " + (r.line.isEmpty ? "?" : r.line) + " at " + TC.Num.hhmm(Double(at), tz)
     }
 
+    /// (S6b review, K10) "Has left" waits while you are at the stop (the at-stop bit), the departure is not live and its
+    /// own GPS has not seen it leave, until `departure.at + DockHold.waitWindow` (900 s): with no live time the bus may
+    /// only be late. The state is gone all the same (S6a); only the notice waits. As Android's `Dock.leftHeld`.
+    static func leftHeld(_ d: TC.DockFrame, _ lk: TC.DockLookIn, t: Int) -> Bool {
+        guard let dep = d.departure else { return false }
+        return d.atStop == true && !dep.live && lk.seen != .left && t < dep.at + Int(DockHold.waitWindow)
+    }
+
     /// The S6b notices for the repaired dock frame `d` at `t` (the frame's whole time), before `told` is updated; each
     /// id at most once ever (not when told). Only with an S6b look (walkBefore) and a docked key; never on a restore
     /// step (the engine does not ask then). The rules are tc-scenarios-s6b.json's about:
     /// - timeToGo `dock.timeToGo|<rk>`: walkBefore >= 2, state watching|leaveSoon|needsLocation, verdict not
     ///   tooLate|left|cancelled, leaveAt - 60 <= t <= leaveAt + 180 and t < departure.
-    /// - then, not when ended, planned or boarding: cancelled (verdict cancelled), left (gone and left), tooLate (verdict
-    ///   tooLate, watching|leaveSoon, t >= leaveAt), each with Take next's words;
+    /// - then, not when ended, planned or boarding: cancelled (verdict cancelled), left (gone and left; not while
+    ///   `leftHeld`), tooLate (verdict tooLate, watching|leaveSoon, t >= leaveAt), each with Take next's words;
     /// - with a live departure before it goes and not cancelled or left: late `|<delay>` (2 min or more, 2 min from each
     ///   told), early (leaves early), onTimeAgain (on time after a told late). The history is the told set alone.
     static func notices(_ m: TC.DockMemory, _ d: TC.DockFrame?, t: Int) -> [TC.Effect] {
@@ -499,7 +507,7 @@ extension TC.DockRules {
         if v == "cancelled" {
             add("dock.cancelled|" + rk, "cancelled", cap(what) + " at " + hs + " is cancelled", nw)
         } else if v == "left" && st == "gone" {
-            add("dock.left|" + rk, "left", cap(what) + " has left", nw)
+            if !leftHeld(d, lk, t: t) { add("dock.left|" + rk, "left", cap(what) + " has left", nw) }
         } else if v == "tooLate" && (st == "watching" || st == "leaveSoon") && t >= la {
             add("dock.tooLate|" + rk, "tooLate", "Too late for " + what, nw)
         }
