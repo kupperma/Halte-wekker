@@ -221,4 +221,25 @@ class DockLooksTest {
         assertNull("another trip: the planner's line", DockLooks.walkLine(trip(withStop(ride("B", dep + 600))), f, book, now))
         assertNull("no leave clock: none", DockLooks.walkLine(t, f.copy(leaveAt = null), book, now))
     }
+    /**
+     * (travel S7, carried over from S6b, INV-27) The dock bar counts the core's leave time at its own ticking clock, as
+     * the home card and the widget do: the frame's words were said at the frame's t (one dock event ago at most).
+     */
+    @Test fun barCountsTheLeaveTimeAtItsOwnClock() {
+        val dep = T0 + 1800
+        val t = trip(withStop(ride("A", dep)).copy(walkBefore = 6))
+        val s = State()
+        TC.step(s, Event.User(UserIn(T0, take = TakeIn("take", TripKeys.trip(t)), tz = 0)))
+        val heardAt = dep - 900
+        val look = DockLook(fixes = DockLooks.fixes(listOf(DockLooks.Heard(at(300.0), 15.0, heardAt - 5)), stop, heardAt),
+            times = DockLooks.times(t, null), leaveAt = t.start, walkBefore = 6, stop = "Stop A", what = "bus 5")
+        val f = TC.step(s, Event.Dock(DockIn(heardAt, null, tz = 0, look = look))).frame.dock!!
+        val leave = f.leaveAt!!.toDouble()
+        assertEquals(DockLooks.leaveWords(leave, heardAt), f.leaveWords)
+        val later = leave - 100
+        val v = DockLooks.view(t, false, f, riding = false, ended = false, now = later, departure = dep, canWalk = true)
+        assertEquals("Leave in 2 min", v.leaveWords)
+        assertEquals(DockLooks.leaveWords(leave, later), v.leaveWords)
+        assertEquals("Leave now", DockLooks.view(t, false, f, riding = false, ended = false, now = leave - 20, departure = dep, canWalk = true).leaveWords)
+    }
 }

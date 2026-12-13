@@ -140,7 +140,9 @@ object DockLooks {
             primary = DockLine.Primary.entries.firstOrNull { it.key == mine.primary } ?: DockLine.Primary.NONE, needsLocation = needs,
             ringTarget = mine.ring?.target?.toDouble() ?: t.start, metres = mine.metres?.toDouble(), next = mine.next, core = true,
             fast = mine.state == Dock.MOVING, boarding = mine.boardingVehicle,
-            leaveAt = mine.leaveAt?.toDouble() ?: t.start, leaveWords = mine.leaveWords ?: leaveWords(mine.leaveAt?.toDouble() ?: t.start, now))
+            // (travel S7, carried over from S6b, INV-27) the core's one leave time, counted at the bar's own ticking `now`
+            // (as the home card and the widget): the frame's words are of the frame's t, up to one dock event old
+            leaveAt = mine.leaveAt?.toDouble() ?: t.start, leaveWords = leaveWords(mine.leaveAt?.toDouble() ?: t.start, now))
     }
 
     /**
