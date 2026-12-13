@@ -20,7 +20,7 @@
   "s8a",
   "s8b"
  ],
- "current": "s6b",
+ "current": "s7",
  "steps": {
   "s1a": [
    "dock-6",
@@ -127,7 +127,6 @@
    "logs-13"
   ],
   "s7": [
-   "dock-5",
    "match-5",
    "change-9",
    "change-11",
@@ -137,6 +136,7 @@
    "change-21"
   ],
   "s8a": [
+   "dock-5",
    "plan-3",
    "plan-4",
    "plan-5",

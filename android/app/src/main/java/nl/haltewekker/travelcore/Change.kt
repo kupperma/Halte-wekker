@@ -52,6 +52,8 @@ data class ChangeIn(
     val you: YouIn? = null,
     val walk: WalkIn? = null,
     val boardedNextKey: String? = null,
+    /** S7: the itinerary version this snapshot was made for (INV-29: an older one is dropped). */
+    val version: Int? = null,
 )
 
 data class NextRideFrame(

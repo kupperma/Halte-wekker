@@ -40,7 +40,10 @@ data class Snapshot(val key: String, val rides: List<SnapRide>, val start: Long,
 /** What survives a relaunch (SPEC 3.8): the host stores it, nothing else writes it. */
 data class Memo(val tripKey: String? = null, val snap: Snapshot? = null, val planned: Boolean = false, val remind: String? = null,
                 val version: Int = 0, val plannedBy: List<String> = emptyList(), val told: List<String> = emptyList(),
-                val once: List<String> = emptyList())
+                val once: List<String> = emptyList(),
+                /** S7 (once an edit was applied): the itinerary's legs, the user version's legs and number, dest, the open offer. */
+                val legs: List<ItinLeg>? = null, val userLegs: List<ItinLeg>? = null, val userVersion: Int? = null,
+                val dest: String? = null, val offer: ItinOffer? = null)
 
 /** The Memo by another name, for `Effect.Memo`'s field (inside `Effect`, `Memo` is the effect itself). */
 typealias KeptMemo = Memo
@@ -69,8 +72,13 @@ data class DockFrame(val state: String, val tripKey: String? = null, val rides: 
                      val ring: DockRing? = null, val next: String? = null,
                      val leaveAt: Long? = null, val leaveWords: String? = null)
 
-/** `frame.itinerary` (S5 part): the version (a new docked key + 1) and who planned each leg. */
-data class ItinFrame(val version: Int, val plannedBy: List<String>)
+/**
+ * `frame.itinerary` (S5 part): the version (a new docked key + 1) and who planned each leg. (S7, once an edit was applied)
+ * the latest user version, the fixed destination, the legs (absolute numbers, who planned each), `meant` (the user
+ * version's rides by leg number - 1, INV-30) and the open offer (INV-29).
+ */
+data class ItinFrame(val version: Int, val plannedBy: List<String>, val userVersion: Int? = null, val dest: String? = null,
+                     val legs: List<ItinLeg>? = null, val meant: List<String>? = null, val offer: ItinOffer? = null)
 
 /** The dock's memory; best, tapped, selected, inAnswer, the answer last logged and the wants are rebuilt, never kept. */
 class DockMemory {
@@ -94,6 +102,12 @@ class DockMemory {
     var lookT: Double? = null
     var atStop = false
     var logged: Triple<String, String?, String>? = null
+    /** (S7) The itinerary: legs, the latest user version's legs and number, the fixed destination, the open offer. */
+    var legs: List<ItinLeg> = emptyList()
+    var userLegs: List<ItinLeg> = emptyList()
+    var userVersion = 0
+    var dest: String? = null
+    var offer: ItinOffer? = null
 
     fun empty(): Boolean = key == null && remind == null && version == 0 && best == null && tapped == null && selected == null &&
         inAnswer == null && told.isEmpty()
@@ -151,19 +165,24 @@ object Keys {
         return Dock.part(f, m, t, sf)
     }
 
-    fun itinerary(m: DockMemory): ItinFrame = ItinFrame(m.version, m.plannedBy)
+    fun itinerary(m: DockMemory): ItinFrame = Itinerary.frame(m)
 
     /** The memo: the docked trip, version, plannedBy, told, and the once set's guard keys of the current ride key. */
     fun memo(m: DockMemory, once: Set<String>, rideKey: String?): Memo = Memo(
         tripKey = m.key, snap = if (m.key != null) m.snap else null, planned = m.planned, remind = m.remind, version = m.version,
         plannedBy = m.plannedBy, told = m.told.sorted(),
-        once = if (rideKey == null) emptyList() else once.filter { it.startsWith("guard|") && it.split("|", limit = 3).getOrNull(2) == rideKey }.sorted())
+        once = if (rideKey == null) emptyList() else once.filter { it.startsWith("guard|") && it.split("|", limit = 3).getOrNull(2) == rideKey }.sorted(),
+        legs = m.legs.takeIf { it.isNotEmpty() }, userLegs = m.userLegs.takeIf { m.legs.isNotEmpty() },
+        userVersion = m.userVersion.takeIf { m.legs.isNotEmpty() }, dest = m.dest.takeIf { m.legs.isNotEmpty() },
+        offer = m.offer.takeIf { m.legs.isNotEmpty() })
 
     /** One S5 user event (one member): the take-like records, remind, chip, select, ask, clear. */
     fun user(m: DockMemory, u: UserIn, t: Double): List<Effect> {
         val k0 = m.key
         val out = userS5(m, u, t)
         if (m.key != k0) Dock.dropLook(m)
+        // S7: a take with a new docked key starts a new itinerary (its take edit comes from the host)
+        if (u.take != null && m.key != k0) Itinerary.clear(m)
         return out
     }
 
@@ -264,6 +283,10 @@ object Keys {
         m.remind = mm.remind
         m.version = mm.version
         m.plannedBy = mm.plannedBy
+        Itinerary.clear(m)
+        if (!mm.legs.isNullOrEmpty()) {
+            m.legs = mm.legs; m.userLegs = mm.userLegs ?: emptyList(); m.userVersion = mm.userVersion ?: 0; m.dest = mm.dest; m.offer = mm.offer
+        }
         m.told.clear(); m.told += mm.told
         once += mm.once
         val sn = m.snap

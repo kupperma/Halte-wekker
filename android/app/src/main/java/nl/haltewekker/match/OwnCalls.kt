@@ -100,4 +100,11 @@ object OwnCalls {
         if (last == null || dest == null) return true
         return Geo.metres(last, dest) <= REACH_NEAR
     }
+
+    /**
+     * (travel S7, K16) The way on to offer from the planner's ways (each way's last stop, in its order): the first that
+     * [reaches] where you go, else the first; null: no ways (tc-itinerary-vectors.json onwardPlan).
+     */
+    fun reaching(lasts: List<GeoPoint?>, dest: GeoPoint?): Int? =
+        if (lasts.isEmpty()) null else lasts.indexOfFirst { reaches(it, dest) }.takeIf { it >= 0 } ?: 0
 }

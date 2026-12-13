@@ -1,0 +1,3915 @@
+{
+ "about": "S7 reference (SPEC 6 \"S7\", 4.13 TCItinerary; INV-29..32). Pure, standard library only. Imported by gen_s7.py; every\nexpected value of the S7 files comes from here, never by hand.\n\nIt builds on ../s6bfix-gen/ref_core_s6b.py (the S6b chain: S1b..S6b). One event is new (`edit`); the change snapshot\ngets an optional `version`; the itinerary frame and the Memo get the S7 members only once an edit was applied (so every\nearlier vector holds unchanged).\n\nEDIT {kind, by: user|engine, at (the absolute 1-based leg number of the first leg it writes; take: 1), legs: [{ride (the\n  trip id), line, to (the leg's stop key)}], dest? (where the trip goes; take sets it), offer? (true: an engine offer\n  to show with one \"Do this\", nothing applied), gate? (the RebuildGate input, below)}.\n  Kinds: user only take, switchChange, takeFaster; either stayOn, betterStop, ownCallsReroute, homeStop, yourStop,\n  myStop; engine only vehicleSwitch, wrongWay, replanOnto, revert (back to the latest user version after a vehicle\n  switch: legs = the user version's legs, only when some leg is the engine's, else nothing at all).\n  A kind it does not know, or by the wrong side: refused (\"unknown kind\" / \"not by <by>\").\n  cur = the ride frame's legNo (1-based; 1 without a ride frame). A non-take edit with at < cur would rewrite a done leg:\n  INV-31 (detail \"leg <at> is done\", repair \"restored\"): its first cur - at legs are dropped and at = cur (none left:\n  refused \"done legs\"). at > the legs + 1: refused \"leg <at> out of range\".\n  RebuildGate (INV-32) for stayOn and betterStop by the engine (applied or offered):\n    how = the ride frame's vehicle how (else gate.how); confirmed = how gps|live and gate.confirmedS >= 60, else\n    \"not confirmed\"; gate.legAgeS < 120: \"leg under 2 min\"; gate.toStopM or gate.toStopS missing: \"stop unknown\";\n    toStopM < 1500 or toStopS < 180: \"too near the stop\"; liveEnd = the trip frame's end.at before the step (else\n    gate.liveEnd; none: \"no live end\"); gain = liveEnd - gate.newEnd; changesNew = the edit's legs - 1 (its first leg is\n    the one on the vehicle you are on: the change off it counts, change-10); changesNow = the itinerary's legs numbered\n    >= at, - 1. Passes when gain >= 180, or changesNew < changesNow and gain >= 0; else \"no gain\".\n  Refused: no effect, one line \"ride edit · refused <kind> → <to> · <why> · by <by>\" once per (kind, to, why).\n  Offer (passed): offer = {kind, version, to}; effect {kind: offer, what: <kind>, version}; line\n    \"ride edit · v<version> offer <kind> → <to>[ · gain <m> min] · by engine\" once per (kind, to, version).\n  Applied: take: legs = the edit's legs numbered 1..n by user, dest = edit.dest; version + 1 unless no legs were held\n    yet and the docked trip's rides are these rides (the dock's take already counted it). Others: legs = the legs before\n    at + the edit's legs numbered at.. by <by>; version + 1. revert: legs = the user version's legs. plannedBy = each\n    leg's by. A user edit: userVersion = version, the user legs = legs. dest: an engine edit never moves it (an engine\n    edit naming another dest: INV-31 \"dest moved\", dest kept); a user edit with a dest sets it. The offer goes; the\n    version-owned change memory goes (the last change snapshot, its hold, the change frame) and the trip frame with it\n    (INV-29; the host sends the new ride and change snapshots in the same pass, change-21).\n    Effect {kind: edit, what: <kind>, version, by}; line \"ride edit · v<version> <kind> → <to>[ · gain <m> min] · by <by>\"\n    (gain only with a gate: whole minutes, floor). to = the last new leg's to.\n  A user take on the dock (S5 take-like with a new key) starts a new itinerary: legs, user legs, userVersion, dest and\n  offer cleared (version + 1 as S5).\nCHANGE (S7 member): version? A change snapshot of an older version than the itinerary's is dropped (INV-29, key its\n  planned key, detail \"change of v<x> at v<y>\", repair \"dropped\"): the step is as an empty one (frames as they were).\nFRAME itinerary (S7 members, once legs are held): userVersion, dest?, legs [{no, ride, line, to, by}], meant [the\n  user version's rides, by leg number - 1] (meant(k) = meant[k - 1]: INV-30, derived, never stored apart), offer?\n  {kind, version, to}.\nMEMO (S7 members, once legs are held): legs, userLegs, userVersion, dest?, offer?; restore seeds them.\nINVARIANTS (pure, on the step's final frame): INV-29 an offer of another version than the frame's (dropped); INV-30 a\n  leg by user whose meant differs (recomputed from the user legs); INV-31 on an engine edit's step a dest other than\n  before (restored), legs not numbered 1..n (renumbered), the legs before at changed (restored); INV-32 an edit or offer\n  effect of a gated engine edit whose gate does not pass (edit refused: the effect dropped, the itinerary as before).\n  Guard line once per (INV, key): \"ride guard · INV-xx <key> · <detail> · <words>\".\nWRONG BUS FIX (host rule, change-23): of the planner's ways from where you are, the first whose first ride is the\n  vehicle you are on and whose first ride's stop (where you get off it) is among that vehicle's calls ahead; none: no\n  fix (the card says WrongBus.NO_FIX). Never another ride's plan.\nONWARD PLAN (host rule, K16 remainder): of the planned ways, the first (soonest) whose last stop is within 2000 m of\n  where you are going (OwnCalls.reaches); none: the first way.\n\nTEST FORMAT. apply, meant, reset: {name, note, in {events}, want[]}: the events through a fresh State (the scenario runner's order); want[i] for the i-th step: itinerary (the frame's, canonical; absent: none), effects (that step's edit and offer effects: kind, what, version, by), logs (its log lines that start 'ride edit' or 'ride guard'), viol (its violations), change (a change frame present). rebuildGate: {in {gate, how, liveEnd, changesNew, changesNow}, want: null (passes) or the refusal}. wrongBusFix: {in {vehicle, ways [{rides [{trip, to}]}], callsAhead [stop keys]}, want: the way's index or null}. onwardPlan: {in {ways [{last?: {lat, lon}}], dest}, want: the way's index or null} (Geo.metres <= 2000).",
+ "spec": "SPEC v2 4.13, 6 S7; INV-29..32",
+ "version": 1,
+ "apply": [
+  {
+   "name": "take: version 1, legs by user, dest",
+   "note": "a take with nothing docked counts as a new version",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "take of the docked trip keeps its version",
+   "note": "the dock's take already counted it (v1); the ride's take holds the same rides",
+   "in": {
+    "events": [
+     {
+      "t": 1796996400,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T305a",
+          "line": "305",
+          "from": "stop:a",
+          "dep": 1796999400,
+          "arr": 1797000900
+         },
+         {
+          "trip": "T9a",
+          "line": "9",
+          "from": "stop:b",
+          "dep": 1797001200,
+          "arr": 1797002400
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "user switchChange from leg 2: legs before kept, absolute numbers",
+   "note": "v2: leg 1 kept as it was, legs 2 and 3 new, all by user",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000060,
+      "edit": {
+       "kind": "switchChange",
+       "by": "user",
+       "at": 2,
+       "legs": [
+        {
+         "ride": "T8a",
+         "line": "8",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7b",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "8",
+        "no": 2,
+        "ride": "T8a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7b",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T8a",
+       "T7b"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 2,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "switchChange",
+       "version": 2,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 switchChange → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "engine wrongWay keeps dest; naming another dest is INV-31",
+   "note": "dest stays place:z, a guard line",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000060,
+      "edit": {
+       "kind": "wrongWay",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T306a",
+         "line": "306",
+         "to": "stop:y"
+        },
+        {
+         "ride": "T9b",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:y"
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "306",
+        "no": 1,
+        "ride": "T306a",
+        "to": "stop:y"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9b",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "engine",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "wrongWay",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 wrongWay → stop:z · by engine",
+      "ride guard · INV-31 wrongWay · dest moved to place:y · restored"
+     ],
+     "viol": [
+      "INV-31"
+     ],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "engine kind by user and user kind by engine are refused",
+   "note": "one refused line each, no version",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1796999500,
+      "edit": {
+       "kind": "take",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1796999600,
+      "edit": {
+       "kind": "vehicleSwitch",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T306a",
+         "line": "306",
+         "to": "stop:b"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [
+      "ride edit · refused take → stop:z · not by engine · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [
+      "ride edit · refused vehicleSwitch → stop:b · not by user · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "an edit before the current leg is INV-31: the done leg is kept",
+   "note": "on leg 2 an engine edit from leg 1: its first leg dropped, legs 2 and 3 new",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 1,
+       "legCount": 3,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "to": {
+         "name": "Stop C",
+         "short": "Stop C",
+         "key": "stop:c",
+         "lat": 51.62,
+         "lon": 5.46
+        },
+        "kind": "bus",
+        "line": "9",
+        "plannedTripId": "T9a",
+        "plannedDep": 1797000000,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T9a",
+        "line": "9",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 9",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T9a",
+        "asOf": 1797000000,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000000,
+          "sched": 1797000000
+         },
+         {
+          "name": "Stop C",
+          "key": "stop:c",
+          "lat": 51.62,
+          "lon": 5.46,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000060,
+      "edit": {
+       "kind": "replanOnto",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9c",
+         "line": "9",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7b",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9c",
+        "to": "stop:c"
+       },
+       {
+        "by": "engine",
+        "line": "7",
+        "no": 3,
+        "ride": "T7b",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "engine",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "replanOnto",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 replanOnto → stop:z · by engine",
+      "ride guard · INV-31 replanOnto · leg 1 is done · restored"
+     ],
+     "viol": [
+      "INV-31"
+     ],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "revert: back to the user version; nothing to revert writes nothing",
+   "note": "the stay-on (one change fewer, no gain lost) is v2; revert is v3 with the user's legs; the second revert nothing",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000200,
+      "edit": {
+       "kind": "stayOn",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "gate": {
+        "legAgeS": 800,
+        "toStopM": 3000,
+        "toStopS": 600,
+        "newEnd": 1797002400,
+        "confirmedS": 180,
+        "liveEnd": 1797002400
+       }
+      }
+     },
+     {
+      "t": 1797000260,
+      "edit": {
+       "kind": "revert",
+       "by": "engine",
+       "at": 1,
+       "legs": []
+      }
+     },
+     {
+      "t": 1797000300,
+      "edit": {
+       "kind": "revert",
+       "by": "engine",
+       "at": 1,
+       "legs": []
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:c"
+       },
+       {
+        "by": "engine",
+        "line": "7",
+        "no": 2,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "engine",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "stayOn",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 stayOn → stop:z · gain 0 min · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 3
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "revert",
+       "version": 3,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v3 revert → stop:z · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 3
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "unknown kind refused",
+   "note": "one refused line",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "edit": {
+       "kind": "teleport",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "effects": [],
+     "logs": [
+      "ride edit · refused teleport → stop:z · unknown kind · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  }
+ ],
+ "meant": [
+  {
+   "name": "meant: the user version's rides, not the engine's",
+   "note": "meant [T305a, T9a] after the engine's vehicle switch; plannedBy [engine, user]",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000060,
+      "edit": {
+       "kind": "vehicleSwitch",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T306a",
+         "line": "306",
+         "to": "stop:b"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "306",
+        "no": 1,
+        "ride": "T306a",
+        "to": "stop:b"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "vehicleSwitch",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 vehicleSwitch → stop:b · by engine"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "meant follows a user edit",
+   "note": "the user's own stop on leg 2 (v3): meant is v3's legs, leg 1 the engine's ride as v3 held it",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000060,
+      "edit": {
+       "kind": "vehicleSwitch",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T306a",
+         "line": "306",
+         "to": "stop:b"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000120,
+      "edit": {
+       "kind": "yourStop",
+       "by": "user",
+       "at": 2,
+       "legs": [
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:y"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "306",
+        "no": 1,
+        "ride": "T306a",
+        "to": "stop:b"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "vehicleSwitch",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 vehicleSwitch → stop:b · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "engine",
+        "line": "306",
+        "no": 1,
+        "ride": "T306a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:y"
+       }
+      ],
+      "meant": [
+       "T306a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "engine",
+       "user"
+      ],
+      "userVersion": 3,
+      "version": 3
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "yourStop",
+       "version": 3,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v3 yourStop → stop:y · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "a new dock take starts a new itinerary",
+   "note": "legs, meant and dest cleared; version 2 (the dock's take)",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797003600,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "from": "stop:d",
+          "dep": 1797007200,
+          "arr": 1797008000
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 2
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    }
+   ]
+  }
+ ],
+ "reset": [
+  {
+   "name": "an applied edit drops the change frame; the next snapshot brings it back",
+   "note": "change frame gone on the edit's step, back at the same t with the v2 snapshot",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000015,
+      "change": {
+       "tz": 3600,
+       "nextLeg": 1,
+       "legCount": 2,
+       "isLastLeg": false,
+       "planned": {
+        "key": "T9a|1797001200|stop:b",
+        "line": "9",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001200,
+        "depTimes": [],
+        "arrSched": 1797002400,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       "options": [],
+       "version": 1
+      }
+     },
+     {
+      "t": 1797000300,
+      "edit": {
+       "kind": "homeStop",
+       "by": "engine",
+       "at": 2,
+       "legs": [
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:y"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000300,
+      "change": {
+       "tz": 3600,
+       "nextLeg": 1,
+       "legCount": 2,
+       "isLastLeg": false,
+       "planned": {
+        "key": "T9a|1797001200|stop:b",
+        "line": "9",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001200,
+        "depTimes": [],
+        "arrSched": 1797002300,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       "options": [],
+       "version": 2
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": true
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:y"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "homeStop",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 homeStop → stop:y · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:y"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": true
+    }
+   ]
+  },
+  {
+   "name": "a change snapshot of an older version is dropped (INV-29)",
+   "note": "the v1 snapshot after v2: dropped, one guard line",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000300,
+      "edit": {
+       "kind": "homeStop",
+       "by": "engine",
+       "at": 2,
+       "legs": [
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:y"
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000310,
+      "change": {
+       "tz": 3600,
+       "nextLeg": 1,
+       "legCount": 2,
+       "isLastLeg": false,
+       "planned": {
+        "key": "T9a|1797001200|stop:b",
+        "line": "9",
+        "kind": "bus",
+        "from": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b"
+        },
+        "depSched": 1797001200,
+        "depTimes": [],
+        "arrSched": 1797002400,
+        "arrTimes": [],
+        "cancelled": false,
+        "callsAtLegEnd": true
+       },
+       "options": [],
+       "version": 1
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:y"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "homeStop",
+       "version": 2,
+       "by": "engine"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 homeStop → stop:y · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "engine",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:y"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a"
+      ],
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "userVersion": 1,
+      "version": 2
+     },
+     "effects": [],
+     "logs": [
+      "ride guard · INV-29 T9a|1797001200|stop:b · change of v1 at v2 · dropped"
+     ],
+     "viol": [
+      "INV-29"
+     ],
+     "change": false
+    }
+   ]
+  },
+  {
+   "name": "an offer goes with the version",
+   "note": "offered at v1 (gain 5 min); the user's switch (v2) drops it",
+   "in": {
+    "events": [
+     {
+      "t": 1796999400,
+      "edit": {
+       "kind": "take",
+       "by": "user",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:b"
+        },
+        {
+         "ride": "T9a",
+         "line": "9",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "dest": "place:z"
+      }
+     },
+     {
+      "t": 1797000000,
+      "ride": {
+       "tz": 3600,
+       "phase": "riding",
+       "legNo": 0,
+       "legCount": 2,
+       "times": [],
+       "routeVersion": 0,
+       "leg": {
+        "from": {
+         "name": "Stop A",
+         "short": "Stop A",
+         "key": "stop:a",
+         "lat": 51.6,
+         "lon": 5.5
+        },
+        "to": {
+         "name": "Stop B",
+         "short": "Stop B",
+         "key": "stop:b",
+         "lat": 51.65,
+         "lon": 5.4
+        },
+        "kind": "bus",
+        "line": "305",
+        "plannedTripId": "T305a",
+        "plannedDep": 1796999400,
+        "plannedArr": 1797000900,
+        "headsign": "Stop Z"
+       },
+       "vehicle": {
+        "tripId": "T305a",
+        "line": "305",
+        "kind": "bus",
+        "headsign": "Stop Z",
+        "title": "Bus 305",
+        "how": "gps"
+       },
+       "trip": {
+        "lastArr": 1797002400,
+        "walkAfterS": 300
+       },
+       "calls": {
+        "owner": "T305a",
+        "asOf": 1796999400,
+        "origin": "fetched",
+        "list": [
+         {
+          "name": "Stop A",
+          "key": "stop:a",
+          "lat": 51.6,
+          "lon": 5.5,
+          "arr": 1796999400,
+          "sched": 1796999400
+         },
+         {
+          "name": "Stop B",
+          "key": "stop:b",
+          "lat": 51.65,
+          "lon": 5.4,
+          "arr": 1797000900,
+          "sched": 1797000900
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797000200,
+      "edit": {
+       "kind": "betterStop",
+       "by": "engine",
+       "at": 1,
+       "legs": [
+        {
+         "ride": "T305a",
+         "line": "305",
+         "to": "stop:d"
+        },
+        {
+         "ride": "T7a",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ],
+       "gate": {
+        "legAgeS": 800,
+        "toStopM": 3000,
+        "toStopS": 600,
+        "newEnd": 1797002100,
+        "confirmedS": 180,
+        "liveEnd": 1797002400
+       },
+       "offer": true
+      }
+     },
+     {
+      "t": 1797000260,
+      "edit": {
+       "kind": "switchChange",
+       "by": "user",
+       "at": 2,
+       "legs": [
+        {
+         "ride": "T8a",
+         "line": "8",
+         "to": "stop:c"
+        },
+        {
+         "ride": "T7b",
+         "line": "7",
+         "to": "stop:z"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": [
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "take",
+       "version": 1,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v1 take → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [],
+     "logs": [],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "9",
+        "no": 2,
+        "ride": "T9a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7a",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T9a",
+       "T7a"
+      ],
+      "offer": {
+       "kind": "betterStop",
+       "to": "stop:z",
+       "version": 1
+      },
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 1,
+      "version": 1
+     },
+     "effects": [
+      {
+       "kind": "offer",
+       "what": "betterStop",
+       "version": 1
+      }
+     ],
+     "logs": [
+      "ride edit · v1 offer betterStop → stop:z · gain 5 min · by engine"
+     ],
+     "viol": [],
+     "change": false
+    },
+    {
+     "itinerary": {
+      "dest": "place:z",
+      "legs": [
+       {
+        "by": "user",
+        "line": "305",
+        "no": 1,
+        "ride": "T305a",
+        "to": "stop:b"
+       },
+       {
+        "by": "user",
+        "line": "8",
+        "no": 2,
+        "ride": "T8a",
+        "to": "stop:c"
+       },
+       {
+        "by": "user",
+        "line": "7",
+        "no": 3,
+        "ride": "T7b",
+        "to": "stop:z"
+       }
+      ],
+      "meant": [
+       "T305a",
+       "T8a",
+       "T7b"
+      ],
+      "plannedBy": [
+       "user",
+       "user",
+       "user"
+      ],
+      "userVersion": 2,
+      "version": 2
+     },
+     "effects": [
+      {
+       "kind": "edit",
+       "what": "switchChange",
+       "version": 2,
+       "by": "user"
+      }
+     ],
+     "logs": [
+      "ride edit · v2 switchChange → stop:z · by user"
+     ],
+     "viol": [],
+     "change": false
+    }
+   ]
+  }
+ ],
+ "rebuildGate": [
+  {
+   "name": "passes: confirmed, old leg, far, 5 min gain",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "by live data counts as confirmed",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "live",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "by its times: not confirmed",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "times",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "not confirmed"
+  },
+  {
+   "name": "by hand: not confirmed",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "hand",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "not confirmed"
+  },
+  {
+   "name": "confirmed 59 s: not confirmed",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 59
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "not confirmed"
+  },
+  {
+   "name": "confirmed 60 s passes",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 60
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "no confirmed time: not confirmed",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "not confirmed"
+  },
+  {
+   "name": "leg 119 s old",
+   "in": {
+    "gate": {
+     "legAgeS": 119,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "leg under 2 min"
+  },
+  {
+   "name": "leg 120 s old passes",
+   "in": {
+    "gate": {
+     "legAgeS": 120,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "1499 m from the stop",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 1499,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "too near the stop"
+  },
+  {
+   "name": "179 s from the stop",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 179,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "too near the stop"
+  },
+  {
+   "name": "1500 m and 180 s pass",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 1500,
+     "toStopS": 180,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "stop distance unknown",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002400,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "stop unknown"
+  },
+  {
+   "name": "no live end",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": null,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "no live end"
+  },
+  {
+   "name": "gain 179 s, same changes: no gain",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002279,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": "no gain"
+  },
+  {
+   "name": "gain 180 s passes",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002280,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  },
+  {
+   "name": "-0 min with the change off the vehicle counted (change-10): same changes, no gain",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002100,
+    "changesNew": 2,
+    "changesNow": 2
+   },
+   "want": "no gain"
+  },
+  {
+   "name": "one change fewer at the same time passes",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002100,
+    "changesNew": 1,
+    "changesNow": 2
+   },
+   "want": null
+  },
+  {
+   "name": "one change fewer but 60 s later: no gain",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002100,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002040,
+    "changesNew": 1,
+    "changesNow": 2
+   },
+   "want": "no gain"
+  },
+  {
+   "name": "against the live end, not the planned one (change-23): late trip, 4 min gain",
+   "in": {
+    "gate": {
+     "legAgeS": 600,
+     "toStopM": 3000,
+     "toStopS": 600,
+     "newEnd": 1797002300,
+     "confirmedS": 120
+    },
+    "how": "gps",
+    "liveEnd": 1797002540,
+    "changesNew": 1,
+    "changesNow": 1
+   },
+   "want": null
+  }
+ ],
+ "wrongBusFix": [
+  {
+   "name": "the way that starts on your vehicle, its stop ahead",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [
+     {
+      "rides": [
+       {
+        "trip": "T157a",
+        "to": "stop:c"
+       },
+       {
+        "trip": "T9a",
+        "to": "stop:z"
+       }
+      ]
+     },
+     {
+      "rides": [
+       {
+        "trip": "T306a",
+        "to": "stop:d"
+       },
+       {
+        "trip": "T9a",
+        "to": "stop:z"
+       }
+      ]
+     }
+    ],
+    "callsAhead": [
+     "stop:c",
+     "stop:d",
+     "stop:e"
+    ]
+   },
+   "want": 1
+  },
+  {
+   "name": "no way starts on your vehicle: no fix (never the first plan, change-23)",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [
+     {
+      "rides": [
+       {
+        "trip": "T157a",
+        "to": "stop:c"
+       },
+       {
+        "trip": "T9a",
+        "to": "stop:z"
+       }
+      ]
+     },
+     {
+      "rides": [
+       {
+        "trip": "T8a",
+        "to": "stop:d"
+       }
+      ]
+     }
+    ],
+    "callsAhead": [
+     "stop:c",
+     "stop:d"
+    ]
+   },
+   "want": null
+  },
+  {
+   "name": "starts on your vehicle but its stop is not among the calls ahead: no fix",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [
+     {
+      "rides": [
+       {
+        "trip": "T306a",
+        "to": "stop:y"
+       },
+       {
+        "trip": "T9a",
+        "to": "stop:z"
+       }
+      ]
+     }
+    ],
+    "callsAhead": [
+     "stop:c",
+     "stop:d"
+    ]
+   },
+   "want": null
+  },
+  {
+   "name": "the first of two that fit",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [
+     {
+      "rides": [
+       {
+        "trip": "T306a",
+        "to": "stop:d"
+       },
+       {
+        "trip": "T9a",
+        "to": "stop:z"
+       }
+      ]
+     },
+     {
+      "rides": [
+       {
+        "trip": "T306a",
+        "to": "stop:e"
+       },
+       {
+        "trip": "T9b",
+        "to": "stop:z"
+       }
+      ]
+     }
+    ],
+    "callsAhead": [
+     "stop:d",
+     "stop:e"
+    ]
+   },
+   "want": 0
+  },
+  {
+   "name": "no ways: no fix",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [],
+    "callsAhead": [
+     "stop:d"
+    ]
+   },
+   "want": null
+  },
+  {
+   "name": "a way with no rides is skipped",
+   "in": {
+    "vehicle": "T306a",
+    "ways": [
+     {
+      "rides": []
+     },
+     {
+      "rides": [
+       {
+        "trip": "T306a",
+        "to": "stop:e"
+       }
+      ]
+     }
+    ],
+    "callsAhead": [
+     "stop:e"
+    ]
+   },
+   "want": 1
+  }
+ ],
+ "onwardPlan": [
+  {
+   "name": "the soonest way whose last stop reaches where you go",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.6,
+       "lon": 5.5
+      }
+     },
+     {
+      "last": {
+       "lat": 51.695,
+       "lon": 5.315
+      }
+     }
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 1
+  },
+  {
+   "name": "the first when it reaches",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.6905,
+       "lon": 5.3105
+      }
+     },
+     {
+      "last": {
+       "lat": 51.695,
+       "lon": 5.315
+      }
+     }
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 0
+  },
+  {
+   "name": "none reaches: the first way",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.6,
+       "lon": 5.5
+      }
+     },
+     {
+      "last": {
+       "lat": 51.5,
+       "lon": 5.6
+      }
+     }
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 0
+  },
+  {
+   "name": "a way with no last stop counts as reaching",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.6,
+       "lon": 5.5
+      }
+     },
+     {}
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 1
+  },
+  {
+   "name": "no ways: none",
+   "in": {
+    "ways": [],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": null
+  },
+  {
+   "name": "about 1.3 km off reaches (2000 m)",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.6,
+       "lon": 5.5
+      }
+     },
+     {
+      "last": {
+       "lat": 51.702,
+       "lon": 5.31
+      }
+     }
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 1
+  },
+  {
+   "name": "the first about 3.3 km off does not reach: the next that does",
+   "in": {
+    "ways": [
+     {
+      "last": {
+       "lat": 51.72,
+       "lon": 5.31
+      }
+     },
+     {
+      "last": {
+       "lat": 51.69,
+       "lon": 5.3
+      }
+     }
+    ],
+    "dest": {
+     "lat": 51.69,
+     "lon": 5.31
+    }
+   },
+   "want": 1
+  }
+ ]
+}

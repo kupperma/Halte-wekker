@@ -927,6 +927,31 @@
     "if let r = route, going, let n = TripResume\\.leg\\("
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "wrongBusFixFromOwnCalls",
+   "step": "s7",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun wrongBusFix\\(",
+   "mustContain": [
+    "nl\\.haltewekker\\.travelcore\\.Itinerary\\.wrongBusFix\\("
+   ],
+   "mustNotContain": [
+    "plans\\.firstOrNull\\(\\)"
+   ]
+  },
+  {
+   "method": "noStoredMeant",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": null,
+   "mustContain": [
+    "TC\\.Itinerary\\.meant\\("
+   ],
+   "mustNotContain": [
+    "private var meant: PlannedRide\\?",
+    "private var meantTo: Place\\?"
+   ]
   }
  ]
 }

@@ -251,6 +251,9 @@ class HostGrepTest {
     /** (travel S6b fix, INV-27) The home card counts the core's leave time at its own clock, with the core's walk minutes. */
     @Test fun homeWalkFromCore() = check("homeWalkFromCore")
 
+    /** (travel S7, change-23) The wrong-bus fix is a way that starts on your vehicle, its stop among its own calls ahead. */
+    @Test fun wrongBusFixFromOwnCalls() = check("wrongBusFixFromOwnCalls")
+
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
         assertEquals("one entry per method", mine.size, mine.toSet().size)

@@ -12324,6 +12324,406 @@
      "isNull": true
     }
    ]
+  },
+  {
+   "id": "F11-s7",
+   "step": "s7",
+   "covers": [
+    "change-10"
+   ],
+   "regression": [],
+   "source": "F11, curated from a field ride (iOS 0.54.23), the S7 part: on the earlier IC (you took it with no switch), 39 s into the leg the old app offered a stay-on-to-a-place better stop as 13 min earlier, against the planned end. No offer 39 s into the leg (the IC not yet confirmed for 60 s, the leg under 120 s); at 170 s the same way is under 3 min better than the live end of the IC you are on: none. Leg start and the offer's offset from the log, shifted; the arrivals shaped from the logged minutes.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796999940,
+     "edit": {
+      "kind": "take",
+      "by": "user",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T5a",
+        "line": "5",
+        "to": "Stop C"
+       },
+       {
+        "ride": "TICa",
+        "line": "IC",
+        "to": "Stop Z"
+       }
+      ],
+      "dest": "Place Z"
+     }
+    },
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a"
+       },
+       "to": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c"
+       },
+       "kind": "bus",
+       "line": "5",
+       "plannedTripId": "T5a",
+       "plannedDep": 1796999940,
+       "plannedArr": 1797000114,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T5a",
+       "line": "5",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 5",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797004620,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000530,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 1,
+      "legCount": 2,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop C",
+        "short": "Stop C",
+        "key": "stop:c"
+       },
+       "to": {
+        "name": "Stop Z",
+        "short": "Stop Z",
+        "key": "stop:z"
+       },
+       "kind": "train",
+       "line": "IC",
+       "plannedTripId": "TICa",
+       "plannedDep": 1797000525,
+       "plannedArr": 1797004200,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "TICb",
+       "line": "IC",
+       "kind": "train",
+       "headsign": "Stop Z",
+       "title": "IC",
+       "how": "live"
+      },
+      "trip": {
+       "lastArr": 1797004200,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000569,
+     "edit": {
+      "kind": "betterStop",
+      "by": "engine",
+      "at": 2,
+      "legs": [
+       {
+        "ride": "TICb",
+        "line": "IC",
+        "to": "Stop Y"
+       },
+       {
+        "ride": "T5b",
+        "line": "5",
+        "to": "Stop Z"
+       }
+      ],
+      "gate": {
+       "legAgeS": 39,
+       "toStopM": 30000,
+       "toStopS": 2400,
+       "newEnd": 1797004040,
+       "confirmedS": 40,
+       "liveEnd": 1797004200
+      },
+      "offer": true
+     }
+    },
+    {
+     "t": 1797000700,
+     "edit": {
+      "kind": "betterStop",
+      "by": "engine",
+      "at": 2,
+      "legs": [
+       {
+        "ride": "TICb",
+        "line": "IC",
+        "to": "Stop Y"
+       },
+       {
+        "ride": "T5b",
+        "line": "5",
+        "to": "Stop Z"
+       }
+      ],
+      "gate": {
+       "legAgeS": 170,
+       "toStopM": 28000,
+       "toStopS": 2300,
+       "newEnd": 1797004040,
+       "confirmedS": 170,
+       "liveEnd": 1797004200
+      },
+      "offer": true
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000800
+     ],
+     "path": "effects",
+     "notContainsKind": "offer"
+    },
+    {
+     "t": 1797000569,
+     "path": "log",
+     "contains": "ride edit · refused betterStop → Stop Z · not confirmed"
+    },
+    {
+     "t": 1797000700,
+     "path": "log",
+     "contains": "ride edit · refused betterStop → Stop Z · no gain"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000569,
+     "path": "effects",
+     "containsKind": "offer",
+     "note": "main: offered 39 s into the leg, -13 min against the planned end"
+    }
+   ]
+  },
+  {
+   "id": "F13-s7",
+   "step": "s7",
+   "covers": [
+    "match-5"
+   ],
+   "regression": [],
+   "source": "F13, curated from a field ride (iOS 0.54.0), the S7 part: the docked 305 was the user's plan; the app's own re-plan put 157 on the leg and started it; minutes later it switched to the 305. meant stays the docked 305 throughout, so no wrong-bus notice and no usual-line learning against 157. Event offsets from the log, shifted.",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796996400,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T305a",
+         "line": "305",
+         "from": "Stop A",
+         "dep": 1796999998,
+         "arr": 1797001800
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1796999998,
+     "edit": {
+      "kind": "take",
+      "by": "user",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T305a",
+        "line": "305",
+        "to": "Stop B"
+       }
+      ],
+      "dest": "Place B"
+     }
+    },
+    {
+     "t": 1797000000,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a"
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "kind": "bus",
+       "line": "305",
+       "plannedTripId": "T305a",
+       "plannedDep": 1796999998,
+       "plannedArr": 1797001800,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T157a",
+       "line": "157",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 157",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797001800,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000002,
+     "edit": {
+      "kind": "vehicleSwitch",
+      "by": "engine",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T157a",
+        "line": "157",
+        "to": "Stop B"
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000430,
+     "ride": {
+      "tz": 3600,
+      "phase": "riding",
+      "legNo": 0,
+      "legCount": 1,
+      "times": [],
+      "routeVersion": 0,
+      "leg": {
+       "from": {
+        "name": "Stop A",
+        "short": "Stop A",
+        "key": "stop:a"
+       },
+       "to": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "kind": "bus",
+       "line": "305",
+       "plannedTripId": "T305a",
+       "plannedDep": 1796999998,
+       "plannedArr": 1797001800,
+       "headsign": "Stop Z"
+      },
+      "vehicle": {
+       "tripId": "T305a",
+       "line": "305",
+       "kind": "bus",
+       "headsign": "Stop Z",
+       "title": "Bus 305",
+       "how": "gps"
+      },
+      "trip": {
+       "lastArr": 1797001800,
+       "walkAfterS": 300
+      }
+     }
+    },
+    {
+     "t": 1797000431,
+     "edit": {
+      "kind": "vehicleSwitch",
+      "by": "engine",
+      "at": 1,
+      "legs": [
+       {
+        "ride": "T305a",
+        "line": "305",
+        "to": "Stop B"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000002,
+     "path": "itinerary.meant.0",
+     "eq": "T305a"
+    },
+    {
+     "t": 1797000431,
+     "path": "itinerary.meant.0",
+     "eq": "T305a"
+    },
+    {
+     "t": 1797000431,
+     "path": "itinerary.legs.0.ride",
+     "eq": "T305a"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000431
+     ],
+     "path": "effects",
+     "notContainsKind": "notice"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000002,
+     "path": "itinerary.meant.0",
+     "eq": "T157a",
+     "note": "main: meant = the guessed 157"
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
@@ -12333,5 +12733,6 @@
  "aboutS4": "S4: F2-s4 and F3-s4 are F2's and F3's events with the metres expectations (SPEC 6 S4 DoD): the logs' metres are straight-line, so they are never Trust samples (INV-20); km to go (frame.ride.metres, metresBy straight) holds the last shown over a spike (tc-along-vectors.json samples). s4-live18-mixed-metres puts F3's metres on the road to show the samples dropped.",
  "aboutS5": "S5: F12 (SPEC 6 S5 DoD): the docked bus 5 keeps its TripKey through every live move and through an answer that lacks the trip (a later ride missing); no plan line after the take; normal, sparse and relaunch mode. F8 and F9 also run in relaunch mode (VECTORS-PLAN 6): F8 is relaunched while it waits for the docked run (before the dock moves to the next run), F9 while the late bus with no live time is watched (mayBeLate, held by standing). The watch memory is not in the Memo (SPEC 3.8): after the restore the first look takes its anchor as the first and the last logged one without a line, so the clock line still comes once, at the move; the anchor, verdict and hold come from every look, so the frames equal the normal run and no stopWatching comes. F9 is not relaunched after its move to run B: the legacy rule's keeps-watching line (log only) would then be measured from run B's anchor.",
  "aboutS6a": "S6a: F8-s6a and F9-s6a are F8's and F9's dock parts (SPEC 6 S6a DoD, VECTORS-PLAN 6), run through the dock machine in normal, sparse and relaunch mode: take, the dock looks at the logged look times (you shaped at the stop), and the dock's move to the next run as a switch record. F8: exactly one 'ride dock · switch' line. F9: may be late (not gone) while you stand at the stop up to sched + 300. Their relaunch restores through the Memo (the docked key) and the next look rebuilds the dock part, which the S1a watch-only parts in F8 and F9 cannot show. The watch events stay in F8 and F9 (S1a).",
- "aboutS6b": "S6b: F17 (logs-13) is the hand start and quick hand end with no vehicle at the leg's first stop, as six field rides showed; the last ride frame's project.resume.offer is false (no confirmed vehicle, within 500 m of the first stop), so the host offers no 'Continue your trip'."
+ "aboutS6b": "S6b: F17 (logs-13) is the hand start and quick hand end with no vehicle at the leg's first stop, as six field rides showed; the last ride frame's project.resume.offer is false (no confirmed vehicle, within 500 m of the first stop), so the host offers no 'Continue your trip'.",
+ "aboutS7": "S7: F11-s7 (change-10) is the better stop of F11 against the live end (no offer before 120 s, none under 3 min better than the live end); F13-s7 (match-5) keeps meant the docked 305 over the app's own switch to 157."
 }

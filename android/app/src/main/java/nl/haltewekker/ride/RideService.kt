@@ -2304,7 +2304,15 @@ class RideService : Service() {
         val end = RideStore.state.value?.let { goingTo(it) } ?: return WrongBus.NO_FIX     // (0.21.30) where the trip is going
         val plans = try { Transit.plan("${here.lat},${here.lon}", "${end.lat},${end.lon}", Iso.now(), count = 5, detailed = false) } catch (_: Exception) { emptyList() }
         val mine = RideStore.state.value?.vehicleTripId
-        val p = plans.firstOrNull { it.rides.firstOrNull()?.tripId == mine } ?: plans.firstOrNull() ?: return WrongBus.NO_FIX
+        // (travel S7, change-23) only a way that starts on this vehicle and gets off at one of its own calls still ahead
+        // (TCItinerary.wrongBusFix): never the planner's first way when it is another ride's plan
+        val ahead = t.stops.indices.minByOrNull { Geo.metres(t.stops[it].point, here) } ?: 0
+        val calls = t.stops.drop(ahead)
+        fun callKey(name: String, at: GeoPoint?): String =
+            calls.firstOrNull { c -> at != null && Geo.metres(c.point, at) <= 150 }?.name?.let(nl.haltewekker.ui.Fmt::place) ?: nl.haltewekker.ui.Fmt.place(name)
+        val ways = plans.map { w -> nl.haltewekker.travelcore.Itinerary.Way(w.rides.map { r -> r.tripId to callKey(r.toStop, r.to) }) }
+        val i = nl.haltewekker.travelcore.Itinerary.wrongBusFix(mine, ways, calls.map { nl.haltewekker.ui.Fmt.place(it.name) }) ?: return WrongBus.NO_FIX
+        val p = plans[i]
         val stop = nl.haltewekker.ui.Fmt.place(p.first.toStop)
         val n = p.rides.getOrNull(1) ?: return WrongBus.fix(stop, nextStop == stop, null, null)
         return WrongBus.fix(stop, nextStop == stop, n.line, Notifications.time(n.departure))
