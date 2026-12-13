@@ -23,3 +23,9 @@ s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/RideService.kt wakeLi
 s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/RideService.kt wakeRoute 7->8
 s1c U1 LINE android/app/src/main/java/nl/haltewekker/ride/VehicleChange.kt + eta
 s1c U1 COUNT android/app/src/main/java/nl/haltewekker/ride/VehicleChange.kt eta 0->1
+# s7 U9 (Android, no record): every write of trip.rides (and its wakeKm) in RideService stays where it was, with the same
+#   values in the same order: takeFaster, switchChange, applyStay (stay on, Do this, the way on taken by itself, and the
+#   revert after a vehicle switch, which calls the same applyStay write with your plan's rides), homeRecheck,
+#   moveLastStop (exit look, your stop and its Undo) and boardedHere. Each now runs only on the core's answer to its
+#   edit (RideService.travelEdit, TravelEdits.runs: the `edit` effect, your own tap, or a failed core as main); the
+#   condition sits on its own line, so no write line is added, deleted or moved and the per-file counts are unchanged.

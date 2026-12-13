@@ -437,6 +437,15 @@
   "change-22": {
    "ios": "HostGrepTests/test_oddsSkipsTookAnother",
    "android": "HostGrepTest/oddsSkipsTookAnother"
+  },
+  "change-10": {
+   "android": "HostGrepTest/betterStopLiveEnd"
+  },
+  "change-11": {
+   "android": "HostGrepTest/stayOnThroughGate"
+  },
+  "change-13": {
+   "android": "HostGrepTest/changeCarriesVersion"
   }
  }
 }
