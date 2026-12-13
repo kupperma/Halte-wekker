@@ -420,7 +420,9 @@ extension TC {
                         let words: [Substring] = v.detail.split(separator: " ")
                         let named: Int? = words.count > 3 ? Int(words[3]) : nil
                         if let at = e?.at ?? named {
-                            x?.legs = (prev?.legs ?? []).filter { $0.no < at } + (x?.legs ?? []).filter { $0.no >= at }
+                            let kept: [ItinLeg] = (prev?.legs ?? []).filter { $0.no < at }
+                            let rest: [ItinLeg] = (x?.legs ?? []).filter { $0.no >= at }
+                            x?.legs = kept + rest
                         }
                     }
                 case "INV-32":
