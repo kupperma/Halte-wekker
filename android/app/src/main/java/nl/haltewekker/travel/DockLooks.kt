@@ -101,7 +101,8 @@ object DockLooks {
     data class View(val state: TripDock.State, val departure: Double, val late: Boolean, val cancelled: Boolean, val atStop: Boolean,
                     val ask: BoardAsk.Prompt, val primary: DockLine.Primary, val needsLocation: Boolean, val ringTarget: Double,
                     val metres: Double?, val next: String?, val core: Boolean, val fast: Boolean = false,
-                    val boarding: nl.haltewekker.travelcore.BoardingVehicle? = null)
+                    val boarding: nl.haltewekker.travelcore.BoardingVehicle? = null, val leaveAt: Double = departure,
+                    val leaveWords: String = "")
 
     /** How the dock bar says "may be late": not at all, on the way to the stop, or at it. */
     enum class Late { NONE, ON_THE_WAY, AT_STOP }
@@ -124,7 +125,7 @@ object DockLooks {
                 .let { if (it == TripDock.State.GONE) TripDock.State.WATCHING else it }     // gone only by the core's Reach (INV-25)
             val p =DockLine.primary(s, BoardAsk.Prompt.NONE, canWalk, hasNext = false, planned = planned)
             return View(s, departure, false, false, false, BoardAsk.Prompt.NONE, p, false, if (s == TripDock.State.AT_STOP) departure else t.start,
-                null, null, false)
+                null, null, false, leaveAt = t.start, leaveWords = leaveWords(t.start, now))
         }
         val needs = mine.state == Dock.NEEDS_LOCATION
         val s = when {
@@ -138,6 +139,23 @@ object DockLooks {
             ask = BoardAsk.Prompt.entries.firstOrNull { it.key == mine.ask } ?: BoardAsk.Prompt.NONE,
             primary = DockLine.Primary.entries.firstOrNull { it.key == mine.primary } ?: DockLine.Primary.NONE, needsLocation = needs,
             ringTarget = mine.ring?.target?.toDouble() ?: t.start, metres = mine.metres?.toDouble(), next = mine.next, core = true,
-            fast = mine.state == Dock.MOVING, boarding = mine.boardingVehicle)
+            fast = mine.state == Dock.MOVING, boarding = mine.boardingVehicle,
+            leaveAt = mine.leaveAt?.toDouble() ?: t.start, leaveWords = mine.leaveWords ?: leaveWords(mine.leaveAt?.toDouble() ?: t.start, now))
+    }
+
+    /**
+     * (travel S6b, SPEC 4.12, INV-27) The leave clock's words (`TripDock.leaveWords`: "Leave now", "Leave in 4 min",
+     * "Leave at 16:40") of one leave time: the core's `leaveWords` while it docks the trip, else these of the plan's start.
+     */
+    fun leaveWords(leaveAt: Double, now: Double): String = TripDock.leaveWords(leaveAt, now, nl.haltewekker.ui.Fmt.time(leaveAt))
+
+    /**
+     * (travel S6b, SPEC 4.12, INV-27, plan-14) The docked trip's one leave clock for another surface showing the same trip
+     * (the home card): the core's `leaveAt` and its words when `f` docks `t` (same TripKey), else null.
+     */
+    fun leave(t: DoorTrip, f: DockFrame?): Pair<Double, String>? {
+        val mine = f?.takeIf { it.tripKey == TripKeys.of(t) } ?: return null
+        val at = mine.leaveAt ?: return null
+        return at.toDouble() to (mine.leaveWords ?: "")
     }
 }

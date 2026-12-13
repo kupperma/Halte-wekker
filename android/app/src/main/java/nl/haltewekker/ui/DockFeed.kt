@@ -84,8 +84,15 @@ object DockFeed {
             walk = WalkIn(Habits.walkSpeed(book), book.walks.size, HabitStore.pedestrianSpeed() ?: Habits.PLANNER_WALK),
             permission = permission(context), watching = d.planned || WaitStore.request.value != null, leaveAt = t.start,
             canWalk = stop != null && f.walkBefore > 0 && !standing, next = TripDockStore.next(d, now)?.let(TripKeys::trip),
+            // (travel S6b, SPEC 4.7, 4.12) the planner's walk, the stop and the ride's name: the core's one leave clock
+            // (`leaveAt` over your walk and the best fix's metres) and its notices; none for a trip you're already on
+            walkBefore = f.walkBefore.takeIf { f.fromId != "onboard" }, stop = f.fromStop, what = what(f),
         )
     }
+
+    /** (travel S6b) The ride as the dock's notices name it: "bus 5", or the train's own label (as Time to go said it). */
+    fun what(f: nl.haltewekker.data.Ride): String =
+        if (f.isTrain) nl.haltewekker.data.TransitParse.trainLabel(f.name.ifEmpty { f.line }) else "bus ${f.line}"
 
     /**
      * One dock event with the look (no answer: `trips` null), while a trip is docked. `force`: at once (the docked trip

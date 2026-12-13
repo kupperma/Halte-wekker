@@ -215,6 +215,36 @@ class HostGrepTest {
     @Test fun planKeepsItsOrigin() = check("planKeepsItsOrigin")
 
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
+    /** (travel S6b, dock-16) Time to go and the dock's notices are posted by the service's runner (`RideService.tell`). */
+    @Test fun timeToGoOnlyFromService() = check("timeToGoOnlyFromService")
+
+    /** (travel S6b, dock-16) Every dock notice the core emits, on whatever event, goes to that runner; the host posts none itself. */
+    @Test fun dockNoticesRun() = check("dockNoticesRun")
+
+    /** (travel S6b) The route sends the dock's notices (ids `dock.…`) to the runner; the way on's notice goes back as before. */
+    @Test fun dockNoticesRouted() = check("dockNoticesRouted")
+
+    /** (travel S6b, dock-16) The screens' own Time to go (Home's or Plan's first trip, only while open) is gone. */
+    @Test fun timeToGoGone() = check("timeToGoGone")
+
+    /** (travel S6b, SPEC 4.7) The dock's look carries the planner's walk, the stop and the ride's name for the leave clock. */
+    @Test fun dockLookWalk() = check("dockLookWalk")
+
+    /** (travel S6b, logs-13) "Continue your trip" is kept only when the core's resume rule says so. */
+    @Test fun resumeFromFrame() = check("resumeFromFrame")
+
+    /** (travel S6b, logs-13) The ride snapshot carries the metres from your last fix to the leg's first stop. */
+    @Test fun fromBoardSent() = check("fromBoardSent")
+
+    /** (travel S6b, SPEC 3.6) The widget's docked entry is the frame's (`Project.widget`), not a plan of its own. */
+    @Test fun widgetDockedFromFrame() = check("widgetDockedFromFrame")
+
+    /** (travel S6b, SPEC 3.6) While a trip is docked the widget draws that entry. */
+    @Test fun widgetDrawsDocked() = check("widgetDrawsDocked")
+
+    /** (travel S6b) The widget's entry follows every core step. */
+    @Test fun widgetKeptEachStep() = check("widgetKeptEachStep")
+
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }
         assertEquals("one entry per method", mine.size, mine.toSet().size)

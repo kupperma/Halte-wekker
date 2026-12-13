@@ -113,11 +113,15 @@ private fun FromRow(r: FromStop.Row, now: Double, big: Boolean, onTap: () -> Uni
     }
 }
 
-/** (A8, iOS 0.40 `WalkPlan`) "6 min walk · leave in 4 min (2 min spare)" at your own walking speed once learned. */
+/**
+ * (A8, iOS 0.40 `WalkPlan`) "6 min walk · leave in 4 min (2 min spare)" at your own walking speed once learned. (travel
+ * S6b, INV-27) `leaveAt`: the docked trip's one leave clock (the core's), when this is the docked trip.
+ */
 @Composable
-fun WalkLine(trip: DoorTrip, now: Double) {
+fun WalkLine(trip: DoorTrip, now: Double, leaveAt: Double? = null) {
     val book by HabitStore.book.collectAsState()
     val planned = trip.first.walkBefore
     if (planned <= 0) return
-    Text(WalkWords.line(trip, book, now), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    Text(if (leaveAt != null) WalkWords.lineAt(trip, book, now, leaveAt) else WalkWords.line(trip, book, now),
+        color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
 }

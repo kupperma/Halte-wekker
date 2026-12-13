@@ -20,7 +20,7 @@
   "s8a",
   "s8b"
  ],
- "current": "s6a",
+ "current": "s6b",
  "steps": {
   "s1a": [
    "dock-6",
@@ -365,7 +365,8 @@
    "android": "LegacyReaderTest/s4"
   },
   "logs-13": {
-   "ios": "HostGrepTests/test_resumeFromFrame"
+   "ios": "HostGrepTests/test_resumeFromFrame",
+   "android": "HostGrepTest/resumeFromFrame"
   },
   "plan-18": {
    "ios": "TravelHostTests/test_logEffectsWritten",

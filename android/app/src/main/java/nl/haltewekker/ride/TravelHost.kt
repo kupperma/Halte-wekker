@@ -57,6 +57,9 @@ object TravelHost {
      * other effects come back. (travel S6a, SPEC 3.4) A `want` (the docked trip's own trip answer, when an answer came
      * without it) is run here (`DockFeed.want`: its own trip through `Transit.trip`'s limiter and cache, at most once a
      * minute by the core's own rule), so the dock keeps its times without a new loop (SPEC 3.5).
+     * (travel S6b, SPEC 4.12, dock-16, INV-27) The dock's notices (Time to go and the others) are posted by
+     * `RideService.tell`, whichever event emitted them (the watching's clock and fixes, with the phone locked, or the
+     * dock's redraw): each once, as the core marks it told. The widget's docked entry follows the frame (`DockWidget`).
      */
     @Synchronized
     fun send(e: Event): List<Effect> {
@@ -71,6 +74,8 @@ object TravelHost {
         for (l in o.logs) if (l.kind == LogKind.MATCH) FieldLog.match(l.line) else FieldLog.ride(l.line)
         o.memo?.let(::keep)
         for (w in o.wants) want(w)
+        for (n in o.notices) tell(n)
+        widget(r.frame)
         if (BuildConfig.DEBUG) r.violations.firstOrNull()?.let(::fail)
         return o.rest
     }
@@ -79,6 +84,18 @@ object TravelHost {
     private fun want(w: Effect.Want) {
         val c = app ?: return
         guard("want") { nl.haltewekker.ui.DockFeed.want(c, w) }
+    }
+
+    /** (travel S6b) A dock notice, posted by the service's runner (`RideService.tell`); never stops the sender. */
+    private fun tell(n: Effect.Notice) {
+        val c = app ?: return
+        guard("notice") { RideService.tell(c, n) }
+    }
+
+    /** (travel S6b, SPEC 3.6) The widget's docked entry from the frame (`Project.widget`); never stops the sender. */
+    private fun widget(f: Frame) {
+        val c = app ?: return
+        guard("widget") { nl.haltewekker.widget.DockWidget.keep(c, f) }
     }
 
     /**

@@ -251,12 +251,13 @@ object Project {
     /** (S6b, iOS GoPace.planWait's leaveIn, SPEC 3.5) dock.leaveAt - t, or null without a leave clock. */
     fun planWait(f: Frame): Long? = f.dock?.leaveAt?.let { it - f.t }
 
-    /** Vehicles confirmed by their own GPS or bound live data (as S1u, `Ride.CONFIRMED`): never a hand pick. */
+    /** (S6b) Beyond this many metres from the ended leg's first stop you were on your way (`resume`). */
     const val FAR_FROM_BOARD = 500L
 
     /**
      * (S6b, logs-13) Whether the ended leg may offer "Continue your trip": it had a confirmed vehicle (known, how gps or
-     * live), or you were more than 500 m from its first stop. Null without a ride frame (the host offers nothing).
+     * live, as S1u's `Ride.CONFIRMED`: never a hand pick), or you were more than 500 m from its first stop. Null without
+     * a ride frame (the host offers nothing).
      */
     fun resume(r: RideFrame?): Boolean? {
         if (r == null) return null

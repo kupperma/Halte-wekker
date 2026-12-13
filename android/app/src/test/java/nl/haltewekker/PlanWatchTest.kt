@@ -92,10 +92,9 @@ class PlanWatchTest {
         f = TC.step(s, Event.User(UserIn(T0 + 5, select = TripKeys.of(early), tz = 0))).frame.dock!!
         assertEquals(TripKeys.of(early), f.watchKey)
 
-        // PlanScreen: Time to go is about the docked trip, else the tapped row, else the suggestion (never trips.first)
-        assertEquals(emptyList<String>(), SourceRules.problems(plan, null,
-            listOf("val dockNow = nl\\.haltewekker\\.ui\\.TripDockStore\\.docked\\.value",
-                "TimeToGo\\.check\\(context, nl\\.haltewekker\\.travel\\.PlanWatch\\.about\\(trips,\\s*nl\\.haltewekker\\.travel\\.PlanWatch\\.counted\\(dockNow\\?\\.trip, dockNow\\?\\.planned == true\\), selected, nl\\.haltewekker\\.travel\\.WayWords\\.suggested\\(trips\\)\\), now\\)"),
-            listOf("TimeToGo\\.check\\(context, trips\\.firstOrNull\\(\\)")))
+        // PlanScreen: (travel S6b, dock-16) no Time to go of its own any more, never about trips.first: the core's, for the
+        // docked trip, posted by the service (`RideService.tell`; HostGrepTest.timeToGoOnlyFromService)
+        assertEquals(emptyList<String>(), SourceRules.problems(plan, null, emptyList(),
+            listOf("TimeToGo\\.check\\(", "TimeToGo\\.check\\(context, trips\\.firstOrNull\\(\\)")))
     }
 }

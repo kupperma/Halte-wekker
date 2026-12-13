@@ -37,6 +37,7 @@ import kotlin.math.roundToInt
  * and School (the app's own: the widget is part of the app) and the planner (`Transit.plan`), asked again every 12
  * minutes and redrawn each minute and just after each leave time, by an inexact AlarmManager broadcast to itself: no
  * WorkManager, no Play services, nothing while no widget is placed. Tap: the app.
+ * (travel S6b, SPEC 3.6) While a trip is docked: that trip, by the core's one leave clock (`DockWidget`), instead.
  */
 class NextLeaveWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -59,6 +60,9 @@ class NextLeaveWidget : AppWidgetProvider() {
         const val ACTION_TICK = "nl.haltewekker.widget.LEAVE_TICK"
 
         fun updateAll(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context, force = true) } }
+
+        /** (travel S6b) Drawn again from what it keeps (the docked entry changed, `DockWidget`): no new ask. */
+        fun redraw(context: Context) { NextLeaveStore.scope.launch { safeRefresh(context, force = false) } }
 
         /** (0.21.7) A throw while building shows "Open Haltewekker", never the launcher's "Can't load widget". */
         suspend fun safeRefresh(context: Context, force: Boolean) =
@@ -94,6 +98,14 @@ object NextLeaveStore {
         val prof = app.store.profile.value
         val home = prof.home; val school = prof.school
         val now = now()
+        // (travel S6b, SPEC 3.6, INV-27) a docked trip: the core's one leave clock for it (`DockWidget`), not a plan of its own
+        DockWidget.read(c, now)?.let { e ->
+            ids.forEach { m.updateAppWidget(it, docked(c, e, now)) }
+            val next = minOf((Math.floor(now / 60) + 1) * 60 + 1, e.departure + 1)
+            val am = c.getSystemService(AlarmManager::class.java) ?: return
+            try { am.setWindow(AlarmManager.RTC, (next * 1000).toLong(), 30_000L, tick(c)) } catch (_: Exception) {}
+            return
+        }
         if (home == null || school == null) {
             ids.forEach { m.updateAppWidget(it, empty(c, "Next leave", "Set your Home and School in the app.")) }
             return
@@ -159,6 +171,27 @@ object NextLeaveStore {
         v.setViewVisibility(R.id.leave_words, View.GONE)
         v.setTextViewText(R.id.leave_ride, note)
         v.setTextViewText(R.id.leave_arrive, "")
+        v.setOnClickPendingIntent(R.id.leave_root, open(c))
+        return v
+    }
+
+    /**
+     * (travel S6b, SPEC 3.6, 4.12, INV-27) The docked trip: its leave time and words by the core's one leave clock (the
+     * frame's `leaveAt`, said as the dock says it, `TripDock.leaveWords`), its line, departure (live or not) and arrival.
+     */
+    private fun docked(c: Context, e: DockWidget.Entry, now: Double): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.widget_leave)
+        v.setViewVisibility(R.id.leave_wear, View.GONE)
+        v.setTextViewText(R.id.leave_title, e.title)
+        v.setViewVisibility(R.id.leave_time, View.VISIBLE)
+        v.setViewVisibility(R.id.leave_words, View.VISIBLE)
+        v.setTextViewText(R.id.leave_time, hhmm(e.leaveAt))
+        v.setTextViewText(R.id.leave_words, nl.haltewekker.travel.TripDock.leaveWords(e.leaveAt, now, hhmm(e.leaveAt)))
+        val d = e.delay
+        val delay = if (!e.live || d == null) "" else if (d > 0) "+$d min" else if (d < 0) "${-d} min early" else "On time"
+        v.setTextViewText(R.id.leave_ride, "${e.what} · ${hhmm(e.departure)}" + if (delay.isNotEmpty()) " $delay" else "")
+        v.setTextColor(R.id.leave_ride, c.getColor(if ((d ?: 0) >= 3) R.color.widget_warning else R.color.widget_text))
+        v.setTextViewText(R.id.leave_arrive, "arrive ${hhmm(e.arrival)}")
         v.setOnClickPendingIntent(R.id.leave_root, open(c))
         return v
     }

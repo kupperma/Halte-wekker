@@ -319,8 +319,23 @@ object TravelSnapshot {
             cutAt = k.cutAt,
             tripIn = trip(s),
             anchor = k.anchor,
+            fromBoardM = fromBoardM(s),
         )
     }
+
+    /**
+     * (travel S6b, logs-13) `RideIn.fromBoardM`: metres from your last fix to the leg's first stop (where you get on); null
+     * without either. The core's resume rule offers "Continue your trip" only after a confirmed vehicle or beyond 500 m.
+     */
+    fun fromBoardM(s: RideState): Double? {
+        val from = s.leg?.from ?: return null
+        val la = s.lastLat ?: return null
+        val lo = s.lastLon ?: return null
+        return Geo.metres(GeoPoint(la, lo), from)
+    }
+
+    /** (travel S6b) Beyond the resume rule's 500 m from the leg's first stop (`Project.FAR_FROM_BOARD`): a new snapshot. */
+    fun farFromBoard(s: RideState): Boolean = (fromBoardM(s) ?: 0.0) > nl.haltewekker.travelcore.Project.FAR_FROM_BOARD
 
     /**
      * (travel S3a, SPEC 4.9) `RideIn.trip`: the planned last leg's arrival (as the trip was planned) and the walk after

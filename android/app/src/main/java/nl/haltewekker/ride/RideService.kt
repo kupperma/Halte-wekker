@@ -156,6 +156,19 @@ class RideService : Service() {
             }
         }
 
+        /**
+         * (travel S6b, SPEC 4.12, dock-16, INV-27) The core's dock notice, posted: Time to go for the docked trip, at its
+         * one leave clock (`frame.dock.leaveAt`), and the dock's others (cancelled, has left, too late, late, early, on
+         * time again). The core emits each once per ride (its told set, kept over a restart), on any event: while watching,
+         * the service's own clock and fixes bring them with the phone locked. One notification per ride for Time to go
+         * (`go-<RideKey>`), one for the rest (`dock-<RideKey>`, the newest in its place). Run from `TravelHost.send`; the
+         * screens post none of their own.
+         */
+        fun tell(context: Context, n: nl.haltewekker.travelcore.Effect.Notice) {
+            val rk = n.id.substringAfter('|').let { if (n.kind == "late") it.substringBeforeLast('|') else it }
+            Notifications.news(context, if (n.kind == "timeToGo") "go-$rk" else "dock-$rk", n.title, n.body)
+        }
+
         fun send(context: Context, action: String, km: Double? = null, trip: String? = null, what: String? = null) {
             val i = Intent(context, RideService::class.java).setAction(action)
             km?.let { i.putExtra(EXTRA_KM, it) }
@@ -1128,7 +1141,10 @@ class RideService : Service() {
                 // not started again by itself; offered to go on with while you're on the way (TripResume)
                 AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId, left))      // (0.21.31) at a change: the one you got off
                 val atChange = s.index > 0 && s.vehicleSource == VehicleSource.NONE && s.phase == Phase.SLEEPING
-                TripResume.leg(atChange, false, if (atChange) s.index - 1 else s.index, s.trip.rides.size)?.let {
+                // (travel S6b, logs-13) only after a leg you were on: the core's rule (`Project.resume`: a confirmed vehicle,
+                // or more than 500 m from its first stop), never one ended at its first stop before you got on
+                val mayGoOn = nl.haltewekker.travelcore.Project.resume(TravelHost.frame.value.ride) == true
+                if (mayGoOn) TripResume.leg(atChange, false, if (atChange) s.index - 1 else s.index, s.trip.rides.size)?.let {
                     ResumeStore.set(this, ResumeOffer(s.trip, s.destination, it, Iso.now(), s.startedAt, s.firstLeg, s.startLat, s.startLon, s.startFixAt))
                 }
             }
@@ -1336,7 +1352,8 @@ class RideService : Service() {
 
     /** What, when it moves without a fix or an answer, needs a new snapshot: the phase, the leg, its vehicle, the route. */
     private fun travelSig(s: RideState): String =
-        "${s.startedAt}|${s.phase}|${s.index}|${s.vehicleTripId}|${s.vehicleLine}|${s.vehicleSource}|${s.vehicleOwnGps}|${s.headsign}|${s.stayOnTo}|${s.choosing.size}|$routeVersion"
+        "${s.startedAt}|${s.phase}|${s.index}|${s.vehicleTripId}|${s.vehicleLine}|${s.vehicleSource}|${s.vehicleOwnGps}|${s.headsign}|${s.stayOnTo}|${s.choosing.size}|$routeVersion" +
+            "|${TravelSnapshot.farFromBoard(s)}"      // (travel S6b, logs-13) a new snapshot once you are 500 m from the leg's first stop
 
     /** A new snapshot when [travelSig] moved since the last one; true when one went. */
     private fun travelSync(): Boolean {

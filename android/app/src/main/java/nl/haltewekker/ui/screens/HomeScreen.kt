@@ -185,7 +185,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             // (A8.1, iOS 0.40.3) the vehicle you wait for or ride: its whole trip every 30 s, placed (gliding) every second
             launch { while (true) { model.refreshFocus(settings.realPositions); delay(10_000) } }
             launch { while (true) { model.stepFocus(settings.realPositions, settings.busPosition == "estimated"); delay(1_000) } }
-            launch { while (true) { now = Iso.now(); model.refreshBoard(); model.refreshNext(); nl.haltewekker.travel.TimeToGo.check(context, model.next.value.firstOrNull(), Iso.now()); delay(20_000) } }
+            launch { while (true) { now = Iso.now(); model.refreshBoard(); model.refreshNext(); delay(20_000) } }
             launch {
                 var k = 0
                 while (true) {
@@ -371,8 +371,13 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                     first == null && !loading -> Text("No trip found right now.", color = DS.t.secondary)
                     first != null -> {
                         val habits by nl.haltewekker.travel.HabitStore.book.collectAsState()
-                        Text("Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}", style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text)
-                        WalkLine(first, now)
+                        // (travel S6b, INV-27, plan-14) the docked trip shown here: the core's one leave clock, as the dock
+                        // says it (`frame.dock.leaveAt` and its words); another trip: the planner's walk, as before
+                        val travel by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+                        val dockLeave = nl.haltewekker.travel.DockLooks.leave(first, travel.dock)
+                        Text(dockLeave?.second?.takeIf { it.isNotEmpty() } ?: "Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}",
+                            style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text)
+                        WalkLine(first, now, dockLeave?.first)
                         FocusLine(focus, first)
                         TripRow(first, now) { onPlan(dir) }
                         // (0.10.24, design Wear2Entry) what to wear for this same ride; the row opens What to wear

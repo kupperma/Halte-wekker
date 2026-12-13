@@ -768,6 +768,126 @@
     "\"From home\"",
     "hereNow\\(context\\) \\?: profile\\.home"
    ]
+  },
+  {
+   "method": "timeToGoOnlyFromService",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "fun tell\\(context: Context, n: nl\\.haltewekker\\.travelcore\\.Effect\\.Notice\\)",
+   "mustContain": [
+    "Notifications\\.news\\(context, if \\(n\\.kind == \"timeToGo\"\\) \"go-\\$rk\" else \"dock-\\$rk\", n\\.title, n\\.body\\)"
+   ],
+   "mustNotContain": [
+    "TimeToGo",
+    "WalkPlan",
+    "TripDockStore"
+   ]
+  },
+  {
+   "method": "dockNoticesRun",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelHost.kt",
+   "within": null,
+   "mustContain": [
+    "for \\(n in o\\.notices\\) tell\\(n\\)",
+    "guard\\(\"notice\"\\) \\{ RideService\\.tell\\(c, n\\) \\}"
+   ],
+   "mustNotContain": [
+    "Notifications\\.news"
+   ]
+  },
+  {
+   "method": "dockNoticesRouted",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelRoute.kt",
+   "within": "fun split\\(",
+   "mustContain": [
+    "is Effect\\.Notice -> if \\(dockNotice\\(x\\)\\) notices \\+= x else rest \\+= x",
+    "return Out\\(logs, memo, wants, rest, notices\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "timeToGoGone",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/travel/Departures.kt",
+   "within": null,
+   "mustContain": [
+    "object WalkWords"
+   ],
+   "mustNotContain": [
+    "object TimeToGo",
+    "\"go-\\$",
+    "Notifications\\.news"
+   ]
+  },
+  {
+   "method": "dockLookWalk",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/DockFeed.kt",
+   "within": "fun look\\(context: Context",
+   "mustContain": [
+    "walkBefore = f\\.walkBefore\\.takeIf \\{ f\\.fromId != \"onboard\" \\}",
+    "stop = f\\.fromStop",
+    "what = what\\(f\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "resumeFromFrame",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun end\\(byHand: Boolean\\)",
+   "mustContain": [
+    "val mayGoOn = nl\\.haltewekker\\.travelcore\\.Project\\.resume\\(TravelHost\\.frame\\.value\\.ride\\) == true",
+    "if \\(mayGoOn\\) TripResume\\.leg\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "fromBoardSent",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelSnapshot.kt",
+   "within": "fun build\\(s: RideState",
+   "mustContain": [
+    "fromBoardM = fromBoardM\\(s\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "widgetDockedFromFrame",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/widget/DockWidget.kt",
+   "within": "fun entry\\(",
+   "mustContain": [
+    "Project\\.widget\\(f\\)",
+    "w\\.leaveAt"
+   ],
+   "mustNotContain": [
+    "LeaveCore",
+    "Transit",
+    "WalkPlan"
+   ]
+  },
+  {
+   "method": "widgetDrawsDocked",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/widget/NextLeaveWidget.kt",
+   "within": "suspend fun refresh\\(",
+   "mustContain": [
+    "DockWidget\\.read\\(c, now\\)\\?\\.let \\{ e ->\\s*ids\\.forEach \\{ m\\.updateAppWidget\\(it, docked\\(c, e, now\\)\\) \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "widgetKeptEachStep",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/TravelHost.kt",
+   "within": "fun send\\(e: Event\\)",
+   "mustContain": [
+    "widget\\(r\\.frame\\)"
+   ],
+   "mustNotContain": []
   }
  ]
 }
