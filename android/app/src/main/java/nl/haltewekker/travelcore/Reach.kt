@@ -3,12 +3,16 @@ package nl.haltewekker.travelcore
 import nl.haltewekker.ride.WalkPlan
 import nl.haltewekker.travel.DockHold
 import nl.haltewekker.travel.DueLeft
+import nl.haltewekker.travel.TripDock
 
 /**
  * The walk inputs (SPEC 4.7, all steps), built as `WalkPlan.mine` builds them: your learned speed (`Habits.walkSpeed`),
  * how many walks it is learned from, and the planner's pace (`HabitStore.pedestrianSpeed() ?: Habits.PLANNER_WALK`).
  */
 data class WalkIn(val speedMps: Double? = null, val walks: Int = 0, val plannerSpeedMps: Double? = null)
+
+/** (S6a) One fix the host heard: metres to the docked trip's first stop, its accuracy (m) and age (s) at the look. */
+data class FixIn(val metres: Double, val acc: Double, val age: Double)
 
 /**
  * TCReach (SPEC 4.7, S3b; iOS `TC.Reach`): may you still catch a ride. Vectors: docs/travel/tc-reach-vectors.json (its
@@ -45,6 +49,37 @@ object Reach {
         if (metres * DockHold.STREETS / DockHold.BRISK > left) return TOO_LATE
         if (metres * DockHold.STREETS / pace(walk) > left) return CAN_RUN
         return TO_COME
+    }
+
+    /** (S6a, dock-20, plan-16) The fix to trust: its index in the list and whether it is only rough. */
+    data class Best(val index: Int, val rough: Boolean)
+
+    const val BEST_ACC = 100.0
+    const val BEST_AGE = 60.0
+    const val ROUGH_ACC = 300.0
+    const val ROUGH_AGE = 120.0
+
+    /**
+     * (S6a, SPEC 4.7) The newest fix (smallest age; ties: list order) with acc <= 100 m and age <= 60 s; else the newest
+     * with acc <= 300 m and age <= 120 s, marked rough; else none. It replaces Android `Locator.last` (the dock and Plan):
+     * a 900 m network fix never wins over a good GPS fix, and a 3 min old one is no fix at all. A fix whose numbers are
+     * not finite is skipped.
+     */
+    fun best(fixes: List<FixIn>): Best? {
+        fun pick(acc: Double, age: Double): Int? = fixes.indices
+            .filter { val f = fixes[it]; f.metres.isFinite() && f.acc.isFinite() && f.age.isFinite() && f.acc <= acc && f.age <= age }
+            .minWithOrNull(compareBy<Int>({ fixes[it].age }, { it }))
+        pick(BEST_ACC, BEST_AGE)?.let { return Best(it, false) }
+        return pick(ROUGH_ACC, ROUGH_AGE)?.let { Best(it, true) }
+    }
+
+    /**
+     * (S6a, SPEC 4.7, INV-26) The one at-stop rule: on at `TripDock.AT_STOP_METRES` (120 m), kept while within
+     * `DueLeft.NEAR_METRES` (200 m), off above that or with no best fix. `bit`: at the stop before.
+     */
+    fun atStop(bit: Boolean, metres: Double?): Boolean {
+        if (metres == null || !metres.isFinite()) return false
+        return metres <= TripDock.AT_STOP_METRES || (bit && metres <= DueLeft.NEAR_METRES)
     }
 
     fun verdict(t: Double, dep: TimeView?, cancelled: Boolean, metres: Double?, movingToward: Boolean, walk: WalkIn?, seen: String?): String {

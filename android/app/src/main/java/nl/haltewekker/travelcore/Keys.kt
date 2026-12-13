@@ -15,8 +15,12 @@ data class PlanRide(val trip: String, val line: String = "", val from: String, v
  *  last ride's arr). */
 data class PlanTrip(val rides: List<PlanRide>, val start: Double? = null, val end: Double? = null)
 
-/** One plan or dock answer: its trips, the suggested one (`best`, an index) and where it came from (`plan` logs it). */
-data class DockIn(val t: Double, val trips: List<PlanTrip>, val best: Int? = null, val source: String = "dock", val tz: Int? = null)
+/**
+ * One plan or dock answer: its trips, the suggested one (`best`, an index) and where it came from (`plan` logs it).
+ * (S6a) `trips` null: no answer, only a `look` (TCDock, Dock.kt): the answer part (best, its line, the want) is skipped.
+ */
+data class DockIn(val t: Double, val trips: List<PlanTrip>?, val best: Int? = null, val source: String = "dock", val tz: Int? = null,
+                  val look: DockLook? = null)
 
 /** S5 relaunch: the host's last stored memo (null or empty: first launch). */
 data class RestoreIn(val t: Double, val memo: Memo?, val tz: Int? = null)
@@ -45,13 +49,22 @@ data class DockRideFrame(val key: String, val line: String, val at: Long)
 
 /**
  * `frame.dock` (S5 part): state none|planned|watching, the docked key and its rides, the remind key, the key the watch
- * and Time to go use (`watchKey`: docked, else the tapped row, else the card's suggestion; never a chip), the page's
- * chip, the tap, the suggestion and whether the last answer held the docked trip.
+ * and Time to go use (`watchKey`: docked, else the tapped row, else the card's suggestion; never a chip; S6a: while the
+ * dock is taken as planned and not yet within the watch lead, no docked key: the tapped row, else the suggestion), the
+ * page's chip, the tap, the suggestion and whether the last answer held the docked trip.
+ * (S6a part, TCDock, with a docked key and a look) `state` is the dock's: needsLocation | ended | planned | boarding |
+ * gone | moving | mayBeLate | atStop | leaveSoon | watching; the best fix's metres and age (rough when only rough),
+ * toward (moving toward the stop), the at-stop bit, the permission, the first ride's departure, Reach's verdict, the start
+ * gate's boarding vehicle, the ask (none | confirm | pick), the one primary action, the ring and the next trip's key (gone).
  */
 data class DockFrame(val state: String, val tripKey: String? = null, val rides: List<DockRideFrame>? = null, val dep: Long? = null,
                      val start: Long? = null, val end: Long? = null, val inAnswer: Boolean? = null, val remindKey: String? = null,
                      val watchKey: String? = null, val selected: String? = null, val tapped: String? = null, val best: String? = null,
-                     val told: List<String>? = null)
+                     val told: List<String>? = null,
+                     val metres: Long? = null, val fixAge: Long? = null, val rough: Boolean? = null, val toward: Boolean? = null,
+                     val atStop: Boolean? = null, val permission: String? = null, val departure: TimeView? = null, val verdict: String? = null,
+                     val boardingVehicle: BoardingVehicle? = null, val ask: String? = null, val primary: String? = null,
+                     val ring: DockRing? = null, val next: String? = null)
 
 /** `frame.itinerary` (S5 part): the version (a new docked key + 1) and who planned each leg. */
 data class ItinFrame(val version: Int, val plannedBy: List<String>)
@@ -73,6 +86,11 @@ class DockMemory {
     val wantAt = mutableMapOf<String, Double>()
     var memo: Memo? = null
     var tz = 3600
+    /** (S6a) The last look and its t, the at-stop bit, the (state, verdict, ask) last logged; never kept over a relaunch. */
+    var look: DockLook? = null
+    var lookT: Double? = null
+    var atStop = false
+    var logged: Triple<String, String?, String>? = null
 
     fun empty(): Boolean = key == null && remind == null && version == 0 && best == null && tapped == null && selected == null &&
         inAnswer == null && told.isEmpty()
@@ -119,13 +137,15 @@ object Keys {
         return if (m.key == null || s == null) "none" else if (m.planned && t <= s.start - WATCH_LEAD) "planned" else "watching"
     }
 
-    fun frame(m: DockMemory, t: Double): DockFrame? {
+    /** The dock frame (S5 part; S6a: the planned watch key and, with a look, TCDock's part from the start frame `sf`). */
+    fun frame(m: DockMemory, t: Double, sf: StartFrame? = null): DockFrame? {
         if (m.empty()) return null
         val sn = m.snap.takeIf { m.key != null }
-        return DockFrame(state(m, t), tripKey = m.key, rides = sn?.rides?.map { DockRideFrame(rideKey(it), it.line, it.at) },
+        val f = DockFrame(state(m, t), tripKey = m.key, rides = sn?.rides?.map { DockRideFrame(rideKey(it), it.line, it.at) },
             dep = sn?.rides?.first()?.at, start = sn?.start, end = sn?.end, inAnswer = if (m.key != null) m.inAnswer else null,
-            remindKey = m.remind, watchKey = m.key ?: m.tapped ?: m.best, selected = m.selected, tapped = m.tapped, best = m.best,
-            told = m.told.sorted().takeIf { it.isNotEmpty() })
+            remindKey = m.remind, watchKey = if (Dock.s5Planned(m, t)) m.tapped ?: m.best else m.key ?: m.tapped ?: m.best,
+            selected = m.selected, tapped = m.tapped, best = m.best, told = m.told.sorted().takeIf { it.isNotEmpty() })
+        return Dock.part(f, m, t, sf)
     }
 
     fun itinerary(m: DockMemory): ItinFrame = ItinFrame(m.version, m.plannedBy)
@@ -138,6 +158,13 @@ object Keys {
 
     /** One S5 user event (one member): the take-like records, remind, chip, select, ask, clear. */
     fun user(m: DockMemory, u: UserIn, t: Double): List<Effect> {
+        val k0 = m.key
+        val out = userS5(m, u, t)
+        if (m.key != k0) Dock.dropLook(m)
+        return out
+    }
+
+    private fun userS5(m: DockMemory, u: UserIn, t: Double): List<Effect> {
         val tz = u.tz ?: m.tz
         val out = mutableListOf<Effect>()
         val tk = u.take
@@ -150,7 +177,9 @@ object Keys {
                 m.planned = atOf(tk.trip.rides[0]) - t > DOCK_FAR
                 m.plannedBy = List(tk.trip.rides.size) { "user" }
                 m.tapped = null; m.selected = null; m.inAnswer = null
-                out += line("ride plan · ${VERBS[tk.verb] ?: tk.verb} ${short(tk.trip)} ${span(tk.trip, tz)} · docked as ${if (m.planned) "planned" else "watch"}")
+                // S6a: the switch record is the dock's ("ride dock · switch"), the other take-likes the plan's
+                out += if (tk.verb == "switch") line("ride dock · switch ${short(tk.trip)} ${span(tk.trip, tz)} · ${tk.why ?: "switched"}")
+                else line("ride plan · ${VERBS[tk.verb] ?: tk.verb} ${short(tk.trip)} ${span(tk.trip, tz)} · docked as ${if (m.planned) "planned" else "watch"}")
             }
             u.remind != null -> {
                 m.remind = tripKey(u.remind)
@@ -188,21 +217,29 @@ object Keys {
 
     /** One answer: the suggestion, the answer line (plan, when it changed), the snapshot refreshed by key or kept (want). */
     fun dock(m: DockMemory, d: DockIn): List<Effect> {
+        val out = answer(m, d)
+        // S6a: the look replaces the last one (only with a docked trip)
+        if (d.look != null && m.key != null) { m.look = d.look; m.lookT = d.t }
+        return out
+    }
+
+    private fun answer(m: DockMemory, d: DockIn): List<Effect> {
         val out = mutableListOf<Effect>()
         val tz = d.tz ?: m.tz
         m.tz = tz
-        val keys = d.trips.map(::tripKey)
-        val bi = d.best?.takeIf { it in d.trips.indices }
+        val trips = d.trips ?: return out
+        val keys = trips.map(::tripKey)
+        val bi = d.best?.takeIf { it in trips.indices }
         m.best = bi?.let { keys[it] }
         if (d.source == "plan") {
-            val sig = d.trips.size to m.best
-            if (sig != m.answer) { m.answer = sig; out += line(answerLine(d.trips, bi, tz)) }
+            val sig = trips.size to m.best
+            if (sig != m.answer) { m.answer = sig; out += line(answerLine(trips, bi, tz)) }
         }
         val k = m.key
         val sn = m.snap
         if (k != null && sn != null) {
             val i = keys.indexOf(k)
-            if (i >= 0) { m.snap = norm(d.trips[i]); m.inAnswer = true }
+            if (i >= 0) { m.snap = norm(trips[i]); m.inAnswer = true }
             else {
                 m.inAnswer = false
                 val rk = rideKey(sn.rides[0])
@@ -215,6 +252,7 @@ object Keys {
 
     /** Seeds the memories from the memo; one line. */
     fun restore(m: DockMemory, once: MutableSet<String>, r: RestoreIn): List<Effect> {
+        Dock.dropLook(m)
         val mm = r.memo ?: Memo()
         m.tz = r.tz ?: m.tz
         m.key = mm.tripKey
@@ -238,7 +276,9 @@ object Keys {
     val REPAIR_WORDS = mapOf("INV-22" to "set to the tapped trip", "INV-23" to "previous trip kept", "INV-24" to "one line",
         "INV-37" to "restored")
 
-    private fun isLine(e: Effect) = e is Effect.Log && (e.line.startsWith("ride plan ·") || e.line.startsWith("ride restore ·"))
+    /** The S5 decision lines INV-24 counts (S6a: the switch record's "ride dock · switch" line among them). */
+    private fun isLine(e: Effect) = e is Effect.Log && (e.line.startsWith("ride plan ·") || e.line.startsWith("ride restore ·") ||
+        e.line.startsWith("ride dock · switch "))
 
     private fun linesNeeded(e: Event, pd: DockFrame?): Pair<Int, Int> = when (e) {
         is Event.Restore -> 1 to 1
@@ -338,9 +378,9 @@ object Keys {
      * memory follows the repaired key; a guard line once per (inv, key)), then the memo effect when it changed.
      */
     fun after(s: State, e: Event, t: Double, prev: Part?, before: Triple<String?, Snapshot?, Boolean>, frame: Frame,
-              effects: List<Effect>, viol: List<Violation>): Step {
+              effects: List<Effect>, viol: List<Violation>, bitBefore: Boolean = false): Step {
         val m = s.dock
-        val df = frame(m, t)
+        val df = frame(m, t, s.start.frame)
         var part = Part(df, if (df != null) itinerary(m) else null)
         var eff = effects
         val vs = viol.toMutableList()
@@ -353,7 +393,7 @@ object Keys {
                 for (v in found) {
                     vs += v
                     when (v.inv) {
-                        "INV-23" -> { m.key = before.first; m.snap = before.second; m.planned = before.third }
+                        "INV-23" -> { m.key = before.first; m.snap = before.second; m.planned = before.third; Dock.dropLook(m) }
                         "INV-22" -> if (e is Event.User && e.i.take != null) m.key = part.dock?.tripKey
                         else if (e is Event.User && e.i.remind != null) m.remind = part.dock?.remindKey
                         "INV-37" -> if (e is Event.Restore) restore(m, s.once, e.i)
@@ -362,6 +402,20 @@ object Keys {
                 }
             }
         }
+        // S6a: INV-25, 26, 28 on TCDock's part (after the S5 ones), guard lines once per (inv, key); the at-stop bit
+        // follows the frame; then one ride dock line when (state, verdict, ask) changed
+        val canWalk = m.look?.canWalk ?: false
+        val f6 = Dock.check(part.dock, Num.round(t), bitBefore, canWalk)
+        if (f6.isNotEmpty()) {
+            part = part.copy(dock = Dock.repair(part.dock!!, f6, bitBefore, canWalk))
+            for (v in f6) {
+                vs += v
+                if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))
+            }
+        }
+        val d = part.dock
+        if (d?.atStop != null) m.atStop = d.atStop else if (m.look == null) m.atStop = false
+        Dock.line(m, d)?.let { eff = eff + line(it) }
         if (part.dock != null) {
             val mo = memo(m, s.once, s.ride.frame?.key)
             if (e is Event.Restore) m.memo = mo

@@ -126,6 +126,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         return
     }
     LaunchedEffect(Unit) { nl.haltewekker.ride.WaitStore.opened() }
+    // (travel S6a, plan-16) the fixes the phone gets anyway while Plan is open (the passive provider: no GPS of its own)
+    LaunchedEffect(Unit) { Locator.passive(context).collect { nl.haltewekker.ui.DockFeed.hear(it) } }
     val atVehicleSpeed by nl.haltewekker.ride.WaitStore.atVehicleSpeed.collectAsState()
     val watching by nl.haltewekker.ride.WaitStore.watching.collectAsState()
     val standing by nl.haltewekker.ride.WaitStore.standing.collectAsState()
@@ -151,6 +153,14 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     var again by remember { mutableIntStateOf(0) }
     var fromLabel by remember { mutableStateOf("") }
+    // (travel S6a review, plan-16) where this Plan screen last found you by the best-fix rule: the origin of the trips on
+    // screen until a newer fix comes, so a refresh with no new fix does not flip them to home (`PlanFrom`)
+    var foundAt by remember { mutableStateOf<nl.haltewekker.core.GeoPoint?>(null) }
+    fun origin(): nl.haltewekker.travel.PlanFrom.From {
+        val best = hereNow(context)
+        if (best != null) foundAt = best
+        return nl.haltewekker.travel.PlanFrom.of(best, foundAt, profile.home?.point, Locator.granted(context))
+    }
     var goTrip by remember { mutableStateOf(docked) }
     var showNearby by rememberSaveable { mutableStateOf(nearby && docked == null && !byTrain && nearbyFirst(canStart, planned = false)) }
     // (0.16.0) the stop open in the stops around you (`SheetPages` "stop")
@@ -195,10 +205,13 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         nl.haltewekker.ui.PlanCore.ask(whenAt, arriveBy)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val here = Locator.last(context)
-                val from = here ?: profile.home?.point
+                // (travel S6a, plan-16) the best fix, never an old last-known one; none: where this screen last found
+                // you, else home, said as such ("From home · no location yet")
+                val o = origin()
+                val here = if (o.here) o.point else null
+                val from = o.point
                 if (from == null) { asked = true; break }
-                fromLabel = if (here != null) "From where you are" else "From home"
+                fromLabel = o.label
                 // (0.10.3, iOS 0.42.4) on a bus or train already: no walk back to the stop it passed; the watching finds it
                 if (nl.haltewekker.ride.WaitStore.atVehicleSpeed.value && here != null) { delay(10_000); continue }
                 loading = true
@@ -285,7 +298,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     LaunchedEffect(q) {
         if (q.trim().length < 3) { hits = emptyList(); return@LaunchedEffect }
         delay(400)
-        hits = Transit.findPlaces(q.trim(), Locator.last(context))
+        hits = Transit.findPlaces(q.trim(), hereNow(context))
         hits = Transit.withStreets(hits)           // (0.21.4) then the places' streets
     }
 
@@ -303,7 +316,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     LaunchedEffect(dest, whenAt, arriveBy, again, trips.isNotEmpty()) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null || trips.isEmpty() || vias != null || loadShow != nl.haltewekker.travel.TripLoad.Show.FRESH) return@LaunchedEffect
-        val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
+        val from = origin().point ?: return@LaunchedEffect      // (travel S6a review) the same origin as the trips
         val first = trips.minByOrNull { it.end }?.first ?: return@LaunchedEffect
         val fLat = first.fromLat ?: return@LaunchedEffect
         val fLon = first.fromLon ?: return@LaunchedEffect
@@ -322,7 +335,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val u = moreAsked ?: return@LaunchedEffect
         val d = dest ?: return@LaunchedEffect
         if (moreEnd) return@LaunchedEffect
-        val from = Locator.last(context) ?: profile.home?.point ?: return@LaunchedEffect
+        val from = origin().point ?: return@LaunchedEffect      // (travel S6a review) the same origin as the trips
         moreLoading = true
         moreFailed = false
         val at = nl.haltewekker.travel.ResultsPaging.nextAt(u)
@@ -349,7 +362,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     if (!inSheet && dc != null && !searching && trainDay == null && !(showNearby && canStart) && canStart) {
         val tf = when (dc) { profile.school -> profile.home; profile.home -> profile.school; else -> null }
         val all = (more + alt).fold(trips) { acc, m -> if (acc.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) }) acc + m else acc }
-        val here = Locator.last(context)
+        val here = hereNow(context)
         val menu = listOfNotNull(
             profile.school?.takeIf { it != dc }?.let { s -> "To ${s.name}" to { dest = s; trips = emptyList(); selected = null } },
             profile.home?.takeIf { it != dc }?.let { h -> "To ${h.name}" to { dest = h; trips = emptyList(); selected = null } },
@@ -687,4 +700,15 @@ private fun WhenDialog(at: Double?, arriveBy: Boolean, trains: Boolean, onClose:
                 }
             }
         })
+}
+
+/**
+ * (travel S6a, plan-16) Where you are for "From where you are", the place search and the map: the core's one best-fix
+ * rule (`Reach.best`: the newest fix within 100 m and 60 s, else within 300 m and 120 s) over the fixes the phone heard
+ * and its newest known one, never a last-known fix of any age; null: none good enough (Plan plans from home then).
+ */
+private fun hereNow(context: android.content.Context): nl.haltewekker.core.GeoPoint? {
+    val hs = nl.haltewekker.ui.DockFeed.known(context)
+    val b = nl.haltewekker.travelcore.Reach.best(nl.haltewekker.travel.DockLooks.anywhere(hs, Iso.now())) ?: return null
+    return hs[b.index].p
 }

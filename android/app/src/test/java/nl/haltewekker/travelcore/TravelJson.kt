@@ -90,6 +90,12 @@ object TravelCanon {
         "inAnswer" to d.inAnswer?.let(::JsonPrimitive), "remindKey" to d.remindKey?.let(::JsonPrimitive), "watchKey" to d.watchKey?.let(::JsonPrimitive),
         "selected" to d.selected?.let(::JsonPrimitive), "tapped" to d.tapped?.let(::JsonPrimitive), "best" to d.best?.let(::JsonPrimitive),
         "told" to d.told?.let { l -> JsonArray(l.map(::JsonPrimitive)) },
+        // S6a: TCDock's part
+        "metres" to d.metres?.let(::JsonPrimitive), "fixAge" to d.fixAge?.let(::JsonPrimitive), "rough" to d.rough?.let(::JsonPrimitive),
+        "toward" to d.toward?.let(::JsonPrimitive), "atStop" to d.atStop?.let(::JsonPrimitive), "permission" to d.permission?.let(::JsonPrimitive),
+        "departure" to d.departure?.let(::time), "verdict" to d.verdict?.let(::JsonPrimitive),
+        "boardingVehicle" to d.boardingVehicle?.let(::boardingVehicle), "ask" to d.ask?.let(::JsonPrimitive), "primary" to d.primary?.let(::JsonPrimitive),
+        "ring" to d.ring?.let { obj("target" to JsonPrimitive(it.target), "minutes" to JsonPrimitive(it.minutes)) }, "next" to d.next?.let(::JsonPrimitive),
     )
 
     fun itinerary(i: ItinFrame): JsonObject = obj("version" to JsonPrimitive(i.version), "plannedBy" to JsonArray(i.plannedBy.map(::JsonPrimitive)))
@@ -349,7 +355,21 @@ object TravelDecode {
 
     fun planTrip(o: JsonObject) = PlanTrip(J.arr(o["rides"]).map { planRide(it.jsonObject) }, J.num(o["start"]), J.num(o["end"]))
 
-    fun dockIn(o: JsonObject, t: Double) = DockIn(t, J.arr(o["trips"]).map { planTrip(it.jsonObject) }, J.int(o["best"]), J.str(o["source"]) ?: "dock", J.int(o["tz"]))
+    /** S5 answer; S6a: no `trips` is no answer (null), and the `look` (tc-scenarios-s6a.json about). */
+    fun dockIn(o: JsonObject, t: Double) = DockIn(t, if (J.isNull(o["trips"])) null else J.arr(o["trips"]).map { planTrip(it.jsonObject) },
+        J.int(o["best"]), J.str(o["source"]) ?: "dock", J.int(o["tz"]), J.obj(o["look"])?.let(::dockLook))
+
+    /** (S6a) The dock event's look. */
+    fun dockLook(o: JsonObject) = DockLook(
+        fixes = J.arr(o["fixes"]).map { it.jsonObject }.map { FixIn(J.num(it["metres"])!!, J.num(it["acc"])!!, J.num(it["age"])!!) },
+        movingToward = J.bool(o["movingToward"]) ?: false, fast = J.bool(o["fast"]) ?: false, standing = J.bool(o["standing"]) ?: false,
+        moving = J.bool(o["moving"]) ?: false,
+        near = J.arr(o["near"]).map { it.jsonObject }.map { NearIn(J.str(it["trip"])!!, J.str(it["line"]) ?: "", J.bool(it["train"]) ?: false,
+            J.str(it["headsign"]) ?: "", J.num(it["metres"])) },
+        times = J.arr(o["times"]).map { timeIn(it.jsonObject) }, cancelled = J.bool(o["cancelled"]) ?: false, seen = J.str(o["seen"]),
+        walk = J.obj(o["walk"])?.let(::walkIn), permission = J.str(o["permission"]) ?: Dock.IN_USE, watching = J.bool(o["watching"]) ?: true,
+        leaveAt = J.num(o["leaveAt"]), canWalk = J.bool(o["canWalk"]) ?: false, next = J.obj(o["next"])?.let(::planTrip),
+    )
 
     fun restoreIn(o: JsonObject, t: Double) = RestoreIn(t, J.obj(o["memo"])?.let { nl.haltewekker.ride.TravelMemo.fromJson(it) }, J.int(o["tz"]))
 
@@ -368,7 +388,11 @@ object TravelDecode {
     fun dockFrame(o: JsonObject) = DockFrame(J.str(o["state"]) ?: "none", J.str(o["tripKey"]),
         o["rides"]?.let { r -> J.arr(r).map { it.jsonObject }.map { DockRideFrame(J.str(it["key"])!!, J.str(it["line"]) ?: "", J.long(it["at"])!!) } },
         J.long(o["dep"]), J.long(o["start"]), J.long(o["end"]), J.bool(o["inAnswer"]), J.str(o["remindKey"]), J.str(o["watchKey"]),
-        J.str(o["selected"]), J.str(o["tapped"]), J.str(o["best"]), o["told"]?.let { J.strings(it) })
+        J.str(o["selected"]), J.str(o["tapped"]), J.str(o["best"]), o["told"]?.let { J.strings(it) },
+        metres = J.long(o["metres"]), fixAge = J.long(o["fixAge"]), rough = J.bool(o["rough"]), toward = J.bool(o["toward"]), atStop = J.bool(o["atStop"]),
+        permission = J.str(o["permission"]), departure = J.obj(o["departure"])?.let(::timeView), verdict = J.str(o["verdict"]),
+        boardingVehicle = J.obj(o["boardingVehicle"])?.let(::boardingVehicle), ask = J.str(o["ask"]), primary = J.str(o["primary"]),
+        ring = J.obj(o["ring"])?.let { DockRing(J.long(it["target"])!!, J.int(it["minutes"])!!) }, next = J.str(o["next"]))
 
     fun itinFrame(o: JsonObject) = ItinFrame(J.int(o["version"]) ?: 0, J.strings(o["plannedBy"]))
 

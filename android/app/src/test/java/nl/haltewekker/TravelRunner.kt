@@ -32,7 +32,8 @@ import kotlin.math.abs
  * outcome, toLeg, plannedKey, boardedKey). S5: `dock`, `restore` and the S5 `user` members, the `want` (what, rideKey) and
  * `memo` effects, an expectation's `mode` (checked only in that mode) and the relaunch mode (VECTORS-PLAN 4.3: the state
  * dropped after `relaunchAfter`, a `restore` with the last memo, the frames after it equal to the normal run's, no
- * notice id, startRide or stopWatching twice).
+ * notice id, startRide or stopWatching twice). S6a: the dock event's `look` (no `trips`: no answer) and the relaunch
+ * rule's band exception (dock.atStop while 120 < metres <= 200).
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
@@ -241,6 +242,16 @@ object TravelRunner {
         return JsonObject(f + ("ride" to JsonObject(ride + ("arrival" to JsonObject(arr.filterKeys { it !in TRUST })))))
     }
 
+    /**
+     * (S6a) dock.atStop left out while the distance is inside the 120-200 m band: after a relaunch the bit starts again
+     * from the distance (the relaunch rule's second exception, tc-scenarios-s6a.json about).
+     */
+    private fun noBand(f: JsonObject): JsonObject {
+        val d = f["dock"] as? JsonObject ?: return f
+        val m = J.num(d["metres"]) ?: return f
+        return if (m > 120 && m <= 200) JsonObject(f + ("dock" to JsonObject(d - "atStop"))) else f
+    }
+
     /** VECTORS-PLAN 4.3 relaunch: the frames after the restore equal the normal run's; no notice id, startRide, stopWatching twice. */
     fun relaunchProblems(id: String?, rs: List<Result>, restoredAt: Int, normal: List<Result>): List<String> {
         val bad = mutableListOf<String>()
@@ -249,7 +260,7 @@ object TravelRunner {
         if (after.size != base.size) bad += "$id relaunch: ${after.size} results after the restore, normal ${base.size}"
         for ((i, p) in after.zip(base).withIndex()) {
             val (a, b) = p
-            val same = if (i == 0) noTrust(a.frame) == noTrust(b.frame) else a.frame == b.frame
+            val same = if (i == 0) noTrust(noBand(a.frame)) == noTrust(noBand(b.frame)) else noBand(a.frame) == noBand(b.frame)
             if (!same) { bad += "$id relaunch: frame at ${a.t} differs: ${a.frame} vs ${b.frame}"; break }
         }
         val seen = mutableSetOf<String>()

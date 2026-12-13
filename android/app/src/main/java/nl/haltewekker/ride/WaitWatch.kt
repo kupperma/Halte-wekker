@@ -174,10 +174,24 @@ object WaitStore {
     fun keepLookingOff() { if (_watching.value || _request.value != null) _lookingOff.value = nl.haltewekker.core.Iso.now() }
     fun stopLookingOff() { _lookingOff.value = null }
 
+    /**
+     * (travel S6a, dock-10, INV-28) No location permission: nothing can be watched, and that is said as such. The watch
+     * asked for is not started (it was a silent return, so the dock said "Stopped watching" at once); [needsLocation] is
+     * set and the dock's look carries `permission: denied`, so the core's dock is `needsLocation` ("Allow location"),
+     * never `ended`. Once allowed, the dock's button watches again (`TripDockStore.rewatch`).
+     */
+    private val _needsLocation = MutableStateFlow(false)
+    val needsLocation: StateFlow<Boolean> = _needsLocation
+
     /** Fastest trip has `r` on screen: watch it (the service starts once; later calls only change what it watches). */
     fun watch(context: Context, r: WaitWatch.Request) {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            _needsLocation.value = true
+            nl.haltewekker.ui.DockFeed.send(context, force = true)
+            return
+        }
+        _needsLocation.value = false
         if (r.destId == stoppedFor) return
         val was = _request.value
         _request.value = r
