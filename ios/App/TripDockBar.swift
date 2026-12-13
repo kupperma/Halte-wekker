@@ -143,6 +143,8 @@ struct TripDockBar: View {
     @ObservedObject private var sheets = DockSheets.shared
     /// (0.54.9) Each new position redraws the dock (the walker moves with it), on every way into the dock.
     @ObservedObject private var walker = DockWalker.shared
+    /// (travel S6a) Each new dock frame redraws it (the at-stop bit, the state and the ask are the core's).
+    @ObservedObject private var travel: TravelHost = TravelHost.shared
     /// (0.52.4) This dock is the Trips tab's: it opens in place here (elsewhere it stays the dock and opens on Trips).
     var inPlaceHere = false
 
@@ -261,12 +263,10 @@ struct TripDockBar: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
-        // (0.54.24) past its time with no live time, at its stop: it may be late (`DueLeft`), not gone
-        // (night fix, K10) by the clock now, for anyone at or on the way to its stop (`GoStore.dueLate`)
-        i.late = t != nil && go.dueLate(now: now)
-        if let f = t?.first, let a = f.fromLat, let o = f.fromLon {
-            let away: Double? = go.here.map { $0.distance(from: CLLocation(latitude: a, longitude: o)) }
-            i.atStop = TripDock.atStop(walkBefore: f.walkBefore, metres: away)
+        // (travel S6a, SPEC 4.12) at the stop, may be late, gone and no location are the dock machine's (`frame.dock`),
+        // the one the chosen page reads too (dock-14, INV-26); before its first look: no at-stop, no "may be late"
+        if !i.riding, go.docked, let t, let d = DockRead.look(t) {
+            return DockRead.shown(d.state, leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970)
         }
         return TripDock.state(i)
     }
@@ -283,8 +283,8 @@ struct TripDockBar: View {
         if let a = f.fromLat, let o = f.fromLon, let h = go.here ?? near.position {
             i.stopMetres = h.distance(from: CLLocation(latitude: a, longitude: o))
         }
-        // (0.54.9) at its stop also when a fresh position puts you there (a trip planned from home, you walked there)
-        i.atStop = s == .atStop || hereAtStop(t, now: now)
+        // (travel S6a) at its stop as the dock machine has it (enter 120 m, leave 200 m; INV-26)
+        i.atStop = DockRead.look(t)?.look.atStop ?? (s == .atStop)
         i.seen = go.seen != nil || go.onBoard != nil
         i.moving = nearby.freshMoving(now: now)
         i.vehicles = nearby.freshVehicles(now: now)
@@ -292,12 +292,6 @@ struct TripDockBar: View {
         // another trip than the docked one asks which one with it first, never "On the <planned line> now?"
         i.boarding = go.seen.map { BoardAsk.Vehicle(tripId: $0.tripId, line: $0.line, isTrain: $0.isTrain) }
         return i
-    }
-
-    /// (0.54.9) A fresh position within `DockLine.atStopMetres` of the first stop.
-    private func hereAtStop(_ t: DoorTrip, now: Date) -> Bool {
-        let f: Ride = t.first
-        return walker.near(f.fromLat.flatMap { a in f.fromLon.map { GeoPoint(lat: a, lon: $0) } }, now: now.timeIntervalSince1970)
     }
 
     private func askNow(_ t: DoorTrip?, _ i: BoardAsk.Input?) -> BoardAsk.Prompt {
@@ -308,6 +302,8 @@ struct TripDockBar: View {
     private func shownAsk(_ i: BoardAsk.Input, _ t: DoorTrip) -> BoardAsk.Prompt {
         guard i.docked, !i.riding, !i.standing else { return .nothing }
         if picking == t.id || !go.gateAsk.isEmpty { return .pick }      // (travel S2a) the start gate asks "Which one?"
+        // (travel S6a) the dock machine's ask, the one the chosen page shows
+        if let d = DockRead.look(t) { return DockRead.ask(d.look) }
         return BoardAsk.prompt(i)
     }
 
@@ -361,11 +357,17 @@ struct TripDockBar: View {
         let dep: Date = f.departure
         // (0.54.9) at the stop you board at: the walker waits at the end of the walk, the words and the ring are the
         // stop's ("At Veghel, Busstation", the minutes to the departure), the button never "Walk to …"
-        let walkState: DockLine.Walk = walkNow(t, now: now)
-        let shown: TripDock.State = walkState.waiting && (s == .watching || s == .leaveSoon) ? .atStop : s
-        let target: Double = DockLine.ringTarget(state: shown, leave: t.start.timeIntervalSince1970, departure: dep.timeIntervalSince1970)
+        // (travel S6a, SPEC 4.12) the at-stop bit, the ring's target, may be late and no location are the dock machine's
+        // (`frame.dock`): the chosen page shows the same (dock-14, INV-26)
+        let machine: (state: String, look: TC.DockLook)? = DockRead.look(t)
+        let here: Bool = machine?.look.atStop ?? false
+        let walkState: DockLine.Walk = Self.walkShown(walkNow(t, now: now), atStop: here)
+        let shown: TripDock.State = s
+        let target: Double = machine?.look.ring.map { Double($0.target) }
+            ?? DockLine.ringTarget(state: shown, leave: t.start.timeIntervalSince1970, departure: dep.timeIntervalSince1970)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         let atStop: Bool = shown == .atStop || shown == .boarding
+        let noLocation: Bool = machine?.state == "needsLocation"
         let arrive: String = DockLine.arriveWord(home: go.dest == .home && live.custom == nil, place: go.dest.short)
         let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
         // (0.54.1) the stop by its own name ("Veghel, Busstation"), and where to stand there on the button ("Stop C")
@@ -376,9 +378,10 @@ struct TripDockBar: View {
         let stopName: String = DockLine.stopName(at.place.isEmpty ? f.fromStop : at.place)
         // (0.54.18) the button says only "Walk to Stop C": the stop's full name is in the words above it
         let walkWords: Bool = DockLine.primary(state: s, ask: ask, canWalk: go.standing == nil && walkTarget(t) != nil, hasNext: false,
-                                               planned: false, atStop: walkState.waiting) == .walk
+                                               planned: false, atStop: here) == .walk
         // (0.54.24) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38")
-        let late: Bool = go.dueLate(now: now) && shown == .atStop
+        // (travel S6a) when the dock machine says may be late (never with a fresh live time, never gone meanwhile: INV-25)
+        let late: Bool = machine?.state == "mayBeLate"
         let later: String? = go.others.first.map { Fmt.hhmm($0.first.departure) }
         let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)), next: later)
             : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)),
@@ -397,8 +400,10 @@ struct TripDockBar: View {
                                              firstTime: Fmt.hhmm(dep), arrive: arrive, arriveTime: Fmt.hhmm(trip.doorEnd(of: t)))
         let walk: WalkTarget? = go.standing == nil ? walkTarget(t) : nil
         let p: DockLine.Primary = DockLine.primary(state: s, ask: ask, canWalk: walk != nil, hasNext: false, planned: false,
-                                                   atStop: walkState.waiting)
+                                                   atStop: here)
         let title: String? = {
+            // (travel S6a, dock-10, INV-28) no location: "Allow location", never "Stopped watching"
+            if noLocation && p != .pick && p != .board { return DockRead.allowLocation }
             switch p {
             case .walk: return DockLine.walkTitle(stopName, spot: at.chip)
             case .board: return BoardAsk.yes
@@ -408,6 +413,7 @@ struct TripDockBar: View {
             }
         }()
         let icon: String? = {
+            if noLocation && p != .pick && p != .board { return "location" }
             switch p {
             case .walk: return "figure.walk"
             case .board: return f.isTrain ? "tram.fill" : "bus.fill"
@@ -423,8 +429,9 @@ struct TripDockBar: View {
                  question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,
                  primaryTitle: title,
                  primaryIcon: icon,
-                 primaryQuiet: p == .wait,
+                 primaryQuiet: p == .wait && !noLocation,
                  primary: {
+                     if noLocation && p != .pick && p != .board { Self.openSettings(); return }
                      switch p {
                      case .walk: walkTo = walk
                      case .board, .onIt: go.startByHand(t) // TC: hand S2b
@@ -436,6 +443,19 @@ struct TripDockBar: View {
                  extra: hasExtra(t) ? AnyView(waitExtra(t)) : nil,
                  pick: p == .pick ? pickBlock(t, input) : nil)
             .animation(DS.quick, value: ask)
+    }
+
+    /// (travel S6a) The walker waits at the stop exactly when the dock machine says you are at it (one at-stop, INV-26):
+    /// otherwise it walks (at the end of the walk, not waiting, when the walk alone would have put it there).
+    static func walkShown(_ w: DockLine.Walk, atStop: Bool) -> DockLine.Walk {
+        if atStop { return DockLine.Walk(walked: 1, ready: false, byPlace: w.byPlace, waiting: true) }
+        guard w.waiting else { return w }
+        return DockLine.Walk(walked: w.walked, ready: false, byPlace: w.byPlace, waiting: false)
+    }
+
+    /// (travel S6a, dock-10) "Allow location": the app's own page in Settings.
+    @MainActor static func openSettings() {
+        if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
     }
 
     /// (0.54.1) The walker: by how much of the distance to the first stop you've covered (the position the app already

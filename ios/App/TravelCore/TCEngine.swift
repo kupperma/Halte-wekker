@@ -136,7 +136,7 @@ extension TC {
     /// on it, and the Memo is emitted when it changed (SPEC 3.8).
     static func step(_ s: inout State, _ e: Event) -> Step {
         let t: Double = e.t
-        let prev: DockFrame? = Dock.frame(s.dock, t: t)
+        let prev: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
         let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)
         var frame: Frame
@@ -159,7 +159,7 @@ extension TC {
             effects = made.effects
             violations = made.violations
         }
-        let df: DockFrame? = Dock.frame(s.dock, t: t)
+        let df: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         if let d = df {
             frame.dock = d
             frame.itinerary = Dock.itinerary(s.dock)
@@ -196,6 +196,24 @@ extension TC {
                 }
             }
         }
+        // (S6a) the dock machine: INV-25, 26, 28 on its look (repaired by downgrading), then one `ride dock ·` line per
+        // state change, verdict change or new ask (dock-19)
+        if var d = frame.dock, d.look != nil {
+            let found: [Violation] = DockRules.check(d, live: s.dock.machine.live, t: t)
+            if !found.isEmpty {
+                DockRules.repair(&d, found: found)
+                frame.dock = d
+                for v in found {
+                    violations.append(v)
+                    if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                        let label: String = d.look.map { Log.label(line: $0.ride.line, key: Keys.tripOf($0.ride.key)) } ?? v.key
+                        effects.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
+                    }
+                }
+            }
+        }
+        effects += DockRules.track(&s.dock.machine, state: frame.dock?.look != nil ? frame.dock?.state : nil,
+                                   look: frame.dock?.look, tz: s.dock.tz)
         if frame.dock != nil {
             let mo: Memo = Dock.memo(s.dock, once: s.once, rideKey: s.ride.frame?.key)
             if case .restore = e {

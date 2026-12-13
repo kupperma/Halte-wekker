@@ -150,6 +150,22 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s4 (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S6a (SPEC 4.12, A.2, dock-14): the dock, the chosen trip page and the home card read the dock machine
+    /// (`frame.dock`: its state, at-stop bit, ring and ask, through `DockRead`), never their own at-stop, hurry or
+    /// may-be-late. The shared entries, and SPEC's own iOS list checked here too.
+    func test_s6a() throws {
+        let shared = try checks().filter { $0["step"] as? String == "s6a" && $0["platform"] as? String == "ios" }
+        if !shared.isEmpty { try checkStep("s6a") }
+        let names: [String] = ["TripDock.atStop", "DockLine.atBoardingStop", "DockWalker.near", "walker.near", "hurry", "dueLate",
+                               "outside"]
+        var bad: [String] = []
+        for f in ["ios/App/TripDockBar.swift", "ios/App/ChosenTripView.swift"] {
+            bad += try Self.violations(["file": f, "forbidden": names])
+        }
+        bad += try Self.violations(["file": "ios/App/HomeMap.swift", "within": "private func heroContent\\(", "forbidden": names])
+        XCTAssertEqual(bad, [], "legacy reads left in s6a (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
     /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".
     static func tripReads(_ text: String, _ names: [String]) throws -> [String] {
         let alt: String = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")

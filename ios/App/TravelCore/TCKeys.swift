@@ -137,13 +137,18 @@ extension TC {
         var best: Int?
         /// "plan" or "dock".
         var source: String
+        /// (S6a, SPEC 4.12) The docked trip as the host sees it now (its rides' own times, you, your walk, the
+        /// permission); nil: an answer only (S5).
+        var live: DockLive?
 
-        init(t: Double, tz: Int? = nil, trips: [DoorTripIn] = [], best: Int? = nil, source: String = "dock") {
+        init(t: Double, tz: Int? = nil, trips: [DoorTripIn] = [], best: Int? = nil, source: String = "dock",
+             live: DockLive? = nil) {
             self.t = t
             self.tz = tz
             self.trips = trips
             self.best = best
             self.source = source
+            self.live = live
         }
     }
 
@@ -216,6 +221,9 @@ extension TC {
         var tapped: String?
         var best: String?
         var told: [String]?
+        /// (S6a) The dock machine's look (state words, departure, at-stop, ring, primary, ask); nil without an S6a input
+        /// for the docked key.
+        var look: DockLook?
     }
 
     /// (S5; S7 grows it) The itinerary's version (+1 for each new trip taken) and who planned each leg.
@@ -247,6 +255,8 @@ extension TC {
         /// The last emitted (or restored) Memo.
         var memo: Memo?
         var tz: Int = 3600
+        /// (S6a) The dock machine: the last live input for the docked key, the at-stop bit, what was logged.
+        var machine = DockMachine()
 
         init() {}
 
@@ -314,12 +324,23 @@ extension TC {
             return "watching"
         }
 
+        /// (S6a) What the watch follows: the docked key, else a Plan row tapped, else the answer's suggestion; while the
+        /// docked trip is planned (more than 20 min before you leave) not the docked key (the carried-over S5 fix: a
+        /// planned dock is not watched).
+        static func watchKey(_ m: DockMemory, state: String) -> String? {
+            if state == "planned" { return m.tapped ?? m.best }
+            return m.key ?? m.tapped ?? m.best
+        }
+
         /// A user handoff. One `ride plan ·` line for a take-like, a remind, an ask, the clear of a docked trip.
         static func user(_ m: inout DockMemory, _ u: UserIn) -> [Effect] {
             let tz: Int = u.tz ?? m.tz
             if case let (k, tr)? = take(u) {
                 let key: String = Keys.tripKey(tr)
-                if key != m.key { m.version += 1 }
+                if key != m.key {
+                    m.version += 1
+                    DockRules.reset(&m.machine)
+                }
                 m.key = key
                 m.snap = TripSnap(tr)
                 m.planned = (tr.rides.first?.current ?? u.t) - u.t > far
@@ -357,6 +378,7 @@ extension TC {
             if let why = u.clear {
                 guard m.key != nil, let sn = m.snap else { return [] }
                 let line: String = "ride plan · clear " + Keys.short(sn) + " · " + (why.isEmpty ? "cleared" : why)
+                DockRules.reset(&m.machine)
                 m.key = nil
                 m.snap = nil
                 m.planned = false
@@ -383,6 +405,12 @@ extension TC {
             var out: [Effect] = []
             let tz: Int = d.tz ?? m.tz
             m.tz = tz
+            // (S6a) the dock's own look at the docked trip (its live part, no trips) is not an answer: the best, the
+            // answer and the want stay as the last answer left them
+            if d.live != nil && d.trips.isEmpty && d.source != "plan" {
+                DockRules.take(&m.machine, key: m.key, d)
+                return []
+            }
             let keys: [String] = d.trips.map(Keys.tripKey)
             var bi: Int? = d.best
             if let b = bi, b < 0 || b >= d.trips.count { bi = nil }
@@ -412,6 +440,7 @@ extension TC {
                     }
                 }
             }
+            DockRules.take(&m.machine, key: m.key, d)
             return out
         }
 
@@ -426,6 +455,7 @@ extension TC {
             m.version = mm.version
             m.plannedBy = mm.plannedBy
             m.told = Set(mm.told)
+            DockRules.reset(&m.machine)
             for x in mm.once { once.insert(x) }
             return [.log(kind: .ride, line: restoreLine(m))]
         }
@@ -436,9 +466,13 @@ extension TC {
         }
 
         /// The dock frame; nil while the memory holds nothing.
-        static func frame(_ m: DockMemory, t: Double) -> DockFrame? {
+        static func frame(_ m: DockMemory, t: Double, start: StartFrame? = nil) -> DockFrame? {
             guard !m.isEmpty else { return nil }
             var f = DockFrame(state: state(m, t: t))
+            if let made = DockRules.look(m, start: start, t: t) {
+                f.state = made.state
+                f.look = made.look
+            }
             if let k = m.key, let sn = m.snap {
                 f.tripKey = k
                 f.rides = sn.rides.map { DockFrame.Row(key: Keys.rideKey($0), line: $0.line, at: $0.at) }
@@ -448,7 +482,7 @@ extension TC {
                 f.inAnswer = m.inAnswer
             }
             f.remindKey = m.remind
-            f.watchKey = m.key ?? m.tapped ?? m.best
+            f.watchKey = watchKey(m, state: f.state)
             f.selected = m.selected
             f.tapped = m.tapped
             f.best = m.best

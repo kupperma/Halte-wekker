@@ -133,8 +133,18 @@ final class PlannedDockStore: ObservableObject {
         guard let p = pending, let t = planner.trip, GoStore.trainKey(t) == p else { return }
         guard !planner.options.isEmpty, let door = planner.chosen?.door else { return }
         pending = nil
-        guard trip.phase == .idle, !go.isOpen,
-              TripDock.canDock(departure: door.first.departure.timeIntervalSince1970, now: Date().timeIntervalSince1970) else { return }
+        guard trip.phase == .idle, !go.isOpen else { return }
+        // (travel S6a, plan-9, INV-22) one By train handoff with the door trip's key: GoStore docks it (`syncDock`, how
+        // `.byTrain`) when it can watch it now; a train later than that waits in the dock as Picked and the core keeps it
+        // as planned (more than 3 h ahead). Riding, or another trip watched: no handoff (the watched trip stays docked).
+        let now = Date()
+        let dep: Double = door.first.departure.timeIntervalSince1970
+        guard TripDock.canDock(departure: dep, now: now.timeIntervalSince1970) else {
+            if dep > now.timeIntervalSince1970 {
+                TravelHost.shared.send(.user(TC.UserIn(t: now.timeIntervalSince1970, byTrain: door.tripIn, tz: TravelHost.tz(now))))
+            }
+            return
+        }
         let dir: Direction = t.out ? .toSchool : .home
         if trip.direction != dir { trip.pick(dir) }
         withAnimation(.easeInOut(duration: 0.35)) {
@@ -148,9 +158,8 @@ final class PlannedDockStore: ObservableObject {
         let ref: Date = out ? t.last.scheduledArrival : t.first.scheduledDeparture
         // (travel S5, plan-9, INV-22) the tapped train by its TripKey (the planner made it on the train nearest the
         // minute: another station's train arriving the same minute could take its place)
+        // (travel S6a) the core is told once, with the door trip, when it docks (`dockIfReady`)
         if let e = planner.set(out: out, time: ref, tomorrow: day == 1, key: t.key) { return e }
-        let now = Date()
-        TravelHost.shared.send(.user(TC.UserIn(t: now.timeIntervalSince1970, byTrain: t.tripIn, tz: TravelHost.tz(now))))
         guard let p = planner.trip else { return nil }
         let key: String = GoStore.trainKey(p)
         show(key)
