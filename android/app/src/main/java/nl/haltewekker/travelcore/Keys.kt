@@ -404,9 +404,10 @@ object Keys {
         }
         // S6a: INV-25, 26, 28 on TCDock's part (after the S5 ones), guard lines once per (inv, key); the at-stop bit
         // follows the frame; then one ride dock line when (state, verdict, ask) changed
-        val f6 = Dock.check(part.dock, Num.round(t), bitBefore)
+        val canWalk = m.look?.canWalk ?: false
+        val f6 = Dock.check(part.dock, Num.round(t), bitBefore, canWalk)
         if (f6.isNotEmpty()) {
-            part = part.copy(dock = Dock.repair(part.dock!!, f6, bitBefore))
+            part = part.copy(dock = Dock.repair(part.dock!!, f6, bitBefore, canWalk))
             for (v in f6) {
                 vs += v
                 if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))

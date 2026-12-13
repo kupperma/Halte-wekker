@@ -153,6 +153,14 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var now by remember { mutableDoubleStateOf(Iso.now()) }
     var again by remember { mutableIntStateOf(0) }
     var fromLabel by remember { mutableStateOf("") }
+    // (travel S6a review, plan-16) where this Plan screen last found you by the best-fix rule: the origin of the trips on
+    // screen until a newer fix comes, so a refresh with no new fix does not flip them to home (`PlanFrom`)
+    var foundAt by remember { mutableStateOf<nl.haltewekker.core.GeoPoint?>(null) }
+    fun origin(): nl.haltewekker.travel.PlanFrom.From {
+        val best = hereNow(context)
+        if (best != null) foundAt = best
+        return nl.haltewekker.travel.PlanFrom.of(best, foundAt, profile.home?.point, Locator.granted(context))
+    }
     var goTrip by remember { mutableStateOf(docked) }
     var showNearby by rememberSaveable { mutableStateOf(nearby && docked == null && !byTrain && nearbyFirst(canStart, planned = false)) }
     // (0.16.0) the stop open in the stops around you (`SheetPages` "stop")
@@ -197,10 +205,13 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         nl.haltewekker.ui.PlanCore.ask(whenAt, arriveBy)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val here = hereNow(context)       // (travel S6a, plan-16) the best fix, never an old last-known one
-                val from = here ?: profile.home?.point
+                // (travel S6a, plan-16) the best fix, never an old last-known one; none: where this screen last found
+                // you, else home, said as such ("From home · no location yet")
+                val o = origin()
+                val here = if (o.here) o.point else null
+                val from = o.point
                 if (from == null) { asked = true; break }
-                fromLabel = if (here != null) "From where you are" else "From home"
+                fromLabel = o.label
                 // (0.10.3, iOS 0.42.4) on a bus or train already: no walk back to the stop it passed; the watching finds it
                 if (nl.haltewekker.ride.WaitStore.atVehicleSpeed.value && here != null) { delay(10_000); continue }
                 loading = true
@@ -305,7 +316,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     LaunchedEffect(dest, whenAt, arriveBy, again, trips.isNotEmpty()) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null || trips.isEmpty() || vias != null || loadShow != nl.haltewekker.travel.TripLoad.Show.FRESH) return@LaunchedEffect
-        val from = hereNow(context) ?: profile.home?.point ?: return@LaunchedEffect
+        val from = origin().point ?: return@LaunchedEffect      // (travel S6a review) the same origin as the trips
         val first = trips.minByOrNull { it.end }?.first ?: return@LaunchedEffect
         val fLat = first.fromLat ?: return@LaunchedEffect
         val fLon = first.fromLon ?: return@LaunchedEffect
@@ -324,7 +335,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val u = moreAsked ?: return@LaunchedEffect
         val d = dest ?: return@LaunchedEffect
         if (moreEnd) return@LaunchedEffect
-        val from = hereNow(context) ?: profile.home?.point ?: return@LaunchedEffect
+        val from = origin().point ?: return@LaunchedEffect      // (travel S6a review) the same origin as the trips
         moreLoading = true
         moreFailed = false
         val at = nl.haltewekker.travel.ResultsPaging.nextAt(u)

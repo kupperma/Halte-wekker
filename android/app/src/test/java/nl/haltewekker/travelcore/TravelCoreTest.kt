@@ -923,7 +923,7 @@ class TravelCoreTest {
     // ------------------------------------------------------------------ S6a: TCDock, Reach.best/atStop, INV-25, 26, 28
 
     /** S6a sequences (tc-dock-vectors.json): per event the whole dock frame and the effects (no itinerary). */
-    @Test fun state() = keySequences("state", 8, "tc-dock-vectors.json", itinerary = false)
+    @Test fun state() = keySequences("state", 9, "tc-dock-vectors.json", itinerary = false)
     @Test fun ask() = keySequences("ask", 5, "tc-dock-vectors.json", itinerary = false)
     @Test fun logs() = keySequences("logs", 6, "tc-dock-vectors.json", itinerary = false)
 
@@ -948,7 +948,7 @@ class TravelCoreTest {
     }
 
     @Test fun inv25() = s6aInv("INV-25", 6)
-    @Test fun inv26() = s6aInv("INV-26", 4)
+    @Test fun inv26() = s6aInv("INV-26", 6)
     @Test fun inv28() = s6aInv("INV-28", 2)
 
     /** S6a invariants on the dock frame after a step and the bit before it: the violations and the repaired frame. */
@@ -960,11 +960,12 @@ class TravelCoreTest {
             val fo = c["frame"]!!.jsonObject
             val d = TravelDecode.dockFrame(fo["dock"]!!.jsonObject)
             val bit = J.bool(c["bitBefore"]) ?: false
-            val found = Dock.check(d, J.long(fo["t"])!!, bit)
+            val canWalk = J.bool(c["canWalk"]) ?: false
+            val found = Dock.check(d, J.long(fo["t"])!!, bit, canWalk)
             val want = c["want"]!!.jsonObject
             val wv = J.arr(want["violations"]).map { it.jsonObject }.map { Violation(J.str(it["inv"])!!, J.str(it["key"])!!, J.str(it["detail"])!!) }
             assertEquals("$name: violations", wv, found)
-            val d2 = if (found.isEmpty()) d else Dock.repair(d, found, bit)
+            val d2 = if (found.isEmpty()) d else Dock.repair(d, found, bit, canWalk)
             val got = TravelCanon.obj("t" to fo["t"], "dock" to TravelCanon.dock(d2))
             assertTrue("$name: frame $got want ${want["repaired"]!!.jsonObject["frame"]}", TravelCanon.same(want["repaired"]!!.jsonObject["frame"], got))
         }

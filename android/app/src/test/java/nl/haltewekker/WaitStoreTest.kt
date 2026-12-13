@@ -8,6 +8,9 @@ import nl.haltewekker.S5Trips.trip
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.ride.WaitStore
 import nl.haltewekker.ride.WaitWatch
+import nl.haltewekker.ride.TravelHost
+import nl.haltewekker.travel.DockLooks
+import nl.haltewekker.travel.TripDock
 import nl.haltewekker.travel.TripKeys
 import nl.haltewekker.travelcore.Dock
 import nl.haltewekker.travelcore.DockIn
@@ -78,6 +81,85 @@ class WaitStoreTest {
         val f = TC.step(s, Event.Dock(DockIn(T0 + 20, null, tz = 0, look = DockLook(permission = Dock.IN_USE)))).frame.dock!!
         assertNotEquals(Dock.NEEDS_LOCATION, f.state)
     }
+    /**
+     * (S6a review) The half that replaced the silent return, through the app's own path: with a trip docked and the
+     * permission gone, `WaitStore.watch` sends the dock's look at once (`DockFeed.send(force)`), and the frame the dock
+     * bar and chosen page draw (`TravelHost.frame`) is needsLocation with "Allow location", not the plain watch.
+     */
+    @Test fun noPermissionReachesTheDocksFrame() {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        app.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val place = SavedPlace("School", 51.5, 5.5)
+        try {
+            val now = Iso.now()
+            val t = trip(ride("N", now + 1500))
+            assertTrue(TripDockStore.dock(ctx, t, "School", place = place))
+            DockFeed.send(ctx, force = true)
+            val before = TravelHost.frame.value.dock
+            assertEquals(TripKeys.of(t), before?.tripKey)
+            assertNotEquals("allowed: watched, no ask for location", Dock.NEEDS_LOCATION, before?.state)
+
+            app.denyPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            WaitStore.watch(ctx, WaitWatch.Request(place.name, place.planId, GeoPoint(place.lat, place.lon), listOf(t)))
+            assertTrue(WaitStore.needsLocation.value)
+            val d = TravelHost.frame.value.dock!!
+            assertEquals(TripKeys.of(t), d.tripKey)
+            assertEquals(Dock.NEEDS_LOCATION, d.state)
+            assertEquals(Dock.ALLOW_LOCATION, d.primary)
+            assertEquals(Dock.DENIED, d.permission)
+            val v = DockLooks.view(t, false, d, riding = false, ended = false, now = Iso.now(), departure = t.first.departure, canWalk = false)
+            assertTrue("the dock says Allow location", v.needsLocation)
+            assertNotEquals(TripDock.State.ENDED, v.state)
+        } finally {
+            TripDockStore.clear(ctx, stopWatching = false)
+        }
+    }
+
+    /** A new run of the app: nothing docked in memory, the kept dock not restored yet (the store's own run flags). */
+    private fun relaunch() {
+        WaitStore.ended()
+        val docked = TripDockStore::class.java.getDeclaredField("_docked").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (docked.get(TripDockStore) as kotlinx.coroutines.flow.MutableStateFlow<TripDockStore.Docked?>).value = null
+        TripDockStore::class.java.getDeclaredField("restored").apply { isAccessible = true }.setBoolean(TripDockStore, false)
+    }
+
+    /**
+     * (S6a review) The re-watch on restart (`TripDockStore.restore`): a watched dock kept on the phone comes back docked
+     * and watched (the watch request set); one whose first ride has gone is forgotten, nothing docked or watched.
+     */
+    @Test fun restoreWatchesTheKeptDockAgain() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val place = SavedPlace("School", 51.5, 5.5)
+        try {
+            val now = Iso.now()
+            val soon = trip(ride("R", now + 1200))
+            assertTrue(TripDockStore.dock(ctx, soon, "School", place = place))
+            relaunch()
+            assertNull(TripDockStore.docked.value)
+            assertNull(WaitStore.request.value)
+            TripDockStore.restore(ctx)
+            val back = TripDockStore.docked.value
+            assertNotNull("docked again after the restart", back)
+            assertEquals(TripKeys.of(soon), TripKeys.of(back!!.trip))
+            assertFalse(back.planned)
+            val r = WaitStore.request.value
+            assertNotNull("and watched again", r)
+            assertEquals(TripKeys.of(soon), TripKeys.of(r!!.ways.first()))
+
+            val gone = trip(ride("G", now - 3600))
+            assertTrue(TripDockStore.dock(ctx, gone, "School", place = place))
+            assertNotNull(TripDockStore.saved(ctx))
+            relaunch()
+            TripDockStore.restore(ctx)
+            assertNull("a departed trip is not docked again", TripDockStore.docked.value)
+            assertNull("nor watched", WaitStore.request.value)
+            assertNull("and forgotten", TripDockStore.saved(ctx))
+        } finally {
+            TripDockStore.clear(ctx, stopWatching = false)
+        }
+    }
+
     /**
      * (travel S6a, carried over from S5) A watched dock is kept on the phone (a restart docks and watches it again,
      * `TripDockStore.restore`), until its watching ends (`RideService.stopWatch` -> `watchEnded`): then it is let go, so

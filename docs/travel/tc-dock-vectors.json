@@ -775,6 +775,338 @@
    "why": "past sched + 60 with no live time and at the stop: mayBeLate (Reach); past sched + 300: gone (INV-25), next = the later trip, primary takeNext (fresh fixes each look: a fix older than 120 s is none, and no distance is left)"
   },
   {
+   "name": "on the way while it may be late: Walk to, not at the stop",
+   "in": {
+    "events": [
+     {
+      "t": 1797000300,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T6a",
+          "line": "6",
+          "kind": "bus",
+          "from": "stop:s",
+          "dep": 1797001200,
+          "arr": 1797002100
+         }
+        ],
+        "start": 1797000900,
+        "end": 1797002400
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797001140,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "movingToward": true,
+        "canWalk": true
+       }
+      }
+     },
+     {
+      "t": 1797001290,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 250,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "movingToward": true,
+        "canWalk": true
+       }
+      }
+     },
+     {
+      "t": 1797001350,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 160,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "movingToward": true,
+        "canWalk": true
+       }
+      }
+     },
+     {
+      "t": 1797001410,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 90,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "movingToward": true,
+        "canWalk": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000300,
+      "dock": {
+       "dep": 1797001200,
+       "end": 1797002400,
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "start": 1797000900,
+       "state": "watching",
+       "tripKey": "T6a|1797001200|stop:s",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 6·T6a 15:55→16:20 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797002400,
+          "key": "T6a|1797001200|stop:s",
+          "rides": [
+           {
+            "arr": 1797002100,
+            "at": 1797001200,
+            "dep": 1797001200,
+            "from": "stop:s",
+            "kind": "bus",
+            "line": "6",
+            "trip": "T6a"
+           }
+          ],
+          "start": 1797000900
+         },
+         "told": [],
+         "tripKey": "T6a|1797001200|stop:s",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797001140,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "walk",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "leaveSoon",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 6·T6a 16:00 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797001290,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 250,
+       "permission": "inUse",
+       "primary": "walk",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · leaveSoon → mayBeLate · 6·T6a 16:00 plan · you 250 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797001350,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 160,
+       "permission": "inUse",
+       "primary": "walk",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797001410,
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 90,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · ask none → confirm · 6·T6a 16:00 plan · you 90 m (fix 5 s)"
+       }
+      ]
+     }
+    ]
+   },
+   "why": "S6a fix (review blocker): no live time, past sched + 60, 250 m then 160 m away and able to reach the stop by sched + 300: mayBeLate with atStop false, so the shown state is watching (primary walk, the ring on the leave time), never 'I'm on the 6' or the at-stop words; at 90 m atStop, the ask confirms it (primary board)"
+  },
+  {
    "name": "cancelled: gone at once",
    "in": {
     "events": [

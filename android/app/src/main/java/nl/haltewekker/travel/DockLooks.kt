@@ -26,8 +26,13 @@ object DockLooks {
     /** The fixes kept: at most this many, none older than [KEEP_S] before the newest (`Reach.best` reads up to 120 s). */
     const val KEEP = 20
     const val KEEP_S = 300.0
-    /** Moving toward the stop: the newer of the two newest usable fixes is at least this much closer. */
+    /** Moving toward the stop: the newest usable fix is at least this much closer than one up to [TOWARD_S] before it. */
     const val TOWARD_M = 15.0
+    /**
+     * (S6a fix) How far back [toward] looks: GPS every 3 s while watching moves about 4 m a fix at walking pace, so two
+     * neighbouring fixes are never 15 m apart; 30 s of walking is about 40 m.
+     */
+    const val TOWARD_S = 30.0
     /** An accuracy the phone did not give counts as this rough (never best, never rough). */
     const val NO_ACC = 9999.0
 
@@ -53,12 +58,17 @@ object DockLooks {
     /** The core's best fix (`Reach.best`) among the heard ones, by accuracy and age only; null: none good enough. */
     fun best(heard: List<Heard>, now: Double): Heard? = Reach.best(anywhere(heard, now))?.let { heard[it.index] }
 
-    /** Moving toward `stop`: of the fixes `Reach.best` could read (rough or better), the newer of the two newest is closer. */
+    /**
+     * Moving toward `stop`: of the fixes `Reach.best` could read (rough or better), the newest is [TOWARD_M] closer than
+     * the oldest one at most [TOWARD_S] before it (none that close: the one just before it).
+     */
     fun toward(heard: List<Heard>, stop: GeoPoint?, now: Double): Boolean {
         if (stop == null) return false
-        val ok = heard.filter { acc(it) <= Reach.ROUGH_ACC && now - it.t <= Reach.ROUGH_AGE }.sortedBy { it.t }.takeLast(2)
+        val ok = heard.filter { acc(it) <= Reach.ROUGH_ACC && now - it.t <= Reach.ROUGH_AGE }.sortedBy { it.t }
         if (ok.size < 2) return false
-        return Geo.metres(ok[0].p, stop) - Geo.metres(ok[1].p, stop) >= TOWARD_M
+        val newest = ok.last()
+        val from = ok.dropLast(1).firstOrNull { newest.t - it.t <= TOWARD_S } ?: ok[ok.size - 2]
+        return Geo.metres(from.p, stop) - Geo.metres(newest.p, stop) >= TOWARD_M
     }
 
     /**
@@ -93,6 +103,19 @@ object DockLooks {
                     val metres: Double?, val next: String?, val core: Boolean, val fast: Boolean = false,
                     val boarding: nl.haltewekker.travelcore.BoardingVehicle? = null)
 
+    /** How the dock bar says "may be late": not at all, on the way to the stop, or at it. */
+    enum class Late { NONE, ON_THE_WAY, AT_STOP }
+
+    /**
+     * (S6a fix) The core's "may be late" in the dock bar's words: "Bus 5 due · may be late" either way, "At <stop> ·
+     * home <time> · else <time>" only at the stop (the core's at-stop); on the way the walk's words ("Leave now · …").
+     */
+    fun lateWords(v: View): Late = when {
+        !v.late || v.state == TripDock.State.RIDING -> Late.NONE
+        v.atStop && v.state == TripDock.State.AT_STOP -> Late.AT_STOP
+        else -> Late.ON_THE_WAY
+    }
+
     fun view(t: DoorTrip, planned: Boolean, f: DockFrame?, riding: Boolean, ended: Boolean, now: Double, departure: Double, canWalk: Boolean): View {
         val mine = f?.takeIf { it.tripKey == TripKeys.of(t) && it.primary != null }
         if (mine == null) {
@@ -107,7 +130,8 @@ object DockLooks {
         val s = when {
             riding -> TripDock.State.RIDING
             needs -> TripDock.State.WATCHING
-            else -> Dock.TRIP_DOCK[mine.state] ?: TripDock.State.WATCHING
+            // (S6a fix) "may be late" is at the stop only with the core's at-stop: on the way it is watching (Walk to)
+            else -> Dock.shown(mine.state, mine.atStop == true) ?: TripDock.State.WATCHING
         }
         return View(state = s, departure = mine.departure?.at?.toDouble() ?: departure, late = mine.state == Dock.MAY_BE_LATE,
             cancelled = mine.verdict == Reach.CANCELLED, atStop = mine.atStop == true,

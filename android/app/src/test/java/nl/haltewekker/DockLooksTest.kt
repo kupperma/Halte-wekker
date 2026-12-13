@@ -72,6 +72,83 @@ class DockLooksTest {
         assertFalse("one fix", DockLooks.toward(listOf(near), stop, T0))
     }
 
+    /**
+     * (S6a review, K10) Watching asks GPS every 3 s, so a walker's two newest fixes are about 4 m apart: toward compares
+     * the newest with the oldest usable one up to [DockLooks.TOWARD_S] before it, so walking up to the stop counts.
+     */
+    @Test fun towardAtWalkingPaceWithFixesEvery3s() {
+        // 1.4 m/s toward the stop, a fix every 3 s, from 400 m: 4.2 m between neighbours
+        val walk = (0..10).map { k -> DockLooks.Heard(at(400.0 - 1.4 * 3 * k), 10.0, T0 - 30 + 3.0 * k) }
+        assertTrue("two neighbours are less than 15 m apart", Geo.metres(walk[9].p, stop) - Geo.metres(walk[10].p, stop) < DockLooks.TOWARD_M)
+        assertTrue("walking up to it at 3 s fixes counts", DockLooks.toward(walk, stop, T0))
+        assertFalse("only the two newest: not yet 15 m", DockLooks.toward(walk.takeLast(2), stop, T0))
+        // standing at 200 m with GPS jitter of a few metres: never toward
+        val stand = (0..10).map { k -> DockLooks.Heard(at(200.0 + if (k % 2 == 0) 3.0 else -3.0), 10.0, T0 - 30 + 3.0 * k) }
+        assertFalse("standing with jitter", DockLooks.toward(stand, stop, T0))
+        // walking away at 3 s fixes: never toward
+        assertFalse("walking away", DockLooks.toward(walk.map { it.copy(t = 2 * T0 - it.t - 30) }, stop, T0))
+        // a fix older than the window is not the one compared: 60 s ago 100 m further, the last 30 s standing still
+        val old = DockLooks.Heard(at(320.0), 10.0, T0 - 60)
+        val still = (0..10).map { k -> DockLooks.Heard(at(220.0), 10.0, T0 - 30 + 3.0 * k) }
+        assertFalse("standing for the last 30 s", DockLooks.toward(listOf(old) + still, stop, T0))
+    }
+
+    /**
+     * (S6a review blocker, K10, INV-26) No live time, past sched + 60, still 250 m away walking up: the core says may be
+     * late but not at the stop. The dock bar and chosen page draw it as watching: "Walk to", the ring on the leave time,
+     * never "I'm on the 5", "At <stop>" or the at-stop ring; at 90 m it is at the stop (the ask confirms it).
+     */
+    @Test fun mayBeLateOnTheWayIsWalkToNotAtTheStop() {
+        val dep = T0 + 600
+        val t = trip(withStop(ride("A", dep)))
+        val s = State()
+        TC.step(s, Event.User(UserIn(dep - 900, take = TakeIn("take", TripKeys.trip(t)), tz = 0)))
+        fun look(now: Double, metres: Double) = TC.step(s, Event.Dock(DockIn(now, null, tz = 0, look = DockLook(
+            fixes = DockLooks.fixes(listOf(DockLooks.Heard(at(metres), 15.0, now - 5)), stop, now), times = DockLooks.times(t, null),
+            leaveAt = t.start, movingToward = true, canWalk = true))))
+        look(dep - 60, 400.0)
+
+        val r = look(dep + 90, 250.0)
+        assertTrue(r.violations.toString(), r.violations.isEmpty())
+        val f = r.frame.dock!!
+        assertEquals(Dock.MAY_BE_LATE, f.state)
+        assertEquals(false, f.atStop)
+        assertEquals(DockLine.Primary.WALK.key, f.primary)
+        assertEquals("the ring counts to leaving, not the departure", t.start.toLong(), f.ring!!.target)
+        val v = DockLooks.view(t, false, f, riding = false, ended = false, now = dep + 90, departure = dep, canWalk = true)
+        assertEquals("drawn as watching on the way", TripDock.State.WATCHING, v.state)
+        assertTrue(v.late)
+        assertFalse(v.atStop)
+        assertEquals(DockLine.Primary.WALK, v.primary)
+        assertEquals(t.start, v.ringTarget, 0.0)
+        assertEquals("may be late, without 'At <stop>'", DockLooks.Late.ON_THE_WAY, DockLooks.lateWords(v))
+
+        val r2 = look(dep + 150, 160.0)
+        assertEquals(false, r2.frame.dock!!.atStop)
+        assertEquals(DockLine.Primary.WALK.key, r2.frame.dock!!.primary)
+
+        val r3 = look(dep + 210, 90.0)
+        val g = r3.frame.dock!!
+        assertEquals(Dock.MAY_BE_LATE, g.state)
+        assertEquals(true, g.atStop)
+        val w = DockLooks.view(t, false, g, riding = false, ended = false, now = dep + 210, departure = dep, canWalk = true)
+        assertEquals(TripDock.State.AT_STOP, w.state)
+        assertTrue(w.atStop)
+        assertEquals("at the stop the ring counts to the departure", dep, w.ringTarget, 0.0)
+        assertEquals(DockLooks.Late.AT_STOP, DockLooks.lateWords(w))
+        assertTrue("never 'I'm on the 5' while on the way", listOf(r, r2).none { it.frame.dock!!.primary == DockLine.Primary.ON_IT.key })
+    }
+
+    @Test fun lateWordsByTheAtStopBit() {
+        val base = DockLooks.View(TripDock.State.WATCHING, T0, late = false, cancelled = false, atStop = false, ask = BoardAsk.Prompt.NONE,
+            primary = DockLine.Primary.WALK, needsLocation = false, ringTarget = T0, metres = 300.0, next = null, core = true)
+        assertEquals(DockLooks.Late.NONE, DockLooks.lateWords(base))
+        assertEquals(DockLooks.Late.ON_THE_WAY, DockLooks.lateWords(base.copy(late = true)))
+        assertEquals(DockLooks.Late.AT_STOP, DockLooks.lateWords(base.copy(late = true, atStop = true, state = TripDock.State.AT_STOP)))
+        assertEquals("the state alone is not at the stop", DockLooks.Late.ON_THE_WAY, DockLooks.lateWords(base.copy(late = true, state = TripDock.State.AT_STOP)))
+        assertEquals(DockLooks.Late.NONE, DockLooks.lateWords(base.copy(late = true, state = TripDock.State.RIDING)))
+    }
+
     @Test fun timesByFeed() {
         val t = trip(ride("A", T0 + 600, sched = T0 + 540))
         val l = DockFresh.Live(DockFresh.Seen(T0 + 660, live = true, cancelled = false), seenAt = T0 - 20, fed = T0 + 700, fedAt = T0 - 400)

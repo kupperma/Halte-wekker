@@ -18447,6 +18447,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "gone with verdict cancelled",
    "want": {
     "violations": [],
@@ -18551,6 +18552,7 @@
     }
    },
    "bitBefore": true,
+   "canWalk": false,
    "why": "repair: atStop (the bit is on)",
    "want": {
     "violations": [
@@ -18661,6 +18663,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "repair: mayBeLate (verdict mayBeLate, the bit off)",
    "want": {
     "violations": [
@@ -18785,6 +18788,7 @@
     }
    },
    "bitBefore": true,
+   "canWalk": false,
    "why": "repair: atStop",
    "want": {
     "violations": [
@@ -18888,7 +18892,7 @@
      ],
      "ring": {
       "minutes": 0,
-      "target": 1797001200
+      "target": 1797000900
      },
      "start": 1797000900,
      "state": "mayBeLate",
@@ -18899,6 +18903,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "verdict mayBeLate, never left",
    "want": {
     "violations": [],
@@ -18932,7 +18937,7 @@
        ],
        "ring": {
         "minutes": 0,
-        "target": 1797001200
+        "target": 1797000900
        },
        "start": 1797000900,
        "state": "mayBeLate",
@@ -18985,7 +18990,7 @@
      "fixAge": 5,
      "metres": 168,
      "permission": "inUse",
-     "primary": "onIt",
+     "primary": "none",
      "rides": [
       {
        "at": 1797001200,
@@ -18995,7 +19000,7 @@
      ],
      "ring": {
       "minutes": 0,
-      "target": 1797001200
+      "target": 1797000900
      },
      "start": 1797000900,
      "state": "gone",
@@ -19006,6 +19011,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "repair: verdict mayBeLate, state mayBeLate",
    "want": {
     "violations": [
@@ -19035,7 +19041,7 @@
        "fixAge": 5,
        "metres": 168,
        "permission": "inUse",
-       "primary": "onIt",
+       "primary": "none",
        "rides": [
         {
          "at": 1797001200,
@@ -19045,7 +19051,7 @@
        ],
        "ring": {
         "minutes": 0,
-        "target": 1797001200
+        "target": 1797000900
        },
        "start": 1797000900,
        "state": "mayBeLate",
@@ -19119,6 +19125,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "enter at <= 120 m",
    "want": {
     "violations": [],
@@ -19223,6 +19230,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "repair: atStop true",
    "want": {
     "violations": [
@@ -19333,6 +19341,7 @@
     }
    },
    "bitBefore": true,
+   "canWalk": false,
    "why": "repair: atStop false, state watching",
    "want": {
     "violations": [
@@ -19423,7 +19432,7 @@
      "fixAge": 5,
      "metres": 150,
      "permission": "inUse",
-     "primary": "onIt",
+     "primary": "wait",
      "rides": [
       {
        "at": 1797001200,
@@ -19443,6 +19452,7 @@
     }
    },
    "bitBefore": true,
+   "canWalk": false,
    "why": "inside the band with the bit on",
    "want": {
     "violations": [],
@@ -19466,7 +19476,7 @@
        "fixAge": 5,
        "metres": 150,
        "permission": "inUse",
-       "primary": "onIt",
+       "primary": "wait",
        "rides": [
         {
          "at": 1797001200,
@@ -19485,6 +19495,230 @@
        "watchKey": "T6a|1797001200|stop:s"
       },
       "t": 1797000960
+     }
+    }
+   }
+  },
+  {
+   "name": "clean: may be late on the way is Walk to",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 250,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "movingToward": true,
+      "canWalk": true
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 250,
+     "permission": "inUse",
+     "primary": "walk",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "mayBeLate",
+     "toward": true,
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "mayBeLate",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "canWalk": true,
+   "why": "S6a fix: mayBeLate 250 m away (atStop false) with a walk to show: primary walk",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 250,
+       "permission": "inUse",
+       "primary": "walk",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: may be late on the way shown as at the stop",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 250,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "movingToward": true,
+      "canWalk": true
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 250,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "mayBeLate",
+     "toward": true,
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "mayBeLate",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "canWalk": true,
+   "why": "the review's case: mayBeLate drawn as at the stop ('I'm on the 6') while atStop is false: repair primary walk",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-26",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "primary onIt, want walk"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 250,
+       "permission": "inUse",
+       "primary": "walk",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
      }
     }
    }
@@ -19543,6 +19777,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "needsLocation, allowLocation",
    "want": {
     "violations": [],
@@ -19639,6 +19874,7 @@
     }
    },
    "bitBefore": false,
+   "canWalk": false,
    "why": "repair: needsLocation, allowLocation (never 'Stopped')",
    "want": {
     "violations": [
@@ -19690,5 +19926,5 @@
    }
   }
  ],
- "aboutS6a": "S6a (SPEC 4.12, 5). event: the step's event; frame {t, dock} after it (the S6a part present); bitBefore: the at-stop bit before the step. Checked after the S5 ones whenever the dock has its S6a part, in the order INV-25, INV-26, INV-28. INV-25: (a) state gone needs verdict left or cancelled ('gone, verdict <v>'); else (b) state mayBeLate with departure.live ('may be late with a live time'); else (c) verdict left, departure not live, toward, metres known, t <= departure.at + 300 and DockHold.reach(metres, departure.at + 300, t) ('left while on the way'). INV-26: atStop must equal metres known and (metres <= 120 or (bitBefore and metres <= 200)), and state atStop needs atStop ('atStop <a>, want <b>'). INV-28: permission denied needs state needsLocation and primary allowLocation ('permission denied, state <s>'). Want: violations [{inv, key (the tripKey), detail}] and repaired {frame}: INV-25 (a) state atStop when atStop, else mayBeLate when the verdict is, else watching, next dropped; (b) state atStop when atStop, else watching; (c) verdict mayBeLate, a gone state mayBeLate (next dropped); INV-26 atStop recomputed, state atStop without it watching; INV-28 state needsLocation, primary allowLocation. The engine logs 'ride guard · INV-xx <key> · <detail> · <words>' once per (inv, key) with the words may be late | at-stop recomputed | needs location."
+ "aboutS6a": "S6a (SPEC 4.12, 5). event: the step's event; frame {t, dock} after it (the S6a part present); bitBefore: the at-stop bit before the step. Checked after the S5 ones whenever the dock has its S6a part, in the order INV-25, INV-26, INV-28. INV-25: (a) state gone needs verdict left or cancelled ('gone, verdict <v>'); else (b) state mayBeLate with departure.live ('may be late with a live time'); else (c) verdict left, departure not live, toward, metres known, t <= departure.at + 300 and DockHold.reach(metres, departure.at + 300, t) ('left while on the way'). INV-26: atStop must equal metres known and (metres <= 120 or (bitBefore and metres <= 200)), and state atStop needs atStop ('atStop <a>, want <b>'); else (S6a fix) the primary must be DockLine.primary on the shown state (mayBeLate is atStop only with atStop, else watching; as the frame's) at the frame's own atStop, with canWalk (the look's, given in the case), not checked for needsLocation ('primary <p>, want <q>'). INV-28: permission denied needs state needsLocation and primary allowLocation ('permission denied, state <s>'). Want: violations [{inv, key (the tripKey), detail}] and repaired {frame}: INV-25 (a) state atStop when atStop, else mayBeLate when the verdict is, else watching, next dropped; (b) state atStop when atStop, else watching; (c) verdict mayBeLate, a gone state mayBeLate (next dropped); INV-26 atStop recomputed, state atStop without it watching, then the primary recomputed (not for needsLocation); INV-28 state needsLocation, primary allowLocation. The engine logs 'ride guard · INV-xx <key> · <detail> · <words>' once per (inv, key) with the words may be late | at-stop recomputed | needs location."
 }

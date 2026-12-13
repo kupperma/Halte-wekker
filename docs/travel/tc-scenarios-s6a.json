@@ -1,5 +1,5 @@
 {
- "about": "S6a scenarios (SPEC 6 S6a, 4.12 TCDock, 4.7 Reach.best/atStop; INV-25, 26, 28): events through a fresh State with TC.step (the runner of tc-scenarios-s5.json) in normal, sparse and, where named, relaunch mode. The dock event {tz?, trips?, best?, source?, look?}: with trips an answer (S5, unchanged); without trips the answer part is skipped. look (S6a; replaces the last; dropped when the docked key changes and on restore; never in the Memo): {fixes: [{metres, acc, age}], movingToward?, fast?, standing?, moving?, near: [{trip, line, train?, metres?}], times: [TimeIn] (the docked first ride's departure at its stop), cancelled?, seen?: left|notLeft, walk?, permission?: always|inUse|denied (default inUse), watching? (default true), leaveAt? (default the docked start), canWalk?, next?: TripIn}; at a later event every fix is that much older. Reach.best: the newest fix with acc <= 100 and age <= 60, else the newest with acc <= 300 and age <= 120 (rough), else none. atStop: a bit, on at <= 120 m, kept while <= 200 m, off above 200 m or with no best fix. Frame dock (S6a part, with a docked key and a look; whole): metres, fixAge, rough?, toward?, atStop, permission, departure (Time.view over times; none: the snapshot's first ride as a plan time), verdict (Reach.verdict), boardingVehicle? (the start frame's), state (in order: needsLocation (permission denied) | ended (not watching) | planned (taken as planned, t <= start - 1200) | boarding (a boarding vehicle) | gone (verdict left|cancelled) | moving (fast) | mayBeLate | atStop | planned (leaveAt - t > 900) | leaveSoon (leaveAt - t <= 120, departure.at > t) | watching), next? (gone: look.next's TripKey), ask (BoardAsk.prompt while watching|leaveSoon|atStop|mayBeLate|boarding|moving; own the first ride, stopMetres metres, atStop the bit, seen and boarding the boarding vehicle, asked the start frame's ask rows, sameKind true), primary (needsLocation: allowLocation; else DockLine.primary with planned->picked, watching|moving->watching, atStop|mayBeLate->atStop), ring {target: departure.at for atStop|mayBeLate|boarding, else leaveAt; minutes: DockLine.minutes}. watchKey names no docked key while taken as planned and t <= start - 1200 (tapped, else best). Logs: one 'ride dock · <from> → <to> · <ride> <HH:MM> <source> · you <m> m (fix <s> s)' line when the state changed (else 'ride dock · verdict <from> → <to> · ...', else 'ride dock · ask ...') against the last logged (none at first, after a key change and after restore); 'you ~<m> m' rough, 'you ? m' none. The switch record writes 'ride dock · switch <short> <span> · <why>' instead of 'ride plan · switch'. INV-25: gone needs verdict left|cancelled; mayBeLate never with a live departure; verdict left with no live time while moving toward and reachable by departure.at + 300 (DockHold.reach) is wrong. INV-26: atStop equals the rule from the bit before the step. INV-28: permission denied needs needsLocation and allowLocation. Relaunch mode: as tc-scenarios-s5.json, and dock.atStop may differ while metres is in (120, 200] (the bit restarts from the distance). The full rules are ref_core_s6a.py's docstring.",
+ "about": "S6a scenarios (SPEC 6 S6a, 4.12 TCDock, 4.7 Reach.best/atStop; INV-25, 26, 28): events through a fresh State with TC.step (the runner of tc-scenarios-s5.json) in normal, sparse and, where named, relaunch mode. The dock event {tz?, trips?, best?, source?, look?}: with trips an answer (S5, unchanged); without trips the answer part is skipped. look (S6a; replaces the last; dropped when the docked key changes and on restore; never in the Memo): {fixes: [{metres, acc, age}], movingToward?, fast?, standing?, moving?, near: [{trip, line, train?, metres?}], times: [TimeIn] (the docked first ride's departure at its stop), cancelled?, seen?: left|notLeft, walk?, permission?: always|inUse|denied (default inUse), watching? (default true), leaveAt? (default the docked start), canWalk?, next?: TripIn}; at a later event every fix is that much older. Reach.best: the newest fix with acc <= 100 and age <= 60, else the newest with acc <= 300 and age <= 120 (rough), else none. atStop: a bit, on at <= 120 m, kept while <= 200 m, off above 200 m or with no best fix. Frame dock (S6a part, with a docked key and a look; whole): metres, fixAge, rough?, toward?, atStop, permission, departure (Time.view over times; none: the snapshot's first ride as a plan time), verdict (Reach.verdict), boardingVehicle? (the start frame's), state (in order: needsLocation (permission denied) | ended (not watching) | planned (taken as planned, t <= start - 1200) | boarding (a boarding vehicle) | gone (verdict left|cancelled) | moving (fast) | mayBeLate | atStop | planned (leaveAt - t > 900) | leaveSoon (leaveAt - t <= 120, departure.at > t) | watching), next? (gone: look.next's TripKey), ask (BoardAsk.prompt while watching|leaveSoon|atStop|mayBeLate|boarding|moving; own the first ride, stopMetres metres, atStop the bit, seen and boarding the boarding vehicle, asked the start frame's ask rows, sameKind true), primary (needsLocation: allowLocation; else DockLine.primary on the shown state: planned->picked, watching|moving->watching, atStop->atStop, mayBeLate->atStop with atStop, else watching (S6a fix: on the way it may be late but you are not at the stop)), ring {target: departure.at when the shown state is atStop or boarding (DockLine.ringTarget), else leaveAt; minutes: DockLine.minutes}. watchKey names no docked key while taken as planned and t <= start - 1200 (tapped, else best). Logs: one 'ride dock · <from> → <to> · <ride> <HH:MM> <source> · you <m> m (fix <s> s)' line when the state changed (else 'ride dock · verdict <from> → <to> · ...', else 'ride dock · ask ...') against the last logged (none at first, after a key change and after restore); 'you ~<m> m' rough, 'you ? m' none. The switch record writes 'ride dock · switch <short> <span> · <why>' instead of 'ride plan · switch'. INV-25: gone needs verdict left|cancelled; mayBeLate never with a live departure; verdict left with no live time while moving toward and reachable by departure.at + 300 (DockHold.reach) is wrong. INV-26: atStop equals the rule from the bit before the step, and the primary is DockLine.primary on the shown state at that at-stop (S6a fix). INV-28: permission denied needs needsLocation and allowLocation. Relaunch mode: as tc-scenarios-s5.json, and dock.atStop may differ while metres is in (120, 200] (the bit restarts from the distance). The full rules are ref_core_s6a.py's docstring.",
  "step": "s6a",
  "scenarios": [
   {
@@ -10,7 +10,7 @@
    "regression": [
     "dock-3"
    ],
-   "source": "synthetic (VECTORS-PLAN K10): a bus with no live time at T; you 600 m away 5 min before, walking toward its stop at 1.6 m/s (a look every 30 s). 600 m at T + 90 cannot be reached by T + 300 at a brisk walk (DockHold.reach, S3b), so you start earlier and are 168 m away at T + 90",
+   "source": "synthetic (VECTORS-PLAN K10): a bus with no live time at T; you 600 m away 5 min before, walking toward its stop at 1.6 m/s (a look every 30 s). 600 m at T + 90 cannot be reached by T + 300 at a brisk walk (DockHold.reach, S3b), so you start earlier: 168 m away at T - 30 and at the stop from T (S6a review: the may be late on the way, not at the stop, is s6a-k10-walking-up)",
    "events": [
     {
      "t": 1797000300,
@@ -423,6 +423,173 @@
      "eq": true
     }
    ],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-k10-walking-up",
+   "covers": [
+    "known-K10"
+   ],
+   "source": "synthetic (S6a review): a bus with no live time at T; you are still on the way, 250 m from its stop at T + 90 and 160 m at T + 150, walking toward it, with a walk to show. It may be late (you can reach the stop by T + 300) but you are not at the stop: the dock says Walk to, its ring is not the at-stop one, and only at 90 m is it at the stop",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001140,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 400,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "canWalk": true
+      }
+     }
+    },
+    {
+     "t": 1797001290,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 250,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "canWalk": true
+      }
+     }
+    },
+    {
+     "t": 1797001350,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 160,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "canWalk": true
+      }
+     }
+    },
+    {
+     "t": 1797001410,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "canWalk": true
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001290,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797001290,
+     "path": "dock.atStop",
+     "eq": false
+    },
+    {
+     "t": 1797001290,
+     "path": "dock.primary",
+     "eq": "walk"
+    },
+    {
+     "t": 1797001290,
+     "path": "dock.ring.target",
+     "eq": 1797000900
+    },
+    {
+     "t": 1797001350,
+     "path": "dock.atStop",
+     "eq": false
+    },
+    {
+     "t": 1797001350,
+     "path": "dock.primary",
+     "eq": "walk"
+    },
+    {
+     "within": [
+      1797001261,
+      1797001380
+     ],
+     "path": "dock.primary",
+     "notContains": "onIt"
+    },
+    {
+     "within": [
+      1797001261,
+      1797001380
+     ],
+     "path": "dock.primary",
+     "notContains": "wait"
+    },
+    {
+     "t": 1797001410,
+     "path": "dock.atStop",
+     "eq": true
+    },
+    {
+     "t": 1797001410,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797001410,
+     "path": "dock.ring.target",
+     "eq": 1797001200
+    }
+   ],
+   "regression": [],
    "platform": "both",
    "repaired": [],
    "modes": [

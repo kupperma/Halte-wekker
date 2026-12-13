@@ -388,13 +388,14 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         val stopName = DockLine.stopName(f.fromStop)
         val ringAt = shown == TripDock.State.AT_STOP || shown == TripDock.State.BOARDING
         val ringTime = Fmt.time(v.ringTarget)
-        // (0.21.26) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38"): the core's mayBeLate
-        val late = v.late && shown == TripDock.State.AT_STOP
+        // (0.21.26) "Bus 5 due · may be late", the later trip kept as the fallback ("· else <time>"): the core's mayBeLate;
+        // (S6a fix) "At <stop>" only when the core says you are at it, on the way the walk's words (DockLooks.lateWords)
+        val late = DockLooks.lateWords(v)
         val spot = DockLine.spot(f.isTrain, f.platform)
         DockWait(mins, DockLine.ringSpoken(mins, ringAt, ringTime),
-            if (late) DueLeft.title(DockLine.name(line, f.isTrain)) else DockLine.title(line, f.isTrain, Fmt.time(v.departure)),
+            if (late != DockLooks.Late.NONE) DueLeft.title(DockLine.name(line, f.isTrain)) else DockLine.title(line, f.isTrain, Fmt.time(v.departure)),
             // (0.21.20) the button says only "Walk to Stop C": the stop's full name is in the words above it
-            if (late) DueLeft.sub(stopName, arrive, Fmt.time(t.end), TripDockStore.next(d, now)?.let { Fmt.time(it.first.departure) })
+            if (late == DockLooks.Late.AT_STOP) DueLeft.sub(stopName, arrive, Fmt.time(t.end), TripDockStore.next(d, now)?.let { Fmt.time(it.first.departure) })
             else DockLine.sub(shown, TripDock.leaveWords(t.start, now, Fmt.time(t.start)), stopName, arrive, Fmt.time(t.end),
                 if (p == DockLine.Primary.WALK) DockLine.stopName(f.fromStop, spot) else null),
             t.start, t.end, Fmt.time(t.end), now, chips, walkNow,
@@ -416,7 +417,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                 }
             },
             menu = menu, onOpen = onOpen, onClear = { TripDockStore.clearByHand(context, s) }, clearLabel = "Clear this trip. This stops the watching.",
-            ringTime = ringTime, ringAtStop = ringAt, titleWarn = late,
+            ringTime = ringTime, ringAtStop = ringAt, titleWarn = late != DockLooks.Late.NONE,
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
                 .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -20) onOpen() } },
             extra = if (showExtra) ({

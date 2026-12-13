@@ -205,6 +205,15 @@ class HostGrepTest {
     @Test fun watchedDockSaved() = check("watchedDockSaved")
     @Test fun endedWatchNotKept() = check("endedWatchNotKept")
 
+    /** (travel S6a review, K10, INV-26) "At <stop>" in the dock bar's may-be-late words only with the core's at-stop. */
+    @Test fun lateAtTheStopOnlyWithTheBit() = check("lateAtTheStopOnlyWithTheBit")
+
+    /** (travel S6a review, K10, INV-26) The dock bar and chosen page draw may be late as at the stop only with the bit. */
+    @Test fun mayBeLateShownByTheBit() = check("mayBeLateShownByTheBit")
+
+    /** (travel S6a review, plan-16) Plan keeps the origin it found while open, else says it plans from home. */
+    @Test fun planKeepsItsOrigin() = check("planKeepsItsOrigin")
+
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

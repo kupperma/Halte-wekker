@@ -65,10 +65,25 @@ object Dock {
     /** The states that may ask "On the <line>?" / "Which one?". */
     private val ASKING = setOf(WATCHING, LEAVE_SOON, AT_STOP, MAY_BE_LATE, BOARDING, MOVING)
 
-    /** The dock bar's state for each TCDock state (DockLine.primary reads it). */
-    val TRIP_DOCK = mapOf(PLANNED to TripDock.State.PICKED, WATCHING to TripDock.State.WATCHING, MOVING to TripDock.State.WATCHING,
-        LEAVE_SOON to TripDock.State.LEAVE_SOON, AT_STOP to TripDock.State.AT_STOP, MAY_BE_LATE to TripDock.State.AT_STOP,
+    /** The dock bar's state for each TCDock state but mayBeLate and needsLocation (see [shown]). */
+    private val TRIP_DOCK = mapOf(PLANNED to TripDock.State.PICKED, WATCHING to TripDock.State.WATCHING, MOVING to TripDock.State.WATCHING,
+        LEAVE_SOON to TripDock.State.LEAVE_SOON, AT_STOP to TripDock.State.AT_STOP,
         BOARDING to TripDock.State.BOARDING, GONE to TripDock.State.GONE, ENDED to TripDock.State.ENDED)
+
+    /**
+     * The dock bar's state (DockLine.primary, the ring, the host's words) for the TCDock state `st` at the at-stop bit.
+     * (S6a fix) mayBeLate is at the stop only with the bit; on the way it is watching: "Walk to", never "I'm on the
+     * <line>", "At <stop>" or the departure ring. needsLocation: none (its own primary, the ring on the leave time).
+     */
+    fun shown(st: String, atStop: Boolean): TripDock.State? =
+        if (st == MAY_BE_LATE) (if (atStop) TripDock.State.AT_STOP else TripDock.State.WATCHING) else TRIP_DOCK[st]
+
+    /** DockLine.primary for the dock frame `d` at its own at-stop (INV-26); null for needsLocation. */
+    fun wantPrimary(d: DockFrame, canWalk: Boolean): String? {
+        val s = shown(d.state, d.atStop == true) ?: return null
+        val ask = BoardAsk.Prompt.entries.firstOrNull { it.key == d.ask } ?: BoardAsk.Prompt.NONE
+        return DockLine.primary(s, ask, canWalk, d.next != null, d.state == PLANNED, d.atStop == true).key
+    }
 
     val REPAIR_WORDS = mapOf("INV-25" to "may be late", "INV-26" to "at-stop recomputed", "INV-28" to "needs location")
 
@@ -124,9 +139,10 @@ object Dock {
             asked = sf?.ask?.rows.orEmpty().map { BoardAsk.Vehicle(it, "", false) },
             boarding = bv?.let { BoardAsk.Vehicle(it.key, it.line, it.kind == "train") },
         )).key else BoardAsk.Prompt.NONE.key
-        val primary = if (st == NEEDS_LOCATION) ALLOW_LOCATION
-        else DockLine.primary(TRIP_DOCK.getValue(st), BoardAsk.Prompt.entries.single { it.key == ask }, lk.canWalk, next != null, st == PLANNED, bit).key
-        val target = if (st == AT_STOP || st == MAY_BE_LATE || st == BOARDING) dep.at else Num.round(leave)
+        val shown = shown(st, bit)
+        val primary = if (shown == null) ALLOW_LOCATION
+        else DockLine.primary(shown, BoardAsk.Prompt.entries.single { it.key == ask }, lk.canWalk, next != null, st == PLANNED, bit).key
+        val target = if (shown == TripDock.State.AT_STOP || shown == TripDock.State.BOARDING) dep.at else Num.round(leave)
         return f.copy(state = st, metres = metres, fixAge = fixAge, rough = rough.takeIf { it }, toward = toward.takeIf { it }, atStop = bit,
             permission = lk.permission, departure = dep, verdict = v, boardingVehicle = bv, ask = ask, primary = primary,
             ring = DockRing(target, DockLine.minutes(target.toDouble(), t)), next = next)
@@ -142,8 +158,8 @@ object Dock {
 
     // ---------------------------------------------------------------- invariants (pure: the dock frame, its t, the bit before)
 
-    /** INV-25, 26, 28 in that order on the S6a part (none without it). */
-    fun check(d: DockFrame?, t: Long, bitBefore: Boolean): List<Violation> {
+    /** INV-25, 26, 28 in that order on the S6a part (none without it); `canWalk` is the look's (INV-26's primary). */
+    fun check(d: DockFrame?, t: Long, bitBefore: Boolean, canWalk: Boolean = false): List<Violation> {
         if (d == null || d.verdict == null) return emptyList()
         val key = d.tripKey ?: ""
         val found = mutableListOf<Violation>()
@@ -157,12 +173,13 @@ object Dock {
             DockHold.reach(m.toDouble(), dep.at + DueLeft.GRACE, t.toDouble())) found += Violation("INV-25", key, "left while on the way")
         val want = Reach.atStop(bitBefore, m?.toDouble())
         if (d.atStop != want || (d.state == AT_STOP && d.atStop != true)) found += Violation("INV-26", key, "atStop ${d.atStop == true}, want $want")
+        else wantPrimary(d, canWalk)?.let { p -> if (d.primary != p) found += Violation("INV-26", key, "primary ${d.primary}, want $p") }
         if (d.permission == DENIED && (d.state != NEEDS_LOCATION || d.primary != ALLOW_LOCATION)) found += Violation("INV-28", key, "permission denied, state ${d.state}")
         return found
     }
 
     /** The release repairs (SPEC 2.5): never gone while it may still come, the at-stop bit by the one rule, no location asks for it. */
-    fun repair(d0: DockFrame, found: List<Violation>, bitBefore: Boolean): DockFrame {
+    fun repair(d0: DockFrame, found: List<Violation>, bitBefore: Boolean, canWalk: Boolean = false): DockFrame {
         var d = d0
         for (x in found) when (x.inv) {
             "INV-25" -> d = when {
@@ -173,6 +190,7 @@ object Dock {
             "INV-26" -> {
                 val a = Reach.atStop(bitBefore, d.metres?.toDouble())
                 d = d.copy(atStop = a, state = if (d.state == AT_STOP && !a) WATCHING else d.state)
+                wantPrimary(d, canWalk)?.let { d = d.copy(primary = it) }
             }
             "INV-28" -> d = d.copy(state = NEEDS_LOCATION, primary = ALLOW_LOCATION)
         }

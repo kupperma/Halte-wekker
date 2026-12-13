@@ -729,6 +729,45 @@
     "TripDockStore\\.watchEnded\\(this\\)"
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "lateAtTheStopOnlyWithTheBit",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun TripDockBar\\b",
+   "mustContain": [
+    "DockLooks\\.lateWords\\(v\\)",
+    "late == DockLooks\\.Late\\.AT_STOP\\) DueLeft\\.sub\\("
+   ],
+   "mustNotContain": [
+    "v\\.late && shown == TripDock\\.State\\.AT_STOP"
+   ]
+  },
+  {
+   "method": "mayBeLateShownByTheBit",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/travel/DockLooks.kt",
+   "within": "fun view\\b",
+   "mustContain": [
+    "Dock\\.shown\\(mine\\.state, mine\\.atStop == true\\)"
+   ],
+   "mustNotContain": [
+    "TRIP_DOCK\\["
+   ]
+  },
+  {
+   "method": "planKeepsItsOrigin",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanScreen.kt",
+   "within": null,
+   "mustContain": [
+    "PlanFrom\\.of\\(",
+    "fromLabel = o\\.label"
+   ],
+   "mustNotContain": [
+    "\"From home\"",
+    "hereNow\\(context\\) \\?: profile\\.home"
+   ]
   }
  ]
 }
