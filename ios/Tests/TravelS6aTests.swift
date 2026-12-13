@@ -64,7 +64,7 @@ final class TravelS6aTests: XCTestCase {
         }
     }
 
-    func test_state() throws { try events("state", min: 8) }
+    func test_state() throws { try events("state", min: 9) }
     func test_ask() throws { try events("ask", min: 5) }
     func test_logs() throws { try events("logs", min: 6) }
 
@@ -105,7 +105,7 @@ final class TravelS6aTests: XCTestCase {
 
     // MARK: INV-25, 26, 28 (SPEC 5)
 
-    /// A case: the dock frame after a step and the bit before it; the violations in order with key and detail, and the
+    /// A case: the dock frame after a step, the bit before it and the look's canWalk (INV-26's primary); the violations in order with key and detail, and the
     /// repaired frame.
     private func dockInv(_ id: String, min: Int) throws {
         let cs = try Self.cases(try Self.file("tc-inv-vectors.json"), id)
@@ -118,14 +118,15 @@ final class TravelS6aTests: XCTestCase {
             let t: Int = try XCTUnwrap(TravelJSON.int(fo["t"]), name + ": t")
             let d: TC.DockFrame = try TravelJSON.dockFrameIn(try XCTUnwrap(fo["dock"] as? [String: Any], name + ": dock"), name)
             let bit: Bool = c["bitBefore"] as? Bool ?? false
-            let found: [TC.Violation] = TC.DockRules.check(d, t: t, bitBefore: bit)
+            let canWalk: Bool = c["canWalk"] as? Bool ?? false
+            let found: [TC.Violation] = TC.DockRules.check(d, t: t, bitBefore: bit, canWalk: canWalk)
             let w = try XCTUnwrap(c["want"] as? [String: Any], name + ": want")
             let want: [[String: Any]] = w["violations"] as? [[String: Any]] ?? []
             XCTAssertEqual(found.map(\.inv), want.map { $0["inv"] as? String ?? "" }, name + ": violations")
             XCTAssertEqual(found.map(\.key), want.map { $0["key"] as? String ?? "" }, name + ": keys")
             XCTAssertEqual(found.map(\.detail), want.map { $0["detail"] as? String ?? "" }, name + ": details")
             var fixed: TC.DockFrame = d
-            if !found.isEmpty { TC.DockRules.repair(&fixed, found: found, bitBefore: bit) }
+            if !found.isEmpty { TC.DockRules.repair(&fixed, found: found, bitBefore: bit, canWalk: canWalk) }
             let rep = try XCTUnwrap(w["repaired"] as? [String: Any], name + ": repaired")
             let rf = try XCTUnwrap(rep["frame"] as? [String: Any], name + ": repaired frame")
             XCTAssertEqual(Self.canon(["t": t, "dock": TravelJSON.dock(fixed)] as [String: Any]), Self.canon(rf),
@@ -137,7 +138,7 @@ final class TravelS6aTests: XCTestCase {
     }
 
     func test_inv25() throws { try dockInv("INV-25", min: 6) }
-    func test_inv26() throws { try dockInv("INV-26", min: 4) }
+    func test_inv26() throws { try dockInv("INV-26", min: 6) }
     func test_inv28() throws { try dockInv("INV-28", min: 2) }
 
     /// Each S6a invariant's guard word (SPEC 2.5: a repair only degrades).
