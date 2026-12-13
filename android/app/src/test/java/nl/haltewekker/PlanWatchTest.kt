@@ -42,12 +42,37 @@ class PlanWatchTest {
 
         // PlanScreen: its watch goes through PlanWatch with the docked trip; the chosen page's pick is a chip only
         assertEquals(emptyList<String>(), SourceRules.problems(plan, "LaunchedEffect\\(dest, trips, selected, canStart, trainDay, dockedNow\\)",
-            listOf("PlanWatch\\.watch\\(live, dockedNow\\?\\.trip, selected, nl\\.haltewekker\\.travel\\.WayWords\\.suggested\\(live\\)\\) \\?: return@LaunchedEffect",
+            listOf("val held = nl\\.haltewekker\\.travel\\.PlanWatch\\.counted\\(dockedNow\\?\\.trip, dockedNow\\?\\.planned == true\\)",
+                "PlanWatch\\.watch\\(live, held, selected, nl\\.haltewekker\\.travel\\.WayWords\\.suggested\\(live\\)\\) \\?: return@LaunchedEffect",
                 "WaitStore\\.watch\\(context, nl\\.haltewekker\\.ride\\.WaitWatch\\.Request\\(d\\.name, d\\.planId, d\\.point, ways\\)\\)"),
             listOf("live\\.firstOrNull\\(\\)", "it\\.id == selected")))
         assertEquals(emptyList<String>(), SourceRules.problems(plan, null,
             listOf("onPick = \\{ selected = it\\.id; pickNote = null; nl\\.haltewekker\\.ui\\.PlanCore\\.chip\\(it\\) \\}")))
         assertEquals("WaitStore.watch is called from Plan's watch effect only", 1, Regex("WaitStore\\.watch\\(").findAll(plan).count())
+    }
+
+    /**
+     * plan-10 with dock-9: a trip docked as planned for later (more than 3 h ahead, not watched until 20 min before you
+     * leave) does not stop Plan watching the ways on screen now, and Time to go is about them; once that trip is watched
+     * (or any trip docked to watch now), Plan builds no watch of its own.
+     */
+    @Test fun plannedDockDoesNotHoldPlanWatch() {
+        val now1 = trip(ride("H1", T0 + 600))
+        val now2 = trip(ride("H2", T0 + 1500))
+        val tomorrow = trip(ride("M1", T0 + 14 * 3600))
+        val trips = listOf(now1, now2)
+        val held = PlanWatch.counted(tomorrow, planned = true)
+        assertNull("planned: not the docked one for Plan", held)
+        assertEquals("Plan watches tonight's ways, the suggestion first", listOf(now2.id, now1.id),
+            PlanWatch.watch(trips, held, tapped = null, suggested = now2.id)?.map { it.id })
+        assertEquals("Time to go: about the way on screen, not tomorrow's trip", now2.id, PlanWatch.about(trips, held, null, now2.id)?.id)
+        assertEquals("a tap still wins", now1.id, PlanWatch.about(trips, held, now1.id, now2.id)?.id)
+        // once watched (planned false), the dock has it: no watch of Plan's own, Time to go about the docked trip
+        val watched = PlanWatch.counted(tomorrow, planned = false)
+        assertEquals(tomorrow.id, watched?.id)
+        assertNull(PlanWatch.watch(trips, watched, null, now2.id))
+        assertEquals(tomorrow.id, PlanWatch.about(trips, watched, now1.id, now2.id)?.id)
+        assertNull(PlanWatch.counted(null, planned = false))
     }
 
     /** plan-11: before a tap the suggestion (`WayWords.suggested`) is watched first and is what Time to go is about. */
@@ -69,7 +94,8 @@ class PlanWatchTest {
 
         // PlanScreen: Time to go is about the docked trip, else the tapped row, else the suggestion (never trips.first)
         assertEquals(emptyList<String>(), SourceRules.problems(plan, null,
-            listOf("TimeToGo\\.check\\(context, nl\\.haltewekker\\.travel\\.PlanWatch\\.about\\(trips, nl\\.haltewekker\\.ui\\.TripDockStore\\.docked\\.value\\?\\.trip,\\s*selected, nl\\.haltewekker\\.travel\\.WayWords\\.suggested\\(trips\\)\\), now\\)"),
+            listOf("val dockNow = nl\\.haltewekker\\.ui\\.TripDockStore\\.docked\\.value",
+                "TimeToGo\\.check\\(context, nl\\.haltewekker\\.travel\\.PlanWatch\\.about\\(trips,\\s*nl\\.haltewekker\\.travel\\.PlanWatch\\.counted\\(dockNow\\?\\.trip, dockNow\\?\\.planned == true\\), selected, nl\\.haltewekker\\.travel\\.WayWords\\.suggested\\(trips\\)\\), now\\)"),
             listOf("TimeToGo\\.check\\(context, trips\\.firstOrNull\\(\\)")))
     }
 }

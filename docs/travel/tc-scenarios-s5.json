@@ -691,7 +691,7 @@
    "covers": [
     "plan-10"
    ],
-   "source": "synthetic: Android Take of a bus 5 h ahead (door start 5 min before it)",
+   "source": "synthetic: Android Take of a bus 5 h ahead (door start 5 min before it). On the phone the planned trip is turned into a watched one by TripDockStore.due from the app's own 30 s loop, so at leave - 20 min only while the app is alive; no new timer, wake-up or background start of the watch service (SPEC 2.2, 3.5): a start with the app closed is carried to S6b (one leave clock)",
    "events": [
     {
      "t": 1797000000,
@@ -1055,7 +1055,7 @@
    "covers": [
     "live-3"
    ],
-   "source": "synthetic: the OVapi feed is good at t0 and fails at t0+60; the host keeps the last good times with their asOf t0 (TripUpdatesFeed keep-last-good), so every later snapshot is unchanged (an empty ridePatch)",
+   "source": "synthetic: the OVapi feed is good at t0 and fails at t0+60; the host keeps the last good times with their asOf t0 (TripUpdatesFeed keep-last-good), so every later snapshot is unchanged (an empty ridePatch). Android's dock takes a kept time only while it is live at the fetch (TripUpdatesKeep.live); the fed time it holds (WaitStore fed, fedAt) is not aged after that yet: it is the watch anchor's late time (dock-6), so it is carried to S6a, where the dock state reads it through Reach with lastLive, not cut here",
    "events": [
     {
      "t": 1797000000,

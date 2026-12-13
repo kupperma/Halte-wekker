@@ -92,6 +92,25 @@ class TravelHostTest {
         assertEquals(listOf<Effect>(stop), o.rest)
     }
 
+    /**
+     * Restore reads the prefs copy first: every save writes it, while a `RideService` save that began before the memo came
+     * can put an older `travelMemo` back into the ride state. The trip switched during the ride must come back, not the
+     * one before it; the ride's copy is only the fallback (prefs missing or unreadable).
+     */
+    @Test fun memoPrefsFirst() {
+        val before = Keys.norm(TripKeys.trip(trip(ride("A", T0 + 600))))
+        val switched = Keys.norm(TripKeys.trip(trip(ride("B", T0 + 1200))))
+        val old = TravelMemo.encode(Memo(tripKey = before.key, snap = before, version = 1, plannedBy = listOf("user")))
+        val new = TravelMemo.encode(Memo(tripKey = switched.key, snap = switched, version = 2, plannedBy = listOf("user")))
+        assertEquals("the newer prefs copy wins over an older ride copy", switched.key, TravelMemoStore.pick(new, old)?.tripKey)
+        assertEquals(2, TravelMemoStore.pick(new, old)?.version)
+        assertEquals("no prefs: the ride's copy", before.key, TravelMemoStore.pick(null, old)?.tripKey)
+        assertEquals("unreadable prefs: the ride's copy", before.key, TravelMemoStore.pick("x", old)?.tripKey)
+        assertNull(TravelMemoStore.pick(null, null))
+        assertEquals(emptyList<String>(), SourceRules.problems(SourceRules.source(main + "ride/TravelMemo.kt"), "fun load\\(c: android",
+            listOf("pick\\(text, RideStore\\.state\\.value\\?\\.travelMemo\\)"), listOf("RideStore\\.state\\.value\\?\\.travelMemo\\?\\.let")))
+    }
+
     /** The Memo survives its text (the relaunch input), and a first launch on this version takes the planned dock's trip. */
     @Test fun memoRoundTrip() {
         val t = trip(ride("T1", 1000.0), ride("T2", 2400.0, from = "S2"))

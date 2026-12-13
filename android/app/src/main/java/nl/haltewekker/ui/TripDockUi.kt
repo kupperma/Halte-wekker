@@ -123,7 +123,12 @@ object TripDockStore {
         return try { json.decodeFromString(Docked.serializer(), text) } catch (_: Exception) { null }
     }
 
-    /** The planned trip: watched from 20 minutes before you leave (the same watching as any docked trip); gone: cleared. */
+    /**
+     * The planned trip: watched from 20 minutes before you leave (the same watching as any docked trip); gone: cleared.
+     * (travel S5, plan-10) Run from the app's own loop (`MainActivity`, every 30 s while a trip is planned), so only while
+     * the app is alive: no timer, wake-up or background start of the watch service is added for it (SPEC 2.2, 3.5); a
+     * start with the app closed is carried to S6b, the one leave clock.
+     */
     fun due(context: Context, now: Double = Iso.now()) {
         val d = _docked.value ?: return
         if (!d.planned) return

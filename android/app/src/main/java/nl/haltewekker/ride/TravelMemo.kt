@@ -79,6 +79,8 @@ object TravelMemo {
  * it outlives the ride. Only `TravelHost` writes it, from the core's `memo` effect; it reads it back once per process for
  * the `restore` event. Kept nowhere (a first launch on this version): the trip planned for later in the dock, as the
  * core would hold it after its Take (SPEC 3.8 "else WaitStore's prefs").
+ * Read back prefs first ([pick]): every save writes the prefs, while `RideService` may save an older copy of the ride
+ * state over the newer `travelMemo` (a write that began before the memo came), so the ride's copy is only the fallback.
  */
 object TravelMemoStore {
     const val PREFS = "trip_dock"
@@ -92,12 +94,14 @@ object TravelMemoStore {
     }
 
     fun load(c: android.content.Context): Memo? {
-        RideStore.state.value?.travelMemo?.let(TravelMemo::decode)?.let { return it }
         val text = try { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, null) } catch (_: Exception) { null }
-        text?.let(TravelMemo::decode)?.let { return it }
+        pick(text, RideStore.state.value?.travelMemo)?.let { return it }
         val d = nl.haltewekker.ui.TripDockStore.saved(c) ?: return null
         return planned(d.trip, nl.haltewekker.core.Iso.now())
     }
+
+    /** The memo to restore: the prefs' (written on every save), else the ride's copy; null: neither readable. */
+    fun pick(prefs: String?, ride: String?): Memo? = TravelMemo.decode(prefs) ?: TravelMemo.decode(ride)
 
     /** The Memo of a trip planned for later as its Take leaves it in the core (one version, every leg by you); null: gone. */
     fun planned(t: nl.haltewekker.data.DoorTrip, now: Double): Memo? {

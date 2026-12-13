@@ -235,12 +235,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     }
                 } else if (trips.isEmpty()) { loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null }
                 loading = false; asked = true; now = Iso.now()
-                // (0.10.0) a way taken from the stops around ("Go") stays first until it has left
-                val kept = goTrip?.takeIf { g -> g.first.departure > n - 60 && got.none { it.id == g.id } }
+                // (0.10.0) a way taken from the stops around ("Go") stays first until it has left. (travel S5, plan-12) by
+                // its TripKey: a live move is the same ride, so the docked trip is never in the list twice, and the
+                // answer's copy (the new time) is the one shown and kept (`PlanPick.replan`)
+                val re = PlanPick.replan(goTrip, got, n)
+                goTrip = re.go
                 if (got.isNotEmpty() || trips.isEmpty()) {
                     // (0.10.26) the pick stays on the same departure (its id changes with a live time), else the fastest with a note
                     val before = trips.firstOrNull { it.id == selected }?.let { PlanPick.way(it, Fmt.time(it.first.departure)) }
-                    trips = listOfNotNull(kept) + got
+                    trips = re.trips
                     if (before != null) {
                         val k = PlanPick.afterReplan(before, trips.map { PlanPick.way(it, Fmt.time(it.first.departure)) }, nl.haltewekker.travel.WayWords.suggested(trips) ?: trips.firstOrNull()?.id)
                         selected = k.id; pickNote = k.note
@@ -249,9 +252,11 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 // (travel S5, plan-18) the answer and its suggestion, to the core (a `ride plan · answer` line when it changed)
                 if (!checked.failed) nl.haltewekker.ui.PlanCore.answer(got, nl.haltewekker.travel.WayWords.suggested(got))
                 // (A8.1, iOS 0.40) "Time to go", later by your own walking speed once learned (2 min spare). (travel S5,
-                // plan-11) about the docked trip, else the row you tapped, else the card's suggestion, never simply the first
-                nl.haltewekker.travel.TimeToGo.check(context, nl.haltewekker.travel.PlanWatch.about(trips, nl.haltewekker.ui.TripDockStore.docked.value?.trip,
-                    selected, nl.haltewekker.travel.WayWords.suggested(trips)), now)
+                // plan-11) about the docked trip, else the row you tapped, else the card's suggestion, never simply the first;
+                // a trip planned for later (not watched yet) is not the docked one here (`PlanWatch.counted`)
+                val dockNow = nl.haltewekker.ui.TripDockStore.docked.value
+                nl.haltewekker.travel.TimeToGo.check(context, nl.haltewekker.travel.PlanWatch.about(trips,
+                    nl.haltewekker.travel.PlanWatch.counted(dockNow?.trip, dockNow?.planned == true), selected, nl.haltewekker.travel.WayWords.suggested(trips)), now)
                 val leaveIn = got.firstOrNull()?.let { it.first.departure - now }
                 delay(if (leaveIn != null && leaveIn < 12 * 60) 20_000 else 40_000)
             }
@@ -260,14 +265,16 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // (0.10.3, iOS 0.42.4) the ways on screen are watched (the chosen one first): the trip starts by itself once you're
     // on board, wherever you get on, whatever is on screen (`RideService`, `WaitWatch`)
     // (travel S5, dock-9, plan-11, INV-22) none while a trip is docked (a chip only moves the page; the dock watches its
-    // own trip); before a tap the card's suggestion first, never simply the earliest (`PlanWatch`)
+    // own trip); before a tap the card's suggestion first, never simply the earliest (`PlanWatch`). A trip planned for
+    // later is not watched until 20 min before you leave, so it does not stop Plan watching the ways on screen now
     LaunchedEffect(dest, trips, selected, canStart, trainDay, dockedNow) {
         val d = dest ?: return@LaunchedEffect
         if (trainDay != null) return@LaunchedEffect
         if (!canStart || trips.isEmpty()) return@LaunchedEffect
         val n = Iso.now()
         val live = trips.filter { it.first.departure > n - 20 * 60 }
-        val ways = nl.haltewekker.travel.PlanWatch.watch(live, dockedNow?.trip, selected, nl.haltewekker.travel.WayWords.suggested(live)) ?: return@LaunchedEffect
+        val held = nl.haltewekker.travel.PlanWatch.counted(dockedNow?.trip, dockedNow?.planned == true)
+        val ways = nl.haltewekker.travel.PlanWatch.watch(live, held, selected, nl.haltewekker.travel.WayWords.suggested(live)) ?: return@LaunchedEffect
         nl.haltewekker.ride.WaitStore.watch(context, nl.haltewekker.ride.WaitWatch.Request(d.name, d.planId, d.point, ways))
     }
     // (iOS 0.42.18) trains' crowd forecast for "Often full" (NS; iRail in Belgium), asked once the ways are in
@@ -417,7 +424,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step.
                 // (travel S5, plan-10, INV-22) through `TripDockStore.plan`: more than 3 h ahead it docks as planned
                 onTake = { pick -> if (nl.haltewekker.ui.TripDockStore.plan(context, pick, dc.name, dc, all, verb = "take")) selected = pick.id else onStart(pick, dc.name) },
-                onSwitch = { sw -> trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id; nl.haltewekker.ui.PlanCore.chip(sw) },
+                onSwitch = { sw -> trips = PlanPick.first(sw, trips); selected = sw.id; nl.haltewekker.ui.PlanCore.chip(sw) },
                 quiet = quiet,
                 question = st?.let { nl.haltewekker.ride.StandingWith.question(it.first.line, Fmt.time(it.first.departure)) },
                 onNo = st?.let { { nl.haltewekker.ride.WaitStore.standingNo() } },
@@ -486,7 +493,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             // (0.10.0, iOS 0.42.0/0.42.2) Fastest trip opens on the stops around you (not on board); "Your trip and other
             // times" shows the trip cards as before, "All stops around you" goes back
             if (showNearby && canStart) NearbyView(d.planId, d.name, trips, isHome = d == profile.home, onTrip = { showNearby = false; stopPicked = null },
-                onGo = { t -> goTrip = t; trips = listOf(t) + trips.filter { it.id != t.id }; selected = t.id; showNearby = false; stopPicked = null },
+                onGo = { t -> goTrip = t; trips = PlanPick.first(t, trips); selected = t.id; showNearby = false; stopPicked = null },
                 picked = stopPicked, onPick = { stopPicked = it })
             else {
                 if (canStart) nl.haltewekker.ui.ds.DSTextButton(onClick = { showNearby = true }) { Text("All stops around you") }
@@ -511,7 +518,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     }
                     // (A8.1, iOS 0.40) "From <stop>" under the big card: the next departures where you get on
                     if (big?.id == t.id) FromStopFold(t, trips.filter { it.id != t.id }, d.planId) { sw ->
-                        trips = listOf(sw) + trips.filter { it.id != sw.id }; selected = sw.id; nl.haltewekker.ui.PlanCore.select(sw)
+                        trips = PlanPick.first(sw, trips); selected = sw.id; nl.haltewekker.ui.PlanCore.select(sw)
                     }
                     if (big?.id == t.id && selected == t.id) Card {
                         t.rides.forEach { LegRow(it) }
