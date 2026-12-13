@@ -8,7 +8,9 @@ final class TravelProjectTests: XCTestCase {
     private static let sections: Set<String> = ["dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends",
                                                 "liveLink", "next", "activityS3a", "notificationS3a", "legsS3a",
                                                 // (S4) the Live Activity's stop marks: TravelS4Tests.test_activityS4
-                                                "activityS4"]
+                                                "activityS4",
+                                                // (S6b) the widget's docked entry: TravelS6bTests.test_projectWidget
+                                                "widget"]
     private var v: [String: Any] = [:]
 
     override func setUpWithError() throws {

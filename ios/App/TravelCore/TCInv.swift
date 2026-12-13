@@ -6,13 +6,14 @@ extension TC {
     /// key. S1a: INV-05. S1b: INV-01, 02, 03, 04, 06, 08 on the ride. S1c: INV-07, and INV-01/06 over the ride screen,
     /// the current tab, friends and the live link. S2a: INV-09, 10 and 38 on the start gate's look. S2b: INV-11 on the
     /// look's boarding vehicle, INV-12 on a start by hand. S5: INV-22, 23, 24 and 37 on the docked trip, checked by
-    /// `TC.Dock.check` (TCKeys.swift). Android's twin is travelcore/Inv.kt.
+    /// `TC.Dock.check` (TCKeys.swift). S6b: INV-27 on the one leave clock and the dock's notices, checked by
+    /// `TC.DockRules.check27` (TCDock.swift). Android's twin is travelcore/Inv.kt.
     enum Inv {
         /// The invariants this core checks, in order.
         static let all: [String] = ["INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
                                     "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38",
                                     "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21",
-                                    "INV-22", "INV-23", "INV-24", "INV-37", "INV-25", "INV-26", "INV-28"]
+                                    "INV-22", "INV-23", "INV-24", "INV-37", "INV-25", "INV-26", "INV-28", "INV-27"]
         /// (S3b) Vector sections that amend an invariant of `all` (tc-inv-vectors.json `INV-14b`: INV-14 amended).
         static let amended: [String: String] = ["INV-14b": "INV-14"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
