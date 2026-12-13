@@ -1,0 +1,1703 @@
+{
+ "about": "S6a scenarios (SPEC 6 S6a, 4.12 TCDock, 4.7 Reach.best/atStop; INV-25, 26, 28): events through a fresh State with TC.step (the runner of tc-scenarios-s5.json) in normal, sparse and, where named, relaunch mode. The dock event {tz?, trips?, best?, source?, look?}: with trips an answer (S5, unchanged); without trips the answer part is skipped. look (S6a; replaces the last; dropped when the docked key changes and on restore; never in the Memo): {fixes: [{metres, acc, age}], movingToward?, fast?, standing?, moving?, near: [{trip, line, train?, metres?}], times: [TimeIn] (the docked first ride's departure at its stop), cancelled?, seen?: left|notLeft, walk?, permission?: always|inUse|denied (default inUse), watching? (default true), leaveAt? (default the docked start), canWalk?, next?: TripIn}; at a later event every fix is that much older. Reach.best: the newest fix with acc <= 100 and age <= 60, else the newest with acc <= 300 and age <= 120 (rough), else none. atStop: a bit, on at <= 120 m, kept while <= 200 m, off above 200 m or with no best fix. Frame dock (S6a part, with a docked key and a look; whole): metres, fixAge, rough?, toward?, atStop, permission, departure (Time.view over times; none: the snapshot's first ride as a plan time), verdict (Reach.verdict), boardingVehicle? (the start frame's), state (in order: needsLocation (permission denied) | ended (not watching) | planned (taken as planned, t <= start - 1200) | boarding (a boarding vehicle) | gone (verdict left|cancelled) | moving (fast) | mayBeLate | atStop | planned (leaveAt - t > 900) | leaveSoon (leaveAt - t <= 120, departure.at > t) | watching), next? (gone: look.next's TripKey), ask (BoardAsk.prompt while watching|leaveSoon|atStop|mayBeLate|boarding|moving; own the first ride, stopMetres metres, atStop the bit, seen and boarding the boarding vehicle, asked the start frame's ask rows, sameKind true), primary (needsLocation: allowLocation; else DockLine.primary with planned->picked, watching|moving->watching, atStop|mayBeLate->atStop), ring {target: departure.at for atStop|mayBeLate|boarding, else leaveAt; minutes: DockLine.minutes}. watchKey names no docked key while taken as planned and t <= start - 1200 (tapped, else best). Logs: one 'ride dock · <from> → <to> · <ride> <HH:MM> <source> · you <m> m (fix <s> s)' line when the state changed (else 'ride dock · verdict <from> → <to> · ...', else 'ride dock · ask ...') against the last logged (none at first, after a key change and after restore); 'you ~<m> m' rough, 'you ? m' none. The switch record writes 'ride dock · switch <short> <span> · <why>' instead of 'ride plan · switch'. INV-25: gone needs verdict left|cancelled; mayBeLate never with a live departure; verdict left with no live time while moving toward and reachable by departure.at + 300 (DockHold.reach) is wrong. INV-26: atStop equals the rule from the bit before the step. INV-28: permission denied needs needsLocation and allowLocation. Relaunch mode: as tc-scenarios-s5.json, and dock.atStop may differ while metres is in (120, 200] (the bit restarts from the distance). The full rules are ref_core_s6a.py's docstring.",
+ "step": "s6a",
+ "scenarios": [
+  {
+   "id": "s6a-k10-mover",
+   "covers": [
+    "known-K10"
+   ],
+   "regression": [
+    "dock-3"
+   ],
+   "source": "synthetic (VECTORS-PLAN K10): a bus with no live time at T; you 600 m away 5 min before, walking toward its stop at 1.6 m/s (a look every 30 s). 600 m at T + 90 cannot be reached by T + 300 at a brisk walk (DockHold.reach, S3b), so you start earlier and are 168 m away at T + 90",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000900,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 600,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797000930,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 552,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797000960,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 504,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797000990,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 456,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001020,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 408,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001050,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 360,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 312,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001110,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 264,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001140,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 216,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001170,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 168,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001200,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 120,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001230,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 72,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001260,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 24,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001290,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001320,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001350,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001380,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001410,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001440,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001470,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    },
+    {
+     "t": 1797001500,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 10,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "movingToward": true,
+       "speedMps": 1.6
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001290,
+     "path": "dock.verdict",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797001290,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "within": [
+      1797000900,
+      1797001500
+     ],
+     "path": "dock.state",
+     "notContains": "gone"
+    },
+    {
+     "within": [
+      1797000900,
+      1797001500
+     ],
+     "path": "dock.verdict",
+     "notContains": "left"
+    },
+    {
+     "t": 1797001500,
+     "path": "dock.atStop",
+     "eq": true
+    }
+   ],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock10-no-permission",
+   "covers": [
+    "dock-10"
+   ],
+   "source": "synthetic: Take with location permission denied (WaitWatch's silent return: nothing watches)",
+   "events": [
+    {
+     "t": 1797000299,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000300,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [],
+       "permission": "denied",
+       "watching": false
+      }
+     }
+    },
+    {
+     "t": 1797000600,
+     "clock": true
+    },
+    {
+     "t": 1797000900,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [],
+       "permission": "denied",
+       "watching": false
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000300,
+     "path": "dock.state",
+     "eq": "needsLocation"
+    },
+    {
+     "t": 1797000300,
+     "path": "dock.primary",
+     "eq": "allowLocation"
+    },
+    {
+     "within": [
+      1797000300,
+      1797000900
+     ],
+     "path": "dock.state",
+     "notContains": "ended"
+    },
+    {
+     "t": 1797000900,
+     "path": "dock.state",
+     "eq": "needsLocation"
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock13-pick",
+   "covers": [
+    "dock-13"
+   ],
+   "source": "synthetic: vehicles move around you; your bus 350 m away, bus 9 150 m: the dock asks which one",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 500,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "moving": true,
+       "near": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "metres": 350
+        },
+        {
+         "trip": "T9x",
+         "line": "9",
+         "metres": 150
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001086,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 495,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "moving": true,
+       "near": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "metres": 340
+        },
+        {
+         "trip": "T9x",
+         "line": "9",
+         "metres": 150
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001080,
+     "path": "dock.ask",
+     "eq": "pick"
+    },
+    {
+     "t": 1797001080,
+     "path": "dock.primary",
+     "eq": "pick"
+    },
+    {
+     "within": [
+      1797001080,
+      1797001100
+     ],
+     "path": "dock.primary",
+     "notContains": "onIt"
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock14-one-ring",
+   "covers": [
+    "dock-14"
+   ],
+   "source": "synthetic: the docked trip read by the dock and the chosen page: 90 m (at the stop), 150 m (kept), 250 m (left), 150 m (not again)",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000960,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001020,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 150,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 250,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001140,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 150,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000960,
+     "path": "dock.atStop",
+     "eq": true
+    },
+    {
+     "t": 1797000960,
+     "path": "dock.ring",
+     "eq": {
+      "minutes": 4,
+      "target": 1797001200
+     }
+    },
+    {
+     "t": 1797001020,
+     "path": "dock.atStop",
+     "eq": true
+    },
+    {
+     "t": 1797001080,
+     "path": "dock.atStop",
+     "eq": false
+    },
+    {
+     "t": 1797001080,
+     "path": "dock.ring.target",
+     "eq": 1797000900
+    },
+    {
+     "t": 1797001140,
+     "path": "dock.atStop",
+     "eq": false
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock20-best-fix",
+   "covers": [
+    "dock-20"
+   ],
+   "source": "synthetic: the newest fix is a network one (900 m rough, 10 s); a GPS fix 15 m, 50 s old says 80 m",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 1500,
+         "acc": 900,
+         "age": 10
+        },
+        {
+         "metres": 80,
+         "acc": 15,
+         "age": 50
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001080,
+     "path": "dock.metres",
+     "eq": 80
+    },
+    {
+     "t": 1797001080,
+     "path": "dock.atStop",
+     "eq": true
+    },
+    {
+     "t": 1797001080,
+     "path": "dock.fixAge",
+     "eq": 50
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-plan16-plan-fix",
+   "covers": [
+    "plan-16"
+   ],
+   "source": "synthetic: Android from where you are with only a 3 min old fix 1.5 km away (Plan reads the same Reach.best, tc-reach-vectors best)",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000600,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 1500,
+         "acc": 20,
+         "age": 180
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000600,
+     "path": "dock.metres",
+     "isNull": true
+    },
+    {
+     "t": 1797000600,
+     "path": "dock.atStop",
+     "eq": false
+    },
+    {
+     "t": 1797000600,
+     "path": "log",
+     "contains": "you ? m"
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock19-logs",
+   "covers": [
+    "dock-19"
+   ],
+   "source": "synthetic: watching, at the stop, may be late, then the dock switches to the next run",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000600,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000606,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 690,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 100,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001086,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 95,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001261,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 95,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001270,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 95,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001300,
+     "user": {
+      "switch": {
+       "to": {
+        "rides": [
+         {
+          "trip": "T6b",
+          "line": "6",
+          "kind": "bus",
+          "from": "stop:s",
+          "dep": 1797003000,
+          "arr": 1797003900
+         }
+        ],
+        "start": 1797002700,
+        "end": 1797004200
+       },
+       "why": "the next run"
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001306,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 95,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001312,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 95,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000600,
+      1797000600
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 1,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797000606,
+      1797000606
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 0,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001080,
+      1797001080
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 1,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001086,
+      1797001086
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 0,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001261,
+      1797001261
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 1,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001270,
+      1797001270
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 0,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001300,
+      1797001300
+     ],
+     "path": "log",
+     "prefix": "ride dock · switch",
+     "count": 1,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001300,
+      1797001300
+     ],
+     "path": "log",
+     "prefix": "ride plan ·",
+     "count": 0,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001306,
+      1797001306
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 1,
+     "mode": "normal"
+    },
+    {
+     "within": [
+      1797001312,
+      1797001312
+     ],
+     "path": "log",
+     "prefix": "ride dock ·",
+     "count": 0,
+     "mode": "normal"
+    },
+    {
+     "t": 1797001080,
+     "path": "log",
+     "contains": "ride dock · watching → atStop · 6·T6a"
+    },
+    {
+     "t": 1797001261,
+     "path": "log",
+     "contains": "ride dock · atStop → mayBeLate"
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-relaunch",
+   "covers": [
+    "known-K10"
+   ],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "relaunchAfter": 1797001320,
+   "source": "synthetic (VECTORS-PLAN 5): at the stop (90 m), a bus with no live time; the state is dropped at sched + 120 and restored from the last memo; the next look rebuilds the dock",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001140,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001170,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001200,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001230,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001260,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001290,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001320,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001350,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001380,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001410,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001440,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 90,
+         "acc": 15,
+         "age": 5
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001290,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797001350,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797001350,
+     "path": "dock.atStop",
+     "eq": true
+    },
+    {
+     "t": 1797001440,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "within": [
+      1797001140,
+      1797001440
+     ],
+     "path": "log",
+     "prefix": "ride restore ·",
+     "count": 1,
+     "mode": "relaunch"
+    }
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": []
+  },
+  {
+   "id": "s6a-reg-dock4-not-frozen",
+   "covers": [],
+   "regression": [
+    "dock-4"
+   ],
+   "source": "synthetic: the docked bus's live time +2, then +5, then cancelled at your stop",
+   "events": [
+    {
+     "t": 1797000300,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000600,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001320,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797000590,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000900,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 400,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001500,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797000890,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 300,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001500,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797000990,
+         "origin": "fetched"
+        }
+       ],
+       "cancelled": true
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000600,
+     "path": "dock.departure.delayMin",
+     "eq": 2
+    },
+    {
+     "t": 1797000900,
+     "path": "dock.departure.delayMin",
+     "eq": 5
+    },
+    {
+     "t": 1797001000,
+     "path": "dock.state",
+     "eq": "gone"
+    },
+    {
+     "t": 1797001000,
+     "path": "dock.verdict",
+     "eq": "cancelled"
+    }
+   ],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  },
+  {
+   "id": "s6a-dock6-fed-time-ages",
+   "covers": [],
+   "regression": [],
+   "source": "synthetic (carried over from S1a, dock-6): the late bus's fed time (+7, OVapi) is not fetched again; the dock ages it (live, then lastLive up to 900 s, then the timetable) while the watch keeps its anchor",
+   "events": [
+    {
+     "t": 1796999700,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "start": 1797000900,
+       "end": 1797002400
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001620,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1796999990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000300,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 600,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001620,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1796999990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000900,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 300,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "times": [
+        {
+         "owner": "T6a",
+         "stopKey": "stop:s",
+         "at": 1797001620,
+         "scheduled": 1797001200,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1796999990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "dock.departure.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797000300,
+     "path": "dock.departure.source",
+     "eq": "lastLive"
+    },
+    {
+     "t": 1797000900,
+     "path": "dock.departure.source",
+     "eq": "timetable"
+    }
+   ],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ]
+  }
+ ]
+}

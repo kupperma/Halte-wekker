@@ -18386,5 +18386,1309 @@
    }
   }
  ],
- "aboutS5": "S5 (SPEC 3.8, 4.11). event: the step's event; prev {dock, itinerary} the frame's S5 part before it (absent: no dock); frame {t, dock?, itinerary?} after it; effects the step's log and notice effects. Checked after the S4 ones whenever prev or frame has a dock, in the order INV-22, INV-23, INV-24, INV-37. INV-22 take exact: after a take, byTrain, choose, takeNext, watchAgain or switch the dock's tripKey is its key; after remind the remindKey; after a chip watchKey and tripKey are prev's. INV-23: the tripKey changes only on those take-like events, clear or restore. INV-24: S5 lines ('ride plan ·', 'ride restore ·') per step: exactly 1 on a take-like, remind, ask, restore or clear of a docked trip; at most 1 on a dock event; else 0. INV-37: on a restore the tripKey, itinerary version and plannedBy and the told set equal the memo's; no notice whose id is told. Want: violations [{inv, key, detail}] and repaired {frame, effects}: INV-22 tripKey and watchKey set to the key (remind: remindKey; chip: watchKey and tripKey back to prev's); INV-23 tripKey, rides, dep, start, end, watchKey and state back to prev's; INV-24 the lines past the most dropped, a missing one added ('ride plan · <verb>' or 'ride restore · <tripKey or none> v<version> · <n> told'); INV-37 tripKey, told and itinerary from the memo, told notices dropped. The engine logs 'ride guard · INV-xx <key or none> · <detail> · <words>' once per (inv, key) with the words set to the tapped trip | previous trip kept | one line | restored."
+ "aboutS5": "S5 (SPEC 3.8, 4.11). event: the step's event; prev {dock, itinerary} the frame's S5 part before it (absent: no dock); frame {t, dock?, itinerary?} after it; effects the step's log and notice effects. Checked after the S4 ones whenever prev or frame has a dock, in the order INV-22, INV-23, INV-24, INV-37. INV-22 take exact: after a take, byTrain, choose, takeNext, watchAgain or switch the dock's tripKey is its key; after remind the remindKey; after a chip watchKey and tripKey are prev's. INV-23: the tripKey changes only on those take-like events, clear or restore. INV-24: S5 lines ('ride plan ·', 'ride restore ·') per step: exactly 1 on a take-like, remind, ask, restore or clear of a docked trip; at most 1 on a dock event; else 0. INV-37: on a restore the tripKey, itinerary version and plannedBy and the told set equal the memo's; no notice whose id is told. Want: violations [{inv, key, detail}] and repaired {frame, effects}: INV-22 tripKey and watchKey set to the key (remind: remindKey; chip: watchKey and tripKey back to prev's); INV-23 tripKey, rides, dep, start, end, watchKey and state back to prev's; INV-24 the lines past the most dropped, a missing one added ('ride plan · <verb>' or 'ride restore · <tripKey or none> v<version> · <n> told'); INV-37 tripKey, told and itinerary from the memo, told notices dropped. The engine logs 'ride guard · INV-xx <key or none> · <detail> · <words>' once per (inv, key) with the words set to the tapped trip | previous trip kept | one line | restored.",
+ "INV-25": [
+  {
+   "name": "clean: cancelled is gone",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797000900,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 300,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "cancelled": true
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000900,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 300,
+     "permission": "inUse",
+     "primary": "none",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "gone",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "cancelled",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "gone with verdict cancelled",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 300,
+       "permission": "inUse",
+       "primary": "none",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "gone",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "cancelled",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000900
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: gone while it may be late",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 40,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "confirm",
+     "atStop": true,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 40,
+     "permission": "inUse",
+     "primary": "board",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "gone",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "mayBeLate",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": true,
+   "why": "repair: atStop (the bit is on)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-25",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "gone, verdict mayBeLate"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 40,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "atStop",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: gone while it may be late, away from the stop",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 40,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "confirm",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 250,
+     "permission": "inUse",
+     "primary": "board",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "gone",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "mayBeLate",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "repair: mayBeLate (verdict mayBeLate, the bit off)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-25",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "gone, verdict mayBeLate"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "confirm",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 250,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: may be late with a fresh live time",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797001140,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 50,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "times": [
+       {
+        "owner": "T6a",
+        "stopKey": "stop:s",
+        "at": 1797001320,
+        "scheduled": 1797001200,
+        "kind": "dep",
+        "source": "ovapi",
+        "asOf": 1797001130,
+        "origin": "fetched"
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001140,
+    "dock": {
+     "ask": "confirm",
+     "atStop": true,
+     "dep": 1797001200,
+     "departure": {
+      "ageS": 10,
+      "asOf": 1797001130,
+      "at": 1797001320,
+      "delayMin": 2,
+      "feed": "ovapi",
+      "label": "+2",
+      "live": true,
+      "scheduled": 1797001200,
+      "source": "live",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 50,
+     "permission": "inUse",
+     "primary": "board",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 3,
+      "target": 1797001320
+     },
+     "start": 1797000900,
+     "state": "mayBeLate",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": true,
+   "why": "repair: atStop",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-25",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "may be late with a live time"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797001130,
+        "at": 1797001320,
+        "delayMin": 2,
+        "feed": "ovapi",
+        "label": "+2",
+        "live": true,
+        "scheduled": 1797001200,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 50,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 3,
+        "target": 1797001320
+       },
+       "start": 1797000900,
+       "state": "atStop",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001140
+     }
+    }
+   }
+  },
+  {
+   "name": "clean: on the way is may be late (K10)",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 168,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "movingToward": true
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 168,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "mayBeLate",
+     "toward": true,
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "mayBeLate",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "verdict mayBeLate, never left",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 168,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: left while on the way",
+   "inv": "INV-25",
+   "event": {
+    "t": 1797001290,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 168,
+        "acc": 15,
+        "age": 5
+       }
+      ],
+      "movingToward": true
+     }
+    }
+   },
+   "frame": {
+    "t": 1797001290,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 168,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "gone",
+     "toward": true,
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "left",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "repair: verdict mayBeLate, state mayBeLate",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-25",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "left while on the way"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 168,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "mayBeLate",
+       "toward": true,
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "mayBeLate",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797001290
+     }
+    }
+   }
+  }
+ ],
+ "INV-26": [
+  {
+   "name": "clean: 90 m is at the stop",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797000960,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 90,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000960,
+    "dock": {
+     "ask": "none",
+     "atStop": true,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 90,
+     "permission": "inUse",
+     "primary": "wait",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 4,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "atStop",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "enter at <= 120 m",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 90,
+       "permission": "inUse",
+       "primary": "wait",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "atStop",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000960
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: 90 m not at the stop",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797000960,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 90,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000960,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 90,
+     "permission": "inUse",
+     "primary": "wait",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 4,
+      "target": 1797001200
+     },
+     "start": 1797000900,
+     "state": "watching",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "repair: atStop true",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-26",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "atStop false, want true"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 90,
+       "permission": "inUse",
+       "primary": "wait",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797001200
+       },
+       "start": 1797000900,
+       "state": "watching",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000960
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: 250 m at the stop",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797000960,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 250,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000960,
+    "dock": {
+     "ask": "none",
+     "atStop": true,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 250,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "atStop",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": true,
+   "why": "repair: atStop false, state watching",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-26",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "atStop true, want false"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 250,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "watching",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000960
+     }
+    }
+   }
+  },
+  {
+   "name": "clean: 150 m kept with the bit",
+   "inv": "INV-26",
+   "event": {
+    "t": 1797000960,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [
+       {
+        "metres": 150,
+        "acc": 15,
+        "age": 5
+       }
+      ]
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000960,
+    "dock": {
+     "ask": "none",
+     "atStop": true,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "fixAge": 5,
+     "metres": 150,
+     "permission": "inUse",
+     "primary": "onIt",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 0,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "atStop",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": true,
+   "why": "inside the band with the bit on",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "fixAge": 5,
+       "metres": 150,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "atStop",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000960
+     }
+    }
+   }
+  }
+ ],
+ "INV-28": [
+  {
+   "name": "clean: denied is needsLocation",
+   "inv": "INV-28",
+   "event": {
+    "t": 1797000700,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [],
+      "permission": "denied",
+      "watching": false
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000700,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "permission": "denied",
+     "primary": "allowLocation",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 4,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "needsLocation",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "needsLocation, allowLocation",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "permission": "denied",
+       "primary": "allowLocation",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "needsLocation",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000700
+     }
+    }
+   }
+  },
+  {
+   "name": "broken: denied shown as ended",
+   "inv": "INV-28",
+   "event": {
+    "t": 1797000700,
+    "dock": {
+     "tz": 3600,
+     "look": {
+      "fixes": [],
+      "permission": "denied",
+      "watching": false
+     }
+    }
+   },
+   "frame": {
+    "t": 1797000700,
+    "dock": {
+     "ask": "none",
+     "atStop": false,
+     "dep": 1797001200,
+     "departure": {
+      "at": 1797001200,
+      "delayMin": 0,
+      "feed": "plan",
+      "label": "planned",
+      "live": false,
+      "scheduled": 1797001200,
+      "source": "plan",
+      "stale": false
+     },
+     "end": 1797002400,
+     "permission": "denied",
+     "primary": "watchAgain",
+     "rides": [
+      {
+       "at": 1797001200,
+       "key": "T6a|1797001200|stop:s",
+       "line": "6"
+      }
+     ],
+     "ring": {
+      "minutes": 4,
+      "target": 1797000900
+     },
+     "start": 1797000900,
+     "state": "ended",
+     "tripKey": "T6a|1797001200|stop:s",
+     "verdict": "toCome",
+     "watchKey": "T6a|1797001200|stop:s"
+    }
+   },
+   "bitBefore": false,
+   "why": "repair: needsLocation, allowLocation (never 'Stopped')",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-28",
+      "key": "T6a|1797001200|stop:s",
+      "detail": "permission denied, state ended"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797001200,
+       "departure": {
+        "at": 1797001200,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797001200,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797002400,
+       "permission": "denied",
+       "primary": "allowLocation",
+       "rides": [
+        {
+         "at": 1797001200,
+         "key": "T6a|1797001200|stop:s",
+         "line": "6"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797000900
+       },
+       "start": 1797000900,
+       "state": "needsLocation",
+       "tripKey": "T6a|1797001200|stop:s",
+       "verdict": "toCome",
+       "watchKey": "T6a|1797001200|stop:s"
+      },
+      "t": 1797000700
+     }
+    }
+   }
+  }
+ ],
+ "aboutS6a": "S6a (SPEC 4.12, 5). event: the step's event; frame {t, dock} after it (the S6a part present); bitBefore: the at-stop bit before the step. Checked after the S5 ones whenever the dock has its S6a part, in the order INV-25, INV-26, INV-28. INV-25: (a) state gone needs verdict left or cancelled ('gone, verdict <v>'); else (b) state mayBeLate with departure.live ('may be late with a live time'); else (c) verdict left, departure not live, toward, metres known, t <= departure.at + 300 and DockHold.reach(metres, departure.at + 300, t) ('left while on the way'). INV-26: atStop must equal metres known and (metres <= 120 or (bitBefore and metres <= 200)), and state atStop needs atStop ('atStop <a>, want <b>'). INV-28: permission denied needs state needsLocation and primary allowLocation ('permission denied, state <s>'). Want: violations [{inv, key (the tripKey), detail}] and repaired {frame}: INV-25 (a) state atStop when atStop, else mayBeLate when the verdict is, else watching, next dropped; (b) state atStop when atStop, else watching; (c) verdict mayBeLate, a gone state mayBeLate (next dropped); INV-26 atStop recomputed, state atStop without it watching; INV-28 state needsLocation, primary allowLocation. The engine logs 'ride guard · INV-xx <key> · <detail> · <words>' once per (inv, key) with the words may be late | at-stop recomputed | needs location."
 }

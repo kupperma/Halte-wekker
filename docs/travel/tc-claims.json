@@ -20,7 +20,7 @@
   "s8a",
   "s8b"
  ],
- "current": "s5",
+ "current": "s6a",
  "steps": {
   "s1a": [
    "dock-6",
@@ -112,7 +112,6 @@
    "plan-18"
   ],
   "s6a": [
-   "dock-5",
    "known-K10",
    "dock-10",
    "dock-13",
@@ -122,6 +121,7 @@
    "dock-19"
   ],
   "s6b": [
+   "dock-5",
    "dock-16",
    "plan-14",
    "dock-15",

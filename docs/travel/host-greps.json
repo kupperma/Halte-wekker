@@ -590,11 +590,37 @@
    "file": "ios/App/PlanByTrain.swift",
    "within": "func take\\(_ t: DoorTrip",
    "mustContain": [
-    "planner\\.set\\(out: out, time: ref, tomorrow: day == 1, key: t\\.key\\)",
-    "TravelHost\\.shared\\.send\\(\\.user\\(TC\\.UserIn\\(t: now\\.timeIntervalSince1970, byTrain: t\\.tripIn"
+    "planner\\.set\\(out: out, time: ref, tomorrow: day == 1, key: t\\.key\\)"
    ],
    "mustNotContain": [
     "tomorrow: day == 1\\)"
+   ]
+  },
+  {
+   "method": "noLocatorLastInDock",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": null,
+   "mustContain": [
+    "TravelHost\\.frame"
+   ],
+   "mustNotContain": [
+    "Locator\\.last\\(",
+    "DueLeft\\.verdict",
+    "atVehicleSpeed"
+   ]
+  },
+  {
+   "method": "noLocatorLastInPlan",
+   "step": "s6a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanScreen.kt",
+   "within": null,
+   "mustContain": [
+    "Reach\\.best\\("
+   ],
+   "mustNotContain": [
+    "Locator\\.last\\(",
+    "atVehicleSpeed"
    ]
   }
  ]

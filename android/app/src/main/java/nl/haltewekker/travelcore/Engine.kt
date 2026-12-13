@@ -12,16 +12,21 @@ import nl.haltewekker.ride.RideEta
  * INV-13/14/36, made again on every ride, clock and change event.
  * S5: TCKeys (Keys.kt): the docked trip by its TripKey (`dock`, `restore` and the S5 `user` members; `frame.dock`,
  * `frame.itinerary`; the `want` and `memo` effects; INV-22, 23, 24, 37), after the earlier modules on every event.
+ * S6a: TCDock (Dock.kt): the dock event's `look`, one dock state machine on `frame.dock` (made again on every event from
+ * the last look, aged to the event's t, and the start gate's frame), its `ride dock ·` lines and INV-25, 26, 28.
  */
 object TC {
     fun step(s: State, e: Event): Step {
         val t = timeOf(e)
         val m = s.dock
         // the S5 part before this step (at this step's t), and the docked identity INV-23's repair keeps
-        val prev = Keys.frame(m, t)?.let { Keys.Part(it, Keys.itinerary(m)) }
+        val prev = Keys.frame(m, t, s.start.frame)?.let { Keys.Part(it, Keys.itinerary(m)) }
         val before = Triple(m.key, m.snap, m.planned)
+        // S6a: the at-stop bit before this step (none after a restore or a new docked key)
+        val bit = m.atStop
         val base = if (e is Event.Dock || e is Event.Restore || (e is Event.User && e.i.s5)) s5(s, e, t) else core(s, e)
-        return Keys.after(s, e, t, prev, before, base.frame, base.effects, base.violations)
+        val bitBefore = bit && e !is Event.Restore && m.key == before.first
+        return Keys.after(s, e, t, prev, before, base.frame, base.effects, base.violations, bitBefore)
     }
 
     private fun timeOf(e: Event): Double = when (e) {

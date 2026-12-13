@@ -11297,6 +11297,923 @@
      "eq": 1
     }
    ]
+  },
+  {
+   "id": "F8-s6a",
+   "step": "s6a",
+   "covers": [
+    "dock-19"
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "relaunchAfter": 1797000300,
+   "source": "F8, curated from a field ride (iOS 0.54.23): the S6a part. Watching on, waiting at its stop (shaped 30 m) for the docked run with no live time; the dock moved to the next run of the same line (a switch record); look times from the log, shifted; run ids are placeholders",
+   "events": [
+    {
+     "t": 1797000000,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T306a",
+         "line": "306",
+         "kind": "bus",
+         "from": "Stop F8",
+         "dep": 1797000484,
+         "arr": 1797001984
+        }
+       ],
+       "start": 1797000484,
+       "end": 1797001984
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000012,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000024,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000042,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000061,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000067,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000073,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000080,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000086,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000092,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000153,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000214,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000275,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000336,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000397,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000458,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000519,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000544,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000556,
+     "user": {
+      "switch": {
+       "to": {
+        "rides": [
+         {
+          "trip": "T306b",
+          "line": "306",
+          "kind": "bus",
+          "from": "Stop F8",
+          "dep": 1797001444,
+          "arr": 1797002944
+         }
+        ],
+        "start": 1797001444,
+        "end": 1797002944
+       },
+       "why": "the next run"
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000557,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000564,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000570,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000576,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000582,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000589,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000595,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000601,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000607,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000611,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000614,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000620,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000626,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000632,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000645,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 20,
+         "age": 4
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797000000,
+      1797000700
+     ],
+     "path": "log",
+     "prefix": "ride dock · switch",
+     "count": 1
+    },
+    {
+     "within": [
+      1797000000,
+      1797000700
+     ],
+     "path": "log",
+     "prefix": "ride plan ·",
+     "count": 1
+    },
+    {
+     "t": 1797000557,
+     "path": "dock.tripKey",
+     "eq": "T306b|1797001444|Stop F8"
+    },
+    {
+     "t": 1797000519,
+     "path": "dock.state",
+     "eq": "atStop"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000700
+     ],
+     "path": "dock.state",
+     "notContains": "gone"
+    }
+   ]
+  },
+  {
+   "id": "F9-s6a",
+   "step": "s6a",
+   "covers": [
+    "known-K10"
+   ],
+   "regression": [],
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "relaunchAfter": 1797000400,
+   "source": "F9, shaped on a field morning (iOS 0.54.23): the S6a part. Standing at the stop (shaped 40 m) for a bus with no live time (run A +300), looks every minute; the re-watch onto run B (+2100) as a switch; run ids are placeholders",
+   "events": [
+    {
+     "t": 1797000000,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T305a",
+         "line": "305",
+         "kind": "bus",
+         "from": "Stop F9",
+         "dep": 1797000300,
+         "arr": 1797001800
+        }
+       ],
+       "start": 1797000300,
+       "end": 1797001800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000061,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000122,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000184,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000245,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000307,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000368,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000430,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000491,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000551,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000599,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000611,
+     "user": {
+      "switch": {
+       "to": {
+        "rides": [
+         {
+          "trip": "T305b",
+          "line": "305",
+          "kind": "bus",
+          "from": "Stop F9",
+          "dep": 1797002100,
+          "arr": 1797003600
+         }
+        ],
+        "start": 1797002100,
+        "end": 1797003600
+       },
+       "why": "watching again"
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000612,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000673,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000735,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797000796,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 40,
+         "acc": 15,
+         "age": 3
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000368,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797000551,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "within": [
+      1797000000,
+      1797000600
+     ],
+     "path": "dock.state",
+     "notContains": "gone"
+    },
+    {
+     "t": 1797000599,
+     "path": "dock.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797000612,
+     "path": "dock.tripKey",
+     "eq": "T305b|1797002100|Stop F9"
+    },
+    {
+     "t": 1797000612,
+     "path": "dock.state",
+     "eq": "atStop"
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
@@ -11304,5 +12221,6 @@
  "aboutS3a": "S3a field cases F10-s3a (the next-ride part of F10), F11 and F16 (VECTORS-PLAN 6, SPEC 6 S3a DoD): ride and change events as tc-scenarios-s3a.json (its about), curated from the change lines of the log; expectations on frame.change, frame.trip and the S3a projections, never on words with a clock time. Generated by navrebuild/s3a-gen/gen_s3a.py from ref_core_s3a.py.",
  "aboutS3b": "S3b field case F10-s3b (the call part of F10; VECTORS-PLAN 6, SPEC 6 S3b DoD): the F10-s3a events with your distance, walk inputs and the move with bus 1; expectations on frame.change. F10-s3a's pins at the change after bus 1's time read the S3b call (lookOut, no countdown): S3b supersedes them (VECTORS-PLAN 2). Generated by navrebuild/s3b-gen/gen_s3b.py from ref_core_s3b.py.",
  "aboutS4": "S4: F2-s4 and F3-s4 are F2's and F3's events with the metres expectations (SPEC 6 S4 DoD): the logs' metres are straight-line, so they are never Trust samples (INV-20); km to go (frame.ride.metres, metresBy straight) holds the last shown over a spike (tc-along-vectors.json samples). s4-live18-mixed-metres puts F3's metres on the road to show the samples dropped.",
- "aboutS5": "S5: F12 (SPEC 6 S5 DoD): the docked bus 5 keeps its TripKey through every live move and through an answer that lacks the trip (a later ride missing); no plan line after the take; normal, sparse and relaunch mode. F8 and F9 also run in relaunch mode (VECTORS-PLAN 6): F8 is relaunched while it waits for the docked run (before the dock moves to the next run), F9 while the late bus with no live time is watched (mayBeLate, held by standing). The watch memory is not in the Memo (SPEC 3.8): after the restore the first look takes its anchor as the first and the last logged one without a line, so the clock line still comes once, at the move; the anchor, verdict and hold come from every look, so the frames equal the normal run and no stopWatching comes. F9 is not relaunched after its move to run B: the legacy rule's keeps-watching line (log only) would then be measured from run B's anchor."
+ "aboutS5": "S5: F12 (SPEC 6 S5 DoD): the docked bus 5 keeps its TripKey through every live move and through an answer that lacks the trip (a later ride missing); no plan line after the take; normal, sparse and relaunch mode. F8 and F9 also run in relaunch mode (VECTORS-PLAN 6): F8 is relaunched while it waits for the docked run (before the dock moves to the next run), F9 while the late bus with no live time is watched (mayBeLate, held by standing). The watch memory is not in the Memo (SPEC 3.8): after the restore the first look takes its anchor as the first and the last logged one without a line, so the clock line still comes once, at the move; the anchor, verdict and hold come from every look, so the frames equal the normal run and no stopWatching comes. F9 is not relaunched after its move to run B: the legacy rule's keeps-watching line (log only) would then be measured from run B's anchor.",
+ "aboutS6a": "S6a: F8-s6a and F9-s6a are F8's and F9's dock parts (SPEC 6 S6a DoD, VECTORS-PLAN 6), run through the dock machine in normal, sparse and relaunch mode: take, the dock looks at the logged look times (you shaped at the stop), and the dock's move to the next run as a switch record. F8: exactly one 'ride dock · switch' line. F9: may be late (not gone) while you stand at the stop up to sched + 300. Their relaunch restores through the Memo (the docked key) and the next look rebuilds the dock part, which the S1a watch-only parts in F8 and F9 cannot show. The watch events stay in F8 and F9 (S1a)."
 }
