@@ -117,7 +117,13 @@ final class TravelS3bTests: XCTestCase {
             let started: Bool = TC.Change.legStarted(side, toLeg: ci.nextLeg + 1, ci)
             XCTAssertEqual(started, w["started"] as? Bool, name + ": started")
             guard started else { continue }
-            let o = TC.Change.outcome(t, ci, side)
+            // (S5, LOW c) the boarded vehicle's own board call, when the case gives one (tc-change-vectors.json aboutS5)
+            var board: (key: String, dep: Double)?
+            if let b = r["board"] as? [String: Any] {
+                board = (try XCTUnwrap(b["key"] as? String, name + ": board key"),
+                         try XCTUnwrap(TravelJSON.num(b["dep"]), name + ": board dep"))
+            }
+            let o = TC.Change.outcome(t, ci, side, board: board)
             XCTAssertEqual(o.outcome, w["outcome"] as? String, name + ": outcome")
             XCTAssertEqual(o.boardedKey, w["boardedKey"] as? String, name + ": boarded")
         }

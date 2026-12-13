@@ -88,7 +88,115 @@ enum TravelJSON {
         if let st = f.start { out["start"] = start(st) }
         if let c = f.change { out["change"] = change(c) }
         if let tr = f.trip { out["trip"] = trip(tr) }
+        if let d = f.dock { out["dock"] = dock(d) }
+        if let it = f.itinerary { out["itinerary"] = itinerary(it) }
         return out
+    }
+
+    // MARK: S5
+
+    /// (S5) A trip of the user and dock events: {rides: [{trip, line, kind?, from, dep, at?, arr?}], start?, end?}.
+    static func doorTripIn(_ o: Any?, _ name: String) throws -> TC.DoorTripIn {
+        let d = try XCTUnwrap(o as? [String: Any], name + ": trip")
+        var rides: [TC.DoorTripIn.Ride] = []
+        for r in d["rides"] as? [[String: Any]] ?? [] {
+            rides.append(TC.DoorTripIn.Ride(trip: try XCTUnwrap(r["trip"] as? String, name + ": ride trip"),
+                                            line: r["line"] as? String ?? "", kind: r["kind"] as? String,
+                                            from: try XCTUnwrap(r["from"] as? String, name + ": ride from"),
+                                            dep: try XCTUnwrap(num(r["dep"]), name + ": ride dep"), at: num(r["at"]),
+                                            arr: num(r["arr"])))
+        }
+        return TC.DoorTripIn(rides: rides, start: num(d["start"]), end: num(d["end"]))
+    }
+
+    /// (S5) A `dock` event: {tz?, trips, best?, source?}.
+    static func dockEventIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.DockIn {
+        var trips: [TC.DoorTripIn] = []
+        for x in o["trips"] as? [Any] ?? [] { trips.append(try doorTripIn(x, name)) }
+        return TC.DockIn(t: num(o["t"]) ?? t, tz: int(o["tz"]), trips: trips, best: int(o["best"]),
+                         source: o["source"] as? String ?? "dock")
+    }
+
+    /// (S5) A `restore` event: {memo, tz?} (an empty memo: nothing kept).
+    static func restoreEventIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.RestoreIn {
+        TC.RestoreIn(t: num(o["t"]) ?? t, memo: try memoIn(o["memo"] as? [String: Any] ?? [:], name), tz: int(o["tz"]))
+    }
+
+    /// (S5) The docked trip's snapshot as the Memo holds it.
+    static func snap(_ s: TC.TripSnap) -> [String: Any] {
+        var out: [String: Any] = ["key": s.key, "start": s.start, "rides": s.rides.map { r -> [String: Any] in
+            var o: [String: Any] = ["trip": r.trip, "line": r.line, "from": r.from, "dep": r.dep, "at": r.at]
+            if let k = r.kind { o["kind"] = k }
+            if let a = r.arr { o["arr"] = a }
+            return o
+        }]
+        if let e = s.end { out["end"] = e }
+        return out
+    }
+
+    static func snapIn(_ o: [String: Any], _ name: String) throws -> TC.TripSnap {
+        var rides: [TC.TripSnap.Ride] = []
+        for r in o["rides"] as? [[String: Any]] ?? [] {
+            rides.append(TC.TripSnap.Ride(trip: r["trip"] as? String ?? "", line: r["line"] as? String ?? "",
+                                          from: r["from"] as? String ?? "",
+                                          dep: try XCTUnwrap(int(r["dep"]), name + ": snap dep"),
+                                          at: try XCTUnwrap(int(r["at"]), name + ": snap at"), kind: r["kind"] as? String,
+                                          arr: int(r["arr"])))
+        }
+        return TC.TripSnap(key: o["key"] as? String ?? "", rides: rides,
+                           start: try XCTUnwrap(int(o["start"]), name + ": snap start"), end: int(o["end"]))
+    }
+
+    /// (S5, SPEC 3.8) The Memo: {tripKey?, snap?, planned, remind?, version, plannedBy, told, once}.
+    static func memo(_ m: TC.Memo) -> [String: Any] {
+        var out: [String: Any] = ["planned": m.planned, "version": m.version, "plannedBy": m.plannedBy, "told": m.told,
+                                  "once": m.once]
+        if let k = m.tripKey { out["tripKey"] = k }
+        if let s = m.snap { out["snap"] = snap(s) }
+        if let r = m.remind { out["remind"] = r }
+        return out
+    }
+
+    static func memoIn(_ o: [String: Any], _ name: String) throws -> TC.Memo {
+        TC.Memo(tripKey: o["tripKey"] as? String, snap: try (o["snap"] as? [String: Any]).map { try snapIn($0, name) },
+                planned: o["planned"] as? Bool ?? false, remind: o["remind"] as? String, version: int(o["version"]) ?? 0,
+                plannedBy: o["plannedBy"] as? [String] ?? [], told: o["told"] as? [String] ?? [],
+                once: o["once"] as? [String] ?? [])
+    }
+
+    /// (S5) `frame.dock`, nils left out.
+    static func dock(_ d: TC.DockFrame) -> [String: Any] {
+        var out: [String: Any] = ["state": d.state]
+        if let x = d.tripKey { out["tripKey"] = x }
+        if let rows = d.rides { out["rides"] = rows.map { ["key": $0.key, "line": $0.line, "at": $0.at] as [String: Any] } }
+        if let x = d.dep { out["dep"] = x }
+        if let x = d.start { out["start"] = x }
+        if let x = d.end { out["end"] = x }
+        if let x = d.inAnswer { out["inAnswer"] = x }
+        if let x = d.remindKey { out["remindKey"] = x }
+        if let x = d.watchKey { out["watchKey"] = x }
+        if let x = d.selected { out["selected"] = x }
+        if let x = d.tapped { out["tapped"] = x }
+        if let x = d.best { out["best"] = x }
+        if let x = d.told { out["told"] = x }
+        return out
+    }
+
+    static func dockFrameIn(_ o: [String: Any], _ name: String) throws -> TC.DockFrame {
+        let rows: [TC.DockFrame.Row]? = try (o["rides"] as? [[String: Any]])?.map { r in
+            TC.DockFrame.Row(key: r["key"] as? String ?? "", line: r["line"] as? String ?? "",
+                             at: try XCTUnwrap(int(r["at"]), name + ": dock row at"))
+        }
+        return TC.DockFrame(state: o["state"] as? String ?? "none", tripKey: o["tripKey"] as? String, rides: rows,
+                            dep: int(o["dep"]), start: int(o["start"]), end: int(o["end"]), inAnswer: o["inAnswer"] as? Bool,
+                            remindKey: o["remindKey"] as? String, watchKey: o["watchKey"] as? String,
+                            selected: o["selected"] as? String, tapped: o["tapped"] as? String, best: o["best"] as? String,
+                            told: o["told"] as? [String])
+    }
+
+    /// (S5) `frame.itinerary`.
+    static func itinerary(_ i: TC.ItinFrame) -> [String: Any] {
+        ["version": i.version, "plannedBy": i.plannedBy]
     }
 
     // MARK: S3a
@@ -264,8 +372,26 @@ enum TravelJSON {
         var hand: TC.UserIn.Hand?
         if let h = o["hand"] as? [String: Any] { hand = try handIn(h, name) }
         let pick: String? = o["pick"] as? String
-        if hand == nil, pick == nil { XCTFail(name + ": user event with neither pick nor hand") }
-        return TC.UserIn(t: num(o["t"]) ?? t, pick: pick, hand: hand)
+        var u = TC.UserIn(t: num(o["t"]) ?? t, pick: pick, hand: hand)
+        // (S5) the handoffs: take-like records, remind, a chip, a Plan row tap, an ask, a clear
+        func trip(_ k: String) throws -> TC.DoorTripIn? { try o[k].map { try doorTripIn($0, name + ": " + k) } }
+        u.take = try trip("take")
+        u.byTrain = try trip("byTrain")
+        u.choose = try trip("choose")
+        u.takeNext = try trip("takeNext")
+        u.watchAgain = try trip("watchAgain")
+        if let sw = o["switch"] as? [String: Any] {
+            u.switchTo = TC.UserIn.Switch(to: try doorTripIn(sw["to"], name + ": switch to"), why: sw["why"] as? String ?? "")
+        }
+        u.remind = try trip("remind")
+        u.chip = o["chip"] as? String
+        u.select = o["select"] as? String
+        if let a = o["ask"] as? [String: Any] { u.ask = TC.UserIn.Ask(mode: a["mode"] as? String ?? "now", at: num(a["at"])) }
+        if let c = o["clear"] as? [String: Any] { u.clear = c["why"] as? String ?? "cleared" }
+        u.tz = int(o["tz"])
+        let s5: Bool = TC.Dock.isS5(u)
+        if hand == nil, pick == nil, !s5 { XCTFail(name + ": user event with no pick, hand or S5 member") }
+        return u
     }
 
     /// (S2b, rule 8) A start by hand: {key, line, kind, metresToStop?, near, sure}.
@@ -497,6 +623,10 @@ enum TravelJSON {
         if let st = o["start"] as? [String: Any] { f.start = try startIn(st, name) }
         if let c = o["change"] as? [String: Any] { f.change = try changeFrameIn(c, name) }
         if let tr = o["trip"] as? [String: Any] { f.trip = try tripFrameIn(tr, name) }
+        if let d = o["dock"] as? [String: Any] { f.dock = try dockFrameIn(d, name) }
+        if let it = o["itinerary"] as? [String: Any] {
+            f.itinerary = TC.ItinFrame(version: int(it["version"]) ?? 0, plannedBy: it["plannedBy"] as? [String] ?? [])
+        }
         return f
     }
 
@@ -605,6 +735,10 @@ enum TravelJSON {
             case "outcome":
                 out.append(.outcome(toLeg: int(e["toLeg"]) ?? 0, outcome: e["outcome"] as? String ?? "",
                                     plannedKey: e["plannedKey"] as? String ?? "", boardedKey: e["boardedKey"] as? String))
+            case "want":
+                out.append(.want(TC.WantIn(what: e["what"] as? String ?? "", rideKey: e["rideKey"] as? String ?? "")))
+            case "memo":
+                out.append(.memo(try memoIn(try XCTUnwrap(e["memo"] as? [String: Any], name + ": memo"), name)))
             default:
                 XCTFail(name + ": an effect kind this runner doesn't know: " + kind)
             }
@@ -630,6 +764,10 @@ enum TravelJSON {
             var out: [String: Any] = ["kind": "outcome", "toLeg": toLeg, "outcome": o, "plannedKey": planned]
             if let b = boarded { out["boardedKey"] = b }
             return out
+        case .want(let w):
+            return ["kind": "want", "what": w.what, "rideKey": w.rideKey]
+        case .memo(let m):
+            return ["kind": "memo", "memo": memo(m)]
         }
     }
 

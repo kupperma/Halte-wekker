@@ -153,16 +153,63 @@ extension TC {
             }
         }
 
+        /// (S5) A switch of the docked trip by the host's own rule (the docked one really left, `DockHold.follows`), and why.
+        struct Switch: Equatable, Sendable {
+            var to: DoorTripIn
+            var why: String
+        }
+
+        /// (S5) A question to the planner: `now`, `leave` at a time or `arrive` by a time.
+        struct Ask: Equatable, Sendable {
+            var mode: String
+            var at: Double?
+        }
+
         var t: Double
         /// The vehicle you picked.
         var pick: String?
         /// (S2b) A start by hand (rule 8); nil: the answer to the gate's "Which one?" (`pick`).
         var hand: Hand?
+        /// (S5, SPEC 4.11) The handoffs that dock a trip by its TripKey (one per event): Take, By train, a choice from
+        /// the dock or the stop's departures, Take next, Watch again, a switch (INV-22, 23).
+        var take: DoorTripIn?
+        var byTrain: DoorTripIn?
+        var choose: DoorTripIn?
+        var takeNext: DoorTripIn?
+        var watchAgain: DoorTripIn?
+        var switchTo: Switch?
+        /// (S5) Remind me on a trip: the reminded key (the docked trip unchanged).
+        var remind: DoorTripIn?
+        /// (S5, dock-9) A time chip on the chosen page: the page only, never the watch nor the docked key.
+        var chip: String?
+        /// (S5, plan-11) A Plan row tapped while nothing is docked: the watch follows it.
+        var select: String?
+        /// (S5, plan-18) A question to the planner.
+        var ask: Ask?
+        /// (S5) The docked trip let go (× in the dock, a close), and why.
+        var clear: String?
+        /// (S5) The local offset for the `ride plan ·` lines; nil: the last one known.
+        var tz: Int?
 
-        init(t: Double, pick: String? = nil, hand: Hand? = nil) {
+        init(t: Double, pick: String? = nil, hand: Hand? = nil, take: DoorTripIn? = nil, byTrain: DoorTripIn? = nil,
+             choose: DoorTripIn? = nil, takeNext: DoorTripIn? = nil, watchAgain: DoorTripIn? = nil, switchTo: Switch? = nil,
+             remind: DoorTripIn? = nil, chip: String? = nil, select: String? = nil, ask: Ask? = nil, clear: String? = nil,
+             tz: Int? = nil) {
             self.t = t
             self.pick = pick
             self.hand = hand
+            self.take = take
+            self.byTrain = byTrain
+            self.choose = choose
+            self.takeNext = takeNext
+            self.watchAgain = watchAgain
+            self.switchTo = switchTo
+            self.remind = remind
+            self.chip = chip
+            self.select = select
+            self.ask = ask
+            self.clear = clear
+            self.tz = tz
         }
     }
 

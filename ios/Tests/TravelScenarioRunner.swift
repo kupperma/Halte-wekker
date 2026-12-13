@@ -23,9 +23,10 @@ enum TravelScenarioRunner {
     }
 
     /// The event kinds this core takes (S1a, S1b; S2a `look`, `startResult` and the `user` pick; S2b the `user` hand;
-    /// S3a `change` and `changePatch`). A scenario of a shipped step with another kind fails.
+    /// S3a `change` and `changePatch`; S5 `dock`, `restore` and the `user` handoffs). A scenario of a shipped step with
+    /// another kind fails.
     static let kinds: Set<String> = ["watch", "clock", "ride", "ridePatch", "look", "startResult", "user", "change",
-                                     "changePatch"]
+                                     "changePatch", "dock", "restore"]
     /// The kinds sparse mode thins out (VECTORS-PLAN 4.3).
     static let thinned: Set<String> = ["watch", "look", "dock", "change"]
 
@@ -91,6 +92,90 @@ enum TravelScenarioRunner {
     static func run(_ list: [Event], _ name: String) -> (results: [Result], failures: [String]) {
         var s = TC.State()
         return run(list, name, state: &s)
+    }
+
+    /// (S5) Relaunch mode (VECTORS-PLAN 4.3): the events up to `after`; then a fresh state, `restore` at `after` with
+    /// the last Memo the core emitted (none: an empty one), and the rest. The host keeps its own last snapshot over a
+    /// relaunch, so a patch after it applies to the last whole input as before. `restored`: the restore's result.
+    static func relaunch(_ list: [Event], _ name: String, after: Double)
+        -> (results: [Result], restored: Int?, failures: [String]) {
+        var s = TC.State()
+        var out: [Result] = []
+        var bad: [String] = []
+        var tz = 3600
+        var lastRide: [String: Any]?
+        var lastChange: [String: Any]?
+        var memo: TC.Memo?
+        var restored: Int?
+        func record(_ t: Double, _ r: TC.Step) {
+            var effects: [[String: Any]] = []
+            var logs: [String] = []
+            for x in r.effects {
+                effects.append(TravelJSON.effect(x))
+                if case .log(_, let line) = x { logs.append(line) }
+                if case .memo(let m) = x { memo = m }
+            }
+            out.append(Result(t: t, core: r.frame, frame: TravelJSON.frame(r.frame), effects: effects, logs: logs,
+                              violations: r.violations.map(\.inv)))
+        }
+        for e in list {
+            if restored == nil, e.t > after {
+                s = TC.State()
+                record(after, TC.step(&s, .restore(TC.RestoreIn(t: after, memo: memo ?? TC.Memo()))))
+                restored = out.count - 1
+            }
+            guard let event = coreEvent(e, name, tz: &tz, lastRide: &lastRide, lastChange: &lastChange, &bad) else {
+                continue
+            }
+            record(e.t, TC.step(&s, event))
+        }
+        return (out, restored, bad)
+    }
+
+    /// The fields of `ride.arrival` that come from the Trust's history (VECTORS-PLAN 4.3): the first frame after a
+    /// relaunch may differ in these only.
+    static let trustFields: [String] = ["source", "label", "live", "stale", "ageS", "asOf", "feed", "delayMin", "at"]
+
+    /// (S5) What relaunch mode must keep (4.3): after the restore, the same frames as the normal run (the Trust's
+    /// fields of the first one aside), and no notice, start or stop twice over the run.
+    static func relaunchProblems(_ rs: [Result], restored ri: Int, normal: [Result], _ name: String) -> [String] {
+        var bad: [String] = []
+        let after: [Result] = Array(rs[(ri + 1)...])
+        let base: [Result] = ri < normal.count ? Array(normal[ri...]) : []
+        if after.count != base.count {
+            bad.append("\(name): \(after.count) results after the restore, normal \(base.count)")
+        }
+        for (i, (a, b)) in zip(after, base).enumerated() {
+            var fa: [String: Any] = a.frame, fb: [String: Any] = b.frame
+            if i == 0 {
+                for k in [0, 1] {
+                    var f: [String: Any] = k == 0 ? fa : fb
+                    if var ride = f["ride"] as? [String: Any], var arr = ride["arrival"] as? [String: Any] {
+                        for x in trustFields { arr[x] = nil }
+                        ride["arrival"] = arr
+                        f["ride"] = ride
+                    }
+                    if k == 0 { fa = f } else { fb = f }
+                }
+            }
+            let ca: String = TravelJSON.canonical(fa), cb: String = TravelJSON.canonical(fb)
+            if ca != cb {
+                bad.append("\(name): frame at t \(TC.Num.whole(a.t)) differs from normal: " + String(ca.prefix(600)) + " vs "
+                           + String(cb.prefix(600)))
+                break
+            }
+        }
+        var seen: Set<String> = []
+        for r in rs {
+            for e in r.effects {
+                let kind: String = e["kind"] as? String ?? ""
+                guard ["notice", "startRide", "stopWatching"].contains(kind) else { continue }
+                let k: String = kind + "|" + (kind == "notice" ? e["id"] as? String ?? "" : "")
+                if seen.contains(k) { bad.append("\(name): \(k) twice") }
+                seen.insert(k)
+            }
+        }
+        return bad
     }
 
     /// Every event through the core from `s`, which is left as the last step left it (S4: the Trust's samples).
@@ -190,13 +275,27 @@ enum TravelScenarioRunner {
             }
             return .startResult(TC.StartResultIn(t: e.t, key: k, refused: o["refused"] as? String))
         case "user":
-            // (S2a) the gate's pick; (S2b) a start by hand
-            guard let o = e.payload as? [String: Any], o["pick"] is String || o["hand"] is [String: Any],
-                  let u = try? TravelJSON.userIn(o, name, t: e.t) else {
-                bad.append("\(name): user event at \(e.t) has no pick or hand")
+            // (S2a) the gate's pick; (S2b) a start by hand; (S5) a handoff
+            guard let o = e.payload as? [String: Any], let u = try? TravelJSON.userIn(o, name, t: e.t),
+                  u.pick != nil || u.hand != nil || TC.Dock.isS5(u) else {
+                bad.append("\(name): user event at \(e.t) has no pick, hand or handoff")
                 return nil
             }
             return .user(u)
+        case "dock":
+            // (S5) one answer for the docked trip's way
+            guard let o = e.payload as? [String: Any], let d = try? TravelJSON.dockEventIn(o, name, t: e.t) else {
+                bad.append("\(name): dock event at \(e.t) does not read")
+                return nil
+            }
+            return .dock(d)
+        case "restore":
+            // (S5) the Memo kept over a relaunch
+            guard let o = e.payload as? [String: Any], let r = try? TravelJSON.restoreEventIn(o, name, t: e.t) else {
+                bad.append("\(name): restore event at \(e.t) does not read")
+                return nil
+            }
+            return .restore(r)
         default:
             bad.append("\(name): an event kind this core doesn't take yet: \(e.kind)")
             return nil
@@ -422,7 +521,7 @@ enum TravelScenarioRunner {
     private static func effectMatches(_ e: [String: Any], _ kind: String, _ x: [String: Any]) -> Bool {
         guard e["kind"] as? String == kind else { return false }
         for k in ["id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body",
-                  "allowLongWayRefusal", "rows", "outcome", "toLeg", "plannedKey", "boardedKey"] {
+                  "allowLongWayRefusal", "rows", "outcome", "toLeg", "plannedKey", "boardedKey", "what", "rideKey"] {
             guard let want = x[k] else { continue }
             guard let got = e[k], same(got, want, tolerance: nil) else { return false }
         }

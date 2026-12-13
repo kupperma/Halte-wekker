@@ -20,6 +20,8 @@ extension TC {
         /// (S3a) The last change snapshot, its frame and log memory; the trip end's frame.
         var change = ChangeMemory()
         var trip = TripMemory()
+        /// (S5) The docked trip by its TripKey, the reminded key, the itinerary's version, the Memo last emitted.
+        var dock = DockMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -44,6 +46,10 @@ extension TC {
         case user(UserIn)
         /// (S3a) The change snapshot at t (SPEC 3.4: `TripManager` on each beat of a ride, outside the trip-fetch gate).
         case change(ChangeIn)
+        /// (S5) One answer for the docked trip's way (`GoStore` after each look and answer; Plan's answer).
+        case dock(DockIn)
+        /// (S5, SPEC 3.8) The relaunch: the Memo the host kept, before any other event.
+        case restore(RestoreIn)
 
         var t: Double {
             switch self {
@@ -54,6 +60,8 @@ extension TC {
             case .startResult(let r): return r.t
             case .user(let u): return u.t
             case .change(let c): return c.t
+            case .dock(let d): return d.t
+            case .restore(let r): return r.t
             }
         }
     }
@@ -84,6 +92,10 @@ extension TC {
         /// `tookAnother` (SPEC 4.8, change-22); `boardedKey` the ride it started on. Only made and missed count in the
         /// change odds (the host's `noteBoarding` records them with the same `Change.outcome`).
         case outcome(toLeg: Int, outcome: String, plannedKey: String, boardedKey: String?)
+        /// (S5) Ask through the host's existing limiters (`tripAnswer`: the docked first ride's own trip).
+        case want(WantIn)
+        /// (S5, SPEC 3.8) The host keeps it for a relaunch (`TravelMemoStore`); nothing else writes it.
+        case memo(Memo)
     }
 
     /// A broken invariant (SPEC 5): which, for what key, and what was wrong.
@@ -104,6 +116,10 @@ extension TC {
         var change: ChangeFrame?
         /// (S3a) The one trip end; nil without a ride or the snapshot's trip input.
         var trip: TripFrame?
+        /// (S5) The docked trip by its key; nil while the dock memory holds nothing.
+        var dock: DockFrame?
+        /// (S5) The itinerary's version and who planned each leg; with the dock frame.
+        var itinerary: ItinFrame?
     }
 
     /// One step's result.
@@ -115,7 +131,95 @@ extension TC {
 
     /// One step: the event's rules, then every invariant of the shipped steps on the result (SPEC 5). A violation is
     /// repaired (always a removal or downgrade, SPEC 2.5), listed in `violations`, and logged once per key and invariant.
+    /// (S5) The dock's events (`dock`, `restore`, the S5 members of `user`) run the dock's rules and leave the rest of
+    /// the frame as it was; every event then carries the dock frame and the itinerary, INV-22, 23, 24 and 37 are checked
+    /// on it, and the Memo is emitted when it changed (SPEC 3.8).
     static func step(_ s: inout State, _ e: Event) -> Step {
+        let t: Double = e.t
+        let prev: DockFrame? = Dock.frame(s.dock, t: t)
+        let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
+        let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)
+        var frame: Frame
+        var effects: [Effect]
+        var violations: [Violation]
+        if isDockEvent(e) {
+            s.t = TC.Num.whole(t)
+            switch e {
+            case .user(let u): effects = Dock.user(&s.dock, u)
+            case .dock(let d): effects = Dock.dock(&s.dock, d)
+            case .restore(let r): effects = Dock.restore(&s.dock, once: &s.once, r)
+            default: effects = []
+            }
+            frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: s.ride.frame, start: s.start.frame,
+                          change: s.change.frame, trip: s.trip.frame)
+            violations = []
+        } else {
+            let made: Step = stepRide(&s, e)
+            frame = made.frame
+            effects = made.effects
+            violations = made.violations
+        }
+        let df: DockFrame? = Dock.frame(s.dock, t: t)
+        if let d = df {
+            frame.dock = d
+            frame.itinerary = Dock.itinerary(s.dock)
+        }
+        if df != nil || prev != nil {
+            let found: [Violation] = Dock.check(prev: prev, prevItin: prevItin, frame: frame, event: e, effects: effects)
+            if !found.isEmpty {
+                let fixed = Dock.repair(prev: prev, frame: frame, event: e, effects: effects, found: found)
+                frame = fixed.frame
+                effects = fixed.effects
+                for v in found {
+                    violations.append(v)
+                    switch v.inv {
+                    case "INV-23":
+                        s.dock.key = before.key
+                        s.dock.snap = before.snap
+                        s.dock.planned = before.planned
+                    case "INV-22":
+                        if case .user(let u) = e {
+                            if Dock.take(u) != nil {
+                                s.dock.key = frame.dock?.tripKey
+                            } else if u.remind != nil {
+                                s.dock.remind = frame.dock?.remindKey
+                            }
+                        }
+                    case "INV-37":
+                        if case .restore(let r) = e { _ = Dock.restore(&s.dock, once: &s.once, r) }
+                    default:
+                        break
+                    }
+                    if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                        effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "none" : v.key)))
+                    }
+                }
+            }
+        }
+        if frame.dock != nil {
+            let mo: Memo = Dock.memo(s.dock, once: s.once, rideKey: s.ride.frame?.key)
+            if case .restore = e {
+                s.dock.memo = mo
+            } else if mo != s.dock.memo {
+                s.dock.memo = mo
+                effects.append(.memo(mo))
+            }
+        }
+        return Step(frame: frame, effects: effects, violations: violations)
+    }
+
+    /// (S5) The event is the dock's: `dock`, `restore`, or a `user` event with an S5 member.
+    static func isDockEvent(_ e: Event) -> Bool {
+        switch e {
+        case .dock, .restore: return true
+        case .user(let u): return Dock.isS5(u)
+        default: return false
+        }
+    }
+
+    /// The rules of S1a..S4 for one event (the ride, the watch, the start gate, the change, the stops), their
+    /// invariants and repairs.
+    private static func stepRide(_ s: inout State, _ e: Event) -> Step {
         s.t = TC.Num.whole(e.t)
         var effects: [Effect] = []
         var ride: RideFrame? = s.ride.frame
@@ -160,6 +264,9 @@ extension TC {
         case .change(let c):
             // (S3a) the host's change snapshot; the frame is made below
             s.change.last = c
+        case .dock, .restore:
+            // (S5) the dock's own rules (`step`)
+            break
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame,
                           change: s.change.frame, trip: s.trip.frame)
@@ -187,7 +294,7 @@ extension TC {
             changeStep = true
         case .ride, .clock:
             alongStep = true
-        case .watch:
+        case .watch, .dock, .restore:
             break
         }
         var violations: [Violation]
@@ -238,7 +345,7 @@ extension TC {
         switch e {
         case .change, .ride, .clock:
             all += changeAndTrip(&s, e, ride: fixed.ride, frame: fixed, out: &out)
-        case .watch, .look, .startResult, .user:
+        case .watch, .look, .startResult, .user, .dock, .restore:
             break
         }
         fixed.change = s.change.frame
@@ -266,7 +373,7 @@ extension TC {
         if let c = cIn, let sd = side, Change.legStarted(sd, toLeg: c.nextLeg + 1, c) {
             let toLeg: Int = c.nextLeg + 1
             if s.change.outcomes.insert(toLeg).inserted {
-                let o = Change.outcome(e.t, c, sd)
+                let o = Change.outcome(e.t, c, sd, board: Change.boardCall(sd, last: s.ride.last))
                 if let x = o.outcome, let p = c.planned {
                     out.append(.outcome(toLeg: toLeg, outcome: x, plannedKey: p.key, boardedKey: o.boardedKey))
                     out.append(.log(kind: .ride, line: Change.outcomeLine(x, c)))

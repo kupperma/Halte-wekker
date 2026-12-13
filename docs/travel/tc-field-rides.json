@@ -13,7 +13,8 @@
    "repaired": [],
    "modes": [
     "normal",
-    "sparse"
+    "sparse",
+    "relaunch"
    ],
    "events": [
     {
@@ -526,7 +527,8 @@
      "path": "watch.idle",
      "eq": false
     }
-   ]
+   ],
+   "relaunchAfter": 1797000544
   },
   {
    "id": "F9",
@@ -540,7 +542,8 @@
    "repaired": [],
    "modes": [
     "normal",
-    "sparse"
+    "sparse",
+    "relaunch"
    ],
    "events": [
     {
@@ -1265,7 +1268,8 @@
      "path": "effects",
      "containsKind": "stopWatching"
     }
-   ]
+   ],
+   "relaunchAfter": 1797001471
   },
   {
    "id": "F1",
@@ -10495,11 +10499,810 @@
      "eq": []
     }
    ]
+  },
+  {
+   "id": "F12",
+   "step": "s5",
+   "covers": [
+    "plan-12"
+   ],
+   "regression": [
+    "dock-1",
+    "logs-3"
+   ],
+   "source": "F12, curated from a field ride (iOS 0.54.23): docked bus 5 (then three more rides) watched while its live departure moves +10 s .. +110 s over a dozen answers; one answer near boarding holds the bus with another train (the planned train not in it)",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "relaunchAfter": 1797000290,
+   "events": [
+    {
+     "t": 1797000000,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5f",
+         "line": "5",
+         "kind": "bus",
+         "from": "Stop A",
+         "dep": 1797000600,
+         "at": 1797000600,
+         "arr": 1797001320
+        },
+        {
+         "trip": "TICg",
+         "line": "IC",
+         "kind": "train",
+         "from": "Breda",
+         "dep": 1797002040,
+         "arr": 1797003600
+        },
+        {
+         "trip": "TICh",
+         "line": "IC",
+         "kind": "train",
+         "from": "Eindhoven",
+         "dep": 1797004200,
+         "arr": 1797005400
+        },
+        {
+         "trip": "T2j",
+         "line": "2",
+         "kind": "bus",
+         "from": "Stop B",
+         "dep": 1797006000,
+         "arr": 1797006600
+        }
+       ],
+       "start": 1797000420,
+       "end": 1797006900
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797000050,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000600,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000110,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000600,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000170,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000620,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000230,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000620,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000290,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000640,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000350,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000660,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000410,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000660,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000470,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000690,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000530,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000690,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000590,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000700,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000650,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000710,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000710,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000710,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000730,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000710,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICk",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002640,
+          "arr": 1797004200
+         }
+        ],
+        "start": 1797000420
+       }
+      ],
+      "best": 0
+     }
+    },
+    {
+     "t": 1797000750,
+     "dock": {
+      "tz": 3600,
+      "trips": [
+       {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "Stop A",
+          "dep": 1797000600,
+          "at": 1797000710,
+          "arr": 1797001320
+         },
+         {
+          "trip": "TICg",
+          "line": "IC",
+          "kind": "train",
+          "from": "Breda",
+          "dep": 1797002040,
+          "arr": 1797003600
+         },
+         {
+          "trip": "TICh",
+          "line": "IC",
+          "kind": "train",
+          "from": "Eindhoven",
+          "dep": 1797004200,
+          "arr": 1797005400
+         },
+         {
+          "trip": "T2j",
+          "line": "2",
+          "kind": "bus",
+          "from": "Stop B",
+          "dep": 1797006000,
+          "arr": 1797006600
+         }
+        ],
+        "start": 1797000420,
+        "end": 1797006900
+       }
+      ],
+      "best": 0
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000170,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000350,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000470,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000650,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000730,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000750,
+     "path": "dock.tripKey",
+     "eq": "T5f|1797000600|Stop A+TICg|1797002040|Breda+TICh|1797004200|Eindhoven+T2j|1797006000|Stop B"
+    },
+    {
+     "t": 1797000470,
+     "path": "dock.dep",
+     "eq": 1797000690
+    },
+    {
+     "t": 1797000730,
+     "path": "dock.inAnswer",
+     "eq": false
+    },
+    {
+     "t": 1797000750,
+     "path": "dock.inAnswer",
+     "eq": true
+    },
+    {
+     "within": [
+      1797000001,
+      1797000760
+     ],
+     "path": "log",
+     "prefix": "ride plan ·",
+     "count": 0
+    },
+    {
+     "within": [
+      1797000730,
+      1797000730
+     ],
+     "path": "effects",
+     "containsKind": "want",
+     "what": "tripAnswer",
+     "rideKey": "T5f|1797000600|Stop A"
+    },
+    {
+     "t": 1797000750,
+     "path": "itinerary.version",
+     "eq": 1
+    }
+   ]
   }
  ],
  "aboutS2a": "S2a field cases F5, F6, F7, F13, F14, F15 (VECTORS-PLAN 6): look events {t, look: LookIn without t} curated from the wait, board, confirm and home looks of the log (movement, evidence, own GPS ages, costs, fails; failing candidates mostly left out); expectations on frame.start and the startRide effects, never on log text. Generated by navrebuild/spec-gen/gen_s2a.py from ref_core_s2a.py.",
  "aboutS2b": "S2b field cases F10 and F18 (VECTORS-PLAN 6, SPEC 6 S2b DoD): F10 the next leg at a change by its timetable; nextLeg look events curated from the wait lines of the log (movement, the planned bus by its timetable only); the start no later than the logged one, as a relative offset. F18 (carried over from S2a) another line against the docked ride at the board confirm, with the hosts' held pick; the docked ride at the 3rd look, never the other line by itself. Generated by navrebuild/spec-gen/gen_s2b.py from ref_core_s2b.py.",
  "aboutS3a": "S3a field cases F10-s3a (the next-ride part of F10), F11 and F16 (VECTORS-PLAN 6, SPEC 6 S3a DoD): ride and change events as tc-scenarios-s3a.json (its about), curated from the change lines of the log; expectations on frame.change, frame.trip and the S3a projections, never on words with a clock time. Generated by navrebuild/s3a-gen/gen_s3a.py from ref_core_s3a.py.",
  "aboutS3b": "S3b field case F10-s3b (the call part of F10; VECTORS-PLAN 6, SPEC 6 S3b DoD): the F10-s3a events with your distance, walk inputs and the move with bus 1; expectations on frame.change. F10-s3a's pins at the change after bus 1's time read the S3b call (lookOut, no countdown): S3b supersedes them (VECTORS-PLAN 2). Generated by navrebuild/s3b-gen/gen_s3b.py from ref_core_s3b.py.",
- "aboutS4": "S4: F2-s4 and F3-s4 are F2's and F3's events with the metres expectations (SPEC 6 S4 DoD): the logs' metres are straight-line, so they are never Trust samples (INV-20); km to go (frame.ride.metres, metresBy straight) holds the last shown over a spike (tc-along-vectors.json samples). s4-live18-mixed-metres puts F3's metres on the road to show the samples dropped."
+ "aboutS4": "S4: F2-s4 and F3-s4 are F2's and F3's events with the metres expectations (SPEC 6 S4 DoD): the logs' metres are straight-line, so they are never Trust samples (INV-20); km to go (frame.ride.metres, metresBy straight) holds the last shown over a spike (tc-along-vectors.json samples). s4-live18-mixed-metres puts F3's metres on the road to show the samples dropped.",
+ "aboutS5": "S5: F12 (SPEC 6 S5 DoD): the docked bus 5 keeps its TripKey through every live move and through an answer that lacks the trip (a later ride missing); no plan line after the take; normal, sparse and relaunch mode. F8 and F9 also run in relaunch mode from S5 (their expectations unchanged)."
 }

@@ -136,16 +136,35 @@ final class TravelScenarioTests: XCTestCase {
             let ev = TravelScenarioRunner.events(s, id)
             bad += ev.failures
             for mode in modes {
-                guard mode == "normal" || mode == "sparse" else {
-                    bad.append("\(id): mode \(mode) is not built before S5")
+                guard mode == "normal" || mode == "sparse" || mode == "relaunch" else {
+                    bad.append("\(id): mode \(mode) is not one of normal, sparse, relaunch")
                     continue
                 }
                 let name: String = id + " (" + mode + ")"
-                let events = mode == "sparse" ? TravelScenarioRunner.sparse(ev.list) : ev.list
-                let run = TravelScenarioRunner.run(events, name)
+                var run: (results: [TravelScenarioRunner.Result], failures: [String])
+                if mode == "relaunch" {
+                    // (S5, VECTORS-PLAN 4.3) the state dropped at relaunchAfter, the Memo restored
+                    guard let after = TravelJSON.num(s["relaunchAfter"]) else {
+                        bad.append("\(id): relaunch mode without relaunchAfter")
+                        continue
+                    }
+                    let r = TravelScenarioRunner.relaunch(ev.list, name, after: after)
+                    run = (r.results, r.failures)
+                    if let ri = r.restored {
+                        let normal = TravelScenarioRunner.run(ev.list, id + " (normal)")
+                        bad += TravelScenarioRunner.relaunchProblems(r.results, restored: ri, normal: normal.results, name)
+                    } else {
+                        bad.append("\(name): no event after relaunchAfter")
+                    }
+                } else {
+                    let events = mode == "sparse" ? TravelScenarioRunner.sparse(ev.list) : ev.list
+                    run = TravelScenarioRunner.run(events, name)
+                }
                 bad += run.failures
                 bad += violationProblems(run.results, repaired: TravelFiles.strings(s["repaired"]), name)
                 for x in s["expect"] as? [[String: Any]] ?? [] {
+                    // (S5) an expectation for one mode only
+                    if let m = x["mode"] as? String, m != mode { continue }
                     if let f = TravelScenarioRunner.check(x, run.results, sparse: mode == "sparse", name) { bad.append(f) }
                 }
                 TravelScenarioRunner.write(id, mode, run.results)

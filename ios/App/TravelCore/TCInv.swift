@@ -765,6 +765,10 @@ extension TC {
             case "INV-19": return "rebuilt"
             case "INV-20": return "dropped"
             case "INV-21": return "late"
+            case "INV-22": return "set to the tapped trip"
+            case "INV-23": return "previous trip kept"
+            case "INV-24": return "one line"
+            case "INV-37": return "restored"
             default: return "repaired"
             }
         }

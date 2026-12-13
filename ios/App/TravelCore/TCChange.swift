@@ -434,19 +434,22 @@ extension TC {
             var arrivalLive: Bool
             var vehicleKey: String?
             var how: String
+            /// (S5, the outcome's fallback) The ride frame's board call index in the vehicle's own calls.
+            var boardIndex: Int?
 
             init(legNo: Int, notCalling: Bool = false, arrivalLive: Bool = false, vehicleKey: String? = nil,
-                 how: String = "none") {
+                 how: String = "none", boardIndex: Int? = nil) {
                 self.legNo = legNo
                 self.notCalling = notCalling
                 self.arrivalLive = arrivalLive
                 self.vehicleKey = vehicleKey
                 self.how = how
+                self.boardIndex = boardIndex
             }
 
             init(_ r: RideFrame) {
                 self.init(legNo: r.legNo, notCalling: Project.notCalling(r), arrivalLive: r.arrival?.source == .live,
-                          vehicleKey: r.vehicle.key, how: r.vehicle.how)
+                          vehicleKey: r.vehicle.key, how: r.vehicle.how, boardIndex: r.boardIndex)
             }
         }
 
@@ -672,15 +675,38 @@ extension TC {
             return r.key
         }
 
+        /// (S5, carried over from S3b, change-22) The boarded vehicle's own board call, standing in when it is neither
+        /// the planned ride nor an option: the ride's own calls (owned by the frame's vehicle key) at the frame's board
+        /// index. Its key is `TC.Keys.rideKey(vehicle, sched (else arr), the call's key)`; its departure the call's live
+        /// time when the calls are live (and it has one), else its scheduled time (else its time). Nil: no such call.
+        static func boardCall(_ side: RideSide, last: RideIn?) -> (key: String, dep: Double)? {
+            guard let vk = side.vehicleKey, let bi = side.boardIndex, let calls = last?.calls, calls.owner == vk,
+                  bi >= 0, bi < calls.list.count else { return nil }
+            let c: RideIn.Call = calls.list[bi]
+            guard let sched = c.sched ?? c.arr else { return nil }
+            let dep: Double = calls.live && c.arr != nil ? c.arr! : sched
+            return (TC.Keys.rideKey(trip: vk, dep: sched, from: c.key), dep)
+        }
+
         /// (S3b) The outcome once leg k+1 is under way: the boarded ride (`boardedNextKey`, else the planned ride or an
-        /// option whose vehicle key is the ride frame's) and the outcome (nil: none).
-        static func outcome(_ t: Double, _ c: ChangeIn, _ side: RideSide) -> (outcome: String?, boardedKey: String?) {
+        /// option whose vehicle key is the ride frame's; (S5) else the vehicle's own board call, `board`) and the
+        /// outcome (nil: none).
+        static func outcome(_ t: Double, _ c: ChangeIn, _ side: RideSide,
+                            board: (key: String, dep: Double)? = nil) -> (outcome: String?, boardedKey: String?) {
             guard let planned = c.planned else { return (nil, nil) }
             let rides: [ChangeIn.Ride] = [planned] + c.options
-            var bk: String? = c.boardedNextKey
-            if bk == nil, let vk = side.vehicleKey { bk = rides.first(where: { vehicle($0) == vk })?.key }
+            var found: String? = c.boardedNextKey
+            if found == nil, let vk = side.vehicleKey { found = rides.first(where: { vehicle($0) == vk })?.key }
+            let bk: String? = found ?? board?.key
             if c.switchedTo != nil { return (tookAnother, bk) }
             guard let b = bk else { return (nil, nil) }
+            if found == nil, let bc = board {
+                // (S5) the vehicle's own board call: made when it left at most `madeWithin` after the planned ride
+                if b == planned.key { return (made, b) }
+                if side.how == "hand" { return (tookAnother, b) }
+                guard let pd = view(t, planned, .dep)?.at else { return (nil, b) }
+                return (bc.dep - Double(pd) <= Double(madeWithin) ? made : missed, b)
+            }
             let boarded: ChangeIn.Ride? = rides.first(where: { $0.key == b })
             let o: String? = outcome(plannedKey: planned.key, boardedKey: b, switched: false, byHand: side.how == "hand",
                                      boardedDep: boarded.flatMap { view(t, $0, .dep)?.at },
