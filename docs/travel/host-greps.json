@@ -568,6 +568,34 @@
    "mustNotContain": [
     "plannedRide\\(index\\)"
    ]
+  },
+  {
+   "method": "remindPassesKey",
+   "step": "s5",
+   "file": "ios/App/PlanTrip.swift",
+   "within": "private func remind\\(",
+   "mustContain": [
+    "planner\\.setArrive\\(out: out, time: t, tomorrow: dayOffset == 1, leave: leave, take: tapped\\)",
+    "TravelHost\\.shared\\.send\\(\\.user\\(TC\\.UserIn\\(t: now\\.timeIntervalSince1970, remind: tapped\\.tripIn",
+    "note = Planner\\.reminderNote\\(",
+    "FieldLog\\.shared\\.add\\(\\.ride, \"plan · remind result · \""
+   ],
+   "mustNotContain": [
+    "a reminder comes ten minutes before you have to leave"
+   ]
+  },
+  {
+   "method": "byTrainPassesKey",
+   "step": "s5",
+   "file": "ios/App/PlanByTrain.swift",
+   "within": "func take\\(_ t: DoorTrip",
+   "mustContain": [
+    "planner\\.set\\(out: out, time: ref, tomorrow: day == 1, key: t\\.key\\)",
+    "TravelHost\\.shared\\.send\\(\\.user\\(TC\\.UserIn\\(t: now\\.timeIntervalSince1970, byTrain: t\\.tripIn"
+   ],
+   "mustNotContain": [
+    "tomorrow: day == 1\\)"
+   ]
   }
  ]
 }

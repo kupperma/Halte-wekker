@@ -138,7 +138,7 @@ final class PlannedDockStore: ObservableObject {
         let dir: Direction = t.out ? .toSchool : .home
         if trip.direction != dir { trip.pick(dir) }
         withAnimation(.easeInOut(duration: 0.35)) {
-            go.open(to: t.out ? .school : .home, from: trip.lastFix, planKey: p, seed: [door], chosen: door, docked: true)
+            go.open(to: t.out ? .school : .home, from: trip.lastFix, planKey: p, seed: [door], chosen: door, docked: true, how: .byTrain)
         }
     }
 
@@ -146,7 +146,11 @@ final class PlannedDockStore: ObservableObject {
     /// Returns why not, if the time doesn't work.
     func take(_ t: DoorTrip, out: Bool, day: Int, planner: Planner) -> String? {
         let ref: Date = out ? t.last.scheduledArrival : t.first.scheduledDeparture
-        if let e = planner.set(out: out, time: ref, tomorrow: day == 1) { return e }
+        // (travel S5, plan-9, INV-22) the tapped train by its TripKey (the planner made it on the train nearest the
+        // minute: another station's train arriving the same minute could take its place)
+        if let e = planner.set(out: out, time: ref, tomorrow: day == 1, key: t.key) { return e }
+        let now = Date()
+        TravelHost.shared.send(.user(TC.UserIn(t: now.timeIntervalSince1970, byTrain: t.tripIn, tz: TravelHost.tz(now))))
         guard let p = planner.trip else { return nil }
         let key: String = GoStore.trainKey(p)
         show(key)

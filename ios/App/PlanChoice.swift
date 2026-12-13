@@ -11,35 +11,20 @@ enum ChosenRide {
         focused
     }
 
-    /// Which of `list` (each a trip's ride trip ids, in order) is the ride you chose (`chosen`): the same rides, else
-    /// one that starts with the same first ride and shares most of the rest with it (the first of those on a tie).
-    /// Nil: it isn't there.
-    static func match(_ chosen: [String], in list: [[String]]) -> Int? {
-        guard let first = chosen.first else { return nil }
-        if let i = list.firstIndex(of: chosen) { return i }
-        let mine = Set(chosen)
-        var best: (index: Int, shared: Int)?
-        for (i, ids) in list.enumerated() where ids.first == first {
-            let shared = Set(ids).intersection(mine).count
-            if best == nil || shared > best!.shared { best = (i, shared) }
-        }
-        return best?.index
+    /// (travel S5, SPEC 4.11, plan-7, dock-21) Which of `list` (each a trip's `TripKey`, `DoorTrip.key`) is the ride
+    /// you chose: the one with the same key, the whole of it. It used to take one that only started with the same first
+    /// ride (another itinerary: the dock swapped a via trip for another one with the same first ride). Nil: it isn’t there,
+    /// and the ride you chose is kept as it was (a via trip the answers never hold) until its own times say it left.
+    static func match(_ chosen: String, in list: [String]) -> Int? {
+        guard !chosen.isEmpty else { return nil }
+        return list.firstIndex(of: chosen)
     }
 
-    /// Looks in a row it may be missing from before it counts as gone (cancelled, or not run after all).
-    static let maxMisses = 3
-
-    /// Not in an answer: does that count against it? Only in a whole live answer that reaches past the time it leaves
-    /// (so it should have been in it); an answer that stops before then, a first part or a saved one, doesn't count.
-    static func countsAsMiss(departure: Date, answer: [Date], whole: Bool) -> Bool {
-        whole && answer.contains { $0 >= departure }
-    }
-
-    /// Why the ride you chose went: Fastest trip then picks the fastest again, as without a choice.
+    /// Why the ride you chose went: Fastest trip then picks the fastest again, as without a choice. (travel S5) Only by
+    /// its own times: missing from answers is no reason any more (a via trip is never in them, plan-7).
     enum Gone: String, Equatable {
         case cancelled      // it, or a ride of it, is cancelled
-        case left           // it left (without you), or you can't make it any more
-        case missing        // no longer in the answers
+        case left           // it left (without you), by its own times
     }
 
     /// The short note it leaves on the screen (no notification: the switch itself tells you, as before).
@@ -47,7 +32,6 @@ enum ChosenRide {
         switch g {
         case .cancelled: return "The ride you chose is cancelled: back to the fastest way."
         case .left: return "The ride you chose has left: back to the fastest way."
-        case .missing: return "The ride you chose isn’t in the live times any more: back to the fastest way."
         }
     }
 

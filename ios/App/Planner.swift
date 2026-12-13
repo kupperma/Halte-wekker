@@ -9,6 +9,9 @@ struct PlannedTrip: Codable, Equatable {
     var time: String            // HH:mm
     var leave: Bool? = nil      // a "leave at" plan: `time` is when you head off (else when you want to be there)
     var prefer: [String]? = nil // (0.27) a trip a friend sent: the way with their bus or train (its trip id) goes first
+    /// (travel S5, SPEC 4.11, INV-22) The trip you tapped (Remind me, By train), by its TripKey: the plan keeps that one
+    /// (plan-8, plan-9), never the planner's own pick for the time. Nil: a plan by its time alone, as before.
+    var key: String? = nil
 
     var leaving: Bool { leave == true }
 
@@ -106,6 +109,14 @@ final class Planner: ObservableObject {
     /// The trips that get you there in time, the best first: the one that leaves the latest (then the fewest changes).
     @Published private(set) var arriveOptions: [DoorTrip] = []
     @Published var arrivePick = 0 { didSet { remind() } }
+    /// (travel S5, plan-8) What the reminder did for the plan's trip: none, set for a time, or too late (you leave within
+    /// ten minutes, or it has passed): shown and logged by Remind me.
+    enum Reminder: Equatable {
+        case none
+        case at(Date)
+        case tooLate
+    }
+    @Published private(set) var reminder: Reminder = .none
     @Published private(set) var arriveError: String?
     @Published private(set) var arriveBusy = false
     private var arriveUpdated: Date?
@@ -121,14 +132,18 @@ final class Planner: ObservableObject {
 
     /// Plan backwards from when you want to be there, or (`leave`) forwards from when you want to head off. Returns a
     /// message if the time doesn't work.
-    func setArrive(out: Bool, time: Date, tomorrow: Bool, leave: Bool = false, prefer: [String]? = nil) -> String? {
+    /// (travel S5, plan-8) `take`: the trip you tapped Remind me on: the plan is that trip (by its TripKey), on screen and
+    /// reminded at once, and kept through the refreshes (found again by its key, else kept as it was while it's to come).
+    func setArrive(out: Bool, time: Date, tomorrow: Bool, leave: Bool = false, prefer: [String]? = nil, take: DoorTrip? = nil) -> String? {
         let day = Calendar.current.date(byAdding: .day, value: tomorrow ? 1 : 0, to: Date())!
-        let a = PlannedTrip(out: out, date: Fmt.ymd.string(from: day), time: Fmt.hhmm(time), leave: leave ? true : nil, prefer: prefer)
-        if let w = a.when {
+        var a = PlannedTrip(out: out, date: Fmt.ymd.string(from: day), time: Fmt.hhmm(time), leave: leave ? true : nil, prefer: prefer)
+        a.key = take?.key
+        if let w = a.when, take == nil {
             if leave, w < Date().addingTimeInterval(-5 * 60) { return "That time has passed today. Pick a later time, or Tomorrow." }
             if !leave, w < Date().addingTimeInterval(10 * 60) { return "That’s too soon (or already passed) today. Pick a later time, or Tomorrow." }
         }
-        arrive = a; arriveOptions = []; arriveError = nil; arriveUpdated = nil; arrivePick = 0
+        if let t = take, t.first.departure < Date().addingTimeInterval(-60) { return "That trip has left. Pick a later one." }
+        arrive = a; arriveOptions = take.map { [$0] } ?? []; arriveError = nil; arriveUpdated = nil; arrivePick = 0
         UserDefaults.standard.set(try? JSONEncoder().encode(a), forKey: "arrivePlan")
         Task { await refreshArrive(force: true) }
         return nil
@@ -159,15 +174,16 @@ final class Planner: ObservableObject {
             let after = all.filter { $0.start >= T.addingTimeInterval(-60) && $0.first.departure > Date().addingTimeInterval(-60) && seen.insert($0.id).inserted }
                 .sorted(by: GoStore.sooner)
             arriveUpdated = Date()
-            if after.isEmpty {
+            if after.isEmpty, a.key == nil || arriveChosen?.key != a.key {
                 arriveError = all.isEmpty ? "No trips found for that time yet. It tries again in a couple of minutes."
                                           : "Nothing leaves \(a.out ? RoleWords.current.homeStops : RoleWords.current.school) after \(a.time)."
                 if !all.isEmpty { arriveOptions = [] }
                 return
             }
             let old = arriveChosen?.first.tripId
-            arriveOptions = Array(after.prefix(4))
-            arrivePick = arriveOptions.firstIndex { $0.first.tripId == old } ?? 0
+            let kept = Self.keepTaken(Array(after.prefix(4)), old: arriveChosen, key: a.key, now: Date())
+            arriveOptions = kept.options
+            arrivePick = kept.pick ?? arriveOptions.firstIndex { $0.first.tripId == old } ?? 0
             arriveError = nil
             remind()
             return
@@ -179,7 +195,7 @@ final class Planner: ObservableObject {
         // the best: leave as late as you can and still be there in time; then the fewest changes
         let best = inTime.sorted { ($0.start, -$0.rides.count) > ($1.start, -$1.rides.count) }
         arriveUpdated = Date()
-        if best.isEmpty {
+        if best.isEmpty, a.key == nil || arriveChosen?.key != a.key {
             arriveError = all.isEmpty ? "No trips found for that time yet. It tries again in a couple of minutes."
                                       : "Nothing gets you there by \(a.time). The earliest arrives \(Fmt.hhmm(all.map(\.end).min() ?? T))."
             if !all.isEmpty { arriveOptions = [] }
@@ -194,20 +210,52 @@ final class Planner: ObservableObject {
             if let f = best.first(where: { t in t.rides.contains { want.contains($0.tripId) } }), !top.contains(f) { top[top.count - 1] = f }
             preferred = top.firstIndex { t in t.rides.contains { want.contains($0.tripId) } }
         }
-        arriveOptions = top
+        // (travel S5, plan-8) the trip you tapped, by its key (kept as it was when this answer lacks it)
+        let kept = Self.keepTaken(top, old: arriveChosen, key: a.key, now: Date())
+        arriveOptions = kept.options
         TravelNotes.shared.noteRails(top)                             // (0.36)
-        arrivePick = arriveOptions.firstIndex { $0.first.tripId == old } ?? preferred ?? 0
+        arrivePick = kept.pick ?? arriveOptions.firstIndex { $0.first.tripId == old } ?? preferred ?? 0
         arriveError = nil
         remind()
     }
 
-    /// A reminder ten minutes before you have to leave.
+    /// (travel S5, plan-8) The plan's own trip (`key`, the one you tapped) in `found` by its TripKey; not there, the one
+    /// kept (`old`, while it is still to come) goes first. Nil pick: no key, or neither (the plan by its time, as before).
+    static func keepTaken(_ found: [DoorTrip], old: DoorTrip?, key: String?, now: Date) -> (options: [DoorTrip], pick: Int?) {
+        guard let k = key else { return (found, nil) }
+        if let i = found.firstIndex(where: { $0.key == k }) { return (found, i) }
+        guard let o = old, o.key == k, o.first.departure > now.addingTimeInterval(-60) else { return (found, nil) }
+        return ([o] + found.prefix(3), 0)
+    }
+
+    /// (travel S5, plan-8) The note Remind me shows: when the reminder comes, or why none does.
+    static func reminderNote(_ r: Reminder, trip t: DoorTrip) -> String {
+        let f = t.first
+        let what: String = "\(f.isTrain ? f.name : "Bus \(f.line)") at \(Fmt.hhmm(f.departure))"
+        switch r {
+        case .at(let d): return "Planned: \(what). It waits at the bottom, and a reminder comes at \(Fmt.hhmm(d)), ten minutes before you have to leave."
+        case .tooLate: return "Planned: \(what). It waits at the bottom; no reminder, because you have to leave within ten minutes."
+        case .none: return "Planned: \(what). It waits at the bottom."
+        }
+    }
+
+    /// (travel S5, plan-8) The reminder's result for the field log: "reminder HH:MM", "no reminder · leave within 10 min".
+    static func reminderWords(_ r: Reminder) -> String {
+        switch r {
+        case .at(let d): return "reminder " + Fmt.hhmm(d)
+        case .tooLate: return "no reminder · leave within 10 min"
+        case .none: return "no reminder"
+        }
+    }
+
+    /// A reminder ten minutes before you have to leave. (travel S5) What it did is kept (`reminder`).
     private func remind() {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: ["arrive-leave"])
-        guard let a = arrive, let t = arriveChosen else { return }
+        guard let a = arrive, let t = arriveChosen else { reminder = .none; return }
         let at = t.start.addingTimeInterval(-10 * 60)
-        guard at > Date().addingTimeInterval(30) else { return }
+        guard at > Date().addingTimeInterval(30) else { reminder = .tooLate; return }
+        reminder = .at(at)
         let f = t.first
         let n = UNMutableNotificationContent()
         n.title = "Leave in 10 min"
@@ -222,9 +270,12 @@ final class Planner: ObservableObject {
     var chosen: PlanOption? { options[safe: pick] ?? options.first }
 
     /// Saves a new plan. Returns a message if the time doesn't work.
-    func set(out: Bool, time: Date, tomorrow: Bool) -> String? {
+    /// (travel S5, plan-9) `key`: the tapped train's TripKey: the plan is made on that train (not the one nearest the
+    /// minute).
+    func set(out: Bool, time: Date, tomorrow: Bool, key: String? = nil) -> String? {
         let day = Calendar.current.date(byAdding: .day, value: tomorrow ? 1 : 0, to: Date())!
-        let t = PlannedTrip(out: out, date: Fmt.ymd.string(from: day), time: Fmt.hhmm(time))
+        var t = PlannedTrip(out: out, date: Fmt.ymd.string(from: day), time: Fmt.hhmm(time))
+        t.key = key
         if t.expired { return "That time has already passed today. Pick Tomorrow." }
         WatchStore.shared.removeAuto()
         trip = t; options = []; error = nil; updated = nil; pick = 0
@@ -282,7 +333,18 @@ final class Planner: ObservableObject {
             let x = abs(ref(a.0).timeIntervalSince(T)), y = abs(ref(b.0).timeIntervalSince(T))
             return x != y ? x < y : a.0.rides.count < b.0.rides.count
         }
-        let exact = trains.filter { abs(ref($0.0).timeIntervalSince(T)) <= 60 }
+        var exact = trains.filter { abs(ref($0.0).timeIntervalSince(T)) <= 60 }
+        // (travel S5, plan-9) the train you tapped, by its key, first (the same train from the same station); not in
+        // this answer while the plan already has it: the plan stays as it is
+        if let k = t.key {
+            if let i = trains.firstIndex(where: { $0.0.key == k }) {
+                let mine = trains[i]
+                exact = [mine] + exact.filter { $0.0.key != k }
+            } else if options.contains(where: { $0.train.key == k }) {
+                updated = Date()
+                return
+            }
+        }
         let picked = Array((exact.isEmpty ? Array(trains.prefix(1)) : exact).prefix(3))
         // The buses of every picked train at once; the options keep the picked order.
         let busJobs: [@Sendable () async -> (DoorTrip?, DoorTrip?, DoorTrip?, DoorTrip?)] = picked.map { p in
@@ -299,6 +361,7 @@ final class Planner: ObservableObject {
         inexact = exact.isEmpty
         holdWatch = true
         if pick >= opts.count { pick = 0 }
+        if let k = t.key, let i = opts.firstIndex(where: { $0.train.key == k }) { pick = i }    // (travel S5) the tapped one
         holdWatch = false
         error = nil
         updated = Date()

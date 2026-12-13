@@ -290,6 +290,7 @@ final class PlanTripModel: ObservableObject {
         }
         loading = true; error = nil
         let now = Date()
+        Self.logAsk(when, now: now)                         // (travel S5, plan-18) the question, in the field log
         let (at, arriveBy): (Date, Bool) = {
             switch when {
             // (0.42.8) from 15 minutes back: a late train or bus whose timetable time has passed is in the answer
@@ -360,10 +361,26 @@ final class PlanTripModel: ObservableObject {
         if show != .stale { staleAt = nil }
         error = TripLoad.note(show) ?? (show == .none ? "No trips found. Try another time, or check the places." : nil)
         if show == .fresh { PlanStale.put(staleKey, trips: options, from: fromSpot) }
+        // (travel S5, plan-18) the answer and its suggestion, to the core (one `ride plan · answer` line when it changed)
+        let now2 = Date()
+        TravelHost.shared.send(.dock(TC.DockIn(t: now2.timeIntervalSince1970, tz: TravelHost.tz(now2), trips: options.map(\.tripIn),
+                                               best: options.firstIndex { $0.id == suggested }, source: "plan")))
         // (0.53.2) then the other ways, by way of the other lines' corridors (the chart shows one per first line first);
         // (0.54.2) on the extra lane, only after a fresh answer is on screen, and silent when they fail
         guard show == .fresh else { return }
         await findVias(a: a, b: b, at: at, m: m, arriveBy: arriveBy)
+    }
+
+    /// (travel S5, plan-18) A question to the planner, to the core: `ride plan · ask now` / `ask leave HH:MM` /
+    /// `ask arrive by HH:MM`.
+    static func logAsk(_ w: PlanCompare.When, now: Date) {
+        let a: TC.UserIn.Ask
+        switch w {
+        case .now: a = TC.UserIn.Ask(mode: "now", at: nil)
+        case .leave(let d): a = TC.UserIn.Ask(mode: "leave", at: d.timeIntervalSince1970)
+        case .arrive(let d): a = TC.UserIn.Ask(mode: "arrive", at: d.timeIntervalSince1970)
+        }
+        TravelHost.shared.send(.user(TC.UserIn(t: now.timeIntervalSince1970, ask: a, tz: TravelHost.tz(now))))
     }
 
     /// (0.54.2) The last good answer's key: the same from and to (where you are counts as one), modes and when.
@@ -514,9 +531,9 @@ struct PlanTripOverlay: View {
         guard case .place(let dest, _)? = model.to else { return }
         if PlanCompare.offersGo(fromHere: model.fromHere, when: model.when, now: Date()) {
             model.pick(t.id)
-            go(dest)
+            go(dest, take: t)
         } else if let out = homeSchoolOut {
-            remind(out: out)
+            remind(out: out, take: t)
         }
     }
 
@@ -710,7 +727,8 @@ struct PlanTripOverlay: View {
         return nil
     }
 
-    private func go(_ dest: Place) {
+    /// (travel S5, INV-22) `take`: the trip whose Take was tapped, handed over as it is (its TripKey is what docks).
+    private func go(_ dest: Place, take tapped: DoorTrip) {
         guard trip.phase == .idle else { return }
         if dest.key == Place.school.key, trip.direction != .toSchool { trip.pick(.toSchool) }
         if dest.key == Place.home.key, trip.direction != .home { trip.pick(.home) }
@@ -718,8 +736,8 @@ struct PlanTripOverlay: View {
         // suggested too: it docked Fastest trip's own pick, another bus or line.
         // (0.43.5) Your pick (a tapped card or time) is the trip; it docks at the bottom of the home, watched till you're on
         // board, and the ride takes over from there
-        let chosen = ChosenRide.pinned(focused: model.pickedId, suggested: model.suggested).flatMap { id in model.trip(id) }
-        let seed = chosen == nil ? [] : model.options + model.later + model.more + model.alt
+        let chosen: DoorTrip? = tapped
+        let seed = model.options + model.later + model.more + model.alt
         withAnimation(.easeInOut(duration: 0.35)) {
             if case .arrive(let t) = model.when {
                 goStore.open(to: dest, from: near.position, deadline: t, label: "\(dest.short) by \(Fmt.hhmm(t))", seed: seed, chosen: chosen, docked: true)
@@ -757,18 +775,24 @@ struct PlanTripOverlay: View {
         close()
     }
 
-    private func remind(out: Bool) {
+    /// (travel S5, plan-8, INV-22) Remind me on the tapped trip: the plan keeps that trip by its TripKey (not the
+    /// planner's own pick for the time), and what happened is shown and logged: the reminder's time, or why none comes.
+    private func remind(out: Bool, take tapped: DoorTrip) {
         let t: Date, leave: Bool
         switch model.when {
         case .now: return
         case .leave(let d): t = d; leave = true
         case .arrive(let d): t = d; leave = false
         }
-        if let e = planner.setArrive(out: out, time: t, tomorrow: dayOffset == 1, leave: leave) {
+        if let e = planner.setArrive(out: out, time: t, tomorrow: dayOffset == 1, leave: leave, take: tapped) {
             note = e
-        } else {
-            note = "Planned. It waits at the bottom, and a reminder comes ten minutes before you have to leave."
+            return
         }
+        let now = Date()
+        TravelHost.shared.send(.user(TC.UserIn(t: now.timeIntervalSince1970, remind: tapped.tripIn, tz: TravelHost.tz(now))))
+        let r: Planner.Reminder = planner.reminder
+        note = Planner.reminderNote(r, trip: tapped)
+        FieldLog.shared.add(.ride, "plan · remind result · " + Planner.reminderWords(r))
     }
 
     /// (0.42.18) "Often full" on a way, and a less busy one still in time (by the time you want to be there, when

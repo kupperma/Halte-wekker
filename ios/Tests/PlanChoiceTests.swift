@@ -15,33 +15,17 @@ final class PlanChoiceTests: XCTestCase {
         XCTAssertNil(ChosenRide.pinned(focused: nil, suggested: "a"), "nothing taken")
     }
 
-    func test_match_sameRidesFirst() {
-        let list = [["306", "IC1"], ["306", "IC2"], ["305", "IC2"]]
-        XCTAssertEqual(ChosenRide.match(["306", "IC2"], in: list), 1)
-        XCTAssertEqual(ChosenRide.match(["305", "IC2"], in: list), 2)
-    }
-
-    func test_match_sameFirstRideSharingMost() {
-        // the onward train changed (or there's one more change): still the bus you chose
-        let list = [["305", "IC9"], ["306", "SPR1", "IC2"], ["306", "SPR4"]]
-        XCTAssertEqual(ChosenRide.match(["306", "IC2"], in: list), 1)
-        XCTAssertEqual(ChosenRide.match(["306", "IC7"], in: list), 1, "a tie: the first of them")
-        XCTAssertEqual(ChosenRide.match(["306"], in: [["306", "IC2"]]), 0)
-    }
-
-    func test_match_noneWithoutItsFirstRide() {
-        XCTAssertNil(ChosenRide.match(["306", "IC2"], in: [["305", "IC2"], ["IC2"]]), "another bus onto the same train isn't your choice")
-        XCTAssertNil(ChosenRide.match(["306"], in: []))
-        XCTAssertNil(ChosenRide.match([], in: [["306"]]))
-    }
-
-    func test_countsAsMiss_onlyAWholeAnswerReachingPastIt() {
-        XCTAssertTrue(ChosenRide.countsAsMiss(departure: at(20), answer: [at(5), at(25)], whole: true))
-        XCTAssertTrue(ChosenRide.countsAsMiss(departure: at(20), answer: [at(20)], whole: true))
-        XCTAssertFalse(ChosenRide.countsAsMiss(departure: at(40), answer: [at(5), at(25)], whole: true), "the answer stops before it: too short")
-        XCTAssertFalse(ChosenRide.countsAsMiss(departure: at(20), answer: [at(5), at(25)], whole: false), "a first part, or a saved answer")
-        XCTAssertFalse(ChosenRide.countsAsMiss(departure: at(20), answer: [], whole: true))
-        XCTAssertGreaterThanOrEqual(ChosenRide.maxMisses, 2, "one odd answer never drops your choice")
+    func test_match_wholeKeyOnly() {
+        // (travel S5, plan-7, dock-21) the same rides by their keys; one that only starts with the same first ride is
+        // another trip (it used to be taken in its place)
+        let list = ["306|100|A+IC1|900|H", "306|100|A+IC2|1000|H", "305|200|B+IC2|1000|H"]
+        XCTAssertEqual(ChosenRide.match("306|100|A+IC2|1000|H", in: list), 1)
+        XCTAssertEqual(ChosenRide.match("305|200|B+IC2|1000|H", in: list), 2)
+        XCTAssertNil(ChosenRide.match("306|100|A+IC7|1100|H", in: list), "the same bus onto another train isn't your trip")
+        XCTAssertNil(ChosenRide.match("306|100|A", in: ["306|100|A+IC2|1000|H"]), "one more ride: another trip")
+        XCTAssertNil(ChosenRide.match("306|160|A+IC2|1000|H", in: list), "another scheduled departure: another ride")
+        XCTAssertNil(ChosenRide.match("306|100|A", in: []))
+        XCTAssertNil(ChosenRide.match("", in: [""]))
     }
 
     func test_beats_onlyOutright() {
@@ -63,7 +47,7 @@ final class PlanChoiceTests: XCTestCase {
     }
 
     func test_goneNotes() {
-        for g in [ChosenRide.Gone.cancelled, .left, .missing] {
+        for g in [ChosenRide.Gone.cancelled, .left] {
             XCTAssertTrue(ChosenRide.goneNote(g).hasSuffix("back to the fastest way."))
         }
     }

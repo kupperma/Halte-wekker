@@ -61,6 +61,15 @@ final class HostGrepTests: XCTestCase {
     /// and against the plan's own ride for the leg (never the one picked at the change, `plannedRide(index)`).
     func test_oddsSkipsTookAnother() throws { try check("oddsSkipsTookAnother") }
 
+    /// S5 (plan-8, INV-22): Remind me plans on the tapped trip by its TripKey (`setArrive(take:)`), tells the core
+    /// (`remind`), and shows and logs what happened (the reminder's time, or why none comes), never the old fixed
+    /// "a reminder comes ten minutes before you have to leave" whatever the planner picked.
+    func test_remindPassesKey() throws { try check("remindPassesKey") }
+
+    /// S5 (plan-9, INV-22): By train's tap makes the plan on the tapped train by its TripKey (`Planner.set(key:)`), never
+    /// on whichever train the planner finds nearest the minute, and tells the core (`byTrain`).
+    func test_byTrainPassesKey() throws { try check("byTrainPassesKey") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

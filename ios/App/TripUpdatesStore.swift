@@ -136,6 +136,7 @@ extension Ride {
                      headsign: headsign, plannedPlatform: plannedPlatform, fromLat: fromLat, fromLon: fromLon, toLat: toLat, toLon: toLon,
                      agency: agency)
         r.walkMetres = walkMetres
+        r.keyOf = keyOf
         return r
     }
 }

@@ -30,6 +30,10 @@ struct Ride: Identifiable, Hashable, Codable {
     var agency: String? = nil
     /// (0.42.8) The planner's walking distance to this ride (its foot route, metres), when it said.
     var walkMetres: Double? = nil
+    /// (travel S5, SPEC 4.11) The stop and scheduled departure the planner named this ride by, kept when the same vehicle
+    /// is boarded at another of its stops (`boarding(at:)`): its `key` stays the one you took. Nil: `fromId` and
+    /// `scheduledDeparture` as they are.
+    var keyOf: KeyOf? = nil
     var delay: Int { live ? Int((departure.timeIntervalSince(scheduledDeparture) / 60).rounded()) : 0 }
     var rideMinutes: Int { Fmt.mins(arrival.timeIntervalSince(departure)) }
     var badge: String { isTrain ? line : "BUS \(line)" }
@@ -41,12 +45,33 @@ struct Ride: Identifiable, Hashable, Codable {
 }
 
 extension Ride {
+    /// (travel S5) Where and when the planner boards a ride: what its `key` is made of.
+    struct KeyOf: Hashable, Codable {
+        let from: String
+        let dep: Date
+    }
+
+    /// (travel S5, SPEC 4.11) The ride's identity, `trip|scheduled departure|from` (`TC.Keys.rideKey`): a live time
+    /// never moves it, and the same minute on another day is another ride.
+    var key: String {
+        TC.Keys.rideKey(trip: tripId, dep: (keyOf?.dep ?? scheduledDeparture).timeIntervalSince1970, from: keyOf?.from ?? fromId)
+    }
+
+    /// (travel S5) The ride as the core's events carry it (`TC.DoorTripIn.Ride`): its key's parts, its current departure.
+    var tripIn: TC.DoorTripIn.Ride {
+        TC.DoorTripIn.Ride(trip: tripId, line: line, kind: isTrain ? "train" : "bus", from: keyOf?.from ?? fromId,
+                       dep: (keyOf?.dep ?? scheduledDeparture).timeIntervalSince1970, at: departure.timeIntervalSince1970,
+                       arr: scheduledArrival.timeIntervalSince1970)
+    }
+
     /// The same ride, with another walk to it.
     func walking(_ minutes: Int) -> Ride {
-        Ride(tripId: tripId, line: line, name: name, isTrain: isTrain, departure: departure, scheduledDeparture: scheduledDeparture,
-             arrival: arrival, scheduledArrival: scheduledArrival, fromStop: fromStop, fromId: fromId, toStop: toStop, platform: platform,
-             live: live, cancelled: cancelled, walkBefore: minutes, num: num, headsign: headsign, plannedPlatform: plannedPlatform,
-             fromLat: fromLat, fromLon: fromLon, toLat: toLat, toLon: toLon, agency: agency)
+        var r = Ride(tripId: tripId, line: line, name: name, isTrain: isTrain, departure: departure, scheduledDeparture: scheduledDeparture,
+                     arrival: arrival, scheduledArrival: scheduledArrival, fromStop: fromStop, fromId: fromId, toStop: toStop, platform: platform,
+                     live: live, cancelled: cancelled, walkBefore: minutes, num: num, headsign: headsign, plannedPlatform: plannedPlatform,
+                     fromLat: fromLat, fromLon: fromLon, toLat: toLat, toLon: toLon, agency: agency)
+        r.keyOf = keyOf
+        return r
     }
 
     /// The same ride, got on at another stop of its trip (`BoardAt`, 0.25.1), with the walk there: its time, platform
@@ -58,11 +83,14 @@ extension Ride {
         let planned: String? = s.scheduledTrack ?? s.track
         let stopName: String = s.name.isEmpty ? fromStop : s.name
         let stopId: String = s.id.isEmpty ? fromId : s.id
-        return Ride(tripId: tripId, line: line, name: name, isTrain: isTrain, departure: dep, scheduledDeparture: sched,
-                    arrival: arrival, scheduledArrival: scheduledArrival, fromStop: stopName,
-                    fromId: stopId, toStop: toStop, platform: platform,
-                    live: live, cancelled: cancelled, walkBefore: minutes, num: num, headsign: headsign, plannedPlatform: planned,
-                    fromLat: s.point.lat, fromLon: s.point.lon, toLat: toLat, toLon: toLon, agency: agency)
+        var r = Ride(tripId: tripId, line: line, name: name, isTrain: isTrain, departure: dep, scheduledDeparture: sched,
+                     arrival: arrival, scheduledArrival: scheduledArrival, fromStop: stopName,
+                     fromId: stopId, toStop: toStop, platform: platform,
+                     live: live, cancelled: cancelled, walkBefore: minutes, num: num, headsign: headsign, plannedPlatform: planned,
+                     fromLat: s.point.lat, fromLon: s.point.lon, toLat: toLat, toLon: toLon, agency: agency)
+        // (travel S5) the same vehicle got on at a closer stop is still the ride you took
+        r.keyOf = keyOf ?? KeyOf(from: fromId, dep: scheduledDeparture)
+        return r
     }
 }
 
@@ -75,6 +103,7 @@ extension Ride {
                      live: live, cancelled: cancelled, walkBefore: walkBefore, num: num, headsign: headsign, plannedPlatform: plannedPlatform,
                      fromLat: fromLat, fromLon: fromLon, toLat: p.lat, toLon: p.lon, agency: agency)
         r.walkMetres = walkMetres
+        r.keyOf = keyOf
         return r
     }
 }
@@ -96,6 +125,13 @@ struct DoorTrip: Identifiable, Hashable, Codable {
     var first: Ride { rides[0] }
     var last: Ride { rides[rides.count - 1] }
     var changes: [String] { rides.dropFirst().map { Fmt.place($0.fromStop) } }
+    /// (travel S5, SPEC 4.11) The trip's identity: its rides' keys joined with "+" (`TC.Keys.tripKey`). Two ways that
+    /// share their first ride are two trips (plan-7); `id` stays for list identity only.
+    var key: String { TC.Keys.tripKey(rides: rides.map(\.key)) }
+    /// (travel S5) The trip as the core's events carry it.
+    var tripIn: TC.DoorTripIn {
+        TC.DoorTripIn(rides: rides.map(\.tripIn), start: start.timeIntervalSince1970, end: end.timeIntervalSince1970)
+    }
     /// On board, with the wait at a change: first departure to last arrival.
     var rideMinutes: Double { last.arrival.timeIntervalSince(first.departure) / 60 }
     var scheduledMinutes: Double { last.scheduledArrival.timeIntervalSince(first.scheduledDeparture) / 60 }

@@ -14,11 +14,12 @@ final class GoStore: ObservableObject {
     static let maxHours = 3.0
     weak var trip: TripManager?
 
-    @Published private(set) var isOpen = false
+    @Published private(set) var isOpen = false { didSet { if oldValue != isOpen { syncDock(closing: !isOpen) } } }
     @Published private(set) var watching = false
     @Published private(set) var dest: Place = .home
     @Published private(set) var best: DoorTrip? {           // the one it's watching: the fastest you can still catch
         didSet {
+            defer { syncDock() }            // (travel S5) the core's docked key follows, by its own record
             // (0.43.5) the docked departure follows its own bus's live time; another one doesn't move it
             guard docked, let b = best else { return }
             if dockedTrip == nil { dockedTrip = b.first.tripId; dockedDeparture = b.first.departure }
@@ -41,12 +42,16 @@ final class GoStore: ObservableObject {
     /// the five soonest, which are mostly other lines). Shown only: nothing watches it.
     @Published private(set) var sameWays: [DoorTrip] = []
     /// The ride you chose in Plan (0.20.2): shown and watched as your trip instead of the fastest, found again in each
-    /// answer by its rides' trip ids; something faster is only a note. Nil: it picks the fastest, as before (also once
-    /// your choice is gone: cancelled, left, or missing from the answers).
-    @Published private(set) var chosen: DoorTrip?
-    private var chosenMisses = 0                             // whole answers in a row it was missing from
-    /// (0.40) The ride was taken from "From <stop>" (`chooseDeparture`): missing from answers doesn't count against it.
+    /// answer by its whole `TripKey` (travel S5, SPEC 4.11: never another itinerary with the same first ride); something
+    /// faster is only a note. Missing from an answer (a via trip the answers never hold, plan-7) it is kept and its own
+    /// trip asked (`want`); it goes only by its own times (left) or a cancellation. Nil: it picks the fastest, as before.
+    @Published private(set) var chosen: DoorTrip? { didSet { syncDock() } }
+    /// (0.40) The ride was taken from "From <stop>" (`chooseDeparture`).
     private var chosenByHand = false
+    /// (travel S5) How the next change of the core's docked TripKey (`TC.Dock`) came: the record the core gets with it
+    /// (Take, By train, a choice, Take next, Watch again; else a switch by this store's own rule, and why).
+    private var dockVerb: TC.Dock.Take = .switchTo
+    private var dockWhy = "dock follows"
     private var toldBeats: Set<String> = []                  // "Faster:" noted for these rides (once each)
     @Published private(set) var error: String?
     @Published private(set) var updated: Date?
@@ -101,8 +106,10 @@ final class GoStore: ObservableObject {
     /// options, on screen at once, a Be there by too).
     /// (0.45.0) `docked`: every way in docks the trip at the bottom now (the home's chips, Siri, the morning's Go, a
     /// planned trip opening by itself); a tap on the dock opens it.
+    /// (travel S5) `how`: the handoff that docks it (Take, By train), the core's record of the docked key.
     func open(to d: Place, from loc: CLLocation?, deadline dl: Date? = nil, label: String? = nil, planKey: String? = nil, seed: [DoorTrip] = [],
-              chosen c: DoorTrip? = nil, docked dk: Bool = true) {
+              chosen c: DoorTrip? = nil, docked dk: Bool = true, how: TC.Dock.Take = .take) {
+        dockVerb = how
         browsing = false
         avoidTrains = []
         docked = dk
@@ -179,6 +186,7 @@ final class GoStore: ObservableObject {
     /// Somewhere else to go (from the menu at the top).
     func retarget(_ d: Place) {
         guard isOpen, d != dest || !watching else { return }
+        dockVerb = .take                                // (travel S5) somewhere else, by your hand
         if d != dest { deadline = nil; deadlineLabel = nil; chosen = nil; chosenByHand = false }      // somewhere else: not the planned trip any more
         // (travel S1a, dock-8) the dock's trip goes too: the first answer docks the next one to come (it kept the one
         // that had left, so the watch went on judging that one and stopped again 20 minutes after it)
@@ -189,6 +197,7 @@ final class GoStore: ObservableObject {
     /// Out of the screen: everything stops, and its notifications go. (0.54.3 `WatchKeep`) `e`: why, as the log says it
     /// (a trip that started read "closed" too).
     func close(_ e: WatchKeep.Event = .close) {
+        dockWhy = e.why                                 // (travel S5) the core lets the docked trip go with this why
         stopWatching(why: isOpen ? e.why : "not open")
         // (no trip from it: the trains it watched for you go; a trip that started watches its own)
         if trip?.phase == .idle { WatchStore.shared.setRideWatches([]) }
@@ -206,6 +215,7 @@ final class GoStore: ObservableObject {
     /// Watch again (after it stopped by itself). (travel S1a, dock-8) The dock lets go of the trip that had gone: the
     /// first answer docks the next one to come, and the watch is about that one.
     func again() {
+        dockVerb = .watchAgain                          // (travel S5) the first answer docks by your Watch again
         dockedTrip = nil; dockedDeparture = nil
         begin(dest)
     }
@@ -222,6 +232,7 @@ final class GoStore: ObservableObject {
         guard canFindAnother else { return }
         if !num.isEmpty { avoidTrains.insert(num) }
         FieldLog.shared.add(.ride, "notice · find another way without train \(num.isEmpty ? "?" : num)")
+        dockVerb = .switchTo; dockWhy = "another way"   // (travel S5)
         chosen = nil; chosenByHand = false
         dockedTrip = nil; dockedDeparture = nil
         begin(dest)
@@ -279,7 +290,7 @@ final class GoStore: ObservableObject {
     func takeNext() {
         guard let b = best else { return }
         dockedTrip = b.first.tripId; dockedDeparture = b.first.departure
-        choose(b)
+        choose(b, how: .takeNext)
     }
 
     private var emptyLooks = 0                 // looks in a row that found nothing (the wait grows: 4, 8, 16, 30 s)
@@ -316,12 +327,13 @@ final class GoStore: ObservableObject {
         unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchSeen = nil; dockedSeen = nil; heldLogged = nil; extrasKept = []
         watchOff(now: Date())                   // (travel S1a) a new watching: the core's watch starts again too
         told = [:]; toldEnd = nil; toldGo = []; missed = nil
-        chosenMisses = 0; toldBeats = []
+        toldBeats = []
         since = Date()
         let again: Bool = watching
         watching = true
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil
         gateAsk = []; gateSeen = [:]; gateToldAt = nil
+        syncDock()                              // (travel S5) a trip you took is docked by its key at once
         // (0.42.4) the look at what you got on belongs to this store, not to a screen: it runs while it watches, whatever
         // is in front (the cards, the stops around you, a sheet, the home), and with the phone locked (its GPS goes on
         // in the background while it watches: `GPSPolicy`). Motion & Fitness too: it was the home screen's alone.
@@ -834,6 +846,10 @@ final class GoStore: ObservableObject {
         let fed: [String: Date] = quiet || demo ? [:] : await liveTimes(found0 + [best].compactMap { $0 }, now: now)
         guard mine == applies, !Task.isCancelled, watching, dest == d, onBoard == nil else { return }
         let found: [DoorTrip] = found0.map { Self.fedTrip($0, fed) }
+        // (travel S5, SPEC 3.4) every live answer goes to the core once this one is done with it: the docked trip's
+        // snapshot by its key, or (missing) a `want` for its own trip; never a docked-key change
+        defer { if !quiet { sendDock(found, now: now) } }
+        // (the same vehicle got on at a closer stop keeps its key, `Ride.keyOf`: a refresh, not another trip)
         if let c = chosen, let k = await reboarded([c], loc: loc, now: now, fetch: false).first, k.id != c.id { chosen = k }
         // Nothing from here, and you were just going at train or bus speed (slowing down, or stopped at a signal between
         // stations): you're on board. Find which one, and don't say there's no way.
@@ -848,25 +864,25 @@ final class GoStore: ObservableObject {
         // your trip: this answer only brings its times up to date (`DockHold`). It used to swap in another bus or line
         // as soon as the planner's walk or a filter dropped it, and the look at what you got on then planned on that one.
         let held: Held? = heldTrip(list, fed: fed, loc: loc, now: now)
-        // The ride you chose: as this answer has it (by its rides' trip ids), else kept as it was while it's still to
-        // come (later than this answer reaches). Gone once cancelled, or missing from a few whole answers that reach past it.
+        // The ride you chose: as this answer has it (travel S5: by its whole TripKey, SPEC 4.11; never another itinerary
+        // that starts with the same ride, plan-7, dock-21), else kept as it was (its own trip is asked, `want`). Gone
+        // only once cancelled, or left by its own times (below); missing from answers never counts (no miss counter).
+        var chosenToCome = false
         if let c = chosen {
-            if let i = ChosenRide.match(c.rides.map(\.tripId), in: list.map { $0.rides.map(\.tripId) }) {
-                chosen = list[i]; chosenMisses = 0
-            } else if !quiet, !chosenByHand, ChosenRide.countsAsMiss(departure: c.first.departure, answer: found.map(\.first.departure), whole: !firstOnly) {
-                // ((0.40) one you took from the stop's departures stays until it has left or is cancelled)
-                chosenMisses += 1
-            }
+            if let i = ChosenRide.match(c.key, in: list.map(\.key)) { chosen = list[i] }
             if let k = chosen, k.rides.contains(where: \.cancelled) {
                 dropChosen(.cancelled)
-            } else if chosenMisses >= ChosenRide.maxMisses, held == nil {
-                dropChosen(.missing)
-            } else if let k = chosen, !list.contains(where: { $0.id == k.id }), k.first.departure > now {
-                list.append(k)
+            } else if let k = chosen {
+                // (travel S5, plan-15) judged by its own times: its first ride's live time, else the timetable's (and
+                // "may be late" at its stop), never by when you'd have had to set off (`DueLeft`)
+                chosenToCome = Self.dueVerdict(k.first, metres: Self.metres(loc, to: k.first), now: now) != .left
+                if chosenToCome, !list.contains(where: { $0.key == k.key }) { list.append(k) }
             }
         }
-        // The ones you can still make: not cancelled, and you'd have had to set off at most a minute and a half ago.
-        let ok0 = list.filter { !$0.first.cancelled && $0.start >= now.addingTimeInterval(-90) }
+        // The ones you can still make: not cancelled, and you'd have had to set off at most a minute and a half ago;
+        // (travel S5, plan-15) the ride you chose while its own times say it is still to come.
+        let chosenKey: String? = chosenToCome ? chosen?.key : nil
+        let ok0 = list.filter { !$0.first.cancelled && ($0.start >= now.addingTimeInterval(-90) || $0.key == chosenKey) }
         // (0.52.1) "Find another way": not on the train NS says ends early, while there is another way
         let ok1 = avoidTrains.isEmpty ? ok0 : ok0.filter { t in !t.rides.contains { $0.isTrain && avoidTrains.contains($0.num) } }
         let ok = ok1.isEmpty ? ok0 : ok1
@@ -929,7 +945,7 @@ final class GoStore: ObservableObject {
         // The ride you chose stays your trip, whatever's faster (a way that beats it outright is a note, once); one you
         // can't catch any more goes, and then it's the fastest again.
         if held == nil, let c = chosen {
-            if let mine = ok.first(where: { $0.id == c.id }) {
+            if let mine = ok.first(where: { $0.key == c.key }) {
                 if !quiet, let p = pick, p.id != mine.id, ChosenRide.beats(start: p.start, end: p.end, chosenStart: mine.start, chosenEnd: mine.end),
                    toldBeats.insert(p.first.tripId).inserted {
                     remark("Faster: \(Self.what(p.first)) at \(Fmt.hhmm(p.first.departure)), \(d.short) \(Fmt.hhmm(p.end)) · it stays with the one you chose")
@@ -953,6 +969,7 @@ final class GoStore: ObservableObject {
         // then the dock says so and offers this one ("Take 18:38").
         if docked, let dt = dockedTrip, dt != p.first.tripId, !dockedLeft(prev, loc: loc, now: now) {
             dockedTrip = p.first.tripId; dockedDeparture = p.first.departure
+            dockWhy = "dock follows"            // (travel S5) the core's record of this switch
         }
         best = p
         others = Self.nextOnes(ok.filter { $0.first.tripId != p.first.tripId }); sameWays = ok
@@ -1004,8 +1021,8 @@ final class GoStore: ObservableObject {
     /// OVapi's live time; nil: nothing holds it.
     private func heldTrip(_ list: [DoorTrip], fed: [String: Date], loc: CLLocation, now: Date) -> Held? {
         guard !demo, (trip?.phase ?? .idle) == .idle, let cur0 = best ?? lastWatched ?? chosen, cur0.first.fromId != "onboard" else { return nil }
-        let ids: [String] = cur0.rides.map(\.tripId)
-        let same: DoorTrip? = ChosenRide.match(ids, in: list.map { $0.rides.map(\.tripId) }).map { list[$0] }
+        // (travel S5) as this answer has it by its whole key; else as it was (another itinerary is not the one you wait for)
+        let same: DoorTrip? = ChosenRide.match(cur0.key, in: list.map(\.key)).map { list[$0] }
         let cur: DoorTrip = Self.fedTrip(same ?? cur0, fed)
         guard !cur.rides.contains(where: \.cancelled) else { return nil }
         let i: DockHold.Input = holdInput(cur.first, metres: Self.metres(loc, to: cur.first), now: now)
@@ -1307,8 +1324,9 @@ final class GoStore: ObservableObject {
     }
 
     /// This one is your trip now (you picked it): watched, nothing told about the switch.
-    private func choose(_ t: DoorTrip) {
-        chosen = t; chosenMisses = 0; chosenByHand = true; toldBeats = []
+    private func choose(_ t: DoorTrip, how: TC.Dock.Take = .choose) {
+        dockVerb = how                          // (travel S5) the core's record of this docked-key change
+        chosen = t; chosenByHand = true; toldBeats = []
         browsing = false
         var rest: [DoorTrip] = others
         if let p = best, p.id != t.id { rest.insert(p, at: 0) }
@@ -2162,8 +2180,69 @@ final class GoStore: ObservableObject {
     /// is told as it always is.)
     private func dropChosen(_ why: ChosenRide.Gone) {
         guard chosen != nil else { return }
-        chosen = nil; chosenMisses = 0; chosenByHand = false
+        dockWhy = "chosen " + why.rawValue      // (travel S5) the switch that follows, as the core logs it
+        chosen = nil; chosenByHand = false
         remark(ChosenRide.goneNote(why))
+    }
+
+    // MARK: the docked trip by its key (travel S5, SPEC 4.11)
+
+    /// The core's docked TripKey follows the trip this store watches (the ride you chose, else its pick), with one
+    /// record per change: the handoff that caused it (`dockVerb`: Take, By train, a choice, Take next, Watch again), else
+    /// a switch by this store's own rule (`dockWhy`); closed, the docked trip is cleared. While it waits for a first
+    /// answer (nothing to watch yet) the key stays. The core logs each as one `ride plan ·` line (INV-24). `closing`:
+    /// the screen just closed (only then is the core's docked trip let go).
+    private func syncDock(closing: Bool = false) {
+        guard !demo else { return }
+        let now = Date()
+        let t: Double = now.timeIntervalSince1970, tz: Int = TravelHost.tz(now)
+        let held: String? = TravelHost.shared.frame.dock?.tripKey
+        guard isOpen else {
+            guard closing, held != nil else { return }
+            TravelHost.shared.send(.user(TC.UserIn(t: t, clear: dockWhy, tz: tz)))
+            dockWhy = "dock follows"
+            return
+        }
+        guard watching, let w = chosen ?? best else { return }
+        guard w.key != held else { return }
+        let tr: TC.DoorTripIn = w.tripIn
+        var u = TC.UserIn(t: t, tz: tz)
+        switch dockVerb {
+        case .take: u.take = tr
+        case .byTrain: u.byTrain = tr
+        case .choose: u.choose = tr
+        case .takeNext: u.takeNext = tr
+        case .watchAgain: u.watchAgain = tr
+        case .switchTo: u.switchTo = TC.UserIn.Switch(to: tr, why: dockWhy)
+        }
+        dockVerb = .switchTo; dockWhy = "dock follows"
+        TravelHost.shared.send(.user(u))
+    }
+
+    /// (travel S5, SPEC 3.4) One live answer to the core: its trips and its pick. A handoff not used by this answer is
+    /// over (a later change of the docked trip is this store's own switch).
+    private func sendDock(_ found: [DoorTrip], now: Date) {
+        guard !demo, isOpen, watching else { return }
+        dockVerb = .switchTo
+        let best: Int? = self.best.flatMap { b in found.firstIndex { $0.key == b.key } }
+        TravelHost.shared.send(.dock(TC.DockIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), trips: found.map(\.tripIn),
+                                               best: best, source: "dock")))
+    }
+
+    /// (travel S5, SPEC 4.11) The core wants the docked trip's own trip answer (a via trip `tripsFrom` never asks): its
+    /// first ride's stops, through the trip cache and the planner's limiter (`Transit.boardStops`), bring its live time
+    /// at your stop; the ride you chose is kept and refreshed by it (never swapped for another).
+    func want(_ w: TC.WantIn) {
+        guard w.what == "tripAnswer", isOpen, watching, !demo, let c = chosen, c.first.key == w.rideKey else { return }
+        let id: String = c.first.tripId, key: String = c.key
+        Task { [weak self] in
+            guard let stops = await Transit.boardStops(id, maxAge: RideTick.tripCache) else { return }
+            guard let self, let cur = self.chosen, cur.key == key else { return }
+            guard let at = stops.first(where: { $0.id == cur.first.fromId }), let dep = at.departure,
+                  let sched = at.scheduledDeparture, dep != sched, dep != cur.first.departure else { return }
+            self.chosen = cur.fedFirst(dep)
+            if self.best?.key == key { self.best = self.chosen }
+        }
     }
 
     private func clearPosted() {

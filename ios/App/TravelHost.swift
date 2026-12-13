@@ -12,7 +12,18 @@ final class TravelHost: ObservableObject {
     @Published private(set) var frame = TC.Frame()
     private var state = TC.State()
 
-    /// Runs one event: the frame is published, `.log` lines go to the field log, the other effects come back.
+    /// (travel S5, SPEC 3.8) Before any other event (the first use of `shared` is the first send, from whichever store),
+    /// the Memo kept from the last run goes back into the core: the docked trip's key and snapshot, the itinerary's
+    /// version, the notices told. None kept (a first launch on this version): nothing to restore, the core starts empty.
+    private init() {
+        if let m = TravelMemoStore.load() {
+            let now = Date()
+            send(.restore(TC.RestoreIn(t: now.timeIntervalSince1970, memo: m, tz: Self.tz(now))))
+        }
+    }
+
+    /// Runs one event: the frame is published, `.log` lines go to the field log, (S5) the Memo to `TravelMemoStore` and
+    /// a `want` to `GoStore`'s own limiter; the other effects come back.
     @discardableResult
     func send(_ e: TC.Event) -> [TC.Effect] {
         let r: TC.Step = TC.step(&state, e)
@@ -20,16 +31,11 @@ final class TravelHost: ObservableObject {
         if let v = r.violations.first {
             assertionFailure("travel core: \(v.inv) \(v.key) · \(v.detail)")
         }
-        var out: [TC.Effect] = []
-        for x in r.effects {
-            switch x {
-            case .log(let kind, let line):
-                FieldLog.shared.add(kind == .match ? .match : .ride, line)
-            default:
-                out.append(x)
-            }
-        }
-        return out
+        let o: TravelRoute.Out = TravelRoute.split(r.effects)
+        for l in o.logs { FieldLog.shared.add(l.kind == .match ? .match : .ride, l.line) }
+        if let m = o.memo { TravelMemoStore.save(m) }
+        for w in o.wants { GoStore.shared.want(w) }
+        return o.rest
     }
 
     /// (travel S2a, SPEC 3.7, A.3 point 4) The host functions that run the core's start effects, by file: every start
