@@ -1188,7 +1188,7 @@
       "effects": [
        {
         "kind": "log",
-        "line": "ride plan · switch 5·T5b 16:20→16:40 · docked as watch"
+        "line": "ride dock · switch 5·T5b 16:20→16:40 · faster"
        },
        {
         "kind": "memo",
@@ -2123,8 +2123,7 @@
        ],
        "start": 1797017700,
        "state": "planned",
-       "tripKey": "T5a|1797018000|stop:s",
-       "watchKey": "T5a|1797018000|stop:s"
+       "tripKey": "T5a|1797018000|stop:s"
       },
       "itinerary": {
        "plannedBy": [
@@ -2183,8 +2182,7 @@
        ],
        "start": 1797017700,
        "state": "planned",
-       "tripKey": "T5a|1797018000|stop:s",
-       "watchKey": "T5a|1797018000|stop:s"
+       "tripKey": "T5a|1797018000|stop:s"
       },
       "itinerary": {
        "plannedBy": [
@@ -2746,5 +2744,6 @@
    },
    "why": "INV-37: version, plannedBy and told as in the memo (told shown sorted)"
   }
- ]
+ ],
+ "aboutS6a": "S6a changes two of these cases (tc-scenarios-s6a.json's about): the switch record's line is 'ride dock · switch <short> <span> · <why>' (one line, counted by INV-24), and while the dock is taken as planned and not yet within 20 min of leaving its watchKey names no docked key (tapped, else best; PlanWatch.counted)."
 }

@@ -136,6 +136,16 @@ enum TravelScenarioRunner {
     /// relaunch may differ in these only.
     static let trustFields: [String] = ["source", "label", "live", "stale", "ageS", "asOf", "feed", "delayMin", "at"]
 
+    /// (S6a) `dock.atStop` left out while the distance is inside the 120-200 m band: after a relaunch the bit starts
+    /// again from the distance (the relaunch rule's second exception, tc-scenarios-s6a.json about).
+    static func noBand(_ f: [String: Any]) -> [String: Any] {
+        guard var d = f["dock"] as? [String: Any], let m = TravelJSON.num(d["metres"]), m > 120, m <= 200 else { return f }
+        var out: [String: Any] = f
+        d["atStop"] = nil
+        out["dock"] = d
+        return out
+    }
+
     /// (S5) What relaunch mode must keep (4.3): after the restore, the same frames as the normal run (the Trust's
     /// fields of the first one aside), and no notice, start or stop twice over the run.
     static func relaunchProblems(_ rs: [Result], restored ri: Int, normal: [Result], _ name: String) -> [String] {
@@ -146,7 +156,7 @@ enum TravelScenarioRunner {
             bad.append("\(name): \(after.count) results after the restore, normal \(base.count)")
         }
         for (i, (a, b)) in zip(after, base).enumerated() {
-            var fa: [String: Any] = a.frame, fb: [String: Any] = b.frame
+            var fa: [String: Any] = noBand(a.frame), fb: [String: Any] = noBand(b.frame)
             if i == 0 {
                 for k in [0, 1] {
                     var f: [String: Any] = k == 0 ? fa : fb

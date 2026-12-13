@@ -36,6 +36,20 @@ final class TravelHostTests: XCTestCase {
         }
         XCTAssertEqual(memos.last?.tripKey, TC.Keys.tripKey(b))
         XCTAssertEqual(memos.last?.version, 1)
+        // (S6a, dock-19) the dock's look (`GoStore.sendLook`, no trips): one `ride dock ·` line per change of state,
+        // verdict or ask, written as the other ride lines are; an unchanged look writes none
+        func look(_ m: Double) -> TC.DockLookIn { TC.DockLookIn(fixes: [TC.DockLookIn.Fix(metres: m, acc: 10, age: 2)]) }
+        run(.dock(TC.DockIn(t: t0 + 2300, tz: 0, answer: false, look: look(600))))
+        run(.dock(TC.DockIn(t: t0 + 2310, tz: 0, answer: false, look: look(590))))
+        run(.dock(TC.DockIn(t: t0 + 2320, tz: 0, answer: false, look: look(90))))
+        let dock: [String] = lines.filter { $0.hasPrefix("ride dock · ") }
+        XCTAssertEqual(dock.count, 2, "\(dock)")
+        if dock.count == 2 {
+            XCTAssertTrue(dock[0].hasPrefix("ride dock · none → watching · L·B "), dock[0])
+            XCTAssertTrue(dock[0].hasSuffix(" · you 600 m (fix 2 s)"), dock[0])
+            XCTAssertTrue(dock[1].hasPrefix("ride dock · watching → atStop · "), dock[1])
+        }
+        XCTAssertEqual(lines.filter { $0.hasPrefix("ride plan · ") }.count, 3, "a look is no answer: no plan line")
 
         // TravelHost.send hands every log line to the field log and the Memo to its store; launch restores it first.
         let host: String = try TravelFiles.source("ios/App/TravelHost.swift")

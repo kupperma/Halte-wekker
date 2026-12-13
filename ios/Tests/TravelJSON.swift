@@ -109,12 +109,47 @@ enum TravelJSON {
         return TC.DoorTripIn(rides: rides, start: num(d["start"]), end: num(d["end"]))
     }
 
-    /// (S5) A `dock` event: {tz?, trips, best?, source?}.
+    /// (S5) A `dock` event: {tz?, trips, best?, source?}. (S6a) No `trips`: no answer; `look`: the dock's look.
     static func dockEventIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.DockIn {
         var trips: [TC.DoorTripIn] = []
         for x in o["trips"] as? [Any] ?? [] { trips.append(try doorTripIn(x, name)) }
+        let answer: Bool = o["trips"] != nil && !(o["trips"] is NSNull)
         return TC.DockIn(t: num(o["t"]) ?? t, tz: int(o["tz"]), trips: trips, best: int(o["best"]),
-                         source: o["source"] as? String ?? "dock")
+                         source: o["source"] as? String ?? "dock", answer: answer,
+                         look: try (o["look"] as? [String: Any]).map { try dockLookIn($0, name) })
+    }
+
+    /// (S6a) The dock event's look (tc-scenarios-s6a.json about): fixes, how you move, the vehicles near, the first
+    /// ride's times, cancelled, its own GPS, your walk, the permission (default inUse), watching (default true), the
+    /// leave time, canWalk and Take next's trip.
+    static func dockLookIn(_ o: [String: Any], _ name: String) throws -> TC.DockLookIn {
+        var fixes: [TC.DockLookIn.Fix] = []
+        for f in o["fixes"] as? [[String: Any]] ?? [] {
+            fixes.append(TC.DockLookIn.Fix(metres: try XCTUnwrap(num(f["metres"]), name + ": fix metres"),
+                                           acc: try XCTUnwrap(num(f["acc"]), name + ": fix acc"),
+                                           age: try XCTUnwrap(num(f["age"]), name + ": fix age")))
+        }
+        var near: [TC.DockLookIn.Near] = []
+        for v in o["near"] as? [[String: Any]] ?? [] {
+            near.append(TC.DockLookIn.Near(trip: try XCTUnwrap(v["trip"] as? String, name + ": near trip"),
+                                           line: v["line"] as? String ?? "", train: v["train"] as? Bool ?? false,
+                                           headsign: v["headsign"] as? String ?? "", metres: num(v["metres"])))
+        }
+        var times: [TC.TimeIn] = []
+        for r in o["times"] as? [[String: Any]] ?? [] { times.append(try timeIn(r, name)) }
+        var seen: TC.Reach.Seen?
+        if let x = o["seen"] as? String { seen = try XCTUnwrap(TC.Reach.Seen(rawValue: x), name + ": seen " + x) }
+        var walk: TC.WalkIn?
+        if let w = o["walk"] as? [String: Any] {
+            walk = TC.WalkIn(speedMps: num(w["speedMps"]), walks: int(w["walks"]) ?? 0,
+                             plannerSpeedMps: num(w["plannerSpeedMps"]) ?? 0)
+        }
+        return TC.DockLookIn(fixes: fixes, movingToward: o["movingToward"] as? Bool ?? false, fast: o["fast"] as? Bool ?? false,
+                             standing: o["standing"] as? Bool ?? false, moving: o["moving"] as? Bool ?? false, near: near,
+                             times: times, cancelled: o["cancelled"] as? Bool ?? false, seen: seen, walk: walk,
+                             permission: o["permission"] as? String ?? "inUse", watching: o["watching"] as? Bool ?? true,
+                             leaveAt: num(o["leaveAt"]), canWalk: o["canWalk"] as? Bool ?? false,
+                             next: try (o["next"] as? [String: Any]).map { try doorTripIn($0, name) })
     }
 
     /// (S5) A `restore` event: {memo, tz?} (an empty memo: nothing kept).
@@ -179,6 +214,22 @@ enum TravelJSON {
         if let x = d.tapped { out["tapped"] = x }
         if let x = d.best { out["best"] = x }
         if let x = d.told { out["told"] = x }
+        // (S6a) TCDock's part
+        if let x = d.departure { out["departure"] = timeView(x) }
+        if let x = d.verdict { out["verdict"] = x }
+        if let x = d.atStop { out["atStop"] = x }
+        if let x = d.permission { out["permission"] = x }
+        if let x = d.ask { out["ask"] = x }
+        if let x = d.primary { out["primary"] = x }
+        if let x = d.ring { out["ring"] = ["target": x.target, "minutes": x.minutes] as [String: Any] }
+        if let x = d.metres { out["metres"] = x }
+        if let x = d.fixAge { out["fixAge"] = x }
+        if let x = d.rough { out["rough"] = x }
+        if let x = d.toward { out["toward"] = x }
+        if let b = d.boardingVehicle {
+            out["boardingVehicle"] = ["key": b.key, "line": b.line, "kind": b.kind.rawValue, "level": b.level] as [String: Any]
+        }
+        if let x = d.next { out["next"] = x }
         return out
     }
 
@@ -187,11 +238,32 @@ enum TravelJSON {
             TC.DockFrame.Row(key: r["key"] as? String ?? "", line: r["line"] as? String ?? "",
                              at: try XCTUnwrap(int(r["at"]), name + ": dock row at"))
         }
-        return TC.DockFrame(state: o["state"] as? String ?? "none", tripKey: o["tripKey"] as? String, rides: rows,
-                            dep: int(o["dep"]), start: int(o["start"]), end: int(o["end"]), inAnswer: o["inAnswer"] as? Bool,
-                            remindKey: o["remindKey"] as? String, watchKey: o["watchKey"] as? String,
-                            selected: o["selected"] as? String, tapped: o["tapped"] as? String, best: o["best"] as? String,
-                            told: o["told"] as? [String])
+        var d = TC.DockFrame(state: o["state"] as? String ?? "none", tripKey: o["tripKey"] as? String, rides: rows,
+                             dep: int(o["dep"]), start: int(o["start"]), end: int(o["end"]), inAnswer: o["inAnswer"] as? Bool,
+                             remindKey: o["remindKey"] as? String, watchKey: o["watchKey"] as? String,
+                             selected: o["selected"] as? String, tapped: o["tapped"] as? String, best: o["best"] as? String,
+                             told: o["told"] as? [String])
+        // (S6a) TCDock's part
+        d.departure = try (o["departure"] as? [String: Any]).map { try timeViewIn($0, name) }
+        d.verdict = o["verdict"] as? String
+        d.atStop = o["atStop"] as? Bool
+        d.permission = o["permission"] as? String
+        d.ask = o["ask"] as? String
+        d.primary = o["primary"] as? String
+        if let r = o["ring"] as? [String: Any] {
+            d.ring = TC.DockRing(target: try XCTUnwrap(int(r["target"]), name + ": ring target"),
+                                 minutes: try XCTUnwrap(int(r["minutes"]), name + ": ring minutes"))
+        }
+        d.metres = int(o["metres"])
+        d.fixAge = int(o["fixAge"])
+        d.rough = o["rough"] as? Bool
+        d.toward = o["toward"] as? Bool
+        if let b = o["boardingVehicle"] as? [String: Any] {
+            d.boardingVehicle = TC.Boarding(key: b["key"] as? String ?? "", line: b["line"] as? String ?? "",
+                                            kind: try kind(b["kind"], name), level: int(b["level"]) ?? 0)
+        }
+        d.next = o["next"] as? String
+        return d
     }
 
     /// (S5) `frame.itinerary`.

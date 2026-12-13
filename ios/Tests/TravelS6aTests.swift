@@ -1,35 +1,170 @@
 import XCTest
 
-/// S6a's dock machine (SPEC 4.12, 4.7) run through `TC.step`: the best fix, the at-stop bit, one state for the dock
-/// and the chosen page, "gone" only when Reach says left (INV-25), no location never "ended" (INV-28), one
-/// `ride dock ·` line per change (dock-19), and the dock's own look never taken as an answer.
+/// S6a (SPEC 4.12, 4.7, 5, 6 S6a): the dock machine (`TC.DockRules`, docs/travel/tc-dock-vectors.json: state, ask,
+/// logs), Reach's best fix and at-stop bit (tc-reach-vectors.json `aboutS6a`: best, atStop) and INV-25, 26, 28
+/// (tc-inv-vectors.json `aboutS6a`), shared with Android's TravelCoreTest. The event cases run through a fresh state with
+/// `TC.step`, as the scenario runner does; per step the whole dock frame and the effects.
 final class TravelS6aTests: XCTestCase {
-    private let t0: Double = 1_797_000_000
-    private var dep: Double { t0 + 1_800 }
-    private var door: TC.DoorTripIn {
-        TC.DoorTripIn(rides: [TC.DoorTripIn.Ride(trip: "T305", line: "305", kind: "bus", from: "S1", dep: dep, arr: dep + 900)],
-                      start: dep - 600, end: dep + 1_200)
+    private static func file(_ name: String) throws -> [String: Any] {
+        try TravelFiles.object(name)
     }
 
-    private func live(metres: Double?, acc: Double = 10, age: Double = 5, permission: String = "always", ended: Bool = false,
-                      liveAt: Double? = nil, asOf: Double? = nil) -> TC.DockLive {
-        let time = TC.TimeIn(owner: "T305", stopKey: "S1", at: liveAt ?? dep, scheduled: dep, kind: .dep,
-                             source: .transitous, asOf: liveAt != nil ? asOf : nil)
-        let ride = TC.DockLive.Ride(key: TC.Keys.rideKey(trip: "T305", dep: dep, from: "S1"), line: "305", kind: .bus,
-                                    from: TC.ChangeIn.Stop(name: "Plein", key: "S1"), depTimes: [time], arrSched: dep + 900)
-        let fixes: [TC.DockLive.Fix] = metres.map { [TC.DockLive.Fix(metres: $0, acc: acc, age: age)] } ?? []
-        return TC.DockLive(tripKey: TC.Keys.tripKey(door), rides: [ride], end: dep + 1_200, you: TC.DockLive.You(fixes: fixes),
-                           permission: permission, ended: ended, toName: "home")
+    private static func cases(_ v: [String: Any], _ section: String) throws -> [[String: Any]] {
+        try XCTUnwrap(v[section] as? [[String: Any]], "section " + section)
     }
 
-    private func docked() -> TC.State {
+    private static func canon(_ o: Any?) -> String {
+        guard let x = o, !(x is NSNull) else { return "null" }
+        return TravelJSON.canonical(x)
+    }
+
+    /// An effect as the shared files write it: a log line without its field-log kind.
+    private static func shared(_ e: [String: Any]) -> [String: Any] {
+        var x = e
+        if x["kind"] as? String == "log" { x["logKind"] = nil }
+        return x
+    }
+
+    // MARK: sections
+
+    func test_sections() throws {
+        let dock = try Self.file("tc-dock-vectors.json")
+        XCTAssertEqual(Set(dock.filter { $0.value is [Any] }.keys), ["state", "ask", "logs"])
+        let reach = try Self.file("tc-reach-vectors.json")
+        XCTAssertEqual(Set(reach.filter { $0.value is [Any] }.keys), ["verdict", "best", "atStop"])
+        let inv = try Self.file("tc-inv-vectors.json")
+        for s in ["INV-25", "INV-26", "INV-28"] {
+            XCTAssertNotNil(inv[s] as? [Any], "tc-inv-vectors.json section " + s)
+        }
+    }
+
+    // MARK: the dock machine (SPEC 4.12)
+
+    /// The event cases: per step the whole dock frame, the effects in order and the violations.
+    private func events(_ section: String, min: Int) throws {
+        let cs = try Self.cases(try Self.file("tc-dock-vectors.json"), section)
+        XCTAssertGreaterThanOrEqual(cs.count, min, section)
+        for c in cs {
+            let name: String = section + "/" + (c["name"] as? String ?? "")
+            let input = try XCTUnwrap(c["in"] as? [String: Any], name + ": in")
+            let ev = TravelScenarioRunner.events(input, name)
+            XCTAssertEqual(ev.failures, [], name + ": events")
+            let r = TravelScenarioRunner.run(ev.list, name)
+            XCTAssertEqual(r.failures, [], name + ": run")
+            let w = try XCTUnwrap(c["want"] as? [String: Any], name + ": want")
+            let steps = try XCTUnwrap(w["steps"] as? [[String: Any]], name + ": steps")
+            XCTAssertEqual(r.results.count, steps.count, name + ": steps")
+            for (i, (got, want)) in zip(r.results, steps).enumerated() {
+                let at: String = name + " step \(i)"
+                XCTAssertEqual(TC.Num.whole(got.t), TravelJSON.int(want["t"]), at + ": t")
+                XCTAssertEqual(Self.canon(got.frame["dock"]), Self.canon(want["dock"]), at + ": dock")
+                XCTAssertEqual(Self.canon(got.effects.map(Self.shared)), Self.canon(want["effects"] ?? []), at + ": effects")
+                XCTAssertEqual(got.violations, TravelFiles.strings(want["violations"]), at + ": violations")
+            }
+        }
+    }
+
+    func test_state() throws { try events("state", min: 8) }
+    func test_ask() throws { try events("ask", min: 5) }
+    func test_logs() throws { try events("logs", min: 6) }
+
+    // MARK: Reach.best and the at-stop bit (SPEC 4.7 S6a)
+
+    func test_best() throws {
+        let cs = try Self.cases(try Self.file("tc-reach-vectors.json"), "best")
+        XCTAssertGreaterThanOrEqual(cs.count, 8)
+        for c in cs {
+            let name: String = c["name"] as? String ?? ""
+            let i = try XCTUnwrap(c["in"] as? [String: Any], name)
+            var fixes: [TC.DockLookIn.Fix] = []
+            for f in i["fixes"] as? [[String: Any]] ?? [] {
+                fixes.append(TC.DockLookIn.Fix(metres: try XCTUnwrap(TravelJSON.num(f["metres"]), name),
+                                               acc: try XCTUnwrap(TravelJSON.num(f["acc"]), name),
+                                               age: try XCTUnwrap(TravelJSON.num(f["age"]), name)))
+            }
+            let got = TC.DockReach.best(fixes)
+            if let w = c["want"] as? [String: Any] {
+                XCTAssertEqual(got?.index, TravelJSON.int(w["index"]), name + ": index")
+                XCTAssertEqual(got?.rough, w["rough"] as? Bool, name + ": rough")
+            } else {
+                XCTAssertNil(got?.index, name + ": no best fix")
+            }
+        }
+    }
+
+    func test_atStop() throws {
+        let cs = try Self.cases(try Self.file("tc-reach-vectors.json"), "atStop")
+        XCTAssertGreaterThanOrEqual(cs.count, 6)
+        for c in cs {
+            let name: String = c["name"] as? String ?? ""
+            let i = try XCTUnwrap(c["in"] as? [String: Any], name)
+            XCTAssertEqual(TC.DockReach.atStop(i["bit"] as? Bool ?? false, metres: TravelJSON.int(i["metres"])),
+                           try XCTUnwrap(c["want"] as? Bool, name), name)
+        }
+    }
+
+    // MARK: INV-25, 26, 28 (SPEC 5)
+
+    /// A case: the dock frame after a step and the bit before it; the violations in order with key and detail, and the
+    /// repaired frame.
+    private func dockInv(_ id: String, min: Int) throws {
+        let cs = try Self.cases(try Self.file("tc-inv-vectors.json"), id)
+        XCTAssertGreaterThanOrEqual(cs.count, min, id)
+        var fired = false
+        var clean = false
+        for c in cs {
+            let name: String = id + "/" + (c["name"] as? String ?? "")
+            let fo = try XCTUnwrap(c["frame"] as? [String: Any], name + ": frame")
+            let t: Int = try XCTUnwrap(TravelJSON.int(fo["t"]), name + ": t")
+            let d: TC.DockFrame = try TravelJSON.dockFrameIn(try XCTUnwrap(fo["dock"] as? [String: Any], name + ": dock"), name)
+            let bit: Bool = c["bitBefore"] as? Bool ?? false
+            let found: [TC.Violation] = TC.DockRules.check(d, t: t, bitBefore: bit)
+            let w = try XCTUnwrap(c["want"] as? [String: Any], name + ": want")
+            let want: [[String: Any]] = w["violations"] as? [[String: Any]] ?? []
+            XCTAssertEqual(found.map(\.inv), want.map { $0["inv"] as? String ?? "" }, name + ": violations")
+            XCTAssertEqual(found.map(\.key), want.map { $0["key"] as? String ?? "" }, name + ": keys")
+            XCTAssertEqual(found.map(\.detail), want.map { $0["detail"] as? String ?? "" }, name + ": details")
+            var fixed: TC.DockFrame = d
+            if !found.isEmpty { TC.DockRules.repair(&fixed, found: found, bitBefore: bit) }
+            let rep = try XCTUnwrap(w["repaired"] as? [String: Any], name + ": repaired")
+            let rf = try XCTUnwrap(rep["frame"] as? [String: Any], name + ": repaired frame")
+            XCTAssertEqual(Self.canon(["t": t, "dock": TravelJSON.dock(fixed)] as [String: Any]), Self.canon(rf),
+                           name + ": repaired frame")
+            if found.isEmpty { clean = true } else { fired = true }
+        }
+        XCTAssertTrue(fired, id + " has a violating case")
+        XCTAssertTrue(clean, id + " has a clean case")
+    }
+
+    func test_inv25() throws { try dockInv("INV-25", min: 6) }
+    func test_inv26() throws { try dockInv("INV-26", min: 4) }
+    func test_inv28() throws { try dockInv("INV-28", min: 2) }
+
+    /// Each S6a invariant's guard word (SPEC 2.5: a repair only degrades).
+    func test_guardWords() {
+        XCTAssertEqual(TC.Inv.repairWords("INV-25"), "may be late")
+        XCTAssertEqual(TC.Inv.repairWords("INV-26"), "at-stop recomputed")
+        XCTAssertEqual(TC.Inv.repairWords("INV-28"), "needs location")
+    }
+
+    // MARK: own checks
+
+    private let dep: Double = 1_797_001_200
+
+    private func trip(_ id: String = "T6a", dep: Double? = nil) -> TC.DoorTripIn {
+        let d: Double = dep ?? self.dep
+        return TC.DoorTripIn(rides: [TC.DoorTripIn.Ride(trip: id, line: "6", from: "stop:s", dep: d)], start: d - 300,
+                             end: d + 1200)
+    }
+
+    private func taken(at t: Double) -> TC.State {
         var s = TC.State()
-        _ = TC.step(&s, .user(TC.UserIn(t: t0, take: door, tz: 3600)))
+        _ = TC.step(&s, .user(TC.UserIn(t: t, take: trip(), tz: 3600)))
         return s
     }
 
-    private func look(_ s: inout TC.State, at t: Double, _ l: TC.DockLive) -> TC.Step {
-        TC.step(&s, .dock(TC.DockIn(t: t, tz: 3600, source: "dock", live: l)))
+    private func look(metres: Double, acc: Double = 15, age: Double = 5) -> TC.DockLookIn {
+        TC.DockLookIn(fixes: [TC.DockLookIn.Fix(metres: metres, acc: acc, age: age)])
     }
 
     private func dockLines(_ r: TC.Step) -> [String] {
@@ -39,130 +174,57 @@ final class TravelS6aTests: XCTestCase {
         }
     }
 
-    // MARK: Reach.best and the at-stop bit (SPEC 4.7)
-
-    func test_bestFixTiers() {
-        typealias F = TC.DockLive.Fix
-        // the newest good fix, never an older one
-        let a = TC.DockReach.best([F(metres: 300, acc: 20, age: 50), F(metres: 100, acc: 30, age: 10)])
-        XCTAssertEqual(a?.fix.metres, 100)
-        XCTAssertEqual(a?.rough, false)
-        // only rough ones: the newest rough, said rough
-        let b = TC.DockReach.best([F(metres: 400, acc: 250, age: 100), F(metres: 500, acc: 280, age: 30)])
-        XCTAssertEqual(b?.fix.metres, 500)
-        XCTAssertEqual(b?.rough, true)
-        // a good one beats a newer rough one
-        let c = TC.DockReach.best([F(metres: 80, acc: 90, age: 55), F(metres: 900, acc: 280, age: 1)])
-        XCTAssertEqual(c?.fix.metres, 80)
-        // too old or too rough: none
-        XCTAssertNil(TC.DockReach.best([F(metres: 50, acc: 350, age: 5), F(metres: 50, acc: 50, age: 130)]))
-    }
-
-    func test_atStopBand() {
-        XCTAssertTrue(TC.DockReach.atStop(was: false, metres: 120))
-        XCTAssertFalse(TC.DockReach.atStop(was: false, metres: 150))
-        XCTAssertTrue(TC.DockReach.atStop(was: true, metres: 200))
-        XCTAssertFalse(TC.DockReach.atStop(was: true, metres: 201))
-        XCTAssertTrue(TC.DockReach.atStop(was: true, metres: nil), "no fix keeps it")
-    }
-
-    // MARK: one machine (dock-14, dock-20, INV-26)
-
-    func test_atStopIsOneBitWithHysteresis() throws {
-        var s = docked()
-        var r = look(&s, at: t0 + 60, live(metres: 900))
+    /// A look with no trips is not an answer: the best stays as the last answer left it, and no `want` is asked.
+    func test_lookIsNotAnAnswer() {
+        var s = taken(at: dep - 600)
+        let other: TC.DoorTripIn = trip("T6b", dep: dep + 900)
+        _ = TC.step(&s, .dock(TC.DockIn(t: dep - 590, tz: 3600, trips: [trip(), other], best: 1)))
+        XCTAssertEqual(s.dock.best, TC.Keys.tripKey(other))
+        let r: TC.Step = TC.step(&s, .dock(TC.DockIn(t: dep - 580, tz: 3600, answer: false, look: look(metres: 400))))
+        XCTAssertEqual(s.dock.best, TC.Keys.tripKey(other), "the best stays")
+        XCTAssertFalse(r.effects.contains { if case .want = $0 { return true } else { return false } }, "no want")
+        XCTAssertEqual(r.frame.dock?.metres, 400)
         XCTAssertEqual(r.frame.dock?.state, "watching")
-        XCTAssertEqual(r.frame.dock?.look?.atStop, false)
-        r = look(&s, at: t0 + 120, live(metres: 80))
+    }
+
+    /// The bit holds between enter (120 m) and leave (200 m), with no repair and one line per change; a later clock ages
+    /// the fix until it is no best fix and the bit goes off.
+    func test_bitAndAging() {
+        var s = taken(at: dep - 600)
+        var r: TC.Step = TC.step(&s, .dock(TC.DockIn(t: dep - 500, tz: 3600, answer: false, look: look(metres: 100))))
+        XCTAssertEqual(r.frame.dock?.atStop, true)
         XCTAssertEqual(r.frame.dock?.state, "atStop")
-        let l = try XCTUnwrap(r.frame.dock?.look)
-        XCTAssertTrue(l.atStop)
-        XCTAssertEqual(l.ring?.target, Int(dep), "at the stop the ring counts to the departure")
-        XCTAssertTrue(l.sub.hasPrefix("At Plein"), l.sub)
-        r = look(&s, at: t0 + 180, live(metres: 160))
-        XCTAssertEqual(r.frame.dock?.state, "atStop", "between 120 and 200 m the bit is kept")
-        r = look(&s, at: t0 + 240, live(metres: 260))
-        XCTAssertEqual(r.frame.dock?.look?.atStop, false)
-        XCTAssertNotEqual(r.frame.dock?.state, "atStop")
-        XCTAssertTrue(r.violations.isEmpty, "\(r.violations)")
+        XCTAssertEqual(dockLines(r).count, 1, "\(dockLines(r))")
+        r = TC.step(&s, .dock(TC.DockIn(t: dep - 490, tz: 3600, answer: false, look: look(metres: 180))))
+        XCTAssertEqual(r.frame.dock?.atStop, true, "kept inside 200 m")
+        XCTAssertEqual(r.violations, [])
+        XCTAssertEqual(dockLines(r), [], "unchanged: no line")
+        r = TC.step(&s, .clock(t: dep - 420, tz: 3600))
+        XCTAssertEqual(r.frame.dock?.fixAge, 75, "the fix aged with the clock")
+        XCTAssertEqual(r.frame.dock?.rough, true, "older than 60 s: rough")
+        r = TC.step(&s, .clock(t: dep - 360, tz: 3600))
+        XCTAssertNil(r.frame.dock?.metres, "older than 120 s: no best fix")
+        XCTAssertEqual(r.frame.dock?.atStop, false)
+        XCTAssertEqual(r.violations, [])
     }
 
-    // MARK: gone only when Reach says left (INV-25, dock-3, F9)
-
-    func test_mayBeLateNotGoneUntilGrace() {
-        var s = docked()
-        _ = look(&s, at: t0 + 60, live(metres: 90))
-        var r = look(&s, at: dep + 120, live(metres: 90))
-        XCTAssertEqual(r.frame.dock?.state, "mayBeLate")
-        XCTAssertEqual(r.frame.dock?.look?.verdict, "mayBeLate")
-        r = look(&s, at: dep + 300, live(metres: 90))
-        XCTAssertEqual(r.frame.dock?.state, "mayBeLate", "not gone up to its time + 300 s")
-        r = look(&s, at: dep + 301, live(metres: 90))
-        XCTAssertEqual(r.frame.dock?.state, "gone")
-        XCTAssertEqual(r.frame.dock?.look?.verdict, "left")
-        XCTAssertTrue(r.violations.isEmpty, "\(r.violations)")
-    }
-
-    // MARK: no location (dock-10, INV-28)
-
-    func test_deniedIsNeedsLocationNeverEnded() throws {
-        var s = docked()
-        let r = look(&s, at: t0 + 60, live(metres: nil, permission: "denied", ended: true))
+    /// No location is "Allow location", never ended (dock-10).
+    func test_deniedNeedsLocation() {
+        var s = taken(at: dep - 600)
+        let r: TC.Step = TC.step(&s, .dock(TC.DockIn(t: dep - 500, tz: 3600, answer: false,
+                                                     look: TC.DockLookIn(permission: "denied", watching: false))))
         XCTAssertEqual(r.frame.dock?.state, "needsLocation")
-        let l = try XCTUnwrap(r.frame.dock?.look)
-        XCTAssertEqual(l.primary, "allowLocation")
-        XCTAssertNil(l.ring)
-        XCTAssertTrue(r.violations.isEmpty, "\(r.violations)")
+        XCTAssertEqual(r.frame.dock?.primary, "allowLocation")
+        XCTAssertEqual(r.violations, [])
     }
 
-    // MARK: the log (dock-19, plan-16)
-
-    func test_oneLinePerStateChange() {
-        var s = docked()
-        var r = look(&s, at: t0 + 60, live(metres: 900))
-        var lines = dockLines(r)
-        XCTAssertEqual(lines.count, 1, "\(lines)")
-        XCTAssertTrue(lines.first?.hasPrefix("ride dock · none → watching · 305") ?? false, "\(lines)")
-        XCTAssertTrue(lines.first?.hasSuffix(" · you 900 m (fix 5 s)") ?? false, "\(lines)")
-        r = look(&s, at: t0 + 66, live(metres: 880))
-        XCTAssertEqual(dockLines(r), [], "an unchanged state writes nothing")
-        r = TC.step(&s, .clock(t: t0 + 72, tz: 3600))
-        XCTAssertEqual(dockLines(r), [])
-        r = look(&s, at: t0 + 120, live(metres: 80))
-        lines = dockLines(r)
-        XCTAssertEqual(lines.count, 1, "\(lines)")
-        XCTAssertTrue(lines.first?.hasPrefix("ride dock · watching → atStop · ") ?? false, "\(lines)")
-        // without a fix: "you ? m"
-        var s2 = docked()
-        let r2 = look(&s2, at: t0 + 60, live(metres: nil))
-        XCTAssertTrue(dockLines(r2).first?.hasSuffix(" · you ? m") ?? false, "\(dockLines(r2))")
-    }
-
-    // MARK: the dock's own look is not an answer
-
-    func test_liveLookIsNotAnAnswer() {
-        var s = docked()
-        let other = TC.DoorTripIn(rides: [TC.DoorTripIn.Ride(trip: "T306", line: "306", from: "S1", dep: dep + 600)])
-        _ = TC.step(&s, .dock(TC.DockIn(t: t0 + 30, tz: 3600, trips: [door, other], best: 0, source: "dock")))
-        let key: String = TC.Keys.tripKey(door)
-        let r = look(&s, at: t0 + 60, live(metres: 900))
-        XCTAssertEqual(r.frame.dock?.best, key, "the last answer's best stays")
-        XCTAssertEqual(r.frame.dock?.inAnswer, true)
-        XCTAssertFalse(r.effects.contains { if case .want = $0 { return true }; return false }, "no want for a live look")
-        XCTAssertEqual(r.frame.dock?.tripKey, key)
-    }
-
-    // MARK: S5 stays as it was without an S6a input
-
-    func test_noLookWithoutLiveInput() {
-        var s = TC.State()
-        let r = TC.step(&s, .user(TC.UserIn(t: t0, take: door, tz: 3600)))
-        XCTAssertNil(r.frame.dock?.look)
-        XCTAssertEqual(dockLines(r), [])
-        // a live input for another trip is not this one's
-        var l = live(metres: 50)
-        l.tripKey = "T999|1|S9"
-        let r2 = look(&s, at: t0 + 60, l)
-        XCTAssertNil(r2.frame.dock?.look)
+    /// The look goes with the docked key: a new take shows no S6a part until the next look.
+    func test_lookDroppedOnKeyChange() {
+        var s = taken(at: dep - 600)
+        _ = TC.step(&s, .dock(TC.DockIn(t: dep - 500, tz: 3600, answer: false, look: look(metres: 100))))
+        let r: TC.Step = TC.step(&s, .user(TC.UserIn(t: dep - 490, take: trip("T6c", dep: dep + 600), tz: 3600)))
+        XCTAssertNil(r.frame.dock?.verdict)
+        XCTAssertNil(s.dock.look)
+        XCTAssertFalse(s.dock.atStop)
     }
 }

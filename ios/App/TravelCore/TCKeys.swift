@@ -137,18 +137,21 @@ extension TC {
         var best: Int?
         /// "plan" or "dock".
         var source: String
-        /// (S6a, SPEC 4.12) The docked trip as the host sees it now (its rides' own times, you, your walk, the
-        /// permission); nil: an answer only (S5).
-        var live: DockLive?
+        /// (S6a) It carries trips: an answer (S5). Without trips (only a look) the answer part is skipped: the best,
+        /// the answer line and the want stay as they were.
+        var answer: Bool
+        /// (S6a, SPEC 4.12) The dock's look at the docked trip; nil: none in this event.
+        var look: DockLookIn?
 
         init(t: Double, tz: Int? = nil, trips: [DoorTripIn] = [], best: Int? = nil, source: String = "dock",
-             live: DockLive? = nil) {
+             answer: Bool = true, look: DockLookIn? = nil) {
             self.t = t
             self.tz = tz
             self.trips = trips
             self.best = best
             self.source = source
-            self.live = live
+            self.answer = answer
+            self.look = look
         }
     }
 
@@ -221,9 +224,22 @@ extension TC {
         var tapped: String?
         var best: String?
         var told: [String]?
-        /// (S6a) The dock machine's look (state words, departure, at-stop, ring, primary, ask); nil without an S6a input
-        /// for the docked key.
-        var look: DockLook?
+        /// (S6a, SPEC 4.12) The dock machine's part, only with a docked key and a look (nil otherwise): the
+        /// departure, Reach's verdict, the at-stop bit, the permission, the board ask, the one primary step, the ring,
+        /// the best fix (metres, its age, rough), moving toward the stop, the start gate's boarding vehicle, Take next.
+        var departure: TimeView?
+        var verdict: String?
+        var atStop: Bool?
+        var permission: String?
+        var ask: String?
+        var primary: String?
+        var ring: DockRing?
+        var metres: Int?
+        var fixAge: Int?
+        var rough: Bool?
+        var toward: Bool?
+        var boardingVehicle: Boarding?
+        var next: String?
     }
 
     /// (S5; S7 grows it) The itinerary's version (+1 for each new trip taken) and who planned each leg.
@@ -255,8 +271,11 @@ extension TC {
         /// The last emitted (or restored) Memo.
         var memo: Memo?
         var tz: Int = 3600
-        /// (S6a) The dock machine: the last live input for the docked key, the at-stop bit, what was logged.
-        var machine = DockMachine()
+        /// (S6a) The last look and its time (never in the Memo), the at-stop bit, the (state, verdict, ask) last logged.
+        var look: DockLookIn?
+        var lookT: Double?
+        var atStop = false
+        var logged: DockLogged?
 
         init() {}
 
@@ -325,11 +344,19 @@ extension TC {
         }
 
         /// (S6a) What the watch follows: the docked key, else a Plan row tapped, else the answer's suggestion; while the
-        /// docked trip is planned (more than 20 min before you leave) not the docked key (the carried-over S5 fix: a
-        /// planned dock is not watched).
-        static func watchKey(_ m: DockMemory, state: String) -> String? {
-            if state == "planned" { return m.tapped ?? m.best }
+        /// dock is taken as planned and more than 20 min before you leave, not the docked key (tapped, else best; the
+        /// carried-over S5 fix: a planned dock is not watched).
+        static func watchKey(_ m: DockMemory, t: Double) -> String? {
+            if DockRules.planned(m, t: t) { return m.tapped ?? m.best }
             return m.key ?? m.tapped ?? m.best
+        }
+
+        /// (S6a) The look goes (a key change, a clear, a restore): the at-stop bit and the last logged with it.
+        static func dropLook(_ m: inout DockMemory) {
+            m.look = nil
+            m.lookT = nil
+            m.atStop = false
+            m.logged = nil
         }
 
         /// A user handoff. One `ride plan ·` line for a take-like, a remind, an ask, the clear of a docked trip.
@@ -339,7 +366,7 @@ extension TC {
                 let key: String = Keys.tripKey(tr)
                 if key != m.key {
                     m.version += 1
-                    DockRules.reset(&m.machine)
+                    dropLook(&m)
                 }
                 m.key = key
                 m.snap = TripSnap(tr)
@@ -348,6 +375,11 @@ extension TC {
                 m.tapped = nil
                 m.selected = nil
                 m.inAnswer = nil
+                // (S6a) the switch record is the dock's: "ride dock · switch <short> <span> · <why>"
+                if k == .switchTo, let sw = u.switchTo {
+                    return [.log(kind: .ride, line: "ride dock · switch " + Keys.short(tr) + " " + span(tr, tz: tz) + " · "
+                                 + (sw.why.isEmpty ? "switched" : sw.why))]
+                }
                 return [.log(kind: .ride, line: "ride plan · " + k.verb + " " + Keys.short(tr) + " " + span(tr, tz: tz)
                              + " · docked as " + (m.planned ? "planned" : "watch"))]
             }
@@ -378,7 +410,7 @@ extension TC {
             if let why = u.clear {
                 guard m.key != nil, let sn = m.snap else { return [] }
                 let line: String = "ride plan · clear " + Keys.short(sn) + " · " + (why.isEmpty ? "cleared" : why)
-                DockRules.reset(&m.machine)
+                dropLook(&m)
                 m.key = nil
                 m.snap = nil
                 m.planned = false
@@ -405,12 +437,12 @@ extension TC {
             var out: [Effect] = []
             let tz: Int = d.tz ?? m.tz
             m.tz = tz
-            // (S6a) the dock's own look at the docked trip (its live part, no trips) is not an answer: the best, the
-            // answer and the want stay as the last answer left them
-            if d.live != nil && d.trips.isEmpty && d.source != "plan" {
-                DockRules.take(&m.machine, key: m.key, d)
-                return []
+            // (S6a) a look with no trips is not an answer: the best, the answer line and the want stay as they were
+            if let lk = d.look, m.key != nil {
+                m.look = lk
+                m.lookT = d.t
             }
+            guard d.answer else { return [] }
             let keys: [String] = d.trips.map(Keys.tripKey)
             var bi: Int? = d.best
             if let b = bi, b < 0 || b >= d.trips.count { bi = nil }
@@ -440,7 +472,6 @@ extension TC {
                     }
                 }
             }
-            DockRules.take(&m.machine, key: m.key, d)
             return out
         }
 
@@ -455,7 +486,7 @@ extension TC {
             m.version = mm.version
             m.plannedBy = mm.plannedBy
             m.told = Set(mm.told)
-            DockRules.reset(&m.machine)
+            dropLook(&m)
             for x in mm.once { once.insert(x) }
             return [.log(kind: .ride, line: restoreLine(m))]
         }
@@ -469,10 +500,6 @@ extension TC {
         static func frame(_ m: DockMemory, t: Double, start: StartFrame? = nil) -> DockFrame? {
             guard !m.isEmpty else { return nil }
             var f = DockFrame(state: state(m, t: t))
-            if let made = DockRules.look(m, start: start, t: t) {
-                f.state = made.state
-                f.look = made.look
-            }
             if let k = m.key, let sn = m.snap {
                 f.tripKey = k
                 f.rides = sn.rides.map { DockFrame.Row(key: Keys.rideKey($0), line: $0.line, at: $0.at) }
@@ -482,11 +509,13 @@ extension TC {
                 f.inAnswer = m.inAnswer
             }
             f.remindKey = m.remind
-            f.watchKey = watchKey(m, state: f.state)
+            f.watchKey = watchKey(m, t: t)
             f.selected = m.selected
             f.tapped = m.tapped
             f.best = m.best
             if !m.told.isEmpty { f.told = m.told.sorted(by: Num.bytesLess) }
+            // (S6a) the dock machine's part, with a docked key and a look
+            if let p = DockRules.part(m, t: t, start: start) { DockRules.apply(p, to: &f) }
             return f
         }
 
@@ -513,7 +542,9 @@ extension TC {
         /// The S5 lines of a step.
         static func lines(_ effects: [Effect]) -> [Int] {
             effects.indices.filter { i in
-                if case .log(_, let l) = effects[i] { return l.hasPrefix("ride plan ·") || l.hasPrefix("ride restore ·") }
+                if case .log(_, let l) = effects[i] {
+                    return l.hasPrefix("ride plan ·") || l.hasPrefix("ride restore ·") || l.hasPrefix("ride dock · switch ")
+                }
                 return false
             }
         }

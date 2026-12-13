@@ -392,5 +392,230 @@
    "want": "toCome",
    "why": "no time: nothing to judge"
   }
- ]
+ ],
+ "best": [
+  {
+   "name": "network fix, GPS fix (dock-20)",
+   "in": {
+    "fixes": [
+     {
+      "metres": 1500,
+      "acc": 900,
+      "age": 10
+     },
+     {
+      "metres": 80,
+      "acc": 15,
+      "age": 50
+     }
+    ]
+   },
+   "want": {
+    "index": 1,
+    "rough": false
+   },
+   "why": "the newest fix is 900 m rough; the GPS one 50 s old is good (acc <= 100, age <= 60)"
+  },
+  {
+   "name": "a 3 min old fix only (plan-16)",
+   "in": {
+    "fixes": [
+     {
+      "metres": 1500,
+      "acc": 20,
+      "age": 180
+     }
+    ]
+   },
+   "want": null,
+   "why": "older than 120 s: no best fix, never the stale one"
+  },
+  {
+   "name": "two good fixes: the newest",
+   "in": {
+    "fixes": [
+     {
+      "metres": 300,
+      "acc": 15,
+      "age": 30
+     },
+     {
+      "metres": 250,
+      "acc": 15,
+      "age": 10
+     }
+    ]
+   },
+   "want": {
+    "index": 1,
+    "rough": false
+   },
+   "why": "smallest age wins"
+  },
+  {
+   "name": "only a rough fix",
+   "in": {
+    "fixes": [
+     {
+      "metres": 400,
+      "acc": 250,
+      "age": 90
+     }
+    ]
+   },
+   "want": {
+    "index": 0,
+    "rough": true
+   },
+   "why": "acc <= 300 and age <= 120: rough"
+  },
+  {
+   "name": "the good edge",
+   "in": {
+    "fixes": [
+     {
+      "metres": 400,
+      "acc": 100,
+      "age": 60
+     }
+    ]
+   },
+   "want": {
+    "index": 0,
+    "rough": false
+   },
+   "why": "acc 100 and age 60 are still good"
+  },
+  {
+   "name": "a good fix beats a newer rough one",
+   "in": {
+    "fixes": [
+     {
+      "metres": 400,
+      "acc": 250,
+      "age": 5
+     },
+     {
+      "metres": 380,
+      "acc": 40,
+      "age": 55
+     }
+    ]
+   },
+   "want": {
+    "index": 1,
+    "rough": false
+   },
+   "why": "good first, newest within good"
+  },
+  {
+   "name": "the same age: list order",
+   "in": {
+    "fixes": [
+     {
+      "metres": 200,
+      "acc": 15,
+      "age": 20
+     },
+     {
+      "metres": 210,
+      "acc": 15,
+      "age": 20
+     }
+    ]
+   },
+   "want": {
+    "index": 0,
+    "rough": false
+   },
+   "why": "ties keep the first"
+  },
+  {
+   "name": "too rough",
+   "in": {
+    "fixes": [
+     {
+      "metres": 100,
+      "acc": 301,
+      "age": 5
+     }
+    ]
+   },
+   "want": null,
+   "why": "acc over 300: none"
+  },
+  {
+   "name": "no fixes",
+   "in": {
+    "fixes": []
+   },
+   "want": null,
+   "why": "none"
+  }
+ ],
+ "atStop": [
+  {
+   "name": "enter at 120 m",
+   "in": {
+    "bit": false,
+    "metres": 120
+   },
+   "want": true,
+   "why": "TripDock.atStop: <= 120 m"
+  },
+  {
+   "name": "not yet at 121 m",
+   "in": {
+    "bit": false,
+    "metres": 121
+   },
+   "want": false,
+   "why": "outside the enter radius"
+  },
+  {
+   "name": "kept at 200 m",
+   "in": {
+    "bit": true,
+    "metres": 200
+   },
+   "want": true,
+   "why": "inside the leave radius (DueLeft.NEAR_METRES)"
+  },
+  {
+   "name": "left at 201 m",
+   "in": {
+    "bit": true,
+    "metres": 201
+   },
+   "want": false,
+   "why": "over 200 m: off"
+  },
+  {
+   "name": "no fix: off",
+   "in": {
+    "bit": true
+   },
+   "want": false,
+   "why": "no best fix: not at the stop"
+  },
+  {
+   "name": "at the stop",
+   "in": {
+    "bit": false,
+    "metres": 0
+   },
+   "want": true,
+   "why": "0 m"
+  },
+  {
+   "name": "band without the bit",
+   "in": {
+    "bit": false,
+    "metres": 150
+   },
+   "want": false,
+   "why": "150 m is not at the stop unless you were"
+  }
+ ],
+ "aboutS6a": "S6a (SPEC 4.7). best: in {fixes: [{metres, acc, age}]} (the fixes the host heard, any order); want {index, rough} or null: the newest fix (smallest age, ties: list order) with acc <= 100 and age <= 60; else the newest with acc <= 300 and age <= 120, rough true; else null. It replaces Android Locator.last (the dock and Plan). atStop: in {bit (at the stop before), metres? (the best fix's, whole)}; want: metres known and (metres <= 120 or (bit and metres <= 200))."
 }

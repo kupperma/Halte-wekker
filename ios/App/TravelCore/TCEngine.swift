@@ -139,6 +139,7 @@ extension TC {
         let prev: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
         let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)
+        var bitBefore: Bool = s.dock.atStop
         var frame: Frame
         var effects: [Effect]
         var violations: [Violation]
@@ -147,7 +148,9 @@ extension TC {
             switch e {
             case .user(let u): effects = Dock.user(&s.dock, u)
             case .dock(let d): effects = Dock.dock(&s.dock, d)
-            case .restore(let r): effects = Dock.restore(&s.dock, once: &s.once, r)
+            case .restore(let r):
+                effects = Dock.restore(&s.dock, once: &s.once, r)
+                bitBefore = false
             default: effects = []
             }
             frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: s.ride.frame, start: s.start.frame,
@@ -159,6 +162,7 @@ extension TC {
             effects = made.effects
             violations = made.violations
         }
+        if s.dock.key != before.key { bitBefore = false }
         let df: DockFrame? = Dock.frame(s.dock, t: t, start: s.start.frame)
         if let d = df {
             frame.dock = d
@@ -177,6 +181,7 @@ extension TC {
                         s.dock.key = before.key
                         s.dock.snap = before.snap
                         s.dock.planned = before.planned
+                        Dock.dropLook(&s.dock)
                     case "INV-22":
                         if case .user(let u) = e {
                             if Dock.take(u) != nil {
@@ -196,24 +201,25 @@ extension TC {
                 }
             }
         }
-        // (S6a) the dock machine: INV-25, 26, 28 on its look (repaired by downgrading), then one `ride dock ·` line per
-        // state change, verdict change or new ask (dock-19)
-        if var d = frame.dock, d.look != nil {
-            let found: [Violation] = DockRules.check(d, live: s.dock.machine.live, t: t)
-            if !found.isEmpty {
-                DockRules.repair(&d, found: found)
-                frame.dock = d
-                for v in found {
-                    violations.append(v)
-                    if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
-                        let label: String = d.look.map { Log.label(line: $0.ride.line, key: Keys.tripOf($0.ride.key)) } ?? v.key
-                        effects.append(.log(kind: .ride, line: Log.guardLine(v, label: label)))
-                    }
+        // (S6a) the dock machine: INV-25, 26, 28 on its part (repaired by downgrading), then the at-stop bit kept and one
+        // `ride dock ·` line when its (state, verdict, ask) changed (dock-19)
+        let found6: [Violation] = DockRules.check(frame.dock, t: frame.t, bitBefore: bitBefore)
+        if !found6.isEmpty, var d = frame.dock {
+            DockRules.repair(&d, found: found6, bitBefore: bitBefore)
+            frame.dock = d
+            for v in found6 {
+                violations.append(v)
+                if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                    effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "none" : v.key)))
                 }
             }
         }
-        effects += DockRules.track(&s.dock.machine, state: frame.dock?.look != nil ? frame.dock?.state : nil,
-                                   look: frame.dock?.look, tz: s.dock.tz)
+        if let at = frame.dock?.atStop {
+            s.dock.atStop = at
+        } else if s.dock.look == nil {
+            s.dock.atStop = false
+        }
+        if let ln = DockRules.line(&s.dock, frame.dock) { effects.append(.log(kind: .ride, line: ln)) }
         if frame.dock != nil {
             let mo: Memo = Dock.memo(s.dock, once: s.once, rideKey: s.ride.frame?.key)
             if case .restore = e {

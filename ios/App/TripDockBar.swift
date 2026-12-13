@@ -265,9 +265,7 @@ struct TripDockBar: View {
         i.ended = go.arrived || !go.watching
         // (travel S6a, SPEC 4.12) at the stop, may be late, gone and no location are the dock machine's (`frame.dock`),
         // the one the chosen page reads too (dock-14, INV-26); before its first look: no at-stop, no "may be late"
-        if !i.riding, go.docked, let t, let d = DockRead.look(t) {
-            return DockRead.shown(d.state, leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970)
-        }
+        if !i.riding, go.docked, let d = DockRead.frame(t) { return DockRead.shown(d.state) }
         return TripDock.state(i)
     }
 
@@ -284,7 +282,7 @@ struct TripDockBar: View {
             i.stopMetres = h.distance(from: CLLocation(latitude: a, longitude: o))
         }
         // (travel S6a) at its stop as the dock machine has it (enter 120 m, leave 200 m; INV-26)
-        i.atStop = DockRead.look(t)?.look.atStop ?? (s == .atStop)
+        i.atStop = DockRead.frame(t)?.atStop ?? (s == .atStop)
         i.seen = go.seen != nil || go.onBoard != nil
         i.moving = nearby.freshMoving(now: now)
         i.vehicles = nearby.freshVehicles(now: now)
@@ -303,7 +301,7 @@ struct TripDockBar: View {
         guard i.docked, !i.riding, !i.standing else { return .nothing }
         if picking == t.id || !go.gateAsk.isEmpty { return .pick }      // (travel S2a) the start gate asks "Which one?"
         // (travel S6a) the dock machine's ask, the one the chosen page shows
-        if let d = DockRead.look(t) { return DockRead.ask(d.look) }
+        if let d = DockRead.frame(t) { return DockRead.ask(d) }
         return BoardAsk.prompt(i)
     }
 
@@ -359,11 +357,11 @@ struct TripDockBar: View {
         // stop's ("At Veghel, Busstation", the minutes to the departure), the button never "Walk to …"
         // (travel S6a, SPEC 4.12) the at-stop bit, the ring's target, may be late and no location are the dock machine's
         // (`frame.dock`): the chosen page shows the same (dock-14, INV-26)
-        let machine: (state: String, look: TC.DockLook)? = DockRead.look(t)
-        let here: Bool = machine?.look.atStop ?? false
+        let machine: TC.DockFrame? = DockRead.frame(t)
+        let here: Bool = machine?.atStop ?? false
         let walkState: DockLine.Walk = Self.walkShown(walkNow(t, now: now), atStop: here)
         let shown: TripDock.State = s
-        let target: Double = machine?.look.ring.map { Double($0.target) }
+        let target: Double = machine?.ring.map { Double($0.target) }
             ?? DockLine.ringTarget(state: shown, leave: t.start.timeIntervalSince1970, departure: dep.timeIntervalSince1970)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         let atStop: Bool = shown == .atStop || shown == .boarding

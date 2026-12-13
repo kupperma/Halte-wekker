@@ -771,9 +771,9 @@ extension TC {
             case "INV-23": return "previous trip kept"
             case "INV-24": return "one line"
             case "INV-37": return "restored"
-            case "INV-25": return "state may be late"
-            case "INV-26": return "words recomputed"
-            case "INV-28": return "state needs location"
+            case "INV-25": return "may be late"
+            case "INV-26": return "at-stop recomputed"
+            case "INV-28": return "needs location"
             default: return "repaired"
             }
         }

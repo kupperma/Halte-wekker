@@ -413,7 +413,7 @@ final class GoStore: ObservableObject {
                 // the clock
                 if self.watching, !self.movingUnknown, self.here != nil, Net.online {
                     if self.stopIfMissed(now: Date()) { return }
-                    self.sendLive(now: Date())      // (travel S6a) the dock machine's look, from this loop (SPEC 3.5)
+                    self.sendLook(now: Date())      // (travel S6a) the dock machine's look, from this loop (SPEC 3.5)
                 } else {
                     self.tick(now: Date())
                 }
@@ -624,7 +624,7 @@ final class GoStore: ObservableObject {
     /// (travel S1a) The time for the core from the loops that run anyway (SPEC 3.5: no new timer).
     private func tick(now: Date) {
         TravelHost.shared.send(.clock(t: now.timeIntervalSince1970, tz: TravelHost.tz(now)))
-        sendLive(now: now)
+        sendLook(now: now)
     }
 
     /// A first ride in `GoWatch`'s plain values (its live time: Transitous's, else OVapi's, `fedTrip`).
@@ -2225,72 +2225,71 @@ final class GoStore: ObservableObject {
         dockVerb = .switchTo
         let best: Int? = self.best.flatMap { b in found.firstIndex { $0.key == b.key } }
         TravelHost.shared.send(.dock(TC.DockIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), trips: found.map(\.tripIn),
-                                               best: best, source: "dock", live: liveIn(now: now))))
+                                               best: best, source: "dock", look: lookIn(now: now))))
     }
 
     /// (travel S6a, SPEC 4.12) The dock machine's look at the docked trip, from the loops that run anyway (SPEC 3.5: no
-    /// new timer, nothing fetched): its live part only, never an answer (the core keeps the last answer's best).
-    private func sendLive(now: Date) {
-        guard let l = liveIn(now: now) else { return }
-        TravelHost.shared.send(.dock(TC.DockIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), source: "dock", live: l)))
+    /// new timer, nothing fetched): a look only, never an answer (the core keeps the last answer's best and want).
+    private func sendLook(now: Date) {
+        guard let l = lookIn(now: now) else { return }
+        TravelHost.shared.send(.dock(TC.DockIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), source: "dock", answer: false,
+                                               look: l)))
     }
 
-    /// (travel S6a, SPEC 4.12) The trip this store watches (the ride you chose, else its pick) as the dock machine takes
-    /// it: each ride's departure at its stop with its source and age (dock-6: a fed OVapi time ages from the feed's own
-    /// time, a Transitous one from the answer's; a saved answer's is the timetable's), where you are against its first
-    /// stop (the fixes `Reach.best` picks from), the walk, the location permission and the buses and trains around you.
-    /// The watch's anchor (`GoWatch`, the departure it watched first) is not touched by it.
-    private func liveIn(now: Date) -> TC.DockLive? {
-        guard !demo, isOpen, watching, let w = chosen ?? best else { return nil }
-        let answered: Date? = asOf == nil ? updated : nil
-        let rides: [TC.DockLive.Ride] = w.rides.map { r in
-            let fed: Bool = fedIds.contains(r.tripId)
-            let at: Date? = r.live ? (fed ? fedAt[r.tripId] ?? answered : answered) : nil
-            let dep: TC.TimeIn = TripManager.changeTime(r.tripId, stop: r.fromId, at: r.departure.timeIntervalSince1970,
-                                                        sched: r.scheduledDeparture.timeIntervalSince1970, kind: .dep,
-                                                        source: fed ? .ovapi : .transitous, asOf: at)
-            var platform: TC.DockLive.Platform? = nil
-            if r.isTrain, r.platform != nil || r.plannedPlatform != nil {
-                platform = TC.DockLive.Platform(planned: r.plannedPlatform ?? r.platform, live: r.platform)
-            }
-            return TC.DockLive.Ride(key: r.key, line: r.line, kind: r.isTrain ? .train : .bus,
-                                    from: TC.ChangeIn.Stop(name: r.fromStop, key: r.fromId), depTimes: [dep],
-                                    arrSched: r.scheduledArrival.timeIntervalSince1970, cancelled: r.cancelled, platform: platform,
-                                    walkBefore: r.walkBefore)
-        }
-        var you: TC.DockLive.You? = nil
+    /// (travel S6a, SPEC 4.12) The trip the core has docked (the ride you chose, else this store's pick, as `syncDock`
+    /// hands it over) as the dock machine looks at it: your fixes against its first stop (`Reach.best` picks), moving
+    /// toward it, speed alone, the buses and trains around you, its first ride's departure at its stop with its source
+    /// and age (dock-6: a fed OVapi time ages from the feed's own time, a Transitous one from the answer's; a saved
+    /// answer's is the timetable's), your walk, the location permission, whether the watch runs, when you leave, whether
+    /// a walk can be shown and the trip Take next docks. Nil while the core holds another trip. The watch's anchor
+    /// (`GoWatch`, the departure it watched first) is not touched by it.
+    private func lookIn(now: Date) -> TC.DockLookIn? {
+        guard !demo, isOpen, let w = chosen ?? best, TravelHost.shared.frame.dock?.tripKey == w.key else { return nil }
         let f: Ride = w.first
+        let answered: Date? = asOf == nil ? updated : nil
+        let fed: Bool = fedIds.contains(f.tripId)
+        let at: Date? = f.live ? (fed ? fedAt[f.tripId] ?? answered : answered) : nil
+        let dep: TC.TimeIn = TripManager.changeTime(f.tripId, stop: f.fromId, at: f.departure.timeIntervalSince1970,
+                                                    sched: f.scheduledDeparture.timeIntervalSince1970, kind: .dep,
+                                                    source: fed ? .ovapi : .transitous, asOf: at)
+        var look = TC.DockLookIn(times: [dep], cancelled: f.cancelled, walk: TripManager.walkIn())
         if f.fromId != "onboard", let a = f.fromLat, let o = f.fromLon {
             let stop = CLLocation(latitude: a, longitude: o)
             var seen = Set<Date>()
-            let fixes: [TC.DockLive.Fix] = [here, trip?.lastFix].compactMap { $0 }.compactMap { l in
+            look.fixes = [here, trip?.lastFix].compactMap { $0 }.compactMap { l in
                 guard l.horizontalAccuracy >= 0, seen.insert(l.timestamp).inserted else { return nil }
-                return TC.DockLive.Fix(metres: l.distance(from: stop), acc: l.horizontalAccuracy,
-                                       age: max(0, now.timeIntervalSince(l.timestamp)))
+                return TC.DockLookIn.Fix(metres: l.distance(from: stop), acc: l.horizontalAccuracy,
+                                         age: max(0, now.timeIntervalSince(l.timestamp)))
             }
-            let newest: Double? = fixes.min { $0.age < $1.age }?.metres
-            var toward = false
-            if let m = newest {
+            if let m = look.fixes.min(by: { $0.age < $1.age })?.metres {
                 // in steps of `towardMetres`: the last step's way, for `towardFor` seconds (standing still is not toward)
                 if let last = liveLast, last.key == w.key {
                     if m < last.metres - Self.towardMetres {
-                        toward = true; liveLast = (w.key, m, now, true)
+                        look.movingToward = true; liveLast = (w.key, m, now, true)
                     } else if m > last.metres + Self.towardMetres {
                         liveLast = (w.key, m, now, false)
                     } else {
-                        toward = last.toward && now.timeIntervalSince(last.at) <= Self.towardFor
+                        look.movingToward = last.toward && now.timeIntervalSince(last.at) <= Self.towardFor
                     }
                 } else {
                     liveLast = (w.key, m, now, false)
                 }
             }
-            you = TC.DockLive.You(fixes: fixes, movingToward: toward, speedMps: max(0, trip?.currentSpeed ?? 0), moving: movingUnknown)
         }
-        let permission: String = trip?.locationDenied == true ? "denied" : trip?.always == true ? "always" : "inUse"
-        return TC.DockLive(tripKey: w.key, rides: rides, end: w.end.timeIntervalSince1970, walkAfterS: Double(w.walkAfter * 60),
-                           byUser: chosen != nil, you: you, walk: TripManager.walkIn(), permission: permission,
-                           vehicles: DockNearby.shared.freshVehicles(now: now), riding: (trip?.phase ?? .idle) != .idle,
-                           ended: arrived || !watching, standing: standing != nil, toName: dest.short)
+        look.fast = movingUnknown
+        look.standing = standing != nil
+        look.moving = DockNearby.shared.freshMoving(now: now)
+        look.near = DockNearby.shared.freshVehicles(now: now).map {
+            TC.DockLookIn.Near(trip: $0.tripId, line: $0.line, train: $0.isTrain, headsign: $0.headsign, metres: $0.metres)
+        }
+        look.permission = trip?.locationDenied == true ? "denied" : trip?.always == true ? "always" : "inUse"
+        look.watching = watching && !arrived
+        look.leaveAt = w.start.timeIntervalSince1970
+        look.canWalk = standing == nil && f.walkBefore > 0 && f.fromId != "onboard" && f.fromLat != nil && f.fromLon != nil
+        // Take next: the trip this store follows now when it leaves later than the docked one, else the next later one
+        let later: [DoorTrip] = ([best].compactMap { $0 } + others).filter { $0.key != w.key && $0.first.departure > f.departure }
+        look.next = later.first?.tripIn
+        return look
     }
 
     /// (travel S6a) Closer to the docked trip's stop by this much since the last look: moving toward it (`Reach`).
