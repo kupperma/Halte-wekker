@@ -193,6 +193,21 @@ final class LegacyReaderTests: XCTestCase {
         // HostGrepTests.test_resumeFromFrame will once host-greps.json has its ios entry
         let resume: [String: Any] = ["within": "func endTrip\\(", "mustContain": ["TC\\.Project\\.resume\\(TravelHost\\.shared\\.frame\\)"]]
         bad += try HostGrepTests.problems(resume, TravelFiles.source("ios/App/TripManager.swift")).map { "ios/App/TripManager.swift " + $0 }
+        // (S6b review) the rest of the Go page says the hero's leave minute too: the compare row of the trip you watch
+        // (and of the docked one) and "You · leave by" on the trip line, never the planner's start beside the dock's
+        // leaveAt; the Go card's walk words take the leave clock's own inputs (no map route beside the core's fix)
+        let page: [(String, [String: Any])] = [
+            ("ios/App/GoNew.swift", ["within": "private func compareRow\\(", "mustContain": ["DockRead\\.leave\\(o\\)"],
+                                     "mustNotContain": ["Fmt\\.hhmm\\(o\\.start\\)"]]),
+            ("ios/App/GoNew.swift", ["mustContain": ["TripLine\\(trip: t,[^\\n]*leave: DockRead\\.leave\\(t\\)"],
+                                     "mustNotContain": ["DockRead\\.walkShown\\([^)]*metres"]]),
+            ("ios/App/Go.swift", ["within": "private var layout:", "mustContain": ["Stop\\(name: \"You\", time: youLeave"],
+                                  "mustNotContain": ["time: trip\\.start"]]),
+            // an on-board trip has no walk: an S6a look, no leave clock or late notices for it (as Android's DockFeed)
+            ("ios/App/Go.swift", ["within": "private func lookIn\\(",
+                                  "mustContain": ["look\\.walkBefore = f\\.fromId != \"onboard\" \\? f\\.walkBefore : nil"]]),
+        ]
+        for (f, e) in page { bad += try HostGrepTests.problems(e, TravelFiles.source(f)).map { f + " " + $0 } }
         XCTAssertEqual(bad, [], "legacy reads left in s6b (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 

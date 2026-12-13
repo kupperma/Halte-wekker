@@ -2327,8 +2327,9 @@ final class GoStore: ObservableObject {
         look.permission = trip?.locationDenied == true ? "denied" : trip?.always == true ? "always" : "inUse"
         look.watching = watching && !arrived
         // (travel S6b, SPEC 4.7) the one leave clock's inputs: the planner's walk to the first stop (whole minutes), the
-        // stop's name and the ride's words for the notices
-        look.walkBefore = f.walkBefore
+        // stop's name and the ride's words for the notices. (S6b review) Not for a trip from on board (you are on its
+        // first ride already: no walk, no leave clock and no late notices for it), as Android's DockFeed
+        look.walkBefore = f.fromId != "onboard" ? f.walkBefore : nil
         look.stop = Fmt.place(f.fromStop)
         look.what = Self.what(f)
         look.canWalk = standing == nil && f.walkBefore > 0 && f.fromId != "onboard" && f.fromLat != nil && f.fromLon != nil
@@ -2686,7 +2687,14 @@ struct TripLine: View {
     let end: Date
     /// NS's word on its trains (their platform now) by ride id, for the platform chips.
     var rails: [String: RailInfo] = [:]
+    /// (travel S6b review, INV-27) When to leave, as the caller's hero says it: the Go page passes the one leave clock
+    /// (`DockRead.leave`, the dock's `leaveAt` for the docked trip), so "You · leave by" is the minute the dock, the hero
+    /// and Time to go say; nil (a plan): the trip's own start.
+    var leave: Date? = nil
     var tap: (Ride) -> Void = { _ in }
+
+    /// "You · leave by": the caller's leave time, else the trip's own start.
+    private var youLeave: Date { leave ?? trip.start }
 
     private var ink: Color { DS.text }
     private var muted: Color { DS.secondary }
@@ -2703,7 +2711,7 @@ struct TripLine: View {
         var stops: [Stop] = [], segs: [Seg] = [], boardAt: [String: Int] = [:]
         let f = trip.first
         if f.walkBefore > 0 {
-            stops.append(Stop(name: "You", time: trip.start, sub: "leave by · \(f.walkBefore) min walk"))
+            stops.append(Stop(name: "You", time: youLeave, sub: "leave by · \(f.walkBefore) min walk"))
             segs.append(Seg(ride: nil, height: 26))
         }
         for (i, r) in trip.rides.enumerated() {

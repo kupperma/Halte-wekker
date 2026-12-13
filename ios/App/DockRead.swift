@@ -54,11 +54,17 @@ enum DockRead {
                                                                    walk: walk)))
     }
 
-    /// Your walk to `t`'s first stop for its words ("6 min walk (2 min spare)"): the core's `TC.Reach.shown` on the walk
-    /// inputs its leave clock takes (`TripManager.walkIn`) and, for the docked trip, the machine's best fix (else
-    /// `metres`), never a second reading of the habit store.
-    static func walkShown(_ t: DoorTrip, metres: Double? = nil) -> WalkPlan.Shown {
-        let m: Int? = part(t, TravelHost.shared.frame.dock)?.metres ?? metres.map { TC.Num.whole($0) }
+    /// Is `t` the trip the dock machine has docked and looked at (its leave time is the frame's)?
+    static func docked(_ t: DoorTrip) -> Bool { part(t, TravelHost.shared.frame.dock) != nil }
+
+    /// Your walk to `t`'s first stop for its words ("6 min walk · leave in 4 min (2 min spare)"): the core's
+    /// `TC.Reach.shown` on exactly the inputs `leave(t)` takes, so the walk, its spare and the leave time on one line come
+    /// from one reading (INV-27): for the docked trip the machine's best fix (straight metres, which the core walks as
+    /// streets, x 1.3), else none (the planner's walk at its own speed, as `leaveOf`). (travel S6b review) Never the map's
+    /// walking route beside the core's straight line: the walk would then not add up to the leave time it is shown with.
+    static func walkShown(_ t: DoorTrip) -> WalkPlan.Shown {
+        let d: TC.DockFrame? = part(t, TravelHost.shared.frame.dock)
+        let m: Int? = d?.leaveAt != nil ? d?.metres : nil
         return TC.Reach.shown(walkBefore: t.first.walkBefore, metres: m, walk: TripManager.walkIn())
     }
 

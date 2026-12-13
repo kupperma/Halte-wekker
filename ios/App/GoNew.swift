@@ -423,7 +423,8 @@ struct GoViewNew: View {
             if let h = Risk.history(t) { DSNote(icon: "clock.arrow.circlepath", tint: DS.accentText, text: h) }
             Rectangle().fill(DS.divider).frame(height: 1)
             DSHeader(title: "Your trip")
-            TripLine(trip: t, others: go.others, dest: destWord, end: trip.doorEnd(of: t), rails: rails(t)) { r in
+            // (travel S6b review, INV-27) "You · leave by" is the hero's leave minute (the one leave clock)
+            TripLine(trip: t, others: go.others, dest: destWord, end: trip.doorEnd(of: t), rails: rails(t), leave: DockRead.leave(t)) { r in
                 openRoute(LiveTrackTarget(tripId: r.tripId, line: r.line, headsign: r.headsign.isEmpty ? Fmt.place(r.toStop) : r.headsign,
                                             stopName: r.fromStop, time: r.departure, rail: r.isTrain))
             }
@@ -486,7 +487,7 @@ struct GoViewNew: View {
         if let tg = target { walk = { walkTo = tg } }
         // (0.40) your own walk, with 2 minutes spare: "6 min walk · leave in 4 min (2 min spare)"
         // (travel S6b, INV-27) the time to leave is the one leave clock's (`DockRead.leave`)
-        let ws: WalkPlan.Shown = DockRead.walkShown(t, metres: walkMetres)
+        let ws: WalkPlan.Shown = DockRead.walkShown(t)
         let leaveBy: Date? = f.walkBefore > 0 ? DockRead.leave(t) : nil
         // (0.54.14, H3) "Find another way" on a cancelled or cut-short train, while it can still plan again
         let g: GoStore = go
@@ -635,7 +636,10 @@ struct GoViewNew: View {
         let from: String = "from \(Fmt.place(o.first.fromStop))" + (changes > 0 ? " · \(changes) change\(changes > 1 ? "s" : "")" : "")
         let parts: [String] = [later, from, tightWords, Risk.history(o)].compactMap { $0 }
         let worse: Bool = !mine && later != "same time" && !later.hasSuffix("sooner")
-        return DS.TripRow(leave: Fmt.hhmm(o.start), arrive: Fmt.hhmm(o.end), legs: Self.legs(o),
+        // (travel S6b review, INV-27) the trip you watch (and the docked one) leaves at the one leave clock's minute, the
+        // hero's and the dock's (`DockRead.leave`); the other ways at their own start, to compare
+        let leave: Date = mine || DockRead.docked(o) ? DockRead.leave(o) : o.start
+        return DS.TripRow(leave: Fmt.hhmm(leave), arrive: Fmt.hhmm(o.end), legs: Self.legs(o),
                           duration: Fmt.rideText(o.end.timeIntervalSince(o.start) / 60), note: parts.joined(separator: " · "),
                           warn: tight != nil || worse, selected: mine) {
             take(o, mine: mine)
