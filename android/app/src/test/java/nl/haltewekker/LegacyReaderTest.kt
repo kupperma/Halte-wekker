@@ -83,6 +83,16 @@ class LegacyReaderTest {
         checkStep("s6a")
     }
 
+    /**
+     * S6b (SPEC 4.12, 2.6, A.2; dock-15, dock-16, INV-27): the dock bar, the chosen page, the home card, Plan and the
+     * widget's docked entry read the core's one leave clock (`frame.dock.leaveAt` and its words, through `DockLooks`,
+     * `DockStep.leaveAt`, `DockWidget`): no walk of their own (`WalkPlan`; the dock and the chosen page not `WalkWords`
+     * either), no leave words of the plan's start, and no Time to go of their own (the service posts the core's).
+     */
+    @Test fun s6b() {
+        checkStep("s6b")
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     /**
      * S4 (SPEC 4.10, 2.6, A.2; ride-2, live-6, ride-10): the ride screen, its tabs, its stops and the live link go by the

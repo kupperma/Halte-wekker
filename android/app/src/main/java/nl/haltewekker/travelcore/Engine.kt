@@ -19,6 +19,8 @@ object TC {
     fun step(s: State, e: Event): Step {
         val t = timeOf(e)
         val m = s.dock
+        // S6b fix: told forgets the notice ids of rides that left more than a day ago (never on a restore)
+        if (e !is Event.Restore) Keys.pruneTold(m, t)
         // the S5 part before this step (at this step's t), and the docked identity INV-23's repair keeps
         val prev = Keys.frame(m, t, s.start.frame)?.let { Keys.Part(it, Keys.itinerary(m)) }
         val before = Triple(m.key, m.snap, m.planned)

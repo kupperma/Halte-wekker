@@ -235,7 +235,9 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                     }
                     // 4. the steps, folded away
                     AnimatedVisibility(fit.steps, enter = fadeIn(show) + expandVertically(), exit = fadeOut(show) + shrinkVertically()) {
-                        StepsCard(shown, trips, destination, destName, home, reduce, onSwitch)
+                        // (travel S6b, INV-27) the docked trip's walk step at the core's one leave clock
+                        StepsCard(shown, trips, destination, destName, home, reduce, onSwitch,
+                            leave = if (dockedShown && step != null) step.leaveAt else shown.start)
                     }
                     // (0.21.19) NS's word on the trip's trains (the trip line says it at the stop)
                     if (fit.details && !here) TrainNoticeLines(shown.rides)
@@ -382,11 +384,11 @@ private fun HeroRing(minutes: Int, atStop: Boolean, size: androidx.compose.ui.un
 /** "5 steps", folded: each step's time and what to do; the stops in between under a ride; the first ride's departures. */
 @Composable
 private fun StepsCard(t: DoorTrip, trips: List<DoorTrip>, destination: String, destName: String, home: Boolean, reduce: Boolean,
-                      onSwitch: (DoorTrip) -> Unit) {
+                      onSwitch: (DoorTrip) -> Unit, leave: Double = t.start) {
     val c = DS.t
     // (0.21.25) folded for each trip shown
     var open by rememberSaveable(t.id) { mutableStateOf(false) }
-    val steps = ChosenTrip.steps(t.start, t.end, t.rides.map {
+    val steps = ChosenTrip.steps(leave, t.end, t.rides.map {
         ChosenTrip.Ride(it.line, it.isTrain, it.departure, it.arrival, it.fromStop, it.toStop, it.platform, it.walkBefore)
     }, destName, home, t.walkAfter)
     val title = ChosenTrip.stepsTitle(steps.size)

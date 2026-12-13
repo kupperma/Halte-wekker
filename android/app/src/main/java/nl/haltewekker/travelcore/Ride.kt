@@ -126,6 +126,8 @@ data class RideIn(
     val tripIn: TripIn? = null,
     /** S4: the vehicle's own GPS fix along its road (SPEC 4.10 source 2); null without one. */
     val anchor: AnchorIn? = null,
+    /** S6b (logs-13): metres from your best fix to the leg's first stop (the resume rule); null without a fix. */
+    val fromBoardM: Double? = null,
 )
 
 enum class Calls(val key: String) {
@@ -183,6 +185,8 @@ data class RideFrame(
     val stops: List<RowFrame>? = null,
     val along: AlongFrame? = null,
     val metresBy: String? = null,
+    /** S6b (logs-13): the host's metres from your best fix to the leg's first stop, when given (Project.resume). */
+    val fromBoardM: Long? = null,
 ) {
     /** It doesn't call at the leg's stop and there is no off-plan pick (INV-03). */
     val notCalling: Boolean get() = to.calls == Calls.NO && !to.offPlan
@@ -643,6 +647,7 @@ object Ride {
             stops = al?.first,
             along = al?.second,
             metresBy = if (metres != null) sh?.by else null,
+            fromBoardM = fin(i.fromBoardM)?.let(Num::round),
         )
         m.frame = frame
 

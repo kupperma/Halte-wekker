@@ -56,6 +56,8 @@ data class DockRideFrame(val key: String, val line: String, val at: Long)
  * gone | moving | mayBeLate | atStop | leaveSoon | watching; the best fix's metres and age (rough when only rough),
  * toward (moving toward the stop), the at-stop bit, the permission, the first ride's departure, Reach's verdict, the start
  * gate's boarding vehicle, the ask (none | confirm | pick), the one primary action, the ring and the next trip's key (gone).
+ * (S6b part, with an S6b look: one carrying walkBefore) the one leave clock `leaveAt` (Reach.leaveAt) and its words
+ * `leaveWords` (TripDock.leaveWords); the dock, chosen page, home card, widget and Time to go read them (INV-27).
  */
 data class DockFrame(val state: String, val tripKey: String? = null, val rides: List<DockRideFrame>? = null, val dep: Long? = null,
                      val start: Long? = null, val end: Long? = null, val inAnswer: Boolean? = null, val remindKey: String? = null,
@@ -64,7 +66,8 @@ data class DockFrame(val state: String, val tripKey: String? = null, val rides: 
                      val metres: Long? = null, val fixAge: Long? = null, val rough: Boolean? = null, val toward: Boolean? = null,
                      val atStop: Boolean? = null, val permission: String? = null, val departure: TimeView? = null, val verdict: String? = null,
                      val boardingVehicle: BoardingVehicle? = null, val ask: String? = null, val primary: String? = null,
-                     val ring: DockRing? = null, val next: String? = null)
+                     val ring: DockRing? = null, val next: String? = null,
+                     val leaveAt: Long? = null, val leaveWords: String? = null)
 
 /** `frame.itinerary` (S5 part): the version (a new docked key + 1) and who planned each leg. */
 data class ItinFrame(val version: Int, val plannedBy: List<String>)
@@ -377,9 +380,25 @@ object Keys {
      * The engine's S5 step (after the earlier modules): the S5 part of the frame, then INV-22..37 with their repairs (the
      * memory follows the repaired key; a guard line once per (inv, key)), then the memo effect when it changed.
      */
+    /** (S6b fix) told keeps a ride's notice ids for a day after its scheduled departure (the RideKey's whole seconds). */
+    const val TOLD_KEEP = 86400L
+
+    /** The scheduled departure in a notice id `dock.<kind>|<trip>|<dep>|<from>[|...]`; null when that is not a number. */
+    fun toldDep(id: String): Long? = id.split('|').takeIf { it.size >= 4 }?.get(2)?.toLongOrNull()
+
+    /**
+     * (S6b fix) At the start of every step but a restore, told drops the ids of rides whose scheduled departure is more
+     * than [TOLD_KEEP] before `t` (an id it can't read stays): no notice of such a ride can come again, and the set (and
+     * the Memo) no longer grows with every ride. A restore takes the memo's told as it is (INV-37).
+     */
+    fun pruneTold(m: DockMemory, t: Double) {
+        m.told.removeAll { id -> toldDep(id)?.let { it < t - TOLD_KEEP } == true }
+    }
+
     fun after(s: State, e: Event, t: Double, prev: Part?, before: Triple<String?, Snapshot?, Boolean>, frame: Frame,
               effects: List<Effect>, viol: List<Violation>, bitBefore: Boolean = false): Step {
         val m = s.dock
+        val toldBefore = m.told.toSet()
         val df = frame(m, t, s.start.frame)
         var part = Part(df, if (df != null) itinerary(m) else null)
         var eff = effects
@@ -416,6 +435,25 @@ object Keys {
         val d = part.dock
         if (d?.atStop != null) m.atStop = d.atStop else if (m.look == null) m.atStop = false
         Dock.line(m, d)?.let { eff = eff + line(it) }
+        // S6b: Time to go and the dock notices on the repaired frame (never on a restore), INV-27 on them, each notice
+        // with its line; the ids join told (the Memo), so none fires twice, also after a relaunch
+        val tw = Num.round(t)
+        var ns = if (e is Event.Restore) emptyList() else Dock.notices(m, part.dock, tw)
+        val f27 = Dock.check27(part.dock, tw, m.tz, ns, toldBefore)
+        if (f27.isNotEmpty()) {
+            val (d27, n27) = Dock.repair27(part.dock!!, ns, f27, tw, m.tz)
+            part = part.copy(dock = d27)
+            ns = n27
+            for (v in f27) {
+                vs += v
+                if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))
+            }
+        }
+        for (n in ns) {
+            eff = eff + n + line(Dock.noticeLine(m, part.dock!!, n))
+            m.told += n.id
+        }
+        if (ns.isNotEmpty()) part = part.copy(dock = part.dock!!.copy(told = m.told.sorted()))
         if (part.dock != null) {
             val mo = memo(m, s.once, s.ride.frame?.key)
             if (e is Event.Restore) m.memo = mo

@@ -192,4 +192,33 @@ class DockLooksTest {
         assertFalse(DockLooks.view(other, false, f, riding = false, ended = false, now = T0 + 300, departure = T0 + 1200, canWalk = false).core)
         assertEquals(40.0, Geo.metres(at(40.0), stop), 0.5)
     }
+
+    /**
+     * (travel S6b fix, SPEC 4.7, INV-27) The home card's walk line for the docked trip is the core's own reading: 300 m
+     * straight from the stop is 390 m over streets (x 1.3), at your learned 1.4 m/s a 5 min walk (4 on the straight line)
+     * with 1 min spare, as Time to go says it; when to leave is the core's leaveAt counted at the card's own clock. Another
+     * trip, or no leave clock: none (the card keeps the planner's line).
+     */
+    @Test fun walkLineIsTheCoresWalk() {
+        val dep = T0 + 1800
+        val t = trip(withStop(ride("A", dep)).copy(walkBefore = 6))
+        val book = nl.haltewekker.travel.HabitBook(walks = List(6) { 1.4 })
+        assertEquals(nl.haltewekker.travelcore.WalkIn(1.4, 6, 1.4), DockLooks.walkIn(book))
+        val s = State()
+        TC.step(s, Event.User(UserIn(T0, take = TakeIn("take", TripKeys.trip(t)), tz = 0)))
+        val now = dep - 900
+        val look = DockLook(fixes = DockLooks.fixes(listOf(DockLooks.Heard(at(300.0), 15.0, now - 5)), stop, now),
+            times = DockLooks.times(t, null), leaveAt = t.start, walkBefore = 6, stop = "Stop A", what = "bus 5",
+            walk = DockLooks.walkIn(book))
+        val f = TC.step(s, Event.Dock(DockIn(now, null, tz = 0, look = look))).frame.dock!!
+        assertTrue(f.metres.toString(), f.metres!! in 290L..310L)
+        assertEquals("on the straight line alone it would read 4 min", 4,
+            nl.haltewekker.ride.WalkPlan.shown(6, f.metres!!.toDouble(), 1.4, 6, 1.4).walk)
+        assertEquals("saved 1 min: later 0, the planner's walk before the departure", (dep - 360).toLong(), f.leaveAt)
+        assertEquals("5 min walk · leave in 6 min (1 min spare)", DockLooks.walkLine(t, f, book, dep - 720))
+        assertEquals("counted at the card's clock", "5 min walk · leave now (1 min spare)", DockLooks.walkLine(t, f, book, dep - 380))
+        assertEquals("Leave in 6 min", DockLooks.leaveWords(f.leaveAt!!.toDouble(), dep - 720))
+        assertNull("another trip: the planner's line", DockLooks.walkLine(trip(withStop(ride("B", dep + 600))), f, book, now))
+        assertNull("no leave clock: none", DockLooks.walkLine(t, f.copy(leaveAt = null), book, now))
+    }
 }

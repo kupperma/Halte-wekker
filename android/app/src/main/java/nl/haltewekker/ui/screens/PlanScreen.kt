@@ -264,12 +264,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 }
                 // (travel S5, plan-18) the answer and its suggestion, to the core (a `ride plan · answer` line when it changed)
                 if (!checked.failed) nl.haltewekker.ui.PlanCore.answer(got, nl.haltewekker.travel.WayWords.suggested(got))
-                // (A8.1, iOS 0.40) "Time to go", later by your own walking speed once learned (2 min spare). (travel S5,
-                // plan-11) about the docked trip, else the row you tapped, else the card's suggestion, never simply the first;
-                // a trip planned for later (not watched yet) is not the docked one here (`PlanWatch.counted`)
-                val dockNow = nl.haltewekker.ui.TripDockStore.docked.value
-                nl.haltewekker.travel.TimeToGo.check(context, nl.haltewekker.travel.PlanWatch.about(trips,
-                    nl.haltewekker.travel.PlanWatch.counted(dockNow?.trip, dockNow?.planned == true), selected, nl.haltewekker.travel.WayWords.suggested(trips)), now)
+                // (travel S6b, dock-16) "Time to go" is the core's, for the docked trip, posted by the service (`RideService.tell`)
                 val leaveIn = got.firstOrNull()?.let { it.first.departure - now }
                 delay(if (leaveIn != null && leaveIn < 12 * 60) 20_000 else 40_000)
             }

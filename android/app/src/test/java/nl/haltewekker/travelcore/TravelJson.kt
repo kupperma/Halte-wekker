@@ -96,6 +96,8 @@ object TravelCanon {
         "departure" to d.departure?.let(::time), "verdict" to d.verdict?.let(::JsonPrimitive),
         "boardingVehicle" to d.boardingVehicle?.let(::boardingVehicle), "ask" to d.ask?.let(::JsonPrimitive), "primary" to d.primary?.let(::JsonPrimitive),
         "ring" to d.ring?.let { obj("target" to JsonPrimitive(it.target), "minutes" to JsonPrimitive(it.minutes)) }, "next" to d.next?.let(::JsonPrimitive),
+        // S6b: the one leave clock
+        "leaveAt" to d.leaveAt?.let(::JsonPrimitive), "leaveWords" to d.leaveWords?.let(::JsonPrimitive),
     )
 
     fun itinerary(i: ItinFrame): JsonObject = obj("version" to JsonPrimitive(i.version), "plannedBy" to JsonArray(i.plannedBy.map(::JsonPrimitive)))
@@ -147,6 +149,16 @@ object TravelCanon {
             "legsS3a" to obj("friends" to end(g.friends), "liveLink" to end(g.liveLink), "tabs" to end(g.tabs)),
         )
     }
+
+    /** S6b: the projections of the whole frame (`project.widget`, `planWait`, `resume`), with or without a ride frame. */
+    fun projectS6b(f: Frame): JsonObject = obj(
+        "widget" to Project.widget(f)?.let(::widget),
+        "planWait" to Project.planWait(f)?.let { obj("leaveIn" to JsonPrimitive(it)) },
+        "resume" to Project.resume(f.ride)?.let { obj("offer" to JsonPrimitive(it)) },
+    )
+
+    fun widget(w: Project.Widget): JsonObject = obj("tripKey" to JsonPrimitive(w.tripKey), "leaveAt" to JsonPrimitive(w.leaveAt),
+        "leaveWords" to JsonPrimitive(w.leaveWords), "departure" to w.departure?.let(::time))
 
     /** `frame.start` (S2a, SPEC 4.6): nulls left out. */
     fun start(st: StartFrame): JsonObject = obj(
@@ -210,6 +222,7 @@ object TravelCanon {
                 "moved" to a.moved?.let(::JsonPrimitive))
         },
         "metresBy" to r.metresBy?.let(::JsonPrimitive),
+        "fromBoardM" to r.fromBoardM?.let(::JsonPrimitive),
     )
 
     /** S4: one row of frame.ride.stops (SPEC 4.10). */
@@ -369,6 +382,7 @@ object TravelDecode {
         times = J.arr(o["times"]).map { timeIn(it.jsonObject) }, cancelled = J.bool(o["cancelled"]) ?: false, seen = J.str(o["seen"]),
         walk = J.obj(o["walk"])?.let(::walkIn), permission = J.str(o["permission"]) ?: Dock.IN_USE, watching = J.bool(o["watching"]) ?: true,
         leaveAt = J.num(o["leaveAt"]), canWalk = J.bool(o["canWalk"]) ?: false, next = J.obj(o["next"])?.let(::planTrip),
+        walkBefore = J.int(o["walkBefore"]), stop = J.str(o["stop"]), what = J.str(o["what"]),
     )
 
     fun restoreIn(o: JsonObject, t: Double) = RestoreIn(t, J.obj(o["memo"])?.let { nl.haltewekker.ride.TravelMemo.fromJson(it) }, J.int(o["tz"]))
@@ -392,7 +406,8 @@ object TravelDecode {
         metres = J.long(o["metres"]), fixAge = J.long(o["fixAge"]), rough = J.bool(o["rough"]), toward = J.bool(o["toward"]), atStop = J.bool(o["atStop"]),
         permission = J.str(o["permission"]), departure = J.obj(o["departure"])?.let(::timeView), verdict = J.str(o["verdict"]),
         boardingVehicle = J.obj(o["boardingVehicle"])?.let(::boardingVehicle), ask = J.str(o["ask"]), primary = J.str(o["primary"]),
-        ring = J.obj(o["ring"])?.let { DockRing(J.long(it["target"])!!, J.int(it["minutes"])!!) }, next = J.str(o["next"]))
+        ring = J.obj(o["ring"])?.let { DockRing(J.long(it["target"])!!, J.int(it["minutes"])!!) }, next = J.str(o["next"]),
+        leaveAt = J.long(o["leaveAt"]), leaveWords = J.str(o["leaveWords"]))
 
     fun itinFrame(o: JsonObject) = ItinFrame(J.int(o["version"]) ?: 0, J.strings(o["plannedBy"]))
 
@@ -456,6 +471,7 @@ object TravelDecode {
             roadM = J.num(o["roadM"]),
             straightM = J.num(o["straightM"]),
             startStraightM = J.num(o["startStraightM"]),
+            fromBoardM = J.num(o["fromBoardM"]),
             fixAcc = J.num(o["fixAcc"]),
             fixAge = J.num(o["fixAge"]),
             speed = J.num(o["speed"]),
@@ -588,6 +604,7 @@ object TravelDecode {
             stops = if (J.isNull(o["stops"])) null else J.arr(o["stops"]).map { row(it.jsonObject) },
             along = J.obj(o["along"])?.let { AlongFrame(J.str(it["key"])!!, J.str(it["by"])!!, J.long(it["m"]), J.int(it["passed"]), J.long(it["moved"])) },
             metresBy = J.str(o["metresBy"]),
+            fromBoardM = J.long(o["fromBoardM"]),
         )
     }
 
