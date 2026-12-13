@@ -869,7 +869,8 @@ final class GoStore: ObservableObject {
         // only once cancelled, or left by its own times (below); missing from answers never counts (no miss counter).
         var chosenToCome = false
         if let c = chosen {
-            if let i = ChosenRide.match(c.key, in: list.map(\.key)) { chosen = list[i] }
+            // (travel S5 fix) its first ride's times also from an answer that pairs it with another onward ride
+            if let k = c.answered(in: list) { chosen = k }
             if let k = chosen, k.rides.contains(where: \.cancelled) {
                 dropChosen(.cancelled)
             } else if let k = chosen {
@@ -1021,8 +1022,9 @@ final class GoStore: ObservableObject {
     /// OVapi's live time; nil: nothing holds it.
     private func heldTrip(_ list: [DoorTrip], fed: [String: Date], loc: CLLocation, now: Date) -> Held? {
         guard !demo, (trip?.phase ?? .idle) == .idle, let cur0 = best ?? lastWatched ?? chosen, cur0.first.fromId != "onboard" else { return nil }
-        // (travel S5) as this answer has it by its whole key; else as it was (another itinerary is not the one you wait for)
-        let same: DoorTrip? = ChosenRide.match(cur0.key, in: list.map(\.key)).map { list[$0] }
+        // (travel S5) as this answer has it by its whole key; else as it was (another itinerary is not the one you wait for),
+        // (travel S5 fix) its first ride's times from an answer trip that starts with that ride (they froze while held)
+        let same: DoorTrip? = cur0.answered(in: list)
         let cur: DoorTrip = Self.fedTrip(same ?? cur0, fed)
         guard !cur.rides.contains(where: \.cancelled) else { return nil }
         let i: DockHold.Input = holdInput(cur.first, metres: Self.metres(loc, to: cur.first), now: now)
@@ -2231,17 +2233,22 @@ final class GoStore: ObservableObject {
 
     /// (travel S5, SPEC 4.11) The core wants the docked trip's own trip answer (a via trip `tripsFrom` never asks): its
     /// first ride's stops, through the trip cache and the planner's limiter (`Transit.boardStops`), bring its live time
-    /// at your stop; the ride you chose is kept and refreshed by it (never swapped for another).
+    /// at your stop; the docked trip is kept and refreshed by it (never swapped for another). (travel S5 fix) The docked
+    /// trip is the ride you chose, else the one it follows (`best`: the home's dock, a chip, no Take), as `syncDock`
+    /// hands it to the core; the time is taken whenever it differs, also back to the timetable's when the delay is gone
+    /// (`ChosenRide.ownDeparture`; it was only a time later than the timetable's).
     func want(_ w: TC.WantIn) {
-        guard w.what == "tripAnswer", isOpen, watching, !demo, let c = chosen, c.first.key == w.rideKey else { return }
+        guard w.what == "tripAnswer", isOpen, watching, !demo, let c = chosen ?? best, c.first.key == w.rideKey else { return }
         let id: String = c.first.tripId, key: String = c.key
         Task { [weak self] in
             guard let stops = await Transit.boardStops(id, maxAge: RideTick.tripCache) else { return }
-            guard let self, let cur = self.chosen, cur.key == key else { return }
-            guard let at = stops.first(where: { $0.id == cur.first.fromId }), let dep = at.departure,
-                  let sched = at.scheduledDeparture, dep != sched, dep != cur.first.departure else { return }
-            self.chosen = cur.fedFirst(dep)
-            if self.best?.key == key { self.best = self.chosen }
+            guard let self, let cur = self.chosen ?? self.best, cur.key == key else { return }
+            guard let at = stops.first(where: { $0.id == cur.first.fromId }),
+                  let dep = ChosenRide.ownDeparture(shown: cur.first.departure, shownLive: cur.first.live, stopLive: at.live,
+                                                    stopDeparture: at.departure) else { return }
+            let fresh: DoorTrip = cur.fedFirst(dep)
+            if self.chosen?.key == key { self.chosen = fresh }
+            if self.best?.key == key { self.best = fresh }
         }
     }
 

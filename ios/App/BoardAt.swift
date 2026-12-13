@@ -24,6 +24,8 @@ enum BoardAt {
         var arrival: Date? = nil
         /// (0.29) The live data says it's cancelled there (for the delay alarm of shared rides).
         var cancelled: Bool = false
+        /// (travel S5 fix) Its times are live (the trip answer's `realTime`), else the timetable's.
+        var live: Bool = false
     }
 
     /// Where to get on instead, and the walk there in minutes.

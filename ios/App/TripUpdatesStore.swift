@@ -148,4 +148,16 @@ extension DoorTrip {
         let shift: TimeInterval = dep.timeIntervalSince(first.departure)
         return DoorTrip(rides: [f] + rides.dropFirst(), start: start.addingTimeInterval(shift), end: end)
     }
+
+    /// (travel S5 fix) The same trip, its first ride as `o` has it (the same ride, `Ride.key`: its live time, platform,
+    /// cancelled) with `o`'s door start; the rides after it and the end stay, so its `key` is the same.
+    func withFirst(of o: DoorTrip) -> DoorTrip {
+        DoorTrip(rides: [o.first] + rides.dropFirst(), start: o.start, end: end)
+    }
+
+    /// (travel S5 fix) The docked trip as `list` has it (`ChosenRide.asAnswered`): the same whole key, else its first
+    /// ride's times from an answer trip that starts with that ride; nil: neither.
+    func answered(in list: [DoorTrip]) -> DoorTrip? {
+        ChosenRide.asAnswered(self, in: list, key: \.key, firstKey: \.first.key, withFirst: { $0.withFirst(of: $1) })
+    }
 }

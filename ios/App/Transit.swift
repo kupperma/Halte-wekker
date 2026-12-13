@@ -1418,7 +1418,7 @@ enum Transit {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let legs = json["legs"] as? [[String: Any]] else { return nil }
         var out: [BoardAt.Stop] = []
-        func stop(_ o: [String: Any]?) -> BoardAt.Stop? {
+        func stop(_ o: [String: Any]?, live: Bool) -> BoardAt.Stop? {
             guard let o, let la = o["lat"] as? Double, let lo = o["lon"] as? Double else { return nil }
             let pickup = (o["pickupType"] as? String) ?? "NORMAL"
             let cancelled = (o["cancelled"] as? Bool) ?? false
@@ -1431,13 +1431,15 @@ enum Transit {
             s.boarding = pickup != "NOT_ALLOWED" && !cancelled
             s.arrival = date(o["arrival"])
             s.cancelled = cancelled
+            s.live = live                                   // (travel S5 fix) the leg's own `realTime`
             return s
         }
         var tripCancelled = false
         for l in legs {
-            if out.isEmpty, let s = stop(l["from"] as? [String: Any]) { out.append(s) }
-            for o in (l["intermediateStops"] as? [[String: Any]]) ?? [] { if let s = stop(o) { out.append(s) } }
-            if let s = stop(l["to"] as? [String: Any]) { out.append(s) }
+            let rt: Bool = (l["realTime"] as? Bool) ?? false
+            if out.isEmpty, let s = stop(l["from"] as? [String: Any], live: rt) { out.append(s) }
+            for o in (l["intermediateStops"] as? [[String: Any]]) ?? [] { if let s = stop(o, live: rt) { out.append(s) } }
+            if let s = stop(l["to"] as? [String: Any], live: rt) { out.append(s) }
             if ((l["cancelled"] as? Bool) ?? false) || ((l["tripCancelled"] as? Bool) ?? false) { tripCancelled = true }
         }
         // (0.29) a trip cancelled as a whole: every stop is (only the delay alarm reads it)

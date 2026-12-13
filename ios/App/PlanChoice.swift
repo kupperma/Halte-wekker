@@ -20,6 +20,28 @@ enum ChosenRide {
         return list.firstIndex(of: chosen)
     }
 
+    /// (travel S5 fix) The docked trip as an answer has it. The trip with the same whole key (`match`) as it is; else,
+    /// when an answer trip starts with the same first ride (the same `RideKey`: the planner now pairs that bus with
+    /// another train, say a later one after the bus went late), the docked trip with that ride's times (`withFirst`):
+    /// its rides after the first and its key stay. Nil: neither (it is kept as it was, and its own trip is asked).
+    /// Without the second rule the first bus's live time froze while the dock held it (its Time to go too).
+    static func asAnswered<T>(_ docked: T, in list: [T], key: (T) -> String, firstKey: (T) -> String,
+                              withFirst: (T, T) -> T) -> T? {
+        if let i = match(key(docked), in: list.map(key)) { return list[i] }
+        let f: String = firstKey(docked)
+        guard !f.isEmpty, let o = list.first(where: { firstKey($0) == f }) else { return nil }
+        return withFirst(docked, o)
+    }
+
+    /// (travel S5 fix) The departure a docked first ride takes from its own trip's answer at its stop (`GoStore.want`):
+    /// the stop's time whenever that answer's times are live and it differs from the one shown, or the shown one was
+    /// not live; so a delay that drops back to 0 brings it back to its timetable time. Nil: nothing to change (no time
+    /// there, or no live times in that answer: a timetable time never replaces what it has).
+    static func ownDeparture(shown: Date, shownLive: Bool, stopLive: Bool, stopDeparture: Date?) -> Date? {
+        guard stopLive, let d = stopDeparture else { return nil }
+        return d != shown || !shownLive ? d : nil
+    }
+
     /// Why the ride you chose went: Fastest trip then picks the fastest again, as without a choice. (travel S5) Only by
     /// its own times: missing from answers is no reason any more (a via trip is never in them, plan-7).
     enum Gone: String, Equatable {

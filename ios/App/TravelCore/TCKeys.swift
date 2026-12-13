@@ -295,11 +295,17 @@ extension TC {
             take(u) != nil || u.remind != nil || u.chip != nil || u.select != nil || u.ask != nil || u.clear != nil
         }
 
+        /// "HH:MM" of `t` rounded to the whole second first (`Num.round`), as Android's Keys.kt `hhmm`: x:59.5 s is the
+        /// next minute on both platforms.
+        static func hhmm(_ t: Double, _ tz: Int) -> String {
+            Num.hhmm(Num.round(t), tz)
+        }
+
         /// "HH:MM→HH:MM" (the start alone without an end).
         static func span(_ t: DoorTripIn, tz: Int) -> String {
-            let s: String = Num.hhmm(t.startAt, tz)
+            let s: String = hhmm(t.startAt, tz)
             guard let e = t.endAt else { return s }
-            return s + "→" + Num.hhmm(e, tz)
+            return s + "→" + hhmm(e, tz)
         }
 
         static func state(_ m: DockMemory, t: Double) -> String {
@@ -339,8 +345,8 @@ extension TC {
             if let a = u.ask {
                 let what: String
                 switch a.mode {
-                case "leave": what = "leave " + Num.hhmm(a.at ?? u.t, tz)
-                case "arrive": what = "arrive by " + Num.hhmm(a.at ?? u.t, tz)
+                case "leave": what = "leave " + hhmm(a.at ?? u.t, tz)
+                case "arrive": what = "arrive by " + hhmm(a.at ?? u.t, tz)
                 default: what = "now"
                 }
                 m.answerLogged = false
@@ -367,7 +373,7 @@ extension TC {
             let word: String = n == 1 ? "trip" : "trips"
             guard let b = best else { return "ride plan · answer " + String(n) + " " + word }
             return "ride plan · answer " + String(n) + " " + word + " · best " + Keys.short(trips[b]) + " "
-                + Num.hhmm(trips[b].startAt, tz)
+                + hhmm(trips[b].startAt, tz)
         }
 
         /// One answer: the suggestion; Plan's answer line when it differs from the last logged; the docked trip's
