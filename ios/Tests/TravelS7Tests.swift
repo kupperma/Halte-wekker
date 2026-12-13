@@ -64,6 +64,20 @@ final class TravelS7Tests: XCTestCase {
         g.changesAfter = 2
         XCTAssertEqual(TC.Itin.refusal(g), "more changes")
         XCTAssertFalse(TC.Itin.passes(nil))
+        // a stay-on that saves a change passes at the same end (or the end unknown), not a minute and more later
+        g = Self.good
+        g.gainS = 0
+        XCTAssertEqual(TC.Itin.refusal(g), "gains too little")
+        XCTAssertNil(TC.Itin.refusal(g, kind: "stayOn"))
+        g.gainS = nil
+        XCTAssertNil(TC.Itin.refusal(g, kind: "stayOn"))
+        g.gainS = -61
+        XCTAssertEqual(TC.Itin.refusal(g, kind: "stayOn"), "gains too little")
+        g.gainS = 0
+        g.changesAfter = 1
+        XCTAssertEqual(TC.Itin.refusal(g, kind: "stayOn"), "gains too little")
+        g.legAgeS = 30
+        XCTAssertEqual(TC.Itin.refusal(g, kind: "stayOn"), "the leg just started")
     }
 
     // MARK: edits

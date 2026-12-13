@@ -121,24 +121,33 @@ extension TC {
         /// The gain against the trip's live end, at least.
         static let gainS: Double = 180
 
-        /// Why the rebuild gate refuses an automatic stay-on or better stop; nil: it passes. In order: the vehicle not
-        /// confirmed (below E2, or E2+ for under a minute), the leg under 2 min old, the stop under 1500 m or 3 min away
-        /// (unknown: refused), a gain under 3 min against the live end (unknown: refused), more changes than now (the
-        /// option's counted +1 by the host).
-        static func refusal(_ g: GateIn) -> String? {
+        /// A stay-on that saves a change may arrive this much later than the live end (or the end unknown).
+        static let stayLater: Double = 60
+
+        /// Why the rebuild gate refuses an automatic stay-on or better stop (`kind`); nil: it passes. In order: the
+        /// vehicle not confirmed (below E2, or E2+ for under a minute), the leg under 2 min old, the stop under 1500 m
+        /// or 3 min away (unknown: refused), then what it gains: a stay-on that saves a change (counted +1, the change off
+        /// the vehicle you're on) and arrives no more than a minute later passes (staying on skips a change, it rarely
+        /// gains time: the same bus after it); else at least 3 min against the live end (unknown: refused) with no more
+        /// changes than now.
+        static func refusal(_ g: GateIn, kind: String = "betterStop") -> String? {
             let confirmed: Double = g.level >= 2 ? (g.confirmedS ?? 0) : 0
             if g.level < 2 || !(confirmed >= confirmS) { return "not sure of the vehicle yet" }
             if !(g.legAgeS >= legAgeS) { return "the leg just started" }
             guard let m = g.metresToStop, m.isFinite, m >= farM else { return "too near the stop" }
             guard let s = g.secondsToStop, s.isFinite, s >= farS else { return "too near the stop" }
+            if kind == "stayOn", g.changesAfter < g.changesNow {
+                guard let gain = g.gainS else { return nil }
+                if gain.isFinite && gain >= -stayLater { return nil }
+            }
             guard let gain = g.gainS, gain.isFinite, gain >= gainS else { return "gains too little" }
             if g.changesAfter > g.changesNow { return "more changes" }
             return nil
         }
 
-        static func passes(_ g: GateIn?) -> Bool {
+        static func passes(_ g: GateIn?, kind: String = "betterStop") -> Bool {
             guard let g else { return false }
-            return refusal(g) == nil
+            return refusal(g, kind: kind) == nil
         }
 
         /// (INV-29) An answer asked for one route version is written back only while the route is still that version
@@ -201,7 +210,7 @@ extension TC {
                 return [.log(kind: .ride, line: refusedLine(e, why: "unknown kind", by: by))]
             }
             if by == engine, gated.contains(e.kind) {
-                if let why = refusal(e.gate ?? GateIn(level: 0, legAgeS: 0)) {
+                if let why = refusal(e.gate ?? GateIn(level: 0, legAgeS: 0), kind: e.kind) {
                     return [.log(kind: .ride, line: refusedLine(e, why: why, by: by))]
                 }
             }
@@ -275,7 +284,7 @@ extension TC {
             if let x = prev?.legs?.first?.no, let y = it?.legs?.first?.no, y < x {
                 found.append(Violation(inv: "INV-31", key: key, detail: "leg numbers went back"))
             }
-            if a.by == engine, gated.contains(ed.kind), !passes(ed.gate) {
+            if a.by == engine, gated.contains(ed.kind), !passes(ed.gate, kind: ed.kind) {
                 found.append(Violation(inv: "INV-32", key: ed.kind, detail: "not through the rebuild gate"))
             }
             return found
