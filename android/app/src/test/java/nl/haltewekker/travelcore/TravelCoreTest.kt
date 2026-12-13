@@ -21,7 +21,8 @@ import org.junit.Test
  * the cut list (`wayOn`), TCStart (tc-start-vectors.json, SPEC 4.6) and INV-09, 10, 38. S3a: TCChange
  * (tc-change-vectors.json, SPEC 4.8), TCTrip (tc-trip-vectors.json, SPEC 4.9), the S3a projections and INV-13, 14, 36.
  * S3b: TCReach.verdict (tc-reach-vectors.json, SPEC 4.7), the call (tc-change-vectors.json aboutS3b: call, instead,
- * choices, showChange, fresh, outcome) and INV-14 amended, 15, 16, 17, 18.
+ * choices, showChange, fresh, outcome) and INV-14 amended, 15, 16, 17, 18. S5: TCKeys (tc-keys-vectors.json, SPEC 4.11,
+ * 3.8: rideKey, tripKey, dockedChange, handoff, restore), the outcome's board-call fallback and INV-22, 23, 24, 37.
  */
 class TravelCoreTest {
     private val time: JsonObject by lazy { TravelFiles.json("tc-time-vectors.json") }
@@ -40,7 +41,8 @@ class TravelCoreTest {
         assertEquals(setOf("mayStop", "anchor", "sequence"), J.sections(watch))
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
             "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
-            "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21"), J.sections(inv))
+            "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21", "INV-22", "INV-23", "INV-24", "INV-37"), J.sections(inv))
+        assertEquals(setOf("rideKey", "tripKey", "dockedChange", "handoff", "restore"), J.sections(TravelFiles.json("tc-keys-vectors.json")))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
             "next", "activityS3a", "notificationS3a", "legsS3a", "activityS4"), J.sections(project))
@@ -860,10 +862,90 @@ class TravelCoreTest {
             val started = Change.legStarted(J.int(r["legNo"]), J.str(r["how"]), ci)
             assertEquals("$name: started", J.bool(want["started"]), started)
             if (!started) continue
-            val (o, bk) = Change.outcome(J.num(i["t"])!!, ci, J.str(r["vehicleKey"]), J.str(r["how"]))
+            // S5 (carried over, LOW c): the boarded ride's own board call, when the host has it
+            val board = J.obj(r["board"])?.let { Change.BoardCall(J.str(it["key"])!!, J.num(it["dep"])!!) }
+            val (o, bk) = Change.outcome(J.num(i["t"])!!, ci, J.str(r["vehicleKey"]), J.str(r["how"]), board)
             assertEquals("$name: outcome", J.str(want["outcome"]), o)
             assertEquals("$name: boarded", J.str(want["boardedKey"]), bk)
         }
+    }
+
+    // ------------------------------------------------------------------ S5: TCKeys, INV-22, 23, 24, 37
+
+    @Test fun rideKey() {
+        val cs = J.cases(TravelFiles.json("tc-keys-vectors.json"), "rideKey")
+        assertTrue(cs.size >= 5)
+        for (c in cs) assertEquals(J.str(c["name"]), J.str(c["want"]!!.jsonObject["key"]), Keys.rideKey(TravelDecode.planRide(c["in"]!!.jsonObject)))
+    }
+
+    @Test fun tripKey() {
+        val cs = J.cases(TravelFiles.json("tc-keys-vectors.json"), "tripKey")
+        assertTrue(cs.size >= 4)
+        for (c in cs) {
+            val tr = TravelDecode.planTrip(c["in"]!!.jsonObject)
+            val want = c["want"]!!.jsonObject
+            assertEquals(J.str(c["name"]), J.str(want["key"]), Keys.tripKey(tr))
+            assertEquals(J.str(c["name"]), J.str(want["short"]), Keys.short(tr))
+        }
+    }
+
+    @Test fun dockedChange() = keySequences("dockedChange", 6)
+    @Test fun handoff() = keySequences("handoff", 6)
+    @Test fun restore() = keySequences("restore", 3)
+
+    /** S5 sequences: the events through a fresh State (the scenario runner); per event the dock, itinerary, effects. */
+    private fun keySequences(section: String, min: Int) {
+        val cs = J.cases(TravelFiles.json("tc-keys-vectors.json"), section)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            val events = J.arr(c["in"]!!.jsonObject["events"]).map { it.jsonObject }
+            val rs = nl.haltewekker.TravelRunner.run(events) { throw AssertionError("$name: $it") }
+            val steps = J.arr(c["want"]!!.jsonObject["steps"]).map { it.jsonObject }
+            assertEquals("$name: steps", steps.size, rs.size)
+            for ((k, w) in steps.withIndex()) {
+                val r = rs[k]
+                assertEquals("$name[$k] t", J.long(w["t"]), r.t)
+                assertTrue("$name[$k] dock: ${r.frame["dock"]} want ${w["dock"]}", TravelCanon.same(w["dock"], r.frame["dock"]))
+                assertTrue("$name[$k] itinerary: ${r.frame["itinerary"]} want ${w["itinerary"]}", TravelCanon.same(w["itinerary"], r.frame["itinerary"]))
+                val got = r.effects.map { TravelCanon.effect(it) }
+                val want = J.arr(w["effects"]).map { TravelCanon.effect(TravelDecode.effect(it.jsonObject)) }
+                assertTrue("$name[$k] effects: $got want $want", TravelCanon.same(kotlinx.serialization.json.JsonArray(want), kotlinx.serialization.json.JsonArray(got)))
+                assertEquals("$name[$k] violations", J.strings(w["violations"]), r.violations)
+            }
+        }
+    }
+
+    @Test fun inv22() = s5Inv("INV-22", 4)
+    @Test fun inv23() = s5Inv("INV-23", 3)
+    @Test fun inv24() = s5Inv("INV-24", 5)
+    @Test fun inv37() = s5Inv("INV-37", 3)
+
+    /** S5 invariants on (prev, frame, event, effects): the violations and the repaired frame part and effects. */
+    private fun s5Inv(id: String, min: Int) {
+        val cs = J.cases(inv, id)
+        assertTrue(cs.size >= min)
+        for (c in cs) {
+            val name = J.str(c["name"])
+            fun part(o: JsonObject?) = o?.let { Keys.Part(J.obj(it["dock"])?.let(TravelDecode::dockFrame), J.obj(it["itinerary"])?.let(TravelDecode::itinFrame)) }
+            val prev = part(J.obj(c["prev"]))
+            val fo = c["frame"]!!.jsonObject
+            val now = part(fo)!!
+            val ev = nl.haltewekker.TravelRunner.event(c["event"]!!.jsonObject)
+            val effects = J.arr(c["effects"]).map { TravelDecode.effect(it.jsonObject) }
+            val found = Keys.check(prev, now, ev, effects)
+            val want = c["want"]!!.jsonObject
+            val wv = J.arr(want["violations"]).map { it.jsonObject }.map { Violation(J.str(it["inv"])!!, J.str(it["key"])!!, J.str(it["detail"])!!) }
+            assertEquals("$name: violations", wv, found)
+            val (p2, e2) = if (found.isEmpty()) now to effects else Keys.repair(prev, now, ev, effects, found)
+            val rep = want["repaired"]!!.jsonObject
+            val gotFrame = TravelCanon.obj("t" to fo["t"], "dock" to p2.dock?.let(TravelCanon::dock), "itinerary" to p2.itinerary?.let(TravelCanon::itinerary))
+            assertTrue("$name: frame $gotFrame want ${rep["frame"]}", TravelCanon.same(rep["frame"], gotFrame))
+            val ge = e2.map { TravelCanon.effect(it) }
+            val we = J.arr(rep["effects"]).map { TravelCanon.effect(TravelDecode.effect(it.jsonObject)) }
+            assertTrue("$name: effects $ge want $we", TravelCanon.same(kotlinx.serialization.json.JsonArray(we), kotlinx.serialization.json.JsonArray(ge)))
+        }
+        assertEquals("previous trip kept", Keys.REPAIR_WORDS["INV-23"])
     }
 
     @Test fun inv14b() = s3aInv("INV-14b", 4)

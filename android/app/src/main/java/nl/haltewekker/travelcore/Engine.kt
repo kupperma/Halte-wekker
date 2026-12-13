@@ -10,9 +10,44 @@ import nl.haltewekker.ride.RideEta
  * S2b: the in-ride places, the boarding vehicle (INV-11) and the by-hand starts (`user` hand, INV-12).
  * S3a: the next ride at the change (`change`, TCChange) and the one trip end (TCTrip): `frame.change`, `frame.trip`,
  * INV-13/14/36, made again on every ride, clock and change event.
+ * S5: TCKeys (Keys.kt): the docked trip by its TripKey (`dock`, `restore` and the S5 `user` members; `frame.dock`,
+ * `frame.itinerary`; the `want` and `memo` effects; INV-22, 23, 24, 37), after the earlier modules on every event.
  */
 object TC {
     fun step(s: State, e: Event): Step {
+        val t = timeOf(e)
+        val m = s.dock
+        // the S5 part before this step (at this step's t), and the docked identity INV-23's repair keeps
+        val prev = Keys.frame(m, t)?.let { Keys.Part(it, Keys.itinerary(m)) }
+        val before = Triple(m.key, m.snap, m.planned)
+        val base = if (e is Event.Dock || e is Event.Restore || (e is Event.User && e.i.s5)) s5(s, e, t) else core(s, e)
+        return Keys.after(s, e, t, prev, before, base.frame, base.effects, base.violations)
+    }
+
+    private fun timeOf(e: Event): Double = when (e) {
+        is Event.Watch -> e.i.t
+        is Event.Clock -> e.t
+        is Event.Ride -> e.i.t
+        is Event.Look -> e.i.t
+        is Event.StartResult -> e.i.t
+        is Event.User -> e.i.t
+        is Event.Change -> e.t
+        is Event.Dock -> e.i.t
+        is Event.Restore -> e.i.t
+    }
+
+    /** S5: an answer, a restore or a plan tap touches the dock memory only; the rest of the frame is as it was. */
+    private fun s5(s: State, e: Event, t: Double): Step {
+        val effects = when (e) {
+            is Event.User -> Keys.user(s.dock, e.i, t)
+            is Event.Dock -> Keys.dock(s.dock, e.i)
+            is Event.Restore -> Keys.restore(s.dock, s.once, e.i)
+            else -> emptyList()
+        }
+        return Step(Frame(Num.round(t), s.watch.last?.let(Watch::frame), s.ride.frame, s.start.frame, s.change.frame, s.trip.frame), effects, emptyList())
+    }
+
+    private fun core(s: State, e: Event): Step {
         val t: Double
         val effects = mutableListOf<Effect>()
         // S4: the passed index kept before this step (INV-19)
@@ -40,6 +75,7 @@ object TC {
             is Event.User -> { t = e.i.t; e.i.pick?.let { effects += Start.pick(s.start, s.once, it) } }
             // S3a: the host's change snapshot (Android: every tick); the frame is made below
             is Event.Change -> { t = e.t; s.change.last = e.i }
+            is Event.Dock, is Event.Restore -> throw IllegalArgumentException("S5 events run in s5")
         }
         // S2b rule 8: a by-hand start (INV-12 checked on its step)
         var hand: Pair<HandIn, Boolean>? = null
@@ -93,7 +129,8 @@ object TC {
             if (cIn != null && Change.legStarted(ride?.legNo, ride?.vehicle?.how, cIn)) {
                 val toLeg = cIn.nextLeg + 1
                 if (toLeg !in s.change.outcomes) {
-                    val (o, bk) = Change.outcome(t, cIn, ride?.vehicle?.key, ride?.vehicle?.how)
+                    // S5 (carried over, LOW c): a ride outside the planned one and the options stands in by its own board call
+                    val (o, bk) = Change.outcome(t, cIn, ride?.vehicle?.key, ride?.vehicle?.how, Change.boardOf(ride, s.ride.last))
                     s.change.outcomes[toLeg] = o
                     if (o != null) {
                         s3a += Effect.Outcome(toLeg, o, cIn.planned.key, bk)
@@ -161,6 +198,8 @@ class State {
     /** S3a: the last change snapshot, its frame and log memory; the trip end's frame. */
     val change = ChangeMemory()
     val trip = TripMemory()
+    /** S5: the docked trip by its TripKey, the remind key, the itinerary version, the Plan taps and the last memo. */
+    val dock = DockMemory()
     /** Once-per-key logs and repaired violations (`guard|<INV>|<key>`). */
     val once = mutableSetOf<String>()
 }
@@ -180,6 +219,10 @@ sealed interface Event {
     data class User(val i: UserIn) : Event
     /** S3a: the change snapshot at t (SPEC 3.4: Android `RideService` on every tick, outside the trip-fetch gate). */
     data class Change(val t: Double, val i: ChangeIn) : Event
+    /** S5: one plan or dock answer (Plan, the chosen page, the dock's own refresh, Home's card). */
+    data class Dock(val i: DockIn) : Event
+    /** S5 relaunch (SPEC 3.8): on launch, before any other event, with the last stored memo. */
+    data class Restore(val i: RestoreIn) : Event
 }
 
 data class Step(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>)
@@ -215,6 +258,12 @@ sealed interface Effect {
      * `ChangeOdds` / `HabitStore.recordChange` only for made and missed, never for tookAnother.
      */
     data class Outcome(val toLeg: Int, val outcome: String, val plannedKey: String, val boardedKey: String?) : Effect
+
+    /** S5: the docked trip was not in an answer: ask for its own trip answer (`what` tripAnswer) through the existing limiter. */
+    data class Want(val what: String, val rideKey: String) : Effect
+
+    /** S5: the memo changed; the host stores it (SPEC 3.8) and nothing else writes it. */
+    data class Memo(val memo: nl.haltewekker.travelcore.Memo) : Effect
 }
 
 data class Violation(val inv: String, val key: String, val detail: String)
@@ -222,6 +271,7 @@ data class Violation(val inv: String, val key: String, val detail: String)
 /**
  * The only screen input (SPEC 3.3). Whole seconds. S1a: the time and the watching; S1b: the ride (null unless one runs);
  * S2a: the start gate's last decision (null before the first look). S3a: the next ride at the change and the trip end.
+ * S5: the docked trip by key and the itinerary (null while the dock memory holds nothing).
  */
 data class Frame(val t: Long, val watch: WatchFrame?, val ride: RideFrame? = null, val start: StartFrame? = null,
-                 val change: ChangeFrame? = null, val trip: TripFrame? = null)
+                 val change: ChangeFrame? = null, val trip: TripFrame? = null, val dock: DockFrame? = null, val itinerary: ItinFrame? = null)

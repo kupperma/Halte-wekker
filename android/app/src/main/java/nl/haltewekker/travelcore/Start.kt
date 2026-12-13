@@ -70,7 +70,12 @@ data class LookIn(
 data class StartResultIn(val t: Double, val key: String, val refused: String? = null)
 
 /** What you did on a screen: S2a the answer to "Which one?" (`pick`); S2b a by-hand start from a row (`hand`, rule 8). */
-data class UserIn(val t: Double, val pick: String? = null, val hand: HandIn? = null)
+data class UserIn(val t: Double, val pick: String? = null, val hand: HandIn? = null, val take: TakeIn? = null, val remind: PlanTrip? = null,
+                  val chip: String? = null, val select: String? = null, val ask: AskPlanIn? = null, val clear: String? = null,
+                  val tz: Int? = null) {
+    /** S5 (TCKeys): a take-like record, remind, chip, select, ask or clear (one per event). */
+    val s5: Boolean get() = take != null || remind != null || chip != null || select != null || ask != null || clear != null
+}
 
 /**
  * S2b rule 8: a row you tapped to start by hand (BoardAsk's "your trip" row, a which-one row, an in-ride pick): its

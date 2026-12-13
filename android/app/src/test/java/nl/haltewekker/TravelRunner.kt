@@ -29,7 +29,10 @@ import kotlin.math.abs
  * that kind (and id) over the run. S2a: `look`, `startResult` and `user` events, the `startRide` and `ask` effects; an
  * effects expectation's other members ([EFFECT_KEYS], as iOS) must equal the effect's. S3a: `change` and `changePatch`
  * events, `change.*` and `trip.*` paths, and `project.next`, `activityS3a`, `notificationS3a`, `legsS3a` of the full frame. S3b: the `outcome` effect (members
- * outcome, toLeg, plannedKey, boardedKey).
+ * outcome, toLeg, plannedKey, boardedKey). S5: `dock`, `restore` and the S5 `user` members, the `want` (what, rideKey) and
+ * `memo` effects, an expectation's `mode` (checked only in that mode) and the relaunch mode (VECTORS-PLAN 4.3: the state
+ * dropped after `relaunchAfter`, a `restore` with the last memo, the frames after it equal to the normal run's, no
+ * notice id, startRide or stopWatching twice).
  */
 object TravelRunner {
     /** One event's step result: its t, the canonical frame, the effects and the violations' ids. */
@@ -47,6 +50,8 @@ object TravelRunner {
         is Effect.StartRide -> "startRide"
         is Effect.Ask -> "ask"
         is Effect.Outcome -> "outcome"
+        is Effect.Want -> "want"
+        is Effect.Memo -> "memo"
     }
 
     /** An effect's id (S1u: `adoptWayOn`, `notice`), null for the others. */
@@ -58,7 +63,7 @@ object TravelRunner {
 
     /** The members an effects expectation may name; each named one must equal the effect's (iOS `TravelScenarioTests`). */
     val EFFECT_KEYS = listOf("id", "why", "line", "loud", "vehicleKey", "stopKey", "callIndex", "noticeKind", "title", "body",
-        "allowLongWayRefusal", "rows", "outcome", "toLeg", "plannedKey", "boardedKey")
+        "allowLongWayRefusal", "rows", "outcome", "toLeg", "plannedKey", "boardedKey", "what", "rideKey")
 
     /** An effect of `kind` whose members equal the expectation's (VECTORS-PLAN 4.1; S1u id and title, S2a the rest). */
     fun matches(x: JsonObject, e: Effect, kind: String): Boolean {
@@ -102,14 +107,41 @@ object TravelRunner {
         return JsonObject(out)
     }
 
-    fun run(events: List<JsonObject>, fail: (String) -> Unit): List<Result> {
-        val s = State()
+    /** One event alone (unit cases): clock, dock, restore, user, look, startResult. */
+    fun event(e: JsonObject, tz: Int = 3600): Event {
+        val t = J.num(e["t"])!!
+        return when (val k = kindOf(e)) {
+            "clock" -> Event.Clock(t, tz)
+            "dock" -> Event.Dock(TravelDecode.dockIn(J.obj(e["dock"])!!, t))
+            "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
+            else -> TravelDecode.gateEvent(e, t, tz) ?: throw AssertionError("event kind $k")
+        }
+    }
+
+    /**
+     * The results; with `relaunchAfter` the state is dropped before the first event after it and a `restore` with the
+     * last emitted memo (none: empty) runs at `relaunchAfter` (its result's index goes to `restoredAt[0]`). The host's
+     * own last snapshots (for the patches) and tz are kept over it.
+     */
+    fun run(events: List<JsonObject>, fail: (String) -> Unit): List<Result> = run(events, fail, null, null)
+
+    fun run(events: List<JsonObject>, fail: (String) -> Unit, relaunchAfter: Double?, restoredAt: IntArray?): List<Result> {
+        var s = State()
+        var memo: nl.haltewekker.travelcore.Memo? = null
+        var restored = false
         var tz = 3600
         var last: JsonObject? = null
         var lastChange: JsonObject? = null
         val out = mutableListOf<Result>()
         for (e in events.sortedBy { J.num(it["t"])!! }) {
             val t = J.num(e["t"])!!
+            if (relaunchAfter != null && !restored && t > relaunchAfter) {
+                restored = true
+                s = State()
+                val step = TC.step(s, Event.Restore(nl.haltewekker.travelcore.RestoreIn(relaunchAfter, memo)))
+                restoredAt?.set(0, out.size)
+                out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv }, step.frame.ride, step.frame)
+            }
             val ev: Event = when (val k = kindOf(e)) {
                 "watch" -> {
                     val w = J.obj(e["watch"])!!
@@ -142,9 +174,13 @@ object TravelRunner {
                     if (ev is Event.Look) tz = ev.i.tz
                     ev
                 }
+                // S5: a plan or dock answer; a restore
+                "dock" -> Event.Dock(TravelDecode.dockIn(J.obj(e["dock"])!!, t))
+                "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
             val step = TC.step(s, ev)
+            step.effects.filterIsInstance<Effect.Memo>().lastOrNull()?.let { memo = it.memo }
             out += Result(step.frame.t, TravelCanon.frame(step.frame), step.effects, step.violations.map { it.inv }, step.frame.ride, step.frame)
         }
         return out
@@ -158,13 +194,22 @@ object TravelRunner {
         val bad = mutableListOf<String>()
         val all = J.arr(sc["events"]).map { it.jsonObject }.sortedBy { J.num(it["t"])!! }
         val events = if (mode == "sparse") sparse(all) else all
-        val rs = run(events) { bad += "$id $mode: $it" }
+        val rs = if (mode == "relaunch") {
+            val after = J.num(sc["relaunchAfter"])
+            if (after == null) { bad += "$id: relaunch mode needs relaunchAfter"; return bad to emptyList() }
+            val at = intArrayOf(-1)
+            val r = run(all, { bad += "$id $mode: $it" }, after, at)
+            if (at[0] < 0) bad += "$id relaunch: nothing after relaunchAfter"
+            else bad += relaunchProblems(id, r, at[0], run(all) { })
+            r
+        } else run(events) { bad += "$id $mode: $it" }
         val repaired = J.strings(sc["repaired"]).toSet()
         for (r in rs) for (v in r.violations) if (v !in repaired) bad += "$id $mode: violation $v at ${r.t}"
         for (v in repaired) if (rs.none { v in it.violations }) bad += "$id $mode: $v never fired"
         if (rs.isEmpty()) return bad to rs
         val wide = if (mode == "sparse") 60L else 0L
         for (x in J.arr(sc["expect"]).map { it.jsonObject }) {
+            if (x.containsKey("mode") && J.str(x["mode"]) != mode) continue
             val ok = when {
                 x.containsKey("once") -> rs.sumOf { r -> r.effects.count { matches(x, it, J.str(x["containsKind"])!!) } } == 1
                 x.containsKey("count") -> {
@@ -185,6 +230,34 @@ object TravelRunner {
             if (!ok) bad += "$id $mode: $x"
         }
         return bad to rs
+    }
+
+    private val TRUST = setOf("source", "label", "live", "stale", "ageS", "asOf", "feed", "delayMin", "at")
+
+    /** ride.arrival's Trust fields left out (the relaunch rule's exception for the first event after the restore). */
+    private fun noTrust(f: JsonObject): JsonObject {
+        val ride = f["ride"] as? JsonObject ?: return f
+        val arr = ride["arrival"] as? JsonObject ?: return f
+        return JsonObject(f + ("ride" to JsonObject(ride + ("arrival" to JsonObject(arr.filterKeys { it !in TRUST })))))
+    }
+
+    /** VECTORS-PLAN 4.3 relaunch: the frames after the restore equal the normal run's; no notice id, startRide, stopWatching twice. */
+    fun relaunchProblems(id: String?, rs: List<Result>, restoredAt: Int, normal: List<Result>): List<String> {
+        val bad = mutableListOf<String>()
+        val after = rs.drop(restoredAt + 1)
+        val base = normal.drop(restoredAt)
+        if (after.size != base.size) bad += "$id relaunch: ${after.size} results after the restore, normal ${base.size}"
+        for ((i, p) in after.zip(base).withIndex()) {
+            val (a, b) = p
+            val same = if (i == 0) noTrust(a.frame) == noTrust(b.frame) else a.frame == b.frame
+            if (!same) { bad += "$id relaunch: frame at ${a.t} differs: ${a.frame} vs ${b.frame}"; break }
+        }
+        val seen = mutableSetOf<String>()
+        for (r in rs) for (e in r.effects) {
+            val k = when (e) { is Effect.Notice -> "notice ${e.id}"; is Effect.StartRide -> "startRide"; is Effect.StopWatching -> "stopWatching"; else -> null } ?: continue
+            if (!seen.add(k)) bad += "$id relaunch: $k twice"
+        }
+        return bad
     }
 
     private fun window(x: JsonObject): Pair<Long, Long> =

@@ -17,7 +17,7 @@ import java.io.File
  * covers it, every regression id a case, and every android host test names a test method that exists (SPEC A.5).
  * S1a: the scenario runner (`all`, rules in [TravelRunner]): every shipped step's tc-scenarios file and the shipped field
  * cases, in each mode they list; each run's canonical frames go to android/app/build/travel-out/<id>.<mode>.jsonl.
- * S1b: ride and ridePatch events and project paths (tc-scenarios-s1b.json, F1-F4).
+ * S1b: ride and ridePatch events and project paths (tc-scenarios-s1b.json, F1-F4). S5: the relaunch mode.
  */
 class TravelScenarioTest {
     private val claims: JsonObject by lazy { TravelFiles.json("tc-claims.json") }
@@ -65,7 +65,6 @@ class TravelScenarioTest {
             val own = if (step == "field") J.str(sc["step"])!! else step
             if (own in setOf("s1a", "s2a", "s6b") || step == "field") if ("sparse" !in modes) bad += "$id: no sparse mode (VECTORS-PLAN 4.3)"
             for (mode in modes) {
-                if (mode == "relaunch") continue // S5 adds the relaunch mode
                 val (problems, rs) = TravelRunner.check(sc, mode)
                 bad += problems
                 File(out, "$id.$mode.jsonl").writeText(rs.joinToString("") { TravelCanon.line(it.frame) + "\n" })

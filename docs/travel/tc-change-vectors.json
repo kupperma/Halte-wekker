@@ -10703,6 +10703,241 @@
     "started": false
    },
    "why": "the feeding leg"
+  },
+  {
+   "name": "made: a ride not offered, by its own board call",
+   "in": {
+    "t": 1797001900,
+    "change": {
+     "tz": 3600,
+     "nextLeg": 1,
+     "legCount": 2,
+     "isLastLeg": false,
+     "arrive": {
+      "at": 1797000960,
+      "off": true
+     },
+     "planned": {
+      "key": "T9a|1797001200|stop:b",
+      "line": "9",
+      "kind": "bus",
+      "from": {
+       "name": "Stop B",
+       "short": "Stop B",
+       "key": "stop:b"
+      },
+      "depSched": 1797001200,
+      "depTimes": [
+       {
+        "owner": "T9a|1797001200|stop:b",
+        "at": 1797001260,
+        "scheduled": 1797001200,
+        "kind": "dep",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1797001170,
+        "stopKey": "stop:b"
+       }
+      ],
+      "arrSched": 1797002400,
+      "arrTimes": [],
+      "cancelled": false,
+      "callsAtLegEnd": true,
+      "trip": "T9a"
+     },
+     "options": [
+      {
+       "key": "T8a|1797001800|stop:b",
+       "line": "8",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001800,
+       "depTimes": [],
+       "arrSched": 1797003000,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T8a"
+      }
+     ]
+    },
+    "ride": {
+     "legNo": 2,
+     "vehicleKey": "T3z",
+     "how": "gps",
+     "board": {
+      "key": "T3z|1797001230|stop:b",
+      "dep": 1797001290
+     }
+    }
+   },
+   "want": {
+    "started": true,
+    "outcome": "made",
+    "boardedKey": "T3z|1797001230|stop:b"
+   },
+   "why": "LOW (c), change-22: the boarded vehicle is neither planned nor offered; its own board call (ride.board: key, dep) stands in: dep within a minute of the planned live dep: made"
+  },
+  {
+   "name": "missed: a ride not offered, later",
+   "in": {
+    "t": 1797001900,
+    "change": {
+     "tz": 3600,
+     "nextLeg": 1,
+     "legCount": 2,
+     "isLastLeg": false,
+     "arrive": {
+      "at": 1797000960,
+      "off": true
+     },
+     "planned": {
+      "key": "T9a|1797001200|stop:b",
+      "line": "9",
+      "kind": "bus",
+      "from": {
+       "name": "Stop B",
+       "short": "Stop B",
+       "key": "stop:b"
+      },
+      "depSched": 1797001200,
+      "depTimes": [
+       {
+        "owner": "T9a|1797001200|stop:b",
+        "at": 1797001260,
+        "scheduled": 1797001200,
+        "kind": "dep",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1797001170,
+        "stopKey": "stop:b"
+       }
+      ],
+      "arrSched": 1797002400,
+      "arrTimes": [],
+      "cancelled": false,
+      "callsAtLegEnd": true,
+      "trip": "T9a"
+     },
+     "options": [
+      {
+       "key": "T8a|1797001800|stop:b",
+       "line": "8",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001800,
+       "depTimes": [],
+       "arrSched": 1797003000,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T8a"
+      }
+     ]
+    },
+    "ride": {
+     "legNo": 2,
+     "vehicleKey": "T3z",
+     "how": "gps",
+     "board": {
+      "key": "T3z|1797001680|stop:b",
+      "dep": 1797001680
+     }
+    }
+   },
+   "want": {
+    "started": true,
+    "outcome": "missed",
+    "boardedKey": "T3z|1797001680|stop:b"
+   },
+   "why": "its board call 8 min after the planned one: missed (ChangeOdds.made false)"
+  },
+  {
+   "name": "tookAnother: a ride not offered, by hand",
+   "in": {
+    "t": 1797001900,
+    "change": {
+     "tz": 3600,
+     "nextLeg": 1,
+     "legCount": 2,
+     "isLastLeg": false,
+     "arrive": {
+      "at": 1797000960,
+      "off": true
+     },
+     "planned": {
+      "key": "T9a|1797001200|stop:b",
+      "line": "9",
+      "kind": "bus",
+      "from": {
+       "name": "Stop B",
+       "short": "Stop B",
+       "key": "stop:b"
+      },
+      "depSched": 1797001200,
+      "depTimes": [
+       {
+        "owner": "T9a|1797001200|stop:b",
+        "at": 1797001260,
+        "scheduled": 1797001200,
+        "kind": "dep",
+        "source": "ovapi",
+        "origin": "fetched",
+        "asOf": 1797001170,
+        "stopKey": "stop:b"
+       }
+      ],
+      "arrSched": 1797002400,
+      "arrTimes": [],
+      "cancelled": false,
+      "callsAtLegEnd": true,
+      "trip": "T9a"
+     },
+     "options": [
+      {
+       "key": "T8a|1797001800|stop:b",
+       "line": "8",
+       "kind": "bus",
+       "from": {
+        "name": "Stop B",
+        "short": "Stop B",
+        "key": "stop:b"
+       },
+       "depSched": 1797001800,
+       "depTimes": [],
+       "arrSched": 1797003000,
+       "arrTimes": [],
+       "cancelled": false,
+       "callsAtLegEnd": true,
+       "trip": "T8a"
+      }
+     ]
+    },
+    "ride": {
+     "legNo": 2,
+     "vehicleKey": "T3z",
+     "how": "hand",
+     "board": {
+      "key": "T3z|1797001680|stop:b",
+      "dep": 1797001680
+     }
+    }
+   },
+   "want": {
+    "started": true,
+    "outcome": "tookAnother",
+    "boardedKey": "T3z|1797001680|stop:b"
+   },
+   "why": "picked by hand: tookAnother, as for an offered ride"
   }
- ]
+ ],
+ "aboutS5": "S5 (carried over from S3b, LOW c): outcome's ride may carry board {key, dep}: the boarded vehicle's own board call (the ride's own calls, owner = the vehicle key, at the frame's boardIndex: key = rideKey(vehicle, its scheduled time (else arr), the call's key), dep = arr when the calls are live (and arr known), else sched (else arr)). It is used only when the vehicle is neither the planned ride nor an option and the host gave no boardedNextKey: hand -> tookAnother; made when dep <= the planned ride's dep at + 60 (ChangeOdds.made), else missed. Without it: no outcome (as before). The engine derives board from the last RideIn (s5-outcome-ride-not-offered)."
 }

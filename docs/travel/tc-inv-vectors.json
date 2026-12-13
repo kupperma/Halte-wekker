@@ -16293,5 +16293,2098 @@
    "why": "min(292.5, 290) = 290 ≥ 60 + 120: beaten; the repair takes the last stop's lateness (290 s); a live within 120 s of the lateness stands (tc-along-vectors observedLate)"
   }
  ],
- "aboutS4": "S4 (SPEC 5, 4.10). The frame is {t, ride} with the S4 fields (frame.ride.stops, along, metresBy; tc-along-vectors.json). prevAlong {key, passed} is the kept passed index before this step (null: none). samples [{t, m, by}] the Trust's series; cross [l1, l2] the lateness (s) at the last two stops Late saw passed. Checked after the S1c ones on every ride and clock step, in the order INV-19, INV-20, INV-21. Want: violations; repaired the frame after the repairs (INV-19 rows rebuilt from themselves, a foreign key's rows removed; INV-21 source late at scheduled + the last cross, words 'live says HH:MM, running later'); samples the series after INV-20's repair."
+ "aboutS4": "S4 (SPEC 5, 4.10). The frame is {t, ride} with the S4 fields (frame.ride.stops, along, metresBy; tc-along-vectors.json). prevAlong {key, passed} is the kept passed index before this step (null: none). samples [{t, m, by}] the Trust's series; cross [l1, l2] the lateness (s) at the last two stops Late saw passed. Checked after the S1c ones on every ride and clock step, in the order INV-19, INV-20, INV-21. Want: violations; repaired the frame after the repairs (INV-19 rows rebuilt from themselves, a foreign key's rows removed; INV-21 source late at scheduled + the last cross, words 'live says HH:MM, running later'); samples the series after INV-20's repair.",
+ "INV-22": [
+  {
+   "name": "clean: a take docks its key",
+   "inv": "INV-22",
+   "event": {
+    "t": 1797000030,
+    "user": {
+     "take": {
+      "rides": [
+       {
+        "trip": "T9a",
+        "line": "9",
+        "kind": "bus",
+        "from": "stop:v",
+        "dep": 1797002400,
+        "arr": 1797003300
+       },
+       {
+        "trip": "TIC2",
+        "line": "IC",
+        "kind": "train",
+        "from": "stop:h",
+        "dep": 1797003600,
+        "arr": 1797005400
+       }
+      ],
+      "start": 1797002100,
+      "end": 1797005700
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 2
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · take 9·T9a+IC·TIC2 16:15→17:15 · docked as watch"
+    }
+   ],
+   "why": "the dock's tripKey is the taken key",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797002400,
+       "end": 1797005700,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "user"
+       ],
+       "version": 2
+      },
+      "t": 1797000030
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take 9·T9a+IC·TIC2 16:15→17:15 · docked as watch"
+      }
+     ]
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "broken: a take left the old key",
+   "inv": "INV-22",
+   "event": {
+    "t": 1797000030,
+    "user": {
+     "take": {
+      "rides": [
+       {
+        "trip": "T9a",
+        "line": "9",
+        "kind": "bus",
+        "from": "stop:v",
+        "dep": 1797002400,
+        "arr": 1797003300
+       },
+       {
+        "trip": "TIC2",
+        "line": "IC",
+        "kind": "train",
+        "from": "stop:h",
+        "dep": 1797003600,
+        "arr": 1797005400
+       }
+      ],
+      "start": 1797002100,
+      "end": 1797005700
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 2
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · take 9·T9a+IC·TIC2 16:15→17:15 · docked as watch"
+    }
+   ],
+   "why": "repair: set to the tapped trip (tripKey, watchKey)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-22",
+      "key": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+      "detail": "docked T5a|1797001800|stop:s, not the tapped trip"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797002400,
+       "end": 1797005700,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "user"
+       ],
+       "version": 2
+      },
+      "t": 1797000030
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take 9·T9a+IC·TIC2 16:15→17:15 · docked as watch"
+      }
+     ]
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "broken: remind kept another key",
+   "inv": "INV-22",
+   "event": {
+    "t": 1797000020,
+    "user": {
+     "remind": {
+      "rides": [
+       {
+        "trip": "T9a",
+        "line": "9",
+        "kind": "bus",
+        "from": "stop:v",
+        "dep": 1797002400,
+        "arr": 1797003300
+       },
+       {
+        "trip": "TIC3",
+        "line": "IC",
+        "kind": "train",
+        "from": "stop:h",
+        "dep": 1797004200,
+        "arr": 1797006000
+       }
+      ],
+      "start": 1797002100,
+      "end": 1797006300
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000020,
+    "dock": {
+     "best": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h",
+     "remindKey": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h",
+     "state": "none",
+     "watchKey": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · remind 9·T9a+IC·TIC3 16:15→17:25"
+    }
+   ],
+   "why": "repair: the remind key set to the tapped trip",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-22",
+      "key": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+      "detail": "reminded T7a|1797001800|stop:v+TIC1|1797003000|stop:h, not the tapped trip"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "best": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h",
+       "remindKey": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+       "state": "none",
+       "watchKey": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [],
+       "version": 0
+      },
+      "t": 1797000020
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · remind 9·T9a+IC·TIC3 16:15→17:25"
+      }
+     ]
+    }
+   },
+   "prev": {
+    "dock": {
+     "best": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h",
+     "state": "none",
+     "watchKey": "T7a|1797001800|stop:v+TIC1|1797003000|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   }
+  },
+  {
+   "name": "clean: a chip selects only",
+   "inv": "INV-22",
+   "event": {
+    "t": 1797000030,
+    "user": {
+     "chip": "T5b|1797002400|stop:s",
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "selected": "T5b|1797002400|stop:s",
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "watchKey and tripKey unchanged",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "selected": "T5b|1797002400|stop:s",
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000030
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "broken: a chip moved the watch",
+   "inv": "INV-22",
+   "event": {
+    "t": 1797000030,
+    "user": {
+     "chip": "T5b|1797002400|stop:s",
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "selected": "T5b|1797002400|stop:s",
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5b|1797002400|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "repair: watchKey back to prev's (dock-9)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-22",
+      "key": "T5b|1797002400|stop:s",
+      "detail": "a chip moved the watch to T5b|1797002400|stop:s"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "selected": "T5b|1797002400|stop:s",
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000030
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  }
+ ],
+ "INV-23": [
+  {
+   "name": "clean: an answer without the docked key keeps it",
+   "inv": "INV-23",
+   "event": {
+    "t": 1797000060,
+    "dock": {
+     "tz": 3600,
+     "trips": [
+      {
+       "rides": [
+        {
+         "trip": "T9a",
+         "line": "9",
+         "kind": "bus",
+         "from": "stop:v",
+         "dep": 1797002400,
+         "arr": 1797003300
+        },
+        {
+         "trip": "TIC3",
+         "line": "IC",
+         "kind": "train",
+         "from": "stop:h",
+         "dep": 1797004200,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797002100,
+       "end": 1797006300
+      }
+     ],
+     "best": 0
+    }
+   },
+   "frame": {
+    "t": 1797000060,
+    "dock": {
+     "best": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+     "dep": 1797002400,
+     "end": 1797005700,
+     "inAnswer": false,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "inAnswer false, key kept",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "best": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+       "dep": 1797002400,
+       "end": 1797005700,
+       "inAnswer": false,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000060
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "broken: an answer swapped in the same-first-ride trip",
+   "inv": "INV-23",
+   "event": {
+    "t": 1797000060,
+    "dock": {
+     "tz": 3600,
+     "trips": [
+      {
+       "rides": [
+        {
+         "trip": "T9a",
+         "line": "9",
+         "kind": "bus",
+         "from": "stop:v",
+         "dep": 1797002400,
+         "arr": 1797003300
+        },
+        {
+         "trip": "TIC3",
+         "line": "IC",
+         "kind": "train",
+         "from": "stop:h",
+         "dep": 1797004200,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797002100,
+       "end": 1797006300
+      }
+     ],
+     "best": 0
+    }
+   },
+   "frame": {
+    "t": 1797000060,
+    "dock": {
+     "best": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+     "dep": 1797002400,
+     "end": 1797005700,
+     "inAnswer": false,
+     "rides": [
+      {
+       "key": "T9a|1797002400|stop:v",
+       "line": "9",
+       "at": 1797002400
+      },
+      {
+       "key": "TIC3|1797004200|stop:h",
+       "line": "IC",
+       "at": 1797004200
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "repair: prev's key, rides, dep, start, end, watchKey and state kept (Go.swift:925-926 swap)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-23",
+      "key": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+      "detail": "docked key moved to T9a|1797002400|stop:v+TIC3|1797004200|stop:h without a take"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "best": "T9a|1797002400|stop:v+TIC3|1797004200|stop:h",
+       "dep": 1797002400,
+       "end": 1797005700,
+       "inAnswer": false,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000060
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "clean: clear is a record",
+   "inv": "INV-23",
+   "event": {
+    "t": 1797000060,
+    "user": {
+     "clear": {
+      "why": "by hand"
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000060,
+    "dock": {
+     "state": "none"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · clear 5·T5a · by hand"
+    }
+   ],
+   "why": "the key may go on clear",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "state": "none"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000060
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · clear 5·T5a · by hand"
+      }
+     ]
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  },
+  {
+   "name": "clean: a clock keeps the key",
+   "inv": "INV-23",
+   "event": {
+    "t": 1797000030,
+    "clock": true
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "nothing moves",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000030
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  }
+ ],
+ "INV-24": [
+  {
+   "name": "clean: a take writes one line",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000000,
+    "user": {
+     "take": {
+      "rides": [
+       {
+        "trip": "T5a",
+        "line": "5",
+        "kind": "bus",
+        "from": "stop:s",
+        "dep": 1797001800,
+        "arr": 1797002700
+       }
+      ],
+      "end": 1797003000
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000000,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+    }
+   ],
+   "why": "exactly one ride plan line",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000000
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "broken: a take wrote two lines",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000000,
+    "user": {
+     "take": {
+      "rides": [
+       {
+        "trip": "T5a",
+        "line": "5",
+        "kind": "bus",
+        "from": "stop:s",
+        "dep": 1797001800,
+        "arr": 1797002700
+       }
+      ],
+      "end": 1797003000
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000000,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+    },
+    {
+     "kind": "log",
+     "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+    }
+   ],
+   "why": "repair: the first kept, the rest dropped",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-24",
+      "key": "T5a|1797001800|stop:s",
+      "detail": "2 plan lines, want 1"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000000
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take 5·T5a 16:10→16:30 · docked as watch"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "broken: a take wrote none",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000000,
+    "user": {
+     "take": {
+      "rides": [
+       {
+        "trip": "T5a",
+        "line": "5",
+        "kind": "bus",
+        "from": "stop:s",
+        "dep": 1797001800,
+        "arr": 1797002700
+       }
+      ],
+      "end": 1797003000
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000000,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [],
+   "why": "repair: 'ride plan · take' added",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-24",
+      "key": "T5a|1797001800|stop:s",
+      "detail": "0 plan lines, want 1"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000000
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · take"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "clean: an unchanged re-plan writes none",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000060,
+    "dock": {
+     "tz": 3600,
+     "trips": [
+      {
+       "rides": [
+        {
+         "trip": "T1a",
+         "line": "1",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797000600,
+         "arr": 1797001500
+        }
+       ],
+       "end": 1797001800
+      },
+      {
+       "rides": [
+        {
+         "trip": "T2a",
+         "line": "2",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "end": 1797002400
+      },
+      {
+       "rides": [
+        {
+         "trip": "T3a",
+         "line": "3",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001800,
+         "arr": 1797002700
+        }
+       ],
+       "end": 1797003000
+      },
+      {
+       "rides": [
+        {
+         "trip": "T4a",
+         "line": "4",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797002400,
+         "arr": 1797003300
+        }
+       ],
+       "end": 1797003600
+      },
+      {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797003000,
+         "arr": 1797003900
+        }
+       ],
+       "end": 1797004200
+      },
+      {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "end": 1797004800
+      },
+      {
+       "rides": [
+        {
+         "trip": "T7a",
+         "line": "7",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797004200,
+         "arr": 1797005100
+        }
+       ],
+       "end": 1797005400
+      }
+     ],
+     "best": 0,
+     "source": "plan"
+    }
+   },
+   "frame": {
+    "t": 1797000060,
+    "dock": {
+     "best": "T1a|1797000600|stop:s",
+     "state": "none",
+     "watchKey": "T1a|1797000600|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   },
+   "effects": [],
+   "why": "at most one line on a dock event",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "best": "T1a|1797000600|stop:s",
+       "state": "none",
+       "watchKey": "T1a|1797000600|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [],
+       "version": 0
+      },
+      "t": 1797000060
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "best": "T1a|1797000600|stop:s",
+     "state": "none",
+     "watchKey": "T1a|1797000600|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   }
+  },
+  {
+   "name": "broken: an answer wrote two lines",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000060,
+    "dock": {
+     "tz": 3600,
+     "trips": [
+      {
+       "rides": [
+        {
+         "trip": "T1a",
+         "line": "1",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797000600,
+         "arr": 1797001500
+        }
+       ],
+       "end": 1797001800
+      },
+      {
+       "rides": [
+        {
+         "trip": "T2a",
+         "line": "2",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001200,
+         "arr": 1797002100
+        }
+       ],
+       "end": 1797002400
+      },
+      {
+       "rides": [
+        {
+         "trip": "T3a",
+         "line": "3",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797001800,
+         "arr": 1797002700
+        }
+       ],
+       "end": 1797003000
+      },
+      {
+       "rides": [
+        {
+         "trip": "T4a",
+         "line": "4",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797002400,
+         "arr": 1797003300
+        }
+       ],
+       "end": 1797003600
+      },
+      {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797003000,
+         "arr": 1797003900
+        }
+       ],
+       "end": 1797004200
+      },
+      {
+       "rides": [
+        {
+         "trip": "T6a",
+         "line": "6",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "end": 1797004800
+      },
+      {
+       "rides": [
+        {
+         "trip": "T7a",
+         "line": "7",
+         "kind": "bus",
+         "from": "stop:s",
+         "dep": 1797004200,
+         "arr": 1797005100
+        }
+       ],
+       "end": 1797005400
+      }
+     ],
+     "best": 0,
+     "source": "plan"
+    }
+   },
+   "frame": {
+    "t": 1797000060,
+    "dock": {
+     "best": "T1a|1797000600|stop:s",
+     "state": "none",
+     "watchKey": "T1a|1797000600|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · answer 7 trips · best 1·T1a 15:50"
+    },
+    {
+     "kind": "log",
+     "line": "ride plan · answer 7 trips · best 1·T1a 15:50"
+    }
+   ],
+   "why": "repair: one kept",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-24",
+      "key": "",
+      "detail": "2 plan lines, want 0-1"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "best": "T1a|1797000600|stop:s",
+       "state": "none",
+       "watchKey": "T1a|1797000600|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [],
+       "version": 0
+      },
+      "t": 1797000060
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride plan · answer 7 trips · best 1·T1a 15:50"
+      }
+     ]
+    }
+   },
+   "prev": {
+    "dock": {
+     "best": "T1a|1797000600|stop:s",
+     "state": "none",
+     "watchKey": "T1a|1797000600|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [],
+     "version": 0
+    }
+   }
+  },
+  {
+   "name": "broken: a clock wrote a plan line",
+   "inv": "INV-24",
+   "event": {
+    "t": 1797000030,
+    "clock": true
+   },
+   "frame": {
+    "t": 1797000030,
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride plan · take 5·T5a"
+    }
+   ],
+   "why": "repair: dropped (no decision on a clock)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-24",
+      "key": "T5a|1797001800|stop:s",
+      "detail": "1 plan lines, want 0"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797001800,
+       "end": 1797003000,
+       "rides": [
+        {
+         "at": 1797001800,
+         "key": "T5a|1797001800|stop:s",
+         "line": "5"
+        }
+       ],
+       "start": 1797001800,
+       "state": "watching",
+       "tripKey": "T5a|1797001800|stop:s",
+       "watchKey": "T5a|1797001800|stop:s"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user"
+       ],
+       "version": 1
+      },
+      "t": 1797000030
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797001800,
+     "end": 1797003000,
+     "rides": [
+      {
+       "at": 1797001800,
+       "key": "T5a|1797001800|stop:s",
+       "line": "5"
+      }
+     ],
+     "start": 1797001800,
+     "state": "watching",
+     "tripKey": "T5a|1797001800|stop:s",
+     "watchKey": "T5a|1797001800|stop:s"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user"
+     ],
+     "version": 1
+    }
+   }
+  }
+ ],
+ "INV-37": [
+  {
+   "name": "clean: restore equals the memo",
+   "inv": "INV-37",
+   "event": {
+    "t": 1797000300,
+    "restore": {
+     "memo": {
+      "planned": false,
+      "version": 3,
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "told": [
+       "dock.timeToGo|T9a|1797002400|stop:v"
+      ],
+      "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+      "snap": {
+       "key": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "rides": [
+        {
+         "trip": "T9a",
+         "line": "9",
+         "from": "stop:v",
+         "dep": 1797002400,
+         "at": 1797002400,
+         "kind": "bus",
+         "arr": 1797003300
+        },
+        {
+         "trip": "TIC2",
+         "line": "IC",
+         "from": "stop:h",
+         "dep": 1797003600,
+         "at": 1797003600,
+         "kind": "train",
+         "arr": 1797005400
+        }
+       ],
+       "start": 1797002100,
+       "end": 1797005700
+      },
+      "once": []
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000300,
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "told": [
+      "dock.timeToGo|T9a|1797002400|stop:v"
+     ],
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "engine"
+     ],
+     "version": 3
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride restore · 9·T9a+IC·TIC2 v3 · 1 told"
+    }
+   ],
+   "why": "tripKey, version, plannedBy, told as the memo",
+   "want": {
+    "violations": [],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797002400,
+       "end": 1797005700,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "told": [
+        "dock.timeToGo|T9a|1797002400|stop:v"
+       ],
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "engine"
+       ],
+       "version": 3
+      },
+      "t": 1797000300
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride restore · 9·T9a+IC·TIC2 v3 · 1 told"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "broken: restore lost version and told",
+   "inv": "INV-37",
+   "event": {
+    "t": 1797000300,
+    "restore": {
+     "memo": {
+      "planned": false,
+      "version": 3,
+      "plannedBy": [
+       "user",
+       "engine"
+      ],
+      "told": [
+       "dock.timeToGo|T9a|1797002400|stop:v"
+      ],
+      "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+      "snap": {
+       "key": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "rides": [
+        {
+         "trip": "T9a",
+         "line": "9",
+         "from": "stop:v",
+         "dep": 1797002400,
+         "at": 1797002400,
+         "kind": "bus",
+         "arr": 1797003300
+        },
+        {
+         "trip": "TIC2",
+         "line": "IC",
+         "from": "stop:h",
+         "dep": 1797003600,
+         "at": 1797003600,
+         "kind": "train",
+         "arr": 1797005400
+        }
+       ],
+       "start": 1797002100,
+       "end": 1797005700
+      },
+      "once": []
+     },
+     "tz": 3600
+    }
+   },
+   "frame": {
+    "t": 1797000300,
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "engine"
+     ],
+     "version": 0
+    }
+   },
+   "effects": [
+    {
+     "kind": "log",
+     "line": "ride restore · 9·T9a+IC·TIC2 v3 · 1 told"
+    }
+   ],
+   "why": "repair: restored from the memo",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-37",
+      "key": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+      "detail": "restored frame differs from the memo"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797002400,
+       "end": 1797005700,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "told": [
+        "dock.timeToGo|T9a|1797002400|stop:v"
+       ],
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "engine"
+       ],
+       "version": 3
+      },
+      "t": 1797000300
+     },
+     "effects": [
+      {
+       "kind": "log",
+       "line": "ride restore · 9·T9a+IC·TIC2 v3 · 1 told"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "broken: a told notice fired again",
+   "inv": "INV-37",
+   "event": {
+    "t": 1797000360,
+    "clock": true
+   },
+   "frame": {
+    "t": 1797000360,
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "told": [
+      "dock.timeToGo|T9a|1797002400|stop:v"
+     ],
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "engine"
+     ],
+     "version": 3
+    }
+   },
+   "effects": [
+    {
+     "kind": "notice",
+     "id": "dock.timeToGo|T9a|1797002400|stop:v",
+     "title": "Time to go",
+     "body": "Bus 9"
+    }
+   ],
+   "why": "repair: the notice dropped (no second Time to go after a relaunch)",
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-37",
+      "key": "dock.timeToGo|T9a|1797002400|stop:v",
+      "detail": "notice dock.timeToGo|T9a|1797002400|stop:v told before"
+     }
+    ],
+    "repaired": {
+     "frame": {
+      "dock": {
+       "dep": 1797002400,
+       "end": 1797005700,
+       "rides": [
+        {
+         "at": 1797002400,
+         "key": "T9a|1797002400|stop:v",
+         "line": "9"
+        },
+        {
+         "at": 1797003600,
+         "key": "TIC2|1797003600|stop:h",
+         "line": "IC"
+        }
+       ],
+       "start": 1797002100,
+       "state": "watching",
+       "told": [
+        "dock.timeToGo|T9a|1797002400|stop:v"
+       ],
+       "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+       "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+      },
+      "itinerary": {
+       "plannedBy": [
+        "user",
+        "engine"
+       ],
+       "version": 3
+      },
+      "t": 1797000360
+     },
+     "effects": []
+    }
+   },
+   "prev": {
+    "dock": {
+     "dep": 1797002400,
+     "end": 1797005700,
+     "rides": [
+      {
+       "at": 1797002400,
+       "key": "T9a|1797002400|stop:v",
+       "line": "9"
+      },
+      {
+       "at": 1797003600,
+       "key": "TIC2|1797003600|stop:h",
+       "line": "IC"
+      }
+     ],
+     "start": 1797002100,
+     "state": "watching",
+     "told": [
+      "dock.timeToGo|T9a|1797002400|stop:v"
+     ],
+     "tripKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h",
+     "watchKey": "T9a|1797002400|stop:v+TIC2|1797003600|stop:h"
+    },
+    "itinerary": {
+     "plannedBy": [
+      "user",
+      "engine"
+     ],
+     "version": 3
+    }
+   }
+  }
+ ],
+ "aboutS5": "S5 (SPEC 3.8, 4.11). event: the step's event; prev {dock, itinerary} the frame's S5 part before it (absent: no dock); frame {t, dock?, itinerary?} after it; effects the step's log and notice effects. Checked after the S4 ones whenever prev or frame has a dock, in the order INV-22, INV-23, INV-24, INV-37. INV-22 take exact: after a take, byTrain, choose, takeNext, watchAgain or switch the dock's tripKey is its key; after remind the remindKey; after a chip watchKey and tripKey are prev's. INV-23: the tripKey changes only on those take-like events, clear or restore. INV-24: S5 lines ('ride plan ·', 'ride restore ·') per step: exactly 1 on a take-like, remind, ask, restore or clear of a docked trip; at most 1 on a dock event; else 0. INV-37: on a restore the tripKey, itinerary version and plannedBy and the told set equal the memo's; no notice whose id is told. Want: violations [{inv, key, detail}] and repaired {frame, effects}: INV-22 tripKey and watchKey set to the key (remind: remindKey; chip: watchKey and tripKey back to prev's); INV-23 tripKey, rides, dep, start, end, watchKey and state back to prev's; INV-24 the lines past the most dropped, a missing one added ('ride plan · <verb>' or 'ride restore · <tripKey or none> v<version> · <n> told'); INV-37 tripKey, told and itinerary from the memo, told notices dropped. The engine logs 'ride guard · INV-xx <key or none> · <detail> · <words>' once per (inv, key) with the words set to the tapped trip | previous trip kept | one line | restored."
 }
