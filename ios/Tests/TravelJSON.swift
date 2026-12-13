@@ -149,7 +149,8 @@ enum TravelJSON {
                              times: times, cancelled: o["cancelled"] as? Bool ?? false, seen: seen, walk: walk,
                              permission: o["permission"] as? String ?? "inUse", watching: o["watching"] as? Bool ?? true,
                              leaveAt: num(o["leaveAt"]), canWalk: o["canWalk"] as? Bool ?? false,
-                             next: try (o["next"] as? [String: Any]).map { try doorTripIn($0, name) })
+                             next: try (o["next"] as? [String: Any]).map { try doorTripIn($0, name) },
+                             walkBefore: int(o["walkBefore"]), stop: o["stop"] as? String, what: o["what"] as? String)
     }
 
     /// (S5) A `restore` event: {memo, tz?} (an empty memo: nothing kept).
@@ -230,6 +231,9 @@ enum TravelJSON {
             out["boardingVehicle"] = ["key": b.key, "line": b.line, "kind": b.kind.rawValue, "level": b.level] as [String: Any]
         }
         if let x = d.next { out["next"] = x }
+        // (S6b) the one leave clock
+        if let x = d.leaveAt { out["leaveAt"] = x }
+        if let x = d.leaveWords { out["leaveWords"] = x }
         return out
     }
 
@@ -263,6 +267,8 @@ enum TravelJSON {
                                             kind: try kind(b["kind"], name), level: int(b["level"]) ?? 0)
         }
         d.next = o["next"] as? String
+        d.leaveAt = int(o["leaveAt"])
+        d.leaveWords = o["leaveWords"] as? String
         return d
     }
 
@@ -509,6 +515,7 @@ enum TravelJSON {
             out["along"] = o
         }
         if let b = r.metresBy { out["metresBy"] = b.rawValue }
+        if let fb = r.fromBoardM { out["fromBoardM"] = fb }
         return out
     }
 
@@ -650,6 +657,7 @@ enum TravelJSON {
         if let a = o["anchor"] as? [String: Any], let m = num(a["alongM"]), let asOf = num(a["asOf"]) {
             r.anchor = TC.RideIn.Anchor(owner: a["owner"] as? String ?? "", alongM: m, asOf: asOf)
         }
+        r.fromBoardM = num(o["fromBoardM"])                // (S6b, logs-13)
         return r
     }
 
@@ -761,7 +769,8 @@ enum TravelJSON {
                             stops: try (o["stops"] as? [[String: Any]])?.map { try stopIn($0, name) },
                             along: try (o["along"] as? [String: Any]).map { try alongIn($0, name) },
                             metresBy: try (o["metresBy"] as? String).map { b in
-                                try XCTUnwrap(TC.RideFrame.MetresBy(rawValue: b), name + ": metresBy " + b) })
+                                try XCTUnwrap(TC.RideFrame.MetresBy(rawValue: b), name + ": metresBy " + b) },
+                            fromBoardM: int(o["fromBoardM"]))
     }
 
     /// A `TimeView` from JSON, as `timeView` writes it.

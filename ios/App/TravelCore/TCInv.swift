@@ -774,6 +774,7 @@ extension TC {
             case "INV-25": return "may be late"
             case "INV-26": return "at-stop recomputed"
             case "INV-28": return "needs location"
+            case "INV-27": return "recomputed"
             default: return "repaired"
             }
         }

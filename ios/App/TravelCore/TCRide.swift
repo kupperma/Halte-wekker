@@ -230,6 +230,8 @@ extension TC {
         var trip: TripIn?
         /// (S4) The vehicle's own GPS fix along its road (TCAlong); nil: none.
         var anchor: Anchor?
+        /// (S6b, logs-13) Metres from your best fix to the leg's first stop; nil: no fix. "Continue your trip" reads it.
+        var fromBoardM: Double?
 
         init(t: Double, tz: Int, phase: Phase = .riding, legNo: Int = 0, legCount: Int = 1, leg: Leg,
              vehicle: Vehicle? = nil, calls: Calls? = nil, boardIndex: Int? = nil, times: [TimeIn] = [],
@@ -237,7 +239,8 @@ extension TC {
              startStraightM: Double? = nil, fixAcc: Double? = nil, fixAge: Double? = nil, speed: Double? = nil,
              stopsLeft: Int? = nil, etaStops: EtaStops? = nil, offPlan: OffPlan? = nil, nextStop: NextStop? = nil,
              legacyArrival: Double? = nil, routeVersion: Int = 0, choosing: Int = 1, stayOnTo: String? = nil,
-             wayOn: WayOn? = nil, cutAt: CutAt? = nil, trip: TripIn? = nil, anchor: Anchor? = nil) {
+             wayOn: WayOn? = nil, cutAt: CutAt? = nil, trip: TripIn? = nil, anchor: Anchor? = nil,
+             fromBoardM: Double? = nil) {
             self.t = t
             self.tz = tz
             self.phase = phase
@@ -268,6 +271,7 @@ extension TC {
             self.cutAt = cutAt
             self.trip = trip
             self.anchor = anchor
+            self.fromBoardM = fromBoardM
         }
     }
 
@@ -350,6 +354,8 @@ extension TC {
         var along: Along?
         /// (S4, ride-14) Where `metres` comes from (the road, or the straight line); nil with no metres.
         var metresBy: MetresBy?
+        /// (S6b, logs-13) The snapshot's metres from your best fix to the leg's first stop, whole; nil: not given.
+        var fromBoardM: Int? = nil
     }
 
     /// What the ride part of the core remembers (SPEC 3.3 `RideMemory`): the last snapshot, the frame's own Trust,

@@ -89,7 +89,6 @@ final class GoStore: ObservableObject {
     private var since = Date()
     private var told: [String: Int] = [:]          // a ride's trip id → the delay you were last told about
     private var toldEnd: Date?                       // the arrival you were last told about
-    private var toldGo: Set<String> = []             // "time to go" sent, per ride
     private var missed: (trip: DoorTrip, at: Date)?  // the one you were catching left: tell, unless you turn out to be on it
     private var fedIds: Set<String> = []             // (0.54.24) first rides whose live time is OVapi's trip updates'
     private var fedAt: [String: Date] = [:]          // (travel S6a, dock-6) the feed's own time of each fed live time
@@ -326,7 +325,7 @@ final class GoStore: ObservableObject {
         firstOnly = false; asOf = nil; emptyLooks = 0
         unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchSeen = nil; dockedSeen = nil; heldLogged = nil; extrasKept = []
         watchOff(now: Date())                   // (travel S1a) a new watching: the core's watch starts again too
-        told = [:]; toldEnd = nil; toldGo = []; missed = nil
+        told = [:]; toldEnd = nil; missed = nil
         toldBeats = []
         since = Date()
         let again: Bool = watching
@@ -383,10 +382,14 @@ final class GoStore: ObservableObject {
                     // nothing on screen yet (or only the saved answer): look again soon (no position yet: sooner still)
                     wait = self.here == nil ? 1.5 : Net.nextBackoff(failures: self.emptyLooks - 1)
                 } else {
-                    // quicker when the one you're catching is close; slower behind the screen, but "Time to go" on time
+                    // quicker when the one you're catching is close; slower behind the screen, but "Time to go" on time:
+                    // (travel S6b, SPEC 3.5) paced to the one leave clock, the core's `frame.dock.leaveAt`, so the look
+                    // after `leaveAt - 60` is the event the core's Time to go fires on (no new timer)
+                    let fr: TC.Frame = TravelHost.shared.frame
+                    let leaveIn: Double? = TC.Project.planWait(fr).map { Double($0) - (Date().timeIntervalSince1970 - Double(fr.t)) }
                     wait = GoPace.planWait(inFront: UIApplication.shared.applicationState == .active,
                                            departureIn: self.best?.first.departure.timeIntervalSinceNow,
-                                           leaveIn: self.best?.start.timeIntervalSinceNow)
+                                           leaveIn: leaveIn)
                 }
                 self.trip?.goGPSCheck()             // (rough GPS while you stand with long to go: `GoGPS`)
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
@@ -986,11 +989,11 @@ final class GoStore: ObservableObject {
         if prev == nil || prev!.first.tripId != p.first.tripId {
             told[p.first.tripId] = p.first.live ? p.first.delay : 0
             toldEnd = p.end
-            if p.start <= now.addingTimeInterval(60) { toldGo.insert(p.first.tripId) }     // the screen (or the switch) says go now
         }
-        timeToGo(p)
         if let m = missed, now.timeIntervalSince(m.at) >= 120, trip?.phase == .idle {
             missed = nil
+            // (travel S6b) the dock's own notice for that ride (has left, too late) said it already: not twice
+            if Self.coreTold(["left", "tooLate"], m.trip.first) { return }
             tell("\(Self.title(m.trip.first)) has left", "Next: \(Self.what(p.first)) at \(Fmt.hhmm(p.first.departure)) from \(Fmt.place(p.first.fromStop)) · \(d.short) \(Fmt.hhmm(p.end))", kind: "late")
         }
     }
@@ -1256,16 +1259,20 @@ final class GoStore: ObservableObject {
         let o = old.first
         let cancelled = await Self.isCancelled(o)
         guard watching else { return }
-        if cancelled {
+        if cancelled, Self.coreTold(["cancelled"], o) {
+            return                                       // (travel S6b) the dock's own notice said it: not twice
+        } else if cancelled {
             tell("\(Self.title(o)) at \(Fmt.hhmm(o.scheduledDeparture)) is cancelled", "Take \(take) instead · \(dest.short) \(Fmt.hhmm(new.end))", kind: "cancelled")
+        } else if old.start < now.addingTimeInterval(-90), Self.coreTold(["tooLate", "left"], o) {
+            return                                       // (travel S6b) the dock's own notice said it: not twice
         } else if old.start < now.addingTimeInterval(-90) {
             tell("Too late for \(Self.what(o))", "Take \(take) instead · \(dest.short) \(Fmt.hhmm(new.end))", kind: "late")
         } else if let dl = deadline, new.start > old.start {
-            tell("You can leave later: \(Self.title(f)) at \(Fmt.hhmm(f.departure))", "Leave by \(Fmt.hhmm(new.start)) · still at \(dest.short) \(Fmt.hhmm(new.end)), in time for \(deadlineLabel ?? Fmt.hhmm(dl))", kind: "ok")
+            tell("You can leave later: \(Self.title(f)) at \(Fmt.hhmm(f.departure))", "Leave by \(Fmt.hhmm(DockRead.leave(new))) · still at \(dest.short) \(Fmt.hhmm(new.end)), in time for \(deadlineLabel ?? Fmt.hhmm(dl))", kind: "ok")
         } else {
             let oldNow = found.filter { $0.first.tripId == o.tripId }.min(by: { $0.end < $1.end }) ?? old
             let gain = Fmt.mins(oldNow.end.timeIntervalSince(new.end))
-            tell("Faster: \(Self.title(f)) at \(Fmt.hhmm(f.departure))", "\(dest.short) \(Fmt.hhmm(new.end))\(gain >= 1 ? ", \(gain) min sooner" : "") · leave by \(Fmt.hhmm(new.start)) · from \(Fmt.place(f.fromStop))", kind: "faster")
+            tell("Faster: \(Self.title(f)) at \(Fmt.hhmm(f.departure))", "\(dest.short) \(Fmt.hhmm(new.end))\(gain >= 1 ? ", \(gain) min sooner" : "") · leave by \(Fmt.hhmm(DockRead.leave(new))) · from \(Fmt.place(f.fromStop))", kind: "faster")
         }
     }
 
@@ -1275,15 +1282,10 @@ final class GoStore: ObservableObject {
         if f.live {
             let dl = f.delay, last = told[f.tripId] ?? 0
             if abs(dl - last) >= 2 || (dl <= -1 && last > -1) || (dl == 0 && abs(last) >= 2) {
+                // (travel S6b, SPEC 4.12) the core tells the delay (dock.late, dock.early, dock.onTimeAgain, once per id);
+                // the arrival moved with it, so no "<dest> at" for it either
                 told[f.tripId] = dl
                 toldEnd = p.end
-                if dl >= 1 {
-                    tell("\(Self.title(f)) is \(dl) min late", "Leaves \(Fmt.hhmm(f.departure)) instead of \(Fmt.hhmm(f.scheduledDeparture)) · still your \(chosen == nil ? "fastest" : "pick"), \(dest.short) \(Fmt.hhmm(p.end))", kind: "late")
-                } else if dl <= -1 {
-                    tell("\(Self.title(f)) leaves \(-dl) min early", "Leaves \(Fmt.hhmm(f.departure)) instead of \(Fmt.hhmm(f.scheduledDeparture)) · be at \(Fmt.place(f.fromStop)) in time", kind: "late")
-                } else {
-                    tell("\(Self.title(f)) is on time again", "Leaves \(Fmt.hhmm(f.departure)) · \(dest.short) \(Fmt.hhmm(p.end))", kind: "ok", sound: false)
-                }
                 return
             }
         }
@@ -1291,18 +1293,6 @@ final class GoStore: ObservableObject {
             toldEnd = p.end
             tell("\(dest.short) at \(Fmt.hhmm(p.end)) now", "Was \(Fmt.hhmm(e)) · still take \(Self.what(f)) at \(Fmt.hhmm(f.departure))", kind: "info", sound: false)
         }
-    }
-
-    /// When it's time to walk to the stop. (0.40) At your own walking speed once it's learned, with 2 minutes spare
-    /// (`WalkPlan`: never later than the planner's walk allows less that spare).
-    private func timeToGo(_ p: DoorTrip) {
-        let f = p.first, now = Date()
-        let w: WalkPlan.Shown = WalkPlan.mine(f)
-        let leave: Date = WalkPlan.leave(p.start, w)
-        guard f.walkBefore >= 2, !toldGo.contains(f.tripId), leave <= now.addingTimeInterval(60) else { return }
-        toldGo.insert(f.tripId)
-        let spare: String = w.learned && w.spare > 0 ? " (\(w.spare) min spare)" : ""
-        tell("Time to go", "\(w.walk) min walk to \(Fmt.place(f.fromStop))\(spare) · \(Self.what(f)) leaves \(Fmt.hhmm(f.departure))", kind: "go")
     }
 
     // MARK: another departure from the stop (0.40)
@@ -1353,7 +1343,6 @@ final class GoStore: ObservableObject {
         missed = nil; error = nil
         told[t.first.tripId] = t.first.live ? t.first.delay : 0
         toldEnd = t.end
-        if t.start <= Date().addingTimeInterval(60) { toldGo.insert(t.first.tripId) }
         remark("You chose \(Self.what(t.first)) at \(Fmt.hhmm(t.first.departure)) · \(dest.short) \(Fmt.hhmm(t.end)) · it watches that one now")
     }
 
@@ -2186,6 +2175,32 @@ final class GoStore: ObservableObject {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) { _ in }
     }
 
+    /// (travel S6b, SPEC 4.12) One of the dock's notices (Time to go, has left, cancelled, too late, late, early, on time
+    /// again, the arrival moved, …): the core decides when and says it once per id (its `told` set, kept in the Memo, so
+    /// never twice after a relaunch); this only posts it, the way every Go notice is posted. The quiet kinds come without
+    /// a sound, as before. Not in the demo.
+    func notice(_ e: TC.Effect) {
+        guard !demo, case .notice(_, let kind, let title, let body) = e else { return }
+        tell(title, body, kind: Self.noticeKind(kind), sound: !TC.DockRules.quietKinds.contains(kind))
+    }
+
+    /// The Go notices' own kinds for the core's (the chosen page shows "go" and "ok" ones apart, `ChosenTrip`).
+    nonisolated static func noticeKind(_ k: String) -> String {
+        switch k {
+        case "timeToGo": return "go"
+        case "onTimeAgain": return "ok"
+        case "cancelled": return "cancelled"
+        default: return "late"
+        }
+    }
+
+    /// (travel S6b) The core told one of the dock's notices `kinds` ("left", "tooLate", "cancelled") for the ride `r`
+    /// (its `told` set on the frame, kept over a relaunch): the switch's own words would say it twice.
+    static func coreTold(_ kinds: [String], _ r: Ride) -> Bool {
+        let told: [String] = TravelHost.shared.frame.dock?.told ?? []
+        return kinds.contains { told.contains("dock." + $0 + "|" + r.key) }
+    }
+
     /// A note on the screen only (no notification).
     private func remark(_ text: String) {
         notes.insert(Note(at: Date(), text: text), at: 0)
@@ -2258,8 +2273,9 @@ final class GoStore: ObservableObject {
     /// hands it over) as the dock machine looks at it: your fixes against its first stop (`Reach.best` picks), moving
     /// toward it, speed alone, the buses and trains around you, its first ride's departure at its stop with its source
     /// and age (dock-6: a fed OVapi time ages from the feed's own time, a Transitous one from the answer's; a saved
-    /// answer's is the timetable's), your walk, the location permission, whether the watch runs, when you leave, whether
-    /// a walk can be shown and the trip Take next docks. Nil while the core holds another trip. The watch's anchor
+    /// answer's is the timetable's), your walk, the location permission, whether the watch runs, whether a walk can be
+    /// shown and the trip Take next docks; (travel S6b) the planner's walk, the stop and the ride's words for the core's
+    /// leave clock (never a leave time of its own, INV-27). Nil while the core holds another trip. The watch's anchor
     /// (`GoWatch`, the departure it watched first) is not touched by it.
     private func lookIn(now: Date) -> TC.DockLookIn? {
         guard !demo, isOpen, let w = chosen ?? best, TravelHost.shared.frame.dock?.tripKey == w.key else { return nil }
@@ -2310,7 +2326,11 @@ final class GoStore: ObservableObject {
         }
         look.permission = trip?.locationDenied == true ? "denied" : trip?.always == true ? "always" : "inUse"
         look.watching = watching && !arrived
-        look.leaveAt = w.start.timeIntervalSince1970
+        // (travel S6b, SPEC 4.7) the one leave clock's inputs: the planner's walk to the first stop (whole minutes), the
+        // stop's name and the ride's words for the notices
+        look.walkBefore = f.walkBefore
+        look.stop = Fmt.place(f.fromStop)
+        look.what = Self.what(f)
         look.canWalk = standing == nil && f.walkBefore > 0 && f.fromId != "onboard" && f.fromLat != nil && f.fromLon != nil
         // Take next: the trip this store follows now when it leaves later than the docked one, else the next later one
         let later: [DoorTrip] = ([best].compactMap { $0 } + others).filter { $0.key != w.key && $0.first.departure > f.departure }

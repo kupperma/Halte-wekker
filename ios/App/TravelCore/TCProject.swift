@@ -335,6 +335,39 @@ extension TC {
         /// The live link, the leg you're on: as friends (4.5); the page gets `pageLate`.
         static func liveLink(_ f: Frame) -> Share? { friends(f) }
 
+        /// (S6b, SPEC 4.12) The widget's docked-trip entry: `{tripKey, leaveAt, leaveWords, departure}` of the dock
+        /// frame while docked with a leave clock; nil otherwise (the widget keeps its own plan).
+        struct Widget: Equatable, Sendable {
+            var tripKey: String
+            var leaveAt: Int
+            var leaveWords: String
+            var departure: TimeView?
+        }
+
+        static func widget(_ f: Frame) -> Widget? {
+            guard let d = f.dock, let k = d.tripKey, let la = d.leaveAt else { return nil }
+            return Widget(tripKey: k, leaveAt: la, leaveWords: d.leaveWords ?? "", departure: d.departure)
+        }
+
+        /// (S6b, SPEC 3.5) GoPace.planWait's `leaveIn`: the dock's leave time less the frame's time (s; negative once
+        /// it has passed); nil without a leave clock (the host keeps its own).
+        static func planWait(_ f: Frame) -> Int? {
+            guard let la = f.dock?.leaveAt else { return nil }
+            return la - f.t
+        }
+
+        /// m: "Continue your trip" is offered this far from the leg's first stop without a confirmed vehicle (logs-13).
+        static let resumeFar: Int = 500
+
+        /// (S6b, logs-13, F17) "Continue your trip" after a ride ends: with a confirmed vehicle (known, and its `how` is
+        /// gps or live: S1u) or more than 500 m from the leg's first stop (`fromBoardM`); nil without a ride frame.
+        static func resume(_ f: Frame) -> Bool? {
+            guard let r = f.ride else { return nil }
+            let confirmed: Bool = r.known && (r.vehicle.how == "gps" || r.vehicle.how == "live")
+            let far: Bool = (r.fromBoardM ?? 0) > resumeFar
+            return confirmed || far
+        }
+
         /// 4.5: minutes late from a live time; from a last live or late time only when not 0; nil otherwise.
         static func shareLate(_ a: TimeView?) -> Int? {
             guard let x = a, let d = x.delayMin else { return nil }

@@ -200,9 +200,9 @@ struct ChosenTripView: View {
     // MARK: 2. the hero
 
     private func hero(_ t: DoorTrip, mine: Bool, step: Step, now: Date) -> some View {
-        let target: Double = mine ? step.ringTarget ?? DockLine.ringTarget(state: step.state, leave: t.start.timeIntervalSince1970,
+        let target: Double = mine ? step.ringTarget ?? DockLine.ringTarget(state: step.state, leave: DockRead.leave(t).timeIntervalSince1970,
                                                                             departure: t.first.departure.timeIntervalSince1970)
-            : t.start.timeIntervalSince1970
+            : DockRead.leave(t).timeIntervalSince1970
         let atStop: Bool = mine && (step.state == .atStop || step.state == .boarding)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         return VStack(spacing: 14) {
@@ -219,9 +219,9 @@ struct ChosenTripView: View {
     /// (0.54.17) Medium: the same hero made small, the ring (170 / 1.618) beside the times and the lines. At the stop it
     /// says so ("You're here · Stop C"); with no room for the grey wait slab, "Waiting for the 305" is here instead.
     private func heroRow(_ t: DoorTrip, mine: Bool, step: Step, now: Date, fit: DockDetent.Fit, wait: String?) -> some View {
-        let target: Double = mine ? step.ringTarget ?? DockLine.ringTarget(state: step.state, leave: t.start.timeIntervalSince1970,
+        let target: Double = mine ? step.ringTarget ?? DockLine.ringTarget(state: step.state, leave: DockRead.leave(t).timeIntervalSince1970,
                                                                             departure: t.first.departure.timeIntervalSince1970)
-            : t.start.timeIntervalSince1970
+            : DockRead.leave(t).timeIntervalSince1970
         let atStop: Bool = mine && (step.state == .atStop || step.state == .boarding)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         let ring = HeroRing(minutes: mins, atStop: atStop, size: CGFloat(fit.ring), reduce: reduce, wordSize: min(wordSize, 12),
@@ -375,7 +375,7 @@ struct ChosenTripView: View {
                             platform: r.platform, walkBefore: r.walkBefore)
         }
         let home: Bool = go.dest == .home && live.custom == nil
-        let steps: [ChosenTrip.Step] = ChosenTrip.steps(leave: t.start.timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, rides: rides,
+        let steps: [ChosenTrip.Step] = ChosenTrip.steps(leave: DockRead.leave(t).timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, rides: rides,
                                                         dest: go.dest.short, home: home, walkAfter: t.walkAfter)
         let ease: Animation = .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
         return VStack(spacing: 0) {
@@ -564,7 +564,7 @@ struct ChosenTripView: View {
     /// no at-stop and no "may be late".
     private func dockStep(_ t: DoorTrip, now: Date) -> Step {
         let f: Ride = t.first
-        var i = TripDock.Input(docked: go.docked, leave: t.start.timeIntervalSince1970,
+        var i = TripDock.Input(docked: go.docked, leave: DockRead.leave(t).timeIntervalSince1970,
                                departure: (go.dockedDeparture ?? f.departure).timeIntervalSince1970, now: now.timeIntervalSince1970)
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle

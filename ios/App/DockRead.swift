@@ -34,4 +34,38 @@ enum DockRead {
 
     /// "Allow location": the machine has no location to work with (permission denied, INV-28).
     nonisolated static let allowLocation = "Allow location"
+
+    // MARK: the one leave clock (travel S6b, SPEC 4.7, INV-27)
+
+    /// When to leave for `t`: the dock machine's `leaveAt` for the docked trip (whatever the watch does); for another trip,
+    /// or before the machine's first look, the same rule (`TC.Reach.leaveAt`) on the trip's first departure and planner
+    /// walk with your walk inputs (no fix yet). The dock, the chosen page, the Go card and the home card all read this, so
+    /// they say the same leave minute as Time to go (dock-15, plan-14).
+    static func leave(_ t: DoorTrip) -> Date {
+        if let d = part(t, TravelHost.shared.frame.dock), let la = d.leaveAt { return Date(timeIntervalSince1970: Double(la)) }
+        return leaveOf(t, walk: TripManager.walkIn())
+    }
+
+    /// The core's leave rule on `t` itself: its first departure less the planner's walk, later only by what your learned
+    /// walk saves beyond the spare.
+    nonisolated static func leaveOf(_ t: DoorTrip, walk: TC.WalkIn?) -> Date {
+        let dep: Int = TC.Num.whole(t.first.departure.timeIntervalSince1970)
+        return Date(timeIntervalSince1970: Double(TC.Reach.leaveAt(depAt: dep, walkBefore: t.first.walkBefore, metres: nil,
+                                                                   walk: walk)))
+    }
+
+    /// Your walk to `t`'s first stop for its words ("6 min walk (2 min spare)"): the core's `TC.Reach.shown` on the walk
+    /// inputs its leave clock takes (`TripManager.walkIn`) and, for the docked trip, the machine's best fix (else
+    /// `metres`), never a second reading of the habit store.
+    static func walkShown(_ t: DoorTrip, metres: Double? = nil) -> WalkPlan.Shown {
+        let m: Int? = part(t, TravelHost.shared.frame.dock)?.metres ?? metres.map { TC.Num.whole($0) }
+        return TC.Reach.shown(walkBefore: t.first.walkBefore, metres: m, walk: TripManager.walkIn())
+    }
+
+    /// "Leave now", "Leave in 4 min", "Leave at 08:15" for `t` at `now`: `TripDock.leaveWords` on `leave`, the rule the
+    /// frame's own `leaveWords` comes from (INV-27), at the screen's clock.
+    static func leaveWords(_ t: DoorTrip, now: Date) -> String {
+        let l: Date = leave(t)
+        return TripDock.leaveWords(leave: l.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(l))
+    }
 }

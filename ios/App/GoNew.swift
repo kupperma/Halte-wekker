@@ -326,8 +326,9 @@ struct GoViewNew: View {
         let fromLine = aboard ? "Stay on until \(Fmt.place(f.toStop))" : "From \(Fmt.place(f.fromStop))" + (track.isEmpty ? "" : " · platform \(track)")
         let toName = Fmt.place(f.headsign.isEmpty ? f.toStop : f.headsign)
         let changes = t.rides.count > 1 ? " · \(t.rides.count - 1) change\(t.rides.count > 2 ? "s" : "")" : ""
-        // (0.40) when to leave at your own walking speed, with 2 minutes spare (`WalkPlan`)
-        let leaveAt: Date = WalkPlan.leave(t.start, WalkPlan.mine(f, metres: walkMetres))
+        // (0.40) when to leave at your own walking speed, with 2 minutes spare; (travel S6b, INV-27) the one leave clock,
+        // the dock's and Time to go's (`DockRead.leave`)
+        let leaveAt: Date = DockRead.leave(t)
         return VStack(alignment: .leading, spacing: DS.s12) {
             Text(heading)
                 .font(DS.subStrong).foregroundStyle(DS.secondary).accessibilityAddTraits(.isHeader)
@@ -484,8 +485,9 @@ struct GoViewNew: View {
         var walk: (() -> Void)? = nil
         if let tg = target { walk = { walkTo = tg } }
         // (0.40) your own walk, with 2 minutes spare: "6 min walk · leave in 4 min (2 min spare)"
-        let ws: WalkPlan.Shown = WalkPlan.mine(f, metres: walkMetres)
-        let leaveBy: Date? = f.walkBefore > 0 ? WalkPlan.leave(t.start, ws) : nil
+        // (travel S6b, INV-27) the time to leave is the one leave clock's (`DockRead.leave`)
+        let ws: WalkPlan.Shown = DockRead.walkShown(t, metres: walkMetres)
+        let leaveBy: Date? = f.walkBefore > 0 ? DockRead.leave(t) : nil
         // (0.54.14, H3) "Find another way" on a cancelled or cut-short train, while it can still plan again
         let g: GoStore = go
         let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil

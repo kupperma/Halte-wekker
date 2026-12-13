@@ -240,6 +240,9 @@ extension TC {
         var toward: Bool?
         var boardingVehicle: Boarding?
         var next: String?
+        /// (S6b, SPEC 4.12, INV-27) The one leave time (whole seconds) and its words ("Leave in 4 min"), with the part.
+        var leaveAt: Int?
+        var leaveWords: String?
     }
 
     /// (S5; S7 grows it) The itinerary's version (+1 for each new trip taken) and who planned each leg.

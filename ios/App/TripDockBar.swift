@@ -258,7 +258,7 @@ struct TripDockBar: View {
     }
 
     private func state(_ t: DoorTrip?, now: Date) -> TripDock.State {
-        var i = TripDock.Input(docked: go.docked, leave: t?.start.timeIntervalSince1970,
+        var i = TripDock.Input(docked: go.docked, leave: t.map { DockRead.leave($0).timeIntervalSince1970 },
                                departure: (go.dockedDeparture ?? t?.first.departure)?.timeIntervalSince1970, now: now.timeIntervalSince1970)
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
@@ -364,12 +364,12 @@ struct TripDockBar: View {
         let walkState: DockLine.Walk = Self.walkShown(walkNow(t, now: now), atStop: here)
         let shown: TripDock.State = s
         let target: Double = machine?.ring.map { Double($0.target) }
-            ?? DockLine.ringTarget(state: shown, leave: t.start.timeIntervalSince1970, departure: dep.timeIntervalSince1970)
+            ?? DockLine.ringTarget(state: shown, leave: DockRead.leave(t).timeIntervalSince1970, departure: dep.timeIntervalSince1970)
         let mins: Int = DockLine.minutes(target: target, now: now.timeIntervalSince1970)
         let atStop: Bool = shown == .atStop || shown == .boarding
         let noLocation: Bool = machine?.state == "needsLocation"
         let arrive: String = DockLine.arriveWord(home: go.dest == .home && live.custom == nil, place: go.dest.short)
-        let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
+        let leave: String = DockRead.leaveWords(t, now: now)       // (travel S6b, INV-27) the one leave clock
         // (0.54.1) the stop by its own name ("Veghel, Busstation"), and where to stand there on the button ("Stop C")
         let info: RailInfo? = f.isTrain ? ns.rail(f) : nil
         let at: StopLabel.Where = StopLabel.make(kind: StopLabel.kind(isTrain: f.isTrain, line: f.line), stop: f.fromStop,
@@ -426,7 +426,7 @@ struct TripDockBar: View {
         DockWait(minutes: mins, ringLabel: DockLine.ringSpoken(mins, atStop: atStop, time: Fmt.hhmm(Date(timeIntervalSince1970: target))),
                  ringTime: Fmt.hhmm(Date(timeIntervalSince1970: target)), ringAtStop: atStop,
                  title: heading, sub: sub, titleWarn: late,
-                 leave: t.start.timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, endTime: Fmt.hhmm(trip.doorEnd(of: t)), now: now,
+                 leave: DockRead.leave(t).timeIntervalSince1970, end: trip.doorEnd(of: t).timeIntervalSince1970, endTime: Fmt.hhmm(trip.doorEnd(of: t)), now: now,
                  chips: chips, walk: walkState, lineLabel: spoken,
                  question: p == .board ? BoardAsk.question(line: line, isTrain: f.isTrain) : nil,
                  primaryTitle: title,
@@ -467,7 +467,7 @@ struct TripDockBar: View {
     private func walkNow(_ t: DoorTrip, now: Date) -> DockLine.Walk {
         let f: Ride = t.first
         let stop: GeoPoint? = f.fromLat.flatMap { a in f.fromLon.map { GeoPoint(lat: a, lon: $0) } }
-        return walker.walk(trip: t.id, stop: stop, now: now.timeIntervalSince1970, leave: t.start.timeIntervalSince1970,
+        return walker.walk(trip: t.id, stop: stop, now: now.timeIntervalSince1970, leave: DockRead.leave(t).timeIntervalSince1970,
                            departure: f.departure.timeIntervalSince1970)
     }
 
@@ -651,7 +651,7 @@ struct TripDockBar: View {
     }
 
     private func statusText(_ s: TripDock.State, _ t: DoorTrip, now: Date) -> String {
-        let leave: String = TripDock.leaveWords(leave: t.start.timeIntervalSince1970, now: now.timeIntervalSince1970, time: Fmt.hhmm(t.start))
+        let leave: String = DockRead.leaveWords(t, now: now)       // (travel S6b, INV-27) the one leave clock
         let f: Ride = t.first
         // (travel S2b, INV-11, dock-11) "On the 158? Checking…" names the one it sees you with (`GoStore.seen`: the gate's
         // `boardingVehicle`, E2 or higher near the stop), never the planned line in its place

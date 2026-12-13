@@ -62,11 +62,17 @@ extension TC {
         var canWalk: Bool
         /// The trip Take next offers.
         var next: DoorTripIn?
+        /// (S6b) The planner's walk to the first ride's stop in whole minutes; with it the look is an S6b look (the one
+        /// leave clock and the notices; without it the S6a rule stays). `stop`: that stop's public name and `what`: the
+        /// host's words for the first ride ("bus 5"), for the notice words.
+        var walkBefore: Int?
+        var stop: String?
+        var what: String?
 
         init(fixes: [Fix] = [], movingToward: Bool = false, fast: Bool = false, standing: Bool = false, moving: Bool = false,
              near: [Near] = [], times: [TimeIn] = [], cancelled: Bool = false, seen: Reach.Seen? = nil, walk: WalkIn? = nil,
              permission: String = "inUse", watching: Bool = true, leaveAt: Double? = nil, canWalk: Bool = false,
-             next: DoorTripIn? = nil) {
+             next: DoorTripIn? = nil, walkBefore: Int? = nil, stop: String? = nil, what: String? = nil) {
             self.fixes = fixes
             self.movingToward = movingToward
             self.fast = fast
@@ -82,6 +88,9 @@ extension TC {
             self.leaveAt = leaveAt
             self.canWalk = canWalk
             self.next = next
+            self.walkBefore = walkBefore
+            self.stop = stop
+            self.what = what
         }
     }
 
@@ -107,6 +116,9 @@ extension TC {
         var toward: Bool
         var boardingVehicle: Boarding?
         var next: String?
+        /// (S6b, INV-27) The one leave time (`Reach.leaveAt`) and its words (`Reach.leaveWords`), with an S6b look.
+        var leaveAt: Int?
+        var leaveWords: String?
     }
 
     /// (S6a) The (state, verdict, ask) last logged.
@@ -200,7 +212,10 @@ extension TC {
             let v: Reach.Verdict = Reach.verdict(t: t, dep: dep, cancelled: lk.cancelled, metres: metres.map(Double.init),
                                                  movingToward: toward, walk: lk.walk, seen: lk.seen)
             let bv: Boarding? = start?.boardingVehicle
-            let leave: Double = lk.leaveAt ?? Double(sn.start)
+            // (S6b, INV-27) with walkBefore the one leave clock (Reach.leaveAt over the departure, the best fix and the
+            // look's walk); else the S6a rule (the host's leaveAt, the door start). The states and the ring read it.
+            let leaveAt: Int? = lk.walkBefore.map { Reach.leaveAt(depAt: dep.at, walkBefore: $0, metres: metres, walk: lk.walk) }
+            let leave: Double = leaveAt.map(Double.init) ?? lk.leaveAt ?? Double(sn.start)
             let st: String
             if lk.permission == "denied" {
                 st = "needsLocation"
@@ -258,7 +273,8 @@ extension TC {
             let ring = DockRing(target: target, minutes: DockLine.minutes(target: Double(target), now: t))
             return DockPart(state: st, departure: dep, verdict: v.rawValue, atStop: bit, permission: lk.permission,
                             ask: ask.rawValue, primary: primary, ring: ring, metres: metres, fixAge: fixAge, rough: rough,
-                            toward: toward, boardingVehicle: bv, next: next)
+                            toward: toward, boardingVehicle: bv, next: next, leaveAt: leaveAt,
+                            leaveWords: leaveAt.map { Reach.leaveWords($0, t: t, tz: m.tz) })
         }
 
         /// The dock bar's state (`DockLine.primary`, the ring, the host's words) for the machine's state `st` at the
@@ -325,6 +341,8 @@ extension TC {
             f.toward = p.toward ? true : nil
             f.boardingVehicle = p.boardingVehicle
             f.next = p.next
+            f.leaveAt = p.leaveAt
+            f.leaveWords = p.leaveWords
         }
 
         // MARK: invariants (INV-25, 26, 28)
@@ -414,6 +432,145 @@ extension TC {
             if p.state != now.state { return "ride dock · " + p.state + " → " + now.state + " · " + tail }
             if p.verdict != now.verdict { return "ride dock · verdict " + p.verdict + " → " + now.verdict + " · " + tail }
             return "ride dock · ask " + p.ask + " → " + now.ask + " · " + tail
+        }
+    }
+}
+
+// MARK: - S6b: Time to go and the dock notices (SPEC 4.12 S6b rules, INV-27)
+
+extension TC.DockRules {
+    /// s: Time to go from this long before the leave time, and up to this long after it.
+    static let goBefore: Int = 60
+    static let goAfter: Int = 180
+    /// The states Time to go is for: you have still to go (no location: the time alone tells it).
+    static let goStates: Set<String> = ["watching", "leaveSoon", "needsLocation"]
+    /// The states with no cancelled / left / too late / delay notice (nothing to tell yet, or already on board).
+    static let quietStates: Set<String> = ["ended", "planned", "boarding"]
+    /// The notice kinds the host posts without a sound (good news).
+    static let quietKinds: Set<String> = ["onTimeAgain"]
+    /// s: the delay change that is told again ("3 min late" after "1 min late" is not; after "5 min late" it is).
+    static let lateStep: Int = 2
+
+    /// The first letter upper case ("bus 5" -> "Bus 5").
+    static func cap(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    /// Take next's words: "Next: <line> at HH:MM" from the look's next trip, else "Pick another way in Plan".
+    static func nextWords(_ lk: TC.DockLookIn, tz: Int) -> String {
+        guard let r = lk.next?.rides.first else { return "Pick another way in Plan" }
+        let at: Int = TC.Num.whole(r.at ?? r.dep)
+        return "Next: " + (r.line.isEmpty ? "?" : r.line) + " at " + TC.Num.hhmm(Double(at), tz)
+    }
+
+    /// The S6b notices for the repaired dock frame `d` at `t` (the frame's whole time), before `told` is updated; each
+    /// id at most once ever (not when told). Only with an S6b look (walkBefore) and a docked key; never on a restore
+    /// step (the engine does not ask then). The rules are tc-scenarios-s6b.json's about:
+    /// - timeToGo `dock.timeToGo|<rk>`: walkBefore >= 2, state watching|leaveSoon|needsLocation, verdict not
+    ///   tooLate|left|cancelled, leaveAt - 60 <= t <= leaveAt + 180 and t < departure.
+    /// - then, not when ended, planned or boarding: cancelled (verdict cancelled), left (gone and left), tooLate (verdict
+    ///   tooLate, watching|leaveSoon, t >= leaveAt), each with Take next's words;
+    /// - with a live departure before it goes and not cancelled or left: late `|<delay>` (2 min or more, 2 min from each
+    ///   told), early (leaves early), onTimeAgain (on time after a told late). The history is the told set alone.
+    static func notices(_ m: TC.DockMemory, _ d: TC.DockFrame?, t: Int) -> [TC.Effect] {
+        guard let d = d, let la = d.leaveAt, m.key != nil, let lk = m.look, let wb = lk.walkBefore,
+              let r0 = m.snap?.rides.first, let dep = d.departure else { return [] }
+        let rk: String = TC.Keys.rideKey(r0)
+        let st: String = d.state
+        let v: String = d.verdict ?? ""
+        let what: String = (lk.what?.isEmpty ?? true) ? "your ride" : (lk.what ?? "")
+        let stop: String? = (lk.stop?.isEmpty ?? true) ? nil : lk.stop
+        let hh: String = TC.Num.hhmm(Double(dep.at), m.tz)
+        let hs: String = TC.Num.hhmm(Double(dep.scheduled ?? r0.dep), m.tz)
+        var out: [TC.Effect] = []
+        func add(_ id: String, _ kind: String, _ title: String, _ body: String) {
+            if m.told.contains(id) { return }
+            for e in out { if case .notice(let x, _, _, _) = e, x == id { return } }
+            out.append(.notice(id: id, kind: kind, title: title, body: body))
+        }
+        if wb >= 2 && goStates.contains(st) && v != "tooLate" && v != "left" && v != "cancelled"
+            && t >= la - goBefore && t <= la + goAfter && t < dep.at {
+            let sh: WalkPlan.Shown = TC.Reach.shown(walkBefore: wb, metres: d.metres, walk: lk.walk)
+            let to: String = stop.map { " to " + $0 } ?? ""
+            let spare: String = sh.learned && sh.spare > 0 ? " (" + String(sh.spare) + " min spare)" : ""
+            add("dock.timeToGo|" + rk, "timeToGo", "Time to go",
+                String(sh.walk) + " min walk" + to + spare + " · " + what + " leaves " + hh)
+        }
+        if quietStates.contains(st) { return out }
+        let nw: String = nextWords(lk, tz: m.tz)
+        if v == "cancelled" {
+            add("dock.cancelled|" + rk, "cancelled", cap(what) + " at " + hs + " is cancelled", nw)
+        } else if v == "left" && st == "gone" {
+            add("dock.left|" + rk, "left", cap(what) + " has left", nw)
+        } else if v == "tooLate" && (st == "watching" || st == "leaveSoon") && t >= la {
+            add("dock.tooLate|" + rk, "tooLate", "Too late for " + what, nw)
+        }
+        if dep.live && t < dep.at && v != "cancelled" && v != "left" {
+            let dl: Int = dep.delayMin ?? 0
+            let pre: String = "dock.late|" + rk + "|"
+            let lates: [Int] = m.told.filter { $0.hasPrefix(pre) }.compactMap { Int($0.dropFirst(pre.count)) }
+            if dl >= lateStep && lates.allSatisfy({ abs(dl - $0) >= lateStep }) {
+                add(pre + String(dl), "late", cap(what) + " is " + String(dl) + " min late", "Leaves " + hh + " instead of " + hs)
+            } else if dl <= -1 {
+                add("dock.early|" + rk, "early", cap(what) + " leaves " + String(-dl) + " min early",
+                    "Leaves " + hh + " instead of " + hs + (stop.map { " · be at " + $0 + " in time" } ?? ""))
+            } else if dl == 0 && !lates.isEmpty {
+                add("dock.onTimeAgain|" + rk, "onTimeAgain", cap(what) + " is on time again", "Leaves " + hh)
+            }
+        }
+        return out
+    }
+
+    /// The log line after a notice: "ride dock · notice <kind> · <ride> <HH:MM>" (the departure on the frame).
+    static func noticeLine(_ m: TC.DockMemory, _ d: TC.DockFrame, kind: String) -> String {
+        let r0: TC.TripSnap.Ride? = m.snap?.rides.first
+        let at: Int = d.departure?.at ?? r0?.at ?? 0
+        return "ride dock · notice " + kind + " · " + TC.Log.label(line: r0?.line ?? "", key: r0?.trip ?? "") + " "
+            + TC.Num.hhmm(Double(at), m.tz)
+    }
+
+    // MARK: INV-27 (one leave clock)
+
+    /// INV-27 on the dock frame after the step (`t` its whole time) and the step's S6b notices `ns`, with `told` before
+    /// the step: the words are `TripDock.leaveWords` of leaveAt ('words', key the trip key); a Time to go only for the
+    /// first ride ('time to go for another ride') and from leaveAt - 60 ('time to go before leaveAt - 60'), key the id;
+    /// no notice told before ('told before').
+    static func check27(_ d: TC.DockFrame?, t: Int, tz: Int, notices ns: [TC.Effect], toldBefore: Set<String>) -> [TC.Violation] {
+        guard let d = d, let la = d.leaveAt else { return [] }
+        var found: [TC.Violation] = []
+        let want: String = TC.Reach.leaveWords(la, t: Double(t), tz: tz)
+        if d.leaveWords != want {
+            found.append(TC.Violation(inv: "INV-27", key: d.tripKey ?? "",
+                                      detail: "words " + (d.leaveWords ?? "null") + ", want " + want))
+        }
+        let rk: String? = d.rides?.first?.key
+        for n in ns {
+            guard case .notice(let id, _, _, _) = n, id.hasPrefix("dock.timeToGo|") else { continue }
+            if id != "dock.timeToGo|" + (rk ?? "") {
+                found.append(TC.Violation(inv: "INV-27", key: id, detail: "time to go for another ride"))
+            } else if t < la - goBefore {
+                found.append(TC.Violation(inv: "INV-27", key: id, detail: "time to go before leaveAt - 60"))
+            }
+        }
+        for n in ns {
+            if case .notice(let id, _, _, _) = n, toldBefore.contains(id) {
+                found.append(TC.Violation(inv: "INV-27", key: id, detail: "told before"))
+            }
+        }
+        return found
+    }
+
+    /// INV-27's repair (only ever a downgrade): the words recomputed, the broken notices dropped.
+    static func repair27(_ d: inout TC.DockFrame, notices ns: inout [TC.Effect], found: [TC.Violation], t: Int, tz: Int) {
+        var drop: Set<String> = []
+        for x in found {
+            if x.detail.hasPrefix("words") {
+                d.leaveWords = d.leaveAt.map { TC.Reach.leaveWords($0, t: Double(t), tz: tz) }
+            } else {
+                drop.insert(x.key)
+            }
+        }
+        ns = ns.filter { n in
+            if case .notice(let id, _, _, _) = n { return !drop.contains(id) }
+            return true
         }
     }
 }

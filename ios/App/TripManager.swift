@@ -1128,7 +1128,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let wasOn: Bool = phase != .idle && !demo
         if byHand, phase != .idle, !demo {
             rideLog(FieldFormat.rideEnd(phase == .transfer ? "by hand at a change" : "by hand"))
-            if let r = route, let n = TripResume.leg(atChange: phase == .transfer, finished: phase == .finished, index: index, count: legs.count) {
+            // (travel S6b, logs-13) go on with it only when the ride had got going: at a change (a leg was ridden), or the
+            // core's rule on the ride frame (a confirmed vehicle, or more than 500 m from the leg's first stop); never
+            // right after a start at its first stop with no vehicle (F17: "go on" started the trip just ended)
+            let going: Bool = phase == .transfer || TC.Project.resume(TravelHost.shared.frame) == true
+            if let r = route, going, let n = TripResume.leg(atChange: phase == .transfer, finished: phase == .finished, index: index, count: legs.count) {
                 resume = Resumable(route: r, direction: direction, leg: n, legs: legs, endedAt: Date(),
                                    began: tripStart.map { (start: $0, leg: startedAtLeg, spot: tripStartSpot, plannedEnd: tripPlannedEnd, late: tripLate) })
             }
@@ -6860,6 +6864,9 @@ extension TripManager {
         r.stayOnTo = stayOnTo
         r.wayOn = travelWayOn(now: now)
         r.trip = travelTripIn                             // (travel S3a) the trip end's planned input (SPEC 4.9)
+        // (travel S6b, logs-13) your metres from the leg's first stop: "Continue your trip" reads it from the frame
+        r.fromBoardM = lastFix.map { $0.distance(from: CLLocation(latitude: l.from.coordinate.latitude,
+                                                                   longitude: l.from.coordinate.longitude)) }
         return r
     }
 

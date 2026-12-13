@@ -89,5 +89,31 @@ extension TC {
             }
             return by(t, at + grace, metres: metres, walk: walk)
         }
+
+        // MARK: the leave clock (S6b, SPEC 4.7, INV-27)
+
+        /// m/s: the planner's walking pace when the host passes none (`Habits.PLANNER_WALK`, Android's twin).
+        static let plannerWalk: Double = 1.2
+
+        /// `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres:
+        /// `walkBefore` is the planner's walk to the first ride's stop in whole minutes.
+        static func shown(walkBefore: Int, metres: Int?, walk: WalkIn?) -> WalkPlan.Shown {
+            let pace: Double = walk.map { $0.plannerSpeedMps > 0 ? $0.plannerSpeedMps : plannerWalk } ?? plannerWalk
+            return WalkPlan.shown(planned: walkBefore, metres: metres.map(Double.init), speed: walk?.speedMps,
+                                  walks: walk?.walks ?? 0, plannerSpeed: pace)
+        }
+
+        /// (S6b) The one leave time every surface reads: `WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(...))`,
+        /// the planner's walk before the departure (live when there is one), later by what your learned walk saves
+        /// beyond the 2 min spare; never earlier than the planner's. Whole seconds.
+        static func leaveAt(depAt: Int, walkBefore: Int, metres: Int?, walk: WalkIn?) -> Int {
+            depAt - walkBefore * 60 + shown(walkBefore: walkBefore, metres: metres, walk: walk).later * 60
+        }
+
+        /// (S6b) The words of the leave clock: `TripDock.leaveWords(leaveAt, t, HH:MM of leaveAt)` ("Leave now" at most
+        /// 30 s to go, "Leave in N min" with the minutes rounded up, "Leave at HH:MM" from 60 minutes).
+        static func leaveWords(_ leaveAt: Int, t: Double, tz: Int) -> String {
+            TripDock.leaveWords(leave: Double(leaveAt), now: t, time: Num.hhmm(Double(leaveAt), tz))
+        }
     }
 }

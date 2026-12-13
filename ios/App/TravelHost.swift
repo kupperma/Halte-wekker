@@ -23,7 +23,8 @@ final class TravelHost: ObservableObject {
     }
 
     /// Runs one event: the frame is published, `.log` lines go to the field log, (S5) the Memo to `TravelMemoStore` and
-    /// a `want` to `GoStore`'s own limiter; the other effects come back.
+    /// a `want` to `GoStore`'s own limiter, (S6b) the dock's notices to `GoStore`'s notice path; the other effects come
+    /// back.
     @discardableResult
     func send(_ e: TC.Event) -> [TC.Effect] {
         let r: TC.Step = TC.step(&state, e)
@@ -35,6 +36,7 @@ final class TravelHost: ObservableObject {
         for l in o.logs { FieldLog.shared.add(l.kind == .match ? .match : .ride, l.line) }
         if let m = o.memo { TravelMemoStore.save(m) }
         for w in o.wants { GoStore.shared.want(w) }
+        for n in o.notices { GoStore.shared.notice(n) }
         return o.rest
     }
 

@@ -58,6 +58,7 @@ final class TravelHostTests: XCTestCase {
                                                    "for l in o\\.logs \\{ FieldLog\\.shared\\.add\\(",
                                                    "if let m = o\\.memo \\{ TravelMemoStore\\.save\\(m\\) \\}",
                                                    "for w in o\\.wants \\{ GoStore\\.shared\\.want\\(w\\) \\}",
+                                                   "for n in o\\.notices \\{ GoStore\\.shared\\.notice\\(n\\) \\}",
                                                    "return o\\.rest"],
                                    "mustNotContain": ["UserDefaults"]]
         XCTAssertEqual(try HostGrepTests.problems(send, host), [])
@@ -67,17 +68,21 @@ final class TravelHostTests: XCTestCase {
         XCTAssertEqual(try HostGrepTests.problems(launch, host), [])
     }
 
-    /// The split keeps the order of lines, the last Memo of a step and every want; other effects come back unchanged.
+    /// The split keeps the order of lines, the last Memo of a step and every want; (S6b) the dock's notices go to
+    /// GoStore's notice path, a ride's own notice (way on) back to its sender; other effects come back unchanged.
     func test_routeSplit() {
         let m1 = TC.Memo(version: 1), m2 = TC.Memo(tripKey: "k", version: 2)
         let w = TC.WantIn(what: "tripAnswer", rideKey: "r")
+        let go: TC.Effect = .notice(id: "dock.timeToGo|T|1|s", kind: "go", title: "Time to go", body: "b")
+        let wayOn: TC.Effect = .notice(id: "wayOn|k", kind: "wayOn", title: "t", body: "b")
         let o = TravelRoute.split([.log(kind: .ride, line: "a"), .memo(m1), .stopWatching(why: "x"), .want(w),
-                                   .log(kind: .match, line: "b"), .memo(m2)])
+                                   .log(kind: .match, line: "b"), .memo(m2), go, wayOn])
         XCTAssertEqual(o.logs.map(\.line), ["a", "b"])
         XCTAssertEqual(o.logs.map(\.kind), [.ride, .match])
         XCTAssertEqual(o.memo, m2)
         XCTAssertEqual(o.wants, [w])
-        XCTAssertEqual(o.rest, [.stopWatching(why: "x")])
+        XCTAssertEqual(o.notices, [go])
+        XCTAssertEqual(o.rest, [.stopWatching(why: "x"), wayOn])
     }
 
     /// The Memo survives the store (the relaunch input): every field, the snapshot's rides included; nothing kept and

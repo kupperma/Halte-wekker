@@ -169,6 +169,28 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s6a (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S6b (SPEC A.2, dock-15, INV-27): one leave clock. The dock, the chosen page, the home card and the Go card read
+    /// the leave time from the dock machine (`DockRead.leave`: `frame.dock.leaveAt`, else the same `TC.Reach.leaveAt`),
+    /// never their own `WalkPlan.mine` / `WalkPlan.leave` or a Time to go of their own; GoStore paces its run loop to
+    /// `frame.dock.leaveAt`, never to its own pick's start (`leaveIn: self.best`), and its own `timeToGo` is gone (the
+    /// core's `dock.timeToGo` notice). iOS's Leave widget keeps its own school plan only (R6): it has no docked part
+    /// (no App Group to share the frame; SPEC 2.7 forbids a new entitlement), so it has nothing to check here.
+    func test_s6b() throws {
+        let shared = try checks().filter { $0["step"] as? String == "s6b" && $0["platform"] as? String == "ios" }
+        if !shared.isEmpty { try checkStep("s6b") }
+        let names: [String] = ["WalkPlan.mine", "WalkPlan.leave", "timeToGo"]
+        var bad: [String] = []
+        for f in ["ios/App/TripDockBar.swift", "ios/App/ChosenTripView.swift", "ios/App/GoNew.swift"] {
+            bad += try Self.violations(["file": f, "forbidden": names])
+        }
+        bad += try Self.violations(["file": "ios/App/HomeMap.swift", "within": "private func heroContent\\(", "forbidden": names])
+        let go: String = SourceScan.code(try TravelFiles.source("ios/App/Go.swift"))
+        for rx in ["leaveIn:\\s*self\\.best", "\\btimeToGo\\s*\\(", "\\bWalkPlan\\.(mine|leave)\\b"] {
+            if let found = try SourceScan.finds(rx, go) { bad.append("ios/App/Go.swift /" + rx + "/: " + found) }
+        }
+        XCTAssertEqual(bad, [], "legacy reads left in s6b (SPEC A.2):\n" + bad.joined(separator: "\n"))
+    }
+
     /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".
     static func tripReads(_ text: String, _ names: [String]) throws -> [String] {
         let alt: String = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")

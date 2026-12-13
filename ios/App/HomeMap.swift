@@ -1709,11 +1709,12 @@ struct NewHome: View {
             guard let i = pick.index, let t = live.next[safe: i] else { return .empty(note: nil) }
             if leaveHidden(t) { return .empty(note: Self.onTheMoveNote) }
             let dest = placeName(live.destination(trip.direction))
-            // (0.40) when to leave at your own walking speed, with 2 minutes spare; one that may not run says so
-            let walk: WalkPlan.Shown = WalkPlan.mine(t.first)
+            // (0.40) when to leave at your own walking speed, with 2 minutes spare; one that may not run says so.
+            // (travel S6b, INV-27, plan-14) the one leave clock: the dock's own for the docked trip (`DockRead.leave`)
+            let walk: WalkPlan.Shown = DockRead.walkShown(t)
             let here: String = Fmt.place(t.first.fromStop)
             let lines: Set<String> = Set(live.next.filter { Fmt.place($0.first.fromStop) == here }.map(\.first.line))
-            return .trip(.init(title: "", leave: WalkPlan.leave(t.start, walk), trip: t, destName: dest, asOf: live.nextAsOf,
+            return .trip(.init(title: "", leave: DockRead.leave(t), trip: t, destName: dest, asOf: live.nextAsOf,
                                startTitle: PlanPick.goTitle(time: Fmt.hhmm(t.first.departure), stop: ""),
                                walk: walk, mayNotRun: LiveStore.mayNotRun(t, among: live.next, now: now), lines: lines,
                                toHome: live.destination(trip.direction).key == Place.home.key))

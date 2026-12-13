@@ -140,6 +140,7 @@ extension TC {
         let prevItin: ItinFrame? = prev != nil ? Dock.itinerary(s.dock) : nil
         let before: (key: String?, snap: TripSnap?, planned: Bool) = (s.dock.key, s.dock.snap, s.dock.planned)
         var bitBefore: Bool = s.dock.atStop
+        let toldBefore: Set<String> = s.dock.told
         var frame: Frame
         var effects: [Effect]
         var violations: [Violation]
@@ -221,6 +222,32 @@ extension TC {
             s.dock.atStop = false
         }
         if let ln = DockRules.line(&s.dock, frame.dock) { effects.append(.log(kind: .ride, line: ln)) }
+        // (S6b) INV-27 on the leave clock and the step's notices (never on a restore step), repaired by recomputing the
+        // words and dropping a broken notice; then each notice with its `ride dock · notice` line, its id joins `told`
+        // (kept in the Memo, which comes last)
+        var ns: [Effect] = []
+        if case .restore = e {} else { ns = DockRules.notices(s.dock, frame.dock, t: frame.t) }
+        let found27: [Violation] = DockRules.check27(frame.dock, t: frame.t, tz: s.dock.tz, notices: ns, toldBefore: toldBefore)
+        if !found27.isEmpty, var d = frame.dock {
+            DockRules.repair27(&d, notices: &ns, found: found27, t: frame.t, tz: s.dock.tz)
+            frame.dock = d
+            for v in found27 {
+                violations.append(v)
+                if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                    effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "none" : v.key)))
+                }
+            }
+        }
+        if !ns.isEmpty, var d = frame.dock {
+            for n in ns {
+                guard case .notice(let id, let kind, _, _) = n else { continue }
+                effects.append(n)
+                effects.append(.log(kind: .ride, line: DockRules.noticeLine(s.dock, d, kind: kind)))
+                s.dock.told.insert(id)
+            }
+            d.told = s.dock.told.sorted(by: Num.bytesLess)
+            frame.dock = d
+        }
         if frame.dock != nil {
             let mo: Memo = Dock.memo(s.dock, once: s.once, rideKey: s.ride.frame?.key)
             if case .restore = e {
@@ -230,6 +257,8 @@ extension TC {
                 effects.append(.memo(mo))
             }
         }
+        // (S6b, logs-13) the ride frame's fromBoardM from the last snapshot, after every check
+        if frame.ride != nil, let fb = s.ride.last?.fromBoardM, fb.isFinite { frame.ride?.fromBoardM = Num.whole(fb) }
         return Step(frame: frame, effects: effects, violations: violations)
     }
 
