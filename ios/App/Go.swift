@@ -1065,7 +1065,12 @@ final class GoStore: ObservableObject {
             asks.append(TripUpdatesStore.Ask(tripId: f.tripId, stopId: f.fromId, scheduled: f.scheduledDeparture, line: f.line))
         }
         guard !asks.isEmpty else { return [:] }
-        let got: [String: Date] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks) } ?? [:]
+        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks) } ?? [:]
+        // (travel S5, live-3) the last good feed is kept through a failed fetch, with its own age: its time is live while
+        // that age is within OVapi's limit (`TripUpdatesKeep.live`); an older one is not taken as live here
+        let at = Date()
+        var got: [String: Date] = [:]
+        for (id, f) in fed where TripUpdatesKeep.live(asOf: f.asOf, now: at) { got[id] = f.at }
         fedIds.formUnion(got.keys)
         return got
     }

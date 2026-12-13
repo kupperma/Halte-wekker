@@ -143,3 +143,38 @@ enum TripUpdates {
         return "\(what) · \(m >= 0 ? "+" : "")\(m) min at your stop"
     }
 }
+
+/// (travel S5, live-3, SPEC 4.11 "feed keep-last-good") The last good trip-updates feed, kept with its own time (`asOf`,
+/// when it came in): one failed fetch no longer drops the whole feed. A failed fetch keeps the last good one as it was
+/// (same data, same `asOf`: it ages, it is never made new); a good one replaces it. The ages are the core's
+/// (`TC.Time`): a kept time is live while `asOf` is at most `RideEta.ovFresh` old, may lend its delay up to
+/// `maxAge`, and is gone after that. Plain values, so the rule is tested (TripUpdatesKeepTests).
+enum TripUpdatesKeep {
+    struct Kept: Equatable {
+        var data: Data? = nil
+        /// When the kept data came in (nil: nothing kept).
+        var asOf: Date? = nil
+        /// The last fetch gave this very data (false: it failed and this is the one kept from before).
+        var fresh: Bool = false
+    }
+
+    /// The most a kept feed is read at all: the core's last-live limit (SPEC 4.2).
+    static let maxAge: TimeInterval = 900
+
+    /// After a fetch: a good answer (`fetched`) is the feed from `now`; a failed one (nil) keeps the last good one.
+    static func keep(_ old: Kept, fetched: Data?, now: Date) -> Kept {
+        if let d = fetched { return Kept(data: d, asOf: now, fresh: true) }
+        return Kept(data: old.data, asOf: old.asOf, fresh: false)
+    }
+
+    /// The kept data while it may still be read (at most `maxAge` old); nil: none, or too old.
+    static func usable(_ k: Kept, now: Date) -> Data? {
+        guard let d = k.data, let a = k.asOf, now.timeIntervalSince(a) <= maxAge else { return nil }
+        return d
+    }
+
+    /// A time read from a feed that came in at `asOf` is live at `now` (OVapi's limit, `RideEta.ovFresh`, inclusive).
+    static func live(asOf: Date, now: Date) -> Bool {
+        now.timeIntervalSince(asOf) <= RideEta.ovFresh
+    }
+}
