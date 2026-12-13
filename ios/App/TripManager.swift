@@ -241,6 +241,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var detectTask: Task<Void, Never>?
     private var watchLeft: (place: Place, at: Date)?      // auto-start: which station you just left (while it looks)
     private var gpsApplied: GPSPolicy.Plan?               // what GPS was last set to (`applyGPS`)
+    private var gpsAppliedAt: Date?                       // (travel S6a fix) when `gpsApplied` was set
+    /// (travel S6a fix) The distance filter the GPS has run with since a fix taken at `fix` (nil: off, or its plan changed
+    /// after that fix): no newer fix means you moved less than this since it (the dock machine's look, `DockLook.held`).
+    /// Read only: the GPS stays `GPSPolicy`'s.
+    func gpsFilter(since fix: Date) -> Double? {
+        guard let p = gpsApplied, p.on, let at = gpsAppliedAt, fix >= at else { return nil }
+        return p.filter
+    }
     private var transferAnchor: TransferPolicy.Anchor?    // at a change: where you've stood, since when
     private var changeSince: Date?                        // at a change: when you got off
     private var changeFirst: TransferPolicy.Listed?       // …the first departure listed for the next leg after that (live)
@@ -1227,6 +1235,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if restart || p != gpsApplied || why != gpsWhy { gpsWhy = why; BatteryMeter.tripGPS(p, reason: why) }
         guard restart || p != gpsApplied else { return }
         gpsApplied = p
+        gpsAppliedAt = Date()
         if p.on {
             switch p.accuracy {
             case .best: location.desiredAccuracy = kCLLocationAccuracyBest

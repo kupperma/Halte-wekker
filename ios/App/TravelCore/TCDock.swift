@@ -140,7 +140,9 @@ extension TC {
 
         private static func newest(_ fixes: [DockLookIn.Fix], acc: Double, age: Double) -> Int? {
             var out: Int?
-            for (i, f) in fixes.enumerated() where f.acc <= acc && f.age <= age {
+            // (S6a review) a fix with a non-finite metres, accuracy or age is no fix (as Android's Dock.kt)
+            for (i, f) in fixes.enumerated() where f.metres.isFinite && f.acc.isFinite && f.age.isFinite
+                && f.acc <= acc && f.age <= age {
                 if let o = out, fixes[o].age <= f.age { continue }
                 out = i
             }
@@ -241,32 +243,51 @@ extension TC {
                 i.boarding = bv.map { BoardAsk.Vehicle(tripId: $0.key, line: $0.line, isTrain: $0.kind == .train) }
                 ask = prompt(i, fast: lk.fast, asked: start?.ask?.rows ?? [])
             }
+            // (S6a fix, INV-26) the shown state: "may be late" is at the stop only with the at-stop bit; on the way it is
+            // watching ("Walk to", never "I'm on the <line>", "At <stop>" or the departure ring)
+            let shown: TripDock.State? = Self.shown(st, atStop: bit)
             let primary: String
-            if st == "needsLocation" {
-                primary = "allowLocation"
-            } else {
-                primary = DockLine.primary(state: tripDock(st), ask: ask, canWalk: lk.canWalk, hasNext: next != nil,
+            if let sh = shown {
+                primary = DockLine.primary(state: sh, ask: ask, canWalk: lk.canWalk, hasNext: next != nil,
                                            planned: st == "planned", atStop: bit).rawValue
+            } else {
+                primary = "allowLocation"
             }
-            let target: Int = ["atStop", "mayBeLate", "boarding"].contains(st) ? dep.at : Num.whole(leave)
+            let onDep: Bool = shown == .atStop || shown == .boarding
+            let target: Int = onDep ? dep.at : Num.whole(leave)
             let ring = DockRing(target: target, minutes: DockLine.minutes(target: Double(target), now: t))
             return DockPart(state: st, departure: dep, verdict: v.rawValue, atStop: bit, permission: lk.permission,
                             ask: ask.rawValue, primary: primary, ring: ring, metres: metres, fixAge: fixAge, rough: rough,
                             toward: toward, boardingVehicle: bv, next: next)
         }
 
-        /// The dock state as `DockLine.primary` reads it.
-        static func tripDock(_ st: String) -> TripDock.State {
+        /// The dock bar's state (`DockLine.primary`, the ring, the host's words) for the machine's state `st` at the
+        /// at-stop bit, as Android's `Dock.shown`. (S6a fix) "may be late" is at the stop only with the bit; on the way it
+        /// is watching (walk there, or "I'm on it" without a walk). needsLocation: none (its own primary, the ring on the
+        /// leave time).
+        static func shown(_ st: String, atStop: Bool) -> TripDock.State? {
             switch st {
             case "planned": return .picked
             case "watching", "moving": return .watching
             case "leaveSoon": return .leaveSoon
-            case "atStop", "mayBeLate": return .atStop
+            case "atStop": return .atStop
+            case "mayBeLate": return atStop ? .atStop : .watching
             case "boarding": return .boarding
             case "gone": return .gone
             case "ended": return .ended
+            case "needsLocation": return nil
             default: return .empty
             }
+        }
+
+        /// `DockLine.primary` for the dock frame `d` at its own at-stop bit (INV-26), with the look's `canWalk`; nil for
+        /// needsLocation (as Android's `Dock.wantPrimary`).
+        static func wantPrimary(_ d: DockFrame, canWalk: Bool) -> String? {
+            let at: Bool = d.atStop ?? false
+            guard let s = shown(d.state, atStop: at) else { return nil }
+            let ask: BoardAsk.Prompt = d.ask.flatMap { BoardAsk.Prompt(rawValue: $0) } ?? .nothing
+            return DockLine.primary(state: s, ask: ask, canWalk: canWalk, hasNext: d.next != nil,
+                                    planned: d.state == "planned", atStop: at).rawValue
         }
 
         /// `BoardAsk.prompt` with the start gate's open ask (`asked`: two rows or more, the list) and speed alone
@@ -309,8 +330,9 @@ extension TC {
         // MARK: invariants (INV-25, 26, 28)
 
         /// At most one INV-25 (gone without left; may be late with a live time; left while on the way), INV-26 (the bit
-        /// against the rule from the bit before the step), INV-28 (no location not shown as such).
-        static func check(_ d: DockFrame?, t: Int, bitBefore: Bool) -> [Violation] {
+        /// against the rule from the bit before the step; else (S6a fix) the primary against `DockLine.primary` on the
+        /// shown state at the frame's own bit, with the look's `canWalk`), INV-28 (no location not shown as such).
+        static func check(_ d: DockFrame?, t: Int, bitBefore: Bool, canWalk: Bool = false) -> [Violation] {
             guard let d = d, let v = d.verdict, let dep = d.departure, let at = d.atStop else { return [] }
             let key: String = d.tripKey ?? ""
             var out: [Violation] = []
@@ -327,6 +349,8 @@ extension TC {
             let want: Bool = DockReach.atStop(bitBefore, metres: d.metres)
             if at != want || (st == "atStop" && !at) {
                 out.append(Violation(inv: "INV-26", key: key, detail: "atStop " + String(at) + ", want " + String(want)))
+            } else if let p = wantPrimary(d, canWalk: canWalk), d.primary != p {
+                out.append(Violation(inv: "INV-26", key: key, detail: "primary " + (d.primary ?? "null") + ", want " + p))
             }
             if d.permission == "denied" && (st != "needsLocation" || d.primary != "allowLocation") {
                 out.append(Violation(inv: "INV-28", key: key, detail: "permission denied, state " + st))
@@ -335,7 +359,7 @@ extension TC {
         }
 
         /// The repairs (SPEC 2.5, downgrades only).
-        static func repair(_ d: inout DockFrame, found: [Violation], bitBefore: Bool) {
+        static func repair(_ d: inout DockFrame, found: [Violation], bitBefore: Bool, canWalk: Bool = false) {
             for v in found {
                 switch v.inv {
                 case "INV-25":
@@ -355,6 +379,7 @@ extension TC {
                 case "INV-26":
                     d.atStop = DockReach.atStop(bitBefore, metres: d.metres)
                     if d.state == "atStop" && d.atStop != true { d.state = "watching" }
+                    if let p = wantPrimary(d, canWalk: canWalk) { d.primary = p }
                 case "INV-28":
                     d.state = "needsLocation"
                     d.primary = "allowLocation"

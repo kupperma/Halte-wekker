@@ -569,9 +569,10 @@ struct ChosenTripView: View {
         i.seen = go.seen != nil || go.onBoard != nil
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
+        // (the machine's while it watches; stopped: ended, as `i.ended`; before its first look never gone, INV-25)
         let machine: TC.DockFrame? = DockRead.frame(t)
         var s: TripDock.State = TripDock.state(i)
-        if !i.riding, go.docked, let m = machine { s = DockRead.shown(m.state) }
+        if !i.riding, go.docked { s = machine.map { DockRead.shown($0) } ?? DockLook.beforeLook(s) }
         let atStop: Bool = machine?.atStop ?? false
         var away: Double? = nil
         if let a = f.fromLat, let o = f.fromLon, let h = go.here ?? near.position {

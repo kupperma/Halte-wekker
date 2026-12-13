@@ -163,6 +163,9 @@ final class LegacyReaderTests: XCTestCase {
             bad += try Self.violations(["file": f, "forbidden": names])
         }
         bad += try Self.violations(["file": "ios/App/HomeMap.swift", "within": "private func heroContent\\(", "forbidden": names])
+        // (S6a review) the Go card too: its at-stop button and "You're here", may be late and hurry are the dock machine's
+        // (`DockRead.frame`), never GoStore's old flags or its own at-stop rule
+        bad += try Self.violations(["file": "ios/App/GoNew.swift", "forbidden": names + ["overdue", "isHere", "DueLeft.verdict"]])
         XCTAssertEqual(bad, [], "legacy reads left in s6a (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 

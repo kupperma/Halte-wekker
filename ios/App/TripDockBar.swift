@@ -264,9 +264,11 @@ struct TripDockBar: View {
         i.riding = trip.phase != .idle
         i.ended = go.arrived || !go.watching
         // (travel S6a, SPEC 4.12) at the stop, may be late, gone and no location are the dock machine's (`frame.dock`),
-        // the one the chosen page reads too (dock-14, INV-26); before its first look: no at-stop, no "may be late"
-        if !i.riding, go.docked, let d = DockRead.frame(t) { return DockRead.shown(d.state) }
-        return TripDock.state(i)
+        // the one the chosen page reads too (dock-14, INV-26), while it watches (stopped: ended, as `i.ended`); before
+        // its first look: no at-stop, no "may be late", and never gone by the clock alone (INV-25)
+        if !i.riding, go.docked, let d = DockRead.frame(t) { return DockRead.shown(d) }
+        let own: TripDock.State = TripDock.state(i)
+        return !i.riding && go.docked ? DockLook.beforeLook(own) : own
     }
 
     /// (0.52.5) What the dock asks now (`BoardAsk`): nothing new, "On the 306 now?", or the short list.
@@ -379,9 +381,11 @@ struct TripDockBar: View {
                                                planned: false, atStop: here) == .walk
         // (0.54.24) "Bus 5 due · may be late", the later trip kept as the fallback ("· else 18:38")
         // (travel S6a) when the dock machine says may be late (never with a fresh live time, never gone meanwhile: INV-25)
+        // ("At <stop>" only with the machine's at-stop bit: on the way it says where to go, INV-26)
         let late: Bool = machine?.state == "mayBeLate"
         let later: String? = go.others.first.map { Fmt.hhmm($0.first.departure) }
-        let sub: String = late ? DueLeft.sub(stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)), next: later)
+        let sub: String = late ? DockLook.lateSub(stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)), next: later,
+                                                  atStop: here)
             : DockLine.sub(state: shown, leave: leave, stop: stopName, arrive: arrive, time: Fmt.hhmm(trip.doorEnd(of: t)),
                            from: walkWords ? DockLine.stopName(stopName, spot: at.chip) : nil)
         let heading: String = late ? DueLeft.title(name: DockLine.name(line: line, isTrain: f.isTrain))

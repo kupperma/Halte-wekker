@@ -12,6 +12,9 @@ struct GoToCard: View {
     /// Where it leaves from (nil: not known).
     var stop: CLLocationCoordinate2D? = nil
     var here: CLLocation? = nil
+    /// (travel S6a) At the stop as the dock machine has it (`frame.dock.atStop`, enter 120 m / leave 200 m; INV-26), on
+    /// Fastest trip's card while it watches; nil (at a change, riding): by `here` as before (`StopLabel.isHere`).
+    var atStop: Bool? = nil
     /// The walk's length on foot, when the map has it.
     var walkMetres: Double? = nil
     /// No map to say it: find the walk's length here.
@@ -70,7 +73,7 @@ struct GoToCard: View {
         guard let h = here, let s = stop else { return nil }
         return h.distance(from: CLLocation(latitude: s.latitude, longitude: s.longitude))
     }
-    private var isHere: Bool { StopLabel.isHere(metres: away, walkMinutes: ride.walkBefore) }
+    private var isHere: Bool { atStop ?? StopLabel.isHere(metres: away, walkMinutes: ride.walkBefore) }
     private var leaveText: String? { leaveBy.map(Fmt.hhmm) }
 
     var body: some View {

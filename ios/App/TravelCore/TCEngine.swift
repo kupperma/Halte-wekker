@@ -203,9 +203,10 @@ extension TC {
         }
         // (S6a) the dock machine: INV-25, 26, 28 on its part (repaired by downgrading), then the at-stop bit kept and one
         // `ride dock ·` line when its (state, verdict, ask) changed (dock-19)
-        let found6: [Violation] = DockRules.check(frame.dock, t: frame.t, bitBefore: bitBefore)
+        let canWalk: Bool = s.dock.look?.canWalk ?? false
+        let found6: [Violation] = DockRules.check(frame.dock, t: frame.t, bitBefore: bitBefore, canWalk: canWalk)
         if !found6.isEmpty, var d = frame.dock {
-            DockRules.repair(&d, found: found6, bitBefore: bitBefore)
+            DockRules.repair(&d, found: found6, bitBefore: bitBefore, canWalk: canWalk)
             frame.dock = d
             for v in found6 {
                 violations.append(v)

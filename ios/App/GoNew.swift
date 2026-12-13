@@ -17,6 +17,9 @@ struct GoViewNew: View {
     @State private var route: LiveTrackTarget?
     @State private var stopPick: NearbyPick?
     @ObservedObject private var ask = OpenTripAsk.shared
+    /// (travel S6a) The dock machine (`frame.dock`): its at-stop bit, may be late and hurry are the ones the dock and the
+    /// chosen page show (dock-14, INV-26); a new frame redraws this card.
+    @ObservedObject private var travel: TravelHost = TravelHost.shared
     @State private var mapFocus = 0                 // the Go to card's On the map: the map shows the stop and the walk
     @State private var walkMetres: Double?          // the walk to the stop on foot, from the map
     @State private var gpsLater: (trip: String, at: Date)?      // the later time its GPS allows at your stop, from the map (0.24.5)
@@ -399,14 +402,17 @@ struct GoViewNew: View {
             // (0.52.1) NS: a train of it ends early ("Ends at Tilburg … — you need another train to Breda"), is shorter, …
             // (the first ride's are on its Go to card, except on board)
             TrainNoticeLines(rides: f.fromId == "onboard" ? t.rides : Array(t.rides.dropFirst()))
-            if let h = go.hurry {
-                DSNote(icon: "figure.run", text: "Hurry: \(h.meters) m to the stop and it leaves in \(h.minutes) min. A brisk walk makes it."
+            // (travel S6a) hurry and may be late are the dock machine's (`frame.dock`: Reach's canRun, its may-be-late
+            // state and at-stop bit), as the dock and the chosen page say them (dock-14, INV-26)
+            if let d = machine(t), d.verdict == "canRun", let m = d.metres, let dep = d.departure {
+                DSNote(icon: "figure.run", text: DockLook.hurryNote(metres: m, leavesIn: Double(dep.at) - Date().timeIntervalSince1970)
                        + (go.others.first.map { " If not: \(GoStore.what($0.first)) at \(Fmt.hhmm($0.first.departure)), \(destWord) \(Fmt.hhmm($0.end))." } ?? ""))
             }
-            if go.overdue {
+            if let d = machine(t), d.state == "mayBeLate" {
                 let alt = go.others.first
-                DSNote(icon: "clock.badge.exclamationmark", text: "Due at \(Fmt.hhmm(f.departure)) and not seen leaving: it may be running late. Wait for this \(GoStore.what(f))"
-                       + (alt.map { ", or take \(GoStore.what($0.first)) at \(Fmt.hhmm($0.first.departure)) (\(destWord) \(Fmt.hhmm($0.end)))." } ?? "."))
+                DSNote(icon: "clock.badge.exclamationmark",
+                       text: DockLook.lateNote(due: Fmt.hhmm(f.departure), what: GoStore.what(f), atStop: d.atStop ?? false,
+                                               alt: alt.map { "\(GoStore.what($0.first)) at \(Fmt.hhmm($0.first.departure)) (\(destWord) \(Fmt.hhmm($0.end)))" }))
             }
             changeNote(t)
             // (0.37) rain on the walk, and the OV-fiets left where your last train gets in
@@ -485,7 +491,8 @@ struct GoViewNew: View {
         let another: ((HereLine.Leg) -> Void)? = g.canFindAnother ? { (l: HereLine.Leg) in withAnimation(DS.quick) { g.anotherWay(avoid: l.num) } } : nil
         let tightAt: Int? = Risk.weakest(t)?.index
         let arriveWord: String = goingHome ? "home" : destWord
-        return GoToCard(ride: f, info: f.isTrain ? ns.rail(f) : nil, stop: stop, here: go.here, walkMetres: walkMetres,
+        // (travel S6a, INV-26) "You're here" is the dock machine's at-stop bit, as the dock and the chosen page say it
+        return GoToCard(ride: f, info: f.isTrain ? ns.rail(f) : nil, stop: stop, here: go.here, atStop: atStop(t), walkMetres: walkMetres,
                         findWalk: inPlace != nil,
                         leaveBy: leaveBy, saved: saved,
                         hereNote: "You can see it coming on the map. It notices by itself when you get on.",
@@ -518,11 +525,15 @@ struct GoViewNew: View {
         return HereLine.nextWords(name: n, leaves: Fmt.hhmm(f.departure), arrive: Fmt.hhmm(o.end))
     }
 
-    /// (0.54.14, H3) At the stop the first ride leaves from (as the card says it: `StopLabel.isHere`).
+    /// (0.54.14, H3) At the stop the first ride leaves from. (travel S6a) The dock machine's at-stop bit (enter 120 m,
+    /// leave 200 m), the one the dock and the chosen page show (INV-26); before its first look: not at the stop.
     private func atStop(_ t: DoorTrip) -> Bool {
-        let f: Ride = t.first
-        guard let a = f.fromLat, let o = f.fromLon, let h = go.here else { return false }
-        return StopLabel.isHere(metres: h.distance(from: CLLocation(latitude: a, longitude: o)), walkMinutes: f.walkBefore)
+        machine(t)?.atStop ?? false
+    }
+
+    /// (travel S6a) The dock machine's frame for `t` while it watches (`DockRead`), else nil.
+    private func machine(_ t: DoorTrip) -> TC.DockFrame? {
+        DockRead.frame(t)
     }
 
     // MARK: from the stop (0.40)

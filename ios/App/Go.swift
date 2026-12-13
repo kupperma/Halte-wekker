@@ -58,8 +58,6 @@ final class GoStore: ObservableObject {
     @Published private(set) var notes: [Note] = []           // what it told you, newest first
     @Published private(set) var arrived = false
     @Published private(set) var seen: Vehicle?               // looks like you're on this one (checking)
-    @Published private(set) var overdue = false              // the one you're waiting for at its stop is past its time
-    @Published private(set) var hurry: (meters: Int, minutes: Int)?   // the one you're on your way to: still makes it at a brisk walk
     @Published private(set) var onBoard: Vehicle?            // you're on this one already: the plan starts from it
     @Published private(set) var lookingOnBoard = false       // just opened: checking whether you're on a bus or train
     @Published private(set) var movingUnknown = false        // going at train or bus speed, but which one isn't clear yet
@@ -324,7 +322,7 @@ final class GoStore: ObservableObject {
     private func begin(_ d: Place) {
         loop?.cancel(); detect?.cancel()
         dest = d
-        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
+        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; onBoard = nil; movingUnknown = false; slow = false
         firstOnly = false; asOf = nil; emptyLooks = 0
         unknown = LookBackoff.State(); openedFrom = nil; movedMax = 0; watchSeen = nil; dockedSeen = nil; heldLogged = nil; extrasKept = []
         watchOff(now: Date())                   // (travel S1a) a new watching: the core's watch starts again too
@@ -443,6 +441,7 @@ final class GoStore: ObservableObject {
         trip?.setGo(false)
         endLookingOff()
         standing = nil; standState = StandingWith.State(); standFetched = nil
+        sendLook(now: Date())                   // (travel S6a) the dock machine's last look, watching off: ended
     }
 
     // MARK: keep looking with the screen off (0.43.5)
@@ -879,8 +878,11 @@ final class GoStore: ObservableObject {
                 dropChosen(.cancelled)
             } else if let k = chosen {
                 // (travel S5, plan-15) judged by its own times: its first ride's live time, else the timetable's (and
-                // "may be late" at its stop), never by when you'd have had to set off (`DueLeft`)
-                chosenToCome = Self.dueVerdict(k.first, metres: Self.metres(loc, to: k.first), now: now) != .left
+                // "may be late" at its stop), never by when you'd have had to set off
+                // (travel S6a, K10) the dock machine's Reach verdict on it once it has looked (may be late at any
+                // distance you can still reach the stop from, moving toward it counts); before that `DueLeft` as it was
+                chosenToCome = DockLook.stays(machineVerdict(k),
+                                              otherwise: Self.dueVerdict(k.first, metres: Self.metres(loc, to: k.first), now: now) != .left)
                 if chosenToCome, !list.contains(where: { $0.key == k.key }) { list.append(k) }
             }
         }
@@ -895,36 +897,30 @@ final class GoStore: ObservableObject {
         // data knowing. Keep it for a few minutes instead of quietly swapping in another bus (or another line).
         // (0.54.24) By `DueLeft`: a live time (Transitous's, else OVapi's trip updates) keeps it until just after that
         // time, however late; without one, "may be late" for `DueLeft.grace` (it was 6 minutes, also past a live time).
+        // (travel S6a, K10) Once the dock machine has looked at it, its Reach verdict decides (`DockLook.stays`): kept
+        // unless left or cancelled, "may be late" at any distance you can still reach the stop from, at any speed; the
+        // Go card and the dock say so from the same frame. Before its first look, `DueLeft` within 200 m as it was.
         if held == nil, let cur0 = best, !cur0.first.cancelled, !ok.contains(where: { $0.first.tripId == cur0.first.tripId }),
-           let la = cur0.first.fromLat, let lo = cur0.first.fromLon,
            case let cur = Self.fedTrip(cur0, fed),
            min(cur.first.departure, cur.first.scheduledDeparture) < now.addingTimeInterval(60),
-           case let m = loc.distance(from: CLLocation(latitude: la, longitude: lo)), m < DueLeft.nearMetres,
-           (trip?.currentSpeed ?? 0) < 2.5,
-           case let v = Self.dueVerdict(cur.first, metres: m, now: now), v != .left {
+           DockLook.stays(machineVerdict(cur0), otherwise: lateKeeps(cur, loc: loc, now: now)) {
             if cur != cur0 { best = cur }
-            overdue = v == .mayBeLate
             others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
             error = nil
             updated = now
             return
         }
-        overdue = held?.late ?? false
         // The one you're on your way to, that the planner now leaves out because at its walking pace you can't make it:
-        // at a brisk walk you still can. Keep it (and say hurry) rather than swap in a worse one.
+        // at a brisk walk you still can. Keep it rather than swap in a worse one (the Go card's "Hurry" is the dock
+        // machine's `canRun`). (travel S6a) The machine's verdict once it has looked (`DockLook.makes`), else as it was.
         if held == nil, let cur = best, !cur.first.cancelled, !ok.contains(where: { $0.first.tripId == cur.first.tripId }),
-           let la = cur.first.fromLat, let lo = cur.first.fromLon, (trip?.phase ?? .idle) == .idle {
-            let m = loc.distance(from: CLLocation(latitude: la, longitude: lo))
-            let left = cur.first.departure.timeIntervalSince(now)
-            if left > 60, m > 60, m * 1.3 / 1.7 <= left {
-                hurry = (Int(m), Int(left / 60))
-                others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
-                error = nil
-                updated = now
-                return
-            }
+           (trip?.phase ?? .idle) == .idle,
+           DockLook.makes(machineVerdict(cur), otherwise: briskMakes(cur, loc: loc, now: now)) {
+            others = Self.nextOnes(ok.filter { $0.first.tripId != cur.first.tripId }); sameWays = ok
+            error = nil
+            updated = now
+            return
         }
-        hurry = nil
         // (night fix) held: that one, as this answer has it; nothing below picks another
         var pick: DoorTrip? = held?.trip ?? ok.min(by: Self.sooner)
         if held == nil, let dl = deadline {
@@ -1058,6 +1054,27 @@ final class GoStore: ObservableObject {
     }
 
     // MARK: has it really left (0.54.24)
+
+    /// (travel S6a, K10) The dock machine's Reach verdict on `t` when the core docks it and has looked at it
+    /// (`frame.dock.verdict`), else nil (then the old rules below, until its first look).
+    private func machineVerdict(_ t: DoorTrip) -> String? {
+        let d: TC.DockFrame? = TravelHost.shared.frame.dock
+        return DockLook.verdict(dockKey: d?.tripKey, verdict: d?.verdict, trip: t.key)
+    }
+
+    /// (0.54.24, before the dock machine's first look) Past its time, missing from the answer: kept by `DueLeft` within
+    /// `DueLeft.nearMetres` of its stop, not at vehicle speed.
+    private func lateKeeps(_ cur: DoorTrip, loc: CLLocation, now: Date) -> Bool {
+        guard let m = Self.metres(loc, to: cur.first), m < DueLeft.nearMetres, (trip?.currentSpeed ?? 0) < 2.5 else { return false }
+        return Self.dueVerdict(cur.first, metres: m, now: now) != .left
+    }
+
+    /// (before the dock machine's first look) Still to come, left out of the answer: you still make it at a brisk walk.
+    private func briskMakes(_ cur: DoorTrip, loc: CLLocation, now: Date) -> Bool {
+        guard let m = Self.metres(loc, to: cur.first) else { return false }
+        let left: Double = cur.first.departure.timeIntervalSince(now)
+        return left > 60 && m > 60 && m * 1.3 / 1.7 <= left
+    }
 
     /// `DueLeft`'s verdict on a first ride, `metres` from its stop.
     static func dueVerdict(_ r: Ride, metres: Double?, now: Date) -> DueLeft.Verdict {
@@ -1333,7 +1350,7 @@ final class GoStore: ObservableObject {
         best = t
         // (0.48.0) the dock follows the one you picked (its "has left" is about this departure now)
         dockedTrip = t.first.tripId; dockedDeparture = t.first.departure
-        overdue = false; hurry = nil; missed = nil; error = nil
+        missed = nil; error = nil
         told[t.first.tripId] = t.first.live ? t.first.delay : 0
         toldEnd = t.end
         if t.start <= Date().addingTimeInterval(60) { toldGo.insert(t.first.tripId) }
@@ -2078,7 +2095,7 @@ final class GoStore: ObservableObject {
         isOpen = true
         dest = RoleSnapshot.corridor != nil ? .breda : .school     // (off the corridor: your school, 0.24)
         asOf = nil
-        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; overdue = false; onBoard = nil; movingUnknown = false; slow = false; hurry = nil
+        best = nil; others = []; sameWays = []; error = nil; updated = nil; notes = []; arrived = false; seen = nil; onBoard = nil; movingUnknown = false; slow = false
         here = loc ?? trip?.lastFix
         watching = true
         demoTask = Task { [weak self] in await self?.runDemo() }
@@ -2216,6 +2233,7 @@ final class GoStore: ObservableObject {
         }
         dockVerb = .switchTo; dockWhy = "dock follows"
         TravelHost.shared.send(.user(u))
+        sendLook(now: now)          // (travel S6a) the dock machine looks at the new key at once (no gone before it has)
     }
 
     /// (travel S5, SPEC 3.4) One live answer to the core: its trips and its pick. A handoff not used by this answer is
@@ -2260,6 +2278,14 @@ final class GoStore: ObservableObject {
                 guard l.horizontalAccuracy >= 0, seen.insert(l.timestamp).inserted else { return nil }
                 return TC.DockLookIn.Fix(metres: l.distance(from: stop), acc: l.horizontalAccuracy,
                                          age: max(0, now.timeIntervalSince(l.timestamp)))
+            }
+            // (S6a fix) standing still gives no new fix through the GPS's distance filter: the newest fix the GPS gave
+            // is where you are now, its accuracy wider by the filter (`DockLook.held`), so the machine's best fix does
+            // not age out at the stop (at-stop kept, a late bus with no live time "may be late", not gone)
+            if let g = trip?.lastFix, g.horizontalAccuracy >= 0, g.timestamp >= (here?.timestamp ?? .distantPast),
+               let h = DockLook.held(metres: g.distance(from: stop), acc: g.horizontalAccuracy,
+                                     age: now.timeIntervalSince(g.timestamp), filter: trip?.gpsFilter(since: g.timestamp)) {
+                look.fixes.append(h)
             }
             if let m = look.fixes.min(by: { $0.age < $1.age })?.metres {
                 // in steps of `towardMetres`: the last step's way, for `towardFor` seconds (standing still is not toward)
