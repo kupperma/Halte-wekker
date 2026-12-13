@@ -1035,6 +1035,23 @@ class TravelCoreTest {
         }
     }
 
+    /**
+     * (S6b fix) The told set forgets a ride's notice ids a day after its scheduled departure (the RideKey's whole seconds);
+     * an id it can't read stays; a restore never prunes (INV-37). The quiet kinds match iOS `TC.DockRules.quietKinds`.
+     */
+    @Test fun toldKeepsADay() {
+        assertEquals(1797003600L, Keys.toldDep("dock.late|T5a|1797003600|S1|3"))
+        assertNull(Keys.toldDep("dock.timeToGo|T5a"))
+        assertNull(Keys.toldDep("dock.left|T5a|soon|S1"))
+        val m = DockMemory()
+        m.told += listOf("dock.timeToGo|T5a|1000|S1", "dock.late|T5a|90000|S1|3", "odd")
+        Keys.pruneTold(m, 1000.0 + Keys.TOLD_KEEP)
+        assertEquals("a day to the second: kept", 3, m.told.size)
+        Keys.pruneTold(m, 1001.0 + Keys.TOLD_KEEP)
+        assertEquals(setOf("dock.late|T5a|90000|S1|3", "odd"), m.told.toSet())
+        assertEquals(setOf("onTimeAgain"), Dock.QUIET_KINDS)
+    }
+
     /** INV-27 one leave clock on (frame, notices, told before): the violations, the repaired frame and notices. */
     @Test fun inv27() {
         val cs = J.cases(inv, "INV-27")

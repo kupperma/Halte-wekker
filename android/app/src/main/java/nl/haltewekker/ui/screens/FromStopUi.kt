@@ -118,10 +118,10 @@ private fun FromRow(r: FromStop.Row, now: Double, big: Boolean, onTap: () -> Uni
  * S6b, INV-27) `leaveAt`: the docked trip's one leave clock (the core's), when this is the docked trip.
  */
 @Composable
-fun WalkLine(trip: DoorTrip, now: Double, leaveAt: Double? = null) {
+fun WalkLine(trip: DoorTrip, now: Double, docked: String? = null) {
     val book by HabitStore.book.collectAsState()
     val planned = trip.first.walkBefore
     if (planned <= 0) return
-    Text(if (leaveAt != null) WalkWords.lineAt(trip, book, now, leaveAt) else WalkWords.line(trip, book, now),
-        color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    // (travel S6b fix, INV-27) the docked trip: the core's walk and leave time (`DockLooks.walkLine`); else the planner's
+    Text(docked ?: WalkWords.line(trip, book, now), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
 }

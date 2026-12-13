@@ -253,14 +253,18 @@ object Notifications {
         post(context, NEWS_ID, n, tag)
     }
 
-    /** A trip that started by itself, the look for your bus, "Continue your trip": high, short-lived. */
-    fun news(context: Context, tag: String, title: String, text: String, screen: String? = null) {
+    /**
+     * A trip that started by itself, the look for your bus, "Continue your trip": high, short-lived. `silent`: shown
+     * without a sound or buzz (good news such as "on time again").
+     */
+    fun news(context: Context, tag: String, title: String, text: String, screen: String? = null, silent: Boolean = false) {
         val n = NotificationCompat.Builder(context, NEWS)
             .setSmallIcon(R.drawable.ic_stat_ride)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(silent)
             .setContentIntent(openApp(context, screen))
             .setAutoCancel(true)
         post(context, NEWS_ID + 1, n, tag)

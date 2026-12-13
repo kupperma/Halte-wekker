@@ -106,9 +106,15 @@ object Reach {
     /** The planner's walking pace when the host passes none (`Habits.PLANNER_WALK`). */
     const val PLANNER_WALK = 1.2
 
-    /** `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres. */
+    /** (S6b fix, SPEC 4.7) The walk over streets from the best fix's straight line: `round(metres × DockHold.STREETS)`. */
+    fun streets(metres: Long?): Long? = metres?.let { Num.round(it * DockHold.STREETS) }
+
+    /**
+     * `WalkPlan.shown` over the host-passed walk inputs (never `WalkPlan.mine`) and the best fix's metres walked over
+     * streets (× 1.3, as `DockHold.STREETS` and `Reach.verdict`): the straight line alone made the learned walk short.
+     */
     fun shown(walkBefore: Int, metres: Long?, walk: WalkIn?): WalkPlan.Shown =
-        WalkPlan.shown(walkBefore, metres?.toDouble(), walk?.speedMps, walk?.walks ?: 0, walk?.plannerSpeedMps ?: PLANNER_WALK)
+        WalkPlan.shown(walkBefore, streets(metres)?.toDouble(), walk?.speedMps, walk?.walks ?: 0, walk?.plannerSpeedMps ?: PLANNER_WALK)
 
     /**
      * (S6b) `leaveAt = WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(walkBefore, metres, walk))`: the planner's

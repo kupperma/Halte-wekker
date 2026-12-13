@@ -166,7 +166,9 @@ class RideService : Service() {
          */
         fun tell(context: Context, n: nl.haltewekker.travelcore.Effect.Notice) {
             val rk = n.id.substringAfter('|').let { if (n.kind == "late") it.substringBeforeLast('|') else it }
-            Notifications.news(context, if (n.kind == "timeToGo") "go-$rk" else "dock-$rk", n.title, n.body)
+            // (S6b fix, as iOS `TC.DockRules.quietKinds`) "on time again" is good news: posted without a sound
+            Notifications.news(context, if (n.kind == "timeToGo") "go-$rk" else "dock-$rk", n.title, n.body,
+                silent = n.kind in nl.haltewekker.travelcore.Dock.QUIET_KINDS)
         }
 
         fun send(context: Context, action: String, km: Double? = null, trip: String? = null, what: String? = null) {
@@ -1142,8 +1144,10 @@ class RideService : Service() {
                 AutoStart.block(this, listOfNotNull(s.vehicleTripId, s.leg?.tripId, left))      // (0.21.31) at a change: the one you got off
                 val atChange = s.index > 0 && s.vehicleSource == VehicleSource.NONE && s.phase == Phase.SLEEPING
                 // (travel S6b, logs-13) only after a leg you were on: the core's rule (`Project.resume`: a confirmed vehicle,
-                // or more than 500 m from its first stop), never one ended at its first stop before you got on
-                val mayGoOn = nl.haltewekker.travelcore.Project.resume(TravelHost.frame.value.ride) == true
+                // or more than 500 m from its first stop), never one ended at its first stop before you got on. (S6b fix, as
+                // iOS `phase == .transfer || ...`) At a change the leg before was ridden: the next leg is offered there too,
+                // though the frame's ride is the next leg's, with no vehicle yet, at its first stop.
+                val mayGoOn = atChange || nl.haltewekker.travelcore.Project.resume(TravelHost.frame.value.ride) == true
                 if (mayGoOn) TripResume.leg(atChange, false, if (atChange) s.index - 1 else s.index, s.trip.rides.size)?.let {
                     ResumeStore.set(this, ResumeOffer(s.trip, s.destination, it, Iso.now(), s.startedAt, s.firstLeg, s.startLat, s.startLon, s.startFixAt))
                 }

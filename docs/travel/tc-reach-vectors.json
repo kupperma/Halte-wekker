@@ -646,7 +646,7 @@
    "in": {
     "depAt": 1797003600,
     "walkBefore": 6,
-    "metres": 300,
+    "metres": 230,
     "walk": {
      "speedMps": 1.4,
      "walks": 6,
@@ -662,14 +662,14 @@
     "spare": 2,
     "learned": true
    },
-   "why": "300 m at 1.4 m/s: ceil(3.57) = 4 min; saved 2 = spare 2, later 0: leaveAt = dep - 360 (dock-15)"
+   "why": "230 m straight x 1.3 = 299 m over streets at 1.4 m/s: ceil(3.56) = 4 min; saved 2 = spare 2, later 0: leaveAt = dep - 360 (dock-15)"
   },
   {
    "name": "learned, 4 min saved: 2 later, 2 spare",
    "in": {
     "depAt": 1797003600,
     "walkBefore": 8,
-    "metres": 300,
+    "metres": 230,
     "walk": {
      "speedMps": 1.4,
      "walks": 6,
@@ -685,7 +685,53 @@
     "spare": 2,
     "learned": true
    },
-   "why": "walk 4 of 8: saved 4, later 2, spare 2: leaveAt = dep - 480 + 120"
+   "why": "299 m over streets: walk 4 of 8: saved 4, later 2, spare 2: leaveAt = dep - 480 + 120"
+  },
+  {
+   "name": "streets x 1.3: 300 m straight is a 5 min walk",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 6,
+    "metres": 300,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 6,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797003000,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 4 min",
+    "walk": 5,
+    "spare": 1,
+    "learned": true
+   },
+   "why": "300 m straight x 1.3 = 390 m over streets at 1.4 m/s: ceil(4.64) = 5 min (4 on the straight line): saved 1 = spare 1, later 0 (S6b fix: SPEC 4.7 streets x 1.3 as DockHold.streets)"
+  },
+  {
+   "name": "learned, a long planned walk: leave later",
+   "in": {
+    "depAt": 1797003600,
+    "walkBefore": 12,
+    "metres": 400,
+    "walk": {
+     "speedMps": 1.4,
+     "walks": 6,
+     "plannerSpeedMps": 1.25
+    },
+    "now": 1797002700,
+    "tz": 3600
+   },
+   "want": {
+    "leaveAt": 1797003060,
+    "leaveWords": "Leave in 6 min",
+    "walk": 7,
+    "spare": 2,
+    "learned": true
+   },
+   "why": "400 m x 1.3 = 520 m at 1.4 m/s: ceil(6.19) = 7 min of 12: saved 5, later 3, spare 2: leaveAt = dep - 720 + 180"
   },
   {
    "name": "learned, no fix: the planner's metres",
@@ -865,5 +911,5 @@
    "why": "dep.at is the live time (+3): leaveAt + 180"
   }
  ],
- "aboutS6b": "S6b (SPEC 4.7 leaveAt). leaveAt: in {depAt (departure.at), walkBefore (the planner's walk, whole minutes), metres? (Reach.best's, whole), walk {speedMps?, walks, plannerSpeedMps?}, now, tz}; want {leaveAt, leaveWords, walk, spare, learned}: WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(walkBefore, metres, speedMps, walks, plannerSpeedMps ?? 1.2)) (learned: walks >= 5 and speedMps known; mine = ceil(m / speed / 60), m = metres > 0 else walkBefore * 60 * plannerSpeed; walk = max(1, min(walkBefore, mine)); later = max(0, walkBefore - walk - 2); spare = walkBefore - walk - later; not learned: walk walkBefore, spare 0, later 0); leaveWords = TripDock.leaveWords(leaveAt, now, HH:MM of leaveAt): <= 30 s 'Leave now', m = ceil(s / 60), m >= 60 'Leave at HH:MM', else 'Leave in <m> min'. Never WalkPlan.mine: the walk inputs are passed."
+ "aboutS6b": "S6b (SPEC 4.7 leaveAt). leaveAt: in {depAt (departure.at), walkBefore (the planner's walk, whole minutes), metres? (Reach.best's straight line, whole), walk {speedMps?, walks, plannerSpeedMps?}, now, tz}; want {leaveAt, leaveWords, walk, spare, learned}: WalkPlan.leave(depAt - walkBefore * 60, WalkPlan.shown(walkBefore, metres, speedMps, walks, plannerSpeedMps ?? 1.2)) with metres the walk over streets: round(metres x 1.3) (DockHold.streets; S6b fix) (learned: walks >= 5 and speedMps known; mine = ceil(m / speed / 60), m = metres > 0 else walkBefore * 60 * plannerSpeed; walk = max(1, min(walkBefore, mine)); later = max(0, walkBefore - walk - 2); spare = walkBefore - walk - later; not learned: walk walkBefore, spare 0, later 0); leaveWords = TripDock.leaveWords(leaveAt, now, HH:MM of leaveAt): <= 30 s 'Leave now', m = ceil(s / 60), m >= 60 'Leave at HH:MM', else 'Leave in <m> min'. Never WalkPlan.mine: the walk inputs are passed."
 }

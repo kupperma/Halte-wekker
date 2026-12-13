@@ -13,7 +13,6 @@ import nl.haltewekker.ride.WaitStore
 import nl.haltewekker.travel.DockFresh
 import nl.haltewekker.travel.DockLooks
 import nl.haltewekker.travel.HabitStore
-import nl.haltewekker.travel.Habits
 import nl.haltewekker.travel.TripKeys
 import nl.haltewekker.travel.WatchedRide
 import nl.haltewekker.travelcore.Dock
@@ -23,7 +22,6 @@ import nl.haltewekker.travelcore.Effect
 import nl.haltewekker.travelcore.Event
 import nl.haltewekker.travelcore.Keys
 import nl.haltewekker.travelcore.NearIn
-import nl.haltewekker.travelcore.WalkIn
 
 /**
  * (travel S6a, SPEC 3.4, 4.12) What the dock tells the travel core about you and the docked trip: the dock event's look
@@ -81,7 +79,7 @@ object DockFeed {
             fixes = DockLooks.fixes(hs, stop, now), movingToward = DockLooks.toward(hs, stop, now), fast = fast, standing = standing,
             moving = around.moving, near = around.vehicles.map { NearIn(it.tripId, it.line, it.isTrain, it.headsign, it.metres) },
             times = DockLooks.times(t, l), cancelled = DockLooks.cancelled(t, l), seen = null,
-            walk = WalkIn(Habits.walkSpeed(book), book.walks.size, HabitStore.pedestrianSpeed() ?: Habits.PLANNER_WALK),
+            walk = DockLooks.walkIn(book),
             permission = permission(context), watching = d.planned || WaitStore.request.value != null, leaveAt = t.start,
             canWalk = stop != null && f.walkBefore > 0 && !standing, next = TripDockStore.next(d, now)?.let(TripKeys::trip),
             // (travel S6b, SPEC 4.7, 4.12) the planner's walk, the stop and the ride's name: the core's one leave clock

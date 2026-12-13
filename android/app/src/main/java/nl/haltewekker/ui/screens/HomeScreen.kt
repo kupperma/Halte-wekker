@@ -374,10 +374,13 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                         // (travel S6b, INV-27, plan-14) the docked trip shown here: the core's one leave clock, as the dock
                         // says it (`frame.dock.leaveAt` and its words); another trip: the planner's walk, as before
                         val travel by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+                        // (S6b fix) both counted at this card's `now`: the title by TripDock.leaveWords of the core's leaveAt,
+                        // the walk line with the core's walk minutes and spare (DockLooks.walkLine)
                         val dockLeave = nl.haltewekker.travel.DockLooks.leave(first, travel.dock)
-                        Text(dockLeave?.second?.takeIf { it.isNotEmpty() } ?: "Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}",
+                        Text(dockLeave?.let { nl.haltewekker.travel.DockLooks.leaveWords(it.first, now) }
+                            ?: "Leave ${Fmt.inMinutes(nl.haltewekker.travel.WalkWords.leave(first, habits), now)}",
                             style = nl.haltewekker.ui.theme.DSType.largeTitle, color = DS.t.text)
-                        WalkLine(first, now, dockLeave?.first)
+                        WalkLine(first, now, nl.haltewekker.travel.DockLooks.walkLine(first, travel.dock, habits, now))
                         FocusLine(focus, first)
                         TripRow(first, now) { onPlan(dir) }
                         // (0.10.24, design Wear2Entry) what to wear for this same ride; the row opens What to wear

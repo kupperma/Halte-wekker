@@ -356,9 +356,10 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
             nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
         // (0.21.11, iOS 0.54.9) the walker from every fix heard (it redraws the dock); (travel S6a, INV-26) it waits at the
-        // stop only when the core says you are at it, so its words and the dock's agree
+        // stop only when the core says you are at it, so its words and the dock's agree; (S6b fix, INV-27) it sets off at
+        // the core's one leave time (`v.leaveAt`, the plan's start only while the core has no word), as the words say
         val walkNow = remember(now, t.id, walkFix, v) {
-            DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), t.start, v.departure).copy(waiting = v.atStop)
+            DockWalker.shared.walk(t.id, f.from, maxOf(now, Iso.now()), v.leaveAt, v.departure).copy(waiting = v.atStop)
         }
         val shown = s
         // the core's button; one the dock holds back (riding, standing with a bus) or the list opened by hand: by the same rule
@@ -399,7 +400,8 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             if (late == DockLooks.Late.AT_STOP) DueLeft.sub(stopName, arrive, Fmt.time(t.end), TripDockStore.next(d, now)?.let { Fmt.time(it.first.departure) })
             else DockLine.sub(shown, v.leaveWords, stopName, arrive, Fmt.time(t.end),
                 if (p == DockLine.Primary.WALK) DockLine.stopName(f.fromStop, spot) else null),
-            t.start, t.end, Fmt.time(t.end), now, chips, walkNow,
+            // (S6b fix, INV-27) the line's walk and "ready" read the same leave time as the words above it
+            v.leaveAt, t.end, Fmt.time(t.end), now, chips, walkNow,
             DockLine.spoken(f.walkBefore, stopName, t.rides.map { it.line to it.isTrain }, Fmt.time(v.departure), arrive, Fmt.time(t.end)),
             question = if (p == DockLine.Primary.BOARD) nl.haltewekker.travel.BoardAsk.question(line, f.isTrain) else null,
             primaryTitle = when (p) {

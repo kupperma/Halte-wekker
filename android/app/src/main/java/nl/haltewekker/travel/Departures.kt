@@ -210,12 +210,13 @@ object WalkWords {
 
     /**
      * (travel S6b, SPEC 4.12, INV-27) The same words for the docked trip, when to leave by its one leave clock (the core's
-     * `frame.dock.leaveAt`), its minutes counted as the dock counts them (`TripDock.leaveWords`: now at 30 s or less).
+     * `frame.dock.leaveAt`), its minutes counted as the dock counts them (`TripDock.leaveWords`: now at 30 s or less);
+     * (S6b fix) the walk and its spare are the core's reading (`DockLooks.walkLine`), not the planner's.
      */
-    fun lineAt(t: nl.haltewekker.data.DoorTrip, b: HabitBook, now: Double, leaveAt: Double): String {
+    fun lineAt(shown: nl.haltewekker.ride.WalkPlan.Shown, now: Double, leaveAt: Double): String {
         val s = leaveAt - now
         val m = if (s <= 30) 0 else kotlin.math.ceil(s / 60).toInt()
-        return nl.haltewekker.ride.WalkPlan.words(shown(t, b), if (m < 60) m else null, nl.haltewekker.ui.Fmt.time(leaveAt))
+        return nl.haltewekker.ride.WalkPlan.words(shown, if (m < 60) m else null, nl.haltewekker.ui.Fmt.time(leaveAt))
     }
 }
 

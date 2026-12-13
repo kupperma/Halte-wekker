@@ -215,7 +215,7 @@ class HostGrepTest {
     @Test fun planKeepsItsOrigin() = check("planKeepsItsOrigin")
 
     /** Every android entry has its method here and every method here its entry; methods are unique per platform. */
-    /** (travel S6b, dock-16) Time to go and the dock's notices are posted by the service's runner (`RideService.tell`). */
+    /** (travel S6b, dock-16) Time to go and the dock's notices are posted by the service's runner (`RideService.tell`); (S6b fix) "on time again" without a sound. */
     @Test fun timeToGoOnlyFromService() = check("timeToGoOnlyFromService")
 
     /** (travel S6b, dock-16) Every dock notice the core emits, on whatever event, goes to that runner; the host posts none itself. */
@@ -230,7 +230,7 @@ class HostGrepTest {
     /** (travel S6b, SPEC 4.7) The dock's look carries the planner's walk, the stop and the ride's name for the leave clock. */
     @Test fun dockLookWalk() = check("dockLookWalk")
 
-    /** (travel S6b, logs-13) "Continue your trip" is kept only when the core's resume rule says so. */
+    /** (travel S6b, logs-13) "Continue your trip" is kept only when the core's resume rule says so, or (S6b fix, as iOS) at a change. */
     @Test fun resumeFromFrame() = check("resumeFromFrame")
 
     /** (travel S6b, logs-13) The ride snapshot carries the metres from your last fix to the leg's first stop. */
@@ -244,6 +244,12 @@ class HostGrepTest {
 
     /** (travel S6b) The widget's entry follows every core step. */
     @Test fun widgetKeptEachStep() = check("widgetKeptEachStep")
+
+    /** (travel S6b fix, INV-27) The dock's walker and its line row set off at the core's leave time, as its words say. */
+    @Test fun dockLeaveFromCore() = check("dockLeaveFromCore")
+
+    /** (travel S6b fix, INV-27) The home card counts the core's leave time at its own clock, with the core's walk minutes. */
+    @Test fun homeWalkFromCore() = check("homeWalkFromCore")
 
     @Test fun entries() {
         val mine = greps().filter { J.str(it["file"])!!.startsWith("android/") }.map { J.str(it["method"])!! }

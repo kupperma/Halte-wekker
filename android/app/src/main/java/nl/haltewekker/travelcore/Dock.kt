@@ -208,6 +208,9 @@ object Dock {
 
     // ---------------------------------------------------------------- S6b: Time to go and the dock notices (SPEC 4.12)
 
+    /** (S6b fix) The notice kinds a host posts without a sound: good news (iOS `TC.DockRules.quietKinds`). */
+    val QUIET_KINDS = setOf("onTimeAgain")
+
     const val GO_BEFORE = 60L
     const val GO_AFTER = 180L
     private val GO_STATES = setOf(WATCHING, LEAVE_SOON, NEEDS_LOCATION)
@@ -218,6 +221,16 @@ object Dock {
     private fun nextWords(lk: DockLook, tz: Int): String {
         val r = lk.next?.rides?.firstOrNull() ?: return "Pick another way in Plan"
         return "Next: ${r.line.ifEmpty { "?" }} at ${Num.hhmm(Num.round(r.at ?: r.dep).toDouble(), tz)}"
+    }
+
+    /**
+     * (S6b fix, K10) "Has left" waits while you are at the stop (the at-stop bit), the departure is not live and its own
+     * GPS has not seen it leave, until `departure.at + DockHold.WAIT_WINDOW` (900 s): with no live time the bus may only
+     * be late. The state is gone all the same (S6a); only the notice waits.
+     */
+    fun leftHeld(d: DockFrame, lk: DockLook, t: Long): Boolean {
+        val dep = d.departure ?: return false
+        return d.atStop == true && !dep.live && lk.seen != Reach.SEEN_LEFT && t < dep.at + DockHold.WAIT_WINDOW.toLong()
     }
 
     /**
@@ -254,7 +267,7 @@ object Dock {
         val nw = nextWords(lk, m.tz)
         when {
             v == Reach.CANCELLED -> add("dock.cancelled|$rk", "cancelled", "${cap(what)} at $hs is cancelled", nw)
-            v == Reach.LEFT && st == GONE -> add("dock.left|$rk", "left", "${cap(what)} has left", nw)
+            v == Reach.LEFT && st == GONE -> if (!leftHeld(d, lk, t)) add("dock.left|$rk", "left", "${cap(what)} has left", nw)
             v == Reach.TOO_LATE && (st == WATCHING || st == LEAVE_SOON) && t >= la -> add("dock.tooLate|$rk", "tooLate", "Too late for $what", nw)
         }
         if (dep.live && t < dep.at && v != Reach.CANCELLED && v != Reach.LEFT) {

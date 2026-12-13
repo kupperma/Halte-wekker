@@ -380,6 +380,21 @@ object Keys {
      * The engine's S5 step (after the earlier modules): the S5 part of the frame, then INV-22..37 with their repairs (the
      * memory follows the repaired key; a guard line once per (inv, key)), then the memo effect when it changed.
      */
+    /** (S6b fix) told keeps a ride's notice ids for a day after its scheduled departure (the RideKey's whole seconds). */
+    const val TOLD_KEEP = 86400L
+
+    /** The scheduled departure in a notice id `dock.<kind>|<trip>|<dep>|<from>[|...]`; null when that is not a number. */
+    fun toldDep(id: String): Long? = id.split('|').takeIf { it.size >= 4 }?.get(2)?.toLongOrNull()
+
+    /**
+     * (S6b fix) At the start of every step but a restore, told drops the ids of rides whose scheduled departure is more
+     * than [TOLD_KEEP] before `t` (an id it can't read stays): no notice of such a ride can come again, and the set (and
+     * the Memo) no longer grows with every ride. A restore takes the memo's told as it is (INV-37).
+     */
+    fun pruneTold(m: DockMemory, t: Double) {
+        m.told.removeAll { id -> toldDep(id)?.let { it < t - TOLD_KEEP } == true }
+    }
+
     fun after(s: State, e: Event, t: Double, prev: Part?, before: Triple<String?, Snapshot?, Boolean>, frame: Frame,
               effects: List<Effect>, viol: List<Violation>, bitBefore: Boolean = false): Step {
         val m = s.dock

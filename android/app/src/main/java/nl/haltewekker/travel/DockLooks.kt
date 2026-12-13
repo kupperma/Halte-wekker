@@ -158,4 +158,23 @@ object DockLooks {
         val at = mine.leaveAt ?: return null
         return at.toDouble() to (mine.leaveWords ?: "")
     }
+
+    /**
+     * (travel S6b, SPEC 4.7) The walk inputs of the core's leave clock (the dock look's `walk`): your learned walking speed
+     * and how many walks it is from, and the planner's pace (asked at your speed when there is one).
+     */
+    fun walkIn(b: HabitBook): nl.haltewekker.travelcore.WalkIn =
+        nl.haltewekker.travelcore.WalkIn(Habits.walkSpeed(b), b.walks.size, Habits.pedestrianSpeed(b) ?: Habits.PLANNER_WALK)
+
+    /**
+     * (S6b fix, INV-27) The walk line under the docked trip on another surface (the home card): the walk minutes and the
+     * spare from the core's own reading (`Reach.shown` over the frame's metres and the same walk inputs, as Time to go
+     * says them), when to leave by the core's `leaveAt` counted at that surface's `now`. Null when `f` does not dock `t`.
+     */
+    fun walkLine(t: DoorTrip, f: DockFrame?, b: HabitBook, now: Double): String? {
+        val mine = f?.takeIf { it.tripKey == TripKeys.of(t) } ?: return null
+        val at = mine.leaveAt ?: return null
+        if (t.first.walkBefore <= 0) return null
+        return WalkWords.lineAt(Reach.shown(t.first.walkBefore, mine.metres, walkIn(b)), now, at.toDouble())
+    }
 }

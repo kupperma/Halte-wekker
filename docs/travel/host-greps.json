@@ -775,7 +775,7 @@
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "fun tell\\(context: Context, n: nl\\.haltewekker\\.travelcore\\.Effect\\.Notice\\)",
    "mustContain": [
-    "Notifications\\.news\\(context, if \\(n\\.kind == \"timeToGo\"\\) \"go-\\$rk\" else \"dock-\\$rk\", n\\.title, n\\.body\\)"
+    "Notifications\\.news\\(context, if \\(n\\.kind == \"timeToGo\"\\) \"go-\\$rk\" else \"dock-\\$rk\", n\\.title, n\\.body,\\s*silent = n\\.kind in nl\\.haltewekker\\.travelcore\\.Dock\\.QUIET_KINDS\\)"
    ],
    "mustNotContain": [
     "TimeToGo",
@@ -839,7 +839,8 @@
    "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
    "within": "private fun end\\(byHand: Boolean\\)",
    "mustContain": [
-    "val mayGoOn = nl\\.haltewekker\\.travelcore\\.Project\\.resume\\(TravelHost\\.frame\\.value\\.ride\\) == true",
+    "val atChange = s\\.index > 0 && s\\.vehicleSource == VehicleSource\\.NONE && s\\.phase == Phase\\.SLEEPING",
+    "val mayGoOn = atChange \\|\\| nl\\.haltewekker\\.travelcore\\.Project\\.resume\\(TravelHost\\.frame\\.value\\.ride\\) == true",
     "if \\(mayGoOn\\) TripResume\\.leg\\("
    ],
    "mustNotContain": []
@@ -886,6 +887,44 @@
    "within": "fun send\\(e: Event\\)",
    "mustContain": [
     "widget\\(r\\.frame\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "dockLeaveFromCore",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
+   "within": "fun TripDockBar\\(",
+   "mustContain": [
+    "DockWalker\\.shared\\.walk\\(t\\.id, f\\.from, maxOf\\(now, Iso\\.now\\(\\)\\), v\\.leaveAt, v\\.departure\\)",
+    "v\\.leaveAt, t\\.end, Fmt\\.time\\(t\\.end\\), now, chips, walkNow,"
+   ],
+   "mustNotContain": [
+    "Iso\\.now\\(\\)\\), t\\.start, v\\.departure\\)",
+    "t\\.start, t\\.end, Fmt\\.time\\(t\\.end\\), now, chips"
+   ]
+  },
+  {
+   "method": "homeWalkFromCore",
+   "step": "s6b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/HomeScreen.kt",
+   "within": null,
+   "mustContain": [
+    "DockLooks\\.leaveWords\\(it\\.first, now\\)",
+    "WalkLine\\(first, now, nl\\.haltewekker\\.travel\\.DockLooks\\.walkLine\\(first, travel\\.dock, habits, now\\)\\)"
+   ],
+   "mustNotContain": [
+    "dockLeave\\?\\.second"
+   ]
+  },
+  {
+   "method": "resumeFromFrame",
+   "step": "s6b",
+   "file": "ios/App/TripManager.swift",
+   "within": "func endTrip\\(byHand: Bool",
+   "mustContain": [
+    "let going: Bool = phase == \\.transfer \\|\\| TC\\.Project\\.resume\\(TravelHost\\.shared\\.frame\\) == true",
+    "if let r = route, going, let n = TripResume\\.leg\\("
    ],
    "mustNotContain": []
   }
