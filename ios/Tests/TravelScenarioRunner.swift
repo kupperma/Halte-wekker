@@ -449,6 +449,9 @@ enum TravelScenarioRunner {
         case "activityS4":
             // (S4) the Live Activity's stop marks (tc-project-vectors.json aboutS4)
             return ["stops": TC.Project.activityS4(f).stops]
+        case "widget", "planWait", "resume":
+            // (S6b) projections of the whole frame, with or without a ride frame (tc-dock-vectors.json aboutS6b)
+            return projectionS6b(fn, f)
         case "friends", "liveLink":
             guard let x = fn == "friends" ? TC.Project.friends(f) : TC.Project.liveLink(f) else { return nil }
             var o: [String: Any] = [:]
@@ -457,6 +460,24 @@ enum TravelScenarioRunner {
             put(&o, "late", x.late)
             put(&o, "pageLate", x.pageLate)
             return o
+        default:
+            return nil
+        }
+    }
+
+    /// (S6b) `project.widget` {tripKey, leaveAt, leaveWords, departure}, `planWait` {leaveIn}, `resume` {offer}; nil as
+    /// the core's projection is.
+    static func projectionS6b(_ fn: String, _ f: TC.Frame) -> [String: Any]? {
+        switch fn {
+        case "widget":
+            guard let w = TC.Project.widget(f) else { return nil }
+            var o: [String: Any] = ["tripKey": w.tripKey, "leaveAt": w.leaveAt, "leaveWords": w.leaveWords]
+            if let d = w.departure { o["departure"] = TravelJSON.timeView(d) }
+            return o
+        case "planWait":
+            return TC.Project.planWait(f).map { ["leaveIn": $0] }
+        case "resume":
+            return TC.Project.resume(f).map { ["offer": $0] }
         default:
             return nil
         }

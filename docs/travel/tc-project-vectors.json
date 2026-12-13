@@ -7309,5 +7309,209 @@
    "why": "calls unknown: no rows, no marks"
   }
  ],
- "aboutS4": "S4 activityS4 {stops}: the Live Activity's stop marks (iOS TripManager.stopMarks over frame.ride.stops): with your stop known (to.calls yes) and 3 or more rows, the rows between the first and your stop; a train up to 6 (all when 6 or fewer, else 6 evenly: index k·(n−1) div 5), a bus where the town (the name before a comma) changes or the name holds 'station', at most 4. Each mark's fraction of the leg: k/(count+1), by time between the first and your row when both and the mark have times, by road metres when all three have m; clamped to 0..1, 3 decimals."
+ "aboutS4": "S4 activityS4 {stops}: the Live Activity's stop marks (iOS TripManager.stopMarks over frame.ride.stops): with your stop known (to.calls yes) and 3 or more rows, the rows between the first and your stop; a train up to 6 (all when 6 or fewer, else 6 evenly: index k·(n−1) div 5), a bus where the town (the name before a comma) changes or the name holds 'station', at most 4. Each mark's fraction of the leg: k/(count+1), by time between the first and your row when both and the mark have times, by road metres when all three have m; clamped to 0..1, 3 decimals.",
+ "widget": [
+  {
+   "name": "docked: the widget's entry",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave in 9 min",
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": {
+    "tripKey": "T5a|1797003600|S1",
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 9 min",
+    "departure": {
+     "at": 1797003600,
+     "delayMin": 0,
+     "feed": "plan",
+     "label": "planned",
+     "live": false,
+     "scheduled": 1797003600,
+     "source": "plan",
+     "stale": false
+    }
+   },
+   "why": "{tripKey, leaveAt, leaveWords, departure} of frame.dock"
+  },
+  {
+   "name": "Leave now on every surface",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave now",
+      "metres": 300,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 0,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "leaveSoon",
+      "told": [
+       "dock.timeToGo|T5a|1797003600|S1"
+      ],
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797003220
+    }
+   },
+   "want": {
+    "tripKey": "T5a|1797003600|S1",
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave now",
+    "departure": {
+     "at": 1797003600,
+     "delayMin": 0,
+     "feed": "plan",
+     "label": "planned",
+     "live": false,
+     "scheduled": 1797003600,
+     "source": "plan",
+     "stale": false
+    }
+   },
+   "why": "the dock, chosen page, home card and widget read the same leaveWords (INV-27)"
+  },
+  {
+   "name": "an S6a look: none",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": null,
+   "why": "no leaveAt: the widget keeps its own plan"
+  },
+  {
+   "name": "nothing docked: none",
+   "in": {
+    "frame": {
+     "t": 1797003600
+    }
+   },
+   "want": null,
+   "why": "no dock: the widget's own school plan (R6)"
+  }
+ ],
+ "aboutS6b": "S6b widget: in {frame} (the whole frame), want {tripKey, leaveAt, leaveWords, departure} of frame.dock while a trip is docked with a leave clock (dock.leaveAt), else null; the host writes it into the widget's store (Android NextLeaveWidget prefs, iOS App Group) and the widget shows it for that trip."
 }

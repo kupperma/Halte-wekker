@@ -62,7 +62,7 @@ enum DockRead {
         return TC.Reach.shown(walkBefore: t.first.walkBefore, metres: m, walk: TripManager.walkIn())
     }
 
-    /// "Leave now", "Leave in 4 min", "Leave at 08:15" for `t` at `now`: `TripDock.leaveWords` on `leave`, the rule the
+    /// "Leave now", "Leave in 4 min", "Leave at HH:MM" for `t` at `now`: `TripDock.leaveWords` on `leave`, the rule the
     /// frame's own `leaveWords` comes from (INV-27), at the screen's clock.
     static func leaveWords(_ t: DoorTrip, now: Date) -> String {
         let l: Date = leave(t)

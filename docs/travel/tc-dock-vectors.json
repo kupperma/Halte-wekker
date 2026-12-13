@@ -4632,5 +4632,5835 @@
    },
    "why": "1100 m with T + 300 as the no-live deadline (leaveAt T): to come at a brisk walk at T - 600 (841 s of 900), too late at T - 400; the state stays watching: 'ride dock · verdict toCome → tooLate'"
   }
- ]
+ ],
+ "timeToGo": [
+  {
+   "name": "at leaveAt - 60, once",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797002640,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797002700,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797002760,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797002820,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797002880,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003000,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003060,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003179,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003180,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002640,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 10 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 10,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → watching · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797002700,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 9 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 9,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797002760,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 8 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 8,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797002820,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 7 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 7,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797002880,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 6 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 6,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 5 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 5,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797003000,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 4 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797003060,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 3 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 3,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797003179,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 2 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 2,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · watching → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003180,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 1 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 1,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "6 min walk to Stop S1 · bus 5 leaves 16:40",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "walk 6 min not learned: leaveAt = dep - 360; nothing at leaveAt - 61; the notice at leaveAt - 60 (the first event with t >= leaveAt - 60); never again for the same RideKey (told)"
+  },
+  {
+   "name": "sparse looks: at the first event past leaveAt - 60",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003140,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003250,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 5 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 5,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → watching · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003140,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 2 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 2,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · watching → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003250,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "6 min walk to Stop S1 · bus 5 leaves 16:40",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "looks at leaveAt - 300, - 100, + 10: the notice at leaveAt + 10 (sparse-clock rule)"
+  },
+  {
+   "name": "not again after a restore",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003120,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003190,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003200,
+      "restore": {
+       "memo": {
+        "planned": false,
+        "version": 1,
+        "plannedBy": [
+         "user"
+        ],
+        "told": [
+         "dock.timeToGo|T5a|1797003600|S1"
+        ],
+        "tripKey": "T5a|1797003600|S1",
+        "snap": {
+         "key": "T5a|1797003600|S1",
+         "rides": [
+          {
+           "trip": "T5a",
+           "line": "5",
+           "from": "S1",
+           "dep": 1797003600,
+           "at": 1797003600,
+           "kind": "bus",
+           "arr": 1797004500
+          }
+         ],
+         "start": 1797003240,
+         "end": 1797004800
+        },
+        "once": []
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003260,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003120,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 2 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 2,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003190,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 1 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 1,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "6 min walk to Stop S1 · bus 5 leaves 16:40",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003200,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride restore · 5·T5a v1 · 1 told"
+       }
+      ]
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003260,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "told is in the Memo: after restore(memo) the next looks fire nothing (INV-27, INV-37)"
+  },
+  {
+   "name": "a learned walk: the words with the spare",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003179,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 300,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "speedMps": 1.4,
+         "walks": 6,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003181,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 300,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "speedMps": 1.4,
+         "walks": 6,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003179,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 2 min",
+       "metres": 300,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 2,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 300 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003181,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 1 min",
+       "metres": 300,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 1,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "4 min walk to Stop S1 (2 min spare) · bus 5 leaves 16:40",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "300 m at 1.4 m/s: 4 min walk, 2 min spare, later 0: '4 min walk to Stop S1 (2 min spare) · bus 5 leaves HH:MM'"
+  },
+  {
+   "name": "a 1 min walk: no Time to go",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003480,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 100,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 1,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003570,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 100,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 1,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003480,
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003540,
+       "leaveWords": "Leave in 1 min",
+       "metres": 100,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 2,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "atStop",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → atStop · 5·T5a 16:40 plan · you 100 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003570,
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003540,
+       "leaveWords": "Leave now",
+       "metres": 100,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "atStop",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "walkBefore < 2: none (as the old Time to go)"
+  },
+  {
+   "name": "already at the stop: no Time to go",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003190,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 60,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 60,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003190,
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 1 min",
+       "metres": 60,
+       "permission": "inUse",
+       "primary": "wait",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 7,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "atStop",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → atStop · 5·T5a 16:40 plan · you 60 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 60,
+       "permission": "inUse",
+       "primary": "wait",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 6,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "atStop",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "60 m: atStop; Time to go only while watching, leaveSoon or needsLocation"
+  },
+  {
+   "name": "no location: Time to go still comes",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "permission": "denied",
+        "watching": false
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "permission": "denied",
+       "primary": "allowLocation",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "needsLocation",
+       "told": [
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → needsLocation · 5·T5a 16:40 plan · you ? m"
+       },
+       {
+        "body": "6 min walk to Stop S1 · bus 5 leaves 16:40",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "needsLocation (dock-10) keeps the leave clock"
+  },
+  {
+   "name": "more than 3 min past the leave time: none",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003421,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003421,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     }
+    ]
+   },
+   "why": "t > leaveAt + 180: too late to say Time to go"
+  },
+  {
+   "name": "too far to make it: too late, no Time to go",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 1800,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 1800,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "tooLate",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 1800 m (fix 5 s)"
+       }
+      ]
+     }
+    ]
+   },
+   "why": "1800 m with 390 s to dep + 300: verdict tooLate; no Time to go (and no tooLate notice before leaveAt)"
+  },
+  {
+   "name": "an S6a look (no walkBefore): no leave clock",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "leaveAt": 1797003240
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       }
+      ]
+     }
+    ]
+   },
+   "why": "without walkBefore the S6a rule stays (look.leaveAt): no leaveAt, leaveWords or notice in the frame"
+  }
+ ],
+ "notices": [
+  {
+   "name": "late, later, on time again, early",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797002700,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003780,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797002690,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797002760,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003840,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797002750,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797002820,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003900,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797002810,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797002880,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003600,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797002870,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003540,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797002930,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002700,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797002690,
+        "at": 1797003780,
+        "delayMin": 3,
+        "feed": "ovapi",
+        "label": "+3",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003420,
+       "leaveWords": "Leave in 12 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 12,
+        "target": 1797003420
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.late|T5a|1797003600|S1|3"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → watching · 5·T5a 16:43 live · you 400 m (fix 5 s)"
+       },
+       {
+        "body": "Leaves 16:43 instead of 16:40",
+        "id": "dock.late|T5a|1797003600|S1|3",
+        "kind": "notice",
+        "noticeKind": "late",
+        "title": "Bus 5 is 3 min late"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice late · 5·T5a 16:43"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.late|T5a|1797003600|S1|3"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002760,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797002750,
+        "at": 1797003840,
+        "delayMin": 4,
+        "feed": "ovapi",
+        "label": "+4",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003480,
+       "leaveWords": "Leave in 12 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 12,
+        "target": 1797003480
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.late|T5a|1797003600|S1|3"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     },
+     {
+      "t": 1797002820,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797002810,
+        "at": 1797003900,
+        "delayMin": 5,
+        "feed": "ovapi",
+        "label": "+5",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003540,
+       "leaveWords": "Leave in 12 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 12,
+        "target": 1797003540
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.late|T5a|1797003600|S1|3",
+        "dock.late|T5a|1797003600|S1|5"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "Leaves 16:45 instead of 16:40",
+        "id": "dock.late|T5a|1797003600|S1|5",
+        "kind": "notice",
+        "noticeKind": "late",
+        "title": "Bus 5 is 5 min late"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice late · 5·T5a 16:45"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.late|T5a|1797003600|S1|3",
+          "dock.late|T5a|1797003600|S1|5"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002880,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797002870,
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "ovapi",
+        "label": "on time",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 6 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 6,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.late|T5a|1797003600|S1|3",
+        "dock.late|T5a|1797003600|S1|5",
+        "dock.onTimeAgain|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "Leaves 16:40",
+        "id": "dock.onTimeAgain|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "onTimeAgain",
+        "title": "Bus 5 is on time again"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice onTimeAgain · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.late|T5a|1797003600|S1|3",
+          "dock.late|T5a|1797003600|S1|5",
+          "dock.onTimeAgain|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797002940,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797002930,
+        "at": 1797003540,
+        "delayMin": -1,
+        "feed": "ovapi",
+        "label": "1 early",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003180,
+       "leaveWords": "Leave in 4 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797003180
+       },
+       "start": 1797003240,
+       "state": "watching",
+       "told": [
+        "dock.early|T5a|1797003600|S1",
+        "dock.late|T5a|1797003600|S1|3",
+        "dock.late|T5a|1797003600|S1|5",
+        "dock.onTimeAgain|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "Leaves 16:39 instead of 16:40 · be at Stop S1 in time",
+        "id": "dock.early|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "early",
+        "title": "Bus 5 leaves 1 min early"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice early · 5·T5a 16:39"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.early|T5a|1797003600|S1",
+          "dock.late|T5a|1797003600|S1|3",
+          "dock.late|T5a|1797003600|S1|5",
+          "dock.onTimeAgain|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "live +3: late|3; +4: none (|4 - 3| < 2); +5: late|5; 0 after a late: onTimeAgain; -1: early. The history is the told set alone; quiet while the dock is planned (more than 15 min before leaving)"
+  },
+  {
+   "name": "cancelled, once",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003000,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "cancelled": true,
+        "next": {
+         "rides": [
+          {
+           "trip": "T5b",
+           "line": "5",
+           "kind": "bus",
+           "from": "S1",
+           "dep": 1797005400,
+           "arr": 1797006300
+          }
+         ],
+         "start": 1797005040,
+         "end": 1797006600
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003060,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "cancelled": true
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003000,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 4 min",
+       "metres": 400,
+       "next": "T5b|1797005400|S1",
+       "permission": "inUse",
+       "primary": "takeNext",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 4,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "gone",
+       "told": [
+        "dock.cancelled|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "cancelled",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → gone · 5·T5a 16:40 plan · you 400 m (fix 5 s)"
+       },
+       {
+        "body": "Next: 5 at 17:10",
+        "id": "dock.cancelled|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "cancelled",
+        "title": "Bus 5 at 16:40 is cancelled"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice cancelled · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.cancelled|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003060,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave in 3 min",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "none",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 3,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "gone",
+       "told": [
+        "dock.cancelled|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "cancelled",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "verdict cancelled: dock.cancelled|<rk> with the next trip's words, once"
+  },
+  {
+   "name": "has left (no live time, past sched + 300)",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003540,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 40,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003899,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 40,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003901,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 40,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797004000,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 40,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003540,
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 40,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 1,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "atStop",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "toCome",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → atStop · 5·T5a 16:40 plan · you 40 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003899,
+      "dock": {
+       "ask": "confirm",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 40,
+       "permission": "inUse",
+       "primary": "board",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003600
+       },
+       "start": 1797003240,
+       "state": "mayBeLate",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "mayBeLate",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · atStop → mayBeLate · 5·T5a 16:40 plan · you 40 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003901,
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 40,
+       "permission": "inUse",
+       "primary": "none",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "gone",
+       "told": [
+        "dock.left|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "left",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · mayBeLate → gone · 5·T5a 16:40 plan · you 40 m (fix 5 s)"
+       },
+       {
+        "body": "Pick another way in Plan",
+        "id": "dock.left|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "left",
+        "title": "Bus 5 has left"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice left · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.left|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797004000,
+      "dock": {
+       "ask": "none",
+       "atStop": true,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 40,
+       "permission": "inUse",
+       "primary": "none",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "gone",
+       "told": [
+        "dock.left|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "left",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "at the stop with no live time: may be late up to sched + 300, then gone (left): dock.left|<rk>, once"
+  },
+  {
+   "name": "too late from the leave time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 1800,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 1800,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     },
+     {
+      "t": 1797003330,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 1800,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        }
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003210,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 1800,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "tooLate",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:40 plan · you 1800 m (fix 5 s)"
+       }
+      ]
+     },
+     {
+      "t": 1797003270,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 1800,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.tooLate|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "tooLate",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "body": "Pick another way in Plan",
+        "id": "dock.tooLate|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "tooLate",
+        "title": "Too late for bus 5"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice tooLate · 5·T5a 16:40"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.tooLate|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003330,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "at": 1797003600,
+        "delayMin": 0,
+        "feed": "plan",
+        "label": "planned",
+        "live": false,
+        "scheduled": 1797003600,
+        "source": "plan",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003240,
+       "leaveWords": "Leave now",
+       "metres": 1800,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003240
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.tooLate|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "tooLate",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": []
+     }
+    ]
+   },
+   "why": "1800 m: tooLate; the notice at the first event with t >= leaveAt, once"
+  },
+  {
+   "name": "one event, two notices: Time to go first",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003330,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003720,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797003320,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003330,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797003320,
+        "at": 1797003720,
+        "delayMin": 2,
+        "feed": "ovapi",
+        "label": "+2",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003360,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003360
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.late|T5a|1797003600|S1|2",
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "canRun",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:42 live · you 400 m (fix 5 s)"
+       },
+       {
+        "body": "6 min walk to Stop S1 · bus 5 leaves 16:42",
+        "id": "dock.timeToGo|T5a|1797003600|S1",
+        "kind": "notice",
+        "noticeKind": "timeToGo",
+        "title": "Time to go"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice timeToGo · 5·T5a 16:42"
+       },
+       {
+        "body": "Leaves 16:42 instead of 16:40",
+        "id": "dock.late|T5a|1797003600|S1|2",
+        "kind": "notice",
+        "noticeKind": "late",
+        "title": "Bus 5 is 2 min late"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · notice late · 5·T5a 16:42"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.late|T5a|1797003600|S1|2",
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "a live +2 time (leaveAt = dep.at - 360 moves 120 s) at leaveAt - 30: Time to go then late|2 in that order, each with its 'ride dock · notice' line, then the memo with both told"
+  },
+  {
+   "name": "taken as planned: quiet",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5f",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797018000,
+          "arr": 1797018900
+         }
+        ],
+        "start": 1797017700,
+        "end": 1797019200
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797000060,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5f",
+          "stopKey": "stop:s1",
+          "at": 1797018300,
+          "scheduled": 1797018000,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797000050,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "dock": {
+       "dep": 1797018000,
+       "end": 1797019200,
+       "rides": [
+        {
+         "at": 1797018000,
+         "key": "T5f|1797018000|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797017700,
+       "state": "planned",
+       "tripKey": "T5f|1797018000|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5f 20:35→21:00 · docked as planned"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": true,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797019200,
+          "key": "T5f|1797018000|S1",
+          "rides": [
+           {
+            "arr": 1797018900,
+            "at": 1797018000,
+            "dep": 1797018000,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5f"
+           }
+          ],
+          "start": 1797017700
+         },
+         "told": [],
+         "tripKey": "T5f|1797018000|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797000060,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797018000,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797000050,
+        "at": 1797018300,
+        "delayMin": 5,
+        "feed": "ovapi",
+        "label": "+5",
+        "live": true,
+        "scheduled": 1797018000,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797019200,
+       "fixAge": 5,
+       "leaveAt": 1797017940,
+       "leaveWords": "Leave at 20:39",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "none",
+       "rides": [
+        {
+         "at": 1797018000,
+         "key": "T5f|1797018000|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 298,
+        "target": 1797017940
+       },
+       "start": 1797017700,
+       "state": "planned",
+       "tripKey": "T5f|1797018000|S1",
+       "verdict": "toCome"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → planned · 5·T5f 20:45 live · you 400 m (fix 5 s)"
+       }
+      ]
+     }
+    ]
+   },
+   "why": "a planned dock (S5) says nothing (late notices come within the watch)"
+  }
+ ],
+ "planWait": [
+  {
+   "name": "leaveIn = leaveAt - t",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave in 9 min",
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": {
+    "leaveIn": 540
+   },
+   "why": "GoPace.planWait's leaveIn (iOS, SPEC 3.5): dock.leaveAt - t"
+  },
+  {
+   "name": "past the leave time: negative",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave now",
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 0,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "leaveSoon",
+      "told": [
+       "dock.timeToGo|T5a|1797003600|S1"
+      ],
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797003280
+    }
+   },
+   "want": {
+    "leaveIn": -40
+   },
+   "why": "planWait ignores a leaveIn <= 60 s (Thrift.swift); the value is still leaveAt - t"
+  },
+  {
+   "name": "no leave clock: none",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": null,
+   "why": "an S6a look without walkBefore: no leaveAt, no leaveIn (the host keeps its own)"
+  }
+ ],
+ "resume": [
+  {
+   "name": "ended at the first stop, no vehicle (F17)",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "To Tilburg",
+      "fromBoardM": 40,
+      "key": "1|T5r|stop:tilburg",
+      "known": false,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "none",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000020
+    }
+   },
+   "want": {
+    "offer": false
+   },
+   "why": "no confirmed vehicle and 40 m from the first stop: no 'Continue your trip'"
+  },
+  {
+   "name": "a confirmed vehicle",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "Bus 5 to Tilburg",
+      "fromBoardM": 40,
+      "key": "1|T5r|stop:tilburg",
+      "kicker": "You’re on",
+      "known": true,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "gps",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000020
+    }
+   },
+   "want": {
+    "offer": true
+   },
+   "why": "how gps: the leg was ridden: offer"
+  },
+  {
+   "name": "a hand pick is not confirmed",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "Bus 5 to Tilburg",
+      "fromBoardM": 40,
+      "key": "1|T5r|stop:tilburg",
+      "kicker": "You picked",
+      "known": true,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "hand",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000000
+    }
+   },
+   "want": {
+    "offer": false
+   },
+   "why": "how hand (S1u: never confirmed): no offer at 40 m"
+  },
+  {
+   "name": "far from the first stop",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "To Tilburg",
+      "fromBoardM": 800,
+      "key": "1|T5r|stop:tilburg",
+      "known": false,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "none",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000000
+    }
+   },
+   "want": {
+    "offer": true
+   },
+   "why": "800 m > 500 m from its first stop: offer"
+  },
+  {
+   "name": "501 m",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "To Tilburg",
+      "fromBoardM": 501,
+      "key": "1|T5r|stop:tilburg",
+      "known": false,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "none",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000000
+    }
+   },
+   "want": {
+    "offer": true
+   },
+   "why": "just over 500 m: offer"
+  },
+  {
+   "name": "500 m",
+   "in": {
+    "frame": {
+     "ride": {
+      "arrival": {
+       "at": 1797001260,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797001260,
+       "source": "plan",
+       "stale": false
+      },
+      "distanceText": "9.0 km",
+      "dockTitle": "To Tilburg",
+      "fromBoardM": 500,
+      "key": "1|T5r|stop:tilburg",
+      "known": false,
+      "legCount": 2,
+      "legNo": 1,
+      "lockTitle": "Bus 5 to Tilburg",
+      "metres": 9000,
+      "metresBy": "straight",
+      "phase": "riding",
+      "planned": true,
+      "progress": 0.0,
+      "showChange": true,
+      "to": {
+       "calls": "unknown",
+       "key": "stop:tilburg",
+       "name": "Tilburg",
+       "offPlan": false,
+       "planned": "Tilburg",
+       "short": "Tilburg",
+       "spoken": "Tilburg"
+      },
+      "tz": 3600,
+      "vehicle": {
+       "headsign": "Tilburg",
+       "how": "none",
+       "key": "T5r",
+       "kind": "bus",
+       "line": "5",
+       "title": "Bus 5"
+      }
+     },
+     "t": 1797000000
+    }
+   },
+   "want": {
+    "offer": false
+   },
+   "why": "500 m is not more than 500: no offer"
+  },
+  {
+   "name": "no ride frame: none",
+   "in": {
+    "frame": {
+     "dock": {
+      "dep": 1797003600,
+      "end": 1797004800,
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797000000
+    }
+   },
+   "want": null,
+   "why": "no ride frame: none (the host offers nothing)"
+  }
+ ],
+ "widget": [
+  {
+   "name": "docked: the widget's entry",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave in 9 min",
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": {
+    "tripKey": "T5a|1797003600|S1",
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave in 9 min",
+    "departure": {
+     "at": 1797003600,
+     "delayMin": 0,
+     "feed": "plan",
+     "label": "planned",
+     "live": false,
+     "scheduled": 1797003600,
+     "source": "plan",
+     "stale": false
+    }
+   },
+   "why": "{tripKey, leaveAt, leaveWords, departure} of frame.dock"
+  },
+  {
+   "name": "Leave now on every surface",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "leaveAt": 1797003240,
+      "leaveWords": "Leave now",
+      "metres": 300,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 0,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "leaveSoon",
+      "told": [
+       "dock.timeToGo|T5a|1797003600|S1"
+      ],
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797003220
+    }
+   },
+   "want": {
+    "tripKey": "T5a|1797003600|S1",
+    "leaveAt": 1797003240,
+    "leaveWords": "Leave now",
+    "departure": {
+     "at": 1797003600,
+     "delayMin": 0,
+     "feed": "plan",
+     "label": "planned",
+     "live": false,
+     "scheduled": 1797003600,
+     "source": "plan",
+     "stale": false
+    }
+   },
+   "why": "the dock, chosen page, home card and widget read the same leaveWords (INV-27)"
+  },
+  {
+   "name": "an S6a look: none",
+   "in": {
+    "frame": {
+     "dock": {
+      "ask": "none",
+      "atStop": false,
+      "dep": 1797003600,
+      "departure": {
+       "at": 1797003600,
+       "delayMin": 0,
+       "feed": "plan",
+       "label": "planned",
+       "live": false,
+       "scheduled": 1797003600,
+       "source": "plan",
+       "stale": false
+      },
+      "end": 1797004800,
+      "fixAge": 5,
+      "metres": 400,
+      "permission": "inUse",
+      "primary": "onIt",
+      "rides": [
+       {
+        "at": 1797003600,
+        "key": "T5a|1797003600|S1",
+        "line": "5"
+       }
+      ],
+      "ring": {
+       "minutes": 9,
+       "target": 1797003240
+      },
+      "start": 1797003240,
+      "state": "watching",
+      "tripKey": "T5a|1797003600|S1",
+      "verdict": "toCome",
+      "watchKey": "T5a|1797003600|S1"
+     },
+     "itinerary": {
+      "plannedBy": [
+       "user"
+      ],
+      "version": 1
+     },
+     "t": 1797002700
+    }
+   },
+   "want": null,
+   "why": "no leaveAt: the widget keeps its own plan"
+  },
+  {
+   "name": "nothing docked: none",
+   "in": {
+    "frame": {
+     "t": 1797003600
+    }
+   },
+   "want": null,
+   "why": "no dock: the widget's own school plan (R6)"
+  }
+ ],
+ "aboutS6b": "S6b (SPEC 4.12 S6b rules, 3.5 leave clock; generated by navrebuild/s6b-gen/gen_s6b.py through ref_core_s6b.py). timeToGo, notices: in {events} through a fresh State; want {steps} as state/ask/logs. The look's S6b members: walkBefore (the planner's walk, whole minutes; without it the look is an S6a look and none of this applies), stop, what. Frame dock S6b part: leaveAt (tc-reach leaveAt over departure.at, the frame's metres and look.walk), leaveWords (TripDock.leaveWords); the S6a planned/leaveSoon states and the ring read this leaveAt. Notices (the rules in tc-scenarios-s6b.json's about): after the S5 and S6a invariants, then INV-27, then each notice with its 'ride dock · notice <kind> · <ride> <HH:MM>' line, the ids join told, and the memo (told) comes last. planWait: in {frame} want {leaveIn: dock.leaveAt - t} or null (iOS GoPace.planWait's leaveIn). resume: in {frame} want {offer} or null without a ride frame: offer = (ride.known and ride.vehicle.how gps|live) or ride.fromBoardM > 500 (logs-13). widget: in {frame} want {tripKey, leaveAt, leaveWords, departure} of frame.dock while docked with a leaveAt, else null (the widget's docked entry; also tc-project-vectors.json widget)."
 }

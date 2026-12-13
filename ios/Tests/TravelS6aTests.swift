@@ -29,9 +29,10 @@ final class TravelS6aTests: XCTestCase {
 
     func test_sections() throws {
         let dock = try Self.file("tc-dock-vectors.json")
-        XCTAssertEqual(Set(dock.filter { $0.value is [Any] }.keys), ["state", "ask", "logs"])
+        // (S6b adds timeToGo, notices, planWait, resume, widget and leaveAt: TravelS6bTests.test_sections)
+        XCTAssertTrue(Set(dock.filter { $0.value is [Any] }.keys).isSuperset(of: ["state", "ask", "logs"]))
         let reach = try Self.file("tc-reach-vectors.json")
-        XCTAssertEqual(Set(reach.filter { $0.value is [Any] }.keys), ["verdict", "best", "atStop"])
+        XCTAssertTrue(Set(reach.filter { $0.value is [Any] }.keys).isSuperset(of: ["verdict", "best", "atStop"]))
         let inv = try Self.file("tc-inv-vectors.json")
         for s in ["INV-25", "INV-26", "INV-28"] {
             XCTAssertNotNil(inv[s] as? [Any], "tc-inv-vectors.json section " + s)
