@@ -51,3 +51,14 @@ enum ItinStart {
         a.map(\.ride) == b.map(\.ride) && a.map(\.to) == b.map(\.to)
     }
 }
+
+/// (travel S8a, S7 parity note) The RebuildGate's leg age as Android's `TravelEdits.legAge` has it: from when you got on
+/// the vehicle you're on now (`found`, the vehicle the host saw arrive at `foundAt`), never from the leg's start alone,
+/// so a wait at the change and the time on the vehicle before a switch don't count; another vehicle than the one found
+/// (or none): 0. Plain values (tested: `TravelS8aTests`).
+enum ItinGate {
+    static func legAge(now: Double, legStart: Double, vehicle: String?, found: String?, foundAt: Double) -> Double {
+        guard let v = vehicle, v == found else { return 0 }
+        return now - max(legStart, foundAt)
+    }
+}

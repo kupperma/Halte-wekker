@@ -65,6 +65,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         didSet {
             if oldValue?.tripId != vehicle?.tripId { wakeLive = nil; wakeRoute = []; etaTripReset() }   // (another one's times aren't this one's)
             if oldValue?.tripId != vehicle?.tripId { alongTrip = nil; alongFix = nil }   // (travel S4 review) nor its road
+            if oldValue?.tripId != vehicle?.tripId { foundSince = vehicle.map { (tripId: $0.tripId, at: Date()) } }   // (travel S8a)
             sendTravel()                                  // (travel S1b) the ride's frame follows the vehicle
             // (0.36) at a change, the next leg found the one you got off: still on board, no "Did you check out?"
             if let p = checkOutPending, let v = vehicle, v.tripId == p.gotOff, oldValue?.tripId != v.tripId { checkOutLook(speed: nil, sameVehicle: true) }
@@ -459,6 +460,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (travel S7, INV-32) Since when the vehicle you're on is known by its own GPS or its live times without a break
     /// (each snapshot's `how`): the RebuildGate's 60 s.
     private var confirmedSince: (tripId: String, at: Date)?
+    /// (travel S8a, S7 parity) The vehicle you're on and when it came (the `vehicle` didSet): the RebuildGate's leg age
+    /// counts from then (`ItinGate.legAge`, as Android's `TravelEdits.legAge`), so a wait at the change or the time on the
+    /// one before a switch is not counted.
+    private var foundSince: (tripId: String, at: Date)?
+    /// (travel S8a, SPEC 4.13, change-11) Your route as it was before an automatic edit for the vehicle you were on
+    /// (stay on, a better stop or its own calls' way on, by itself) on this leg, while that route was your plan as the
+    /// itinerary holds it: a later switch of the matcher to another vehicle that still reaches your planned stop puts it
+    /// back (`revertAfterSwitch`, the core's `revert`). Per trip start, leg and leg base; any other edit drops it.
+    private var autoRoute: (start: Date?, route: RoutePlan, index: Int, base: Int, vehicle: String?)?
     private var gpsRuns: [String: WrongBus.Run] = [:]     // each vehicle's run of fits by its own GPS
     private var wrongBusTold = false                      // "You're on the 154, not your 306": told on this trip
     /// "You're on the 154 to Schijndel, not your 306" and the best way on, on the ride screen (`WrongBus`).
@@ -5201,15 +5211,21 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         roadOf = nil
         // A trip from Fastest trip: the rest of it goes with this bus (the way it was choosing between, or planned again
         // from it), on any leg. Your own two routes follow the station it goes to by themselves.
+        var replanned = false
         if let r = route, !r.isFixed, r.single == nil {
             if let alt = boardAlternatives.first(where: { $0.first.tripId == v.tripId }), let nr = RoutePlan.from(alt) {
                 setRoute(nr, edit: "vehicleSwitch")
+                replanned = true
             } else if let here = samples.last, let final = goingTo,
                       let ob = await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId), let t = Self.reaching(ob.1, final),
                       let nr = RoutePlan.from(t) {
                 setRoute(nr, edit: "vehicleSwitch")
+                replanned = true
             }
         }
+        // (travel S8a, SPEC 4.13, change-11) no new plan from this one: what the engine changed by itself for the one
+        // before (stay on, a better stop) goes back to your plan, when this one still takes you to your planned stop
+        if !replanned { revertAfterSwitch(to: v, stops: stops) }
         await vehicleFound(v, stops: stops) // TC: D1
         rideLog(FieldFormat.rideStart(how: "switch", vehicle: Self.logLabel(v), stopMetres: metresToLegStop, leg: index + 1, of: legs.count))
         cands = []; choosing = []
@@ -5404,7 +5420,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard !wrongBusTold, vehicle == v, !pickedByHand, handLock == nil else { return false }
         wrongBusTold = true
         let next: String? = stops.first(where: { ($0.arrival ?? .distantPast) > Date() }).map { Fmt.place($0.name) }
-        let fix: String = await wrongBusFix(v, nextStop: next)
+        let fix: String = await wrongBusFix(v, nextStop: next, stops: stops)
         let title: String = WrongBus.title(line: v.line, to: to, planned: m.line)
         wrongBus = WrongBus.Alert(title: title, body: fix, tripId: v.tripId)
         rideLog(WrongBus.logLine(label: Self.logLabel(v), to: to, planned: m.line, fix: fix) + (split ? " · roads split" : ""))
@@ -5421,8 +5437,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     }
 
     /// The best way on from the wrong one, by the planner: the trip planned again from it already (Fastest trip: where
-    /// it has you get off, and what then), else planned now from where you are.
-    private func wrongBusFix(_ v: Vehicle, nextStop: String?) async -> String {
+    /// it has you get off, and what then), else planned now from where you are. (travel S8a, change-23, SPEC 4.13) A way
+    /// planned now is taken only when it starts on this vehicle and gets you off at one of its own calls still ahead
+    /// (`TC.Itinerary.wrongBusFix`, as Android): never the planner's first way when that is another ride's plan.
+    private func wrongBusFix(_ v: Vehicle, nextStop: String?, stops: [TripStop]) async -> String {
         if let pl = route?.planned, pl[safe: index]?.tripId == v.tripId, let l = leg {
             let stop: String = l.to.short
             guard let n = pl[safe: index + 1] else { return WrongBus.fix(getOff: stop, nextStop: nextStop == stop, then: nil, at: nil) }
@@ -5430,11 +5448,40 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         guard let here = samples.last, let final = goingTo else { return WrongBus.noFix }
         let ob = await Transit.$urgent.withValue(true) { await LiveStore.onBoardTrips(here, to: final, tripId: v.tripId) }
-        guard let t = ob?.1.first else { return WrongBus.noFix }
+        let trips: [DoorTrip] = ob?.1 ?? []
+        let ahead: [TripStop] = Self.callsAhead(stops, from: here.coordinate)
+        let ways: [TC.Itinerary.Way] = trips.map { w in
+            TC.Itinerary.Way(rides: w.rides.map { TC.Itinerary.Way.Ride(trip: $0.tripId, to: Self.callName($0, ahead)) })
+        }
+        guard let i = TC.Itinerary.wrongBusFix(vehicle: v.tripId, ways: ways, callsAhead: ahead.map { Fmt.place($0.name) }),
+              i < trips.count else { return WrongBus.noFix }
+        let t: DoorTrip = trips[i]
         let stop: String = Fmt.place(t.first.toStop)
         guard t.rides.count >= 2 else { return WrongBus.fix(getOff: stop, nextStop: nextStop == stop, then: nil, at: nil) }
         let n: Ride = t.rides[1]
         return WrongBus.fix(getOff: stop, nextStop: nextStop == stop, then: n.line, at: Fmt.hhmm(n.departure))
+    }
+
+    /// (travel S8a, change-23) A vehicle's calls from the one nearest `here` on.
+    private static func callsAhead(_ stops: [TripStop], from here: CLLocationCoordinate2D) -> [TripStop] {
+        let me = TC.Itinerary.Point(lat: here.latitude, lon: here.longitude)
+        func d(_ s: TripStop) -> Double {
+            TC.Itinerary.metres(TC.Itinerary.Point(lat: s.coordinate.latitude, lon: s.coordinate.longitude), me)
+        }
+        guard let near = stops.indices.min(by: { d(stops[$0]) < d(stops[$1]) }) else { return [] }
+        return Array(stops[near...])
+    }
+
+    /// (travel S8a, change-23) The call a planned ride gets you off at, by name: the call within 150 m of its stop (as
+    /// Android's), else its stop's own name.
+    private static func callName(_ r: Ride, _ calls: [TripStop]) -> String {
+        if let la = r.toLat, let lo = r.toLon {
+            let p = TC.Itinerary.Point(lat: la, lon: lo)
+            if let c = calls.first(where: { s in
+                TC.Itinerary.metres(TC.Itinerary.Point(lat: s.coordinate.latitude, lon: s.coordinate.longitude), p) <= 150
+            }) { return Fmt.place(c.name) }
+        }
+        return Fmt.place(r.toStop)
     }
 
     /// The ride screen's wrong-bus card, closed.
@@ -5552,6 +5599,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                           gate: TC.GateIn? = nil, offer: Bool = false, seed: Bool = true) -> Bool {
         guard !demo else { return true }
         if seed, kind != "take", !itinHoldsTrip() { seedItinerary() }
+        // (travel S8a) the route before this edit, and whether it is your plan as the itinerary holds it (no engine leg)
+        let before: RoutePlan? = route
+        let wasYours: Bool = itinHoldsTrip()
+            && (TravelHost.shared.frame.itinerary?.legs ?? []).allSatisfy { $0.by == TC.Itinerary.user }
         var written: [TC.EditLeg] = parts.map(Self.editLeg)
         var first: Int = at
         if kind == "take", at > 1 {
@@ -5569,8 +5620,52 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             default: return false
             }
         }
-        if made, !offer { noteRides(parts, mine: by == TC.Itinerary.user) }
+        if made, !offer {
+            noteRides(parts, mine: by == TC.Itinerary.user)
+            noteAuto(kind, by: by, at: at, before: before, wasYours: wasYours)
+        }
         return made
+    }
+
+    /// (travel S8a, SPEC 4.13) The automatic edits made for the vehicle you're on (Android's `TravelEdits.VEHICLE_BOUND`):
+    /// a switch of the matcher to another vehicle takes them back to your plan.
+    private static let vehicleBound: Set<String> = ["stayOn", "betterStop", "ownCallsReroute"]
+
+    /// (travel S8a) After an applied edit: an automatic one for the vehicle you're on, on this leg, keeps your route as it
+    /// was before it (only while that was your plan; a second one on the same leg keeps the first's); any other edit (yours,
+    /// a switch, a replan, a revert, a way on after the last leg) drops it.
+    private func noteAuto(_ kind: String, by: String, at: Int, before: RoutePlan?, wasYours: Bool) {
+        if by == TC.Itinerary.engine, Self.vehicleBound.contains(kind), at == legNo(index) {
+            if wasYours, let r = before {
+                autoRoute = (start: tripStart, route: r, index: index, base: legBase, vehicle: vehicle?.tripId)
+            }
+            return
+        }
+        autoRoute = nil
+    }
+
+    /// (travel S8a, SPEC 4.13, change-11; Android `revertAfterSwitch`) The matcher switched to `v`, and the route is still
+    /// the one an automatic edit made for the vehicle before on this leg: it goes back to your plan (the core's `revert`,
+    /// written as a stay-on is, without its "stay on" line), only while the wake-up sleeps (never while it rings or you're
+    /// awake for the stop) and only when `v`'s own timed calls still reach your planned stop ahead (else the route stays
+    /// as it is: its own calls' checks look at it). True: put back.
+    @discardableResult
+    private func revertAfterSwitch(to v: Vehicle, stops: [TripStop]) -> Bool {
+        guard !demo, let a = autoRoute, a.start == tripStart, a.index == index, a.base == legBase, a.vehicle != v.tripId,
+              phase == .sleeping else { return false }
+        let mine: [Leg] = a.route.legs(direction)
+        guard index < mine.count else {
+            autoRoute = nil
+            return false
+        }
+        let to: Place = mine[index].to
+        guard stops.contains(where: { $0.arrival != nil }), goesAhead(stops, to: to) else { return false }
+        guard itinEdit("revert", by: TC.Itinerary.engine, at: 1, parts: []) else { return false }
+        autoRoute = nil
+        applyStayRoute(a.route, to: to, stay: false)
+        homeLooked = nil
+        rideLog("edit · back to your plan after the switch: off at \(to.short)")
+        return true
     }
 
     /// One part as the edit writes it: the ride's trip id and line (none: empty) and the leg's stop.
@@ -5629,6 +5724,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         for k in parts.indices { parts[k] = ItinPart(leg: parts[k].leg, ride: plannedRide(k)) }
         written += parts.map(Self.editLeg)
         rideLog("itinerary · it didn’t hold this trip: taken again as it is", once: "itin-seed|\(legBase)|\(legs.count)", every: 600)
+        autoRoute = nil                                   // (travel S8a) the trip as it is is your plan now
         let fx: [TC.Effect] = TravelHost.shared.send(.edit(TC.EditIn(t: Date().timeIntervalSince1970, kind: "take",
                                                                      by: TC.Itinerary.user, legs: written, dest: tripDest?.key)))
         if fx.contains(where: { if case .edit = $0 { return true } else { return false } }) { noteRides(parts, mine: true) }
@@ -5689,7 +5785,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let live: Double? = f.trip?.end.map { Double($0.at) } ?? arrival?.timeIntervalSince1970
         let stopAt: Double? = f.ride?.arrival.map { Double($0.at) } ?? legTo?.timeIntervalSince1970
         let end: Double = newEnd?.timeIntervalSince1970 ?? live ?? t
-        return TC.GateIn(how: how, confirmedS: confirmed, legAgeS: now.timeIntervalSince(legStart), toStopM: distance,
+        // (travel S8a, S7 parity) the leg's age from when you got on the vehicle you're on, as Android's
+        let age: Double = ItinGate.legAge(now: t, legStart: legStart.timeIntervalSince1970, vehicle: vehicle?.tripId,
+                                          found: foundSince?.tripId, foundAt: foundSince?.at.timeIntervalSince1970 ?? 0)
+        return TC.GateIn(how: how, confirmedS: confirmed, legAgeS: age, toStopM: distance,
                          toStopS: stopAt.map { $0 - t }, newEnd: end, liveEnd: live)
     }
 
