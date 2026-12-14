@@ -108,6 +108,8 @@ class DockMemory {
     var userVersion = 0
     var dest: String? = null
     var offer: ItinOffer? = null
+    /** (S8a, LOW 7) The docked key a tap just set and the tap's t, until its first look (never kept). */
+    var seen: Pair<String, Double>? = null
 
     fun empty(): Boolean = key == null && remind == null && version == 0 && best == null && tapped == null && selected == null &&
         inAnswer == null && told.isEmpty()
@@ -406,6 +408,14 @@ object Keys {
     /** (S6b fix) told keeps a ride's notice ids for a day after its scheduled departure (the RideKey's whole seconds). */
     const val TOLD_KEEP = 86400L
 
+    /**
+     * (S8a, LOW finding 7 of the S6b review) The taps whose screen showed the leave time and the delay (not the dock's
+     * own switch), how long after the tap its first look still counts as that screen, and the notices it then holds back.
+     */
+    val TAP_VERBS = setOf("take", "byTrain", "choose", "takeNext", "watchAgain")
+    const val SEEN_WINDOW = 60.0
+    val SEEN_KINDS = setOf("timeToGo", "late", "early", "onTimeAgain")
+
     /** The scheduled departure in a notice id `dock.<kind>|<trip>|<dep>|<from>[|...]`; null when that is not a number. */
     fun toldDep(id: String): Long? = id.split('|').takeIf { it.size >= 4 }?.get(2)?.toLongOrNull()
 
@@ -455,6 +465,10 @@ object Keys {
                 if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))
             }
         }
+        // S8a (LOW 7): a tap that changed the docked key marks it at the step's whole second (the frame's t, as iOS);
+        // any other change of it (or a restore) drops the mark
+        if (e is Event.Restore) m.seen = null
+        else if (m.key != before.first) m.seen = if (e is Event.User && e.i.take?.verb in TAP_VERBS) m.key?.let { it to Num.round(t).toDouble() } else null
         val d = part.dock
         if (d?.atStop != null) m.atStop = d.atStop else if (m.look == null) m.atStop = false
         Dock.line(m, d)?.let { eff = eff + line(it) }
@@ -472,11 +486,27 @@ object Keys {
                 if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))
             }
         }
+        // S8a (LOW 7): the first look after the tap (within 60 s) is what the tapped screen showed: its Time to go and
+        // live-delay notices join told unposted, with a seen line each; cancelled, left and too late still post
+        var quiet = emptyList<Effect.Notice>()
+        val sn = m.seen
+        if (sn != null && e !is Event.Restore) {
+            if (sn.first != m.key || tw - sn.second > SEEN_WINDOW) m.seen = null
+            else if (part.dock?.leaveAt != null && m.look != null) {
+                quiet = ns.filter { it.kind in SEEN_KINDS }
+                ns = ns.filter { it.kind !in SEEN_KINDS }
+                m.seen = null
+            }
+        }
         for (n in ns) {
             eff = eff + n + line(Dock.noticeLine(m, part.dock!!, n))
             m.told += n.id
         }
-        if (ns.isNotEmpty()) part = part.copy(dock = part.dock!!.copy(told = m.told.sorted()))
+        for (n in quiet) {
+            eff = eff + line(Dock.seenLine(m, part.dock!!, n))
+            m.told += n.id
+        }
+        if (ns.isNotEmpty() || quiet.isNotEmpty()) part = part.copy(dock = part.dock!!.copy(told = m.told.sorted()))
         if (part.dock != null) {
             val mo = memo(m, s.once, s.ride.frame?.key)
             if (e is Event.Restore) m.memo = mo

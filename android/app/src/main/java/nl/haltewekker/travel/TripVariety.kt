@@ -18,14 +18,17 @@ object TripVariety {
     /** A trip's first line as said ("bus 305", "IC"); none without a ride. */
     fun key(t: ResultsChart.Trip): String = t.legs.firstOrNull()?.let { ResultsChart.word(it) } ?: ""
 
-    private fun order(now: Double) = compareBy<ResultsChart.Trip>({ if (ResultsChart.catchable(it, now)) 0 else 1 }, { it.arrive }, { -it.depart }, { it.id })
+    private fun order(open: (ResultsChart.Trip) -> Boolean) = compareBy<ResultsChart.Trip>({ if (open(it)) 0 else 1 }, { it.arrive }, { -it.depart }, { it.id })
 
-    /** At most `max`: the best one (while you can catch it), the soonest there of each first line, then the rest by arrival. */
-    fun pick(trips: List<ResultsChart.Trip>, now: Double, best: String?, max: Int): List<ResultsChart.Trip> {
-        val order = trips.sortedWith(order(now))
+    /**
+     * At most `max`: the best one (while you can catch it), the soonest there of each first line, then the rest by arrival.
+     * (travel S8a review) `open`: whether a trip can still be taken (Plan: the core's states), always given.
+     */
+    fun pick(trips: List<ResultsChart.Trip>, open: (ResultsChart.Trip) -> Boolean, best: String?, max: Int): List<ResultsChart.Trip> {
+        val order = trips.sortedWith(order(open))
         val chosen = mutableListOf<ResultsChart.Trip>()
         val keys = mutableSetOf<String>()
-        if (max > 0) order.firstOrNull { it.id == best && ResultsChart.catchable(it, now) }?.let { chosen.add(it); keys.add(key(it)) }
+        if (max > 0) order.firstOrNull { it.id == best && open(it) }?.let { chosen.add(it); keys.add(key(it)) }
         for (t in order) { if (chosen.size >= max) break; if (keys.add(key(t))) chosen.add(t) }
         for (t in order) { if (chosen.size >= max) break; if (chosen.none { it.id == t.id }) chosen.add(t) }
         return chosen.sortedWith(compareBy<ResultsChart.Trip>({ it.depart }, { it.arrive }, { it.id }))

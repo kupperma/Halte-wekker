@@ -50,8 +50,14 @@ object ChangeFloor {
     }
 
     /** The trips without the tight ones that one without a tight change beats by arriving at most `DROP_WITHIN` later. */
-    fun keep(trips: List<DoorTrip>, tight: (DoorTrip) -> Boolean): List<DoorTrip> {
-        val ok = trips.filter { !tight(it) }
+    fun keep(trips: List<DoorTrip>, tight: (DoorTrip) -> Boolean): List<DoorTrip> = keep(trips, tight) { true }
+
+    /**
+     * (travel S8a review) As `keep`, with only the trips `safe` says you can take (Plan: the ones the travel core calls
+     * open) counting as the one without a tight change.
+     */
+    fun keep(trips: List<DoorTrip>, tight: (DoorTrip) -> Boolean, safe: (DoorTrip) -> Boolean): List<DoorTrip> {
+        val ok = trips.filter { !tight(it) && safe(it) }
         return trips.filter { t -> !tight(t) || ok.none { it.end <= t.end + DROP_WITHIN } }
     }
 }

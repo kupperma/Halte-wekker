@@ -146,6 +146,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     var loadShow by remember { mutableStateOf(nl.haltewekker.travel.TripLoad.Show.FRESH) }
     var staleAt by remember { mutableStateOf<Double?>(null) }
     var goodAt by remember { mutableStateOf<Double?>(null) }
+    // (travel S8a) the last ask failed (with nothing on screen the core then says no "No trips")
+    var failedAsk by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // (0.10.26, iOS 0.43.5) your pick: a tap on a way (or one of its Other times); Go docks it. Opened from the dock: on it
     var selected by remember { mutableStateOf(docked?.id) }
@@ -230,7 +232,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     checked = ask()
                 }
                 val answer = if (at == null) Transit.nsLive(context, checked.trips, here) else checked.trips
-                val got = TransitParse.keepUseful(answer, n, 6, tight = nl.haltewekker.travel.HabitStore::tight)
+                // (travel S8a, SPEC 4.14, plan-3/4/6) the core judges every way of the answer with the ways already on
+                // screen (Reach from your best fix, the door start, the Arrive-by time) and keeps the ones you can still
+                // take (a late bus with no live time you can reach; by door start, not first departure); a tight change
+                // floored first against the ways the core calls open (`PlanAnswer.kept`), six at most. Main's own rule
+                // only while the core is out (SPEC 2.5)
+                val cands = TransitParse.candidates(answer)
+                val tight: (DoorTrip) -> Boolean = nl.haltewekker.travel.HabitStore::tight
+                val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, at, arriveBy, here) })
+                    ?: TransitParse.keepUseful(answer, n, 6, tight = tight)
                 val staleKey = PlanStale.key(here != null, d.planId, whenAt, arriveBy)
                 if (got.isNotEmpty()) {
                     loadShow = nl.haltewekker.travel.TripLoad.Show.FRESH; staleAt = null; goodAt = n
@@ -246,14 +256,24 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         loadShow = nl.haltewekker.travel.TripLoad.decide(0, true, left.isNotEmpty())
                         if (left.isNotEmpty()) { trips = left; staleAt = saved?.at } else staleAt = null
                     }
-                } else if (trips.isEmpty()) { loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null }
+                } else {
+                    // (travel S8a, plan-13) none: No trips; (S8a review) the later pages and the other ways of the answer
+                    // before go too, and no other ways are asked for this question (`PlanAnswer.dropsExtras`, as iOS)
+                    loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null
+                    if (nl.haltewekker.travel.PlanAnswer.dropsExtras(got.isNotEmpty(), checked.failed)) {
+                        more = emptyList(); moreAsked = null; alt = emptyList(); vias = emptyList()
+                        pageCursor = null; moreEnd = false; moreFailed = false; moreLoading = false
+                    }
+                }
+                failedAsk = checked.failed
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left. (travel S5, plan-12) by
                 // its TripKey: a live move is the same ride, so the docked trip is never in the list twice, and the
                 // answer's copy (the new time) is the one shown and kept (`PlanPick.replan`)
                 val re = PlanPick.replan(goTrip, got, n)
                 goTrip = re.go
-                if (got.isNotEmpty() || trips.isEmpty()) {
+                // (travel S8a, plan-13) a successful answer with no trips clears the old ones (`PlanAnswer`)
+                if (nl.haltewekker.travel.PlanAnswer.replaces(got.isNotEmpty(), checked.failed, trips.isNotEmpty())) {
                     // (0.10.26) the pick stays on the same departure (its id changes with a live time), else the fastest with a note
                     val before = trips.firstOrNull { it.id == selected }?.let { PlanPick.way(it, Fmt.time(it.first.departure)) }
                     trips = re.trips
@@ -262,6 +282,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         selected = k.id; pickNote = k.note
                     }
                 }
+                // (travel S8a review) the ways now on screen go to the core before they are drawn: no row is drawn unjudged
+                nl.haltewekker.ui.PlanCore.judge(nl.haltewekker.travel.PlanAnswer.onScreen(trips, more, alt), at, arriveBy, here, failed = checked.failed)
                 // (travel S5, plan-18) the answer and its suggestion, to the core (a `ride plan · answer` line when it changed)
                 if (!checked.failed) nl.haltewekker.ui.PlanCore.answer(got, nl.haltewekker.travel.WayWords.suggested(got))
                 // (travel S6b, dock-16) "Time to go" is the core's, for the docked trip, posted by the service (`RideService.tell`)
@@ -303,8 +325,10 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val got = asks.flatMap { v -> try { kotlinx.coroutines.withContext(nl.haltewekker.data.Polite.Extra) { Transit.planVia("${from.lat},${from.lon}", d.planId, v, at, arriveBy = by) } } catch (_: Exception) { emptyList() } }
         val n = Iso.now()
         val have = (trips + more + alt).map { it.id }.toSet()
-        return got.filter { it.id !in have && nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
-            .distinctBy { it.id }
+        val fresh = got.filter { it.id !in have }.distinctBy { it.id }
+        // (travel S8a) the core keeps the ones you can still take, as for the answer (main's rule while it is out)
+        val keep = nl.haltewekker.ui.PlanCore.judge(trips + more + alt + fresh, whenAt, arriveBy, origin().takeIf { it.here }?.point)?.keep?.toSet()
+        return fresh.filter { keep?.contains(it.id) ?: nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
     }
     // (0.20.2) the other ways, once per question: where the lines at the best trip's first stop end, the ones that head
     // your way and that the answer's first rides don't already go to (`TripVariety.vias`)
@@ -339,7 +363,13 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Transit.Checked(emptyList(), true) }
             val off = java.util.TimeZone.getDefault().getOffset((u * 1000).toLong()) / 1000
             val page = nl.haltewekker.travel.ResultsPaging.outcome(u, checked.trips.map { it.first.departure }, checked.failed, off)
-            val got = TransitParse.keepUseful(checked.trips.filter { it.first.departure < page.keepBefore }, Iso.now(), 6, tight = nl.haltewekker.travel.HabitStore::tight)
+            // (travel S8a) the page's ways judged by the core with the ones on screen, as the answer's
+            val inPage = checked.trips.filter { it.first.departure < page.keepBefore }
+            val cands = TransitParse.candidates(inPage)
+            val tight: (DoorTrip) -> Boolean = nl.haltewekker.travel.HabitStore::tight
+            val here = origin().takeIf { it.here }?.point
+            val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, trips + more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, whenAt, arriveBy, here) })
+                ?: TransitParse.keepUseful(inPage, Iso.now(), 6, tight = tight)
             more = (more + got).distinctBy { it.id }
             pageCursor = maxOf(pageCursor ?: page.cursor, page.cursor)
             moreEnd = page.end
@@ -351,12 +381,21 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             if (!page.failed && !page.end) alt = alt + viaTrips(from, d, at, false)
         } finally { moreLoading = false }
     }
+    // (travel S8a, SPEC 4.14) the ways on the chart: the answer, the later pages and the other ways, each departure once.
+    // They go to the core as Plan's rows (`plan`): it judges each (Reach, the door start, the Arrive-by time), the chart
+    // draws its states and opens at its window (`frame.plan`); a 15 s look judges them again at the new time. Closed: the
+    // core lets them go (never kept)
+    val all = nl.haltewekker.travel.PlanAnswer.onScreen(trips, more, alt)
+    LaunchedEffect(dest, trainDay, asked, failedAsk, whenAt, arriveBy, all.map { it.id }) {
+        if (dest == null || trainDay != null || !asked) return@LaunchedEffect
+        nl.haltewekker.ui.PlanCore.judge(all, whenAt, arriveBy, origin().takeIf { it.here }?.point, failed = failedAsk)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { nl.haltewekker.ui.PlanCore.close() } }
     // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops
     // around you and the open dock stay as they were
     val dc = dest
     if (!inSheet && dc != null && !searching && trainDay == null && !(showNearby && canStart) && canStart) {
         val tf = when (dc) { profile.school -> profile.home; profile.home -> profile.school; else -> null }
-        val all = (more + alt).fold(trips) { acc, m -> if (acc.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) }) acc + m else acc }
         val here = hereNow(context)
         val menu = listOfNotNull(
             profile.school?.takeIf { it != dc }?.let { s -> "To ${s.name}" to { dest = s; trips = emptyList(); selected = null } },
@@ -394,8 +433,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             whenOpen = false
             if (day != null) { trainDay = day } else { whenAt = at; arriveBy = by; trips = emptyList(); selected = null; again++ }
         }
-        // a tick each 15 s: trips that have left go grey
-        LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
+        // a tick each 15 s: trips that have left go grey (travel S8a: the core judges the rows again at the new time)
+        LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now) } }
         return
     }
     // (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") the dock, open: the chosen trip page (`ChosenTripPage`). The same

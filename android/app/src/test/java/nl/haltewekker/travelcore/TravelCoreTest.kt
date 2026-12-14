@@ -44,8 +44,8 @@ class TravelCoreTest {
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
             "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
             "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21", "INV-22", "INV-23", "INV-24", "INV-37",
-            "INV-25", "INV-26", "INV-28", "INV-27", "INV-29", "INV-30", "INV-31", "INV-32"), J.sections(inv))
-        assertEquals(setOf("state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget"), J.sections(TravelFiles.json("tc-dock-vectors.json")))
+            "INV-25", "INV-26", "INV-28", "INV-27", "INV-29", "INV-30", "INV-31", "INV-32", "INV-33"), J.sections(inv))
+        assertEquals(setOf("state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget", "seen"), J.sections(TravelFiles.json("tc-dock-vectors.json")))
         assertEquals(setOf("rideKey", "tripKey", "dockedChange", "handoff", "restore"), J.sections(TravelFiles.json("tc-keys-vectors.json")))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
         assertEquals(setOf("dockRide", "activity", "notification", "rideHero", "tab", "bus", "friends", "liveLink",
@@ -977,6 +977,9 @@ class TravelCoreTest {
     /** S6b sequences (tc-dock-vectors.json): Time to go and the dock notices, per event the dock frame and the effects. */
     @Test fun timeToGo() = keySequences("timeToGo", 8, "tc-dock-vectors.json", itinerary = false)
     @Test fun notices() = keySequences("notices", 5, "tc-dock-vectors.json", itinerary = false)
+
+    /** (S8a, LOW 7 of the S6b review) The first look right after a take-like tap: seen, not posted (aboutS8a). */
+    @Test fun seen() = keySequences("seen", 5, "tc-dock-vectors.json", itinerary = false)
 
     private fun frameOf(o: JsonObject) = Frame(J.long(o["t"])!!, null, ride = J.obj(o["ride"])?.let(TravelDecode::rideFrame),
         dock = J.obj(o["dock"])?.let(TravelDecode::dockFrame))

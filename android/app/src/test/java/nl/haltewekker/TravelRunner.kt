@@ -118,6 +118,7 @@ object TravelRunner {
             "dock" -> Event.Dock(TravelDecode.dockIn(J.obj(e["dock"])!!, t))
             "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
             "edit" -> Event.Edit(TravelDecode.editIn(J.obj(e["edit"])!!, t))
+            "plan" -> Event.Plan(TravelDecode.planIn(J.obj(e["plan"])!!, t))
             else -> TravelDecode.gateEvent(e, t, tz) ?: throw AssertionError("event kind $k")
         }
     }
@@ -183,6 +184,8 @@ object TravelRunner {
                 "restore" -> Event.Restore(TravelDecode.restoreIn(J.obj(e["restore"])!!, t))
                 // S7: one route rebuild
                 "edit" -> Event.Edit(TravelDecode.editIn(J.obj(e["edit"])!!, t))
+                // S8a: Plan's question and answer
+                "plan" -> Event.Plan(TravelDecode.planIn(J.obj(e["plan"])!!, t))
                 else -> { fail("unknown event kind $k at ${J.long(e["t"])}"); continue }
             }
             val step = TC.step(s, ev)

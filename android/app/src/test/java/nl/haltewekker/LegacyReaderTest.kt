@@ -93,6 +93,22 @@ class LegacyReaderTest {
         checkStep("s6b")
     }
 
+    /**
+     * S8a (SPEC 4.14, 2.6, A.2; plan-3, plan-4, plan-17, INV-33): Plan's chart draws the core's row states and opens at the
+     * core's window (`frame.plan`): no catchable rule or initial start of its own. (S8a review) No app file reads the
+     * chart's own clock rule or initial start (`ResultsChart.state`, `.catchable`, `.initialStart`) outside the chart
+     * itself: Plan's rows, best and words take the core's states (`ResultsChart.judge`, `takeable`, `row`).
+     */
+    @Test fun s8a() {
+        checkStep("s8a")
+        val root = TravelFiles.repo("android/app/src/main/java/nl/haltewekker")
+        val names = listOf("ResultsChart.state", "ResultsChart.catchable", "ResultsChart.initialStart")
+        val bad = root.walk().filter { it.isFile && it.extension == "kt" && it.name != "ResultsChart.kt" }.flatMap { f ->
+            SourceScan.reads(f.readText(), names).map { "${f.relativeTo(root)} $it" }
+        }.toList()
+        assertEquals("the chart's own clock rule read in the app (S8a):\n" + bad.joinToString("\n"), emptyList<String>(), bad)
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     /**
      * S4 (SPEC 4.10, 2.6, A.2; ride-2, live-6, ride-10): the ride screen, its tabs, its stops and the live link go by the

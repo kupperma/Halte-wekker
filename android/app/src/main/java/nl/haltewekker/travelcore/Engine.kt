@@ -17,9 +17,18 @@ import nl.haltewekker.ride.RideEta
  * S7: TCItinerary (Itinerary.kt): every route rebuild is an `edit` event (versioned, `frame.itinerary` legs and meant,
  * the `edit`/`offer` effects, INV-29..32); an edit runs as an empty user step after it, and a change snapshot of an
  * older version is dropped the same way (INV-29). INV-29 (offer) and INV-30 close every step, before the memo.
+ * S8a: TCPlan (Plan.kt): the `plan` event (Plan's question and answer) into the plan memory, then an empty user step;
+ * `frame.plan` made again on every step from it at the step's t, INV-33 last. A restore drops it (never kept).
  */
 object TC {
-    fun step(s: State, e: Event): Step {
+    fun step(s: State, e: Event): Step = Plan.tail(s, e, step7(s, e))
+
+    /** Every event up to S7; S8a's `plan` event runs as an empty user step after it is taken into the plan memory. */
+    private fun step7(s: State, e: Event): Step {
+        if (e is Event.Plan) {
+            Plan.take(s.plan, e.i, s.dock.tz)
+            return Itinerary.tail(s, e, step6(s, Event.User(UserIn(t = e.i.t))), emptyList(), emptyList())
+        }
         if (e is Event.Edit) {
             val (eff, vs) = Itinerary.step(s, e.i)
             return Itinerary.tail(s, e, step6(s, Event.User(UserIn(t = e.i.t))), eff, vs)
@@ -58,6 +67,7 @@ object TC {
         is Event.Dock -> e.i.t
         is Event.Restore -> e.i.t
         is Event.Edit -> e.i.t
+        is Event.Plan -> e.i.t
     }
 
     /** S5: an answer, a restore or a plan tap touches the dock memory only; the rest of the frame is as it was. */
@@ -101,6 +111,7 @@ object TC {
             is Event.Change -> { t = e.t; s.change.last = e.i }
             is Event.Dock, is Event.Restore -> throw IllegalArgumentException("S5 events run in s5")
             is Event.Edit -> throw IllegalArgumentException("S7 edits run in Itinerary.step")
+            is Event.Plan -> throw IllegalArgumentException("S8a plan events run as an empty user step")
         }
         // S2b rule 8: a by-hand start (INV-12 checked on its step)
         var hand: Pair<HandIn, Boolean>? = null
@@ -225,6 +236,8 @@ class State {
     val trip = TripMemory()
     /** S5: the docked trip by its TripKey, the remind key, the itinerary version, the Plan taps and the last memo. */
     val dock = DockMemory()
+    /** S8a: Plan's last question and answer (never kept over a relaunch). */
+    val plan = PlanMemory()
     /** Once-per-key logs and repaired violations (`guard|<INV>|<key>`). */
     val once = mutableSetOf<String>()
 }
@@ -250,6 +263,8 @@ sealed interface Event {
     data class Restore(val i: RestoreIn) : Event
     /** S7: one route rebuild (take, stay on, better stop, switch, ...) through TCItinerary.apply (SPEC 4.13). */
     data class Edit(val i: EditIn) : Event
+    /** S8a: Plan's question and the planner's answer, a failed ask, a re-read or Plan closed (SPEC 4.14). */
+    data class Plan(val i: PlanIn) : Event
 }
 
 data class Step(val frame: Frame, val effects: List<Effect>, val violations: List<Violation>)
@@ -307,7 +322,9 @@ data class Violation(val inv: String, val key: String, val detail: String)
 /**
  * The only screen input (SPEC 3.3). Whole seconds. S1a: the time and the watching; S1b: the ride (null unless one runs);
  * S2a: the start gate's last decision (null before the first look). S3a: the next ride at the change and the trip end.
- * S5: the docked trip by key and the itinerary (null while the dock memory holds nothing).
+ * S5: the docked trip by key and the itinerary (null while the dock memory holds nothing). S8a: Plan's rows (null
+ * while no plan is held).
  */
 data class Frame(val t: Long, val watch: WatchFrame?, val ride: RideFrame? = null, val start: StartFrame? = null,
-                 val change: ChangeFrame? = null, val trip: TripFrame? = null, val dock: DockFrame? = null, val itinerary: ItinFrame? = null)
+                 val change: ChangeFrame? = null, val trip: TripFrame? = null, val dock: DockFrame? = null, val itinerary: ItinFrame? = null,
+                 val plan: PlanFrame? = null)

@@ -45,11 +45,11 @@ class TripVarietyTest {
     @Test fun rowsAndPick() {
         for (c in cases("rows"))
             assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) },
-                ResultsChart.rows(trips, num(c["start"]), num(c["now"]), str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
+                ResultsChart.rows(trips, num(c["start"]), { ResultsChart.catchable(it, num(c["now"])) }, str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
         for (c in cases("pick")) {
             val ids = c["ids"]!!.jsonArray.map { str(it) }
             assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) },
-                TripVariety.pick(trips.filter { it.id in ids }, num(c["now"]), str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
+                TripVariety.pick(trips.filter { it.id in ids }, { ResultsChart.catchable(it, num(c["now"])) }, str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
         }
     }
 

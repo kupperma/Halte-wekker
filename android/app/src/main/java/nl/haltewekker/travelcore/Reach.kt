@@ -41,9 +41,10 @@ object Reach {
 
     /**
      * Still to come, by `d`: too late at a brisk walk, only at a run (above your pace), or at your pace. A distance that
-     * is not a finite number counts as unknown (to come), as iOS `TC.Reach.by` (S3b review).
+     * is not a finite number counts as unknown (to come), as iOS `TC.Reach.by` (S3b review). (S8a review) Plan asks it
+     * at a no-live departure's timetable time (`Plan.rowState`: there only if it runs late is may be late).
      */
-    private fun by(t: Double, d: Double, metres: Double?, walk: WalkIn?): String {
+    fun by(t: Double, d: Double, metres: Double?, walk: WalkIn?): String {
         if (metres == null || !metres.isFinite() || metres <= DueLeft.NEAR_METRES) return TO_COME
         val left = d - t
         if (metres * DockHold.STREETS / DockHold.BRISK > left) return TOO_LATE

@@ -285,10 +285,15 @@ object Dock {
     }
 
     /** The log line after a notice: "ride dock · notice <kind> · <ride> <HH:MM>". */
-    fun noticeLine(m: DockMemory, d: DockFrame, n: Effect.Notice): String {
+    fun noticeLine(m: DockMemory, d: DockFrame, n: Effect.Notice): String = line("notice", m, d, n)
+
+    /** (S8a, LOW 7) A notice seen on the screen of the tap: told, not posted. */
+    fun seenLine(m: DockMemory, d: DockFrame, n: Effect.Notice): String = line("seen", m, d, n)
+
+    private fun line(what: String, m: DockMemory, d: DockFrame, n: Effect.Notice): String {
         val r0 = m.snap?.rides?.firstOrNull()
         val at = d.departure?.at ?: r0?.at ?: 0L
-        return "ride dock · notice ${n.kind} · ${Log.label(r0?.line ?: "", r0?.trip ?: "")} ${Num.hhmm(at.toDouble(), m.tz)}"
+        return "ride dock · $what ${n.kind} · ${Log.label(r0?.line ?: "", r0?.trip ?: "")} ${Num.hhmm(at.toDouble(), m.tz)}"
     }
 
     /**

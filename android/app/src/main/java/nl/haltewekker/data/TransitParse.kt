@@ -121,6 +121,15 @@ object TransitParse {
         return kept.take(keep)
     }
 
+    /**
+     * (travel S8a, SPEC 4.14) Every way of a Plan answer for the travel core to judge (`plan`): once each, by departure,
+     * with no keep rule of its own (the core keeps by Reach, the door start and the deadline: `Plan.keep`).
+     */
+    fun candidates(all: List<DoorTrip>): List<DoorTrip> {
+        val seen = HashSet<String>()
+        return all.filter { seen.add(it.id) }.sortedBy { it.first.departure }
+    }
+
     // MARK: geocode (/v1/geocode)
 
     fun parseGeocode(body: String, stopsOnly: Boolean = false): List<PlaceHit> {
