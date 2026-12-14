@@ -33,6 +33,7 @@ final class RealPositionsStore: ObservableObject {
         var nextAt = Date.distantPast
         var failures = 0
         var lastOK: Date?               // the last answer (new positions, or "nothing new")
+        var lastBack: Date?             // (travel S8b, live-15) when its last fetch came back, good or failed
     }
     private var buses = Feed(), trains = Feed()
     private var busFeedAt: Date?                        // (0.54.16) the bus feed's own time, last answer
@@ -53,6 +54,8 @@ final class RealPositionsStore: ObservableObject {
     private var logged: [String: Date] = [:]            // trip id → the fix last logged for your ride's vehicle
     private let session: URLSession
     private var inBackground = false
+    /// (travel S8b, live-15) When the app last came back to the front: a feed is judged only by a fetch since then.
+    private var resumedAt: Date = .distantPast
 
     private init() {
         let c = URLSessionConfiguration.ephemeral
@@ -70,7 +73,7 @@ final class RealPositionsStore: ObservableObject {
             Task { @MainActor in self?.inBackground = true; self?.update() }
         }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.inBackground = false; self?.update() }
+            Task { @MainActor in self?.inBackground = false; self?.resumedAt = Date(); self?.update() }
         }
     }
 
@@ -158,8 +161,10 @@ final class RealPositionsStore: ObservableObject {
         let inFeed: Bool = RealPositions.key(tripId) != nil || (isTrain && !Country.belgianTrip(tripId))
         let f: Feed = rail ? trains : buses
         let feedAge: TimeInterval? = rail ? nil : busFeedAt.map { now.timeIntervalSince($0) }
-        let x = LiveReason.Input(on: on, inFeed: inFeed, failures: f.failures, lastOKAge: f.lastOK.map { now.timeIntervalSince($0) },
+        var x = LiveReason.Input(on: on, inFeed: inFeed, failures: f.failures, lastOKAge: f.lastOK.map { now.timeIntervalSince($0) },
                                  feedAge: feedAge, firstDeparture: firstDeparture, now: now, startsAtYourStop: startsHere)
+        // (travel S8b, live-15) judged from the last ask after a resume, never on what was had before the gap
+        x.askedSinceResume = (f.lastBack ?? .distantPast) >= resumedAt
         return LiveReason.pick(x)
     }
 
@@ -331,6 +336,7 @@ final class RealPositionsStore: ObservableObject {
             // (the relay without the route yet, or without the key: not again for 10 minutes)
             if status == 404 || status == 501 {
                 trains.failures += 1
+                trains.lastBack = Date()
                 trains.nextAt = Date().addingTimeInterval(600)
                 log(line(status, nil, 0, 0, nil, 600), kind: "ns \(status)")
                 return
@@ -355,6 +361,7 @@ final class RealPositionsStore: ObservableObject {
     private func succeeded(_ f: inout Feed, _ line: String, kind: String) {
         f.failures = 0
         f.lastOK = Date()
+        f.lastBack = f.lastOK
         f.nextAt = Date().addingTimeInterval(RealPositions.every)
         log(line, kind: kind)
     }
@@ -362,6 +369,7 @@ final class RealPositionsStore: ObservableObject {
     private func failed(_ f: inout Feed, status: Int?, error: Int?,
                         line: ((Int?, Int?, Int, Int, Double?, TimeInterval) -> String)? = nil) {
         f.failures += 1
+        f.lastBack = Date()
         let wait = RealPositions.backoff(failures: f.failures)
         f.nextAt = Date().addingTimeInterval(wait)
         let text = line?(status, error, 0, 0, nil, wait)
@@ -527,6 +535,8 @@ final class GPSPlacer {
         let fix: GPSFix
     }
 
+    /// (travel S8b, live-15) Per trip on the home map: drawn by its GPS on the last look (`RealFirst.Input.wasGPS`).
+    private var byGPS: [String: Bool] = [:]
     private var roads: [String: (legs: [RealPositions.Leg], pieces: [VehicleSegment])] = [:]
     private var snaps: [String: (at: Date, spot: RealPositions.Spot?)] = [:]
     private let hold = GPSHold()
@@ -609,10 +619,13 @@ final class GPSPlacer {
         if let gf { fix = realFix(tripId, gf, road: road.legs, stop: stop) }
         let live: Bool = road.pieces.contains { $0.realTime }
         let train: Bool = road.pieces.first?.isTrain ?? false
-        let input = RealFirst.Input(stops: stops, fix: fix, live: live, timesAt: piecesAt, mine: mine, now: now, fromStart: false,
+        var input = RealFirst.Input(stops: stops, fix: fix, live: live, timesAt: piecesAt, mine: mine, now: now, fromStart: false,
                                     isTrain: train)
+        input.wasGPS = byGPS[tripId] ?? true
         let estimated: Bool = RealDraw.estimated
         let s: RealFirst.Shown = estimated ? RealFirst.estimated(input) : RealFirst.show(input)
+        if byGPS.count > 50 { byGPS = [:] }
+        byGPS[tripId] = s.source == .gps
         let d: (main: Double?, ghost: Double?) = draw.glide(tripId, s, stops: stops, fixAt: gf?.at, now: now, estimated: estimated)
         let first: VehicleSegment = road.pieces[0]
         FusionLog.note(tripId: tripId, line: first.line, feed: store.feed(for: tripId), s, estimated: estimated, now: now)

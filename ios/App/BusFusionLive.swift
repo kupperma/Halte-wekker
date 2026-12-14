@@ -108,6 +108,8 @@ final class BusFuser {
 
     private let draw = RealDraw()
     private var fixes: [String: (at: Date, stamp: Int, fix: RealFirst.Fix)] = [:]
+    /// (travel S8b, live-15) Per trip: drawn by its GPS on the last look (`RealFirst.Input.wasGPS`).
+    private var byGPS: [String: Bool] = [:]
 
     /// `mine`: your stop on its trip; `mineLeaves`: when it leaves there as the card says it; `timesAt`: when its live
     /// times were fetched; `me`: your phone's fix while you ride it (drawn there).
@@ -124,6 +126,7 @@ final class BusFuser {
         let train: Bool = isTrain || RealPositions.isRail(mode: t.mode)
         var input = RealFirst.Input(stops: stops, fix: fix, live: t.live, timesAt: timesAt, mine: m, mineLeaves: mineLeaves,
                                     now: now, fromStart: true, isTrain: train)
+        input.wasGPS = byGPS[tripId] ?? true
         var point: CLLocationCoordinate2D? = nil
         if let p = me, RealDraw.usable(me: p, now: now) {
             let g = GPSFix(lat: p.coordinate.latitude, lon: p.coordinate.longitude, bearing: nil, at: p.timestamp)
@@ -134,6 +137,8 @@ final class BusFuser {
         }
         let estimated: Bool = RealDraw.estimated && input.onBoard == nil
         let s: RealFirst.Shown = estimated ? RealFirst.estimated(input) : RealFirst.show(input)
+        if byGPS.count > 50 { byGPS = [:] }
+        byGPS[tripId] = s.source == .gps
         if s.source != .onBoard { point = nil }
         if s.atFix, s.source == .gps, let gf { point = CLLocationCoordinate2D(latitude: gf.lat, longitude: gf.lon) }
         let d: (main: Double?, ghost: Double?) = draw.glide(tripId, s, stops: stops, fixAt: gf?.at, now: now, estimated: estimated)

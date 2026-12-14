@@ -28,14 +28,18 @@ enum LiveReason: String, CaseIterable, Equatable, Sendable {
         /// (0.54.22) Its first stop is your stop (the IC of 10:43 at Eindhoven, which starts there: NS has no position
         /// for a train before it runs under its own number).
         var startsAtYourStop: Bool = false
+        /// (travel S8b, live-15) A fetch of its feed came back (good or not) since the app came back to the front.
+        /// Before it, what the app holds is from before the gap (its last good answer and the feed's time look half an
+        /// hour old), so the feed is not judged: never "Live feed down" on pre-resume data.
+        var askedSinceResume: Bool = true
     }
 
     /// The reason to show (only asked while it isn't drawn by its own GPS).
     static func pick(_ x: Input) -> LiveReason {
         if !x.on { return .off }
         if !x.inFeed { return .notGPS }
-        let failing: Bool = x.failures > 0 && (x.lastOKAge.map { $0 > downAfter } ?? true)
-        let stale: Bool = x.feedAge.map { $0 > staleAfter } ?? false
+        let failing: Bool = x.askedSinceResume && x.failures > 0 && (x.lastOKAge.map { $0 > downAfter } ?? true)
+        let stale: Bool = x.askedSinceResume && (x.feedAge.map { $0 > staleAfter } ?? false)
         if failing || stale { return .feedDown }
         if let d = x.firstDeparture, d > x.now { return x.startsAtYourStop ? .startsHere : .notStarted }
         return .noGPS

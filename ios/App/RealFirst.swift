@@ -27,8 +27,11 @@ enum RealFirst {
     static let moving: Double = 2
     /// m: a fix this close to its road is put on it; further, it's drawn at the fix itself.
     static let onRoad: Double = 60
-    /// s: the oldest fix drawn (`RealPositions.fresh`).
+    /// s: the oldest fix drawn (`RealPositions.fresh`)…
     static let fresh: TimeInterval = 180
+    /// …(travel S8b, live-15) once it is drawn by its GPS; one not drawn by its GPS on the last look needs a fix of at
+    /// most this to be drawn by it again, so OVapi's fixes of about three minutes no longer flip it at the edge.
+    static let freshBack: TimeInterval = 150
     /// m: the estimate is drawn (as a ghost) only when it's this much further on than where it's drawn.
     static let ghostAhead: Double = 150
     /// s: the ghost at or in your stop only when it's due there this soon…
@@ -89,6 +92,7 @@ enum RealFirst {
         var fromStart: Bool = true      // the first stop is where its trip starts (else the road before it isn't known)
         var isTrain: Bool = false       // a train stops at every stop it lists
         var onBoard: Fix? = nil         // you're on it: your phone's own fix (`meFresh`, `meAccuracy` checked by the caller)
+        var wasGPS: Bool = true         // (travel S8b, live-15) drawn by its GPS on the last look (`fresh`, else `freshBack`)
     }
 
     struct Shown: Equatable, Sendable {
@@ -132,7 +136,7 @@ enum RealFirst {
         var why: String = "no fix"
         if let f = x.fix {
             let age: TimeInterval = max(0, x.now.timeIntervalSince(f.at))
-            if age > fresh {
+            if age > (x.wasGPS ? fresh : freshBack) {
                 why = "fix \(Int(age.rounded())) s old"
             } else if f.metres != nil, e.note == .gpsIgnored {
                 why = "fix not this journey"
