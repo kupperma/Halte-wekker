@@ -2577,7 +2577,12 @@ struct GoMap: View {
         let store: RealPositionsStore = RealPositionsStore.shared
         var why: LiveReason? = nil
         if src != .gps && src != .onBoard {
-            why = store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: t.departure(0), now: now)
+            // (travel S8b, known-K8) a train or bus whose run begins at your stop (your stop is its first, or its first
+            // departure is the one you take here) has nothing to be live about yet: "Starts here", as the home map
+            // says, never "Not on the road yet"
+            let first: Date? = t.departure(0)
+            let here: Bool = m == 0 || first.map { abs($0.timeIntervalSince(r.departure)) < 60 } == true
+            why = store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, now: now)
         }
         store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
         return why?.text(train: r.isTrain)

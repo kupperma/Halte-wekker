@@ -45,7 +45,10 @@ final class RealPositionsStore: ObservableObject {
 
     private var loop: Task<Void, Never>?
     private var loopId = 0
-    private var fetching = false
+    /// (travel S8b, live-17) One in-flight flag per feed: a bus fetch on its way no longer makes the train fetch return
+    /// without new data (the matcher judged the trains on old tracks), and the other way round.
+    private var fetchingBuses = false
+    private var fetchingTrains = false
     private var lastLog: [String: Date] = [:]           // a log line per kind of outcome at most every 5 min
     private var logged: [String: Date] = [:]            // trip id → the fix last logged for your ride's vehicle
     private let session: URLSession
@@ -270,9 +273,9 @@ final class RealPositionsStore: ObservableObject {
     }
 
     private func fetchBuses() async {
-        guard !fetching else { return }
-        fetching = true
-        defer { fetching = false }
+        guard !fetchingBuses else { return }
+        fetchingBuses = true
+        defer { fetchingBuses = false }
         var req = URLRequest(url: RealPositions.feedURL)
         req.setValue("Haltewekker-iOS", forHTTPHeaderField: "User-Agent")
         if let etag = buses.etag { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
@@ -306,9 +309,9 @@ final class RealPositionsStore: ObservableObject {
 
     /// NS's positions of every train, through the relay (no place of yours goes with it).
     private func fetchTrains() async {
-        guard !fetching, let url = URL(string: NSStore.relay + RealPositions.trainsPath) else { return }
-        fetching = true
-        defer { fetching = false }
+        guard !fetchingTrains, let url = URL(string: NSStore.relay + RealPositions.trainsPath) else { return }
+        fetchingTrains = true
+        defer { fetchingTrains = false }
         var req = URLRequest(url: url)
         req.setValue(Transit.userAgent, forHTTPHeaderField: "User-Agent")
         if let etag = trains.etag { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
