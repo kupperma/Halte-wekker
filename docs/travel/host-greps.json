@@ -1194,11 +1194,36 @@
    "file": "android/app/src/main/java/nl/haltewekker/data/PlanFix.kt",
    "within": "fun apply\\(",
    "mustContain": [
-    "asOf = boardAsOf",
-    "Time\\.isLive\\("
+    "Feeds\\.nsLays\\(at, f\\.live, answered, now\\)",
+    "a - f\\.scheduledDeparture, live = true, asOf = at\\)"
    ],
    "mustNotContain": [
-    "asOf = now"
+    "asOf = now",
+    "a - p\\b",
+    "Time\\.isLive\\("
+   ]
+  },
+  {
+   "method": "nsAnsweredFromAsk",
+   "step": "s8b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanScreen.kt",
+   "within": null,
+   "mustContain": [
+    "Transit\\.nsLive\\(context, checked\\.trips, here, answered = n\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "stepsEndFromCore",
+   "step": "s8b",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/ChosenTripUi.kt",
+   "within": null,
+   "mustContain": [
+    "ChosenTrip\\.steps\\(leave, end,",
+    "end = endOf\\(shown\\)"
+   ],
+   "mustNotContain": [
+    "\\b(t|shown|it|trip)\\.end\\b"
    ]
   },
   {
