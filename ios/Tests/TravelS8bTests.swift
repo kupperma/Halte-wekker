@@ -26,7 +26,7 @@ final class TravelS8bTests: XCTestCase {
 
     func test_sections() throws {
         let v = try Self.file("tc-feed-vectors.json")
-        XCTAssertEqual(Set(v.filter { $0.value is [Any] }.keys), ["propagate", "fedEnd", "nsMerge", "flags", "positionsKeep"])
+        XCTAssertEqual(Set(v.filter { $0.value is [Any] }.keys), ["propagate", "fedEnd", "nsMerge", "nsLays", "flags", "positionsKeep"])
         XCTAssertTrue((v["about"] as? String ?? "").contains("nearest earlier update"))
         let inv = try Self.file("tc-inv-vectors.json")
         XCTAssertNotNil(inv["INV-34"] as? [Any], "tc-inv-vectors.json section INV-34")
@@ -119,6 +119,21 @@ final class TravelS8bTests: XCTestCase {
         }
     }
 
+    /// nsLays: in {boardAsOf?, wayLive, answered?, t} -> want {lays} (live-13: the host's NS board merge in Plan,
+    /// `NSLiveMerge.apply`; Android's PlanFix the same rule).
+    func test_nsLays() throws {
+        let cs = try Self.cases("nsLays")
+        XCTAssertGreaterThanOrEqual(cs.count, 6)
+        for c in cs {
+            let name: String = "nsLays/" + (c["name"] as? String ?? "")
+            let i = try XCTUnwrap(c["in"] as? [String: Any], name)
+            let w = try XCTUnwrap(c["want"] as? [String: Any], name)
+            let got: Bool = TC.Feed.nsLays(boardAsOf: TravelJSON.num(i["boardAsOf"]), wayLive: i["wayLive"] as? Bool ?? false,
+                                           answered: TravelJSON.num(i["answered"]), t: try XCTUnwrap(TravelJSON.num(i["t"]), name))
+            XCTAssertEqual(got, try XCTUnwrap(w["lays"] as? Bool, name), name)
+        }
+    }
+
     /// flags: in {answers} -> want {cancelled, platformChanged} (live-19: the newest answer's, never sticky).
     func test_flags() throws {
         let cs = try Self.cases("flags")
@@ -188,6 +203,99 @@ final class TravelS8bTests: XCTestCase {
             if found.isEmpty { clean = true } else { fired = true }
         }
         XCTAssertTrue(fired && clean, "INV-34 has a violating and a clean case")
+    }
+
+    // MARK: the fed end with a fed dock answer (iOS host: the answer's `at` is the fed departure)
+
+    /// A scenario through `TC.step` (the events as in tc-scenarios-s8b.json) and its frames by event time.
+    private static func runFed(_ json: String, _ name: String) throws -> [Double: [String: Any]] {
+        let data: Data = try XCTUnwrap(json.data(using: .utf8))
+        let sc = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any], name)
+        let ev = TravelScenarioRunner.events(sc, name)
+        XCTAssertEqual(ev.failures, [], name)
+        let run = TravelScenarioRunner.run(ev.list, name)
+        XCTAssertEqual(run.failures, [], name)
+        var out: [Double: [String: Any]] = [:]
+        for r in run.results {
+            XCTAssertEqual(r.violations, [], name + " t \(r.t)")
+            out[r.t] = r.frame
+        }
+        return out
+    }
+
+    private static func fedAt(_ frames: [Double: [String: Any]], _ t: Double) -> String {
+        canon(frames[t]?["fed"])
+    }
+
+    private static let twoRides: String = #"""
+        [{"trip": "T5a", "line": "5", "kind": "bus", "from": "S1", "dep": 1797003600, "arr": 1797004500},
+         {"trip": "TIC1", "line": "IC", "kind": "train", "from": "S9", "dep": 1797004980, "arr": 1797008400}]
+        """#
+    private static let fedTwoRides: String = #"""
+        [{"trip": "T5a", "line": "5", "kind": "bus", "from": "S1", "dep": 1797003600, "at": 1797004200, "arr": 1797004500},
+         {"trip": "TIC1", "line": "IC", "kind": "train", "from": "S9", "dep": 1797004980, "arr": 1797008400}]
+        """#
+
+    private static func look(_ at: Int, asOf: Int, metres: Int) -> String {
+        "{\"fixes\": [{\"metres\": \(metres), \"acc\": 15, \"age\": 5}], \"walkBefore\": 6, \"stop\": \"Stop S1\", "
+            + "\"what\": \"bus 5\", \"walk\": {\"walks\": 0, \"plannerSpeedMps\": 1.25}, \"times\": [{\"owner\": \"T5a\", "
+            + "\"stopKey\": \"stop:s1\", \"at\": \(at), \"scheduled\": 1797003600, \"kind\": \"dep\", \"source\": \"ovapi\", "
+            + "\"asOf\": \(asOf), \"origin\": \"fetched\"}]}"
+    }
+
+    /// (live-4, INV-34; review blocker) The iOS host's dock answer carries the fed departure in the snapshot (`at`,
+    /// `DoorTrip.fedFirst`, `Ride.tripIn`) and, for more rides, the planned end. The bus 10 min late misses the train:
+    /// the door end moves by the 10 min and says live, before and after the answer (never the planned end labelled
+    /// live); 5 min late keeps the change: the end as planned, plan.
+    func test_fedEndFedDockAnswer() throws {
+        let take: String = "{\"t\": 1797001800, \"user\": {\"take\": {\"rides\": " + Self.twoRides
+            + ", \"start\": 1797003240, \"end\": 1797008700}, \"tz\": 3600}}"
+        let look1: String = "{\"t\": 1797002700, \"dock\": {\"tz\": 3600, \"look\": " + Self.look(1797004200, asOf: 1797002690, metres: 800) + "}}"
+        let answer: String = "{\"t\": 1797002760, \"dock\": {\"tz\": 3600, \"trips\": [{\"rides\": " + Self.fedTwoRides
+            + ", \"start\": 1797003840, \"end\": 1797008700}], \"best\": 0, \"look\": "
+            + Self.look(1797004200, asOf: 1797002750, metres: 700) + "}}"
+        let late5: String = "{\"t\": 1797002820, \"dock\": {\"tz\": 3600, \"look\": " + Self.look(1797003900, asOf: 1797002810, metres: 650) + "}}"
+        let events: String = [take, look1, answer, late5].joined(separator: ", ")
+        let json: String = "{\"id\": \"fed-dock-answer\", \"events\": [" + events + "]}"
+        let frames = try Self.runFed(json, "fedDockAnswer")
+        let gone: String = Self.canon(["destAt": 1797009300, "source": "live", "lateS": 600] as [String: Any])
+        XCTAssertEqual(Self.fedAt(frames, 1797002700), gone, "the look before the answer")
+        XCTAssertEqual(Self.fedAt(frames, 1797002760), gone, "the fed answer: the change is still gone, the end still moves")
+        let kept: String = Self.canon(["destAt": 1797008700, "source": "plan", "lateS": 300] as [String: Any])
+        XCTAssertEqual(Self.fedAt(frames, 1797002820), kept, "5 min late: the change is made, the end as planned")
+    }
+
+    /// (live-4) One ride: the host's fed answer moves the snapshot's end with its `at` (`DoorTrip.fedFirst`), so the
+    /// door end is never moved twice; a later look moves it by its own lateness against that `at`.
+    func test_fedEndOneRideFedAnswer() throws {
+        let ride: String = #"[{"trip": "T5a", "line": "5", "kind": "bus", "from": "S1", "dep": 1797003600, "arr": 1797004500}]"#
+        let fedRide: String = #"[{"trip": "T5a", "line": "5", "kind": "bus", "from": "S1", "dep": 1797003600, "at": 1797003900, "arr": 1797004500}]"#
+        let take: String = "{\"t\": 1797001800, \"user\": {\"take\": {\"rides\": " + ride
+            + ", \"start\": 1797003240, \"end\": 1797004800}, \"tz\": 3600}}"
+        let answer: String = "{\"t\": 1797002700, \"dock\": {\"tz\": 3600, \"trips\": [{\"rides\": " + fedRide
+            + ", \"start\": 1797003540, \"end\": 1797005100}], \"best\": 0, \"look\": "
+            + Self.look(1797003900, asOf: 1797002690, metres: 800) + "}}"
+        let later: String = "{\"t\": 1797002760, \"dock\": {\"tz\": 3600, \"look\": " + Self.look(1797004000, asOf: 1797002750, metres: 700) + "}}"
+        let events: String = [take, answer, later].joined(separator: ", ")
+        let json: String = "{\"id\": \"fed-one-ride\", \"events\": [" + events + "]}"
+        let frames = try Self.runFed(json, "fedOneRide")
+        XCTAssertEqual(Self.fedAt(frames, 1797002700), Self.canon(["destAt": 1797005100, "source": "live", "lateS": 0] as [String: Any]),
+                       "the answer's end already moved: not twice")
+        XCTAssertEqual(Self.fedAt(frames, 1797002760), Self.canon(["destAt": 1797005200, "source": "live", "lateS": 100] as [String: Any]))
+    }
+
+    /// (live-4) `fedEnd` directly: more rides read the lateness against the timetable departure, one ride against `at`.
+    func test_fedEndLatenessBase() throws {
+        let dep: TC.TimeView = try TravelJSON.timeViewIn(["at": 1797004200, "scheduled": 1797003600, "source": "live", "live": true], "dep")
+        let bus = TC.TripSnap.Ride(trip: "T5a", line: "5", from: "S1", dep: 1797003600, at: 1797004200, kind: "bus", arr: 1797004500)
+        let train = TC.TripSnap.Ride(trip: "TIC1", line: "IC", from: "S9", dep: 1797004980, at: 1797004980, kind: "train", arr: 1797008400)
+        let two = TC.Feed.fedEnd(rides: [bus, train], end: 1797008700, departure: dep)
+        XCTAssertEqual(two, TC.Feed.FedFrame(destAt: 1797009300, source: "live", lateS: 600))
+        let one = TC.Feed.fedEnd(rides: [bus], end: 1797005100, departure: dep)
+        XCTAssertEqual(one, TC.Feed.FedFrame(destAt: 1797005100, source: "live", lateS: 0), "one ride: against `at`")
+        let lastLive: TC.TimeView = try TravelJSON.timeViewIn(["at": 1797003900, "scheduled": 1797003600, "source": "lastLive"], "dep")
+        let kept = TC.Feed.fedEnd(rides: [bus, train], end: 1797008700, departure: lastLive)
+        XCTAssertEqual(kept, TC.Feed.FedFrame(destAt: 1797008700, source: "plan", lateS: 300))
     }
 
     /// INV-35 {t, departure}: the detail (no key here), and the departure downgraded when broken.
@@ -300,6 +408,17 @@ final class TravelS8bTests: XCTestCase {
         XCTAssertFalse(ns.contains("if m.cancelled { i.cancelled = true }"))
         let door: String = try Self.hostBody(tm, #"func doorEnd\(of t: DoorTrip\)"#)
         XCTAssertTrue(door.contains("DockLook.end(trip: t.key, end: t.end.timeIntervalSince1970, dockKey: f.dock?.tripKey, fed: f.fed)"))
+        // (live-4) the Go hero's "Home at" is the same door end as the trip line's, never the trip's own end
+        let goNew: String = try TravelFiles.source("ios/App/GoNew.swift")
+        let hero: String = try Self.hostBody(goNew, #"private func heroCard\("#)
+        XCTAssertTrue(hero.contains("let doorEnd: Date = trip.doorEnd(of: t)"))
+        XCTAssertTrue(hero.contains("Fmt.hhmm(doorEnd)") && hero.contains("Fmt.mins(doorEnd.timeIntervalSinceNow)"))
+        XCTAssertFalse(hero.contains("Fmt.hhmm(t.end)") || hero.contains("t.end.timeIntervalSinceNow"), "the hero's end is the door end")
+        // (known-K8) the Go map has the whole trip: "Starts here" only at its first stop, never by a minute's window
+        let go: String = try TravelFiles.source("ios/App/Go.swift")
+        let reason: String = try Self.hostBody(go, #"private func liveReason\(_ now: Date\)"#)
+        XCTAssertTrue(reason.contains("let here: Bool = m == 0") && reason.contains("startsHere: here"))
+        XCTAssertFalse(reason.contains("< 60"), "no time window on the Go map")
         let plan: String = SourceScan.code(try TravelFiles.source("ios/App/PlanTrip.swift"))
         XCTAssertEqual(plan.components(separatedBy: "answer: true, page: true)").count - 1, 2)
     }

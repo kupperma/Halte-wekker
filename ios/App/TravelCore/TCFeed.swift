@@ -48,7 +48,8 @@ extension TC {
 
         /// (live-2) The predicted time at `stopKey` (`kind` dep or arr): the stop's own update as before, else the delay
         /// of the nearest earlier update (by the asked `seq` when known, else by each update's own timetable time,
-        /// strictly before: the same timetable time is another stop of the trip, docs/due-left-vectors.json).
+        /// strictly before: the same timetable time is another stop of the trip, docs/due-left-vectors.json), lateness
+        /// only: an early bus waits at the later stops, so an early delay is never lent (S8b review).
         static func propagate(_ updates: [Update], cancelled: Bool = false, stopKey: String, seq: Int?, scheduled: Double,
                               kind: TimeIn.Kind) -> Propagated {
             let none = Propagated(at: nil, how: "none")
@@ -77,7 +78,7 @@ extension TC {
                 best = (rank, idx, d)
             }
             guard let b = best else { return none }
-            return Propagated(at: scheduled + b.delay, how: "earlier")
+            return Propagated(at: scheduled + max(0, b.delay), how: "earlier")
         }
 
         /// The delay an update lends the stops after it: its departure's, else its arrival's (GTFS-RT).
@@ -105,15 +106,19 @@ extension TC {
         }
 
         /// (live-4, INV-34) The docked trip's door end for the dock's departure: not fed (a source other than live or
-        /// last live): the end, plan. One ride: the end moved by the lateness. More: moved only when the first ride's
-        /// fed arrival comes after the second ride's planned departure (the change is gone), else the end as planned
-        /// (labelled plan: the later rides run as planned).
+        /// last live): the end, plan. One ride: the end moved by the lateness against the snapshot's current departure
+        /// (`at`: the snapshot's end goes with it). More: the end is the later rides' (as planned), so the lateness is
+        /// the fed departure against the timetable one (`dep`), the same as the change test; the end is moved only when
+        /// the first ride's fed arrival comes after the second ride's planned departure (the change is gone), else the
+        /// end as planned (labelled plan: the later rides run as planned). A dock answer that carries the fed `at`
+        /// never makes a gone change look made.
         static func fedEnd(rides: [TripSnap.Ride], end: Int, departure: TimeView?) -> FedFrame {
             let plan = TimeView.Source.plan.rawValue
             guard let r0 = rides.first, let dep = departure, dep.source == .live || dep.source == .lastLive else {
                 return FedFrame(destAt: end, source: plan, lateS: 0)
             }
-            let late: Int = dep.at - r0.at
+            let base: Int = rides.count == 1 ? r0.at : r0.dep
+            let late: Int = dep.at - base
             if rides.count == 1 { return FedFrame(destAt: end + late, source: dep.source.rawValue, lateS: late) }
             if let arr = r0.arr, arr + (dep.at - r0.dep) > rides[1].at {
                 return FedFrame(destAt: end + late, source: dep.source.rawValue, lateS: late)
@@ -127,19 +132,26 @@ extension TC {
             return fedEnd(rides: sn.rides, end: end, departure: dep)
         }
 
-        /// INV-34: `fed` against `fedEnd` of the docked snapshot and the dock frame.
+        /// INV-34, stated on its own (never through `fedEnd` or `fedOf`, so a slip in either shows; Android's
+        /// `Feeds.check34`): the end moves by the first ride's lateness exactly when that is fed and reaches the end (one
+        /// ride, or the change gone); the lateness is against `at` for one ride, against `dep` for more.
         static func check34(_ snap: TripSnap?, _ d: DockFrame?, _ fed: FedFrame?) -> [Violation] {
-            guard let want = fedOf(snap, d), fed != want else { return [] }
+            guard let dep = d?.departure, let end = d?.end, let rides = snap?.rides else { return [] }
             let key: String = d?.tripKey ?? ""
             guard let f = fed else { return [Violation(inv: "INV-34", key: key, detail: "missing")] }
+            let isFed: Bool = !rides.isEmpty && (dep.source == .live || dep.source == .lastLive)
+            var late: Int = 0
+            if isFed { late = dep.at - (rides.count == 1 ? rides[0].at : rides[0].dep) }
+            var reaches: Bool = isFed && rides.count == 1
+            if isFed && rides.count > 1, let arr = rides[0].arr { reaches = arr + late > rides[1].at }
+            let dest: Int = reaches ? end + late : end
+            let src: String = reaches ? dep.source.rawValue : TimeView.Source.plan.rawValue
             var out: [Violation] = []
-            if f.destAt != want.destAt {
-                out.append(Violation(inv: "INV-34", key: key, detail: "destAt \(f.destAt), want \(want.destAt)"))
+            if f.destAt != dest { out.append(Violation(inv: "INV-34", key: key, detail: "destAt \(f.destAt), want \(dest)")) }
+            if f.source != src { out.append(Violation(inv: "INV-34", key: key, detail: "source " + f.source + ", want " + src)) }
+            if out.isEmpty && f.lateS != late {
+                out.append(Violation(inv: "INV-34", key: key, detail: "lateS \(f.lateS), want \(late)"))
             }
-            if f.source != want.source {
-                out.append(Violation(inv: "INV-34", key: key, detail: "source " + f.source + ", want " + want.source))
-            }
-            if out.isEmpty { out.append(Violation(inv: "INV-34", key: key, detail: "lateS \(f.lateS), want \(want.lateS)")) }
             return out
         }
 

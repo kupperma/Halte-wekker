@@ -39,6 +39,16 @@ final class TripUpdatesTests: XCTestCase {
         XCTAssertNil(TripUpdates.predicted(nil, stopKey: "s5", scheduled: sched(5)))
     }
 
+    /// (S8b review) Lateness only from an earlier stop: a bus 1 min early there waits at the later stops, so the
+    /// dock's departure stays the stop's timetable time (never shown a minute early); its own stop's early time stands.
+    func test_earlyDelayNotLent() {
+        let t = trip([stop(3, delay: -60)])
+        let p5 = TripUpdates.predicted(t, stopKey: "s5", scheduled: sched(5))
+        XCTAssertEqual(p5?.at, sched(5))
+        XCTAssertEqual(p5?.how, "earlier")
+        XCTAssertEqual(TripUpdates.predicted(t, stopKey: "s3", scheduled: sched(3))?.at, sched(3) - 60, "its own stop: own time")
+    }
+
     /// The nearest earlier update counts (s4's, not s1's), a skipped stop is passed over, a skipped asked stop and a
     /// cancelled trip give nothing, and an update at the same timetable time is another stop, not an earlier one.
     func test_nearestEarlierUpdate() {

@@ -329,6 +329,8 @@ struct GoViewNew: View {
         // (0.40) when to leave at your own walking speed, with 2 minutes spare; (travel S6b, INV-27) the one leave clock,
         // the dock's and Time to go's (`DockRead.leave`)
         let leaveAt: Date = DockRead.leave(t)
+        // (travel S8b, live-4) the door end the dock and the trip line read: the docked trip's `frame.fed` end
+        let doorEnd: Date = trip.doorEnd(of: t)
         return VStack(alignment: .leading, spacing: DS.s12) {
             Text(heading)
                 .font(DS.subStrong).foregroundStyle(DS.secondary).accessibilityAddTraits(.isHeader)
@@ -349,7 +351,7 @@ struct GoViewNew: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(c.spoken)
             }
-            Text("\(destWord) at \(Fmt.hhmm(t.end))" + (go.asOf.map { " · \(Snapshots.asOf($0)) · checking again…" } ?? " · \(Fmt.rideText(Double(Fmt.mins(t.end.timeIntervalSinceNow))))\(changes)"))
+            Text("\(destWord) at \(Fmt.hhmm(doorEnd))" + (go.asOf.map { " · \(Snapshots.asOf($0)) · checking again…" } ?? " · \(Fmt.rideText(Double(Fmt.mins(doorEnd.timeIntervalSinceNow))))\(changes)"))
                 .font(DS.callout).monospacedDigit().foregroundStyle(DS.secondary).fixedSize(horizontal: false, vertical: true)
             // on board (planned from the bus or train you're on): what you're on, as before. Otherwise the Go to card
             // above says where to go, which one, how it runs and the walk (0.20.4).
