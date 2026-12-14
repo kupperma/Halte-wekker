@@ -31,6 +31,13 @@ object LiveFeeds {
     fun busHealth() = Health(busState.failures, busState.okAt, buses.timestamp)
     fun trainHealth() = Health(trainState.failures, trainState.okAt, null)
 
+    /**
+     * (travel S8b, live-16, SPEC 4.14) True: an answer with `new` fixes (null: a body that did not parse) keeps the `old`
+     * ones that came at `oldAt`: an empty or garbage answer never replaces non-empty fixes younger than 120 s
+     * (`TC.Feeds.keepFixes`, tc-feed-vectors.json positionsKeep). Tested by `LiveFeedsKeepTest`.
+     */
+    fun keep(old: Int, oldAt: Double?, new: Int?, now: Double): Boolean = nl.haltewekker.travelcore.Feeds.keepFixes(old, oldAt, new, now)
+
     /** OVapi's bus (and tram, metro) positions: fresh enough for `maxAge` seconds, else fetched now. */
     suspend fun busFixes(maxAge: Double = RealPositions.EVERY): Map<String, GPSFix> = withContext(Dispatchers.Default) { busLock.withLock {
         val now = Iso.now()
@@ -38,7 +45,10 @@ object LiveFeeds {
             val a = Net.get(RealPositions.FEED_URL, etag = busState.etag)
             when {
                 a.status == 200 && a.body != null -> {
-                    buses = RealPositions.parse(a.body); busState.etag = a.etag; busState.failures = 0; busState.okAt = now
+                    // (travel S8b, live-16) an empty or garbage body never replaces fixes younger than 120 s
+                    val parsed = runCatching { RealPositions.parse(a.body) }.getOrNull()
+                    if (keep(buses.fixes.size, busState.okAt, parsed?.fixes?.size, now)) busState.failures++
+                    else { buses = parsed ?: RealPositions.Feed(); busState.etag = a.etag; busState.failures = 0; busState.okAt = now }
                 }
                 a.status == 304 -> { busState.failures = 0; busState.okAt = now }
                 else -> busState.failures++
@@ -56,8 +66,10 @@ object LiveFeeds {
             when {
                 a.status == 200 && a.body != null -> {
                     val parsed = RealPositions.parseTrains(a.text, now)
-                    if (parsed != null) { trains = parsed; trainsAt = now; trainState.etag = a.etag; trainState.failures = 0; trainState.okAt = now }
-                    else trainState.failures++
+                    // (travel S8b, live-16) nor an empty one the train fixes
+                    if (parsed != null && !keep(trains.size, trainsAt.takeIf { it > 0 }, parsed.size, now)) {
+                        trains = parsed; trainsAt = now; trainState.etag = a.etag; trainState.failures = 0; trainState.okAt = now
+                    } else trainState.failures++
                 }
                 a.status == 304 -> { trainState.failures = 0; trainState.okAt = now }
                 a.status == 404 || a.status == 501 -> { trainState.failures = 0; trainState.next = now + 600; return@withLock trains }

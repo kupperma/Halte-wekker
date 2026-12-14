@@ -74,7 +74,8 @@ object DockLooks {
     /**
      * The docked first ride's departure at its stop, as the core's times (SPEC 4.2): its own trip as the watching (or the
      * core's `want`) last asked it (Transitous; live with the answer's time as its `asOf`, else the timetable), OVapi's
-     * trip updates with the feed's own `asOf` (the core ages it: live, then `lastLive`, then gone; dock-6), and the plan.
+     * trip updates with the feed's own `asOf` (the core ages it: live, then `lastLive`, then gone; dock-6), (travel S8b,
+     * dock-5) a train's row on NS's board with the board's own fetch time (`TC.Feeds.nsMerge`), and the plan.
      */
     fun times(t: DoorTrip, l: DockFresh.Live?): List<TimeIn> {
         val f = t.first
@@ -86,9 +87,18 @@ object DockLooks {
         }
         l?.seen?.let { s -> add(s.departure, Feed.TRANSITOUS, if (s.live) l.seenAt else null, Origin.FETCHED) }
         l?.fed?.let { add(it, Feed.OVAPI, l.fedAt, Origin.FETCHED) }
+        l?.ns?.let { b -> nl.haltewekker.travelcore.Feeds.nsMerge(f.tripId, f.fromId, b).first.takeIf { it.at?.isFinite() == true }?.let { out += it } }
         add(f.departure, Feed.PLAN, null, Origin.PLANNED)
         return out
     }
+
+    /** (travel S8b, INV-34) The docked trip's door end as the core says it (`frame.fed.destAt`: moved by the first ride's
+     *  fed lateness when the rest still fits, else the plan's), only while the core's dock is this trip; else the plan's. */
+    fun end(t: DoorTrip, f: DockFrame?, fed: nl.haltewekker.travelcore.FedFrame?): Double =
+        if (fed != null && f?.tripKey == TripKeys.of(t)) fed.destAt.toDouble() else t.end
+
+    /** (travel S8b, dock-5) Where a docked train leaves from: NS's live platform when its board gave one, else the plan's. */
+    fun platform(t: DoorTrip, l: DockFresh.Live?): String? = l?.nsPlatform?.takeIf { t.first.isTrain } ?: t.first.platform
 
     /** Cancelled at your stop: by the answer it came with, or the watching's own. */
     fun cancelled(t: DoorTrip, l: DockFresh.Live?): Boolean = WatchedRide.cancelled(t, l)

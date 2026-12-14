@@ -3,7 +3,6 @@ package nl.haltewekker.ride
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import nl.haltewekker.data.Net
 import nl.haltewekker.data.Ride
 import nl.haltewekker.data.Transit
 import java.util.concurrent.ConcurrentHashMap
@@ -38,9 +37,9 @@ object TrainNoticeStore {
         val t = now()
         if (t - (boardAt[code] ?: 0.0) < 55) return
         boardAt[code] = t
-        val a = try { Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to code)) } catch (_: Exception) { null } ?: return
-        if (a.status != 200) return
-        val list = PlatformWatch.parse(a.text) ?: return
+        // (travel S8b review) through the board the dock's ask shares (one fetch per 55 s for both)
+        val text = try { nl.haltewekker.data.NsBoardText.get(code, t)?.second } catch (_: Exception) { null } ?: return
+        val list = PlatformWatch.parse(text) ?: return
         // (S1c review) every row, a notice or not: [row] tells "no notice now" from "left the board"; the readers of
         // notices ([notices], [boardLines]) still read only the rows that carry one
         val rows = list.map { d -> Row(d.num, d.planned, d.direction, TrainNotice.notices(d.messages, cancelled = false)) }

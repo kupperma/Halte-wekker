@@ -35,7 +35,9 @@ object DockWidget {
         val r = t.first
         val dep = w.departure
         return Entry(w.tripKey, w.leaveAt.toDouble(), dep?.at?.toDouble() ?: r.departure, dep?.scheduled?.toDouble(), dep?.live == true,
-            dep?.delayMin, t.end, if (d.to.equals("home", ignoreCase = true)) "Home" else "To ${d.to}", if (r.isTrain) r.line else "Bus ${r.line}")
+            // (travel S8b, INV-34) the door end as the core says it (`frame.fed`), as the dock bar shows it
+            dep?.delayMin, nl.haltewekker.travel.DockLooks.end(t, f.dock, f.fed), if (d.to.equals("home", ignoreCase = true)) "Home" else "To ${d.to}",
+            if (r.isTrain) r.line else "Bus ${r.line}")
     }
 
     /** After each core step (`TravelHost.send`): the entry to the widget's store when it changed, and the widget redrawn. */

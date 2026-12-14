@@ -316,4 +316,16 @@ class HostGrepTest {
 
     /** (travel S8a, plan-17) Plan's chart opens at the core's window (`frame.plan.window`), never its own initial start. */
     @Test fun chartWindowFromFrame() = check("chartWindowFromFrame")
+
+    /** (travel S8b, live-13) The NS board's merge stamps its times with the board's own fetch time, live only within
+     *  the NS limit (`Time.isLive`), never the time of the merge. */
+    @Test fun nsAsOfInMerge() = check("nsAsOfInMerge")
+
+    /** (travel S8b review, live-13) Plan passes the time its question went, so a board fetched before it is not laid over
+     *  a train already live in the answer. */
+    @Test fun nsAnsweredFromAsk() = check("nsAnsweredFromAsk")
+
+    /** (travel S8b review, live-4) The chosen page's Arrive step reads the fed door end (`DockLooks.end`), never the
+     *  trip's planned end. */
+    @Test fun stepsEndFromCore() = check("stepsEndFromCore")
 }

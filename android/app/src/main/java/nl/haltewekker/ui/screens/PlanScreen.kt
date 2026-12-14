@@ -231,7 +231,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     delay((w * 1000).toLong())
                     checked = ask()
                 }
-                val answer = if (at == null) Transit.nsLive(context, checked.trips, here) else checked.trips
+                val answer = if (at == null) Transit.nsLive(context, checked.trips, here, answered = n) else checked.trips
                 // (travel S8a, SPEC 4.14, plan-3/4/6) the core judges every way of the answer with the ways already on
                 // screen (Reach from your best fix, the door start, the Arrive-by time) and keeps the ones you can still
                 // take (a late bus with no live time you can reach; by door start, not first departure); a tight change
@@ -327,7 +327,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val have = (trips + more + alt).map { it.id }.toSet()
         val fresh = got.filter { it.id !in have }.distinctBy { it.id }
         // (travel S8a) the core keeps the ones you can still take, as for the answer (main's rule while it is out)
-        val keep = nl.haltewekker.ui.PlanCore.judge(trips + more + alt + fresh, whenAt, arriveBy, origin().takeIf { it.here }?.point)?.keep?.toSet()
+        val keep = nl.haltewekker.ui.PlanCore.judge(trips + more + alt + fresh, whenAt, arriveBy, origin().takeIf { it.here }?.point, page = true)?.keep?.toSet()
         return fresh.filter { keep?.contains(it.id) ?: nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
     }
     // (0.20.2) the other ways, once per question: where the lines at the best trip's first stop end, the ones that head
@@ -368,7 +368,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             val cands = TransitParse.candidates(inPage)
             val tight: (DoorTrip) -> Boolean = nl.haltewekker.travel.HabitStore::tight
             val here = origin().takeIf { it.here }?.point
-            val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, trips + more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, whenAt, arriveBy, here) })
+            val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, trips + more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, whenAt, arriveBy, here, page = true) })
                 ?: TransitParse.keepUseful(inPage, Iso.now(), 6, tight = tight)
             more = (more + got).distinctBy { it.id }
             pageCursor = maxOf(pageCursor ?: page.cursor, page.cursor)
@@ -384,11 +384,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // (travel S8a, SPEC 4.14) the ways on the chart: the answer, the later pages and the other ways, each departure once.
     // They go to the core as Plan's rows (`plan`): it judges each (Reach, the door start, the Arrive-by time), the chart
     // draws its states and opens at its window (`frame.plan`); a 15 s look judges them again at the new time. Closed: the
-    // core lets them go (never kept)
+    // core lets them go (never kept). (travel S8b, LOW lastMainAsk) The main answer was judged as it came (with its
+    // failure); this re-judge of the rows on screen is a page: it never moves the main ask's time
     val all = nl.haltewekker.travel.PlanAnswer.onScreen(trips, more, alt)
     LaunchedEffect(dest, trainDay, asked, failedAsk, whenAt, arriveBy, all.map { it.id }) {
         if (dest == null || trainDay != null || !asked) return@LaunchedEffect
-        nl.haltewekker.ui.PlanCore.judge(all, whenAt, arriveBy, origin().takeIf { it.here }?.point, failed = failedAsk)
+        nl.haltewekker.ui.PlanCore.judge(all, whenAt, arriveBy, origin().takeIf { it.here }?.point, failed = failedAsk, page = true)
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { nl.haltewekker.ui.PlanCore.close() } }
     // (0.19.6, iOS 0.53.0, concept S3) the results: the chart over the map (`PlanResults`); searching, By train, the stops

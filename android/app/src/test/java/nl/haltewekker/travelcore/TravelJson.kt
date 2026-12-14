@@ -81,7 +81,11 @@ object TravelCanon {
         "dock" to f.dock?.let(::dock),
         "itinerary" to f.itinerary?.let(::itinerary),
         "plan" to f.plan?.let(::plan),
+        "fed" to f.fed?.let(::fed),
     )
+
+    /** S8b: `frame.fed` (INV-34, tc-feed-vectors.json fedEnd). */
+    fun fed(f: FedFrame): JsonObject = obj("destAt" to JsonPrimitive(f.destAt), "source" to JsonPrimitive(f.source), "lateS" to JsonPrimitive(f.lateS))
 
     /** S8a: `frame.plan` (tc-plan-vectors.json). */
     fun plan(p: PlanFrame): JsonObject = obj(
@@ -446,7 +450,7 @@ object TravelDecode {
 
     fun planIn(o: JsonObject, t: Double) = PlanIn(t, J.str(o["mode"]) ?: "now", J.num(o["at"]), J.bool(o["ok"]) ?: true,
         if (o.containsKey("rows")) J.arr(o["rows"]).map { planRow(it.jsonObject) } else null, J.num(o["moved"]), J.obj(o["walk"])?.let { walkIn(it) },
-        J.int(o["tz"]), J.bool(o["closed"]) ?: false)
+        J.int(o["tz"]), J.bool(o["closed"]) ?: false, J.bool(o["page"]) ?: false)
 
     /** (S8a) The plan memory of an INV-33 case. */
     fun planMemory(o: JsonObject) = PlanMemory().apply {

@@ -30,12 +30,15 @@ object PlanRows {
     /**
      * The rows on Plan's screen (once each) as one `plan` event; a failed ask with none on screen says so (`ok` false: the
      * core then keeps no rows and says no "No trips"), a successful one with none is the empty answer (No trips, plan-13).
+     * (travel S8b) `page`: the rows came with a later page or the other ways, not the main answer: they replace the rows
+     * judged but never the main ask's time or its failure (`TC.Plan`, tc-plan-vectors `page`).
      */
-    fun event(t: Double, at: Double?, arriveBy: Boolean, rows: List<DoorTrip>, failed: Boolean, here: GeoPoint?, walk: WalkIn?, tz: Int?): PlanIn {
+    fun event(t: Double, at: Double?, arriveBy: Boolean, rows: List<DoorTrip>, failed: Boolean, here: GeoPoint?, walk: WalkIn?, tz: Int?,
+              page: Boolean = false): PlanIn {
         val once = rows.distinctBy { it.id }
         val m = mode(at, arriveBy)
-        return if (failed && once.isEmpty()) PlanIn(t, m, at, ok = false, walk = walk, tz = tz)
-        else PlanIn(t, m, at, rows = once.map { row(it, here) }, walk = walk, tz = tz)
+        return if (failed && once.isEmpty()) PlanIn(t, m, at, ok = false, walk = walk, tz = tz, page = page)
+        else PlanIn(t, m, at, rows = once.map { row(it, here) }, walk = walk, tz = tz, page = page)
     }
 }
 

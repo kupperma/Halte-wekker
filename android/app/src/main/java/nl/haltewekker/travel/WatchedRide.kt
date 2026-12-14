@@ -31,8 +31,9 @@ object WatchedRide {
     fun live(t: DoorTrip, live: DockFresh.Live?): Double? =
         DockFresh.live(live?.seen, live?.fed, if (t.first.live) t.first.departure else null)
 
-    /** Cancelled at your stop, by the answer it came with or the service's own. */
-    fun cancelled(t: DoorTrip, live: DockFresh.Live?): Boolean = t.first.cancelled || live?.seen?.cancelled == true
+    /** Cancelled at your stop, by the answer it came with or the service's own; (travel S8b, dock-5) or NS's board. */
+    fun cancelled(t: DoorTrip, live: DockFresh.Live?): Boolean =
+        t.first.cancelled || live?.seen?.cancelled == true || live?.ns?.cancelled == true
 
     /** `DockHold`'s input for a way: from you to its first stop, your speed, its live time. */
     fun hold(t: DoorTrip, live: DockFresh.Live?, fix: Fix?, now: Double): DockHold.Input {

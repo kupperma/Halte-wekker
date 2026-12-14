@@ -3353,7 +3353,7 @@ class RideService : Service() {
         val was = watchDest
         watch = st; watchDest = null
         watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
-        watchAsked.clear(); fedAsked.clear()
+        watchAsked.clear(); fedAsked.clear(); boardAsked.clear()
         lastGate = null
         Notifications.cancelGateAsk(this)
         watchJob?.cancel(); watchJob = null
@@ -3369,6 +3369,7 @@ class RideService : Service() {
 
     private val watchAsked = HashMap<String, Double>()      // way key → when its own trip was last asked
     private val fedAsked = HashMap<String, Double>()        // way key → when OVapi's trip updates were last asked
+    private val boardAsked = HashMap<String, Double>()      // way key → when NS's board was last asked (travel S8b, dock-5)
 
     /** The look for the core (`WatchedRide.input`); the reason to stop when the core says the trip has gone, else null. */
     private fun watchCore(r: WaitWatch.Request, here: nl.haltewekker.travel.WatchedRide.Fix?, now: Double): String? {
@@ -3411,6 +3412,20 @@ class RideService : Service() {
                         // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
                         nl.haltewekker.live.TripUpdatesFeed.departure(f)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
                             ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; nl.haltewekker.ui.DockFeed.send(this@RideService, force = true) }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+                }
+            }
+            // (travel S8b, dock-5) a train: NS's board from 30 min before it leaves, once a minute (`DockBoard`): its live
+            // time with the board's own fetch time and its platform go to `WaitStore.live`, and the dock's look at once
+            if (nl.haltewekker.travel.DockBoard.due(boardAsked[k], f.isTrain, l?.seen?.departure ?: f.departure, now)) {
+                boardAsked[k] = now
+                scope.launch {
+                    try {
+                        val code = nl.haltewekker.friends.NSCodes.get(this@RideService).railCode(f.fromId, f.fromStop, f.fromLat, f.fromLon)
+                        if (code != null) nl.haltewekker.travel.DockBoard.ask(code, f.num, f.scheduledDeparture, Iso.now())?.let { h ->
+                            WaitStore.heard(k) { it.copy(ns = h.board, nsPlatform = h.platform) }
+                            nl.haltewekker.ui.DockFeed.send(this@RideService, force = true)
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
             }

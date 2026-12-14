@@ -215,9 +215,11 @@ object Transit {
         return st
     }
 
-    private suspend fun nsBoard(code: String): List<NSLiveMerge.Dep>? {
+    /** (travel S8b, live-13) The board with when it was fetched: a failed fetch gives the last one with its own age (up to
+     *  `TC.Time.LAST_LIVE`), never stamped now. */
+    private suspend fun nsBoard(code: String): Pair<Double, List<NSLiveMerge.Dep>>? {
         val now = Iso.now()
-        nsBoards[code]?.takeIf { now - it.first < 45 }?.let { return it.second }
+        nsBoards[code]?.takeIf { now - it.first < 45 }?.let { return it }
         val be = nl.haltewekker.core.Country.liveboardParams(code)
         val list = if (be != null) {
             val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/liveboard", be)
@@ -225,27 +227,28 @@ object Transit {
         } else {
             val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to code))
             if (a.status == 200) NSLiveMerge.parse(a.text) else null
-        } ?: return nsBoards[code]?.second
+        } ?: return nsBoards[code]?.takeIf { now - it.first <= nl.haltewekker.travelcore.Time.LAST_LIVE }
         if (nsBoards.size > 20) nsBoards.clear()
         nsBoards[code] = now to list
-        return list
+        return now to list
     }
 
     /**
      * (iOS 0.42.8 `nsLive`) Fastest trip's ways at a station with NS's live times (iRail's in Belgium), by train
-     * number: a late train is moved to its live time, and a way whose changes it no longer makes goes.
+     * number: a late train is moved to its live time, and a way whose changes it no longer makes goes. `answered`: when
+     * the ways' question went (travel S8b: a board fetched before it is not laid over a train already live in the answer).
      */
-    suspend fun nsLive(c: android.content.Context, trips: List<DoorTrip>, here: GeoPoint?): List<DoorTrip> {
+    suspend fun nsLive(c: android.content.Context, trips: List<DoorTrip>, here: GeoPoint?, answered: Double? = null): List<DoorTrip> {
         if (here == null || trips.none { it.first.isTrain && it.first.num.isNotEmpty() }) return trips
         val st = try { stationAt(here) } catch (_: Exception) { null } ?: return trips
         val code = nl.haltewekker.friends.NSCodes.get(c).railCode(st.id, st.name, st.lat, st.lon) ?: return trips
-        val board = try { nsBoard(code) } catch (_: Exception) { null } ?: return trips
+        val (boardAt, board) = try { nsBoard(code) } catch (_: Exception) { null } ?: return trips
         val ways = trips.map { t ->
             NSLiveMerge.Way(t.start, t.end, t.rides.map { r ->
                 NSLiveMerge.Leg(r.tripId, r.num, r.isTrain, r.departure, r.scheduledDeparture, r.arrival, r.scheduledArrival, r.live, r.toStop, r.walkBefore)
             })
         }
-        val out = NSLiveMerge.apply(ways, board, Iso.now())
+        val out = NSLiveMerge.apply(ways, board, Iso.now(), boardAsOf = boardAt, answered = answered)
         var moved = 0
         val kept = trips.zip(out).mapNotNull { (t, w) ->
             if (w == null) return@mapNotNull null

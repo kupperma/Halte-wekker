@@ -17,7 +17,8 @@ data class PlanRowIn(val id: String, val start: Double, val arrive: Double, val 
  * `closed`: Plan closed (the plan memory goes).
  */
 data class PlanIn(val t: Double, val mode: String = "now", val at: Double? = null, val ok: Boolean = true, val rows: List<PlanRowIn>? = null,
-                  val moved: Double? = null, val walk: WalkIn? = null, val tz: Int? = null, val closed: Boolean = false)
+                  val moved: Double? = null, val walk: WalkIn? = null, val tz: Int? = null, val closed: Boolean = false,
+                  val page: Boolean = false)
 
 /** One frame row: its state (INV-33) and whether it can be taken (open or mayBeLate). */
 data class PlanRow(val id: String, val state: String, val takeable: Boolean)
@@ -134,6 +135,9 @@ object Plan {
         p.at = e.at
         p.walk = e.walk
         p.moved = e.moved ?: 0.0
+        // (S8b, LOW lastMainAsk) a later page of the same question: its rows as an answer's, but lastAsk and failed stay
+        // the main ask's, and a failed page changes nothing
+        if (e.page) { if (e.ok && e.rows != null) p.rows = e.rows.distinctBy { it.id }; return }
         if (!e.ok) { p.failed = true; p.lastAsk = e.t }
         else if (e.rows != null) { p.rows = e.rows.distinctBy { it.id }; p.failed = false; p.lastAsk = e.t }
     }

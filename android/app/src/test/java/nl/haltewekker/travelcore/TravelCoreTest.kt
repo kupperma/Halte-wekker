@@ -44,7 +44,7 @@ class TravelCoreTest {
         assertEquals("one test per invariant", setOf("INV-01", "INV-02", "INV-03", "INV-04", "INV-05", "INV-06", "INV-07", "INV-08",
             "INV-09", "INV-10", "INV-38", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36",
             "INV-14b", "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21", "INV-22", "INV-23", "INV-24", "INV-37",
-            "INV-25", "INV-26", "INV-28", "INV-27", "INV-29", "INV-30", "INV-31", "INV-32", "INV-33"), J.sections(inv))
+            "INV-25", "INV-26", "INV-28", "INV-27", "INV-29", "INV-30", "INV-31", "INV-32", "INV-33", "INV-34", "INV-35"), J.sections(inv))
         assertEquals(setOf("state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget", "seen"), J.sections(TravelFiles.json("tc-dock-vectors.json")))
         assertEquals(setOf("rideKey", "tripKey", "dockedChange", "handoff", "restore"), J.sections(TravelFiles.json("tc-keys-vectors.json")))
         assertEquals(setOf("boardIndex", "target", "bind", "trustKey", "titles", "arrival", "nextStop", "wayOn", "kind", "source"), J.sections(ride))
