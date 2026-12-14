@@ -141,9 +141,11 @@ enum ResultsChart {
     /// (0.53.2) The trips with a row in the window starting at `start`: whole ones only (you set off in the window, and
     /// it's there within `maxSpan`), the best one and one per first line first, the rest by when they're there
     /// (`TripVariety.pick`); by when they leave.
-    static func rows(_ trips: [Trip], start: Double, now: Double, best: String? = nil, max mx: Int = maxRows) -> [Trip] {
+    /// (travel S8a) `open`: whether a trip can still be taken, as the Plan frame says; nil: `catchable` at `now`.
+    static func rows(_ trips: [Trip], start: Double, now: Double, best: String? = nil, max mx: Int = maxRows,
+                     open: ((Trip) -> Bool)? = nil) -> [Trip] {
         let inWin: [Trip] = trips.filter { $0.start >= start && $0.depart < start + window && $0.arrive <= start + maxSpan }
-        return TripVariety.pick(inWin, now: now, best: best, max: mx)
+        return TripVariety.pick(inWin, now: now, best: best, max: mx, open: open)
     }
 
     /// (0.53.2) The track's time for these rows: to the half hour after the last one is there, at least two hours, at
@@ -170,7 +172,12 @@ enum ResultsChart {
     /// The best trip: the hotfix's pick (`SafePick`: the soonest there, unless its change is tight and a safe one is
     /// there at most 10 min later) among the ones you can still catch.
     static func best(_ trips: [Trip], now: Double, fastest: String?) -> String? {
-        let open: [Trip] = trips.filter { catchable($0, now: now) }
+        best(trips, open: { catchable($0, now: now) }, fastest: fastest)
+    }
+
+    /// (travel S8a, plan-5) The best trip among the ones the Plan frame says can be taken (`frame.plan`, INV-33).
+    static func best(_ trips: [Trip], open can: (Trip) -> Bool, fastest: String?) -> String? {
+        let open: [Trip] = trips.filter(can)
         let ways: [SafePick.Way] = open.map { SafePick.Way(id: $0.id, arrive: $0.arrive, tight: $0.tight) }
         let f: String? = open.contains(where: { $0.id == fastest }) ? fastest : nil
         return SafePick.suggested(ways, fastest: f)
@@ -269,6 +276,39 @@ enum ResultsChart {
         case .tooLate: p = "Too late for"
         case .cancelled: p = "Cancelled"
         }
+        return said(t, p, best: best, bestWord: bw, off: off)
+    }
+
+    /// (travel S8a, SPEC 4.14) A Plan row's state as the frame gives it (`frame.plan`, INV-33): the core's
+    /// `open|mayBeLate|tooLate|departed|cancelled|afterDeadline`.
+    enum Row: String, Equatable { case open, mayBeLate, tooLate, departed, cancelled, afterDeadline }
+
+    /// (travel S8a) The label with the frame's state: a no-live late bus you can still reach "may be late" (plan-4); a
+    /// trip there after the deadline is drawn as too late (plan-3).
+    static func label(_ t: Trip, row: Row, best: Bool, bestWord bw: String, off: Int) -> String {
+        let p: String
+        switch row {
+        case .open: p = "Leave"
+        case .mayBeLate: p = "May be late, leave"
+        case .departed: p = "Departed"
+        case .tooLate, .afterDeadline: p = "Too late for"
+        case .cancelled: p = "Cancelled"
+        }
+        return said(t, p, best: best, bestWord: bw, off: off)
+    }
+
+    /// (travel S8a) The line under the times with the frame's state: "May be late · …" (orange) for a no-live late bus
+    /// you can still reach, "Too late · …" for one there after the deadline; else `tag`.
+    static func tag(_ t: Trip, row: Row, best: Bool, bestWord bw: String) -> (text: String, tone: Tone) {
+        let base = tag(t, best: best, bestWord: bw)
+        switch row {
+        case .mayBeLate: return ("May be late \u{00B7} " + base.text, .warning)
+        case .afterDeadline: return ("Too late \u{00B7} " + base.text, .warning)
+        default: return base
+        }
+    }
+
+    private static func said(_ t: Trip, _ p: String, best: Bool, bestWord bw: String, off: Int) -> String {
         let mins: Int = Int(((t.arrive - t.depart) / 60).rounded())
         var s: String = "\(p) \(hhmm(t.depart, off: off)), arrive \(hhmm(t.arrive, off: off)), \(duration(mins)), \(lines(t.legs))."
         if t.tight { s += " " + (t.tightWords ?? "Tight change") + "." }

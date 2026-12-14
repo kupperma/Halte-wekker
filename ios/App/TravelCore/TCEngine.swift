@@ -22,6 +22,8 @@ extension TC {
         var trip = TripMemory()
         /// (S5) The docked trip by its TripKey, the reminded key, the itinerary's version, the Memo last emitted.
         var dock = DockMemory()
+        /// (S8a) The last plan answer (TCPlan).
+        var plan = PlanMemory()
         /// Once-per-key memory of the guard lines (`guard|INV-xx|<key>`).
         var once: Set<String> = []
         /// The last event's time, whole seconds (the frame's `t`).
@@ -52,6 +54,8 @@ extension TC {
         case restore(RestoreIn)
         /// (S7, SPEC 4.13) A rebuild the host is about to make; it writes it only on the step's `edit` effect.
         case edit(EditIn)
+        /// (S8a, SPEC 4.14) One plan answer and its mode (`PlanTripModel` on each answer and each re-read of the stores).
+        case plan(PlanIn)
 
         var t: Double {
             switch self {
@@ -65,6 +69,7 @@ extension TC {
             case .dock(let d): return d.t
             case .restore(let r): return r.t
             case .edit(let ed): return ed.t
+            case .plan(let p): return p.t
             }
         }
     }
@@ -128,6 +133,8 @@ extension TC {
         var dock: DockFrame?
         /// (S5) The itinerary's version and who planned each leg; with the dock frame. (S7) Its edits' legs, `meant`.
         var itinerary: ItinFrame?
+        /// (S8a) The Plan screen's rows by Reach and the deadline; nil before the first plan answer.
+        var plan: PlanFrame?
     }
 
     /// One step's result.
@@ -185,6 +192,9 @@ extension TC {
                 // (S7) a take of another trip starts a new itinerary
                 if Dock.take(u) != nil, s.dock.key != k0 { Itinerary.clear(&s.dock) }
             case .dock(let d): effects = Dock.dock(&s.dock, d)
+            case .plan:
+                // (S8a) the answer is kept below (`Plan.step`); the dock and the ride are left as they were
+                effects = []
             case .restore(let r):
                 effects = Dock.restore(&s.dock, once: &s.once, r)
                 bitBefore = false
@@ -300,13 +310,26 @@ extension TC {
         var restoring = false
         if case .restore = e { restoring = true }
         Itinerary.tail(&s, &frame, &effects, &violations, restore: restoring)
+        // (S8a) the Plan rows at this step's time from the last answer, then INV-33 (repaired by recomputing, only
+        // ever less takeable)
+        Plan.step(&s.plan, e)
+        if let pf = Plan.frame(s.plan, t: t) {
+            let found33: [Violation] = Plan.check(pf, s.plan, t: t)
+            frame.plan = found33.isEmpty ? pf : Plan.repair(pf, s.plan, t: t, found: found33)
+            for v in found33 {
+                violations.append(v)
+                if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                    effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "plan" : v.key)))
+                }
+            }
+        }
         return Step(frame: frame, effects: effects, violations: violations)
     }
 
     /// (S5) The event is the dock's: `dock`, `restore`, or a `user` event with an S5 member.
     static func isDockEvent(_ e: Event) -> Bool {
         switch e {
-        case .dock, .restore, .edit: return true
+        case .dock, .restore, .edit, .plan: return true
         case .user(let u): return Dock.isS5(u)
         default: return false
         }
@@ -359,8 +382,8 @@ extension TC {
         case .change(let c):
             // (S3a) the host's change snapshot; the frame is made below
             s.change.last = c
-        case .dock, .restore, .edit:
-            // (S5, S7) the dock's and the itinerary's own rules (`step`)
+        case .dock, .restore, .edit, .plan:
+            // (S5, S7, S8a) the dock's, the itinerary's and the plan's own rules (`step`)
             break
         }
         let frame = Frame(t: s.t, watch: s.watch.last.map(Watch.frame), ride: ride, start: s.start.frame,
@@ -389,7 +412,7 @@ extension TC {
             changeStep = true
         case .ride, .clock:
             alongStep = true
-        case .watch, .dock, .restore, .edit:
+        case .watch, .dock, .restore, .edit, .plan:
             break
         }
         var violations: [Violation]
@@ -440,7 +463,7 @@ extension TC {
         switch e {
         case .change, .ride, .clock:
             all += changeAndTrip(&s, e, ride: fixed.ride, frame: fixed, out: &out)
-        case .watch, .look, .startResult, .user, .dock, .restore, .edit:
+        case .watch, .look, .startResult, .user, .dock, .restore, .edit, .plan:
             break
         }
         fixed.change = s.change.frame

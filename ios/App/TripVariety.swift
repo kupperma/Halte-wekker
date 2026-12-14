@@ -10,9 +10,9 @@ enum TripVariety {
     /// A trip's first line as said ("bus 305", "IC"); none without a ride.
     static func key(_ t: ResultsChart.Trip) -> String { t.legs.first.map(ResultsChart.word) ?? "" }
 
-    private static func before(_ a: ResultsChart.Trip, _ b: ResultsChart.Trip, now: Double) -> Bool {
-        let oa: Int = ResultsChart.catchable(a, now: now) ? 0 : 1
-        let ob: Int = ResultsChart.catchable(b, now: now) ? 0 : 1
+    private static func before(_ a: ResultsChart.Trip, _ b: ResultsChart.Trip, open: (ResultsChart.Trip) -> Bool) -> Bool {
+        let oa: Int = open(a) ? 0 : 1
+        let ob: Int = open(b) ? 0 : 1
         if oa != ob { return oa < ob }
         if a.arrive != b.arrive { return a.arrive < b.arrive }
         if a.depart != b.depart { return a.depart > b.depart }
@@ -21,11 +21,15 @@ enum TripVariety {
 
     /// At most `max` of `trips`: the best one (while you can catch it), then the soonest there of each first line, then
     /// the rest by when they're there (the ones you can still catch first); by when they leave.
-    static func pick(_ trips: [ResultsChart.Trip], now: Double, best: String?, max mx: Int) -> [ResultsChart.Trip] {
-        let order: [ResultsChart.Trip] = trips.sorted { before($0, $1, now: now) }
+    /// (travel S8a) `open`: whether a trip can still be taken, as the Plan frame says (`frame.plan`, INV-33); nil: the
+    /// chart's own rule at `now` (the vectors' rows).
+    static func pick(_ trips: [ResultsChart.Trip], now: Double, best: String?, max mx: Int,
+                     open: ((ResultsChart.Trip) -> Bool)? = nil) -> [ResultsChart.Trip] {
+        let can: (ResultsChart.Trip) -> Bool = open ?? { ResultsChart.catchable($0, now: now) }
+        let order: [ResultsChart.Trip] = trips.sorted { before($0, $1, open: can) }
         var chosen: [ResultsChart.Trip] = []
         var keys = Set<String>()
-        if mx > 0, let b = order.first(where: { $0.id == best && ResultsChart.catchable($0, now: now) }) {
+        if mx > 0, let b = order.first(where: { $0.id == best && can($0) }) {
             chosen.append(b)
             keys.insert(key(b))
         }

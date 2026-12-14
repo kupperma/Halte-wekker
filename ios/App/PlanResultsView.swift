@@ -95,6 +95,8 @@ struct PlanResultsView: View {
     var onBoard: (() -> Void)? = nil
 
     @EnvironmentObject var near: NearMe
+    /// (travel S8a) The rows' states, Take and the chart window come from the core's Plan frame (`frame.plan`).
+    @ObservedObject private var travel: TravelHost = TravelHost.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -126,7 +128,22 @@ struct PlanResultsView: View {
     private var lastDep: Double? { model.pageFrom }
     /// (never before where it opened: a first answer of an hour's trips doesn't pull the window back)
     private var hi: Double { max(max(lo, start0), ResultsChart.maxStart(lastDepart: lastDep, now: nowT, off: off)) }
-    private var bestId: String? { ResultsChart.best(model.options.map(ResultsChart.trip), now: nowT, fastest: model.suggested) }
+    /// (travel S8a, SPEC 4.14) The Plan frame's rows by id: each trip's state by Reach and the deadline (INV-33).
+    private var planRows: [String: TC.PlanFrame.Row] {
+        Dictionary((travel.frame.plan?.rows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+    /// (travel S8a) A trip can be taken only when the frame says so (open or may be late); not in the frame: not.
+    private func canTake(_ t: ResultsChart.Trip) -> Bool { planRows[t.id]?.takeable ?? false }
+    /// (travel S8a) A trip's state as the frame says it; not in the frame (yet): too late.
+    private func rowState(_ t: ResultsChart.Trip) -> ResultsChart.Row {
+        planRows[t.id].flatMap { ResultsChart.Row(rawValue: $0.state) } ?? .tooLate
+    }
+    /// (travel S8a, plan-5) The best over every row on the chart that can be taken now (the frame's), not over the first
+    /// answer only.
+    private var bestId: String? {
+        let rows: [String: TC.PlanFrame.Row] = planRows
+        return ResultsChart.best(all, open: { rows[$0.id]?.takeable ?? false }, fastest: model.suggested)
+    }
     private var bestWord: String { ResultsChart.bestWord(dest: destName, home: home) }
     private var anchor: (Double?, Bool) {
         switch model.when {
@@ -139,7 +156,7 @@ struct PlanResultsView: View {
     /// The pick: the one you tapped while it can be caught, else the best.
     private var pickId: String? {
         let rows: [ResultsChart.Trip] = all
-        if let p = model.pickedId, let t = rows.first(where: { $0.id == p }), ResultsChart.catchable(t, now: nowT) { return p }
+        if let p = model.pickedId, let t = rows.first(where: { $0.id == p }), canTake(t) { return p }
         return bestId
     }
 
@@ -170,8 +187,13 @@ struct PlanResultsView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
                 now = Date()
+                // (travel S8a, plan-5) the same clock re-reads the stores and asks again when `PlanRefresh.due`
+                await model.refresh(here: near.position)
             }
         }
+        // (travel S8a, plan-17) the chart window opens where the frame says: at the half hour at or before the earliest
+        // row you can still take, so one whose door start is just before now's half hour has its row
+        .onChange(of: windowKey) { _, _ in openAtFrameWindow() }
         .task(id: moreKey) {
             // (0.54.20) never again by itself after a page that didn't come (Later asks again), nor after the last one today
             guard let l = lastDep, ResultsChart.needsMore(start: startT, loadedUntil: l), !model.moreLoading,
@@ -192,7 +214,7 @@ struct PlanResultsView: View {
         .task(id: model.pickedId) { await model.loadShapes(model.pickedId) }
         .onChange(of: startT) { old, new in
             guard old != new else { return }
-            let n: Int = ResultsChart.rows(all, start: new, now: nowT, best: bestId).count
+            let n: Int = ResultsChart.rows(all, start: new, now: nowT, best: bestId, open: canTake).count
             AccessibilityNotification.Announcement(ResultsChart.announcement(start: new, count: n, off: off)).post()
         }
         .sensoryFeedback(.selection, trigger: hourTicks)
@@ -259,6 +281,20 @@ struct PlanResultsView: View {
         startT = ResultsChart.initialStart(now: n, anchor: a.0, arriveBy: a.1, off: o)
         start0 = startT
         tickId = Int(((startT - origin) / ResultsChart.tick).rounded())
+    }
+
+    /// (travel S8a) The frame's window and the answer it belongs to.
+    private var windowKey: String { "\(travel.frame.plan?.window ?? 0)|\(model.options.first?.id ?? "")|\(model.loading)" }
+
+    /// (travel S8a, plan-17) While the window is where it opened (you haven't moved it), it moves back to the frame's
+    /// window (`frame.plan.window`) when that is earlier and within the chart.
+    private func openAtFrameWindow() {
+        guard let w0 = travel.frame.plan?.window, !model.loading, startT == start0 else { return }
+        let w: Double = Double(w0)
+        guard w < startT, w >= lo else { return }
+        startT = w
+        start0 = w
+        tickId = Int(((w - origin) / ResultsChart.tick).rounded())
     }
 
     private func step(_ by: Int) {
@@ -444,7 +480,7 @@ struct PlanResultsView: View {
         .buttonStyle(.plain).disabled(!on)
     }
 
-    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT, best: bestId) }
+    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT, best: bestId, open: canTake) }
 
     /// (0.53.2) Points per second: the track fits the rows' whole bars (`ResultsChart.span`), the flag's room kept free.
     private func scaleNow(_ w: Double) -> Double { ResultsChart.scale(width: w, span: ResultsChart.span(rowsNow(), start: startT)) }
@@ -576,12 +612,14 @@ struct PlanResultsView: View {
         let o: Double = origin
         let nowX: CGFloat = CGFloat((nowT - o) * k)
         let f: Int = off
-        let n0: Double = nowT
         let best: String? = bestId
+        let open: Set<String> = Set(rows.filter(canTake).map(\.id))
         ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
                 Self.drawGrid(ctx, size: size, origin: o, scale: k, nowX: nowX, off: f)
-                for (i, t) in rows.enumerated() { Self.drawRow(ctx, trip: t, row: i, origin: o, scale: k, now: n0, best: t.id == best, off: f) }
+                for (i, t) in rows.enumerated() {
+                    Self.drawRow(ctx, trip: t, row: i, origin: o, scale: k, open: open.contains(t.id), best: t.id == best, off: f)
+                }
             }
             .frame(width: total, height: h)
             skeletons(rows: rows.count, scale: k)
@@ -590,7 +628,7 @@ struct PlanResultsView: View {
                 ForEach(rows) { t in
                     Color.clear.frame(width: total, height: 44).contentShape(Rectangle())
                         .onTapGesture {
-                            guard ResultsChart.catchable(t, now: nowT) else { return }
+                            guard canTake(t) else { return }
                             pick(t.id)
                         }
                 }
@@ -624,11 +662,11 @@ struct PlanResultsView: View {
         ctx.fill(Path(CGRect(x: nowX - 1, y: 22, width: 2, height: size.height - 22)), with: .color(ResultsInk.text))
     }
 
-    nonisolated private static func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, scale k: Double, now: Double,
+    nonisolated private static func drawRow(_ ctx: GraphicsContext, trip t: ResultsChart.Trip, row i: Int, origin o: Double, scale k: Double, open: Bool,
                                             best: Bool, off: Int) {
         let y0: CGFloat = 26 + 44 * CGFloat(i)
         var c = ctx
-        c.opacity = ResultsChart.catchable(t, now: now) ? 1 : 0.38
+        c.opacity = open ? 1 : 0.38
         for g in ResultsChart.segments(t) {
             let pl = ResultsChart.place(from: g.from, to: g.to, origin: o, width: 0, minWidth: ResultsChart.minWidth(g.kind), scale: k)
             let x: CGFloat = CGFloat(pl.x)
@@ -715,10 +753,10 @@ struct PlanResultsView: View {
                 }
                 .accessibilityActions { a11yActions }
             ForEach(rows) { t in
-                let ok: Bool = ResultsChart.catchable(t, now: nowT)
+                let ok: Bool = canTake(t)
                 Color.clear.frame(width: w, height: 44)
                     .accessibilityElement()
-                    .accessibilityLabel(ResultsChart.label(t, now: nowT, best: t.id == bestId, bestWord: bestWord, off: off))
+                    .accessibilityLabel(ResultsChart.label(t, row: rowState(t), best: t.id == bestId, bestWord: bestWord, off: off))
                     .accessibilityAddTraits(t.id == pickId ? [.isButton, .isSelected] : .isButton)
                     .accessibilityHint(ok ? "Picks this one" : "")
                     .accessibilityAction { if ok { pick(t.id) } }
@@ -777,8 +815,8 @@ struct PlanResultsView: View {
     }
 
     private func bigRow(_ t: ResultsChart.Trip) -> some View {
-        let ok: Bool = ResultsChart.catchable(t, now: nowT)
-        let tag = ResultsChart.tag(t, best: t.id == bestId, bestWord: bestWord)
+        let ok: Bool = canTake(t)
+        let tag = ResultsChart.tag(t, row: rowState(t), best: t.id == bestId, bestWord: bestWord)
         let times: String = ResultsChart.hhmm(t.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(t.arrive, off: off)
         return Button { if ok { pick(t.id) } } label: {
             VStack(alignment: .leading, spacing: 6) {
@@ -794,7 +832,7 @@ struct PlanResultsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ResultsChart.label(t, now: nowT, best: t.id == bestId, bestWord: bestWord, off: off))
+        .accessibilityLabel(ResultsChart.label(t, row: rowState(t), best: t.id == bestId, bestWord: bestWord, off: off))
         .accessibilityAddTraits(t.id == pickId ? [.isButton, .isSelected] : .isButton)
         .accessibilityActions { a11yActions }
     }
@@ -835,7 +873,7 @@ struct PlanResultsView: View {
     @ViewBuilder private var bottom: some View {
         if let id = pickId, let t = model.trip(id) {
             let c: ResultsChart.Trip = ResultsChart.trip(t)
-            let tag = ResultsChart.tag(c, best: id == bestId, bestWord: bestWord)
+            let tag = ResultsChart.tag(c, row: rowState(c), best: id == bestId, bestWord: bestWord)
             let border: Color = tag.tone == .warning ? ResultsInk.warn : (tag.tone == .best ? ResultsInk.bestBorder : ResultsInk.hairline)
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(ResultsChart.hhmm(c.depart, off: off) + " \u{2192} " + ResultsChart.hhmm(c.arrive, off: off))

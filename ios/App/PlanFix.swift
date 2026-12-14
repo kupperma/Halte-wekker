@@ -176,3 +176,31 @@ enum NSLiveMerge {
         }
     }
 }
+
+/// (travel S8a, plan-5, SPEC 4.14) Plan stays fresh while it is open: the screen's existing 15 s clock re-reads the
+/// stores (where you are now, the rows' Reach) and asks the planner again only when this says so: never asked yet, at
+/// least 2 min since the last ask, or a move of 150 m or more from where it last asked (and then at least a minute
+/// after it, so a ride in a bus never asks on every tick). The ask goes through the Transitous limiter and `PlanMemo`
+/// like the first one. `lastPlace`: the last ask had a position of yours; `metresMoved`: from there to where you are
+/// now (nil: no position, or not planning from where you are). Plain values, tested (`PlanRefreshTests`).
+enum PlanRefresh {
+    /// s: the stores are re-read this often (the screen's existing clock).
+    static let reread: Double = 15
+    /// s: the planner is asked again at most this often by time.
+    static let every: Double = 120
+    /// m: or after a move this far.
+    static let moved: Double = 150
+    /// s: but never sooner than this after the last ask.
+    static let floor: Double = 60
+
+    static func due(lastAsk: Double?, lastPlace: Bool, now: Double, metresMoved: Double?) -> Bool {
+        guard let last = lastAsk, last.isFinite, now.isFinite else { return true }
+        let since: Double = now - last
+        if since >= every { return true }
+        guard since >= floor else { return false }
+        // a first position after an ask without one counts as a move
+        if !lastPlace { return metresMoved != nil }
+        guard let m = metresMoved, m.isFinite else { return false }
+        return m >= moved
+    }
+}
