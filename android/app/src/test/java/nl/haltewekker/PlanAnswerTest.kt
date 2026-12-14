@@ -4,6 +4,7 @@ import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
 import nl.haltewekker.data.Ride
 import nl.haltewekker.data.TransitParse
+import nl.haltewekker.travel.ChangeFloor
 import nl.haltewekker.travel.PlanAnswer
 import nl.haltewekker.travel.PlanRows
 import nl.haltewekker.travel.ResultsChart
@@ -85,5 +86,105 @@ class PlanAnswerTest {
         assertEquals(ResultsChart.State.DEPARTED, ResultsChart.drawn("departed"))
         // candidates: each way once, by departure, nothing dropped (the core keeps)
         assertEquals(listOf(gone.id, late.id), TransitParse.candidates(listOf(late, gone, late)).map { it.id })
+    }
+
+    private fun ride(trip: String, line: String, train: Boolean, dep: Double, arr: Double, live: Boolean = true) =
+        Ride(trip, line, line, train, dep, dep, arr, arr, if (train) "Station" else "Stop", if (train) "stop:2" else "stop:1", "Place",
+            live = live, fromLat = if (train) 51.44 else 51.6905, fromLon = if (train) 5.48 else 5.30)
+
+    private fun judge(s: State, here: GeoPoint?): (List<DoorTrip>) -> nl.haltewekker.travelcore.PlanFrame? =
+        { rows -> TC.step(s, Event.Plan(PlanRows.event(t0, null, false, rows, false, here, null, 3600))).frame.plan }
+
+    private val floorTight: (DoorTrip) -> Boolean = { ChangeFloor.tightAt(it) != null }
+
+    /**
+     * (S8a review, high) The tight change is floored before the core's dominance, as main floored before its own: a 305
+     * at +5 min with 10 min to the IC and a later 305 with 2 min to the same IC. By door start the later one dominates
+     * (sets off later, there as soon), so floored after the keep the safe trip was gone and only the tight one was left;
+     * floored first (against the ways the core calls open) the safe one stays and the tight one goes.
+     */
+    @Test fun tightChangeFlooredBeforeTheKeep() {
+        val here = GeoPoint(51.69, 5.30)
+        val safe = DoorTrip(listOf(ride("B1", "305", false, t0 + 300, t0 + 1500), ride("IC1", "IC", true, t0 + 2100, t0 + 4000)), t0 + 120, t0 + 4200)
+        val tight = DoorTrip(listOf(ride("B2", "305", false, t0 + 900, t0 + 1980), ride("IC1", "IC", true, t0 + 2100, t0 + 4000)), t0 + 720, t0 + 4200)
+        assertTrue(floorTight(tight)); assertFalse(floorTight(safe))
+        val cands = TransitParse.candidates(listOf(tight, safe))
+        // the core alone keeps only the tight one (it dominates by door start); flooring what it kept could not bring the safe one back
+        val f = judge(State(), here)(cands)!!
+        assertEquals(listOf(tight.id), f.keep)
+        assertEquals(listOf(tight.id), ChangeFloor.keep(cands.filter { it.id in f.keep }, floorTight).map { it.id })
+        // floored first: the safe one stays, as main's keepUseful
+        val got = PlanAnswer.kept(cands, emptyList(), 6, floorTight, judge(State(), here))!!
+        assertEquals(listOf(safe.id), got.map { it.id })
+        assertEquals(TransitParse.keepUseful(listOf(tight, safe), t0, 6, tight = floorTight).map { it.id }, got.map { it.id })
+        // a safe trip you can no longer take is no reason to drop the tight one: its bus left 10 min ago
+        val left = DoorTrip(listOf(ride("B0", "305", false, t0 - 600, t0 + 600), ride("IC1", "IC", true, t0 + 2100, t0 + 4000)), t0 - 780, t0 + 4200)
+        assertEquals(listOf(tight.id), PlanAnswer.kept(TransitParse.candidates(listOf(tight, left)), emptyList(), 6, floorTight, judge(State(), here))!!.map { it.id })
+        // the core out: null (Plan then keeps by main's rule)
+        assertNull(PlanAnswer.kept(cands, emptyList(), 6, floorTight) { null })
+    }
+
+    /**
+     * (S8a review, plan-13) A successful empty answer also drops the later pages and the other ways (as iOS): with the
+     * other way of the answer before still on screen the core would judge it and Plan would draw a trip, not No trips.
+     */
+    @Test fun emptyAnswerDropsTheOtherWays() {
+        assertTrue(PlanAnswer.dropsExtras(got = false, failed = false))
+        assertFalse("a failed ask keeps what is shown", PlanAnswer.dropsExtras(got = false, failed = true))
+        assertFalse(PlanAnswer.dropsExtras(got = true, failed = false))
+        val here = GeoPoint(51.69, 5.30)
+        val answer = listOf(way("T1", t0 + 120, t0 + 300, t0 + 3000))
+        val alt = listOf(way("V1", t0 + 240, t0 + 420, t0 + 3300))
+        // the ways on screen: the answer, then each other way's departure once
+        assertEquals(listOf("T1", "V1").map { "$it|${(t0 + if (it == "T1") 300 else 420).toLong()}" }, PlanAnswer.onScreen(answer, emptyList(), alt + answer).map { it.id })
+        fun after(dropped: Boolean): nl.haltewekker.travelcore.PlanFrame {
+            val s = State()
+            judge(s, here)(PlanAnswer.onScreen(answer, emptyList(), alt))
+            val keep = if (dropped) emptyList() else alt
+            return TC.step(s, Event.Plan(PlanRows.event(t0 + 60, null, false, PlanAnswer.onScreen(emptyList(), emptyList(), keep), false, here, null, 3600))).frame.plan!!
+        }
+        val kept = after(dropped = false)
+        assertTrue("the old other way drawn as a trip to take", kept.rows.any { it.takeable })
+        assertNull(kept.words)
+        val gone = after(dropped = true)
+        assertEquals(emptyList<Any>(), gone.rows)
+        assertEquals("No trips", gone.words)
+    }
+
+    /**
+     * (S8a review) The chart draws what the core says: Take, the best, the words. A trip the core has not judged is not
+     * offered; main's clock rule only with no plan frame at all (the core out). The best is an open trip; a late bus with
+     * no live time only when none is open.
+     */
+    @Test fun chartFollowsTheCore() {
+        fun trip(id: String, start: Double, arrive: Double) =
+            ResultsChart.Trip(id, start, start + 120, arrive, listOf(ResultsChart.Leg("bus", "5", start + 120, arrive - 60)))
+        val now = t0
+        val open = trip("A", t0 + 60, t0 + 3000)
+        val late = trip("M", t0 - 300, t0 + 2400)           // there sooner, but only if it runs late
+        val after = trip("D", t0 + 120, t0 + 3600)
+        val unjudged = trip("X", t0 + 180, t0 + 2000)
+        val all = listOf(open, late, after, unjudged)
+        val core = mapOf("A" to "open", "M" to "mayBeLate", "D" to "afterDeadline")
+        val j = ResultsChart.judge(all, core, now)
+        assertEquals(listOf("open", "mayBeLate", "afterDeadline", "tooLate"), j.map(ResultsChart::row))
+        assertEquals(listOf(true, true, false, false), j.map(ResultsChart::takeable))
+        // the core out: main's clock rule (M's bus left 3 min ago by the timetable: departed; the rest to catch)
+        assertEquals(listOf("open", "departed", "open", "open"), ResultsChart.judge(all, null, now).map(ResultsChart::row))
+        // the best: the open one, though the late bus is there sooner; the late bus only when none is open
+        assertEquals("A", ResultsChart.best(j, null))
+        assertEquals("M", ResultsChart.best(j.filter { it.id != "A" }, null))
+        assertNull(ResultsChart.best(j.filter { it.id == "D" || it.id == "X" }, null))
+        // the rows: the ones you can take first
+        assertEquals(setOf("A", "M"), ResultsChart.rows(j, t0 - 1800, ResultsChart::takeable, "A", max = 2).map { it.id }.toSet())
+        // the words, as iOS: may be late (warning), too late after the deadline (warning)
+        val bw = "Best way home"
+        val jm = j.first { it.id == "M" }; val jd = j.first { it.id == "D" }; val ja = j.first { it.id == "A" }
+        assertEquals(ResultsChart.Tag("May be late · Direct · bus 5", "warning"), ResultsChart.tag(jm, ResultsChart.row(jm), false, bw))
+        assertEquals(ResultsChart.Tag("Too late · Direct · bus 5", "warning"), ResultsChart.tag(jd, ResultsChart.row(jd), false, bw))
+        assertEquals("best", ResultsChart.tag(ja, ResultsChart.row(ja), true, bw).tone)
+        assertTrue(ResultsChart.label(jm, ResultsChart.row(jm), false, bw, 3600).startsWith("May be late, leave "))
+        assertTrue(ResultsChart.label(jd, ResultsChart.row(jd), false, bw, 3600).startsWith("Too late for "))
+        assertTrue(ResultsChart.label(ja, ResultsChart.row(ja), true, bw, 3600).let { it.startsWith("Leave ") && it.endsWith(" $bw.") })
     }
 }

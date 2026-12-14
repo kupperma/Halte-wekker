@@ -2,6 +2,8 @@ package nl.haltewekker.travel
 
 import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.DoorTrip
+import nl.haltewekker.travelcore.Plan
+import nl.haltewekker.travelcore.PlanFrame
 import nl.haltewekker.travelcore.PlanIn
 import nl.haltewekker.travelcore.PlanRowIn
 import nl.haltewekker.travelcore.WalkIn
@@ -45,4 +47,31 @@ object PlanAnswer {
      * one keeps the last good ones (marked stale) unless none are shown.
      */
     fun replaces(got: Boolean, failed: Boolean, shown: Boolean): Boolean = got || !failed || !shown
+
+    /**
+     * (travel S8a review, plan-13) A successful answer with no trips also drops the later pages and the other ways (and
+     * asks no other ways for this question), as iOS `PlanTrip.run`: Plan then has no rows and says No trips, never the
+     * other ways of an earlier answer.
+     */
+    fun dropsExtras(got: Boolean, failed: Boolean): Boolean = !got && !failed
+
+    /** The ways on Plan's screen: the answer, then each later page's and other way's departure once (`PlanPick.sameDeparture`). */
+    fun onScreen(trips: List<DoorTrip>, more: List<DoorTrip>, alt: List<DoorTrip>): List<DoorTrip> =
+        (more + alt).fold(trips) { acc, m -> if (acc.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) }) acc + m else acc }
+
+    /**
+     * (travel S8a review) The ways of an answer (or a later page) that Plan keeps: the core judges them with the ways
+     * already on screen (`judge`: `frame.plan`); a tight bus-to-train change goes when one without it that the core calls
+     * open is there at most 35 min later (`ChangeFloor`, before the core's dominance, as main floored before its own, so
+     * a tight later trip never pushes out the safe one); the core judges what is left again and keeps; `keep` at most,
+     * by departure. Null: the core is out (SPEC 2.5: main's rule).
+     */
+    fun kept(cands: List<DoorTrip>, others: List<DoorTrip>, keep: Int, tight: (DoorTrip) -> Boolean,
+             judge: (List<DoorTrip>) -> PlanFrame?): List<DoorTrip>? {
+        val first = judge(cands + others) ?: return null
+        val open = first.rows.filter { it.state == Plan.OPEN }.map { it.id }.toSet()
+        val floored = ChangeFloor.keep(cands, tight) { it.id in open }
+        val k = (if (floored.size == cands.size) first else judge(floored + others) ?: return null).keep.toSet()
+        return floored.filter { it.id in k }.take(keep)
+    }
 }

@@ -162,7 +162,7 @@ object ResultsInk {
 
 /**
  * A planner way as the chart sees it (its lines as on its chips; tight and via in Plan's own words). (travel S8a)
- * `judged`: the travel core's state of the row (`frame.plan`), which the chart draws.
+ * `judged`: the row's state as drawn (`ResultsChart.judge`: the travel core's, `frame.plan`).
  */
 fun chartTrip(t: DoorTrip, judged: String? = null): ResultsChart.Trip = ResultsChart.Trip(
     t.id, t.start, t.first.departure, t.end,
@@ -171,12 +171,6 @@ fun chartTrip(t: DoorTrip, judged: String? = null): ResultsChart.Trip = ResultsC
             if (r.isTrain) LineLabel.trainLabel(r.line) else r.line, r.departure, r.arrival)
     },
     WayWords.tight(t), WayWords.tightWords(t), WayWords.via(t), t.first.cancelled, judged)
-
-/**
- * (travel S8a, SPEC 4.14, INV-33) A trip you can still take, as the core judged it (open, or a late bus with no live
- * time you can still reach); the chart's own clock rule only for a row the core has not judged.
- */
-private fun open(t: ResultsChart.Trip, now: Double): Boolean = ResultsChart.state(t, now) == ResultsChart.State.OPEN
 
 private fun offsetNow(t: Double): Int = java.util.TimeZone.getDefault().getOffset((t * 1000).toLong()) / 1000
 
@@ -247,11 +241,15 @@ fun PlanResults(
     // (travel S8a, SPEC 4.14) the core's Plan rows (`frame.plan`): each trip's state as the chart draws it, the window
     val planFlow = remember { TravelHost.frame.map { it.plan }.distinctUntilChanged() }
     val plan by planFlow.collectAsState(TravelHost.frame.value.plan)
-    val judged = remember(plan) { plan?.rows?.associate { it.id to it.state }.orEmpty() }
-    val chart = remember(trips, judged) { trips.map { chartTrip(it, judged[it.id]) } }
+    // (S8a review) each trip as the core judged it (`ResultsChart.judge`): one it has not judged is not offered; main's
+    // clock rule only with no plan frame at all (the core out, SPEC 2.5). Take, the best and the words follow the state
+    val judged = remember(plan) { plan?.rows?.associate { it.id to it.state } }
+    val chart = remember(trips, judged, now) { ResultsChart.judge(trips.map { chartTrip(it) }, judged, now) }
     val byId = remember(trips) { trips.associateBy { it.id } }
-    val bestId = remember(answer, now, judged) { ResultsChart.best(answer.map { chartTrip(it, judged[it.id]) }, now, null) }
-    val pickId = selected?.takeIf { s -> chart.any { it.id == s && open(it, now) } } ?: bestId
+    val chartById = remember(chart) { chart.associateBy { it.id } }
+    // the best among the answer's own ways: an open one; a may-be-late bus only when none is open
+    val bestId = remember(answer, chartById) { ResultsChart.best(answer.mapNotNull { chartById[it.id] }, null) }
+    val pickId = selected?.takeIf { s -> chartById[s]?.let(ResultsChart::takeable) == true } ?: bestId
     val pick = pickId?.let { byId[it] }
     val bw = ResultsChart.bestWord(destName, home)
 
@@ -278,7 +276,7 @@ fun PlanResults(
     LaunchedEffect(start, lastDep, loadingMore, moreFailed, moreEnd) {
         if (!loadingMore && !moreFailed && !moreEnd && lastDep != null && ResultsChart.needsMore(start, lastDep)) more(lastDep, false)
     }
-    val rows = ResultsChart.rows(chart, start, now, bestId)
+    val rows = ResultsChart.rows(chart, start, ResultsChart::takeable, bestId)
     // every window change: said politely (TalkBack)
     var said by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(start, rows.size) {
@@ -340,7 +338,7 @@ fun PlanResults(
                 extra()
                 if (error != null && trips.isEmpty()) Text(error, color = ResultsInk.text, fontSize = 15.sp,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(glassBottom).padding(16.dp))
-                if (pick != null) Bottom(pick, chartTrip(pick), pick.id == bestId, bw, glassBottom, big) { onTake(pick) }
+                if (pick != null) Bottom(pick, chartById[pick.id] ?: chartTrip(pick), pick.id == bestId, bw, glassBottom, big) { onTake(pick) }
             }
         }
     }
@@ -543,7 +541,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                             detectTapGestures { o ->
                                 val i = ((o.y - 26.dp.toPx()) / 44.dp.toPx()).toInt()
                                 val t = rows.getOrNull(i)
-                                if (o.y >= 26.dp.toPx() && t != null && open(t, now)) {
+                                if (o.y >= 26.dp.toPx() && t != null && ResultsChart.takeable(t)) {
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onSelect(t.id)
                                 }
                             }
@@ -575,7 +573,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                             drawRect(ResultsInk.text, Offset(nx - 1.dp.toPx(), 22.dp.toPx()), Size(2.dp.toPx(), size.height - 22.dp.toPx()))
                             rows.forEachIndexed { i, tr ->
                                 val y0 = top + i * rh
-                                val a = if (open(tr, now)) 1f else 0.38f
+                                val a = if (ResultsChart.takeable(tr)) 1f else 0.38f
                                 ResultsChart.segments(tr).forEach { g ->
                                     val p = ResultsChart.place(g.from, g.to, origin, 0.0, ResultsChart.minWidth(g.kind).dp.toPx().toDouble(), pps.toDouble())
                                     val gx = p.x.toFloat(); val gw = p.w.toFloat()
@@ -632,9 +630,9 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                 // one element per trip for TalkBack (touches pass through to the chart)
                 Column(Modifier.fillMaxWidth().offset(y = 26.dp)) {
                     rows.forEach { tr ->
-                        val ok = open(tr, now)
+                        val ok = ResultsChart.takeable(tr)
                         Box(Modifier.fillMaxWidth().height(44.dp).semantics {
-                            contentDescription = ResultsChart.label(tr, now, tr.id == bestId, bw, off)
+                            contentDescription = ResultsChart.label(tr, ResultsChart.row(tr), tr.id == bestId, bw, off)
                             selected = tr.id == pickId
                             if (ok) onClick("Pick") { onSelect(tr.id); true } else disabled()
                             customActions = actions
@@ -697,11 +695,11 @@ private fun BigList(rows: List<ResultsChart.Trip>, all: List<ResultsChart.Trip>,
             LaterButton(laterState, onLater)
         }
         rows.forEach { tr ->
-            val ok = open(tr, now)
-            val tag = ResultsChart.tag(tr, tr.id == bestId, bw)
+            val ok = ResultsChart.takeable(tr)
+            val tag = ResultsChart.tag(tr, ResultsChart.row(tr), tr.id == bestId, bw)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (tr.id == pickId) ResultsInk.band else Color.Transparent)
                 .clickable(enabled = ok) { onSelect(tr.id) }
-                .semantics(mergeDescendants = true) { contentDescription = ResultsChart.label(tr, now, tr.id == bestId, bw, off); selected = tr.id == pickId }
+                .semantics(mergeDescendants = true) { contentDescription = ResultsChart.label(tr, ResultsChart.row(tr), tr.id == bestId, bw, off); selected = tr.id == pickId }
                 .alpha(if (ok) 1f else 0.38f).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${ResultsChart.hhmm(tr.depart, off)} → ${ResultsChart.hhmm(tr.arrive, off)}", color = if (tr.id == bestId) ResultsInk.best else ResultsInk.text,
                     fontSize = 20.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"))
@@ -722,7 +720,7 @@ private fun BigList(rows: List<ResultsChart.Trip>, all: List<ResultsChart.Trip>,
 @Composable
 private fun Bottom(t: DoorTrip, c: ResultsChart.Trip, best: Boolean, bw: String, glass: Color, big: Boolean, onTake: () -> Unit) {
     val off = offsetNow(c.depart)
-    val tag = ResultsChart.tag(c, best, bw)
+    val tag = ResultsChart.tag(c, ResultsChart.row(c), best, bw)
     val border = when (tag.tone) { "warning" -> ResultsInk.warn; "best" -> ResultsInk.bestBorder; else -> ResultsInk.hairline }
     val title = PlanPick.goTitle(ResultsChart.hhmm(c.depart, off), t.last.toStop)
     val words: @Composable () -> Unit = {

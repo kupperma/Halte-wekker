@@ -465,9 +465,10 @@ object Keys {
                 if (s.once.add("guard|${v.inv}|${v.key}")) eff = eff + line(Log.guard(v.inv, v.key.ifEmpty { "none" }, v.detail, Dock.REPAIR_WORDS[v.inv]!!))
             }
         }
-        // S8a (LOW 7): a tap that changed the docked key marks it; any other change of it (or a restore) drops the mark
+        // S8a (LOW 7): a tap that changed the docked key marks it at the step's whole second (the frame's t, as iOS);
+        // any other change of it (or a restore) drops the mark
         if (e is Event.Restore) m.seen = null
-        else if (m.key != before.first) m.seen = if (e is Event.User && e.i.take?.verb in TAP_VERBS) m.key?.let { it to t } else null
+        else if (m.key != before.first) m.seen = if (e is Event.User && e.i.take?.verb in TAP_VERBS) m.key?.let { it to Num.round(t).toDouble() } else null
         val d = part.dock
         if (d?.atStop != null) m.atStop = d.atStop else if (m.look == null) m.atStop = false
         Dock.line(m, d)?.let { eff = eff + line(it) }

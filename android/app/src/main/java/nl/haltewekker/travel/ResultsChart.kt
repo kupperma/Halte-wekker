@@ -96,8 +96,9 @@ object ResultsChart {
     data class Leg(val kind: String, val label: String, val depart: Double, val arrive: Double)
 
     /**
-     * A trip as the chart draws it. (travel S8a, SPEC 4.14) `judged`: the travel core's state of this row (`frame.plan`,
-     * INV-33: open, mayBeLate, departed, tooLate, afterDeadline, cancelled); null where the core has not judged it.
+     * A trip as the chart draws it. (travel S8a, SPEC 4.14) `judged`: this row's state as Plan draws it (`judge`: the
+     * travel core's, `frame.plan`, INV-33: open, mayBeLate, departed, tooLate, afterDeadline, cancelled); null before
+     * `judge` (drawn as not takeable).
      */
     data class Trip(val id: String, val start: Double, val depart: Double, val arrive: Double, val legs: List<Leg>,
                     val tight: Boolean = false, val tightWords: String? = null, val via: String? = null, val cancelled: Boolean = false,
@@ -117,11 +118,11 @@ object ResultsChart {
     }
 
     /**
-     * The core's judgement when it has one (travel S8a, `judged`); else gone (left more than 30 s ago), too late (set off
-     * more than 90 s ago, as `LiveKeep`), cancelled, or to catch.
+     * Main's clock rule (docs/results-chart-vectors.json): gone (left more than 30 s ago), too late (set off more than
+     * 90 s ago, as `LiveKeep`), cancelled, or to catch. (travel S8a) Plan draws the core's states (`judge`); this rule
+     * only while the core holds no plan at all (SPEC 2.5: the core out, Plan as main).
      */
     fun state(t: Trip, now: Double): State = when {
-        t.judged != null -> drawn(t.judged)
         t.cancelled -> State.CANCELLED
         t.depart < now - 30 -> State.DEPARTED
         t.start < now - 90 -> State.TOO_LATE
@@ -130,14 +131,31 @@ object ResultsChart {
 
     fun catchable(t: Trip, now: Double) = state(t, now) == State.OPEN
 
+    /** (travel S8a) The states a Plan row can be taken in (`Plan.TAKEABLE`: open, or a late bus you may still reach). */
+    fun takeable(row: String?): Boolean = row == "open" || row == "mayBeLate"
+
+    /** (travel S8a) This trip's row state as drawn (`judged`); one not judged is never offered (as iOS: too late). */
+    fun row(t: Trip): String = t.judged ?: "tooLate"
+
+    fun takeable(t: Trip): Boolean = takeable(row(t))
+
+    /**
+     * (travel S8a review, SPEC 4.14, 2.5) Plan's trips with their row states: the core's (`frame.plan.rows`, INV-33) while
+     * it holds a plan, a trip it has not judged not takeable ("tooLate", as iOS); main's clock rule (`state`) only with no
+     * plan frame at all (`plan` null: the core out).
+     */
+    fun judge(trips: List<Trip>, plan: Map<String, String>?, now: Double): List<Trip> =
+        trips.map { it.copy(judged = if (plan == null) state(it, now).key else plan[it.id] ?: "tooLate") }
+
     /**
      * (0.20.2, iOS 0.53.2) The trips with a row in the window from `start`: whole ones only (you set off in the window,
      * there within `MAX_SPAN`), the best one and one per first line first, the rest by when they're there
-     * (`TripVariety.pick`); by when they leave.
+     * (`TripVariety.pick`); by when they leave. (travel S8a review) `open`: whether a trip can still be taken (Plan:
+     * `takeable`, the core's states), always given (no clock rule of its own).
      */
-    fun rows(trips: List<Trip>, start: Double, now: Double, best: String? = null, max: Int = MAX_ROWS): List<Trip> {
+    fun rows(trips: List<Trip>, start: Double, open: (Trip) -> Boolean, best: String? = null, max: Int = MAX_ROWS): List<Trip> {
         val inWin = trips.filter { it.start >= start && it.depart < start + WINDOW && it.arrive <= start + MAX_SPAN }
-        return TripVariety.pick(inWin, now, best, max)
+        return TripVariety.pick(inWin, open, best, max)
     }
 
     /** (0.20.2) The track's time for these rows: to the half hour after the last arrival, two hours to `MAX_SPAN`. */
@@ -156,12 +174,19 @@ object ResultsChart {
     fun laterHint(atEnd: Boolean, loading: Boolean): String =
         if (!atEnd) "← drag left for later" else if (loading) "Loading later trips…" else "No later trips loaded"
 
-    /** The best trip: the hotfix's pick (`SafePick`) among the ones you can still catch. */
-    fun best(trips: List<Trip>, now: Double, fastest: String?): String? {
-        val open = trips.filter { catchable(it, now) }
-        val f = if (open.any { it.id == fastest }) fastest else null
-        return SafePick.suggested(open.map { SafePick.Way(it.id, it.arrive, it.tight) }, f)
+    /** The best trip: the hotfix's pick (`SafePick`) among the ones `open` says you can still take. */
+    fun best(trips: List<Trip>, open: (Trip) -> Boolean, fastest: String?): String? {
+        val can = trips.filter(open)
+        val f = if (can.any { it.id == fastest }) fastest else null
+        return SafePick.suggested(can.map { SafePick.Way(it.id, it.arrive, it.tight) }, f)
     }
+
+    /**
+     * (travel S8a review) Plan's best by the core's states (`judged`): `SafePick` among the open rows; a may-be-late bus
+     * (no live time, there only if it runs late) only when no row is open, never over a sure one.
+     */
+    fun best(trips: List<Trip>, fastest: String?): String? =
+        if (trips.any { row(it) == "open" }) best(trips, { row(it) == "open" }, fastest) else best(trips, ::takeable, fastest)
 
     data class Segment(val kind: String, val from: Double, val to: Double, val label: String = "", val mode: String = "")
 
@@ -238,10 +263,29 @@ object ResultsChart {
         return Tag(if (direct) "Direct · $ln" else (t.via ?: ln), "plain")
     }
 
-    /** One trip for TalkBack: "Leave 20:49, arrive 21:14, 25 min, bus 306. Best way home." */
-    fun label(t: Trip, now: Double, best: Boolean, bestWord: String, off: Int): String {
-        val p = when (state(t, now)) {
-            State.OPEN -> "Leave"; State.DEPARTED -> "Departed"; State.TOO_LATE -> "Too late for"; State.CANCELLED -> "Cancelled"
+    /**
+     * (travel S8a review, iOS `tag(_:row:)`) The line under the times with the row's state: "May be late · …" (warning)
+     * for a no-live late bus you may still reach, "Too late · …" (warning) for one there after the Arrive-by time; else
+     * `tag`.
+     */
+    fun tag(t: Trip, row: String, best: Boolean, bestWord: String): Tag {
+        val base = tag(t, best, bestWord)
+        return when (row) {
+            "mayBeLate" -> Tag("May be late · " + base.text, "warning")
+            "afterDeadline" -> Tag("Too late · " + base.text, "warning")
+            else -> base
+        }
+    }
+
+    /**
+     * One trip for TalkBack: "Leave 20:49, arrive 21:14, 25 min, bus 306. Best way home." (travel S8a review, iOS
+     * `label(_:row:)`) by its row state: a no-live late bus you may still reach "May be late, leave"; one there after the
+     * Arrive-by time "Too late for" (main's clock rule: `state(t, now).key`).
+     */
+    fun label(t: Trip, row: String, best: Boolean, bestWord: String, off: Int): String {
+        val p = when (row) {
+            "open" -> "Leave"; "mayBeLate" -> "May be late, leave"; "departed" -> "Departed"; "cancelled" -> "Cancelled"
+            else -> "Too late for"
         }
         val mins = ((t.arrive - t.depart) / 60).roundToInt()
         var s = "$p ${hhmm(t.depart, off)}, arrive ${hhmm(t.arrive, off)}, ${duration(mins)}, ${lines(t.legs)}."

@@ -68,16 +68,22 @@ object Plan {
 
     /**
      * A row's state at t: cancelled; Reach's left as departed and tooLate as too late; to come or at a run with no fix
-     * and the door start more than 90 s ago too late; an Arrive-by row there after the deadline afterDeadline (plan-3);
-     * Reach's mayBeLate (plan-4); else open.
+     * and the door start more than 90 s ago too late; (S8a review) to come or at a run for a departure with no live time
+     * you cannot reach by its timetable time (`Reach.by` at it too late: you are there only if it runs late) may be late,
+     * never open; an Arrive-by row there after the deadline afterDeadline (plan-3); Reach's mayBeLate (plan-4); else
+     * open. A departure or distance that is not a finite number counts as none (as iOS `TC.Plan.departure`).
      */
     fun rowState(t: Double, r: PlanRowIn, mode: String, at: Double?, walk: WalkIn?): String {
         if (r.cancelled) return CANCELLED
-        val dep = r.dep?.let { TimeView(Num.round(it), null, if (r.live) Source.LIVE else Source.TIMETABLE, null, null, null, r.live, false, null, "") }
-        val v = Reach.verdict(t, dep, false, r.metres, false, walk, null)
+        val d = r.dep?.takeIf { it.isFinite() }
+        val m = r.metres?.takeIf { it.isFinite() }
+        val dep = d?.let { TimeView(Num.round(it), null, if (r.live) Source.LIVE else Source.TIMETABLE, null, null, null, r.live, false, null, "") }
+        var v = Reach.verdict(t, dep, false, m, false, walk, null)
         if (v == Reach.LEFT) return DEPARTED
         if (v == Reach.TOO_LATE) return TOO_LATE
-        if ((v == Reach.TO_COME || v == Reach.CAN_RUN) && r.metres == null && t > r.start + START_LATE) return TOO_LATE
+        val toCome = v == Reach.TO_COME || v == Reach.CAN_RUN
+        if (toCome && m == null && t > r.start + START_LATE) return TOO_LATE
+        if (toCome && d != null && !r.live && Reach.by(t, Num.round(d).toDouble(), m, walk) == Reach.TOO_LATE) v = Reach.MAY_BE_LATE
         if (mode == "arrive" && at != null && r.arrive > at) return AFTER_DEADLINE
         if (v == Reach.MAY_BE_LATE) return MAY_BE_LATE
         return OPEN
@@ -116,7 +122,10 @@ object Plan {
     fun refreshDue(lastAsk: Double?, now: Double, moved: Double?): Boolean =
         lastAsk == null || now - lastAsk >= ASK_EVERY || (moved ?: 0.0) >= ASK_MOVED
 
-    /** One plan event into the memory (closed clears it; an ask sets lastAsk; a failed one keeps the last rows). */
+    /**
+     * One plan event into the memory (closed clears it; an ask sets lastAsk; a failed one keeps the last rows). The
+     * answer's rows once each (S8a review): of a repeated id the first counts, as INV-33 checks it.
+     */
     fun take(p: PlanMemory, e: PlanIn, dockTz: Int) {
         if (e.closed) { p.clear(); return }
         p.tz = e.tz ?: if (p.held) p.tz else dockTz
@@ -126,7 +135,7 @@ object Plan {
         p.walk = e.walk
         p.moved = e.moved ?: 0.0
         if (!e.ok) { p.failed = true; p.lastAsk = e.t }
-        else if (e.rows != null) { p.rows = e.rows; p.failed = false; p.lastAsk = e.t }
+        else if (e.rows != null) { p.rows = e.rows.distinctBy { it.id }; p.failed = false; p.lastAsk = e.t }
     }
 
     /** `frame.plan` at t (null while no plan is held). */
@@ -145,7 +154,8 @@ object Plan {
     /** INV-33 on a plan frame against the memory (tc-inv-vectors.json aboutS8a). */
     fun check33(t: Double, p: PlanMemory, f: PlanFrame?): List<Violation> {
         if (f == null) return emptyList()
-        val rows = p.rows.orEmpty().associateBy { it.id }
+        val rows = LinkedHashMap<String, PlanRowIn>()
+        for (r in p.rows.orEmpty()) rows.putIfAbsent(r.id, r)       // the first of a repeated id, as iOS
         val out = mutableListOf<Violation>()
         for (fr in f.rows) {
             val r = rows[fr.id]

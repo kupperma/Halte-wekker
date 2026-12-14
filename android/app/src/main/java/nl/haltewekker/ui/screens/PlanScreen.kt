@@ -235,11 +235,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                 // (travel S8a, SPEC 4.14, plan-3/4/6) the core judges every way of the answer with the ways already on
                 // screen (Reach from your best fix, the door start, the Arrive-by time) and keeps the ones you can still
                 // take (a late bus with no live time you can reach; by door start, not first departure); a tight change
-                // floored, six at most. Main's own rule only while the core is out (SPEC 2.5)
+                // floored first against the ways the core calls open (`PlanAnswer.kept`), six at most. Main's own rule
+                // only while the core is out (SPEC 2.5)
                 val cands = TransitParse.candidates(answer)
-                val keep = if (checked.failed) null else nl.haltewekker.ui.PlanCore.judge(cands + more + alt, at, arriveBy, here, now = n)
-                val got = keep?.let { k -> TransitParse.floored(cands.filter { it.id in k }, 6, tight = nl.haltewekker.travel.HabitStore::tight) }
-                    ?: TransitParse.keepUseful(answer, n, 6, tight = nl.haltewekker.travel.HabitStore::tight)
+                val tight: (DoorTrip) -> Boolean = nl.haltewekker.travel.HabitStore::tight
+                val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, at, arriveBy, here) })
+                    ?: TransitParse.keepUseful(answer, n, 6, tight = tight)
                 val staleKey = PlanStale.key(here != null, d.planId, whenAt, arriveBy)
                 if (got.isNotEmpty()) {
                     loadShow = nl.haltewekker.travel.TripLoad.Show.FRESH; staleAt = null; goodAt = n
@@ -255,7 +256,15 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         loadShow = nl.haltewekker.travel.TripLoad.decide(0, true, left.isNotEmpty())
                         if (left.isNotEmpty()) { trips = left; staleAt = saved?.at } else staleAt = null
                     }
-                } else { loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null }      // (travel S8a, plan-13) none: No trips
+                } else {
+                    // (travel S8a, plan-13) none: No trips; (S8a review) the later pages and the other ways of the answer
+                    // before go too, and no other ways are asked for this question (`PlanAnswer.dropsExtras`, as iOS)
+                    loadShow = nl.haltewekker.travel.TripLoad.Show.NONE; staleAt = null
+                    if (nl.haltewekker.travel.PlanAnswer.dropsExtras(got.isNotEmpty(), checked.failed)) {
+                        more = emptyList(); moreAsked = null; alt = emptyList(); vias = emptyList()
+                        pageCursor = null; moreEnd = false; moreFailed = false; moreLoading = false
+                    }
+                }
                 failedAsk = checked.failed
                 loading = false; asked = true; now = Iso.now()
                 // (0.10.0) a way taken from the stops around ("Go") stays first until it has left. (travel S5, plan-12) by
@@ -273,6 +282,8 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                         selected = k.id; pickNote = k.note
                     }
                 }
+                // (travel S8a review) the ways now on screen go to the core before they are drawn: no row is drawn unjudged
+                nl.haltewekker.ui.PlanCore.judge(nl.haltewekker.travel.PlanAnswer.onScreen(trips, more, alt), at, arriveBy, here, failed = checked.failed)
                 // (travel S5, plan-18) the answer and its suggestion, to the core (a `ride plan · answer` line when it changed)
                 if (!checked.failed) nl.haltewekker.ui.PlanCore.answer(got, nl.haltewekker.travel.WayWords.suggested(got))
                 // (travel S6b, dock-16) "Time to go" is the core's, for the docked trip, posted by the service (`RideService.tell`)
@@ -316,7 +327,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
         val have = (trips + more + alt).map { it.id }.toSet()
         val fresh = got.filter { it.id !in have }.distinctBy { it.id }
         // (travel S8a) the core keeps the ones you can still take, as for the answer (main's rule while it is out)
-        val keep = nl.haltewekker.ui.PlanCore.judge(trips + more + alt + fresh, whenAt, arriveBy, origin().takeIf { it.here }?.point, now = n)
+        val keep = nl.haltewekker.ui.PlanCore.judge(trips + more + alt + fresh, whenAt, arriveBy, origin().takeIf { it.here }?.point)?.keep?.toSet()
         return fresh.filter { keep?.contains(it.id) ?: nl.haltewekker.data.LiveKeep.keep(nl.haltewekker.data.LiveKeep.Way(it.first.departure, it.first.scheduledDeparture, it.start, it.first.cancelled), n) }
     }
     // (0.20.2) the other ways, once per question: where the lines at the best trip's first stop end, the ones that head
@@ -355,9 +366,10 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             // (travel S8a) the page's ways judged by the core with the ones on screen, as the answer's
             val inPage = checked.trips.filter { it.first.departure < page.keepBefore }
             val cands = TransitParse.candidates(inPage)
-            val keep = if (checked.failed) null else nl.haltewekker.ui.PlanCore.judge(trips + more + alt + cands, whenAt, arriveBy, origin().takeIf { it.here }?.point)
-            val got = keep?.let { k -> TransitParse.floored(cands.filter { it.id in k }, 6, tight = nl.haltewekker.travel.HabitStore::tight) }
-                ?: TransitParse.keepUseful(inPage, Iso.now(), 6, tight = nl.haltewekker.travel.HabitStore::tight)
+            val tight: (DoorTrip) -> Boolean = nl.haltewekker.travel.HabitStore::tight
+            val here = origin().takeIf { it.here }?.point
+            val got = (if (checked.failed) null else nl.haltewekker.travel.PlanAnswer.kept(cands, trips + more + alt, 6, tight) { nl.haltewekker.ui.PlanCore.judge(it, whenAt, arriveBy, here) })
+                ?: TransitParse.keepUseful(inPage, Iso.now(), 6, tight = tight)
             more = (more + got).distinctBy { it.id }
             pageCursor = maxOf(pageCursor ?: page.cursor, page.cursor)
             moreEnd = page.end
@@ -373,7 +385,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
     // They go to the core as Plan's rows (`plan`): it judges each (Reach, the door start, the Arrive-by time), the chart
     // draws its states and opens at its window (`frame.plan`); a 15 s look judges them again at the new time. Closed: the
     // core lets them go (never kept)
-    val all = (more + alt).fold(trips) { acc, m -> if (acc.none { PlanPick.sameDeparture(PlanPick.way(it, ""), PlanPick.way(m, "")) }) acc + m else acc }
+    val all = nl.haltewekker.travel.PlanAnswer.onScreen(trips, more, alt)
     LaunchedEffect(dest, trainDay, asked, failedAsk, whenAt, arriveBy, all.map { it.id }) {
         if (dest == null || trainDay != null || !asked) return@LaunchedEffect
         nl.haltewekker.ui.PlanCore.judge(all, whenAt, arriveBy, origin().takeIf { it.here }?.point, failed = failedAsk)

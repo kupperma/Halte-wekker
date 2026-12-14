@@ -12805,6 +12805,218 @@
    "why": "a switch by the dock's rule (nothing you tapped): the notices post"
   },
   {
+   "name": "a tap between whole seconds: 60 s by the step's second",
+   "in": {
+    "events": [
+     {
+      "t": 1797003360.6,
+      "user": {
+       "take": {
+        "rides": [
+         {
+          "trip": "T5a",
+          "line": "5",
+          "kind": "bus",
+          "from": "S1",
+          "dep": 1797003600,
+          "arr": 1797004500
+         }
+        ],
+        "start": 1797003240,
+        "end": 1797004800
+       },
+       "tz": 3600
+      }
+     },
+     {
+      "t": 1797003421,
+      "dock": {
+       "tz": 3600,
+       "look": {
+        "fixes": [
+         {
+          "metres": 400,
+          "acc": 15,
+          "age": 5
+         }
+        ],
+        "walkBefore": 6,
+        "stop": "Stop S1",
+        "what": "bus 5",
+        "walk": {
+         "walks": 0,
+         "plannerSpeedMps": 1.25
+        },
+        "times": [
+         {
+          "owner": "T5a",
+          "stopKey": "stop:s1",
+          "at": 1797003780,
+          "scheduled": 1797003600,
+          "kind": "dep",
+          "source": "ovapi",
+          "asOf": 1797003411,
+          "origin": "fetched"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797003361,
+      "dock": {
+       "dep": 1797003600,
+       "end": 1797004800,
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "start": 1797003240,
+       "state": "watching",
+       "tripKey": "T5a|1797003600|S1",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride plan · take 5·T5a 16:34→17:00 · docked as watch"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     },
+     {
+      "t": 1797003421,
+      "dock": {
+       "ask": "none",
+       "atStop": false,
+       "dep": 1797003600,
+       "departure": {
+        "ageS": 10,
+        "asOf": 1797003411,
+        "at": 1797003780,
+        "delayMin": 3,
+        "feed": "ovapi",
+        "label": "+3",
+        "live": true,
+        "scheduled": 1797003600,
+        "source": "live",
+        "stale": false
+       },
+       "end": 1797004800,
+       "fixAge": 5,
+       "leaveAt": 1797003420,
+       "leaveWords": "Leave now",
+       "metres": 400,
+       "permission": "inUse",
+       "primary": "onIt",
+       "rides": [
+        {
+         "at": 1797003600,
+         "key": "T5a|1797003600|S1",
+         "line": "5"
+        }
+       ],
+       "ring": {
+        "minutes": 0,
+        "target": 1797003420
+       },
+       "start": 1797003240,
+       "state": "leaveSoon",
+       "told": [
+        "dock.late|T5a|1797003600|S1|3",
+        "dock.timeToGo|T5a|1797003600|S1"
+       ],
+       "tripKey": "T5a|1797003600|S1",
+       "verdict": "canRun",
+       "watchKey": "T5a|1797003600|S1"
+      },
+      "effects": [
+       {
+        "kind": "log",
+        "line": "ride dock · none → leaveSoon · 5·T5a 16:43 live · you 400 m (fix 5 s)"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · seen timeToGo · 5·T5a 16:43"
+       },
+       {
+        "kind": "log",
+        "line": "ride dock · seen late · 5·T5a 16:43"
+       },
+       {
+        "kind": "memo",
+        "memo": {
+         "once": [],
+         "planned": false,
+         "plannedBy": [
+          "user"
+         ],
+         "snap": {
+          "end": 1797004800,
+          "key": "T5a|1797003600|S1",
+          "rides": [
+           {
+            "arr": 1797004500,
+            "at": 1797003600,
+            "dep": 1797003600,
+            "from": "S1",
+            "kind": "bus",
+            "line": "5",
+            "trip": "T5a"
+           }
+          ],
+          "start": 1797003240
+         },
+         "told": [
+          "dock.late|T5a|1797003600|S1|3",
+          "dock.timeToGo|T5a|1797003600|S1"
+         ],
+         "tripKey": "T5a|1797003600|S1",
+         "version": 1
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "why": "the S8a review: the tap at 0.6 s past a second counts at its step's whole second (+1 s); the first look 61 s after that second's start is 60 s after it: still the baseline, seen, not posted"
+  },
+  {
    "name": "too late still posts after a tap",
    "in": {
     "events": [

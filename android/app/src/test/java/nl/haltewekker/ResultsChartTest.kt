@@ -93,11 +93,11 @@ class ResultsChartTest {
         val can = v["stateCancelled"]!!.jsonObject
         assertEquals(str(can["want"]), ResultsChart.state(trip(can["trip"]!!.jsonObject), num(can["now"])).key)
         for (c in cases("rows"))
-            assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) }, ResultsChart.rows(trips, num(c["start"]), num(c["now"]), str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
+            assertEquals(str(c["name"]), c["want"]!!.jsonArray.map { str(it) }, ResultsChart.rows(trips, num(c["start"]), { ResultsChart.catchable(it, num(c["now"])) }, str(c["best"]), c["max"]!!.jsonPrimitive.int).map { it.id })
         val field = v["fieldTrips"]!!.jsonArray.map { trip(it.jsonObject) }
         for (c in cases("best")) {
             val ids = c["ids"]!!.jsonArray.map { str(it) }
-            assertEquals(str(c["name"]), str(c["want"]), ResultsChart.best((trips + field).filter { it.id in ids }, num(c["now"]), str(c["fastest"])))
+            assertEquals(str(c["name"]), str(c["want"]), ResultsChart.best((trips + field).filter { it.id in ids }, { ResultsChart.catchable(it, num(c["now"])) }, str(c["fastest"])))
         }
     }
 
@@ -167,8 +167,8 @@ class ResultsChartTest {
             assertEquals(str(want["text"]), g.text); assertEquals(str(want["tone"]), g.tone)
         }
         for (c in cases("labels"))
-            assertEquals(str(c["want"]), ResultsChart.label(byId(str(c["id"])), num(c["now"]), bool(c["best"]), str(c["bestWord"])!!, off))
+            assertEquals(str(c["want"]), byId(str(c["id"])).let { t -> ResultsChart.label(t, ResultsChart.state(t, num(c["now"])).key, bool(c["best"]), str(c["bestWord"])!!, off) })
         val lc = v["labelCancelled"]!!.jsonObject
-        assertEquals(str(lc["want"]), ResultsChart.label(trip(lc["trip"]!!.jsonObject), num(lc["now"]), false, "Best way home", off))
+        assertEquals(str(lc["want"]), trip(lc["trip"]!!.jsonObject).let { t -> ResultsChart.label(t, ResultsChart.state(t, num(lc["now"])).key, false, "Best way home", off) })
     }
 }

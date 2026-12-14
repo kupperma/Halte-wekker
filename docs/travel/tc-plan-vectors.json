@@ -1,5 +1,5 @@
 {
- "about": "TCPlan (SPEC 4.14, S8a; iOS TC.Plan, Android travelcore/Plan.kt): Plan rows by Reach, the door start and the deadline. rowState, afterDeadline: in {t, mode, at?, row, walk?} -> want {state, takeable} (Plan.rowState). keep: in {t, mode, at?, rows, walk?} -> want {keep: ids} (Plan.keep). window: in {t, tz, mode, at?, rows} -> want {window} (Plan.window). emptyAnswer: in {events} through a fresh State (event kind plan) -> want {steps [{t, plan (frame.plan or null), violations?}]}. refreshDue: in {lastAsk?, now, moved?} -> want bool (Plan.refreshDue; iOS PlanRefresh.due). Rules: {tz?, mode now|leave|arrive, at? (the leave-at or arrive-by time), ok? (default true; false: the ask failed), rows? [the answer's trips], moved? (metres you moved since the place of the last ask, the host's; default 0), walk? (WalkIn, as the dock look's), closed? (true: Plan closed; the plan memory goes)}. An ask is an event with rows or with ok false; one without both is a re-read (the host's own look at its stores: new `moved`, the rows judged again at its t). ROW {id, start (the door start: when you set off), dep? (the first ride's departure now: live or timetable; none for a walk only), live? (dep is a fresh live time), cancelled?, arrive (at the door), metres? (straight metres from your best fix to the first ride's stop; none without a fix)}. tz: the event's, else the plan memory's, else the dock memory's. Memory: the last answer's rows (none before the first answer; [] after an empty one), failed (the last ask failed: the rows are the last good answer's), mode, at, tz, walk, moved, lastAsk (t of the last ask). A restore clears it. ROW STATE (rowState, INV-33) at t: cancelled -> cancelled; verdict = Reach.verdict(t, dep {at: dep, source live when live else timetable}, false, metres, false, walk, none) (tc-reach-vectors.json): left -> departed; tooLate -> tooLate; toCome or canRun with no metres and t > start + 90 (LiveKeep's door start rule, only without a fix) -> tooLate; then mode arrive with at and arrive > at -> afterDeadline (drawn \"Too late\", never takeable \"by HH:MM\", plan-3); mayBeLate -> mayBeLate (a no-live late bus you can still reach, plan-4); else open. takeable = open or mayBeLate. KEEP (keep, plan-6): the rows whose state is open, mayBeLate or afterDeadline, less every row A dominated by an open row B (B not A): B.start >= A.start and B.arrive <= A.arrive, and B.start > A.start or B.arrive < A.arrive (by door start, not by first departure). In answer order. WINDOW (window, plan-17): base = ceilTick(at) - 7200 (arrive with at), floorTick(at) (leave with at), else floorTick(t); e = the earliest start of the kept takeable rows; window = max(minStart(t) = floorTick(t - 1800), min(base, floorTick(e))) (ResultsChart's ticks: local half hours, tz). FRAME plan (only while a plan memory is held): {mode, at?, rows [{id, state, takeable}] (every row of the answer, in its order), keep [ids], window, words? (\"No trips\": the last answer was empty and the last ask did not fail, plan-13), failed? (true), askDue (refreshDue(lastAsk, t, moved)), lastAsk?}. REFRESH (refreshDue, plan-5; iOS PlanRefresh.due): due when there was no ask yet, or t - lastAsk >= 120, or moved >= 150. INV-33 (on the step's final frame, against the plan memory): a row not in the answer ('not in the answer'); a state that is not rowState's ('state <s>, want <w>'); takeable not as the wanted state ('takeable <x>, want <y>'); a kept row whose wanted state is not open, mayBeLate or afterDeadline ('kept when <w>'); an empty answer (not failed) with rows, kept rows or words other than \"No trips\" (key 'plan', 'empty answer not No trips'). Repair: the plan frame recomputed. Guard line once per (INV-33, key): \"ride guard · INV-33 <key> · <detail> · recomputed\".",
+ "about": "TCPlan (SPEC 4.14, S8a; iOS TC.Plan, Android travelcore/Plan.kt): Plan rows by Reach, the door start and the deadline. rowState, afterDeadline: in {t, mode, at?, row, walk?} -> want {state, takeable} (Plan.rowState). keep: in {t, mode, at?, rows, walk?} -> want {keep: ids} (Plan.keep). window: in {t, tz, mode, at?, rows} -> want {window} (Plan.window). emptyAnswer: in {events} through a fresh State (event kind plan) -> want {steps [{t, plan (frame.plan or null), violations?}]}. refreshDue: in {lastAsk?, now, moved?} -> want bool (Plan.refreshDue; iOS PlanRefresh.due). Rules: {tz?, mode now|leave|arrive, at? (the leave-at or arrive-by time), ok? (default true; false: the ask failed), rows? [the answer's trips], moved? (metres you moved since the place of the last ask, the host's; default 0), walk? (WalkIn, as the dock look's), closed? (true: Plan closed; the plan memory goes)}. An ask is an event with rows or with ok false; one without both is a re-read (the host's own look at its stores: new `moved`, the rows judged again at its t). ROW {id, start (the door start: when you set off), dep? (the first ride's departure now: live or timetable; none for a walk only), live? (dep is a fresh live time), cancelled?, arrive (at the door), metres? (straight metres from your best fix to the first ride's stop; none without a fix)}. tz: the event's, else the plan memory's, else the dock memory's. Memory: the last answer's rows (once each: of a repeated id the first counts; none before the first answer; [] after an empty one), failed (the last ask failed: the rows are the last good answer's), mode, at, tz, walk, moved, lastAsk (t of the last ask). A restore clears it. ROW STATE (rowState, INV-33) at t: cancelled -> cancelled; verdict = Reach.verdict(t, dep {at: dep, source live when live else timetable}, false, metres, false, walk, none) (tc-reach-vectors.json): left -> departed; tooLate -> tooLate; toCome or canRun with no metres and t > start + 90 (LiveKeep's door start rule, only without a fix) -> tooLate; toCome or canRun for a dep with no live time that you cannot reach by its timetable time (Reach.by(t, dep, metres, walk) is tooLate: you are there only if it runs late) -> mayBeLate (the S8a review: never open, as from sched + 60 s); then mode arrive with at and arrive > at -> afterDeadline (drawn \"Too late\", never takeable \"by HH:MM\", plan-3); mayBeLate -> mayBeLate (a no-live late bus you can still reach, plan-4); else open. takeable = open or mayBeLate. KEEP (keep, plan-6): the rows whose state is open, mayBeLate or afterDeadline, less every row A dominated by an open row B (B not A): B.start >= A.start and B.arrive <= A.arrive, and B.start > A.start or B.arrive < A.arrive (by door start, not by first departure). In answer order. WINDOW (window, plan-17): base = ceilTick(at) - 7200 (arrive with at), floorTick(at) (leave with at), else floorTick(t); e = the earliest start of the kept takeable rows; window = max(minStart(t) = floorTick(t - 1800), min(base, floorTick(e))) (ResultsChart's ticks: local half hours, tz). FRAME plan (only while a plan memory is held): {mode, at?, rows [{id, state, takeable}] (every row of the answer, in its order), keep [ids], window, words? (\"No trips\": the last answer was empty and the last ask did not fail, plan-13), failed? (true), askDue (refreshDue(lastAsk, t, moved)), lastAsk?}. REFRESH (refreshDue, plan-5; iOS PlanRefresh.due): due when there was no ask yet, or t - lastAsk >= 120, or moved >= 150. INV-33 (on the step's final frame, against the plan memory): a row not in the answer ('not in the answer'); a state that is not rowState's ('state <s>, want <w>'); takeable not as the wanted state ('takeable <x>, want <y>'); a kept row whose wanted state is not open, mayBeLate or afterDeadline ('kept when <w>'); an empty answer (not failed) with rows, kept rows or words other than \"No trips\" (key 'plan', 'empty answer not No trips'). Repair: the plan frame recomputed. Guard line once per (INV-33, key): \"ride guard · INV-33 <key> · <detail> · recomputed\".",
  "spec": "SPEC.md 4.14, 5 (INV-33), 6 S8a; VECTORS-PLAN 5 (plan-3, 4, 5, 6, 13, 17)",
  "version": 1,
  "rowState": [
@@ -277,7 +277,7 @@
    "why": "no ride (a walk): open until 90 s after its start"
   },
   {
-   "name": "no live, due in 1 min, 300 m: open",
+   "name": "no live, due in 1 min, 300 m: may be late",
    "in": {
     "t": 1797000000,
     "mode": "now",
@@ -290,10 +290,113 @@
     }
    },
    "want": {
+    "state": "mayBeLate",
+    "takeable": true
+   },
+   "why": "the S8a review: no live time, 229 s at a brisk walk > the 60 s to its timetable time; reached by sched + 300 s only if it runs late: may be late (takeable, never open)"
+  },
+  {
+   "name": "no live, due in 2 min, 400 m, slow walker: may be late",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999640,
+     "dep": 1797000120,
+     "arrive": 1797003000,
+     "metres": 400
+    },
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.2
+    }
+   },
+   "want": {
+    "state": "mayBeLate",
+    "takeable": true
+   },
+   "why": "the S8a review: set off 6 min ago, 306 s at a brisk walk > 120 s left (canRun by sched + 300 s at 1.2 m/s): there only if it runs late: may be late"
+  },
+  {
+   "name": "no live, 30 s past, 300 m: may be late",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999700,
+     "dep": 1796999970,
+     "arrive": 1797003000,
+     "metres": 300
+    }
+   },
+   "want": {
+    "state": "mayBeLate",
+    "takeable": true
+   },
+   "why": "the S8a review: due 30 s ago with no live time, 300 m away (229 s): may be late until sched + 60 s too, never open"
+  },
+  {
+   "name": "no live, due in 4 min, 250 m: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999880,
+     "dep": 1797000240,
+     "arrive": 1797003000,
+     "metres": 250
+    }
+   },
+   "want": {
     "state": "open",
     "takeable": true
    },
-   "why": "no live time: reached by sched + 300 s (229 s at a brisk walk <= 360 s)"
+   "why": "no live time, 191 s at a brisk walk <= the 240 s to its timetable time: open"
+  },
+  {
+   "name": "no live, at a run by the timetable: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999880,
+     "dep": 1797000300,
+     "arrive": 1797003000,
+     "metres": 300
+    },
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.2
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "no live time: 229 s at a brisk walk <= 300 s, 325 s at the planner's 1.2 m/s (canRun): you make it by its timetable time at a run: open"
+  },
+  {
+   "name": "no live, 30 s past, at the stop: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999800,
+     "dep": 1796999970,
+     "arrive": 1797003000,
+     "metres": 150
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "within 200 m of the stop (to come) 30 s after its timetable time: open"
   }
  ],
  "afterDeadline": [
@@ -599,6 +702,37 @@
     ]
    },
    "why": "M (no live time, 2 min late) would dominate A, but only an open row dominates: both stay"
+  },
+  {
+   "name": "a bus you reach only if it runs late does not drop a sure one",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "N",
+      "start": 1796999600,
+      "dep": 1797000200,
+      "live": true,
+      "arrive": 1797002100,
+      "metres": 100
+     },
+     {
+      "id": "M",
+      "start": 1796999640,
+      "dep": 1797000120,
+      "arrive": 1797002000,
+      "metres": 400
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "N",
+     "M"
+    ]
+   },
+   "why": "the S8a review: M (no live time, due in 2 min, 400 m: 306 s at a brisk walk) is there only if it runs late: may be late, so it does not drop N (a live bus 100 m away) although it sets off later and is there sooner"
   },
   {
    "name": "after the deadline: kept unless an open row is better",
@@ -1233,6 +1367,76 @@
     ]
    },
    "why": "Plan closed: the plan memory goes, no plan frame"
+  },
+  {
+   "name": "a repeated id: the first row counts",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "A",
+         "start": 1796999400,
+         "dep": 1796999880,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the S8a review: one id twice in an answer: the core keeps the first (as INV-33 checks it), once"
   },
   {
    "name": "re-read: judged again at its time",

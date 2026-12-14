@@ -130,10 +130,6 @@ object TransitParse {
         return all.filter { seen.add(it.id) }.sortedBy { it.first.departure }
     }
 
-    /** (travel S8a) The ways the core kept: a tight bus-to-train change floored (`ChangeFloor`), `keep` at most. */
-    fun floored(kept: List<DoorTrip>, keep: Int, tight: (DoorTrip) -> Boolean = { nl.haltewekker.travel.ChangeFloor.tightAt(it) != null }): List<DoorTrip> =
-        nl.haltewekker.travel.ChangeFloor.keep(kept, tight).take(keep)
-
     // MARK: geocode (/v1/geocode)
 
     fun parseGeocode(body: String, stopsOnly: Boolean = false): List<PlaceHit> {

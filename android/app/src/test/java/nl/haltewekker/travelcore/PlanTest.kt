@@ -23,7 +23,7 @@ class PlanTest {
         assertTrue(J.str(v["about"])!!.contains("door start"))
     }
 
-    @Test fun rowState() = states("rowState", 12)
+    @Test fun rowState() = states("rowState", 18)
     @Test fun afterDeadline() = states("afterDeadline", 5)
 
     private fun walk(c: JsonObject) = J.obj(c["walk"])?.let { TravelDecode.walkIn(it) }
@@ -113,9 +113,50 @@ class PlanTest {
             assertEquals("$name: violations", violations(want), found)
             val got = TravelCanon.plan(if (found.isEmpty()) f else Plan.frame(p, t)!!)
             assertTrue("$name: plan $got want ${want["plan"]}", TravelCanon.same(want["plan"], got))
+            // (S8a review) a clean case too: the frame this core makes from the memory is the vector's own
+            val made = TravelCanon.plan(Plan.frame(p, t)!!)
+            assertTrue("$name: made $made want ${want["plan"]}", TravelCanon.same(want["plan"], made))
             assertTrue("$name: recomputed frame clean", Plan.check33(t, p, Plan.frame(p, t)).isEmpty())
         }
         assertEquals("recomputed", Plan.REPAIR_WORDS["INV-33"])
+    }
+
+    /**
+     * (S8a review) One frame worked out by hand: a no-live bus due 2 min ago 80 m away (Reach mayBeLate), a no-live bus
+     * due in 1 min 300 m away (229 s at a brisk walk: there only if it runs late, mayBeLate, never open), a live bus in
+     * 5 min 100 m away (open); none drops another (only an open row dominates, and O sets off later but is there later).
+     */
+    @Test fun frameByHand() {
+        val t = 1_797_000_000.0
+        val p = PlanMemory().apply {
+            held = true; lastAsk = t
+            rows = listOf(PlanRowIn("M", t - 420, t + 3000, t - 120, false, metres = 80.0),
+                PlanRowIn("N", t - 200, t + 3050, t + 60, false, metres = 300.0),
+                PlanRowIn("O", t + 60, t + 3100, t + 300, true, metres = 100.0))
+        }
+        val want = PlanFrame("now", null,
+            listOf(PlanRow("M", Plan.MAY_BE_LATE, true), PlanRow("N", Plan.MAY_BE_LATE, true), PlanRow("O", Plan.OPEN, true)),
+            listOf("M", "N", "O"), 1_796_999_400L, null, false, askDue = false, lastAsk = 1_797_000_000L)
+        assertEquals(want, Plan.frame(p, t))
+        assertTrue(Plan.check33(t, p, want).isEmpty())
+    }
+
+    /**
+     * (S8a review) A departure or distance that is not a finite number counts as none (as iOS `TC.Plan.departure`): a NaN
+     * departure is a walk (open while its door start is under 90 s ago), never a departure at 1970 (departed); a NaN
+     * distance is no fix (the door start counts).
+     */
+    @Test fun nonFiniteCountsAsNone() {
+        val t = 1_797_000_000.0
+        assertEquals(Plan.OPEN, Plan.rowState(t, PlanRowIn("A", t + 60, t + 3000, Double.NaN, false, metres = 100.0), "now", null, null))
+        assertEquals(Plan.TOO_LATE, Plan.rowState(t, PlanRowIn("A", t - 200, t + 3000, t + 300, true, metres = Double.NaN), "now", null, null))
+        assertEquals(Plan.OPEN, Plan.rowState(t, PlanRowIn("A", t - 60, t + 3000, t + 300, true, metres = Double.POSITIVE_INFINITY), "now", null, null))
+        // one id twice in an answer: the first counts, once (the frame and INV-33 agree)
+        val s = State()
+        val f = TC.step(s, Event.Plan(PlanIn(t, rows = listOf(PlanRowIn("A", t + 60, t + 3000, t + 300, true, metres = 100.0),
+            PlanRowIn("A", t - 600, t + 3000, t - 120, true, metres = 100.0))))).frame.plan!!
+        assertEquals(listOf(PlanRow("A", Plan.OPEN, true)), f.rows)
+        assertEquals(1, s.plan.rows!!.size)
     }
 
     /** A plan event (an ask, a re-read, a close) writes no line, no memo and no other effect: Plan's rows are its own. */
