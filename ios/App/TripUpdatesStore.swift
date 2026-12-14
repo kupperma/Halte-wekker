@@ -54,7 +54,10 @@ final class TripUpdatesStore {
         var out: [String: Fed] = [:]
         for (a, t, s) in keyed {
             let sched: Double = a.scheduled.timeIntervalSince1970
-            let dep: Double? = TripUpdates.departure(parsed.trips[t], stopKey: s, scheduled: sched)
+            // (travel S8b, live-2) the delay of the stop before yours when yours has no update (the trip's stops from
+            // the answer the phone has, never asked for here)
+            let order: [String]? = await Self.order(a.tripId)
+            let dep: Double? = TripUpdates.departure(parsed.trips[t], stopKey: s, scheduled: sched, order: order)
             if let dep { out[a.tripId] = Fed(at: Date(timeIntervalSince1970: dep), asOf: asOf) }
             let line: String = TripUpdates.logLine(line: a.line, tripKey: t, delay: dep.map { $0 - sched })
             if logged[t] != line {
@@ -90,6 +93,37 @@ final class TripUpdatesStore {
             }
         }
         return out
+    }
+
+    /// (travel S8b, live-2, INV-35) The predicted arrival of each ask at its stop for the travel core (by Transitous trip
+    /// id): the delay carried forward from the stop before it when it has no update of its own, with the feed's own time
+    /// (`asOf`: when the feed came in, kept through a failed fetch; the core ages it). The alarm keeps reading
+    /// `arrivals` (rule A0). Reads the feed `arrivals` just fetched: never a fetch of its own.
+    func carriedArrivals(_ asks: [Ask]) async -> [String: Fed] {
+        let keyed: [(Ask, String, String)] = asks.compactMap { a in
+            guard let t = RealPositions.key(a.tripId), let s = TripUpdates.stopKey(a.stopId) else { return nil }
+            return (a, t, s)
+        }
+        guard !keyed.isEmpty, let d = TripUpdatesKeep.usable(kept, now: Date()), let asOf = kept.asOf else { return [:] }
+        let want = Set(keyed.map(\.1))
+        let parsed: TripUpdates.Feed = await Task.detached(priority: .utility) { TripUpdates.parse(d, want: want) }.value
+        var out: [String: Fed] = [:]
+        for (a, t, s) in keyed {
+            let order: [String]? = await Self.order(a.tripId)
+            let sched: Double = a.scheduled.timeIntervalSince1970
+            if let arr = TripUpdates.carriedArrival(parsed.trips[t], stopKey: s, scheduled: sched, order: order) {
+                out[a.tripId] = Fed(at: Date(timeIntervalSince1970: arr), asOf: asOf)
+            }
+        }
+        return out
+    }
+
+    /// (travel S8b, live-2) The OVapi stop ids of a trip's stops in order, from the trip answer the phone has
+    /// (`Transit.cachedLiveTrip`, never asked for here); nil: none.
+    private static func order(_ tripId: String) async -> [String]? {
+        guard let t = await Transit.cachedLiveTrip(tripId)?.trip else { return nil }
+        let keys: [String] = t.stops.compactMap { TripUpdates.stopKey($0.stopId) }
+        return keys.isEmpty ? nil : keys
     }
 
     /// The feed, fetched again once it's `TripUpdates.every` old (after failures: 1, 2, 4… minutes, at most 10). (travel
@@ -143,10 +177,14 @@ extension Ride {
 
 extension DoorTrip {
     /// (0.54.24) The same trip, its first ride at its live departure (`Ride.fed`): you leave as much later (or earlier).
+    /// (travel S8b, live-4, INV-34) A trip of that one ride also gets there as much later: its end moves with the ride's
+    /// arrival (it stayed on the timetable, so a late bus was ranked and shown "there" as if on time, and the walk
+    /// after it came out short). With rides after it the end stays theirs (each runs on its own time).
     func fedFirst(_ dep: Date) -> DoorTrip {
         let f: Ride = first.fed(dep)
         let shift: TimeInterval = dep.timeIntervalSince(first.departure)
-        return DoorTrip(rides: [f] + rides.dropFirst(), start: start.addingTimeInterval(shift), end: end)
+        let moved: TimeInterval = rides.count == 1 ? f.arrival.timeIntervalSince(first.arrival) : 0
+        return DoorTrip(rides: [f] + rides.dropFirst(), start: start.addingTimeInterval(shift), end: end.addingTimeInterval(moved))
     }
 
     /// (travel S5 fix) The same trip, its first ride as `o` has it (the same ride, `Ride.key`: its live time, platform,

@@ -195,6 +195,11 @@ final class WatchStore: ObservableObject {
                 watches[i].cancelled = true; changed = true; told = true
                 queue.append(PlatformAlert(cancelled: true, label: w.label, from: w.from, was: "", now: ""))
                 FieldLog.shared.add(.ride, PlatformWatch.logLine(label: w.label, from: w.from, was: "", now: "", cancelled: true))
+            } else if !m.cancelled && w.cancelled {
+                // (travel S8b, live-19, INV-35) the flag is this answer's: NS lists it as running again, so it is no
+                // longer shown cancelled (told again should it be cancelled once more)
+                watches[i].cancelled = false; changed = true
+                FieldLog.shared.add(.ride, "watch · \(w.label) runs again · NS no longer says cancelled")
             }
             // Running late: tell you when it changes by 2 min or more (from 3 min late).
             let dl = m.delay, last = watches[i].told ?? 0

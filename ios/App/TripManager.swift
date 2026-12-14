@@ -120,6 +120,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var wakeLiveStop: TravelSnap.Pass?
     private var wakeLiveSaved = false
     private var ovLiveOwner: String?
+    /// (travel S8b, live-2, INV-35) The frame's copy of OVapi's time at your stop: the delay carried forward from the
+    /// stop before it when yours has no update of its own, with the feed's own time (`TripUpdatesStore.carriedArrivals`),
+    /// and the trip it is for. `ovLive` (the alarm's, A0) stays the stop's own update, stamped when it came.
+    private var ovFed: (owner: String, fed: TripUpdatesStore.Fed)?
     private var vehicleStopsOwner: String?
     private var routeVersion = 0
     /// (travel S1c review) The NS cut seen for the leg's planned train, kept while the board no longer lists it.
@@ -129,7 +133,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// with the trip it was asked for; and the vehicle's last GPS fix put on that road (once per fix).
     private var alongTrip: (owner: String, trip: LiveTrip)?
     private var alongFix: (owner: String, at: Date, metres: Double)?
-    private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast; ovLiveOwner = nil }
+    private func etaTripReset() { etaStops = []; etaSched = nil; etaStopId = ""; etaTripLive = false; ovLive = nil; ovAskedAt = .distantPast; ovLiveOwner = nil; ovFed = nil }
     // (0.54.21) the wake-up's alert level (`ArrivalAlert`): what it is now, since when gentle, from how far
     @Published private(set) var alertLevel: ArrivalAlert.Level = .none
     private var alertSince: Date?
@@ -6593,6 +6597,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         etaStopId = t.stops[mine].stopId
         etaTripLive = t.live
         if t.live { ovLive = nil }
+        if t.live { ovFed = nil }   // (travel S8b) its own live times: the frame's OVapi copy goes with the alarm's
     }
 
     /// (0.54.25) No live time from Transitous for the bus you're on: OVapi's trip updates for your stop
@@ -6604,7 +6609,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let ask = TripUpdatesStore.Ask(tripId: v.tripId, stopId: etaStopId, scheduled: sch, line: v.line)
         Task { [weak self] in
             let got: [String: Date] = await Net.within(8) { await TripUpdatesStore.shared.arrivals([ask]) } ?? [:]
+            // (travel S8b, live-2) the frame's copy from the feed just read: carried forward, with the feed's own time
+            let carried: [String: TripUpdatesStore.Fed] = await TripUpdatesStore.shared.carriedArrivals([ask])
             guard let self, self.vehicle?.tripId == v.tripId else { return }
+            if let c = carried[v.tripId] { self.ovFed = (owner: v.tripId, fed: c) }
             if let a = got[v.tripId] { self.ovLive = (arrival: a, at: Date()) }
             if got[v.tripId] != nil { self.ovLiveOwner = v.tripId }   // (travel S1b)
             self.reconcileEta()
@@ -7285,8 +7293,12 @@ extension TripManager {
             TravelSnap.Wake(owner: owner, arrival: wakeLive?.arrival.timeIntervalSince1970, asOf: wakeLive?.at.timeIntervalSince1970,
                             saved: wakeLiveSaved, stop: wakeLiveStop)
         }
+        // (travel S8b, live-2, INV-35) OVapi's time as the feed has it: carried forward to your stop when it has no
+        // update of its own, aged from the feed's own time (`ovFed`); else (no copy yet) the stop's own update
         var ov: TravelSnap.Ov?
-        if let o = ovLive, let owner = ovLiveOwner {
+        if let f = ovFed {
+            ov = TravelSnap.Ov(owner: f.owner, arrival: f.fed.at.timeIntervalSince1970, asOf: f.fed.asOf.timeIntervalSince1970)
+        } else if let o = ovLive, let owner = ovLiveOwner {
             ov = TravelSnap.Ov(owner: owner, arrival: o.arrival.timeIntervalSince1970, asOf: o.at.timeIntervalSince1970)
         }
         return TravelSnap.times(toKey: l.to.key, sched: etaSched?.timeIntervalSince1970, wake: wake, ov: ov,

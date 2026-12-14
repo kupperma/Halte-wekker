@@ -491,12 +491,18 @@ final class NSStore: ObservableObject {
             for r in rail {
                 let f = r.ride, code = r.code
                 var i = info[f.id] ?? RailInfo(track: f.platform, plannedTrack: f.plannedPlatform ?? f.platform, cancelled: f.cancelled)
-                if let m = match(code, num: f.num, planned: f.scheduledDeparture) {
+                let m: NSDeparture? = match(code, num: f.num, planned: f.scheduledDeparture)
+                if let m {
                     if !m.plannedTrack.isEmpty { i.plannedTrack = m.plannedTrack }
                     if !m.actualTrack.isEmpty { i.track = m.actualTrack }
-                    if m.cancelled { i.cancelled = true }
-                    if m.changed { i.changed = true }
                 }
+                // (travel S8b, live-19, INV-35) the flags are this answer's, never kept from an earlier one: a train the
+                // board said was cancelled and now runs again is no longer drawn cancelled (the board's flag, or the
+                // planner's when the board does not list it)
+                let said: TC.Feed.Flags? = m.map { TC.Feed.Flags(cancelled: $0.cancelled, changed: $0.changed) }
+                let flags: TC.Feed.Flags = TC.Feed.flags(board: said, planner: f.cancelled)
+                i.cancelled = flags.cancelled
+                i.changed = flags.changed
                 let belgian: Bool = code.hasPrefix("be:")
                 i.crowd = r.trip.rides.filter(\.isTrain).map { crowd[(belgian ? "be:" : "") + $0.num] ?? 0 }.max() ?? 0
                 if let s = got[f.id] { i.size = s }

@@ -839,7 +839,7 @@ enum Transit {
                 case .fromStation(let got):
                     // (0.42.8) NS's board of the station: its trains' live times (a late one the planner had at its
                     // timetable time), and only the ways whose changes are still made with them
-                    let trips: [DoorTrip] = await nsLive(got, station: station)
+                    let trips: [DoorTrip] = await nsLive(got, station: station, answered: now)
                     // At a station: from the station itself too. From your GPS spot inside a big one, the walk to the
                     // platforms can come out long or odd, and a bus to the station you're standing in looks quicker. Your
                     // walk to the platform: about how far it is.
@@ -898,10 +898,13 @@ enum Transit {
 
     /// (0.42.8) A station's trips with NS's live times (by train number, from its board): a late train is moved to its
     /// live time, and a way whose changes it no longer makes goes.
-    private static func nsLive(_ trips: [DoorTrip], station: NearStop?) async -> [DoorTrip] {
+    /// (travel S8b, live-13, INV-35) With the board's own time (`NSStore.boardAt`) and the ways' (`answered`: when their
+    /// plan was asked), never stamped now: a board kept through a failed fetch is not laid over them as new.
+    private static func nsLive(_ trips: [DoorTrip], station: NearStop?, answered: Date) async -> [DoorTrip] {
         guard let st = station, let code = NSStore.railCode(stopId: st.id, name: st.name, lat: st.lat, lon: st.lon),
               trips.contains(where: { $0.first.isTrain }) else { return trips }
         guard let board = await NSStore.shared.board(code) else { return trips }
+        let boardAt: Date? = await NSStore.shared.boardAt(code)
         // the rules are `NSLiveMerge`'s (shared vectors with Android)
         let deps: [NSLiveMerge.Dep] = board.map { NSLiveMerge.Dep(num: $0.num, planned: $0.planned, actual: $0.actual) }
         let ways: [NSLiveMerge.Way] = trips.map { t in
@@ -911,7 +914,7 @@ enum Transit {
             }
             return NSLiveMerge.Way(start: t.start, end: t.end, legs: legs)
         }
-        let merged: [NSLiveMerge.Way?] = NSLiveMerge.apply(ways, board: deps, now: Date())
+        let merged: [NSLiveMerge.Way?] = NSLiveMerge.apply(ways, board: deps, asOf: boardAt, answered: answered, now: Date())
         var out: [DoorTrip] = []
         for (i, t) in trips.enumerated() {
             guard let w = merged[i] else { continue }

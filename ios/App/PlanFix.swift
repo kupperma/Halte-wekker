@@ -146,13 +146,21 @@ enum NSLiveMerge {
         var legs: [Leg]
     }
 
-    /// Each way as it is now (the same order), or nil where it goes.
-    static func apply(_ ways: [Way], board: [Dep], now: Date) -> [Way?] {
+    /// Each way as it is now (the same order), or nil where it goes. (travel S8b, live-13, INV-35) `asOf`: when NS gave
+    /// the board (`NSStore.boardAt`), never the merge's own now: a board older than NS's limit (one kept through a
+    /// failed fetch used to count as new) is not laid over the ways, nor over a first ride that is live from a newer
+    /// answer (`answered`: when the ways' answer came; `TC.Feed.nsLays`). NS's actual time is taken as it is: NS's delay
+    /// is no longer laid on the leg's own timetable time (the two timetables can differ by minutes).
+    static func apply(_ ways: [Way], board: [Dep], asOf: Date?, answered: Date?, now: Date) -> [Way?] {
         var ups: [NearbyLive.Update] = []
+        let t: Double = now.timeIntervalSince1970
         for w in ways {
-            guard let f = w.legs.first, f.train, !f.num.isEmpty,
-                  let d = board.first(where: { $0.num == f.num }), let p = d.planned, let a = d.actual else { continue }
-            ups.append(NearbyLive.Update(tripId: f.tripId, departureDelay: a.timeIntervalSince(p), live: true, asOf: now))
+            guard let f = w.legs.first, f.train, !f.num.isEmpty, let at = asOf,
+                  let d = board.first(where: { $0.num == f.num }), d.planned != nil, let a = d.actual else { continue }
+            let lays: Bool = TC.Feed.nsLays(boardAsOf: at.timeIntervalSince1970, wayLive: f.live,
+                                            answered: answered?.timeIntervalSince1970, t: t)
+            guard lays else { continue }
+            ups.append(NearbyLive.Update(tripId: f.tripId, departureDelay: a.timeIntervalSince(f.scheduledDeparture), live: true, asOf: at))
         }
         guard !ups.isEmpty else { return ways }
         let byTrip: [String: NearbyLive.Update] = NearbyLive.merge([:], ups)

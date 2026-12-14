@@ -113,14 +113,31 @@ enum TripUpdates {
 
     /// Its predicted departure at the stop `stopKey` (its time, else the timetable's plus its delay; the arrival when
     /// the stop has no departure). Nil: the trip isn't in it, is cancelled, skips the stop, or says nothing there.
-    static func departure(_ t: Trip?, stopKey: String, scheduled: Double) -> Double? {
-        guard let t, !t.cancelled, let s = t.stops.first(where: { $0.stopId == stopKey }), !s.skipped else { return nil }
-        for ev in [s.departure, s.arrival] {
-            guard let ev else { continue }
-            if let time = ev.time { return time }
-            if let d = ev.delay { return scheduled + Double(d) }
+    /// (travel S8b, live-2) A stop without an update of its own takes the delay of the nearest one before it on the
+    /// trip (`TC.Feed.propagate`, GTFS-Realtime: a delay carries forward), when `order` (the trip's own OVapi stop
+    /// ids, in order) says where the stop is; without it, as before.
+    static func departure(_ t: Trip?, stopKey: String, scheduled: Double, order: [String]? = nil) -> Double? {
+        guard let t, !t.cancelled else { return nil }
+        return TC.Feed.propagate(feedStops(t), stopId: stopKey, scheduled: scheduled, kind: .dep, order: order)
+    }
+
+    /// (travel S8b, live-2) Its predicted arrival at `stopKey` with the delay carried forward as `departure` does: the
+    /// travel core's copy of the ride's OVapi time (the alarm keeps reading `arrival`, rule A0).
+    static func carriedArrival(_ t: Trip?, stopKey: String, scheduled: Double, order: [String]?) -> Double? {
+        guard let t, !t.cancelled else { return nil }
+        return TC.Feed.propagate(feedStops(t), stopId: stopKey, scheduled: scheduled, kind: .arr, order: order)
+    }
+
+    /// (travel S8b) The trip's stop updates as the core reads them.
+    static func feedStops(_ t: Trip) -> [TC.Feed.StopUpdate] {
+        t.stops.map { s in
+            TC.Feed.StopUpdate(seq: s.seq, stopId: s.stopId, arr: s.arrival.map(feedEvent), dep: s.departure.map(feedEvent),
+                               skipped: s.skipped)
         }
-        return nil
+    }
+
+    private static func feedEvent(_ e: Event) -> TC.Feed.Event {
+        TC.Feed.Event(delay: e.delay.map(Double.init), time: e.time)
     }
 
     /// (0.54.25) Its predicted arrival at the stop `stopKey`, for the ride you're on (`RideEta.Trust`): its arrival

@@ -34,7 +34,7 @@ final class NSLiveMergeTests: XCTestCase {
                 let legs: [NSLiveMerge.Leg] = ((w["legs"] as? [[String: Any]]) ?? []).map(leg)
                 return NSLiveMerge.Way(start: at(num(w["start"]) ?? 0), end: at(num(w["end"]) ?? 0), legs: legs)
             }
-            let got: [NSLiveMerge.Way?] = NSLiveMerge.apply(ways, board: board, now: now)
+            let got: [NSLiveMerge.Way?] = NSLiveMerge.apply(ways, board: board, asOf: now, answered: nil, now: now)
             let want: [[String: Any]] = (c["out"] as? [[String: Any]]) ?? []
             XCTAssertEqual(got.count, want.count, name)
             for (w, g) in zip(want, got) {
