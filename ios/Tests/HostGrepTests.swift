@@ -109,6 +109,19 @@ final class HostGrepTests: XCTestCase {
     /// S8a (plan-17): the chart's window comes from `frame.plan` (`TC.Plan.window`), never `ResultsChart.initialStart`.
     func test_chartWindowFromFrame() throws { try check("chartWindowFromFrame") }
 
+    /// S8b (live-13, INV-35): Plan's NS merge lays the board only with the board's own time (`TC.Feed.nsLays`, `asOf: at`),
+    /// never the merge's now.
+    func test_nsAsOfInMerge() throws { try check("nsAsOfInMerge") }
+
+    /// S8b (live-19): the platform board's cancelled and changed flags are this answer's (`TC.Feed.flags`), never kept.
+    func test_nsFlagsPerAnswer() throws { try check("nsFlagsPerAnswer") }
+
+    /// S8b (live-17): the bus and train position fetches each have their own in-flight flag.
+    func test_twoFetchFlags() throws { try check("twoFetchFlags") }
+
+    /// S8b (known-K8): the Go map's live reason says "Starts here" for a run that begins at your stop.
+    func test_goMapStartsHere() throws { try check("goMapStartsHere") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

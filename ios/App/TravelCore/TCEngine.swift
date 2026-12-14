@@ -135,6 +135,9 @@ extension TC {
         var itinerary: ItinFrame?
         /// (S8a) The Plan screen's rows by Reach and the deadline; nil while no plan is held.
         var plan: PlanFrame?
+        /// (S8b) The docked trip's door end moved by the first ride's fed lateness (INV-34, `TC.Feed.fedEnd`); nil without
+        /// a dock departure or an end.
+        var fed: Feed.FedFrame?
     }
 
     /// One step's result.
@@ -346,6 +349,8 @@ extension TC {
         // (S8a) the Plan rows at this step's time from the plan memory (a restore drops it), then INV-33 (repaired by
         // recomputing)
         Plan.tail(&s, e, into: &frame, effects: &effects, violations: &violations)
+        // (S8b) INV-35 on the dock's departure (downgraded), `frame.fed` from the docked snapshot, INV-34 (recomputed)
+        Feed.tail(&s, into: &frame, effects: &effects, violations: &violations)
         return Step(frame: frame, effects: effects, violations: violations)
     }
 

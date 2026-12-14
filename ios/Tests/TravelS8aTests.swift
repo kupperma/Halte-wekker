@@ -107,7 +107,7 @@ final class TravelS8aTests: XCTestCase {
     func test_sections() throws {
         let v = try Self.file("tc-plan-vectors.json")
         XCTAssertEqual(Set(v.filter { $0.value is [Any] }.keys),
-                       ["rowState", "afterDeadline", "keep", "window", "emptyAnswer", "refreshDue"])
+                       ["rowState", "afterDeadline", "keep", "window", "emptyAnswer", "refreshDue", "page"])
         XCTAssertNotNil(try Self.file("tc-inv-vectors.json")["INV-33"] as? [Any], "tc-inv-vectors.json section INV-33")
         XCTAssertNotNil(try Self.file("tc-scenarios-s8a.json")["scenarios"] as? [Any], "tc-scenarios-s8a.json")
         XCTAssertTrue(TC.Inv.all.contains("INV-33"))

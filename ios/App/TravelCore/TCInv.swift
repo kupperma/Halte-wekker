@@ -8,7 +8,8 @@ extension TC {
     /// look's boarding vehicle, INV-12 on a start by hand. S5: INV-22, 23, 24 and 37 on the docked trip, checked by
     /// `TC.Dock.check` (TCKeys.swift). S6b: INV-27 on the one leave clock and the dock's notices, checked by
     /// `TC.DockRules.check27` (TCDock.swift). S7: INV-29..32 on the itinerary and its edits, checked by `TC.Itinerary`
-    /// (TCItinerary.swift). S8a: INV-33 on the Plan rows, checked by `TC.Plan.check33` (TCPlan.swift). Android's twin is
+    /// (TCItinerary.swift). S8a: INV-33 on the Plan rows, checked by `TC.Plan.check33` (TCPlan.swift). S8b: INV-34
+    /// (`frame.fed`) and INV-35 (the dock's departure), checked by `TC.Feed` (TCFeed.swift). Android's twin is
     /// travelcore/Inv.kt.
     enum Inv {
         /// The invariants this core checks, in order.
@@ -16,7 +17,7 @@ extension TC {
                                     "INV-09", "INV-10", "INV-11", "INV-12", "INV-13", "INV-14", "INV-36", "INV-38",
                                     "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21",
                                     "INV-22", "INV-23", "INV-24", "INV-37", "INV-25", "INV-26", "INV-28", "INV-27",
-                                    "INV-29", "INV-30", "INV-31", "INV-32", "INV-33"]
+                                    "INV-29", "INV-30", "INV-31", "INV-32", "INV-33", "INV-34", "INV-35"]
         /// (S3b) Vector sections that amend an invariant of `all` (tc-inv-vectors.json `INV-14b`: INV-14 amended).
         static let amended: [String: String] = ["INV-14b": "INV-14"]
         /// The start gate's (S2a; S2b INV-11 and INV-12).
@@ -784,6 +785,8 @@ extension TC {
             case "INV-31": return "restored"
             case "INV-32": return "edit refused"
             case "INV-33": return "recomputed"
+            case "INV-34": return "recomputed"
+            case "INV-35": return "downgraded"
             default: return "repaired"
             }
         }

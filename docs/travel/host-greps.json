@@ -1187,6 +1187,71 @@
    "mustNotContain": [
     "ResultsChart\\.initialStart\\("
    ]
+  },
+  {
+   "method": "nsAsOfInMerge",
+   "step": "s8b",
+   "file": "android/app/src/main/java/nl/haltewekker/data/PlanFix.kt",
+   "within": "fun apply\\(",
+   "mustContain": [
+    "asOf = boardAsOf",
+    "Time\\.isLive\\("
+   ],
+   "mustNotContain": [
+    "asOf = now"
+   ]
+  },
+  {
+   "method": "nsAsOfInMerge",
+   "step": "s8b",
+   "file": "ios/App/PlanFix.swift",
+   "within": "static func apply\\(_ ways: \\[Way\\], board:",
+   "mustContain": [
+    "TC\\.Feed\\.nsLays\\(boardAsOf: at\\.timeIntervalSince1970",
+    "asOf: at\\)"
+   ],
+   "mustNotContain": [
+    "asOf: now"
+   ]
+  },
+  {
+   "method": "nsFlagsPerAnswer",
+   "step": "s8b",
+   "file": "ios/App/NS.swift",
+   "within": "func fill\\(\\)",
+   "mustContain": [
+    "TC\\.Feed\\.flags\\(\\[heard\\]\\)",
+    "i\\.cancelled = flags\\.cancelled",
+    "i\\.changed = flags\\.platformChanged"
+   ],
+   "mustNotContain": [
+    "if m\\.cancelled \\{ i\\.cancelled = true \\}"
+   ]
+  },
+  {
+   "method": "twoFetchFlags",
+   "step": "s8b",
+   "file": "ios/App/RealPositionsStore.swift",
+   "within": null,
+   "mustContain": [
+    "guard !fetchingBuses else",
+    "guard !fetchingTrains,"
+   ],
+   "mustNotContain": [
+    "\\bfetching = true"
+   ]
+  },
+  {
+   "method": "goMapStartsHere",
+   "step": "s8b",
+   "file": "ios/App/Go.swift",
+   "within": "private func liveReason\\(_ now: Date\\)",
+   "mustContain": [
+    "startsHere: here"
+   ],
+   "mustNotContain": [
+    "firstDeparture: t\\.departure\\(0\\), now: now\\)"
+   ]
   }
  ]
 }

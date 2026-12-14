@@ -40,9 +40,12 @@ extension TC {
         var walk: WalkIn?
         var tz: Int?
         var closed: Bool
+        /// (S8b, LOW lastMainAsk) A later page of the same question: its rows count as an answer's, but the last ask and
+        /// failed stay the main ask's.
+        var page: Bool
 
         init(t: Double, mode: String = "now", at: Double? = nil, ok: Bool = true, rows: [Row]? = nil, moved: Double? = nil,
-             walk: WalkIn? = nil, tz: Int? = nil, closed: Bool = false) {
+             walk: WalkIn? = nil, tz: Int? = nil, closed: Bool = false, page: Bool = false) {
             self.t = t
             self.mode = mode
             self.at = at
@@ -52,6 +55,7 @@ extension TC {
             self.walk = walk
             self.tz = tz
             self.closed = closed
+            self.page = page
         }
     }
 
@@ -206,6 +210,15 @@ extension TC {
             m.at = e.at
             m.walk = e.walk
             m.moved = e.moved ?? 0
+            // (S8b, LOW lastMainAsk) a later page of the same question: its rows as an answer's, but lastAsk and failed
+            // stay the main ask's, and a failed page changes nothing
+            if e.page {
+                if e.ok, let rows = e.rows {
+                    var once = Set<String>()
+                    m.rows = rows.filter { once.insert($0.id).inserted }
+                }
+                return
+            }
             if !e.ok {
                 m.failed = true
                 m.lastAsk = e.t

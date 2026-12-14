@@ -496,13 +496,14 @@ final class NSStore: ObservableObject {
                     if !m.plannedTrack.isEmpty { i.plannedTrack = m.plannedTrack }
                     if !m.actualTrack.isEmpty { i.track = m.actualTrack }
                 }
-                // (travel S8b, live-19, INV-35) the flags are this answer's, never kept from an earlier one: a train the
-                // board said was cancelled and now runs again is no longer drawn cancelled (the board's flag, or the
-                // planner's when the board does not list it)
-                let said: TC.Feed.Flags? = m.map { TC.Feed.Flags(cancelled: $0.cancelled, changed: $0.changed) }
-                let flags: TC.Feed.Flags = TC.Feed.flags(board: said, planner: f.cancelled)
+                // (travel S8b, live-19, INV-35) the flags are this answer's (`TC.Feed.flags`: the newest answer's), never
+                // kept from an earlier one: a train the board said was cancelled and now runs again is no longer drawn
+                // cancelled (cancelled when the board or the planner says so now)
+                let heard = TC.Feed.FeedFlags(t: 0, cancelled: (m?.cancelled ?? false) || f.cancelled,
+                                              platformChanged: m?.changed ?? false)
+                let flags: TC.Feed.FeedFlags = TC.Feed.flags([heard]) ?? heard
                 i.cancelled = flags.cancelled
-                i.changed = flags.changed
+                i.changed = flags.platformChanged
                 let belgian: Bool = code.hasPrefix("be:")
                 i.crowd = r.trip.rides.filter(\.isTrain).map { crowd[(belgian ? "be:" : "") + $0.num] ?? 0 }.max() ?? 0
                 if let s = got[f.id] { i.size = s }

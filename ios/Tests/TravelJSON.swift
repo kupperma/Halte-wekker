@@ -91,7 +91,23 @@ enum TravelJSON {
         if let d = f.dock { out["dock"] = dock(d) }
         if let it = f.itinerary { out["itinerary"] = itinerary(it) }
         if let p = f.plan { out["plan"] = plan(p) }
+        if let x = f.fed { out["fed"] = fed(x) }
         return out
+    }
+
+    // MARK: S8b
+
+    /// (S8b) `frame.fed` (INV-34, tc-feed-vectors.json fedEnd): {destAt, source, lateS}.
+    static func fed(_ f: TC.Feed.FedFrame) -> [String: Any] {
+        ["destAt": f.destAt, "source": f.source, "lateS": f.lateS]
+    }
+
+    /// (S8b) A `frame.fed` from JSON (nil for null or absent).
+    static func fedIn(_ o: Any?, _ name: String) throws -> TC.Feed.FedFrame? {
+        guard let d = o as? [String: Any] else { return nil }
+        return TC.Feed.FedFrame(destAt: try XCTUnwrap(int(d["destAt"]), name + ": destAt"),
+                                source: try XCTUnwrap(d["source"] as? String, name + ": source"),
+                                lateS: try XCTUnwrap(int(d["lateS"]), name + ": lateS"))
     }
 
     // MARK: S8a
@@ -135,7 +151,7 @@ enum TravelJSON {
     static func planIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.PlanIn {
         TC.PlanIn(t: num(o["t"]) ?? t, mode: o["mode"] as? String ?? "now", at: num(o["at"]), ok: o["ok"] as? Bool ?? true,
                   rows: try planRows(o, name), moved: num(o["moved"]), walk: planWalk(o["walk"]), tz: int(o["tz"]),
-                  closed: o["closed"] as? Bool ?? false)
+                  closed: o["closed"] as? Bool ?? false, page: o["page"] as? Bool ?? false)
     }
 
     /// (S8a) The plan memory of an INV-33 case: {mode, at?, tz, rows? (absent: no answer yet), failed?, lastAsk?,

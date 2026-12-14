@@ -22325,5 +22325,420 @@
    },
    "why": "failed: the last good rows, no words"
   }
+ ],
+ "aboutS8b": "S8b (TCFeed, SPEC 4.14). INV-34 {rides (the docked snapshot's), dock {tripKey, end, departure}, fed (frame.fed or null)}: fed is not Feeds.fedEnd(rides, dock.end, dock.departure) ('destAt <x>, want <y>', 'source <s>, want <w>', 'lateS <x>, want <y>' when only that differs, 'missing'), key the docked trip key; want.fed: recomputed when found. INV-35 {t, departure (the dock's TimeView)}: live without asOf ('live without asOf'), ageS not t - asOf ('age <a>, want <b>'), or older than its feed's limit ('age <a> over <limit>'); want.departure: Feeds.downgrade (asOf known and t - asOf <= 900: lastLive, live false, stale true, ageS t - asOf, label of lastLive; else timetable at scheduled, no asOf/ageS, delayMin 0, label timetable). Violations carry no key here (the engine keys them by the docked trip key). Repair words: INV-34 recomputed, INV-35 downgraded.",
+ "INV-34": [
+  {
+   "name": "clean: the fed end as made",
+   "inv": "INV-34",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "dock": {
+     "tripKey": "T5a|1797003600|S1",
+     "end": 1797004800,
+     "departure": {
+      "at": 1797003900,
+      "scheduled": 1797003600,
+      "source": "live",
+      "feed": "ovapi",
+      "live": true,
+      "stale": false,
+      "delayMin": 5,
+      "label": "+5",
+      "asOf": 1797002990,
+      "ageS": 10
+     }
+    },
+    "fed": {
+     "destAt": 1797005100,
+     "source": "live",
+     "lateS": 300
+    }
+   },
+   "want": {
+    "violations": [],
+    "fed": {
+     "destAt": 1797005100,
+     "source": "live",
+     "lateS": 300
+    }
+   },
+   "why": "destAt = end + 5 min, live"
+  },
+  {
+   "name": "the end left on the timetable",
+   "inv": "INV-34",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "dock": {
+     "tripKey": "T5a|1797003600|S1",
+     "end": 1797004800,
+     "departure": {
+      "at": 1797003900,
+      "scheduled": 1797003600,
+      "source": "live",
+      "feed": "ovapi",
+      "live": true,
+      "stale": false,
+      "delayMin": 5,
+      "label": "+5",
+      "asOf": 1797002990,
+      "ageS": 10
+     }
+    },
+    "fed": {
+     "destAt": 1797004800,
+     "source": "plan",
+     "lateS": 0
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-34",
+      "key": "T5a|1797003600|S1",
+      "detail": "destAt 1797004800, want 1797005100"
+     },
+     {
+      "inv": "INV-34",
+      "key": "T5a|1797003600|S1",
+      "detail": "source plan, want live"
+     }
+    ],
+    "fed": {
+     "destAt": 1797005100,
+     "source": "live",
+     "lateS": 300
+    }
+   },
+   "why": "live-4: DoorTrip.fedFirst moved the start but left the end: recomputed"
+  },
+  {
+   "name": "a gone change labelled plan",
+   "inv": "INV-34",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "dock": {
+     "tripKey": "T5a|1797003600|S1",
+     "end": 1797008700,
+     "departure": {
+      "at": 1797004200,
+      "scheduled": 1797003600,
+      "source": "live",
+      "feed": "ovapi",
+      "live": true,
+      "stale": false,
+      "delayMin": 10,
+      "label": "+10",
+      "asOf": 1797002990,
+      "ageS": 10
+     }
+    },
+    "fed": {
+     "destAt": 1797008700,
+     "source": "plan",
+     "lateS": 600
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-34",
+      "key": "T5a|1797003600|S1",
+      "detail": "destAt 1797008700, want 1797009300"
+     },
+     {
+      "inv": "INV-34",
+      "key": "T5a|1797003600|S1",
+      "detail": "source plan, want live"
+     }
+    ],
+    "fed": {
+     "destAt": 1797009300,
+     "source": "live",
+     "lateS": 600
+    }
+   },
+   "why": "the +10 bus misses the train: the end moves by the same lateness, live"
+  },
+  {
+   "name": "missing",
+   "inv": "INV-34",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "dock": {
+     "tripKey": "T5a|1797003600|S1",
+     "end": 1797004800,
+     "departure": {
+      "at": 1797003900,
+      "scheduled": 1797003600,
+      "source": "live",
+      "feed": "ovapi",
+      "live": true,
+      "stale": false,
+      "delayMin": 5,
+      "label": "+5",
+      "asOf": 1797002990,
+      "ageS": 10
+     }
+    },
+    "fed": null
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-34",
+      "key": "T5a|1797003600|S1",
+      "detail": "missing"
+     }
+    ],
+    "fed": {
+     "destAt": 1797005100,
+     "source": "live",
+     "lateS": 300
+    }
+   },
+   "why": "a dock frame with a departure and an end has a fed end"
+  }
+ ],
+ "INV-35": [
+  {
+   "name": "clean: live within the limit",
+   "inv": "INV-35",
+   "in": {
+    "t": 1797003000,
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ns",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002900,
+     "ageS": 100
+    }
+   },
+   "want": {
+    "violations": [],
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ns",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002900,
+     "ageS": 100
+    }
+   },
+   "why": "NS 100 s old: live"
+  },
+  {
+   "name": "NS stamped now, 400 s old",
+   "inv": "INV-35",
+   "in": {
+    "t": 1797003000,
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ns",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002600,
+     "ageS": 0
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-35",
+      "detail": "age 0, want 400"
+     }
+    ],
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "lastLive",
+     "feed": "ns",
+     "live": false,
+     "stale": true,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002600,
+     "ageS": 400
+    }
+   },
+   "why": "live-13: the merge stamped asOf now (ageS 0) on a board fetched 400 s ago: downgraded to lastLive with its own age"
+  },
+  {
+   "name": "live past the limit",
+   "inv": "INV-35",
+   "in": {
+    "t": 1797003000,
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ns",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002600,
+     "ageS": 400
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-35",
+      "detail": "age 400 over 180"
+     }
+    ],
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "lastLive",
+     "feed": "ns",
+     "live": false,
+     "stale": true,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797002600,
+     "ageS": 400
+    }
+   },
+   "why": "400 s > NS's 180: lastLive"
+  },
+  {
+   "name": "live without asOf",
+   "inv": "INV-35",
+   "in": {
+    "t": 1797003000,
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ns",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4"
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-35",
+      "detail": "live without asOf"
+     }
+    ],
+    "departure": {
+     "at": 1797003600,
+     "scheduled": 1797003600,
+     "source": "timetable",
+     "feed": "ns",
+     "live": false,
+     "stale": false,
+     "delayMin": 0,
+     "label": "timetable"
+    }
+   },
+   "why": "no age of its own: never live; no asOf to lend: timetable"
+  },
+  {
+   "name": "very old",
+   "inv": "INV-35",
+   "in": {
+    "t": 1797003000,
+    "departure": {
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 4,
+     "label": "+4",
+     "asOf": 1797001600,
+     "ageS": 1400
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-35",
+      "detail": "age 1400 over 300"
+     }
+    ],
+    "departure": {
+     "at": 1797003600,
+     "scheduled": 1797003600,
+     "source": "timetable",
+     "feed": "ovapi",
+     "live": false,
+     "stale": false,
+     "delayMin": 0,
+     "label": "timetable"
+    }
+   },
+   "why": "1400 s > 900: timetable at its scheduled time"
+  }
  ]
 }

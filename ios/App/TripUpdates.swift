@@ -113,31 +113,31 @@ enum TripUpdates {
 
     /// Its predicted departure at the stop `stopKey` (its time, else the timetable's plus its delay; the arrival when
     /// the stop has no departure). Nil: the trip isn't in it, is cancelled, skips the stop, or says nothing there.
-    /// (travel S8b, live-2) A stop without an update of its own takes the delay of the nearest one before it on the
-    /// trip (`TC.Feed.propagate`, GTFS-Realtime: a delay carries forward), when `order` (the trip's own OVapi stop
-    /// ids, in order) says where the stop is; without it, as before.
-    static func departure(_ t: Trip?, stopKey: String, scheduled: Double, order: [String]? = nil) -> Double? {
-        guard let t, !t.cancelled else { return nil }
-        return TC.Feed.propagate(feedStops(t), stopId: stopKey, scheduled: scheduled, kind: .dep, order: order)
+    /// (travel S8b) The stop's own update only, main's rule (docs/due-left-vectors.json; `TC.Feed.propagate`'s own part).
+    static func departure(_ t: Trip?, stopKey: String, scheduled: Double) -> Double? {
+        guard let p = predicted(t, stopKey: stopKey, scheduled: scheduled), p.how == "own" else { return nil }
+        return p.at
     }
 
-    /// (travel S8b, live-2) Its predicted arrival at `stopKey` with the delay carried forward as `departure` does: the
-    /// travel core's copy of the ride's OVapi time (the alarm keeps reading `arrival`, rule A0).
-    static func carriedArrival(_ t: Trip?, stopKey: String, scheduled: Double, order: [String]?) -> Double? {
-        guard let t, !t.cancelled else { return nil }
-        return TC.Feed.propagate(feedStops(t), stopId: stopKey, scheduled: scheduled, kind: .arr, order: order)
+    /// (travel S8b, live-2) Its predicted departure at `stopKey` for the dock: the stop's own update as `departure`,
+    /// else the delay of the nearest earlier stop (GTFS-RT delay propagation, `TC.Feed.propagate`: the trip's other
+    /// updates by their own timetable time, strictly before, as the asked stop's sequence is not known here). `how`
+    /// says which ("own", "earlier", "none"). No alarm input reads it (rule A0). Nil: no trip.
+    static func predicted(_ t: Trip?, stopKey: String, scheduled: Double) -> TC.Feed.Propagated? {
+        guard let t else { return nil }
+        let ups: [TC.Feed.Update] = t.stops.map { Self.update($0) }
+        return TC.Feed.propagate(ups, cancelled: t.cancelled, stopKey: stopKey, seq: nil,
+                                 scheduled: scheduled, kind: .dep)
     }
 
-    /// (travel S8b) The trip's stop updates as the core reads them.
-    static func feedStops(_ t: Trip) -> [TC.Feed.StopUpdate] {
-        t.stops.map { s in
-            TC.Feed.StopUpdate(seq: s.seq, stopId: s.stopId, arr: s.arrival.map(feedEvent), dep: s.departure.map(feedEvent),
-                               skipped: s.skipped)
-        }
+    /// (travel S8b) One stop update as the core's (`TC.Feed`).
+    static func update(_ s: Stop) -> TC.Feed.Update {
+        TC.Feed.Update(seq: s.seq, stopKey: s.stopId, arr: s.arrival.map { event($0) }, dep: s.departure.map { event($0) },
+                       skipped: s.skipped)
     }
 
-    private static func feedEvent(_ e: Event) -> TC.Feed.Event {
-        TC.Feed.Event(delay: e.delay.map(Double.init), time: e.time)
+    private static func event(_ e: Event) -> TC.Feed.Event {
+        TC.Feed.Event(time: e.time, delay: e.delay.map(Double.init))
     }
 
     /// (0.54.25) Its predicted arrival at the stop `stopKey`, for the ride you're on (`RideEta.Trust`): its arrival

@@ -177,8 +177,9 @@ final class PlanTripModel: ObservableObject {
         let kept: [DoorTrip] = found.filter { t in !have.contains(t.id) && !keptIds([t], here: lastAskPlace, now: now).isEmpty }
         var seen = Set<String>()
         alt += kept.filter { seen.insert($0.id).inserted }
-        // (travel S8a) the rows with them to the core (an answer of the planner)
-        sendPlan(here: lastAskPlace, answer: true)
+        // (travel S8a) the rows with them to the core (an answer of the planner); (travel S8b, LOW lastMainAsk) as a page:
+        // they never move the main ask's time
+        sendPlan(here: lastAskPlace, answer: true, page: true)
     }
 
     /// (0.53.0) The next trips after `after` (`pageFrom`), once per page; a newer question drops them.
@@ -216,11 +217,11 @@ final class PlanTripModel: ObservableObject {
         moreFailed = page.failed
         moreLoading = false
         // (travel S8a) the rows with the page to the core (an answer of the planner; a page that didn't come changes
-        // nothing)
+        // nothing). (travel S8b, LOW lastMainAsk) as a page: the main ask's time and place stay (a re-ask is due by them),
+        // only the minute between asks counts from this one
         if !got.failed {
             lastAsk = now
-            lastAskPlace = here
-            sendPlan(here: here, answer: true)
+            sendPlan(here: here, answer: true, page: true)
         }
         FieldLog.shared.add(.net, "plan later page · from \(Fmt.hhmm(Date(timeIntervalSince1970: after))) · \(got.trips.count) trips, \(more.count) later in all" + (page.failed ? " · failed" : "") + (page.end ? " · no more today" : ""))
         // (0.53.2) the other ways at the same time (the extra lane, silent when it fails)
@@ -455,14 +456,16 @@ final class PlanTripModel: ObservableObject {
     /// with the question's mode and time and the metres you moved since the place of the last ask.
     /// (S8a review) Each trip once by its id, the first kept (as Android's `PlanRows.event`): the chart drops a second
     /// copy by its departure only, and two rows with one id would be judged as one.
-    func sendPlan(here: CLLocation?, answer: Bool, ok: Bool = true, now: Date = Date()) {
+    /// (travel S8b, LOW lastMainAsk) `page`: rows of a later page or the other ways, never the main ask's time or failure.
+    func sendPlan(here: CLLocation?, answer: Bool, ok: Bool = true, page: Bool = false, now: Date = Date()) {
         let q = planAsk
         let moved: Double? = from == .here ? lastAskPlace.flatMap { p in here.map { $0.distance(from: p) } } : nil
         var once = Set<String>()
         let trips: [DoorTrip] = chartTrips.filter { once.insert($0.id).inserted }
         let rows: [TC.PlanIn.Row]? = answer && ok ? trips.map { planRow($0, here: here) } : nil
         TravelHost.shared.send(.plan(TC.PlanIn(t: now.timeIntervalSince1970, mode: q.mode, at: q.at, ok: !answer || ok,
-                                               rows: rows, moved: moved, walk: TripManager.walkIn(), tz: TravelHost.tz(now))))
+                                               rows: rows, moved: moved, walk: TripManager.walkIn(), tz: TravelHost.tz(now),
+                                               page: page)))
     }
 
     /// (travel S8a) Plan closed, or a new question: the core drops the plan (`closed`).
