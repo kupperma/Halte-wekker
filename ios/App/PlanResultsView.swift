@@ -93,8 +93,13 @@ struct PlanResultsView: View {
     var note: String?
     /// (0.54.2) The empty card's "Use departures board" (nil: no start known to find a stop near).
     var onBoard: (() -> Void)? = nil
+    /// (travel S8a review) A trip runs (TripManager's phase is not idle: on the way, the alarm, at a change): the 15 s
+    /// clock still re-reads the stores, but asks the planner nothing, so a Plan left open never competes with the ride's
+    /// own asks.
+    var riding: Bool = false
 
     @EnvironmentObject var near: NearMe
+    @Environment(\.scenePhase) private var scene
     /// (travel S8a) The rows' states, Take and the chart window come from the core's Plan frame (`frame.plan`).
     @ObservedObject private var travel: TravelHost = TravelHost.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -139,10 +144,11 @@ struct PlanResultsView: View {
         planRows[t.id].flatMap { ResultsChart.Row(rawValue: $0.state) } ?? .tooLate
     }
     /// (travel S8a, plan-5) The best over every row on the chart that can be taken now (the frame's), not over the first
-    /// answer only.
+    /// answer only. (S8a review) A row that may be late is the best only when no open one is there.
     private var bestId: String? {
         let rows: [String: TC.PlanFrame.Row] = planRows
-        return ResultsChart.best(all, open: { rows[$0.id]?.takeable ?? false }, fastest: model.suggested)
+        return ResultsChart.best(all, open: { rows[$0.id]?.takeable ?? false },
+                                 sure: { rows[$0.id]?.state == TC.Plan.open }, fastest: model.suggested)
     }
     private var bestWord: String { ResultsChart.bestWord(dest: destName, home: home) }
     private var anchor: (Double?, Bool) {
@@ -185,12 +191,18 @@ struct PlanResultsView: View {
         .environment(\.colorScheme, .dark)
         .onAppear(perform: open)
         .onChange(of: whenKey) { _, _ in opened = false; open() }
-        .task {
+        // (travel S8a review) the clock runs only while the app is on screen (SwiftUI does not cancel a task when the
+        // app goes to the background), and restarts when that or `riding` changes
+        .task(id: refreshKey) {
+            guard PlanRefresh.ticks(active: scene == .active) else { return }
+            let ask: Bool = PlanRefresh.asks(riding: riding)
+            now = Date()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled else { return }
                 now = Date()
                 // (travel S8a, plan-5) the same clock re-reads the stores and asks again when `PlanRefresh.due`
-                await model.refresh(here: near.position)
+                await model.refresh(here: near.position, ask: ask)
             }
         }
         // (travel S8a, plan-17) the chart window opens where the frame says: at the half hour at or before the earliest
@@ -227,6 +239,8 @@ struct PlanResultsView: View {
         let a = anchor
         return "\(a.0 ?? 0)|\(a.1)"
     }
+    /// (travel S8a review) The refresh clock's key: on screen, and a trip on.
+    private var refreshKey: String { "\(scene == .active)|\(riding)" }
     private var moreKey: String { "\(startT)|\(lastDep ?? 0)|\(model.moreLoading)|\(model.moreFailed)|\(model.moreEnd)" }
 
     /// (0.54.20) What Later does now (`ResultsPaging.later`).

@@ -217,8 +217,78 @@ final class LegacyReaderTests: XCTestCase {
     /// S8a (plan-4, plan-17, INV-33): Plan's results read the plan frame. Whether a row can be caught is the core's
     /// (`frame.plan` rows by Reach, the door start and the deadline), never the chart's own `catchable`; the chart window
     /// opens at `TC.Plan.window` and follows `frame.plan.window`, never `ResultsChart.initialStart`.
+    /// (S8a review, SPEC A.2's S8a row) The chart's own clock decider (`ResultsChart.state`, `catchable`, `initialStart`,
+    /// and the `now:`-only `best` and `label` built on them) stays only inside the chart (ResultsChart.swift,
+    /// TripVariety.swift: the shared results-chart vectors test it): every other app source reads the frame. Each
+    /// `ResultsChart.rows`, `ResultsChart.best` and `TripVariety.pick` call outside them passes the frame's `open:`, so
+    /// a new caller that leaves it out (and falls back to the door start rule) fails here.
     func test_s8a() throws {
         try checkStep("s8a")
+        var bad: [String] = []
+        var calls: Int = 0
+        for dir in ["ios/App", "ios/Shared", "ios/Widget"] {
+            for f in TravelFiles.files(under: dir, ext: "swift")
+            where f != "ios/App/ResultsChart.swift" && f != "ios/App/TripVariety.swift" {
+                let found = try Self.chartCalls(SourceScan.code(try TravelFiles.source(f)))
+                calls += found.count
+                bad += found.filter { !$0.ok }.map { f + " line \($0.line): " + $0.call }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(calls, 4, "PlanResultsView's chart calls are seen")
+        XCTAssertEqual(bad, [], "the chart's clock decider outside the chart (SPEC A.2, S8a):\n" + bad.joined(separator: "\n"))
+    }
+
+    /// The chart calls of `code` (comments and strings blanked), each with its arguments up to the closing parenthesis:
+    /// `state`/`catchable`/`initialStart` never ok, `label` ok without `now:`, `rows`/`best`/`pick` ok with `open:`.
+    static func chartCalls(_ code: String) throws -> [(call: String, line: Int, ok: Bool)] {
+        let re = try NSRegularExpression(pattern: "(?<![A-Za-z0-9_$.])(ResultsChart\\s*\\.\\s*(state|catchable|initialStart|label|rows|best)|TripVariety\\s*\\.\\s*(pick))\\s*\\(")
+        let chars: [Character] = Array(code)
+        var out: [(call: String, line: Int, ok: Bool)] = []
+        for m in re.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+            guard let whole = Range(m.range, in: code) else { continue }
+            let nameRange: NSRange = m.range(at: 2).location != NSNotFound ? m.range(at: 2) : m.range(at: 3)
+            guard let nr = Range(nameRange, in: code) else { continue }
+            let name: String = String(code[nr])
+            // the arguments: from the opening parenthesis to its match
+            var k: Int = code.distance(from: code.startIndex, to: whole.upperBound)
+            var depth: Int = 1
+            var args: [Character] = []
+            while k < chars.count, depth > 0 {
+                let c: Character = chars[k]
+                if c == "(" { depth += 1 } else if c == ")" { depth -= 1 }
+                if depth > 0 { args.append(c) }
+                k += 1
+            }
+            let a: String = String(args)
+            let ok: Bool
+            switch name {
+            case "label": ok = !a.contains("now:")
+            case "rows", "best", "pick": ok = a.contains("open:")
+            default: ok = false
+            }
+            let line: Int = code[..<whole.lowerBound].filter { $0 == "\n" }.count + 1
+            out.append((call: String(code[whole]) + String(a.prefix(80)) + ")", line: line, ok: ok))
+        }
+        return out
+    }
+
+    /// The check itself: a caller without `open:` or with the old clock is found, the frame's are not.
+    func test_s8aChartCalls() throws {
+        let src: String = """
+        let a = ResultsChart.rows(all, start: s, now: n, best: b, open: canTake)
+        let b = ResultsChart.best(all, open: { rows[$0.id]?.takeable ?? false },
+                                  sure: { rows[$0.id]?.state == TC.Plan.open }, fastest: f)
+        let c = ResultsChart.label(t, row: rowState(t), best: true, bestWord: w, off: o)
+        let d = ResultsChart.rows(all, start: s, now: n, best: b)
+        let e = TripVariety.pick(all, now: n, best: b, max: 6)
+        let g = ResultsChart.best(all, now: n, fastest: f)
+        let h = ResultsChart.label(t, now: n, best: true, bestWord: w, off: o)
+        let i = ResultsChart.state(t, now: n)
+        let j = ResultsChart.catchable(t, now: n)
+        """
+        let got = try Self.chartCalls(SourceScan.code(src))
+        XCTAssertEqual(got.map { $0.ok }, [true, true, true, false, false, false, false, false, false])
+        XCTAssertEqual(got.map { $0.line }, [1, 2, 4, 5, 6, 7, 8, 9, 10])
     }
 
     /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".

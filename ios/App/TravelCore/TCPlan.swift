@@ -124,18 +124,32 @@ extension TC {
 
         /// A row's state at t: cancelled; Reach's left as departed and tooLate as too late; to come or at a run with no
         /// fix and the door start more than 90 s ago too late; an Arrive-by row there after the deadline afterDeadline
-        /// (plan-3); Reach's mayBeLate (plan-4); else open.
+        /// (plan-3); Reach's mayBeLate (plan-4); a no-live departure not yet `passGrace` past its time that you reach only
+        /// after it (`onlyIfLate`) may be late too; else open.
         static func rowState(t: Double, row r: PlanIn.Row, mode: String, at: Double?, walk: WalkIn?) -> String {
             if r.cancelled { return cancelled }
             let m: Double? = r.metres.flatMap { $0.isFinite ? $0 : nil }
-            let v: Reach.Verdict = Reach.verdict(t: t, dep: departure(r), cancelled: false, metres: m, movingToward: false,
+            let dep: TimeView? = departure(r)
+            let v: Reach.Verdict = Reach.verdict(t: t, dep: dep, cancelled: false, metres: m, movingToward: false,
                                                  walk: walk, seen: nil)
             if v == .left { return departed }
             if v == .tooLate { return tooLate }
             if v == .toCome || v == .canRun, m == nil, t > r.start + startLate { return tooLate }
             if mode == "arrive", let a = at, r.arrive > a { return afterDeadline }
             if v == .mayBeLate { return mayBeLate }
+            if onlyIfLate(t: t, dep: dep, metres: m, walk: walk) { return mayBeLate }
             return open
+        }
+
+        /// (S8a review, plan-4) Before `passGrace` past its time Reach judges a departure with no live time by its time
+        /// plus `grace` (it may be late), so one you reach a few minutes after its timetable time is still to come. On
+        /// time it leaves before you get there: you catch it only if it runs late. True when the departure has no live
+        /// time, t is at most `passGrace` past it and a brisk walk does not get you to its stop by its own time.
+        static func onlyIfLate(t: Double, dep: TimeView?, metres m: Double?, walk: WalkIn?) -> Bool {
+            guard let d = dep, d.source != .live else { return false }
+            let at: Double = Double(d.at)
+            guard t <= at + Reach.passGrace else { return false }
+            return Reach.by(t, at, metres: m, walk: walk) == .tooLate
         }
 
         /// B (open) is better than A: sets off no sooner and is there no later, and one of them strictly (plan-6, by door
@@ -196,7 +210,9 @@ extension TC {
                 m.failed = true
                 m.lastAsk = e.t
             } else if let rows = e.rows {
-                m.rows = rows
+                // (S8a review) the answer's rows once each: of a repeated id the first counts, as INV-33 checks it
+                var once = Set<String>()
+                m.rows = rows.filter { once.insert($0.id).inserted }
                 m.failed = false
                 m.lastAsk = e.t
             }

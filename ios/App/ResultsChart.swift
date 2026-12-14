@@ -183,6 +183,14 @@ enum ResultsChart {
         return SafePick.suggested(ways, fastest: f)
     }
 
+    /// (travel S8a review, plan-4) The best trip: among the ones that are sure (`sure`: the frame's `open`) while there is
+    /// one, else among the ones that can be taken. A row that may be late (a no-live bus you catch only if it runs late)
+    /// stays on the chart and can be tapped, but is never the suggestion over a sure one.
+    static func best(_ trips: [Trip], open can: (Trip) -> Bool, sure: (Trip) -> Bool, fastest: String?) -> String? {
+        let sureOnes: [Trip] = trips.filter { can($0) && sure($0) }
+        return best(sureOnes.isEmpty ? trips : sureOnes, open: can, fastest: fastest)
+    }
+
     struct Segment: Equatable {
         enum Kind: String { case walk, ride, change }
         let kind: Kind

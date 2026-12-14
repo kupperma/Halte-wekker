@@ -134,6 +134,48 @@ final class TravelS8aTests: XCTestCase {
     func test_rowState() throws { try states("rowState", min: 10) }
     func test_afterDeadline() throws { try states("afterDeadline", min: 5) }
 
+    /// (S8a review, plan-4) The bus has no live time, is due in 2 min, its stop is 400 m away (about 5 min at a brisk
+    /// walk) and the door start was 6 min ago. Reach judges it by its time + 5 min (it may run late), so before the fix
+    /// the row was a normal open trip. On time it leaves 3 min before you get there: it may be late, never open; with a
+    /// live time it is too late; at the stop, or due later than the walk, it is open.
+    func test_noLiveYouReachOnlyIfLate() {
+        let t: Double = Self.a
+        func row(dep: Double, live: Bool = false, metres: Double?) -> TC.PlanIn.Row {
+            TC.PlanIn.Row(id: "A", start: t - 360, arrive: t + 1800, dep: dep, live: live, metres: metres)
+        }
+        func st(_ r: TC.PlanIn.Row) -> String { TC.Plan.rowState(t: t, row: r, mode: "now", at: nil, walk: nil) }
+        XCTAssertEqual(st(row(dep: t + 120, metres: 400)), TC.Plan.mayBeLate, "the review's case")
+        XCTAssertEqual(st(row(dep: t + 60, metres: 300)), TC.Plan.mayBeLate, "the vector's case")
+        XCTAssertEqual(st(row(dep: t + 120, live: true, metres: 400)), TC.Plan.tooLate, "a live time is judged by itself")
+        XCTAssertEqual(st(row(dep: t + 120, metres: 150)), TC.Plan.open, "at its stop")
+        XCTAssertEqual(st(row(dep: t + 600, metres: 400)), TC.Plan.open, "a brisk walk gets you there on time")
+        // past passGrace Reach's own may-be-late rule holds
+        XCTAssertEqual(st(row(dep: t - 90, metres: 150)), TC.Plan.mayBeLate)
+        // through the core: the row is kept (it may be late), takeable, and not the best while a sure row is there
+        var s = TC.State()
+        let rows: [TC.PlanIn.Row] = [
+            TC.PlanIn.Row(id: "A", start: t - 360, arrive: t + 1500, dep: t + 120, live: false, metres: 400),
+            TC.PlanIn.Row(id: "B", start: t + 500, arrive: t + 2400, dep: t + 900, live: false, metres: 400),
+        ]
+        let f = TC.step(&s, .plan(TC.PlanIn(t: t, rows: rows, tz: 3600)))
+        let got: [String: TC.PlanFrame.Row] = Dictionary(uniqueKeysWithValues: (f.frame.plan?.rows ?? []).map { ($0.id, $0) })
+        XCTAssertEqual(got["A"]?.state, TC.Plan.mayBeLate)
+        XCTAssertEqual(got["A"]?.takeable, true)
+        XCTAssertEqual(got["B"]?.state, TC.Plan.open)
+        XCTAssertEqual(f.frame.plan?.keep, ["A", "B"])
+        let leg = { (d: Double, a: Double) in [ResultsChart.Leg(kind: "bus", label: "1", depart: d, arrive: a)] }
+        let trips: [ResultsChart.Trip] = [
+            ResultsChart.Trip(id: "A", start: t - 360, depart: t + 120, arrive: t + 1500, legs: leg(t + 120, t + 1400)),
+            ResultsChart.Trip(id: "B", start: t + 500, depart: t + 900, arrive: t + 2400, legs: leg(t + 900, t + 2300)),
+        ]
+        let can = { (x: ResultsChart.Trip) in got[x.id]?.takeable ?? false }
+        let sure = { (x: ResultsChart.Trip) in got[x.id]?.state == TC.Plan.open }
+        XCTAssertEqual(ResultsChart.best(trips, open: can, fastest: "A"), "A", "without the sure rule the soonest wins")
+        XCTAssertEqual(ResultsChart.best(trips, open: can, sure: sure, fastest: "A"), "B", "a sure row wins")
+        XCTAssertEqual(ResultsChart.best([trips[0]], open: can, sure: sure, fastest: nil), "A", "no sure row: may be late")
+        XCTAssertNil(ResultsChart.best(trips, open: { _ in false }, sure: sure, fastest: nil))
+    }
+
     /// keep: in {t, mode, at?, rows, walk?} -> want {keep: ids} (plan-6: by door start and Reach).
     func test_keep() throws {
         let cs = try Self.cases("keep")
@@ -226,6 +268,25 @@ final class TravelS8aTests: XCTestCase {
             if let r = TC.Plan.frame(m, t: t) { XCTAssertEqual(TC.Plan.check33(t: t, m, r), [], name + ": recomputed clean") }
         }
         XCTAssertTrue(fired && clean, "INV-33 has a violating and a clean case")
+    }
+
+    /// (S8a review) An answer with one id twice (a later page with a replanned copy of a trip): the memory keeps the
+    /// first, as INV-33 checks it and as Android's core does, so both judge the same row and no guard line fires.
+    func test_repeatedId() {
+        let t: Double = Self.a
+        var s = TC.State()
+        let rows: [TC.PlanIn.Row] = [
+            TC.PlanIn.Row(id: "A", start: t + 120, arrive: t + 3000, dep: t + 300, live: true, metres: 100),
+            TC.PlanIn.Row(id: "A", start: t - 600, arrive: t + 3000, dep: t - 120, live: true, metres: 100),
+            TC.PlanIn.Row(id: "B", start: t + 600, arrive: t + 3300, dep: t + 900, live: true, metres: 100),
+        ]
+        let f = TC.step(&s, .plan(TC.PlanIn(t: t, rows: rows, tz: 3600)))
+        XCTAssertEqual(s.plan.rows?.map(\.id), ["A", "B"])
+        XCTAssertEqual(s.plan.rows?.first?.dep, t + 300, "the first copy counts")
+        XCTAssertEqual(f.frame.plan?.rows.map(\.id), ["A", "B"])
+        XCTAssertEqual(f.frame.plan?.rows.first?.state, TC.Plan.open)
+        XCTAssertEqual(f.frame.plan?.keep, ["A", "B"])
+        XCTAssertTrue(TC.Plan.check33(t: t, s.plan, f.frame.plan).isEmpty)
     }
 
     /// The plan memory is never kept: a restore drops it (Plan asks again after a relaunch), and Plan closed drops it.

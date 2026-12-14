@@ -54,11 +54,68 @@ final class PlanRefreshTests: XCTestCase {
     /// the same question quietly (`run(here:quiet:)`: the urgent lane through the Transitous limiter and `PlanMemo`).
     func test_hostPaths() throws {
         let view = SourceScan.code(try TravelFiles.source("ios/App/PlanResultsView.swift"))
-        XCTAssertTrue(view.contains("await model.refresh(here: near.position)"))
+        XCTAssertTrue(view.contains("await model.refresh(here: near.position, ask: ask)"))
         XCTAssertEqual(view.components(separatedBy: "Task.sleep(nanoseconds: 15_000_000_000)").count - 1, 1, "one clock")
         let model = SourceScan.code(try TravelFiles.source("ios/App/PlanTrip.swift"))
         XCTAssertTrue(model.contains("guard PlanRefresh.ask(due: due, lastAsk: lastAsk?.timeIntervalSince1970"))
         XCTAssertTrue(model.contains("await run(here: here, quiet: true)"))
         XCTAssertTrue(model.contains("Transit.planChecked(from: a, to: b, modes: m, at: at, count: n, maxTransfers: 4, arriveBy: arriveBy)"))
+    }
+
+    /// (S8a review) The review's case: the user drags the chart to later times (a later page on its way, a few seconds on
+    /// weak 5G) and the 15 s clock's quiet re-ask is due. The quiet ask keeps the question: the page still counts when it
+    /// comes, so its loading mark is cleared by the page itself (no skeleton rows and a disabled Later for the rest of the
+    /// question). A new question or Clear drops it, and then its loading mark goes back unless a newer page is on its way.
+    func test_rounds() {
+        var r = PlanRounds()
+        let first: PlanRounds.Main = r.ask(quiet: false)
+        XCTAssertTrue(r.current(first))
+        let page: PlanRounds.Page = r.askPage()
+        let quiet: PlanRounds.Main = r.ask(quiet: true)
+        XCTAssertTrue(r.current(question: page.question), "a quiet re-ask keeps the page")
+        XCTAssertFalse(r.current(first), "the older main answer goes unused")
+        XCTAssertTrue(r.current(quiet))
+        // another way asked for the same question (askVias) counts as well
+        XCTAssertTrue(r.current(question: first.question))
+        // a new question drops the page and the quiet answer; the page puts its loading mark back (no newer page)
+        let second: PlanRounds.Main = r.ask(quiet: false)
+        XCTAssertFalse(r.current(question: page.question))
+        XCTAssertTrue(r.ownsLoading(page))
+        XCTAssertFalse(r.current(quiet))
+        XCTAssertTrue(r.current(second))
+        // a newer page asked since: the old one leaves the loading mark to it
+        let newer: PlanRounds.Page = r.askPage()
+        XCTAssertFalse(r.ownsLoading(page))
+        XCTAssertTrue(r.ownsLoading(newer))
+        // Clear (or a refresh that found no trips) drops every answer on its way
+        r.drop()
+        XCTAssertFalse(r.current(second))
+        XCTAssertFalse(r.current(question: newer.question))
+        XCTAssertTrue(r.ownsLoading(newer))
+    }
+
+    /// (S8a review) The clock runs only while the app is in front, and while a ride runs it re-reads without asking: Plan
+    /// left open under a locked phone on a bus asks the planner nothing.
+    func test_gate() throws {
+        XCTAssertTrue(PlanRefresh.ticks(active: true))
+        XCTAssertFalse(PlanRefresh.ticks(active: false))
+        XCTAssertTrue(PlanRefresh.asks(riding: false))
+        XCTAssertFalse(PlanRefresh.asks(riding: true))
+        let view = SourceScan.code(try TravelFiles.source("ios/App/PlanResultsView.swift"))
+        XCTAssertTrue(view.contains("@Environment(\\.scenePhase) private var scene"))
+        XCTAssertTrue(view.contains(".task(id: refreshKey)"))
+        XCTAssertTrue(view.contains("guard PlanRefresh.ticks(active: scene == .active) else { return }"))
+        XCTAssertTrue(view.contains("let ask: Bool = PlanRefresh.asks(riding: riding)"))
+        let refresh: Range<String.Index> = try XCTUnwrap(view.range(of: "await model.refresh("))
+        let gate: Range<String.Index> = try XCTUnwrap(view.range(of: "guard PlanRefresh.ticks(active: scene == .active)"))
+        XCTAssertLessThan(gate.lowerBound, refresh.lowerBound, "the refresh sits behind the scenePhase check")
+        let model = SourceScan.code(try TravelFiles.source("ios/App/PlanTrip.swift"))
+        XCTAssertTrue(model.contains("riding: trip.phase != .idle"))
+        XCTAssertTrue(model.contains("guard ask else { return }"))
+        // the answers that still count, by `PlanRounds` (no bare round counter)
+        XCTAssertTrue(model.contains("rounds.ask(quiet: quiet)"))
+        XCTAssertTrue(model.contains("rounds.askPage()"))
+        XCTAssertTrue(model.contains("if rounds.ownsLoading(ticket) { moreAsked = nil; moreLoading = false }"))
+        XCTAssertFalse(model.contains("round += 1") || model.contains("mine == round"))
     }
 }

@@ -206,4 +206,63 @@ enum PlanRefresh {
         guard let l = lastAsk, l.isFinite, now.isFinite else { return true }
         return now - l >= floor
     }
+
+    /// (travel S8a review) The screen's clock re-reads and asks only while Plan is in front (the app active). A ride or a
+    /// dock watch keeps the app running in the background, and SwiftUI does not stop a view's task there, so Plan left
+    /// open under a locked phone would ask the planner every minute or two for the whole ride.
+    static func ticks(active: Bool) -> Bool { active }
+
+    /// (travel S8a review) While a ride runs the planner is not asked again (the ride's own live asks share the
+    /// Transitous limiter; on a bus every tick is a 150 m move); the rows are still re-read on the clock.
+    static func asks(riding: Bool) -> Bool { !riding }
+}
+
+/// (travel S8a review, plan-5) Which of Plan's answers still count. A new question or Clear moves `question`: every
+/// answer still on its way for an older one goes unused. Every ask of the main answer moves `main` (a quiet refresh
+/// too), so an older main answer goes unused. A quiet refresh never moves `question`, so a later page or another way
+/// asked for the same question is still taken when it comes. `page` moves with each later-page ask: a page that comes
+/// for an older question puts its loading mark back only while no newer page was asked since. Plain values, tested
+/// (`PlanRefreshTests.test_rounds`).
+struct PlanRounds: Equatable {
+    struct Main: Equatable {
+        let question: Int
+        let main: Int
+    }
+
+    struct Page: Equatable {
+        let question: Int
+        let page: Int
+    }
+
+    private(set) var question = 0
+    private(set) var main = 0
+    private(set) var page = 0
+
+    /// A new question (`quiet` false) or a quiet refresh of the same one: the main answer's ticket.
+    mutating func ask(quiet: Bool) -> Main {
+        if !quiet { question += 1 }
+        main += 1
+        return Main(question: question, main: main)
+    }
+
+    /// Clear, or a refresh that found no trips: every answer still on its way goes unused.
+    mutating func drop() {
+        question += 1
+        main += 1
+    }
+
+    /// A later page's ticket.
+    mutating func askPage() -> Page {
+        page += 1
+        return Page(question: question, page: page)
+    }
+
+    /// The main answer of this ticket is still the one to show.
+    func current(_ m: Main) -> Bool { m.question == question && m.main == main }
+
+    /// An answer asked for question `q` (a later page, another way) still counts.
+    func current(question q: Int) -> Bool { q == question }
+
+    /// A page that came for an older question: its loading mark is still its own to put back (no newer page asked).
+    func ownsLoading(_ p: Page) -> Bool { p.page == page }
 }
