@@ -38,12 +38,13 @@ object PlanCore {
     /**
      * (travel S8a, SPEC 4.14) Plan's rows to the core (`plan`): judged by Reach, the door start and the Arrive-by time
      * (`frame.plan`, which the chart draws); the frame back, its states and kept ids (null: the core is out, SPEC 2.5).
-     * `failed`: the ask failed (with no rows: Plan has nothing to show and no "No trips").
+     * `failed`: the ask failed (with no rows: Plan has nothing to show and no "No trips"). (travel S8b) `page`: rows from a
+     * later page or the other ways, which never move the main ask's time (`lastMainAsk`).
      */
     fun judge(rows: List<DoorTrip>, at: Double?, arriveBy: Boolean, here: nl.haltewekker.core.GeoPoint?, failed: Boolean = false,
-              now: Double = Iso.now()): nl.haltewekker.travelcore.PlanFrame? {
+              now: Double = Iso.now(), page: Boolean = false): nl.haltewekker.travelcore.PlanFrame? {
         val walk = nl.haltewekker.travel.DockLooks.walkIn(nl.haltewekker.travel.HabitStore.book.value)
-        TravelHost.send(Event.Plan(nl.haltewekker.travel.PlanRows.event(now, at, arriveBy, rows, failed, here, walk, TravelHost.tz(now))))
+        TravelHost.send(Event.Plan(nl.haltewekker.travel.PlanRows.event(now, at, arriveBy, rows, failed, here, walk, TravelHost.tz(now), page)))
         return TravelHost.frame.value.plan
     }
 

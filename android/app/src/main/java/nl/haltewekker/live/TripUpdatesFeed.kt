@@ -27,7 +27,8 @@ object TripUpdatesFeed {
     /**
      * The predicted departure of the first ride `r` at its stop, with the feed's own time; null: not in the feed (or no
      * feed). (travel S5, live-3) After a failed fetch it is the last good feed's, with that feed's `asOf`
-     * (`TripUpdatesKeep`): the caller takes it as live only while that age is within OVapi's limit.
+     * (`TripUpdatesKeep`): the caller takes it as live only while that age is within OVapi's limit. (travel S8b, live-2)
+     * A stop with no update of its own takes the nearest earlier stop's delay (`TripUpdates.predicted`); the log says so.
      */
     suspend fun departure(r: Ride): Fed? = withContext(Dispatchers.Default) {
         val t = RealPositions.key(r.tripId) ?: return@withContext null
@@ -35,8 +36,9 @@ object TripUpdatesFeed {
         val k = fetchIfDue()
         val b = TripUpdatesKeep.usable(k, Iso.now()) ?: return@withContext null
         val asOf = k.asOf ?: return@withContext null
-        val dep = TripUpdates.departure(TripUpdates.parse(b, setOf(t)).trips[t], s, r.scheduledDeparture)
-        val line = TripUpdates.logLine(r.line, t, dep?.let { it - r.scheduledDeparture })
+        val p = TripUpdates.predicted(TripUpdates.parse(b, setOf(t)).trips[t], s, r.scheduledDeparture)
+        val dep = p?.at
+        val line = TripUpdates.logLine(r.line, t, dep?.let { it - r.scheduledDeparture }) + if (p?.how == "earlier") " (an earlier stop's)" else ""
         val log = lock.withLock { if (logged[t] != line) { logged[t] = line; true } else false }
         if (log) nl.haltewekker.logs.FieldLog.add(nl.haltewekker.logs.FieldEntry.Kind.RIDE, line)
         dep?.let { Fed(it, asOf) }

@@ -307,12 +307,17 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     // (travel S6a, SPEC 3.4) each redraw is also the dock's look for the core (the fixes heard since, the times heard)
     LaunchedEffect(Unit) { while (true) { DockFeed.send(context, Iso.now()); delay(15_000); now = Iso.now() } }
     val walkFix by rememberDockFixes()
-    val t = d.trip
+    // (travel S8b, INV-34) the trip as shown: its door end as the core says it (`frame.fed`, `rememberDockEnd`); a start,
+    // the pick list and the rows get the trip as taken (its walk after the last ride unchanged)
+    val taken = d.trip
+    val t = taken.copy(end = rememberDockEnd(d))
     val f = t.first
     // (travel S6a, SPEC 4.12; dock-14, dock-20, INV-25, INV-26) the core's one dock machine: its state, at-stop (by the
     // best fix: in at 120 m, out at 200 m), the departure (live, last live, timetable or plan, with its age), "may be
     // late" (never gone while you can still make it), the ask, the one button and the ring. The dock only draws it.
     val v = rememberDockDue(d, now, riding)
+    // (travel S8b, dock-5) a train's live platform from NS's board, else the plan's
+    val platform = rememberDockPlatform(d)
     val s = v.state
     val boarding = v.boarding
     val seen = s == TripDock.State.BOARDING
@@ -328,7 +333,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     }
     // the rows and the list's title: the vehicles around you, at the stop as the core says (one at-stop, INV-26)
     val askIn = remember(nearSeen, now, ask, standing, v, riding, walkFix, asked) {
-        boardAskInput(t, ask != nl.haltewekker.travel.BoardAsk.Prompt.NONE, riding, standing != null, v.atStop, v.metres, seen,
+        boardAskInput(taken, ask != nl.haltewekker.travel.BoardAsk.Prompt.NONE, riding, standing != null, v.atStop, v.metres, seen,
             fast = v.fast, asked = asked, boarding = boarding)
     }
     // (travel S6a, dock-10, INV-28) no location permission: "Allow location", never "Stopped watching"
@@ -354,7 +359,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     if (!d.planned && !v.needsLocation && s in listOf(TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP, TripDock.State.BOARDING)) {
         val fromAt = f.from
         val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
-            nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
+            nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
         // (0.21.11, iOS 0.54.9) the walker from every fix heard (it redraws the dock); (travel S6a, INV-26) it waits at the
         // stop only when the core says you are at it, so its words and the dock's agree; (S6b fix, INV-27) it sets off at
         // the core's one leave time (`v.leaveAt`, the plan's start only while the core has no word), as the words say
@@ -377,7 +382,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         }
         val menu = buildList {
             // (0.21.11) waiting at the stop: "I'm on the 305" stays one tap away (the button says it waits)
-            if (p == DockLine.Primary.WAIT) add(DockWaitUi.Item("I’m on the ${nl.haltewekker.travel.BoardAsk.name(line, f.isTrain)}") { onStart(t) })
+            if (p == DockLine.Primary.WAIT) add(DockWaitUi.Item("I’m on the ${nl.haltewekker.travel.BoardAsk.name(line, f.isTrain)}") { onStart(taken) })
             if (lookingOff != null) add(DockWaitUi.Item("Stop looking with the screen off") { WaitStore.stopLookingOff() })
             else if (watching && s != TripDock.State.PICKED && nl.haltewekker.ride.BackgroundLook.offers(true, riding, false))
                 add(DockWaitUi.Item(nl.haltewekker.ride.BackgroundLook.BUTTON) { WaitStore.keepLookingOff() })
@@ -393,7 +398,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
         // (0.21.26) "Bus 5 due · may be late", the later trip kept as the fallback ("· else <time>"): the core's mayBeLate;
         // (S6a fix) "At <stop>" only when the core says you are at it, on the way the walk's words (DockLooks.lateWords)
         val late = DockLooks.lateWords(v)
-        val spot = DockLine.spot(f.isTrain, f.platform)
+        val spot = DockLine.spot(f.isTrain, platform)
         DockWait(mins, DockLine.ringSpoken(mins, ringAt, ringTime),
             if (late != DockLooks.Late.NONE) DueLeft.title(DockLine.name(line, f.isTrain)) else DockLine.title(line, f.isTrain, Fmt.time(v.departure)),
             // (0.21.20) the button says only "Walk to Stop C": the stop's full name is in the words above it
@@ -415,7 +420,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             onPrimary = {
                 when (p) {
                     DockLine.Primary.WALK -> walkTo?.let { nl.haltewekker.ui.screens.WalkNav.open(it) }
-                    DockLine.Primary.BOARD, DockLine.Primary.ON_IT -> { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) }
+                    DockLine.Primary.BOARD, DockLine.Primary.ON_IT -> { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(taken) }
                     else -> {}
                 }
             },
@@ -431,7 +436,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
                 }
             }) else null,
             // (travel S6a, dock-13) the core's pick: the list, never "I'm on the <planned line>"
-            pick = if (p == DockLine.Primary.PICK) ({ DockPickList(t, askIn, onStart, back = { picking = false }) }) else null)
+            pick = if (p == DockLine.Primary.PICK) ({ DockPickList(taken, askIn, onStart, back = { picking = false }) }) else null)
         return
     }
     // (0.11.0) drawn in the DS dock's shape (DS.Dock: radius 22, the handle, ×); what it says and does is unchanged
@@ -466,16 +471,16 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
             TripDock.State.GONE -> next?.let { n -> DockPill("Take ${Fmt.time(n.first.departure)}") { TripDockStore.takeNext(context, n) } }
             TripDock.State.ENDED -> DockPill("Watch again") { TripDockStore.watchAgain(context, d) }
             TripDock.State.PICKED, TripDock.State.WATCHING, TripDock.State.BOARDING, TripDock.State.LEAVE_SOON, TripDock.State.AT_STOP ->
-                if (!d.planned) DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(t) }
+                if (!d.planned) DS.DockPill("I'm on it", tone = if (fill) nl.haltewekker.ui.ds.DockTone.FILL else nl.haltewekker.ui.ds.DockTone.PLAIN) { onStart(taken) }
             else -> {}
         }
         },
         extra = {
     if (ask == nl.haltewekker.travel.BoardAsk.Prompt.PICK) {
-        DockPickList(t, askIn, onStart, back = if (picking) ({ picking = false }) else null, ink = DS.t.accentText)
+        DockPickList(taken, askIn, onStart, back = if (picking) ({ picking = false }) else null, ink = DS.t.accentText)
     } else if (ask != nl.haltewekker.travel.BoardAsk.Prompt.NONE) {
-        BoardAskBlock(ask, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(t) },
-            onRow = { r -> picking = false; startOnRow(context, t, r, onStart) }, onAnother = { picking = true }, // TC: hand S2b
+        BoardAskBlock(ask, askIn.own, nl.haltewekker.travel.BoardAsk.rows(askIn), onYes = { if (nl.haltewekker.travel.BoardAsk.ownNear(askIn)) FarStartGate.known(); onStart(taken) },
+            onRow = { r -> picking = false; startOnRow(context, taken, r, onStart) }, onAnother = { picking = true }, // TC: hand S2b
             back = if (picking) ({ picking = false }) else null, title = nl.haltewekker.travel.BoardAsk.pickTitle(askIn))
     } else {
     if (!riding) TrainNoticeLines(t.rides, ink = if (fill) Color.White else null, onAnother = onAnother, onlyAction = true)
@@ -484,7 +489,7 @@ fun TripDockBar(d: TripDockStore.Docked, riding: Boolean, onOpen: () -> Unit, on
     if (!d.planned && !v.needsLocation && fromAt != null && f.walkBefore > 0 && standing == null && (s == TripDock.State.WATCHING || s == TripDock.State.LEAVE_SOON)) {
         Text(if (s == TripDock.State.LEAVE_SOON) "Walk there" else "Walk there · ${f.walkBefore} min walk to ${f.fromStop}",
             Modifier.fillMaxWidth().heightIn(min = DS.hit)
-                .clickable { nl.haltewekker.ui.screens.WalkNav.open(nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f))) }
+                .clickable { nl.haltewekker.ui.screens.WalkNav.open(nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f))) }
                 .semantics { contentDescription = "Walk there: ${f.walkBefore} min walk to ${f.fromStop}. The arrows to the stop." }
                 .padding(vertical = 12.dp),
             color = if (fill) Color.White else DS.t.accentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
@@ -667,6 +672,7 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
     val t = d.trip
     val f = t.first
     val v = rememberDockDue(d, now, riding)     // (travel S6a) the core's dock, as the dock bar's
+    val platform = rememberDockPlatform(d)     // (travel S8b, dock-5) NS's live platform, else the plan's
     val s = v.state
     val next = if (s == TripDock.State.GONE) v.next?.let { k -> d.ways.firstOrNull { TripKeys.of(it) == k } } else null
     val ask = if (riding || standing != null || d.planned) nl.haltewekker.travel.BoardAsk.Prompt.NONE else v.ask
@@ -676,7 +682,7 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
     }
     val fromAt = f.from
     val walkTo = if (fromAt != null && f.walkBefore > 0 && standing == null)
-        nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, f.platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
+        nl.haltewekker.ui.screens.WalkTarget(fromAt, f.fromStop, platform, f.departure, nl.haltewekker.ui.screens.walkWhat(f)) else null
     // the core's button; one the page holds back (riding, standing with a bus): by the same rule, at the core's at-stop
     val p = if (ask == v.ask) v.primary
         else DockLine.primary(s, ask, walkTo != null, hasNext = next != null, planned = d.planned, atStop = v.atStop)
@@ -700,7 +706,7 @@ fun rememberDockStep(d: TripDockStore.Docked, now: Double, riding: Boolean, onSt
             }
         }
     }
-    return DockStep(s, p, DockLine.walkTitle(DockLine.stopName(f.fromStop), DockLine.spot(f.isTrain, f.platform)),
+    return DockStep(s, p, DockLine.walkTitle(DockLine.stopName(f.fromStop), DockLine.spot(f.isTrain, platform)),
         nl.haltewekker.travel.BoardAsk.name(f.line, f.isTrain), next, v.ringTarget, v.atStop, v.needsLocation, picking,
         pick = { DockPickList(t, askIn, onStart, back = { picking = false }) }, run = run, leaveAt = v.leaveAt)
 }
@@ -722,4 +728,19 @@ fun rememberDockDue(d: TripDockStore.Docked, now: Double, riding: Boolean = fals
     val dep = WatchedRide.live(d.trip, l) ?: d.departure
     return DockLooks.view(d.trip, d.planned, frame.dock, riding, ended = request == null, now = now, departure = dep,
         canWalk = f.from != null && f.walkBefore > 0)
+}
+
+/** (travel S8b, INV-34) The docked trip's door end as the core says it (`frame.fed`, `DockLooks.end`). */
+@Composable
+fun rememberDockEnd(d: TripDockStore.Docked): Double {
+    val frame by TravelHost.frame.collectAsState()
+    return if (d.planned) d.trip.end else DockLooks.end(d.trip, frame.dock, frame.fed)
+}
+
+/** (travel S8b, dock-5) Where the docked train leaves from: NS's live platform, else the plan's (`DockLooks.platform`). */
+@Composable
+fun rememberDockPlatform(d: TripDockStore.Docked): String? {
+    val heard by WaitStore.live.collectAsState()
+    val f = d.trip.first
+    return DockLooks.platform(d.trip, if (d.planned || f.fromId == "onboard") null else heard[WatchedRide.key(d.trip)])
 }

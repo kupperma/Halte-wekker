@@ -33,9 +33,11 @@ object DockFresh {
     /**
      * (travel S1a) What `RideService` last heard of one watched way (`WaitStore.live`, keyed by `WatchedRide.key`): its own
      * trip's answer ([Seen], asked at `seenAt`) and OVapi's trip updates (`fed`, asked at `fedAt`). The service asks while
-     * it watches, also with the phone locked; the dock only reads it.
+     * it watches, also with the phone locked; the dock only reads it. (travel S8b, dock-5) For a train, NS's board too
+     * (`ns`, with its own fetch time, `DockBoard`) and the live platform it gave (`nsPlatform`).
      */
-    data class Live(val seen: Seen? = null, val seenAt: Double? = null, val fed: Double? = null, val fedAt: Double? = null)
+    data class Live(val seen: Seen? = null, val seenAt: Double? = null, val fed: Double? = null, val fedAt: Double? = null,
+                    val ns: nl.haltewekker.travelcore.NsBoard? = null, val nsPlatform: String? = null)
 
     /** Ask its trip again: from [ASK_BEFORE] before it leaves until the grace after it (`DueLeft`) has run out. */
     fun asks(departure: Double, scheduled: Double, now: Double): Boolean =

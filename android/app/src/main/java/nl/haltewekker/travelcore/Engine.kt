@@ -19,9 +19,10 @@ import nl.haltewekker.ride.RideEta
  * older version is dropped the same way (INV-29). INV-29 (offer) and INV-30 close every step, before the memo.
  * S8a: TCPlan (Plan.kt): the `plan` event (Plan's question and answer) into the plan memory, then an empty user step;
  * `frame.plan` made again on every step from it at the step's t, INV-33 last. A restore drops it (never kept).
+ * S8b: TCFeed (Feed.kt): INV-35 on the dock's departure, `frame.fed` from the docked snapshot and INV-34, after S8a.
  */
 object TC {
-    fun step(s: State, e: Event): Step = Plan.tail(s, e, step7(s, e))
+    fun step(s: State, e: Event): Step = Feeds.tail(s, Plan.tail(s, e, step7(s, e)))
 
     /** Every event up to S7; S8a's `plan` event runs as an empty user step after it is taken into the plan memory. */
     private fun step7(s: State, e: Event): Step {
@@ -323,8 +324,8 @@ data class Violation(val inv: String, val key: String, val detail: String)
  * The only screen input (SPEC 3.3). Whole seconds. S1a: the time and the watching; S1b: the ride (null unless one runs);
  * S2a: the start gate's last decision (null before the first look). S3a: the next ride at the change and the trip end.
  * S5: the docked trip by key and the itinerary (null while the dock memory holds nothing). S8a: Plan's rows (null
- * while no plan is held).
+ * while no plan is held). S8b: the docked trip's fed door end (`fed`, INV-34; null without a dock departure or an end).
  */
 data class Frame(val t: Long, val watch: WatchFrame?, val ride: RideFrame? = null, val start: StartFrame? = null,
                  val change: ChangeFrame? = null, val trip: TripFrame? = null, val dock: DockFrame? = null, val itinerary: ItinFrame? = null,
-                 val plan: PlanFrame? = null)
+                 val plan: PlanFrame? = null, val fed: FedFrame? = null)

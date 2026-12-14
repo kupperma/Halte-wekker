@@ -1,0 +1,1518 @@
+{
+ "about": "S8b scenarios (SPEC 6 S8b, VECTORS-PLAN 5.2): the fed end (frame.fed, INV-34), the feeds' own ages (INV-35) and each answer's flags through the core, with the host fixes' core side (tc-feed-vectors.json about). Each legacy block records main's value (the runner does not check legacy). s8b-dock5-board is Android's (platform android: the NS board for a docked train is an Android gap).",
+ "step": "s8b",
+ "scenarios": [
+  {
+   "id": "s8b-live4-fed-end",
+   "covers": [
+    "live-4"
+   ],
+   "regression": [],
+   "source": "synthetic: the docked bus is your only ride and runs 5 min late (live): the door end moves by the same 5 min (frame.fed), which the dock words read",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797002700,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 800,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003900,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002690,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797002760,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003900,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002750,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797002700,
+     "path": "fed.destAt",
+     "eq": 1797005100
+    },
+    {
+     "t": 1797002700,
+     "path": "fed.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797002700,
+     "path": "fed.lateS",
+     "eq": 300
+    },
+    {
+     "t": 1797002760,
+     "path": "fed.destAt",
+     "eq": 1797005100
+    },
+    {
+     "t": 1797002700,
+     "path": "dock.departure.delayMin",
+     "eq": 5
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797002700,
+     "path": "fed.destAt",
+     "eq": 1797004800,
+     "note": "main: the dock's 'home HH:MM' reads DoorTrip's planned end (Fmt.time(t.end); iOS DoorTrip.fedFirst moves only the start)"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live4-change",
+   "covers": [
+    "live-4"
+   ],
+   "regression": [],
+   "source": "synthetic: bus then train with 8 min to change; the bus +5 still makes the train (the planned end, labelled plan); at +10 it misses it and the end moves by the same 10 min",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        },
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797004980,
+         "arr": 1797008400
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797008700
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797002700,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 800,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003900,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002690,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797003000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797004200,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797002700,
+     "path": "fed.destAt",
+     "eq": 1797008700
+    },
+    {
+     "t": 1797002700,
+     "path": "fed.source",
+     "eq": "plan"
+    },
+    {
+     "t": 1797003000,
+     "path": "fed.destAt",
+     "eq": 1797009300
+    },
+    {
+     "t": 1797003000,
+     "path": "fed.source",
+     "eq": "live"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003000,
+     "path": "fed.destAt",
+     "eq": 1797008700,
+     "note": "main: the planned end with a change that is gone"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live2-propagate",
+   "covers": [
+    "live-2"
+   ],
+   "regression": [],
+   "source": "synthetic: the feed has a StopTimeUpdate at seq 3 (+4 min) and none at your stop (seq 5); the host's lookup propagates it (Feeds.propagate) and sends +4 as the stop's live time: the dock shows +4 and the end moves",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 800,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797003060,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797003050,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.delayMin",
+     "eq": 4
+    },
+    {
+     "t": 1797003000,
+     "path": "dock.departure.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797003000,
+     "path": "fed.lateS",
+     "eq": 240
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.source",
+     "eq": "plan",
+     "note": "main: TripUpdates.departure finds no update for the stop: no live time"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live13-ns-age",
+   "covers": [
+    "live-13"
+   ],
+   "regression": [],
+   "source": "synthetic: an NS board fetched 400 s ago is merged into the docked train's time: it carries that board's asOf, so it is lent (lastLive, 400 s), not live; a fresh board 5 s old is live",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797003600,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797003300,
+       "end": 1797006300
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 600,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797002600,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797003060,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 550,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797003055,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.source",
+     "eq": "lastLive"
+    },
+    {
+     "t": 1797003000,
+     "path": "dock.departure.ageS",
+     "eq": 400
+    },
+    {
+     "t": 1797003000,
+     "path": "dock.departure.live",
+     "eq": false
+    },
+    {
+     "t": 1797003060,
+     "path": "dock.departure.source",
+     "eq": "live"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.live",
+     "eq": true,
+     "note": "main: NSLiveMerge stamps asOf = now (PlanFix.kt:117, PlanFix.swift:155): live"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live19-ns-flags",
+   "covers": [
+    "live-19"
+   ],
+   "regression": [],
+   "source": "synthetic: NS answer 1 has the train cancelled, answer 2 does not: the look carries each answer's flag (Feeds.flags), so it is not cancelled after answer 2",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797003600,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797003300,
+       "end": 1797006300
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 600,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003600,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797002995,
+         "origin": "fetched"
+        }
+       ],
+       "cancelled": true
+      }
+     }
+    },
+    {
+     "t": 1797003060,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 550,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003600,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797003055,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003000,
+     "path": "dock.verdict",
+     "eq": "cancelled"
+    },
+    {
+     "t": 1797003060,
+     "path": "dock.verdict",
+     "eq": "canRun"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003060,
+     "path": "dock.verdict",
+     "eq": "cancelled",
+     "note": "iOS main: NS.swift keeps cancelled once set (sticky)"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live16-empty-body",
+   "covers": [
+    "live-16"
+   ],
+   "regression": [],
+   "source": "synthetic: the bus positions answer at T - 240 came back empty while the fixes of 60 s before were there; the host keeps them (LiveFeeds.keep), so the look still has the bus nearby",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003300,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 150,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003600,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797003295,
+         "origin": "fetched"
+        }
+       ],
+       "near": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "train": false,
+         "metres": 300
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797003360,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 150,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003600,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797003355,
+         "origin": "fetched"
+        }
+       ],
+       "near": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "train": false,
+         "metres": 300
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003360,
+     "path": "dock.state",
+     "eq": "leaveSoon"
+    },
+    {
+     "t": 1797003360,
+     "path": "dock.verdict",
+     "eq": "toCome"
+    },
+    {
+     "t": 1797003360,
+     "path": "dock.departure.source",
+     "eq": "live"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003360,
+     "path": "dock.state",
+     "eq": "leaveSoon",
+     "note": "the core side is the same on main; Android main's host replaced all fixes with an empty body's none (LiveFeeds.kt:40-41), so the bus vanished from the map and the boarding look"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live17-two-flags",
+   "covers": [
+    "live-17"
+   ],
+   "regression": [],
+   "source": "synthetic: the train's time comes in while a bus positions fetch is still running (iOS: its own fetch flag): the docked train has its NS time, live",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797003600,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797003300,
+       "end": 1797006300
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003000,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 600,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003720,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797002990,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.feed",
+     "eq": "ns"
+    },
+    {
+     "t": 1797003000,
+     "path": "dock.departure.live",
+     "eq": true
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003000,
+     "path": "dock.departure.source",
+     "eq": "plan",
+     "note": "iOS main: one fetching flag; the train fetch waits for the bus one"
+    }
+   ]
+  },
+  {
+   "id": "s8b-k8-starts-here",
+   "covers": [
+    "known-K8"
+   ],
+   "regression": [],
+   "source": "synthetic: the docked train starts at your station and has no position yet; you are at the station: the dock is at the stop with the train still to come (never 'not on the road yet')",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797003600,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797003300,
+       "end": 1797006300
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003300,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 30,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "near": []
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797003300,
+     "path": "dock.state",
+     "eq": "atStop"
+    },
+    {
+     "t": 1797003300,
+     "path": "dock.verdict",
+     "eq": "toCome"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003300,
+     "path": "dock.verdict",
+     "eq": "toCome",
+     "note": "iOS main: GoMap shows 'Not on the road yet' for it (Go.swift:2012-2022)"
+    }
+   ]
+  },
+  {
+   "id": "s8b-live15-resume",
+   "covers": [
+    "live-15"
+   ],
+   "regression": [],
+   "source": "synthetic: the app comes back after 20 min in the background with only the time asked before it went: that time is too old to lend (timetable), never judged as a fresh feed; the first ask after the resume is live",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000900,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001200,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 900,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797001195,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797002400,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 900,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797001195,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797002460,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 880,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002455,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797002400,
+     "path": "dock.departure.source",
+     "eq": "timetable"
+    },
+    {
+     "t": 1797002460,
+     "path": "dock.departure.source",
+     "eq": "live"
+    },
+    {
+     "t": 1797002460,
+     "path": "dock.departure.delayMin",
+     "eq": 4
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797002400,
+     "path": "dock.departure.source",
+     "eq": "live",
+     "note": "main: 'Live feed down' judged on the pre-resume answer"
+    }
+   ]
+  },
+  {
+   "id": "s8b-dock5-board",
+   "covers": [
+    "dock-5"
+   ],
+   "regression": [],
+   "source": "synthetic (Android): from 30 min before the docked train leaves the host asks NS's board every 60 s (DockBoard.due) and sends its time (Feeds.nsMerge, the board's own asOf): the dock shows NS's +3, live, before you board, and the end moves",
+   "platform": "android",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797001200,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "TIC1",
+         "line": "IC",
+         "kind": "train",
+         "from": "S9",
+         "dep": 1797003600,
+         "arr": 1797006000
+        }
+       ],
+       "start": 1797003300,
+       "end": 1797006300
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797001800,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 700,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797001795,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001860,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 690,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797001855,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001920,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 680,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797001915,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797001980,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 670,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Station S9",
+       "what": "train IC",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "TIC1",
+         "stopKey": "station:s9",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ns",
+         "asOf": 1797001975,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797001800,
+     "path": "dock.departure.feed",
+     "eq": "ns"
+    },
+    {
+     "t": 1797001800,
+     "path": "dock.departure.delayMin",
+     "eq": 3
+    },
+    {
+     "t": 1797001980,
+     "path": "dock.departure.live",
+     "eq": true
+    },
+    {
+     "t": 1797001980,
+     "path": "fed.destAt",
+     "eq": 1797006480
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797001800,
+     "path": "dock.departure.source",
+     "eq": "plan",
+     "note": "Android main: no NS board before boarding (PlatformWatch only while riding): the planner's time"
+    }
+   ]
+  },
+  {
+   "id": "s8b-relaunch",
+   "covers": [
+    "live-4"
+   ],
+   "regression": [],
+   "source": "synthetic: the bus is fed +4; the app is relaunched; the next look brings the feed again: the end is moved by +4 again (frame.fed is never kept, made from the look)",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "events": [
+    {
+     "t": 1797001800,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797002700,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 800,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002695,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797002760,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 780,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002755,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797002820,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 760,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003840,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797002815,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797002760,
+     "path": "fed.destAt",
+     "eq": 1797005040
+    },
+    {
+     "t": 1797002820,
+     "path": "fed.destAt",
+     "eq": 1797005040
+    },
+    {
+     "t": 1797002820,
+     "path": "fed.source",
+     "eq": "live"
+    }
+   ],
+   "relaunchAfter": 1797002740,
+   "legacy": [
+    {
+     "t": 1797002820,
+     "path": "fed.destAt",
+     "eq": 1797004800
+    }
+   ]
+  }
+ ]
+}

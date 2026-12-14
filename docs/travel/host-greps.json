@@ -1187,6 +1187,19 @@
    "mustNotContain": [
     "ResultsChart\\.initialStart\\("
    ]
+  },
+  {
+   "method": "nsAsOfInMerge",
+   "step": "s8b",
+   "file": "android/app/src/main/java/nl/haltewekker/data/PlanFix.kt",
+   "within": "fun apply\\(",
+   "mustContain": [
+    "asOf = boardAsOf",
+    "Time\\.isLive\\("
+   ],
+   "mustNotContain": [
+    "asOf = now"
+   ]
   }
  ]
 }

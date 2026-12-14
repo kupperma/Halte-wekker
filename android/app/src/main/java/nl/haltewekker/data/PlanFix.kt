@@ -105,8 +105,12 @@ object NSLiveMerge {
                    val arrival: Double, val scheduledArrival: Double, val live: Boolean, val toStop: String, val walkBefore: Int)
     data class Way(val start: Double, val end: Double, val legs: List<Leg>)
 
-    /** Each way as it is now (the same order), or null where it goes. */
-    fun apply(ways: List<Way>, board: List<Dep>, now: Double): List<Way?> {
+    /**
+     * Each way as it is now (the same order), or null where it goes. (travel S8b, live-13, INV-35) `boardAsOf`: when the
+     * board was fetched (its own age, never stamped now): its times are live only within NS's limit of it (`TC.Time`).
+     */
+    fun apply(ways: List<Way>, board: List<Dep>, now: Double, boardAsOf: Double = now): List<Way?> {
+        val live = nl.haltewekker.travelcore.Time.isLive(nl.haltewekker.travelcore.Feed.NS, nl.haltewekker.travelcore.Origin.FETCHED, boardAsOf, now)
         val ups = ArrayList<nl.haltewekker.travel.NearbyLive.Update>()
         for (w in ways) {
             val f = w.legs.firstOrNull() ?: continue
@@ -114,7 +118,7 @@ object NSLiveMerge {
             val d = board.firstOrNull { it.num == f.num } ?: continue
             val p = d.planned ?: continue
             val a = d.actual ?: continue
-            ups.add(nl.haltewekker.travel.NearbyLive.Update(f.tripId, a - p, live = true, asOf = now))
+            ups.add(nl.haltewekker.travel.NearbyLive.Update(f.tripId, a - p, live = live, asOf = boardAsOf))
         }
         if (ups.isEmpty()) return ways
         val byTrip = nl.haltewekker.travel.NearbyLive.merge(emptyMap(), ups)

@@ -19,7 +19,7 @@ class PlanTest {
     private val inv: JsonObject by lazy { TravelFiles.json("tc-inv-vectors.json") }
 
     @Test fun coverage() {
-        assertEquals(setOf("rowState", "afterDeadline", "keep", "window", "emptyAnswer", "refreshDue"), J.sections(v))
+        assertEquals(setOf("rowState", "afterDeadline", "keep", "window", "emptyAnswer", "refreshDue", "page"), J.sections(v))
         assertTrue(J.str(v["about"])!!.contains("door start"))
     }
 
@@ -64,9 +64,14 @@ class PlanTest {
     }
 
     /** Each step's frame.plan (null: no plan held) and violations, through TC.step. */
-    @Test fun emptyAnswer() {
-        val cs = J.cases(v, "emptyAnswer")
-        assertTrue(cs.size >= 5)
+    @Test fun emptyAnswer() = sequences("emptyAnswer", 5)
+
+    /** (S8b, LOW lastMainAsk) A later page of the same question never sets lastAsk nor changes failed. */
+    @Test fun page() = sequences("page", 4)
+
+    private fun sequences(section: String, min: Int) {
+        val cs = J.cases(v, section)
+        assertTrue(cs.size >= min)
         for (c0 in cs) {
             val name = J.str(c0["name"])
             val problems = mutableListOf<String>()

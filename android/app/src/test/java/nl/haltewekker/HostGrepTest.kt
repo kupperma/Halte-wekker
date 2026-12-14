@@ -316,4 +316,8 @@ class HostGrepTest {
 
     /** (travel S8a, plan-17) Plan's chart opens at the core's window (`frame.plan.window`), never its own initial start. */
     @Test fun chartWindowFromFrame() = check("chartWindowFromFrame")
+
+    /** (travel S8b, live-13) The NS board's merge stamps its times with the board's own fetch time, live only within
+     *  the NS limit (`Time.isLive`), never the time of the merge. */
+    @Test fun nsAsOfInMerge() = check("nsAsOfInMerge")
 }

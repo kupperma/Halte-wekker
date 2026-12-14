@@ -98,20 +98,30 @@ object TripUpdates {
     /** "4268125" of "nl-OpenOV_4268125"; null: not an OpenOV stop. */
     fun stopKey(transitousStopId: String): String? = RealPositions.key(transitousStopId)
 
-    /** Its predicted departure at `stopKey` (its time, else the timetable's plus its delay; the arrival without one). */
-    fun departure(t: Trip?, stopKey: String, scheduled: Double): Double? {
-        if (t == null || t.cancelled) return null
-        val s = t.stops.firstOrNull { it.stopId == stopKey } ?: return null
-        if (s.skipped) return null
-        for (ev in listOf(s.departure, s.arrival)) {
-            if (ev == null) continue
-            ev.time?.let { return it }
-            ev.delay?.let { return scheduled + it }
-        }
-        return null
+    /** Its predicted departure at `stopKey` from the stop's own update only (its time, else the timetable's plus its
+     *  delay; the arrival without one): main's rule, `docs/due-left-vectors.json` (`TC.Feeds.propagate`'s own part). */
+    fun departure(t: Trip?, stopKey: String, scheduled: Double): Double? =
+        predicted(t, stopKey, scheduled)?.takeIf { it.how == "own" }?.at
+
+    /**
+     * (travel S8b, live-2) Its predicted departure at `stopKey` for the dock: the stop's own update as [departure], else
+     * the delay of the nearest earlier stop (GTFS-RT delay propagation, `TC.Feeds.propagate`: the trip's other updates by
+     * their own timetable time, strictly before, as the asked stop's seq is not known here). `how` says which ("own",
+     * "earlier"). No alarm input reads it (SPEC 2.1). Null: no trip.
+     */
+    fun predicted(t: Trip?, stopKey: String, scheduled: Double): nl.haltewekker.travelcore.Propagated? {
+        if (t == null) return null
+        return nl.haltewekker.travelcore.Feeds.propagate(t.stops.map(::update), t.cancelled, stopKey, null, scheduled,
+            nl.haltewekker.travelcore.TimeKind.DEP)
     }
 
-    /** (0.21.27, iOS 0.54.25) Its predicted arrival at the stop, for the ride you're on: the arrival, else the departure. */
+    private fun event(e: Event?) = e?.let { nl.haltewekker.travelcore.FeedEvent(it.time, it.delay?.toDouble()) }
+
+    /** One stop update as the core's (`TC.Feeds`). */
+    fun update(s: Stop) = nl.haltewekker.travelcore.FeedUpdate(s.seq, s.stopId, event(s.arrival), event(s.departure), s.skipped)
+
+    /** (0.21.27, iOS 0.54.25) Its predicted arrival at the stop, for the ride you're on: the arrival, else the departure.
+     *  (travel S8b) Only the stop's own update, as before: it feeds the ride's ETA (`ovLive`, an alarm input, SPEC 2.1). */
     fun arrival(t: Trip?, stopKey: String, scheduled: Double): Double? {
         if (t == null || t.cancelled) return null
         val s = t.stops.firstOrNull { it.stopId == stopKey } ?: return null

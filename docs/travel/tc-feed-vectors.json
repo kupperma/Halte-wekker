@@ -1,0 +1,974 @@
+{
+ "about": "TCFeed (SPEC 4.14, S8b; iOS TC.Feed, Android travelcore/Feed.kt `Feeds`). propagate: in {updates, cancelled?, stopKey, seq?, scheduled, kind} -> want {at, how} (Feeds.propagate). fedEnd: in {rides, end, departure} -> want {destAt, source, lateS} (Feeds.fedEnd). nsMerge: in {owner, stopKey?, scheduled, kind, board} -> want {time (a TimeIn), cancelled} (Feeds.nsMerge). flags: in {answers} -> want {cancelled, platformChanged} (Feeds.flags). positionsKeep: in {old, oldAt?, new, now} -> want {keep} (Feeds.keepFixes; Android LiveFeeds.keep). Rules: (Feeds.propagate, live-2): in {updates [{seq?, stopKey, arr? {time?, delay?}, dep? {time?, delay?}, skipped?}] (one trip's StopTimeUpdates, in feed order), cancelled?, stopKey, seq? (the asked stop's own sequence, when the host knows it), scheduled (its timetable time), kind dep|arr} -> {at (or null), how own|earlier|none}. A cancelled trip: none. The asked stop's own update (the first with its stopKey): skipped -> none; else its events in the kind's order (dep: departure then arrival; arr: arrival then departure), the first with a time gives that time, the first with a delay scheduled + delay (main's rule, how own). An own update with neither: as if it had none. Otherwise the nearest earlier update (GTFS-RT delay propagation): of the other updates that are not skipped and carry a delay (the departure's, else the arrival's), the earlier ones are, with the asked seq, those with a seq below it; without it, those whose own timetable time (an event's time - its delay, departure first) is before `scheduled` (strictly: an update at the same timetable time is another stop of the trip, not an earlier one, docs/due-left-vectors.json). The one with the highest seq (with the asked seq) or the latest timetable time (without it; a tie: the later in the feed) lends its delay: at = scheduled + delay (how earlier). None earlier: none. FED END (Feeds.fedEnd, live-4, INV-34): in {rides (the docked snapshot's: dep the timetable departure, at the planned one, arr? the timetable arrival), end (the snapshot's door end), departure (the dock's TimeView)} -> {destAt, source, lateS}. A departure is fed when its source is live or lastLive; lateS = departure.at - rides[0].at (0 when not fed). Not fed: destAt = end, source plan. One ride: destAt = end + lateS, source = the departure's. More rides: the first ride's arrival moved by its fed delay (arr + departure.at - dep) after the second ride's planned departure (rides[1].at) -> the change is gone: destAt = end + lateS, source the departure's; else (or no arr) the later rides run as planned: destAt = end, source plan (labelled timetable, SPEC INV-34 \"or labels them timetable\"). FRAME fed (only with dock.departure and dock.end): Feeds.fedEnd over the docked snapshot, after INV-35. NS MERGE (Feeds.nsMerge, live-13): in {owner, stopKey?, scheduled (the Transitous timetable time), board {train?, planned, actual?, cancelled?, asOf}, kind} -> the TimeIn {owner, stopKey, at (the board's actual time, else its planned one), scheduled (the board's planned time), kind, source ns, asOf (the board's own fetch time, never now), origin fetched} and cancelled (the board's flag of this answer). NS's own times go in whole: never a delay laid over another feed's timetable. FLAGS (Feeds.flags, live-19): in {answers [{t, cancelled?, platformChanged?}]} -> the newest answer's flags (the last by t; a tie: the later in the list) {cancelled, platformChanged}; none: both false. Never sticky. POSITIONS KEEP (Feeds.keepFixes, live-16, Android LiveFeeds.keep): in {old (the fixes held: count), oldAt? (when they came), new (the answer's fixes: count; null: a garbage body that did not parse), now} -> keep (true: the old fixes stay). An empty (0) or garbage (null) answer keeps non-empty old fixes younger than 120 s (now - oldAt < 120); any other answer replaces them.",
+ "spec": "SPEC.md 4.14, 5 (INV-34, INV-35), 6 S8b; VECTORS-PLAN 5 (live-2, 4, 13, 16, 19)",
+ "version": 1,
+ "propagate": [
+  {
+   "name": "own update: its time",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": 60,
+       "time": 1797003660
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003660,
+    "how": "own"
+   },
+   "why": "the stop's own departure time (main's rule)"
+  },
+  {
+   "name": "own update: delay only",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": 120
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003720,
+    "how": "own"
+   },
+   "why": "no time, a delay: scheduled + delay"
+  },
+  {
+   "name": "own update skipped",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": 60,
+       "time": 1797003660
+      },
+      "skipped": true
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": null,
+    "how": "none"
+   },
+   "why": "the bus skips the stop: none"
+  },
+  {
+   "name": "none at the stop: the earlier one's delay",
+   "in": {
+    "updates": [
+     {
+      "seq": 2,
+      "stopKey": "s2",
+      "dep": {
+       "delay": 60,
+       "time": 1797002940
+      }
+     },
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003840,
+    "how": "earlier"
+   },
+   "why": "live-2: StopTimeUpdates at s2 (+1) and s3 (+4) and none later: s5 takes s3's +4 (the nearest earlier by its timetable time S - 480 < S)"
+  },
+  {
+   "name": "by the asked seq",
+   "in": {
+    "updates": [
+     {
+      "seq": 2,
+      "stopKey": "s2",
+      "dep": {
+       "delay": 60,
+       "time": 1797002940
+      }
+     },
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 7,
+      "stopKey": "s7",
+      "dep": {
+       "delay": 600,
+       "time": 1797004680
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "seq": 5,
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003840,
+    "how": "earlier"
+   },
+   "why": "with the asked stop's seq (5): s3 (seq 3 < 5) lends +4; s7 (seq 7) is later and never counts"
+  },
+  {
+   "name": "only later updates: none",
+   "in": {
+    "updates": [
+     {
+      "seq": 7,
+      "stopKey": "s7",
+      "dep": {
+       "delay": 600,
+       "time": 1797004680
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": null,
+    "how": "none"
+   },
+   "why": "the only update is after the stop (its timetable time S + 480 > S): no propagation backwards"
+  },
+  {
+   "name": "an earlier skipped update does not lend",
+   "in": {
+    "updates": [
+     {
+      "seq": 2,
+      "stopKey": "s2",
+      "dep": {
+       "delay": 60,
+       "time": 1797002940
+      }
+     },
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "skipped": true
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003660,
+    "how": "earlier"
+   },
+   "why": "s3 is skipped: s2's +1 lends"
+  },
+  {
+   "name": "arrival kind: arrival first",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": 240,
+       "time": 1797003840
+      },
+      "arr": {
+       "delay": 180,
+       "time": 1797003780
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "arr"
+   },
+   "want": {
+    "at": 1797003780,
+    "how": "own"
+   },
+   "why": "your stop on the ride (kind arr): its arrival time"
+  },
+  {
+   "name": "arrival kind propagates too",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "arr"
+   },
+   "want": {
+    "at": 1797003840,
+    "how": "earlier"
+   },
+   "why": "kind arr: s3's +4 at s5 as well"
+  },
+  {
+   "name": "cancelled trip",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 240,
+       "time": 1797003360
+      },
+      "arr": {
+       "delay": 240,
+       "time": 1797003360
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": 60,
+       "time": 1797003660
+      }
+     }
+    ],
+    "cancelled": true,
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": null,
+    "how": "none"
+   },
+   "why": "a cancelled trip has no time"
+  },
+  {
+   "name": "an earlier update with a time but no delay",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "time": 1797003360
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": null,
+    "how": "none"
+   },
+   "why": "no delay to lend (its timetable time unknown to the feed): none"
+  },
+  {
+   "name": "an update at the same timetable time: not earlier",
+   "in": {
+    "updates": [
+     {
+      "seq": 4,
+      "stopKey": "s4",
+      "dep": {
+       "delay": 240,
+       "time": 1797003840
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": null,
+    "how": "none"
+   },
+   "why": "its timetable time is S, the asked stop's own: another stop at the same minute, not an earlier one (strictly before; docs/due-left-vectors.json 'another stop of a trip'): none"
+  },
+  {
+   "name": "an early bus",
+   "in": {
+    "updates": [
+     {
+      "seq": 4,
+      "stopKey": "s4",
+      "dep": {
+       "delay": -60,
+       "time": 1797003300
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003540,
+    "how": "earlier"
+   },
+   "why": "an update 1 min early lends -1 min"
+  },
+  {
+   "name": "two at the same timetable time: the later in the feed",
+   "in": {
+    "updates": [
+     {
+      "seq": 3,
+      "stopKey": "s3",
+      "dep": {
+       "delay": 120,
+       "time": 1797003480
+      }
+     },
+     {
+      "seq": 4,
+      "stopKey": "s4",
+      "dep": {
+       "delay": 180,
+       "time": 1797003540
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003780,
+    "how": "earlier"
+   },
+   "why": "s3 and s4 share a timetable minute: the later in feed order (s4, +3) lends"
+  }
+ ],
+ "fedEnd": [
+  {
+   "name": "one ride, live +5",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "end": 1797004800,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797005100,
+    "source": "live",
+    "lateS": 300
+   },
+   "why": "live-4: the bus runs 5 min late and is the last ride: the door end moves by the same 5 min"
+  },
+  {
+   "name": "one ride, lent +5 (lastLive)",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "end": 1797004800,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "lastLive",
+     "feed": "ovapi",
+     "live": false,
+     "stale": true,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002400,
+     "ageS": 600
+    }
+   },
+   "want": {
+    "destAt": 1797005100,
+    "source": "lastLive",
+    "lateS": 300
+   },
+   "why": "a lent delay moves it too, labelled lastLive"
+  },
+  {
+   "name": "one ride, timetable",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "end": 1797004800,
+    "departure": {
+     "at": 1797003600,
+     "scheduled": 1797003600,
+     "source": "timetable",
+     "feed": "ovapi",
+     "live": false,
+     "stale": false,
+     "delayMin": 0,
+     "label": "timetable"
+    }
+   },
+   "want": {
+    "destAt": 1797004800,
+    "source": "plan",
+    "lateS": 0
+   },
+   "why": "nothing fed: the planned end, source plan"
+  },
+  {
+   "name": "one ride, live 2 min early",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "end": 1797004800,
+    "departure": {
+     "at": 1797003480,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": -2,
+     "label": "2 early",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797004680,
+    "source": "live",
+    "lateS": -120
+   },
+   "why": "early moves it earlier"
+  },
+  {
+   "name": "two rides, the change fits",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "end": 1797008700,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797008700,
+    "source": "plan",
+    "lateS": 300
+   },
+   "why": "+5 on the bus: it arrives T + 1200, the train leaves T + 1380: the train runs as planned: the planned end, labelled plan (timetable)"
+  },
+  {
+   "name": "two rides, the change is gone",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "end": 1797008700,
+    "departure": {
+     "at": 1797004200,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 10,
+     "label": "+10",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797009300,
+    "source": "live",
+    "lateS": 600
+   },
+   "why": "+10 on the bus: it arrives T + 1500, after the train's T + 1380: the end moves by the same 10 min (live)"
+  },
+  {
+   "name": "two rides, no arrival known",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003600,
+      "kind": "bus",
+      "arr": null
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "end": 1797008700,
+    "departure": {
+     "at": 1797004200,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 10,
+     "label": "+10",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797008700,
+    "source": "plan",
+    "lateS": 600
+   },
+   "why": "the first ride has no arrival: the change cannot be judged: the planned end"
+  },
+  {
+   "name": "planned at a live time",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003720,
+      "kind": "bus",
+      "arr": 1797004500
+     }
+    ],
+    "end": 1797004920,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797005100,
+    "source": "live",
+    "lateS": 180
+   },
+   "why": "the trip was taken with the bus already +2 (at T + 120, end T + 1320): it moves by the 3 min since"
+  }
+ ],
+ "nsMerge": [
+  {
+   "name": "actual time and the board's own age",
+   "in": {
+    "owner": "TIC1",
+    "stopKey": "station:s9",
+    "scheduled": 1797003600,
+    "kind": "dep",
+    "board": {
+     "planned": 1797003600,
+     "actual": 1797003840,
+     "asOf": 1797002700
+    }
+   },
+   "want": {
+    "time": {
+     "owner": "TIC1",
+     "at": 1797003840,
+     "scheduled": 1797003600,
+     "kind": "dep",
+     "source": "ns",
+     "asOf": 1797002700,
+     "origin": "fetched",
+     "stopKey": "station:s9"
+    },
+    "cancelled": false
+   },
+   "why": "live-13: NS's own actual time (+4) with the board's fetch time as asOf (never now)"
+  },
+  {
+   "name": "Transitous one minute off",
+   "in": {
+    "owner": "TIC1",
+    "stopKey": "station:s9",
+    "scheduled": 1797003540,
+    "kind": "dep",
+    "board": {
+     "planned": 1797003600,
+     "actual": 1797003720,
+     "asOf": 1797002700
+    }
+   },
+   "want": {
+    "time": {
+     "owner": "TIC1",
+     "at": 1797003720,
+     "scheduled": 1797003600,
+     "kind": "dep",
+     "source": "ns",
+     "asOf": 1797002700,
+     "origin": "fetched",
+     "stopKey": "station:s9"
+    },
+    "cancelled": false
+   },
+   "why": "the merge takes NS's times whole (at T + 120, scheduled T): never NS's delay laid over Transitous's other minute"
+  },
+  {
+   "name": "cancelled on this answer",
+   "in": {
+    "owner": "TIC1",
+    "scheduled": 1797003600,
+    "kind": "dep",
+    "board": {
+     "planned": 1797003600,
+     "cancelled": true,
+     "asOf": 1797002700
+    }
+   },
+   "want": {
+    "time": {
+     "owner": "TIC1",
+     "at": 1797003600,
+     "scheduled": 1797003600,
+     "kind": "dep",
+     "source": "ns",
+     "asOf": 1797002700,
+     "origin": "fetched"
+    },
+    "cancelled": true
+   },
+   "why": "no actual time: the planned one; cancelled as this answer says"
+  }
+ ],
+ "flags": [
+  {
+   "name": "cancelled, then not",
+   "in": {
+    "answers": [
+     {
+      "t": 1797002700,
+      "cancelled": true
+     },
+     {
+      "t": 1797002760
+     }
+    ]
+   },
+   "want": {
+    "cancelled": false,
+    "platformChanged": false
+   },
+   "why": "live-19: the second answer has no cancelled flag: not cancelled (never sticky)"
+  },
+  {
+   "name": "platform changed on the newest",
+   "in": {
+    "answers": [
+     {
+      "t": 1797002700
+     },
+     {
+      "t": 1797002760,
+      "platformChanged": true
+     }
+    ]
+   },
+   "want": {
+    "cancelled": false,
+    "platformChanged": true
+   },
+   "why": "the newest answer's flag"
+  },
+  {
+   "name": "no answer",
+   "in": {
+    "answers": []
+   },
+   "want": {
+    "cancelled": false,
+    "platformChanged": false
+   },
+   "why": "nothing heard: both false"
+  },
+  {
+   "name": "out of order",
+   "in": {
+    "answers": [
+     {
+      "t": 1797002760
+     },
+     {
+      "t": 1797002700,
+      "cancelled": true
+     }
+    ]
+   },
+   "want": {
+    "cancelled": false,
+    "platformChanged": false
+   },
+   "why": "the newest by t counts, not the last in the list"
+  }
+ ],
+ "positionsKeep": [
+  {
+   "name": "empty body, fixes 60 s old",
+   "in": {
+    "old": 12,
+    "oldAt": 1797003540,
+    "new": 0,
+    "now": 1797003600
+   },
+   "want": {
+    "keep": true
+   },
+   "why": "live-16: an empty answer keeps the 12 fixes"
+  },
+  {
+   "name": "garbage body",
+   "in": {
+    "old": 12,
+    "oldAt": 1797003540,
+    "new": null,
+    "now": 1797003600
+   },
+   "want": {
+    "keep": true
+   },
+   "why": "a body that did not parse keeps them"
+  },
+  {
+   "name": "empty body, fixes 120 s old",
+   "in": {
+    "old": 12,
+    "oldAt": 1797003480,
+    "new": 0,
+    "now": 1797003600
+   },
+   "want": {
+    "keep": false
+   },
+   "why": "at 120 s they go"
+  },
+  {
+   "name": "a good answer",
+   "in": {
+    "old": 12,
+    "oldAt": 1797003570,
+    "new": 9,
+    "now": 1797003600
+   },
+   "want": {
+    "keep": false
+   },
+   "why": "a non-empty answer replaces them"
+  },
+  {
+   "name": "nothing held",
+   "in": {
+    "old": 0,
+    "now": 1797003600,
+    "new": 0
+   },
+   "want": {
+    "keep": false
+   },
+   "why": "no old fixes: the empty answer stands"
+  }
+ ]
+}

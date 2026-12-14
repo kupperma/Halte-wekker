@@ -1617,5 +1617,518 @@
    "want": false,
    "why": "moved defaults to 0"
   }
- ]
+ ],
+ "page": [
+  {
+   "name": "a later page keeps the main ask's time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        },
+        {
+         "id": "C",
+         "start": 1797001500,
+         "dep": 1797001800,
+         "live": true,
+         "arrive": 1797004200,
+         "metres": 100
+        }
+       ],
+       "page": true
+      }
+     },
+     {
+      "t": 1797000090,
+      "plan": {
+       "tz": 3600,
+       "mode": "now"
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B",
+        "C"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "C",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000090,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B",
+        "C"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "C",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the page's rows join (A, B, C) but lastAsk stays the main answer's: a re-ask is due 120 s after it, not after the page"
+  },
+  {
+   "name": "due 120 s after the main ask, page or not",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000100,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        },
+        {
+         "id": "C",
+         "start": 1797001500,
+         "dep": 1797001800,
+         "live": true,
+         "arrive": 1797004200,
+         "metres": 100
+        }
+       ],
+       "page": true
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "tz": 3600,
+       "mode": "now"
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000100,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B",
+        "C"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "C",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "askDue": true,
+       "keep": [
+        "A",
+        "B",
+        "C"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "C",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the page at +100 does not push the re-ask back: due at +120"
+  },
+  {
+   "name": "a failed page changes nothing",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "ok": false,
+       "page": true
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the page did not come: the rows stay, not failed (the main answer came), lastAsk the main one's"
+  },
+  {
+   "name": "a page after a failed main ask",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "ok": false
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ],
+       "page": true
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "failed": true,
+       "keep": [],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "failed": true,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the main ask failed: a page's rows show, still marked failed (that is the main ask's), lastAsk the failed ask's"
+  }
+ ],
+ "aboutS8b": "page (S8b, LOW lastMainAsk of the S8a review): a plan event with page true is a later page of the same question (the host sets it for Plan's later pages). An answer page (rows, ok) replaces the rows (once each) as any answer; a page never sets lastAsk and never changes failed (both are the main ask's); a failed page changes no rows. Sequences as emptyAnswer."
 }
