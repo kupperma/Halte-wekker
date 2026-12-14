@@ -95,13 +95,33 @@ object ResultsChart {
 
     data class Leg(val kind: String, val label: String, val depart: Double, val arrive: Double)
 
+    /**
+     * A trip as the chart draws it. (travel S8a, SPEC 4.14) `judged`: the travel core's state of this row (`frame.plan`,
+     * INV-33: open, mayBeLate, departed, tooLate, afterDeadline, cancelled); null where the core has not judged it.
+     */
     data class Trip(val id: String, val start: Double, val depart: Double, val arrive: Double, val legs: List<Leg>,
-                    val tight: Boolean = false, val tightWords: String? = null, val via: String? = null, val cancelled: Boolean = false)
+                    val tight: Boolean = false, val tightWords: String? = null, val via: String? = null, val cancelled: Boolean = false,
+                    val judged: String? = null)
 
     enum class State(val key: String) { OPEN("open"), DEPARTED("departed"), TOO_LATE("tooLate"), CANCELLED("cancelled") }
 
-    /** Gone (left more than 30 s ago), too late (set off more than 90 s ago, as `LiveKeep`), cancelled, or to catch. */
+    /**
+     * The core's state as drawn (travel S8a): a late bus you can still reach (mayBeLate) is to catch; one there after
+     * an Arrive-by time (afterDeadline) is drawn Too late, never offered (plan-3, plan-4).
+     */
+    fun drawn(judged: String): State = when (judged) {
+        "open", "mayBeLate" -> State.OPEN
+        "departed" -> State.DEPARTED
+        "cancelled" -> State.CANCELLED
+        else -> State.TOO_LATE
+    }
+
+    /**
+     * The core's judgement when it has one (travel S8a, `judged`); else gone (left more than 30 s ago), too late (set off
+     * more than 90 s ago, as `LiveKeep`), cancelled, or to catch.
+     */
     fun state(t: Trip, now: Double): State = when {
+        t.judged != null -> drawn(t.judged)
         t.cancelled -> State.CANCELLED
         t.depart < now - 30 -> State.DEPARTED
         t.start < now - 90 -> State.TOO_LATE

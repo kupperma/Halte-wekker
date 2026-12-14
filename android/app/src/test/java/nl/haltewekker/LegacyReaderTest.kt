@@ -93,6 +93,14 @@ class LegacyReaderTest {
         checkStep("s6b")
     }
 
+    /**
+     * S8a (SPEC 4.14, 2.6, A.2; plan-3, plan-4, plan-17, INV-33): Plan's chart draws the core's row states and opens at the
+     * core's window (`frame.plan`): no catchable rule or initial start of its own.
+     */
+    @Test fun s8a() {
+        checkStep("s8a")
+    }
+
     /** Every entry is well formed, and every step with android entries has its test method here. */
     /**
      * S4 (SPEC 4.10, 2.6, A.2; ride-2, live-6, ride-10): the ride screen, its tabs, its stops and the live link go by the

@@ -313,4 +313,7 @@ class HostGrepTest {
         ).jsonObject
         assertEquals(1, problems(whole, src).size)
     }
+
+    /** (travel S8a, plan-17) Plan's chart opens at the core's window (`frame.plan.window`), never its own initial start. */
+    @Test fun chartWindowFromFrame() = check("chartWindowFromFrame")
 }

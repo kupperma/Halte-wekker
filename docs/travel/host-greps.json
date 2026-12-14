@@ -1175,6 +1175,18 @@
    "mustNotContain": [
     "ResultsChart\\.initialStart\\("
    ]
+  },
+  {
+   "method": "chartWindowFromFrame",
+   "step": "s8a",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanResults.kt",
+   "within": null,
+   "mustContain": [
+    "plan\\??\\.window"
+   ],
+   "mustNotContain": [
+    "ResultsChart\\.initialStart\\("
+   ]
   }
  ]
 }

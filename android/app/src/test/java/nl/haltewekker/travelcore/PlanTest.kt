@@ -118,6 +118,16 @@ class PlanTest {
         assertEquals("recomputed", Plan.REPAIR_WORDS["INV-33"])
     }
 
+    /** A plan event (an ask, a re-read, a close) writes no line, no memo and no other effect: Plan's rows are its own. */
+    @Test fun planEventsAreQuiet() {
+        val s = State()
+        val rows = listOf(PlanRowIn("A", 1100.0, 4000.0, 1300.0, true, metres = 100.0))
+        assertEquals(emptyList<Effect>(), TC.step(s, Event.Plan(PlanIn(1000.0, rows = rows))).effects)
+        assertEquals(emptyList<Effect>(), TC.step(s, Event.Plan(PlanIn(1015.0))).effects)
+        assertEquals(emptyList<Effect>(), TC.step(s, Event.Plan(PlanIn(1030.0, ok = false))).effects)
+        assertEquals(emptyList<Effect>(), TC.step(s, Event.Plan(PlanIn(1045.0, closed = true))).effects)
+    }
+
     /** The plan is never kept: a restore drops it and the memo has no plan member (Plan asks again). */
     @Test fun restoreDropsPlan() {
         val s = State()
