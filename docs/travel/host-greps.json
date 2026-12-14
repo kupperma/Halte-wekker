@@ -1071,6 +1071,110 @@
    "mustNotContain": [
     "now - s\\.legStart"
    ]
+  },
+  {
+   "method": "seedFromHowItStarted",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "func start\\(_ r: RoutePlan",
+   "mustContain": [
+    "itinStart\\(r, guessed: auto && !picked && how != ItinStart\\.pickedHow, yours: yours\\)"
+   ],
+   "mustNotContain": [
+    "itinEdit\\(\"take\""
+   ]
+  },
+  {
+   "method": "itinStartThroughEdits",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func itinStart\\(",
+   "mustContain": [
+    "ItinStart\\.edits\\(",
+    "seed: false"
+   ]
+  },
+  {
+   "method": "boardPassesYours",
+   "step": "s7",
+   "file": "ios/App/Go.swift",
+   "within": "private func board\\(",
+   "mustContain": [
+    "yours: plannedWay\\.flatMap\\(RoutePlan\\.from\\)"
+   ]
+  },
+  {
+   "method": "runPickedHow",
+   "step": "s7",
+   "file": "ios/App/Go.swift",
+   "within": "private func runPicked\\(",
+   "mustContain": [
+    "how: ItinStart\\.pickedHow"
+   ]
+  },
+  {
+   "method": "wrongBusAgainstMeant",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func checkWrongBus\\(",
+   "mustContain": [
+    "meantRide\\(index\\)",
+    "meantTo\\(index\\)"
+   ],
+   "mustNotContain": [
+    "plannedRide\\(index\\)"
+   ]
+  },
+  {
+   "method": "learnsAgainstMeant",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "func legDone\\(",
+   "mustContain": [
+    "let m: PlannedRide\\? = meantRide\\(index\\)",
+    "plannedLine: m\\?\\.line"
+   ]
+  },
+  {
+   "method": "stayOnThroughGate",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func stayOnIfItGoes\\(",
+   "mustContain": [
+    "itinEdit\\(\"stayOn\"",
+    "gate: rebuildGate\\("
+   ]
+  },
+  {
+   "method": "stayRouteDropsOldVersion",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func applyStayRoute\\(",
+   "mustContain": [
+    "dropOldVersion\\(\\)"
+   ]
+  },
+  {
+   "method": "changeCarriesVersion",
+   "step": "s7",
+   "file": "ios/App/TripManager.swift",
+   "within": "func changeSnapshot\\(",
+   "mustContain": [
+    "let version: Int\\? = TravelHost\\.shared\\.frame\\.itinerary\\?\\.version",
+    "version: version\\)[\\s\\S]*version: version\\)"
+   ]
+  },
+  {
+   "method": "chartWindowFromFrame",
+   "step": "s8a",
+   "file": "ios/App/PlanResultsView.swift",
+   "within": null,
+   "mustContain": [
+    "plan\\??\\.window"
+   ],
+   "mustNotContain": [
+    "ResultsChart\\.initialStart\\("
+   ]
   }
  ]
 }

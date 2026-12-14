@@ -80,6 +80,15 @@ object TravelCanon {
         "trip" to f.trip?.let(::trip),
         "dock" to f.dock?.let(::dock),
         "itinerary" to f.itinerary?.let(::itinerary),
+        "plan" to f.plan?.let(::plan),
+    )
+
+    /** S8a: `frame.plan` (tc-plan-vectors.json). */
+    fun plan(p: PlanFrame): JsonObject = obj(
+        "mode" to JsonPrimitive(p.mode), "at" to p.at?.let(::JsonPrimitive),
+        "rows" to JsonArray(p.rows.map { obj("id" to JsonPrimitive(it.id), "state" to JsonPrimitive(it.state), "takeable" to JsonPrimitive(it.takeable)) }),
+        "keep" to JsonArray(p.keep.map(::JsonPrimitive)), "window" to JsonPrimitive(p.window), "words" to p.words?.let(::JsonPrimitive),
+        "failed" to (if (p.failed) JsonPrimitive(true) else null), "askDue" to JsonPrimitive(p.askDue), "lastAsk" to p.lastAsk?.let(::JsonPrimitive),
     )
 
     /** S5: `frame.dock` (TCKeys part) and `frame.itinerary` (tc-keys-vectors.json). */
@@ -430,6 +439,32 @@ object TravelDecode {
         J.obj(o["offer"])?.let { ItinOffer(J.str(it["kind"])!!, J.int(it["version"])!!, J.str(it["to"])!!) })
 
     fun itinLeg(o: JsonObject) = ItinLeg(J.int(o["no"])!!, J.str(o["ride"])!!, J.str(o["line"]) ?: "", J.str(o["to"])!!, J.str(o["by"])!!)
+
+    /** (S8a) A plan row and the `plan` event (tc-plan-vectors.json about). */
+    fun planRow(o: JsonObject) = PlanRowIn(J.str(o["id"])!!, J.num(o["start"])!!, J.num(o["arrive"])!!, J.num(o["dep"]), J.bool(o["live"]) ?: false,
+        J.bool(o["cancelled"]) ?: false, J.num(o["metres"]))
+
+    fun planIn(o: JsonObject, t: Double) = PlanIn(t, J.str(o["mode"]) ?: "now", J.num(o["at"]), J.bool(o["ok"]) ?: true,
+        if (o.containsKey("rows")) J.arr(o["rows"]).map { planRow(it.jsonObject) } else null, J.num(o["moved"]), J.obj(o["walk"])?.let { walkIn(it) },
+        J.int(o["tz"]), J.bool(o["closed"]) ?: false)
+
+    /** (S8a) The plan memory of an INV-33 case. */
+    fun planMemory(o: JsonObject) = PlanMemory().apply {
+        held = true
+        mode = J.str(o["mode"]) ?: "now"
+        at = J.num(o["at"])
+        tz = J.int(o["tz"]) ?: 3600
+        rows = if (o.containsKey("rows")) J.arr(o["rows"]).map { planRow(it.jsonObject) } else null
+        failed = J.bool(o["failed"]) ?: false
+        walk = J.obj(o["walk"])?.let { walkIn(it) }
+        moved = J.num(o["moved"]) ?: 0.0
+        lastAsk = J.num(o["lastAsk"])
+    }
+
+    /** (S8a) A canonical `frame.plan` back. */
+    fun planFrame(o: JsonObject) = PlanFrame(J.str(o["mode"])!!, J.long(o["at"]),
+        J.arr(o["rows"]).map { it.jsonObject }.map { PlanRow(J.str(it["id"])!!, J.str(it["state"])!!, J.bool(it["takeable"])!!) },
+        J.strings(o["keep"]), J.long(o["window"])!!, J.str(o["words"]), J.bool(o["failed"]) ?: false, J.bool(o["askDue"])!!, J.long(o["lastAsk"]))
 
     /** (S7) The `edit` event (tc-itinerary-vectors.json about). */
     fun editIn(o: JsonObject, t: Double) = EditIn(t, J.str(o["kind"])!!, J.str(o["by"])!!, J.int(o["at"]) ?: 1,

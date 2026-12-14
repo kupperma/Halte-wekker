@@ -1,0 +1,869 @@
+{
+ "about": "S8a scenarios (SPEC 6 S8a, VECTORS-PLAN 5.2): Plan rows through the core (event plan, tc-plan-vectors.json about) and the dock's seen-at-the-tap rule (tc-dock-vectors.json seen). Each legacy block records main's value (the runner does not check legacy).",
+ "step": "s8a",
+ "scenarios": [
+  {
+   "id": "s8a-plan3-after-deadline",
+   "covers": [
+    "plan-3"
+   ],
+   "regression": [],
+   "source": "synthetic: Arrive by a deadline; row A is there 5 min before it, row B 7 min after it: B is afterDeadline (drawn Too late, not takeable by the deadline); asking later pages as Arrive by is D2",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "plan": {
+      "tz": 3600,
+      "mode": "arrive",
+      "at": 1797003600,
+      "rows": [
+       {
+        "id": "A",
+        "start": 1797000060,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003300,
+        "metres": 100
+       },
+       {
+        "id": "B",
+        "start": 1797000600,
+        "dep": 1797000900,
+        "live": true,
+        "arrive": 1797004020,
+        "metres": 100
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "plan.rows.0.state",
+     "eq": "open"
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.1.state",
+     "eq": "afterDeadline"
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.1.takeable",
+     "eq": false
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.rows.1.takeable",
+     "eq": false
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.keep",
+     "eq": [
+      "A",
+      "B"
+     ]
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000000,
+     "path": "plan.rows.1.state",
+     "eq": "open",
+     "note": "main: ResultsChart.state is open; B is offered as a way to be there by the deadline"
+    }
+   ]
+  },
+  {
+   "id": "s8a-plan4-late-no-live",
+   "covers": [
+    "plan-4"
+   ],
+   "regression": [],
+   "source": "synthetic: the first bus was due 2 min ago with no live time; you are 80 m from its stop: may be late and takeable until sched + 300 s; from 1500 m it is departed",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796999940,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1796999580,
+        "dep": 1796999880,
+        "arrive": 1797003000,
+        "metres": 80
+       },
+       {
+        "id": "C",
+        "start": 1796998700,
+        "dep": 1796999880,
+        "arrive": 1797003000,
+        "metres": 1500
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000000,
+     "plan": {
+      "tz": 3600,
+      "mode": "now"
+     }
+    },
+    {
+     "t": 1797000120,
+     "clock": true
+    },
+    {
+     "t": 1797000181,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "plan.rows.0.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.0.takeable",
+     "eq": true
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.keep",
+     "eq": [
+      "A"
+     ]
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.1.state",
+     "eq": "departed"
+    },
+    {
+     "t": 1797000181,
+     "path": "plan.rows.0.state",
+     "eq": "departed"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000000,
+     "path": "plan.rows.0.state",
+     "eq": "departed",
+     "note": "main: ResultsChart.state departs it 30 s after the timetable (iOS drops it in LiveKeep)"
+    }
+   ]
+  },
+  {
+   "id": "s8a-plan5-refresh",
+   "covers": [
+    "plan-5"
+   ],
+   "regression": [],
+   "source": "synthetic: Plan in front; the stores re-read every 15 s; a re-ask is due on a 150 m move (200 m at +60 s) and then not again before 2 min (iOS PlanRefresh.due; Android keeps its own re-ask loop)",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1797000120,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003000,
+        "metres": 100
+       },
+       {
+        "id": "B",
+        "start": 1797000600,
+        "dep": 1797000900,
+        "live": true,
+        "arrive": 1797003300,
+        "metres": 100
+       }
+      ],
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000015,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000030,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000045,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 80
+     }
+    },
+    {
+     "t": 1797000060,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 200
+     }
+    },
+    {
+     "t": 1797000065,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1797000120,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003000,
+        "metres": 100
+       },
+       {
+        "id": "B",
+        "start": 1797000600,
+        "dep": 1797000900,
+        "live": true,
+        "arrive": 1797003300,
+        "metres": 100
+       }
+      ],
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000080,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000095,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000110,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000125,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000140,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000155,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000170,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    },
+    {
+     "t": 1797000185,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "moved": 0
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000045,
+     "path": "plan.askDue",
+     "eq": false
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.askDue",
+     "eq": true
+    },
+    {
+     "t": 1797000065,
+     "path": "plan.askDue",
+     "eq": false
+    },
+    {
+     "t": 1797000170,
+     "path": "plan.askDue",
+     "eq": false
+    },
+    {
+     "t": 1797000185,
+     "path": "plan.askDue",
+     "eq": true
+    },
+    {
+     "t": 1797000185,
+     "path": "plan.lastAsk",
+     "eq": 1797000065
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000060,
+     "path": "plan.askDue",
+     "eq": false,
+     "note": "main (iOS): no re-ask while Plan is open"
+    }
+   ]
+  },
+  {
+   "id": "s8a-plan6-door-start",
+   "covers": [
+    "plan-6"
+   ],
+   "regression": [],
+   "source": "synthetic: Y (12 min walk to a bus 6 min from now, its door start 12 min ago) and X (2 min walk to a bus 5 min from now) arrive a minute apart: X is open and kept, Y too late",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "Y",
+        "start": 1796999280,
+        "dep": 1797000360,
+        "live": true,
+        "arrive": 1797004800,
+        "metres": 800
+       },
+       {
+        "id": "X",
+        "start": 1797000180,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797004860,
+        "metres": 120
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000000,
+     "path": "plan.keep",
+     "eq": [
+      "X"
+     ]
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.0.state",
+     "eq": "tooLate"
+    },
+    {
+     "t": 1797000000,
+     "path": "plan.rows.1.state",
+     "eq": "open"
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.keep",
+     "eq": [
+      "X"
+     ]
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000000,
+     "path": "plan.keep",
+     "eq": [
+      "Y"
+     ],
+     "note": "main: dominance by first departure drops X (Y leaves later, arrives sooner); Y is too late"
+    }
+   ]
+  },
+  {
+   "id": "s8a-plan13-empty",
+   "covers": [
+    "plan-13"
+   ],
+   "regression": [],
+   "source": "synthetic: a successful answer with no trips after one with two: the rows go and Plan says No trips",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797000000,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1797000120,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003000,
+        "metres": 100
+       },
+       {
+        "id": "B",
+        "start": 1797000600,
+        "dep": 1797000900,
+        "live": true,
+        "arrive": 1797003300,
+        "metres": 100
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": []
+     }
+    },
+    {
+     "t": 1797000090,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000060,
+     "path": "plan.rows",
+     "eq": []
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.keep",
+     "eq": []
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.words",
+     "eq": "No trips"
+    },
+    {
+     "t": 1797000090,
+     "path": "plan.words",
+     "eq": "No trips"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797000060,
+     "path": "plan.rows.0.id",
+     "eq": "A",
+     "note": "main (Android): trips.isEmpty() keeps the old rows"
+    }
+   ]
+  },
+  {
+   "id": "s8a-plan17-window",
+   "covers": [
+    "plan-17"
+   ],
+   "regression": [],
+   "source": "synthetic: now 1 min past a half-hour tick; the earliest open row set off 3 min ago: the chart window opens at that row's tick, so the row is drawn",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1796999460,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1796999280,
+        "dep": 1796999580,
+        "live": true,
+        "arrive": 1797002400,
+        "metres": 100
+       },
+       {
+        "id": "B",
+        "start": 1796999700,
+        "dep": 1797000000,
+        "live": true,
+        "arrive": 1797002700,
+        "metres": 100
+       }
+      ]
+     }
+    },
+    {
+     "t": 1796999490,
+     "clock": true
+    }
+   ],
+   "expect": [
+    {
+     "t": 1796999460,
+     "path": "plan.window",
+     "eq": 1796997600
+    },
+    {
+     "t": 1796999460,
+     "path": "plan.rows.0.state",
+     "eq": "open"
+    },
+    {
+     "t": 1796999490,
+     "path": "plan.window",
+     "eq": 1796997600
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1796999460,
+     "path": "plan.window",
+     "eq": 1796999400,
+     "note": "main: initialStart = floorTick(now) opens after that row's door start and cuts it"
+    }
+   ]
+  },
+  {
+   "id": "s8a-relaunch",
+   "covers": [
+    "plan-4"
+   ],
+   "regression": [],
+   "source": "synthetic: Plan open with a may-be-late bus; the app is relaunched; Plan asks again: after that answer the rows are as without the relaunch (the plan is never kept in the memo)",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse",
+    "relaunch"
+   ],
+   "events": [
+    {
+     "t": 1796999940,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1796999580,
+        "dep": 1796999880,
+        "arrive": 1797003000,
+        "metres": 80
+       },
+       {
+        "id": "O",
+        "start": 1797000060,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003100,
+        "metres": 100
+       }
+      ]
+     }
+    },
+    {
+     "t": 1796999970,
+     "plan": {
+      "tz": 3600,
+      "mode": "now"
+     }
+    },
+    {
+     "t": 1797000020,
+     "plan": {
+      "tz": 3600,
+      "mode": "now",
+      "rows": [
+       {
+        "id": "A",
+        "start": 1796999580,
+        "dep": 1796999880,
+        "arrive": 1797003000,
+        "metres": 80
+       },
+       {
+        "id": "O",
+        "start": 1797000060,
+        "dep": 1797000300,
+        "live": true,
+        "arrive": 1797003100,
+        "metres": 100
+       }
+      ]
+     }
+    },
+    {
+     "t": 1797000060,
+     "clock": true
+    },
+    {
+     "t": 1797000090,
+     "plan": {
+      "tz": 3600,
+      "mode": "now"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "t": 1797000020,
+     "path": "plan.rows.0.state",
+     "eq": "mayBeLate"
+    },
+    {
+     "t": 1797000060,
+     "path": "plan.keep",
+     "eq": [
+      "A",
+      "O"
+     ]
+    },
+    {
+     "t": 1797000090,
+     "path": "plan.lastAsk",
+     "eq": 1797000020
+    }
+   ],
+   "relaunchAfter": 1797000000,
+   "legacy": [
+    {
+     "t": 1797000020,
+     "path": "plan.rows.0.state",
+     "eq": "departed"
+    }
+   ]
+  },
+  {
+   "id": "s8a-dock-seen-at-tap",
+   "covers": [
+    "dock-16"
+   ],
+   "regression": [],
+   "source": "synthetic (LOW finding 7 of the S6b review): you take a trip whose leave time is now and whose bus runs 3 min late; the dock's first look 5 s later does not post Time to go or the late notice you just saw; a later +5 posts",
+   "platform": "both",
+   "repaired": [],
+   "modes": [
+    "normal",
+    "sparse"
+   ],
+   "events": [
+    {
+     "t": 1797003360,
+     "user": {
+      "take": {
+       "rides": [
+        {
+         "trip": "T5a",
+         "line": "5",
+         "kind": "bus",
+         "from": "S1",
+         "dep": 1797003600,
+         "arr": 1797004500
+        }
+       ],
+       "start": 1797003240,
+       "end": 1797004800
+      },
+      "tz": 3600
+     }
+    },
+    {
+     "t": 1797003365,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 400,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003780,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797003355,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 1797003480,
+     "dock": {
+      "tz": 3600,
+      "look": {
+       "fixes": [
+        {
+         "metres": 400,
+         "acc": 15,
+         "age": 5
+        }
+       ],
+       "walkBefore": 6,
+       "stop": "Stop S1",
+       "what": "bus 5",
+       "walk": {
+        "walks": 0,
+        "plannerSpeedMps": 1.25
+       },
+       "times": [
+        {
+         "owner": "T5a",
+         "stopKey": "stop:s1",
+         "at": 1797003900,
+         "scheduled": 1797003600,
+         "kind": "dep",
+         "source": "ovapi",
+         "asOf": 1797003470,
+         "origin": "fetched"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "within": [
+      1797003360,
+      1797003420
+     ],
+     "path": "effects",
+     "notContainsKind": "notice"
+    },
+    {
+     "t": 1797003365,
+     "path": "log",
+     "contains": "ride dock · seen timeToGo"
+    },
+    {
+     "t": 1797003365,
+     "path": "log",
+     "contains": "ride dock · seen late"
+    },
+    {
+     "t": 1797003480,
+     "path": "effects",
+     "containsKind": "notice",
+     "noticeKind": "late"
+    }
+   ],
+   "legacy": [
+    {
+     "t": 1797003365,
+     "path": "effects",
+     "containsKind": "notice",
+     "noticeKind": "timeToGo",
+     "note": "S6b: Time to go right after the tap"
+    }
+   ]
+  }
+ ]
+}

@@ -21799,5 +21799,531 @@
     "effects": []
    }
   }
+ ],
+ "aboutS8a": "S8a (TCPlan, SPEC 4.14). INV-33 {t, plan (the plan memory: mode, at?, tz, rows? (absent: no answer yet), failed?, lastAsk?, moved?), frame (frame.plan)}: a frame row not in the answer ('not in the answer'), a state that is not Plan.rowState's ('state <s>, want <w>'), takeable not as the wanted state ('takeable <x>, want <y>'), a kept row whose wanted state is not open, mayBeLate or afterDeadline ('kept when <w>'), each keyed by the row id; an empty successful answer with rows, kept rows or words other than No trips (key 'plan', 'empty answer not No trips'). want.plan: the frame recomputed (Plan.frame) when any is found. Repair words: recomputed.",
+ "INV-33": [
+  {
+   "name": "clean: the frame as made",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000000,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [
+      {
+       "id": "M",
+       "start": 1796999580,
+       "dep": 1796999880,
+       "arrive": 1797003000,
+       "metres": 80
+      },
+      {
+       "id": "O",
+       "start": 1797000060,
+       "dep": 1797000300,
+       "live": true,
+       "arrive": 1797003100,
+       "metres": 100
+      }
+     ],
+     "lastAsk": 1797000000
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "want": {
+    "violations": [],
+    "plan": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "why": "every state is rowState's"
+  },
+  {
+   "name": "a late bus drawn departed",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000000,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [
+      {
+       "id": "M",
+       "start": 1796999580,
+       "dep": 1796999880,
+       "arrive": 1797003000,
+       "metres": 80
+      },
+      {
+       "id": "O",
+       "start": 1797000060,
+       "dep": 1797000300,
+       "live": true,
+       "arrive": 1797003100,
+       "metres": 100
+      }
+     ],
+     "lastAsk": 1797000000
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "departed",
+       "takeable": false
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-33",
+      "key": "M",
+      "detail": "state departed, want mayBeLate"
+     },
+     {
+      "inv": "INV-33",
+      "key": "M",
+      "detail": "takeable false, want true"
+     }
+    ],
+    "plan": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "why": "plan-4: the old ResultsChart.state (departed 30 s after the timetable) on a bus you can still reach: recomputed"
+  },
+  {
+   "name": "after the deadline offered as open",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000000,
+    "plan": {
+     "mode": "arrive",
+     "at": 1797003600,
+     "tz": 3600,
+     "rows": [
+      {
+       "id": "A",
+       "start": 1797000060,
+       "dep": 1797000300,
+       "live": true,
+       "arrive": 1797004020,
+       "metres": 100
+      },
+      {
+       "id": "B",
+       "start": 1797000060,
+       "dep": 1797000360,
+       "live": true,
+       "arrive": 1797003300,
+       "metres": 100
+      }
+     ],
+     "lastAsk": 1797000000
+    },
+    "frame": {
+     "mode": "arrive",
+     "at": 1797003600,
+     "rows": [
+      {
+       "id": "A",
+       "state": "open",
+       "takeable": true
+      },
+      {
+       "id": "B",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "B"
+     ],
+     "window": 1796997600,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-33",
+      "key": "A",
+      "detail": "state open, want afterDeadline"
+     },
+     {
+      "inv": "INV-33",
+      "key": "A",
+      "detail": "takeable true, want false"
+     }
+    ],
+    "plan": {
+     "mode": "arrive",
+     "at": 1797003600,
+     "rows": [
+      {
+       "id": "A",
+       "state": "afterDeadline",
+       "takeable": false
+      },
+      {
+       "id": "B",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "B"
+     ],
+     "window": 1796997600,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "why": "plan-3: a row after the deadline is afterDeadline and not takeable"
+  },
+  {
+   "name": "a departed row kept",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000400,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [
+      {
+       "id": "M",
+       "start": 1796999580,
+       "dep": 1796999880,
+       "arrive": 1797003000,
+       "metres": 80
+      },
+      {
+       "id": "O",
+       "start": 1797000060,
+       "dep": 1797000300,
+       "live": true,
+       "arrive": 1797003100,
+       "metres": 100
+      }
+     ],
+     "lastAsk": 1797000000
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "departed",
+       "takeable": false
+      },
+      {
+       "id": "O",
+       "state": "departed",
+       "takeable": false
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": true,
+     "lastAsk": 1797000000
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-33",
+      "key": "M",
+      "detail": "kept when departed"
+     },
+     {
+      "inv": "INV-33",
+      "key": "O",
+      "detail": "kept when departed"
+     }
+    ],
+    "plan": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "departed",
+       "takeable": false
+      },
+      {
+       "id": "O",
+       "state": "departed",
+       "takeable": false
+      }
+     ],
+     "keep": [],
+     "window": 1796999400,
+     "askDue": true,
+     "lastAsk": 1797000000
+    }
+   },
+   "why": "the late bus is gone at sched + 520 s: not kept"
+  },
+  {
+   "name": "an empty answer that kept the old rows",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000060,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [],
+     "lastAsk": 1797000060
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000000
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-33",
+      "key": "M",
+      "detail": "not in the answer"
+     },
+     {
+      "inv": "INV-33",
+      "key": "O",
+      "detail": "not in the answer"
+     },
+     {
+      "inv": "INV-33",
+      "key": "plan",
+      "detail": "empty answer not No trips"
+     }
+    ],
+    "plan": {
+     "mode": "now",
+     "rows": [],
+     "keep": [],
+     "window": 1796999400,
+     "words": "No trips",
+     "askDue": false,
+     "lastAsk": 1797000060
+    }
+   },
+   "why": "plan-13: the old rows stayed after a successful empty answer (PlanScreen's isEmpty guard)"
+  },
+  {
+   "name": "an empty answer without No trips",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000060,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [],
+     "lastAsk": 1797000060
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [],
+     "keep": [],
+     "window": 1796999400,
+     "askDue": false,
+     "lastAsk": 1797000060
+    }
+   },
+   "want": {
+    "violations": [
+     {
+      "inv": "INV-33",
+      "key": "plan",
+      "detail": "empty answer not No trips"
+     }
+    ],
+    "plan": {
+     "mode": "now",
+     "rows": [],
+     "keep": [],
+     "window": 1796999400,
+     "words": "No trips",
+     "askDue": false,
+     "lastAsk": 1797000060
+    }
+   },
+   "why": "the empty answer says No trips"
+  },
+  {
+   "name": "clean: a failed ask keeps the last rows",
+   "inv": "INV-33",
+   "in": {
+    "t": 1797000030,
+    "plan": {
+     "mode": "now",
+     "tz": 3600,
+     "rows": [
+      {
+       "id": "M",
+       "start": 1796999580,
+       "dep": 1796999880,
+       "arrive": 1797003000,
+       "metres": 80
+      },
+      {
+       "id": "O",
+       "start": 1797000060,
+       "dep": 1797000300,
+       "live": true,
+       "arrive": 1797003100,
+       "metres": 100
+      }
+     ],
+     "failed": true,
+     "lastAsk": 1797000030
+    },
+    "frame": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "failed": true,
+     "askDue": false,
+     "lastAsk": 1797000030
+    }
+   },
+   "want": {
+    "violations": [],
+    "plan": {
+     "mode": "now",
+     "rows": [
+      {
+       "id": "M",
+       "state": "mayBeLate",
+       "takeable": true
+      },
+      {
+       "id": "O",
+       "state": "open",
+       "takeable": true
+      }
+     ],
+     "keep": [
+      "M",
+      "O"
+     ],
+     "window": 1796999400,
+     "failed": true,
+     "askDue": false,
+     "lastAsk": 1797000030
+    }
+   },
+   "why": "failed: the last good rows, no words"
+  }
  ]
 }

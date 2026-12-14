@@ -1,0 +1,1417 @@
+{
+ "about": "TCPlan (SPEC 4.14, S8a; iOS TC.Plan, Android travelcore/Plan.kt): Plan rows by Reach, the door start and the deadline. rowState, afterDeadline: in {t, mode, at?, row, walk?} -> want {state, takeable} (Plan.rowState). keep: in {t, mode, at?, rows, walk?} -> want {keep: ids} (Plan.keep). window: in {t, tz, mode, at?, rows} -> want {window} (Plan.window). emptyAnswer: in {events} through a fresh State (event kind plan) -> want {steps [{t, plan (frame.plan or null), violations?}]}. refreshDue: in {lastAsk?, now, moved?} -> want bool (Plan.refreshDue; iOS PlanRefresh.due). Rules: {tz?, mode now|leave|arrive, at? (the leave-at or arrive-by time), ok? (default true; false: the ask failed), rows? [the answer's trips], moved? (metres you moved since the place of the last ask, the host's; default 0), walk? (WalkIn, as the dock look's), closed? (true: Plan closed; the plan memory goes)}. An ask is an event with rows or with ok false; one without both is a re-read (the host's own look at its stores: new `moved`, the rows judged again at its t). ROW {id, start (the door start: when you set off), dep? (the first ride's departure now: live or timetable; none for a walk only), live? (dep is a fresh live time), cancelled?, arrive (at the door), metres? (straight metres from your best fix to the first ride's stop; none without a fix)}. tz: the event's, else the plan memory's, else the dock memory's. Memory: the last answer's rows (none before the first answer; [] after an empty one), failed (the last ask failed: the rows are the last good answer's), mode, at, tz, walk, moved, lastAsk (t of the last ask). A restore clears it. ROW STATE (rowState, INV-33) at t: cancelled -> cancelled; verdict = Reach.verdict(t, dep {at: dep, source live when live else timetable}, false, metres, false, walk, none) (tc-reach-vectors.json): left -> departed; tooLate -> tooLate; toCome or canRun with no metres and t > start + 90 (LiveKeep's door start rule, only without a fix) -> tooLate; then mode arrive with at and arrive > at -> afterDeadline (drawn \"Too late\", never takeable \"by HH:MM\", plan-3); mayBeLate -> mayBeLate (a no-live late bus you can still reach, plan-4); else open. takeable = open or mayBeLate. KEEP (keep, plan-6): the rows whose state is open, mayBeLate or afterDeadline, less every row A dominated by an open row B (B not A): B.start >= A.start and B.arrive <= A.arrive, and B.start > A.start or B.arrive < A.arrive (by door start, not by first departure). In answer order. WINDOW (window, plan-17): base = ceilTick(at) - 7200 (arrive with at), floorTick(at) (leave with at), else floorTick(t); e = the earliest start of the kept takeable rows; window = max(minStart(t) = floorTick(t - 1800), min(base, floorTick(e))) (ResultsChart's ticks: local half hours, tz). FRAME plan (only while a plan memory is held): {mode, at?, rows [{id, state, takeable}] (every row of the answer, in its order), keep [ids], window, words? (\"No trips\": the last answer was empty and the last ask did not fail, plan-13), failed? (true), askDue (refreshDue(lastAsk, t, moved)), lastAsk?}. REFRESH (refreshDue, plan-5; iOS PlanRefresh.due): due when there was no ask yet, or t - lastAsk >= 120, or moved >= 150. INV-33 (on the step's final frame, against the plan memory): a row not in the answer ('not in the answer'); a state that is not rowState's ('state <s>, want <w>'); takeable not as the wanted state ('takeable <x>, want <y>'); a kept row whose wanted state is not open, mayBeLate or afterDeadline ('kept when <w>'); an empty answer (not failed) with rows, kept rows or words other than \"No trips\" (key 'plan', 'empty answer not No trips'). Repair: the plan frame recomputed. Guard line once per (INV-33, key): \"ride guard · INV-33 <key> · <detail> · recomputed\".",
+ "spec": "SPEC.md 4.14, 5 (INV-33), 6 S8a; VECTORS-PLAN 5 (plan-3, 4, 5, 6, 13, 17)",
+ "version": 1,
+ "rowState": [
+  {
+   "name": "live, near the stop: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999940,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "a live departure in 5 min, 100 m from the stop (<= 200 m: to come)"
+  },
+  {
+   "name": "live, too far to make it: too late",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999400,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 1500
+    }
+   },
+   "want": {
+    "state": "tooLate",
+    "takeable": false
+   },
+   "why": "1500 m x 1.3 / 1.7 m/s = 1147 s > 300 s to the live departure: too late at a brisk walk"
+  },
+  {
+   "name": "live, only at a run: still open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999700,
+     "dep": 1797000480,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 600
+    },
+    "walk": {
+     "walks": 0,
+     "plannerSpeedMps": 1.2
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "600 m: 459 s at a brisk walk (<= 480 s left), 650 s at the planner's 1.2 m/s: canRun, still takeable"
+  },
+  {
+   "name": "live, left 70 s ago: departed",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999600,
+     "dep": 1796999930,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 50
+    }
+   },
+   "want": {
+    "state": "departed",
+    "takeable": false
+   },
+   "why": "a live departure more than 60 s ago (PASS_GRACE): left"
+  },
+  {
+   "name": "live, 40 s past, at the stop: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999600,
+     "dep": 1796999960,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 50
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "within 60 s of a live departure and at the stop: Reach says to come (the bus may still be there)"
+  },
+  {
+   "name": "no live, 2 min late, 80 m: may be late",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999580,
+     "dep": 1796999880,
+     "arrive": 1797003000,
+     "metres": 80
+    }
+   },
+   "want": {
+    "state": "mayBeLate",
+    "takeable": true
+   },
+   "why": "plan-4: sched 2 min ago with no live time, you 80 m from the stop: Reach mayBeLate (reach it by sched + 300 s); takeable"
+  },
+  {
+   "name": "no live, 2 min late, 1500 m: departed",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796998700,
+     "dep": 1796999880,
+     "arrive": 1797003000,
+     "metres": 1500
+    }
+   },
+   "want": {
+    "state": "departed",
+    "takeable": false
+   },
+   "why": "1500 m cannot reach the stop by sched + 300 s: left"
+  },
+  {
+   "name": "no live, 2 min late, no fix: departed",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999580,
+     "dep": 1796999880,
+     "arrive": 1797003000
+    }
+   },
+   "want": {
+    "state": "departed",
+    "takeable": false
+   },
+   "why": "between sched + 60 and + 300 s without a fix: left (as the dock)"
+  },
+  {
+   "name": "no live, 6 min late: departed",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999340,
+     "dep": 1796999640,
+     "arrive": 1797003000,
+     "metres": 50
+    }
+   },
+   "want": {
+    "state": "departed",
+    "takeable": false
+   },
+   "why": "more than sched + 300 s: left"
+  },
+  {
+   "name": "cancelled",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "cancelled": true,
+     "arrive": 1797003000,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "cancelled",
+    "takeable": false
+   },
+   "why": "a cancelled first ride: cancelled (never takeable)"
+  },
+  {
+   "name": "no fix, set off 2 min ago: too late",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999880,
+     "dep": 1797000180,
+     "arrive": 1797003000
+    }
+   },
+   "want": {
+    "state": "tooLate",
+    "takeable": false
+   },
+   "why": "without a fix the door start counts (LiveKeep: set off more than 90 s ago)"
+  },
+  {
+   "name": "no fix, set off 1 min ago: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999940,
+     "dep": 1797000240,
+     "arrive": 1797003000
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "set off 60 s ago (<= 90 s), no fix: open"
+  },
+  {
+   "name": "a fix beats the door start",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999700,
+     "dep": 1797000180,
+     "live": true,
+     "arrive": 1797003000,
+     "metres": 150
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "plan-6: the planner's door start was 5 min ago, but you are 150 m from the stop with 3 min to go: open"
+  },
+  {
+   "name": "walk only: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1797000300,
+     "arrive": 1797001500
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "no ride (a walk): open until 90 s after its start"
+  },
+  {
+   "name": "no live, due in 1 min, 300 m: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "row": {
+     "id": "A",
+     "start": 1796999800,
+     "dep": 1797000060,
+     "arrive": 1797003000,
+     "metres": 300
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "no live time: reached by sched + 300 s (229 s at a brisk walk <= 360 s)"
+  }
+ ],
+ "afterDeadline": [
+  {
+   "name": "arrives before the deadline: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797003300,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "Arrive by: there 5 min before the deadline"
+  },
+  {
+   "name": "arrives after the deadline: afterDeadline",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797004020,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "afterDeadline",
+    "takeable": false
+   },
+   "why": "plan-3: there 7 min after the deadline: afterDeadline, drawn Too late, never takeable 'by HH:MM'"
+  },
+  {
+   "name": "arrives at the deadline: open",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797003600,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "arrive == at is in time"
+  },
+  {
+   "name": "departed beats after the deadline",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1796999600,
+     "dep": 1796999910,
+     "live": true,
+     "arrive": 1797004020,
+     "metres": 50
+    }
+   },
+   "want": {
+    "state": "departed",
+    "takeable": false
+   },
+   "why": "a left ride is departed, whatever its arrival"
+  },
+  {
+   "name": "leave at: no deadline",
+   "in": {
+    "t": 1797000000,
+    "mode": "leave",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797004020,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "only Arrive by has a deadline"
+  },
+  {
+   "name": "a late bus after the deadline: afterDeadline",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "row": {
+     "id": "A",
+     "start": 1796999580,
+     "dep": 1796999880,
+     "arrive": 1797003660,
+     "metres": 80
+    }
+   },
+   "want": {
+    "state": "afterDeadline",
+    "takeable": false
+   },
+   "why": "may be late, but there after the deadline: afterDeadline"
+  },
+  {
+   "name": "arrive by without a time: no deadline",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "row": {
+     "id": "A",
+     "start": 1797000060,
+     "dep": 1797000300,
+     "live": true,
+     "arrive": 1797004020,
+     "metres": 100
+    }
+   },
+   "want": {
+    "state": "open",
+    "takeable": true
+   },
+   "why": "mode arrive with no at: open"
+  }
+ ],
+ "keep": [
+  {
+   "name": "plan-6: the one you can catch stays",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "Y",
+      "start": 1796999280,
+      "dep": 1797000360,
+      "live": true,
+      "arrive": 1797004800,
+      "metres": 800
+     },
+     {
+      "id": "X",
+      "start": 1797000180,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797004860,
+      "metres": 120
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "X"
+    ]
+   },
+   "why": "Y (12 min walk, its door start 12 min ago, 800 m with 6 min left) is too late; X (2 min walk) is open. By first departure X looked dominated by Y; by door start and Reach only X is kept"
+  },
+  {
+   "name": "a later door start that arrives sooner dominates",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000060,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     },
+     {
+      "id": "B",
+      "start": 1797000300,
+      "dep": 1797000600,
+      "live": true,
+      "arrive": 1797002900,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "B"
+    ]
+   },
+   "why": "B sets off later and is there sooner: A is dropped"
+  },
+  {
+   "name": "same door start, sooner there dominates",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000060,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     },
+     {
+      "id": "B",
+      "start": 1797000060,
+      "dep": 1797000360,
+      "live": true,
+      "arrive": 1797002950,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "B"
+    ]
+   },
+   "why": "same start, B 50 s sooner: A dropped"
+  },
+  {
+   "name": "equal start and arrival: both stay",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000060,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     },
+     {
+      "id": "B",
+      "start": 1797000060,
+      "dep": 1797000360,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "A",
+     "B"
+    ]
+   },
+   "why": "neither is better"
+  },
+  {
+   "name": "a may-be-late bus does not drop a sure one",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1796999760,
+      "dep": 1797000120,
+      "live": true,
+      "arrive": 1797002500,
+      "metres": 100
+     },
+     {
+      "id": "M",
+      "start": 1796999800,
+      "dep": 1796999880,
+      "arrive": 1797002000,
+      "metres": 80
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "A",
+     "M"
+    ]
+   },
+   "why": "M (no live time, 2 min late) would dominate A, but only an open row dominates: both stay"
+  },
+  {
+   "name": "after the deadline: kept unless an open row is better",
+   "in": {
+    "t": 1797000000,
+    "mode": "arrive",
+    "at": 1797003600,
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000300,
+      "dep": 1797000600,
+      "live": true,
+      "arrive": 1797003500,
+      "metres": 100
+     },
+     {
+      "id": "D",
+      "start": 1797000200,
+      "dep": 1797000500,
+      "live": true,
+      "arrive": 1797003700,
+      "metres": 100
+     },
+     {
+      "id": "E",
+      "start": 1797000600,
+      "dep": 1797000900,
+      "live": true,
+      "arrive": 1797003800,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "A",
+     "E"
+    ]
+   },
+   "why": "D sets off before A and is there after it: dropped; E sets off after A: kept (drawn Too late)"
+  },
+  {
+   "name": "gone rows are not kept",
+   "in": {
+    "t": 1797000000,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1796999600,
+      "dep": 1796999930,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 50
+     },
+     {
+      "id": "C",
+      "start": 1797000060,
+      "dep": 1797000300,
+      "live": true,
+      "cancelled": true,
+      "arrive": 1797003000,
+      "metres": 100
+     },
+     {
+      "id": "L",
+      "start": 1796999400,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 1500
+     },
+     {
+      "id": "O",
+      "start": 1797000060,
+      "dep": 1797000300,
+      "live": true,
+      "arrive": 1797003100,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "keep": [
+     "O"
+    ]
+   },
+   "why": "departed, cancelled and too late rows are never kept"
+  }
+ ],
+ "window": [
+  {
+   "name": "plan-17: opens at the earliest open row's tick",
+   "in": {
+    "t": 1796999460,
+    "tz": 3600,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1796999280,
+      "dep": 1796999580,
+      "live": true,
+      "arrive": 1797002400,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "window": 1796997600
+   },
+   "why": "now 15:31, the open row sets off 15:28: the window opens at 15:00, not 15:30 (where the row was cut)"
+  },
+  {
+   "name": "rows ahead: from now's tick",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000300,
+      "dep": 1797000600,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "window": 1796999400
+   },
+   "why": "now 15:40, rows set off later: 15:30"
+  },
+  {
+   "name": "never before half an hour ago",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1796997000,
+      "dep": 1797000060,
+      "live": true,
+      "arrive": 1797003000,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "window": 1796997600
+   },
+   "why": "an open row that set off 50 min ago (you are near its stop): the window opens at minStart 15:00"
+  },
+  {
+   "name": "leave at: from its tick",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "mode": "leave",
+    "at": 1797007200,
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797007300,
+      "dep": 1797007500,
+      "live": true,
+      "arrive": 1797009000,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "window": 1797006600
+   },
+   "why": "leave at 17:40: the window opens at 17:30"
+  },
+  {
+   "name": "arrive by: two hours to the half hour after it, or an earlier open row",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "mode": "arrive",
+    "at": 1797007200,
+    "rows": [
+     {
+      "id": "A",
+      "start": 1797000600,
+      "dep": 1797000900,
+      "live": true,
+      "arrive": 1797006900,
+      "metres": 100
+     }
+    ]
+   },
+   "want": {
+    "window": 1796999400
+   },
+   "why": "arrive by 17:40: 16:00 to 18:00; a row setting off 15:50 opens it at 15:30"
+  },
+  {
+   "name": "a too-late row does not pull it",
+   "in": {
+    "t": 1796999460,
+    "tz": 3600,
+    "mode": "now",
+    "rows": [
+     {
+      "id": "A",
+      "start": 1796999280,
+      "dep": 1796999700,
+      "live": true,
+      "arrive": 1797002400,
+      "metres": 1500
+     }
+    ]
+   },
+   "want": {
+    "window": 1796999400
+   },
+   "why": "the 15:28 row is too late (1500 m): the window stays at 15:30"
+  },
+  {
+   "name": "no rows",
+   "in": {
+    "t": 1797000000,
+    "tz": 3600,
+    "mode": "now",
+    "rows": []
+   },
+   "want": {
+    "window": 1796999400
+   },
+   "why": "an empty answer: from now's tick"
+  }
+ ],
+ "emptyAnswer": [
+  {
+   "name": "an empty answer: No trips",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": []
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "keep": [],
+       "lastAsk": 1797000060,
+       "mode": "now",
+       "rows": [],
+       "window": 1796999400,
+       "words": "No trips"
+      }
+     }
+    ]
+   },
+   "why": "plan-13: the second answer is successful with no trips: no rows, nothing kept, 'No trips' (the old rows go)"
+  },
+  {
+   "name": "a failed ask keeps the last rows",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "ok": false
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "failed": true,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000060,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000120,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "the ask failed: the last good rows stay, judged at the new time, marked failed; the next answer clears it"
+  },
+  {
+   "name": "failed before any answer: no rows, no words",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "ok": false
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "failed": true,
+       "keep": [],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "no answer yet and the ask failed: no rows and no 'No trips' (it was not an answer)"
+  },
+  {
+   "name": "an empty answer after a failure",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "ok": false
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": []
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "failed": true,
+       "keep": [],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000060,
+      "plan": {
+       "askDue": false,
+       "keep": [],
+       "lastAsk": 1797000060,
+       "mode": "now",
+       "rows": [],
+       "window": 1796999400,
+       "words": "No trips"
+      }
+     }
+    ]
+   },
+   "why": "the empty answer that follows: 'No trips', failed gone"
+  },
+  {
+   "name": "closed: no plan frame",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "start": 1797000120,
+         "dep": 1797000300,
+         "live": true,
+         "arrive": 1797003000,
+         "metres": 100
+        },
+        {
+         "id": "B",
+         "start": 1797000600,
+         "dep": 1797000900,
+         "live": true,
+         "arrive": 1797003300,
+         "metres": 100
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000030,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "closed": true
+      }
+     },
+     {
+      "t": 1797000060,
+      "clock": true
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "A",
+        "B"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "A",
+         "state": "open",
+         "takeable": true
+        },
+        {
+         "id": "B",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000030,
+      "plan": null
+     },
+     {
+      "t": 1797000060,
+      "plan": null
+     }
+    ]
+   },
+   "why": "Plan closed: the plan memory goes, no plan frame"
+  },
+  {
+   "name": "re-read: judged again at its time",
+   "in": {
+    "events": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "tz": 3600,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "L",
+         "start": 1796999700,
+         "dep": 1796999970,
+         "arrive": 1797003000,
+         "metres": 80
+        }
+       ]
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "tz": 3600,
+       "mode": "now"
+      }
+     },
+     {
+      "t": 1797000250,
+      "clock": true
+     },
+     {
+      "t": 1797000400,
+      "plan": {
+       "tz": 3600,
+       "mode": "now"
+      }
+     }
+    ]
+   },
+   "want": {
+    "steps": [
+     {
+      "t": 1797000000,
+      "plan": {
+       "askDue": false,
+       "keep": [
+        "L"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "L",
+         "state": "open",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000120,
+      "plan": {
+       "askDue": true,
+       "keep": [
+        "L"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "L",
+         "state": "mayBeLate",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000250,
+      "plan": {
+       "askDue": true,
+       "keep": [
+        "L"
+       ],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "L",
+         "state": "mayBeLate",
+         "takeable": true
+        }
+       ],
+       "window": 1796999400
+      }
+     },
+     {
+      "t": 1797000400,
+      "plan": {
+       "askDue": true,
+       "keep": [],
+       "lastAsk": 1797000000,
+       "mode": "now",
+       "rows": [
+        {
+         "id": "L",
+         "state": "departed",
+         "takeable": false
+        }
+       ],
+       "window": 1796999400
+      }
+     }
+    ]
+   },
+   "why": "a no-live bus due 30 s ago, you 80 m away: open; at +2 min may be late; past sched + 300 s departed (a clock event ages it too)"
+  }
+ ],
+ "refreshDue": [
+  {
+   "name": "no ask yet",
+   "in": {
+    "now": 1797000000
+   },
+   "want": true,
+   "why": "nothing asked: due"
+  },
+  {
+   "name": "119 s after the last ask",
+   "in": {
+    "lastAsk": 1797000000,
+    "now": 1797000119,
+    "moved": 0
+   },
+   "want": false,
+   "why": "at most every 2 min: not due"
+  },
+  {
+   "name": "120 s after the last ask",
+   "in": {
+    "lastAsk": 1797000000,
+    "now": 1797000120,
+    "moved": 0
+   },
+   "want": true,
+   "why": "2 min: due"
+  },
+  {
+   "name": "moved 149 m",
+   "in": {
+    "lastAsk": 1797000000,
+    "now": 1797000030,
+    "moved": 149
+   },
+   "want": false,
+   "why": "under 150 m: not due"
+  },
+  {
+   "name": "moved 150 m",
+   "in": {
+    "lastAsk": 1797000000,
+    "now": 1797000030,
+    "moved": 150
+   },
+   "want": true,
+   "why": "a 150 m move: due at once"
+  },
+  {
+   "name": "no move given",
+   "in": {
+    "lastAsk": 1797000000,
+    "now": 1797000060
+   },
+   "want": false,
+   "why": "moved defaults to 0"
+  }
+ ]
+}

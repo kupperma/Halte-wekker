@@ -64,6 +64,7 @@
   {"step": "s6b", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/HomeScreen.kt", "forbidden": ["WalkPlan", "TimeToGo"]},
   {"step": "s6b", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/PlanScreen.kt", "forbidden": ["WalkPlan", "WalkWords", "TimeToGo"]},
   {"step": "s6b", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/ui/screens/FromStopUi.kt", "forbidden": ["WalkPlan", "TimeToGo"]},
-  {"step": "s6b", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/widget/NextLeaveWidget.kt", "within": "private fun docked\\(", "forbidden": ["LeaveCore", "Transit", "WalkPlan", "WalkWords", "TimeToGo"]}
+  {"step": "s6b", "platform": "android", "file": "android/app/src/main/java/nl/haltewekker/widget/NextLeaveWidget.kt", "within": "private fun docked\\(", "forbidden": ["LeaveCore", "Transit", "WalkPlan", "WalkWords", "TimeToGo"]},
+  {"step": "s8a", "platform": "ios", "file": "ios/App/PlanResultsView.swift", "forbidden": [".catchable", ".initialStart"]}
  ]
 }
