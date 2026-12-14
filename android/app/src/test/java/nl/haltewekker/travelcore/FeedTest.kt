@@ -17,7 +17,7 @@ class FeedTest {
     private val inv: JsonObject by lazy { TravelFiles.json("tc-inv-vectors.json") }
 
     @Test fun coverage() {
-        assertEquals(setOf("propagate", "fedEnd", "nsMerge", "flags", "positionsKeep"), J.sections(v))
+        assertEquals(setOf("propagate", "fedEnd", "nsMerge", "nsLays", "flags", "positionsKeep"), J.sections(v))
         assertTrue(J.str(v["about"])!!.contains("nearest earlier update"))
     }
 
@@ -72,6 +72,17 @@ class FeedTest {
         }
     }
 
+    /** (S8b review) The NS board's merge in Plan: laid only when fresh and newer than a live way's own time. */
+    @Test fun nsLays() {
+        val cs = J.cases(v, "nsLays")
+        assertTrue(cs.size >= 8)
+        for (c0 in cs) {
+            val c = c0["in"]!!.jsonObject
+            assertEquals(J.str(c0["name"]), J.bool(c0["want"]!!.jsonObject["lays"]),
+                Feeds.nsLays(J.num(c["boardAsOf"]), J.bool(c["wayLive"])!!, J.num(c["answered"]), J.num(c["t"])!!))
+        }
+    }
+
     @Test fun flags() {
         val cs = J.cases(v, "flags")
         assertTrue(cs.size >= 3)
@@ -119,6 +130,13 @@ class FeedTest {
             assertTrue("$name: recomputed clean", Feeds.check34(snap, dock, Feeds.fedOf(snap, dock)).isEmpty())
         }
         assertEquals("recomputed", Feeds.REPAIR_WORDS["INV-34"])
+    }
+
+    /** (S8b review) INV-34 is checked on its own: `check34` never asks `fedEnd` or `fedOf`, so a slip in them shows. */
+    @Test fun inv34OnItsOwn() {
+        val src = nl.haltewekker.SourceRules.source("android/app/src/main/java/nl/haltewekker/travelcore/Feed.kt")
+        assertEquals(emptyList<String>(), nl.haltewekker.SourceRules.problems(src, "fun check34\\(", listOf("Violation\\(\"INV-34\""),
+            listOf("fedEnd\\(", "fedOf\\(")))
     }
 
     @Test fun inv35() {

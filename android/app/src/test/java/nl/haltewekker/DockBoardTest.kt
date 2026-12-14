@@ -38,6 +38,21 @@ class DockBoardTest {
                 "it\\.copy\\(ns = h\\.board, nsPlatform = h\\.platform\\)")))
     }
 
+    /** (S8b review) The dock's ask and the train notices share one fetch of NS's board (55 s), each with its fetch time. */
+    @Test fun oneBoardFetchForBoth() {
+        assertTrue("just fetched: shared", nl.haltewekker.data.NsBoardText.fresh(dep, dep + 54))
+        assertFalse("55 s on: fetched again", nl.haltewekker.data.NsBoardText.fresh(dep, dep + 55))
+        assertFalse("nothing fetched", nl.haltewekker.data.NsBoardText.fresh(null, dep))
+        assertFalse("a clock gone back: fetched again", nl.haltewekker.data.NsBoardText.fresh(dep, dep - 5))
+        val dock = SourceRules.source("android/app/src/main/java/nl/haltewekker/travel/DockBoard.kt")
+        assertEquals("the dock's ask: the shared board, stamped with its fetch time", emptyList<String>(),
+            SourceRules.problems(dock, "suspend fun ask\\(", listOf("NsBoardText\\.get\\(code, now\\)", "heard\\(it, scheduled, fetchedAt\\)"),
+                listOf("/ns/departures")))
+        val notices = SourceRules.source("android/app/src/main/java/nl/haltewekker/ride/TrainNoticeStore.kt")
+        assertEquals("the train notices: the shared board", emptyList<String>(),
+            SourceRules.problems(notices, "suspend fun board\\(", listOf("NsBoardText\\.get\\(code, t\\)"), listOf("/ns/departures")))
+    }
+
     private val body = """{"payload":{"departures":[
         {"product":{"number":"9901"},"plannedDateTime":"2000-01-01T00:10:00+0000","actualDateTime":"2000-01-01T00:13:00+0000",
          "plannedTrack":"4","actualTrack":"5","cancelled":false},

@@ -107,18 +107,22 @@ object NSLiveMerge {
 
     /**
      * Each way as it is now (the same order), or null where it goes. (travel S8b, live-13, INV-35) `boardAsOf`: when the
-     * board was fetched (its own age, never stamped now): its times are live only within NS's limit of it (`TC.Time`).
+     * board was fetched (its own age, never stamped now): a board older than NS's limit is not laid over the ways, nor
+     * over a first train that is live from a newer answer (`answered`: when the ways' question went;
+     * `TC.Feeds.nsLays`, iOS parity). NS's actual time is taken whole: its delay is never laid on the leg's own timetable
+     * time (the two timetables can differ by minutes).
      */
-    fun apply(ways: List<Way>, board: List<Dep>, now: Double, boardAsOf: Double = now): List<Way?> {
-        val live = nl.haltewekker.travelcore.Time.isLive(nl.haltewekker.travelcore.Feed.NS, nl.haltewekker.travelcore.Origin.FETCHED, boardAsOf, now)
+    fun apply(ways: List<Way>, board: List<Dep>, now: Double, boardAsOf: Double? = now, answered: Double? = null): List<Way?> {
         val ups = ArrayList<nl.haltewekker.travel.NearbyLive.Update>()
         for (w in ways) {
             val f = w.legs.firstOrNull() ?: continue
             if (!f.train || f.num.isEmpty()) continue
+            val at = boardAsOf ?: continue
             val d = board.firstOrNull { it.num == f.num } ?: continue
-            val p = d.planned ?: continue
+            if (d.planned == null) continue
             val a = d.actual ?: continue
-            ups.add(nl.haltewekker.travel.NearbyLive.Update(f.tripId, a - p, live = live, asOf = boardAsOf))
+            if (!nl.haltewekker.travelcore.Feeds.nsLays(at, f.live, answered, now)) continue
+            ups.add(nl.haltewekker.travel.NearbyLive.Update(f.tripId, a - f.scheduledDeparture, live = true, asOf = at))
         }
         if (ups.isEmpty()) return ways
         val byTrip = nl.haltewekker.travel.NearbyLive.merge(emptyMap(), ups)

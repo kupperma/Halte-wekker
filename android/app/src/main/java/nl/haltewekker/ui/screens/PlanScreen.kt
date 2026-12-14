@@ -231,7 +231,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
                     delay((w * 1000).toLong())
                     checked = ask()
                 }
-                val answer = if (at == null) Transit.nsLive(context, checked.trips, here) else checked.trips
+                val answer = if (at == null) Transit.nsLive(context, checked.trips, here, answered = n) else checked.trips
                 // (travel S8a, SPEC 4.14, plan-3/4/6) the core judges every way of the answer with the ways already on
                 // screen (Reach from your best fix, the door start, the Arrive-by time) and keeps the ones you can still
                 // take (a late bus with no live time you can reach; by door start, not first departure); a tight change

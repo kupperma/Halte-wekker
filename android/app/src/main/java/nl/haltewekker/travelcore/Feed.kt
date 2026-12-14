@@ -31,7 +31,8 @@ object Feeds {
 
     /**
      * (live-2) The predicted time at `stopKey` (`kind` dep or arr): the stop's own update as before, else the delay of
-     * the nearest earlier update (by the asked `seq` when known, else by each update's own timetable time, strictly before).
+     * the nearest earlier update (by the asked `seq` when known, else by each update's own timetable time, strictly before),
+     * lateness only: an early bus waits at the later stops, so an early delay is never lent (S8b review).
      */
     fun propagate(updates: List<FeedUpdate>, cancelled: Boolean, stopKey: String, seq: Int?, scheduled: Double, kind: TimeKind): Propagated {
         val none = Propagated(null, "none")
@@ -62,7 +63,7 @@ object Feeds {
             val b = best
             if (b == null || rank > b.first || (rank == b.first && idx > b.second)) best = Triple(rank, idx, d)
         }
-        return best?.let { Propagated(scheduled + it.third, "earlier") } ?: none
+        return best?.let { Propagated(scheduled + maxOf(0.0, it.third), "earlier") } ?: none
     }
 
     private fun delayOf(u: FeedUpdate): Double? = u.dep?.delay ?: u.arr?.delay
@@ -76,15 +77,35 @@ object Feeds {
         return null
     }
 
-    /** (live-4, INV-34) The docked trip's door end for the dock's departure (rules: tc-feed-vectors.json fedEnd). */
+    /**
+     * (live-4, INV-34) The docked trip's door end for the dock's departure (rules: tc-feed-vectors.json fedEnd). One ride:
+     * its end moved with the departure as taken (both hosts), so the lateness since `at`; more rides: the end is the last
+     * ride's own, so the whole lateness over the timetable `dep` (S8b review).
+     */
     fun fedEnd(rides: List<SnapRide>, end: Long, departure: TimeView?): FedFrame {
-        val r0 = rides[0]
-        if (departure == null || departure.source !in FED) return FedFrame(end, Source.PLAN.key, 0)
-        val late = departure.at - r0.at
-        if (rides.size == 1) return FedFrame(end + late, departure.source.key, late)
+        val r0 = rides.firstOrNull()
+        if (r0 == null || departure == null || departure.source !in FED) return FedFrame(end, Source.PLAN.key, 0)
+        if (rides.size == 1) {
+            val late = departure.at - r0.at
+            return FedFrame(end + late, departure.source.key, late)
+        }
+        val late = departure.at - r0.dep
         val arr = r0.arr
-        if (arr != null && arr + (departure.at - r0.dep) > rides[1].at) return FedFrame(end + late, departure.source.key, late)
+        if (arr != null && arr + late > rides[1].at) return FedFrame(end + late, departure.source.key, late)
         return FedFrame(end, Source.PLAN.key, late)
+    }
+
+    /**
+     * (live-13) Whether an NS board's time is laid over a way's first train in Plan: its own fetch time `boardAsOf` within
+     * NS's limit of `t`, and not over a live way whose time came at or after that fetch (`answered`). Rules:
+     * tc-feed-vectors.json nsLays (iOS `TC.Feed.nsLays`).
+     */
+    fun nsLays(boardAsOf: Double?, wayLive: Boolean, answered: Double?, t: Double): Boolean {
+        val b = boardAsOf ?: return false
+        val lim = Time.limit(Feed.NS) ?: return false
+        if (t - b > lim) return false
+        if (wayLive && answered != null && b <= answered) return false
+        return true
     }
 
     /** (live-13) The NS board's time for one call as a TimeIn: NS's own times whole, with the board's own asOf. */
@@ -102,12 +123,16 @@ object Feeds {
     fun keepFixes(old: Int, oldAt: Double?, new: Int?, now: Double): Boolean =
         (new == null || new == 0) && old > 0 && oldAt != null && now - oldAt < POS_KEEP
 
-    /** INV-35 on one fed time at `t` (whole): the detail of a break, or null. */
+    /**
+     * INV-35 on one fed time at `t` (whole): the detail of a break, or null. asOf and ageS are rounded apart (a fractional
+     * fetch time), so an ageS within 1 s of t - asOf is its own age (iOS parity, S8b review).
+     */
     fun check35(v: TimeView?, t: Long): String? {
         if (v == null || !v.live) return null
         val asOf = v.asOf ?: return "live without asOf"
         val want = t - asOf
-        if (v.ageS != want) return "age ${v.ageS ?: "null"}, want $want"
+        val age = v.ageS
+        if (age == null || kotlin.math.abs(age - want) > 1) return "age ${age ?: "null"}, want $want"
         val lim = v.feed?.let { Time.limit(it) }
         if (lim == null || want > lim) return "age $want over ${lim?.let { Num.round(it) } ?: "none"}"
         return null
@@ -131,16 +156,25 @@ object Feeds {
         return fedEnd(sn.rides, end, dep)
     }
 
-    /** INV-34: `fed` against [fedEnd] of the docked snapshot and the dock frame. */
+    /**
+     * INV-34, stated on its own (never through [fedEnd] or [fedOf], so a slip in either shows): the end moves by the first
+     * ride's lateness exactly when that is fed and reaches the end (one ride, or the change gone).
+     */
     fun check34(snap: Snapshot?, d: DockFrame?, fed: FedFrame?): List<Violation> {
-        val want = fedOf(snap, d) ?: return emptyList()
-        if (fed == want) return emptyList()
-        val key = d?.tripKey ?: ""
+        val dep = d?.departure ?: return emptyList()
+        val end = d.end ?: return emptyList()
+        val rides = snap?.rides ?: return emptyList()
+        val key = d.tripKey ?: ""
         if (fed == null) return listOf(Violation("INV-34", key, "missing"))
+        val isFed = rides.isNotEmpty() && (dep.source == Source.LIVE || dep.source == Source.LAST_LIVE)
+        val late = if (!isFed) 0L else dep.at - (if (rides.size == 1) rides[0].at else rides[0].dep)
+        val reaches = isFed && (rides.size == 1 || rides[0].arr.let { it != null && it + late > rides[1].at })
+        val dest = if (reaches) end + late else end
+        val src = if (reaches) dep.source.key else Source.PLAN.key
         val out = mutableListOf<Violation>()
-        if (fed.destAt != want.destAt) out += Violation("INV-34", key, "destAt ${fed.destAt}, want ${want.destAt}")
-        if (fed.source != want.source) out += Violation("INV-34", key, "source ${fed.source}, want ${want.source}")
-        if (out.isEmpty()) out += Violation("INV-34", key, "lateS ${fed.lateS}, want ${want.lateS}")
+        if (fed.destAt != dest) out += Violation("INV-34", key, "destAt ${fed.destAt}, want $dest")
+        if (fed.source != src) out += Violation("INV-34", key, "source ${fed.source}, want $src")
+        if (out.isEmpty() && fed.lateS != late) out += Violation("INV-34", key, "lateS ${fed.lateS}, want $late")
         return out
     }
 

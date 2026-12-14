@@ -1,5 +1,5 @@
 {
- "about": "TCFeed (SPEC 4.14, S8b; iOS TC.Feed, Android travelcore/Feed.kt `Feeds`). propagate: in {updates, cancelled?, stopKey, seq?, scheduled, kind} -> want {at, how} (Feeds.propagate). fedEnd: in {rides, end, departure} -> want {destAt, source, lateS} (Feeds.fedEnd). nsMerge: in {owner, stopKey?, scheduled, kind, board} -> want {time (a TimeIn), cancelled} (Feeds.nsMerge). flags: in {answers} -> want {cancelled, platformChanged} (Feeds.flags). positionsKeep: in {old, oldAt?, new, now} -> want {keep} (Feeds.keepFixes; Android LiveFeeds.keep). Rules: (Feeds.propagate, live-2): in {updates [{seq?, stopKey, arr? {time?, delay?}, dep? {time?, delay?}, skipped?}] (one trip's StopTimeUpdates, in feed order), cancelled?, stopKey, seq? (the asked stop's own sequence, when the host knows it), scheduled (its timetable time), kind dep|arr} -> {at (or null), how own|earlier|none}. A cancelled trip: none. The asked stop's own update (the first with its stopKey): skipped -> none; else its events in the kind's order (dep: departure then arrival; arr: arrival then departure), the first with a time gives that time, the first with a delay scheduled + delay (main's rule, how own). An own update with neither: as if it had none. Otherwise the nearest earlier update (GTFS-RT delay propagation): of the other updates that are not skipped and carry a delay (the departure's, else the arrival's), the earlier ones are, with the asked seq, those with a seq below it; without it, those whose own timetable time (an event's time - its delay, departure first) is before `scheduled` (strictly: an update at the same timetable time is another stop of the trip, not an earlier one, docs/due-left-vectors.json). The one with the highest seq (with the asked seq) or the latest timetable time (without it; a tie: the later in the feed) lends its delay: at = scheduled + delay (how earlier). None earlier: none. FED END (Feeds.fedEnd, live-4, INV-34): in {rides (the docked snapshot's: dep the timetable departure, at the planned one, arr? the timetable arrival), end (the snapshot's door end), departure (the dock's TimeView)} -> {destAt, source, lateS}. A departure is fed when its source is live or lastLive; lateS = departure.at - rides[0].at (0 when not fed). Not fed: destAt = end, source plan. One ride: destAt = end + lateS, source = the departure's. More rides: the first ride's arrival moved by its fed delay (arr + departure.at - dep) after the second ride's planned departure (rides[1].at) -> the change is gone: destAt = end + lateS, source the departure's; else (or no arr) the later rides run as planned: destAt = end, source plan (labelled timetable, SPEC INV-34 \"or labels them timetable\"). FRAME fed (only with dock.departure and dock.end): Feeds.fedEnd over the docked snapshot, after INV-35. NS MERGE (Feeds.nsMerge, live-13): in {owner, stopKey?, scheduled (the Transitous timetable time), board {train?, planned, actual?, cancelled?, asOf}, kind} -> the TimeIn {owner, stopKey, at (the board's actual time, else its planned one), scheduled (the board's planned time), kind, source ns, asOf (the board's own fetch time, never now), origin fetched} and cancelled (the board's flag of this answer). NS's own times go in whole: never a delay laid over another feed's timetable. FLAGS (Feeds.flags, live-19): in {answers [{t, cancelled?, platformChanged?}]} -> the newest answer's flags (the last by t; a tie: the later in the list) {cancelled, platformChanged}; none: both false. Never sticky. POSITIONS KEEP (Feeds.keepFixes, live-16, Android LiveFeeds.keep): in {old (the fixes held: count), oldAt? (when they came), new (the answer's fixes: count; null: a garbage body that did not parse), now} -> keep (true: the old fixes stay). An empty (0) or garbage (null) answer keeps non-empty old fixes younger than 120 s (now - oldAt < 120); any other answer replaces them.",
+ "about": "TCFeed (SPEC 4.14, S8b; iOS TC.Feed, Android travelcore/Feed.kt `Feeds`). propagate: in {updates, cancelled?, stopKey, seq?, scheduled, kind} -> want {at, how} (Feeds.propagate). fedEnd: in {rides, end, departure} -> want {destAt, source, lateS} (Feeds.fedEnd). nsMerge: in {owner, stopKey?, scheduled, kind, board} -> want {time (a TimeIn), cancelled} (Feeds.nsMerge). nsLays: in {boardAsOf?, wayLive, answered?, t} -> want {lays} (Feeds.nsLays; the hosts' NS board merge in Plan). flags: in {answers} -> want {cancelled, platformChanged} (Feeds.flags). positionsKeep: in {old, oldAt?, new, now} -> want {keep} (Feeds.keepFixes; Android LiveFeeds.keep). Rules: (Feeds.propagate, live-2): in {updates [{seq?, stopKey, arr? {time?, delay?}, dep? {time?, delay?}, skipped?}] (one trip's StopTimeUpdates, in feed order), cancelled?, stopKey, seq? (the asked stop's own sequence, when the host knows it), scheduled (its timetable time), kind dep|arr} -> {at (or null), how own|earlier|none}. A cancelled trip: none. The asked stop's own update (the first with its stopKey): skipped -> none; else its events in the kind's order (dep: departure then arrival; arr: arrival then departure), the first with a time gives that time, the first with a delay scheduled + delay (main's rule, how own). An own update with neither: as if it had none. Otherwise the nearest earlier update (GTFS-RT delay propagation): of the other updates that are not skipped and carry a delay (the departure's, else the arrival's), the earlier ones are, with the asked seq, those with a seq below it; without it, those whose own timetable time (an event's time - its delay, departure first) is before `scheduled` (strictly: an update at the same timetable time is another stop of the trip, not an earlier one, docs/due-left-vectors.json). The one with the highest seq (with the asked seq) or the latest timetable time (without it; a tie: the later in the feed) lends its delay, lateness only: at = scheduled + max(0, delay) (how earlier; a bus that ran early at an earlier stop waits at the later ones, so an early delay is never lent: the asked stop's timetable time). None earlier: none. FED END (Feeds.fedEnd, live-4, INV-34): in {rides (the docked snapshot's: dep the timetable departure, at the departure as taken or answered, which may already be live, arr? the timetable arrival), end (the snapshot's door end), departure (the dock's TimeView)} -> {destAt, source, lateS}. A departure is fed when its source is live or lastLive. Not fed (or no rides): destAt = end, source plan, lateS 0. One ride: the hosts move a one-ride trip's end with its departure as taken (iOS DoorTrip.fedFirst, Android's realtime end), so lateS = departure.at - rides[0].at (the lateness since) and destAt = end + lateS, source the departure's. More rides: the end is the last ride's own (the first ride's delay never reaches it in the snapshot), so lateS = departure.at - rides[0].dep (the whole delay over the timetable); the first ride's arrival moved by it (arr + lateS) after the second ride's planned departure (rides[1].at) -> the change is gone: destAt = end + lateS, source the departure's; else (or no arr) the later rides run as planned: destAt = end, source plan (labelled timetable, SPEC INV-34 \"or labels them timetable\"). NS LAYS (Feeds.nsLays, live-13, the host's NS board merge): in {boardAsOf? (the board's own fetch time), wayLive (the way's first ride already has a live time), answered? (when that live time came), t} -> {lays}. No board time: false. A board older than NS's limit (t - boardAsOf > 180): false. A live way whose time came at or after the board's fetch (boardAsOf <= answered): false (its own time is newer). Else true: the board's actual time replaces the way's, as a delay over the way's timetable departure, asOf the board's fetch time. FRAME fed (only with dock.departure and dock.end): Feeds.fedEnd over the docked snapshot, after INV-35. NS MERGE (Feeds.nsMerge, live-13): in {owner, stopKey?, scheduled (the Transitous timetable time), board {train?, planned, actual?, cancelled?, asOf}, kind} -> the TimeIn {owner, stopKey, at (the board's actual time, else its planned one), scheduled (the board's planned time), kind, source ns, asOf (the board's own fetch time, never now), origin fetched} and cancelled (the board's flag of this answer). NS's own times go in whole: never a delay laid over another feed's timetable. FLAGS (Feeds.flags, live-19): in {answers [{t, cancelled?, platformChanged?}]} -> the newest answer's flags (the last by t; a tie: the later in the list) {cancelled, platformChanged}; none: both false. Never sticky. POSITIONS KEEP (Feeds.keepFixes, live-16, Android LiveFeeds.keep): in {old (the fixes held: count), oldAt? (when they came), new (the answer's fixes: count; null: a garbage body that did not parse), now} -> keep (true: the old fixes stay). An empty (0) or garbage (null) answer keeps non-empty old fixes younger than 120 s (now - oldAt < 120); any other answer replaces them.",
  "spec": "SPEC.md 4.14, 5 (INV-34, INV-35), 6 S8b; VECTORS-PLAN 5 (live-2, 4, 13, 16, 19)",
  "version": 1,
  "propagate": [
@@ -407,10 +407,71 @@
     "kind": "dep"
    },
    "want": {
-    "at": 1797003540,
+    "at": 1797003600,
     "how": "earlier"
    },
-   "why": "an update 1 min early lends -1 min"
+   "why": "an update 1 min early at an earlier stop lends nothing (lateness only): the bus waits at the later ones, so the stop's timetable time, never a minute before it (S8b review)"
+  },
+  {
+   "name": "an early bus at the stop itself",
+   "in": {
+    "updates": [
+     {
+      "seq": 4,
+      "stopKey": "s4",
+      "dep": {
+       "delay": -60,
+       "time": 1797003300
+      }
+     },
+     {
+      "seq": 5,
+      "stopKey": "s5",
+      "dep": {
+       "delay": -60
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003540,
+    "how": "own"
+   },
+   "why": "the stop's own update says 1 min early: its own time stands (main's rule)"
+  },
+  {
+   "name": "late, then early: the nearest earlier counts",
+   "in": {
+    "updates": [
+     {
+      "seq": 2,
+      "stopKey": "s2",
+      "dep": {
+       "delay": 180,
+       "time": 1797003060
+      }
+     },
+     {
+      "seq": 4,
+      "stopKey": "s4",
+      "dep": {
+       "delay": -60,
+       "time": 1797003300
+      }
+     }
+    ],
+    "stopKey": "s5",
+    "scheduled": 1797003600,
+    "kind": "dep"
+   },
+   "want": {
+    "at": 1797003600,
+    "how": "earlier"
+   },
+   "why": "s4 (the nearest earlier) is 1 min early: it lends nothing; s2's older +3 is not lent past it"
   },
   {
    "name": "two at the same timetable time: the later in the feed",
@@ -748,7 +809,173 @@
     "source": "live",
     "lateS": 180
    },
-   "why": "the trip was taken with the bus already +2 (at T + 120, end T + 1320): it moves by the 3 min since"
+   "why": "the trip was taken with the bus already +2 (at T + 120, end T + 1320: a one-ride trip's end moves with its departure on both hosts): it moves by the 3 min since"
+  },
+  {
+   "name": "three rides, fed in the snapshot, the change is gone",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797004080,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004920,
+      "at": 1797004920,
+      "kind": "train",
+      "arr": 1797008400
+     },
+     {
+      "trip": "T9b",
+      "line": "9",
+      "from": "S20",
+      "dep": 1797008700,
+      "at": 1797008700,
+      "kind": "bus",
+      "arr": 1797009300
+     }
+    ],
+    "end": 1797009600,
+    "departure": {
+     "at": 1797004080,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 8,
+     "label": "+8",
+     "asOf": 1797002690,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797010080,
+    "source": "live",
+    "lateS": 480
+   },
+   "why": "S8b review (blocker): the plan answer already had the bus +8 (at T + 480) while the end stays the last ride's own (T + 6000); the lateness is counted from the timetable departure (+8), not from the answered one (0): the bus arrives T + 1380, after the train's T + 1320: the end moves by the 8 min (live)"
+  },
+  {
+   "name": "two rides, fed in the snapshot, the change fits",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003900,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "end": 1797008700,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797008700,
+    "source": "plan",
+    "lateS": 300
+   },
+   "why": "answered +5 and still +5: the bus arrives T + 1200, the train leaves T + 1380: the planned end, labelled plan, the lateness the whole 5 min over the timetable"
+  },
+  {
+   "name": "two rides, fed in the snapshot, later again",
+   "in": {
+    "rides": [
+     {
+      "trip": "T5a",
+      "line": "5",
+      "from": "S1",
+      "dep": 1797003600,
+      "at": 1797003900,
+      "kind": "bus",
+      "arr": 1797004500
+     },
+     {
+      "trip": "TIC1",
+      "line": "IC",
+      "from": "S9",
+      "dep": 1797004980,
+      "at": 1797004980,
+      "kind": "train",
+      "arr": 1797008400
+     }
+    ],
+    "end": 1797008700,
+    "departure": {
+     "at": 1797004200,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 10,
+     "label": "+10",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797009300,
+    "source": "live",
+    "lateS": 600
+   },
+   "why": "answered +5, now +10: the change is gone and the end moves by the whole 10 min, not the 5 since the answer"
+  },
+  {
+   "name": "no rides: the planned end",
+   "in": {
+    "rides": [],
+    "end": 1797004800,
+    "departure": {
+     "at": 1797003900,
+     "scheduled": 1797003600,
+     "source": "live",
+     "feed": "ovapi",
+     "live": true,
+     "stale": false,
+     "delayMin": 5,
+     "label": "+5",
+     "asOf": 1797002990,
+     "ageS": 10
+    }
+   },
+   "want": {
+    "destAt": 1797004800,
+    "source": "plan",
+    "lateS": 0
+   },
+   "why": "an empty snapshot (never sent, but no crash): the planned end"
   }
  ],
  "nsMerge": [
@@ -833,6 +1060,106 @@
     "cancelled": true
    },
    "why": "no actual time: the planned one; cancelled as this answer says"
+  }
+ ],
+ "nsLays": [
+  {
+   "name": "a fresh board over a timetable way",
+   "in": {
+    "boardAsOf": 1797003570,
+    "wayLive": false,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": true
+   },
+   "why": "30 s old, the way has no live time: NS lays"
+  },
+  {
+   "name": "a board older than NS's limit",
+   "in": {
+    "boardAsOf": 1797003419,
+    "wayLive": false,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": false
+   },
+   "why": "live-13: a board kept through a failed fetch, 181 s old (> 180): not laid, never counted as new"
+  },
+  {
+   "name": "exactly at the limit",
+   "in": {
+    "boardAsOf": 1797003420,
+    "wayLive": false,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": true
+   },
+   "why": "180 s old: still within NS's limit"
+  },
+  {
+   "name": "a live way answered after the board",
+   "in": {
+    "boardAsOf": 1797003540,
+    "wayLive": true,
+    "answered": 1797003580,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": false
+   },
+   "why": "the way's own live time is newer than the board: it stands"
+  },
+  {
+   "name": "a live way answered before the board",
+   "in": {
+    "boardAsOf": 1797003580,
+    "wayLive": true,
+    "answered": 1797003540,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": true
+   },
+   "why": "the board is newer than the way's live time: NS lays"
+  },
+  {
+   "name": "a live way answered the same second",
+   "in": {
+    "boardAsOf": 1797003570,
+    "wayLive": true,
+    "answered": 1797003570,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": false
+   },
+   "why": "the same second: the way's own time stands"
+  },
+  {
+   "name": "no board time",
+   "in": {
+    "wayLive": false,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": false
+   },
+   "why": "a board without its fetch time is never laid"
+  },
+  {
+   "name": "a live way, answer time unknown",
+   "in": {
+    "boardAsOf": 1797003570,
+    "wayLive": true,
+    "t": 1797003600
+   },
+   "want": {
+    "lays": true
+   },
+   "why": "no answer time to compare: the fresh board lays"
   }
  ],
  "flags": [

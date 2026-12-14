@@ -55,17 +55,20 @@ object DockBoard {
         Heard(NsBoard(planned = r.planned ?: scheduled, actual = r.actual, cancelled = r.cancelled, asOf = asOf),
             r.platform.takeIf { it.isNotEmpty() })
 
-    /** One ask of station `code`'s board for train `num` planned at `scheduled`, fetched at `now`. Null: no answer, or
-     *  the train is not on it. */
+    /** One ask of station `code`'s board for train `num` planned at `scheduled`, at `now`. Null: no answer, or the train
+     *  is not on it. (S8b review) NS's board comes through [NsBoardText], shared with the train notices, stamped with when
+     *  it was fetched. */
     suspend fun ask(code: String, num: String, scheduled: Double, now: Double): Heard? {
         val be = nl.haltewekker.core.Country.liveboardParams(code)
+        var fetchedAt = now
         val rows = if (be != null) {
             val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/be/liveboard", be)
             if (a.status == 200) rowsBelgian(a.text) else null
         } else {
-            val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to code))
-            if (a.status == 200) rows(a.text) else null
+            val (at, text) = nl.haltewekker.data.NsBoardText.get(code, now) ?: return null
+            fetchedAt = at
+            rows(text)
         } ?: return null
-        return match(rows, num, scheduled)?.let { heard(it, scheduled, now) }
+        return match(rows, num, scheduled)?.let { heard(it, scheduled, fetchedAt) }
     }
 }
